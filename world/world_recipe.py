@@ -378,7 +378,9 @@ def _normalise_atlas_options(raw: Any) -> Dict[str, Any]:
     label_output = str(source.get("label_output") or "both")
     label_profile = str(source.get("label_profile") or "balanced")
     lake_profile = str(source.get("lake_profile") or "balanced")
+    from .presentation import normalise_projection
     return {
+        "projection": normalise_projection(source.get("projection")),
         "quality": quality if quality in ATLAS_QUALITIES else "publication",
         "include_world": bool(source.get("include_world", True)),
         "include_continents": bool(source.get("include_continents", True)),

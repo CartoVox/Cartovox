@@ -142,3 +142,72 @@ def test_describe_names_the_biggest_classes_first():
     assert text.startswith("Read from the colours: forest 30%")
     assert "desert" in text
     assert "coastline" in mr.describe({"classes": {"water": 1.0}})
+
+
+def test_the_land_gets_the_whole_palette_and_the_sea_is_one_cluster():
+    rgb = biome_map().astype(float) / 255.0
+    # A textured sea: a dozen shades of blue that used to eat the palette.
+    rng = np.random.default_rng(3)
+    sea = rgb[..., 2] > rgb[..., 0] + 0.3
+    rgb[sea] += rng.normal(0, 0.03, (int(sea.sum()), 3))
+    rgb = np.clip(rgb, 0, 1)
+    land, _ = iw._colour_map_land(rgb)
+    reading = mr.read_classes(rgb, land)
+    sea_rows = [row for row in reading["clusters"] if row["land_share"] < 0.4]
+    assert len(sea_rows) == 1 and sea_rows[0]["class"] == "water"
+    assert sea_rows[0]["reason"] == "lies in the detected sea"
+    labels, centres = mr.quantise(rgb, 8, mask=land)
+    assert np.all(labels[~land] == -1) and np.all(labels[land] >= 0)
+    assert centres.shape[1] == 3 and centres.shape[0] <= 8
+    for expected in ("forest", "desert", "grassland", "mountains", "ice"):
+        assert expected in reading["classes"], expected
+
+
+def test_a_flat_map_has_no_texture_so_colour_alone_decides():
+    rgb = biome_map().astype(float) / 255.0
+    land, _ = iw._colour_map_land(rgb)
+    reading = mr.read_classes(rgb, land)
+    assert all(row["texture"] == 1.0 for row in reading["clusters"])
+    assert mr.guess_class((0.93, 0.95, 0.97), texture=1.0)[0] == "ice"
+    assert mr.guess_class((0.93, 0.95, 0.97), texture=3.0)[0] == "mountains"
+    assert mr.guess_class((0.85, 0.72, 0.45), texture=1.0)[0] == "desert"
+    assert mr.guess_class((0.85, 0.72, 0.45), texture=3.0)[0] == "mountains"
+
+
+def test_illustrated_conventions_read_canopies_blossom_lakes_and_highland():
+    # The stamped-tree olive of an illustrated forest, once "dark brown or grey".
+    assert mr.guess_class((105 / 255, 87 / 255, 43 / 255))[0] == "forest"
+    assert mr.guess_class((125 / 255, 124 / 255, 91 / 255))[0] == "forest"
+    # True pink is blossom; peach is not.
+    assert mr.guess_class((0.95, 0.68, 0.76))[0] == "forest"
+    assert mr.guess_class((0.90, 0.74, 0.65))[0] != "forest"
+    # Blue inside the land is a lake; the sea's own colour inside the land too.
+    assert mr.guess_class((0.25, 0.45, 0.75))[0] == "water"
+    assert mr.guess_class((0.34, 0.47, 0.50), sea_colour=(0.33, 0.46, 0.49))[0] == "water"
+    # Warm brown is highland; tan stays desert; yellow-green with no red is grass.
+    assert mr.guess_class((163 / 255, 116 / 255, 71 / 255))[0] == "mountains"
+    assert mr.guess_class((222 / 255, 186 / 255, 110 / 255))[0] == "desert"
+    assert mr.guess_class((184 / 255, 182 / 255, 119 / 255))[0] == "grassland"
+    # Pale cream is parchment, not desert and not ice.
+    assert mr.guess_class((0.95, 0.91, 0.80))[0] == "unknown"
+    assert mr.guess_class((0.95, 0.91, 0.80), texture=2.0)[0] == "mountains"
+
+
+def test_stamped_symbols_vote_into_the_region_the_author_painted():
+    forest, grass = mr.CLASS_IDS.index("forest"), mr.CLASS_IDS.index("grassland")
+    classes = np.full((60, 120), grass, dtype=np.int8)
+    land = np.ones(classes.shape, dtype=bool)
+    land[:, :5] = False
+    rng = np.random.default_rng(1)
+    block = classes[10:50, 20:100]
+    block[rng.random(block.shape) < 0.7] = forest        # a forest drawn as stamps
+    coherent = mr.coherent_classes(classes, land, radius=3)
+    assert np.mean(coherent[15:45, 30:90] == forest) > 0.97
+    assert np.all(coherent[:8, 10:] == grass)
+    assert np.all(coherent[~land] == classes[~land])
+    # The reading applies the vote by default and can be asked not to.
+    rgb = biome_map().astype(float) / 255.0
+    land2, _ = iw._colour_map_land(rgb)
+    raw = mr.read_classes(rgb, land2, coherence=False)
+    voted = mr.read_classes(rgb, land2)
+    assert raw["class_index"].shape == voted["class_index"].shape

@@ -38,7 +38,19 @@
   }
 
   function lonLatToPlate(lon, lat) {
+    const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    if (projection?.isActive?.()) {
+      const fraction = projection.activeToFraction(lon, lat);
+      return { x: fraction.x * 1000, y: fraction.y * 500 };
+    }
     return { x: (Number(lon) + 180) / 360 * 1000, y: (90 - Number(lat)) / 180 * 500 };
+  }
+
+  /* Sheet fractions to degrees on the active projection; null off the world. */
+  function plateFractionToLonLat(fx, fy) {
+    const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    if (projection?.isActive?.()) return projection.activeFromFraction(fx, fy);
+    return { lon: fx * 360 - 180, lat: 90 - fy * 180 };
   }
 
   /* The grid's pattern in plate units (1000 x 500 for the whole world). */
@@ -615,7 +627,8 @@
       if (!plate) return null;
       const fx = (clientX - plate.left) / plate.width;
       const fy = (clientY - plate.top) / plate.height;
-      return { lon: fx * 360 - 180, lat: 90 - fy * 180, fx, fy };
+      const geo = plateFractionToLonLat(fx, fy) || { lon: fx * 360 - 180, lat: 90 - fy * 180 };
+      return { lon: geo.lon, lat: geo.lat, fx, fy };
     }
 
     /* The part of the plate the viewport shows, in degrees, or null when
@@ -1067,11 +1080,11 @@
 
     return Object.freeze({
       init, dispose, setMinimap, setSplit, setTimeline, setHd, buildHd, setGrid, cycleGrid, gridPatternMarkup,
-      syncMinimap, plateBox, lonLatToPlate, visibleBounds,
+      syncMinimap, plateBox, lonLatToPlate, plateFractionToLonLat, visibleBounds,
     });
   }
 
-  const api = { create: createApi, plateBox, lonLatToPlate, gridPatternMarkup };
+  const api = { create: createApi, plateBox, lonLatToPlate, plateFractionToLonLat, gridPatternMarkup };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;

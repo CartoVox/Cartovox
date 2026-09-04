@@ -756,6 +756,11 @@ def _safe_id(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_") or "map"
 
 
+def _with_query(url: str, key: str, value: str) -> str:
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}{quote(key, safe='')}={quote(str(value), safe='')}"
+
+
 def _file_url(world_id: str, relative_path: str) -> str:
     return (
         f"/api/worlds/{quote(world_id, safe='')}/file/"
@@ -1067,6 +1072,7 @@ def _relief_scale(world_dir: str) -> dict | None:
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     row = {key: value for key, value in definition.items()
            if key not in {"filename", "filenames", "framed"}}
+    row["_framed"] = bool(definition.get("framed"))
     candidates = definition.get("filenames") or (definition["filename"],)
     filename = _first_existing(world_dir, candidates)
     available = filename is not None
@@ -1918,6 +1924,27 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                     "_source_file": relative,
                 })
 
+    # The world's presentation: every whole-world sheet that is a plain
+    # plate is served in its projection, and the viewer projects its
+    # overlays to match. Framed analytical figures, globes, atlas plates
+    # and the vector sheet keep their own geometry.
+    from .presentation import describe as describe_projection, load_presentation
+    presentation = load_presentation(world_dir)
+    projection_id = presentation["projection"]
+    for view in views:
+        if projection_id == "equirectangular":
+            break
+        # A dynamic view is painted as a bare plate whatever the static
+        # sheet behind it looked like, so only a static framed figure is left alone.
+        framed = bool(view.get("_framed")) and not view.get("dynamic")
+        if (view.get("layout", "world-map") != "world-map" or framed
+                or view.get("id") == "vector_sheet" or view.get("_projection_id")):
+            continue
+        for key in ("url", "original_url"):
+            if view.get(key):
+                view[key] = _with_query(view[key], "projection", projection_id)
+        view["_projection_id"] = projection_id
+
     interaction_points = _domestication_interaction_points(world_dir)
 
     # A numeric world can rebuild the clean 1x relief even when an old or
@@ -1944,10 +1971,13 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view.pop("_source_file", None)
         view.pop("_source_is_dynamic", None)
         view.pop("_projection_id", None)
+        view.pop("_framed", None)
 
     available_count = sum(bool(view.get("available")) for view in views)
     return {
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
+        "presentation": {**presentation,
+                         "projection_detail": describe_projection(projection_id)},
         "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "resolution_contract": dashboard_resolution_contract(),
         "evidence_classes": [dict(row) for row in MAP_EVIDENCE_CLASSES],

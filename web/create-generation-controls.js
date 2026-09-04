@@ -137,6 +137,7 @@
           label_output: node('header-atlas-label-output')?.value || 'both',
           label_profile: node('header-atlas-label-profile')?.value || 'balanced',
           lake_profile: node('header-lake-display-profile')?.value || 'balanced',
+          projection: node('header-map-projection')?.value || 'equal-earth',
         };
       }
 
@@ -153,6 +154,7 @@
               || 'balanced',
             lakeDisplayProfile: node('header-lake-display-profile')?.value
               || 'balanced',
+            mapProjection: node('header-map-projection')?.value || 'equal-earth',
             atlasWorld: Boolean(node('header-atlas-world')?.checked),
             atlasContinents: Boolean(node('header-atlas-continents')?.checked),
             atlasRegions: Boolean(node('header-atlas-regions')?.checked),
@@ -212,6 +214,11 @@
           if (lakeProfile && LAKE_PROFILE_VALUES.includes(
             saved.lakeDisplayProfile)) {
             lakeProfile.value = saved.lakeDisplayProfile;
+          }
+          const projection = node('header-map-projection');
+          if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide']
+            .includes(saved.mapProjection)) {
+            projection.value = saved.mapProjection;
           }
           for (const [id, key] of [
             ['header-atlas-world', 'atlasWorld'],
@@ -278,6 +285,7 @@
         assign('header-atlas-label-output', 'value', 'both');
         assign('header-atlas-label-profile', 'value', 'balanced');
         assign('header-lake-display-profile', 'value', 'balanced');
+        assign('header-map-projection', 'value', 'equal-earth');
         assign('header-atlas-world', 'checked', true);
         assign('header-atlas-continents', 'checked', true);
         assign('header-atlas-regions', 'checked', true);

@@ -255,7 +255,9 @@ def _sample_projection_row(source: np.ndarray, longitude: np.ndarray,
     lat = latitude[valid]
     source_x = ((lon / (2.0 * np.pi) + 0.5) * width - 0.5) % width
     source_y = np.clip((0.5 - lat / np.pi) * height - 0.5, 0, height - 1)
-    x0 = np.floor(source_x).astype(np.int64)
+    # A longitude of exactly +180 lands on `width` after the modulo's
+    # floating slack; wrap it like any other column.
+    x0 = np.floor(source_x).astype(np.int64) % width
     y0 = np.floor(source_y).astype(np.int64)
     x1 = (x0 + 1) % width
     y1 = np.minimum(y0 + 1, height - 1)

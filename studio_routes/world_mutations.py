@@ -178,6 +178,23 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     return JsonResponse({"overrides": overrides, "lore": lore})
 
 
+def patch_presentation(_world_id: str, world_dir: str, body: Body,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """The projection every sheet of this world is shown in, from now on."""
+    from world.presentation import (PROJECTIONS, describe, projection_options,
+                                    save_presentation)
+    requested = str((body or {}).get("projection") or "").strip().lower().replace("_", "-")
+    if requested and requested not in PROJECTIONS:
+        return JsonResponse({"error": "Unknown projection",
+                             "options": projection_options()}, 400)
+    try:
+        current = save_presentation(world_dir, {"projection": requested})
+    except OSError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({**current, "projection_detail": describe(current["projection"]),
+                         "options": projection_options()})
+
+
 def patch_world(world_id: str, _world_dir: str, body: Body,
                 _params: Mapping[str, str]) -> JsonResponse:
     from world.manager import update_world
@@ -200,6 +217,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
+    _world_route("/api/worlds/{world_id}/presentation", "presentation",
+                 patch_presentation),
     _world_route("/api/worlds/{world_id}", None, patch_world),
 )
 

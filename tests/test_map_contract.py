@@ -190,7 +190,7 @@ def test_map_types_cover_static_dynamic_vector_globe_atlas_and_projection(tmp_pa
     projection = next(view for view in views.values()
                       if view["id"].startswith("projection_"))
     assert projection["contract"]["delivery"]["map_type"] == "projection"
-    assert views["relief"]["projection"]["id"] == "equirectangular"
+    assert views["relief"]["projection"]["id"] == "equal-earth"
     assert views["globes"]["projection"]["id"] == "orthographic"
     assert projection["projection"]["id"] == "mercator"
 

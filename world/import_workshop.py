@@ -930,23 +930,51 @@ def _elevation_from(field: np.ndarray, kind: str, sea_level: float,
     return np.where(land, above * 6500.0, -below * 8000.0)
 
 
-def _hypsometric_field(rgb: Optional[np.ndarray], land: np.ndarray) -> np.ndarray:
-    """Approximate a conventional physical-map colour ramp as 0..1 relief."""
+def _hypsometric_field(rgb: Optional[np.ndarray], land: np.ndarray, *,
+                       smooth_radius: Optional[int] = None) -> np.ndarray:
+    """Approximate a conventional physical-map colour ramp as 0..1 relief.
+
+    Green is conventionally low, yellow and tan mid, brown high and near-white
+    the highest. The ramp is read per pixel and then smoothed *over the land
+    alone*, at a radius of a few percent of the sheet, because on a drawn map
+    every stamped tree, hatch line and outline is darker or lighter than its
+    surroundings: read raw, each one became a hill and the ground between two
+    of them a hollow that hydrology filled with a lake. The sheet's own spread
+    of tints is laid between the shore and the foothills; painted ranges rise
+    above that from their class, not from their pixels. This is an
+    approximation surfaced in the report, never a claim to recover the
+    cartographer's DEM.
+    """
     if rgb is None:
         raise ValueError("A hypsometric interpretation needs a colour image")
     colour = np.asarray(rgb, dtype=float)
+    land = np.asarray(land, dtype=bool)
     red, green, blue = (colour[..., index] for index in range(3))
-    # Green is conventionally low, yellow/tan mid, brown high, and near-white
-    # the highest terrain. This is deliberately an approximation surfaced in
-    # the report, never a claim to recover the cartographer's original DEM.
     warmth = np.clip(red - blue, 0.0, 1.0)
     brown = np.clip(red - green, 0.0, 1.0)
     pale = np.clip(colour.min(axis=2) - 0.72, 0.0, 0.28) / 0.28
     vegetation = np.clip(green - np.maximum(red, blue), 0.0, 1.0)
-    height = 0.56 + warmth * 0.25 + brown * 0.38 + pale * 0.24 \
-        - vegetation * 0.10
-    ocean_depth = 0.30 - np.clip(blue - red, 0.0, 1.0) * 0.18
-    return np.where(land, np.clip(height, 0.51, 1.0),
+    ramp = warmth * 0.25 + brown * 0.38 + pale * 0.24 - vegetation * 0.10
+    depth = np.clip(blue - red, 0.0, 1.0)
+
+    height, width = land.shape
+    radius = (int(smooth_radius) if smooth_radius is not None
+              else max(2, min(height, width) // 40))
+
+    def masked_blur(values: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        weight = _blur(mask.astype(float), radius)
+        total = _blur(np.where(mask, values, 0.0), radius)
+        return np.where(weight > 1e-6, total / np.maximum(weight, 1e-6), 0.0)
+
+    ramp_land = masked_blur(ramp, land)
+    if land.any():
+        low, high = np.percentile(ramp_land[land], [5, 98])
+    else:
+        low, high = 0.0, 1.0
+    unit = np.clip((ramp_land - low) / max(float(high - low), 1e-6), 0.0, 1.0) ** 2
+    land_height = HYPSOMETRIC_SHORE + unit * (HYPSOMETRIC_FOOTHILLS - HYPSOMETRIC_SHORE)
+    ocean_depth = 0.30 - masked_blur(depth, ~land) * 0.18
+    return np.where(land, np.clip(land_height, HYPSOMETRIC_SHORE, 1.0),
                     np.clip(ocean_depth, 0.02, 0.49))
 
 
@@ -1052,6 +1080,41 @@ def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
 
 
 COLOUR_KINDS = ("colour-map", "hypsometric-map", "contour-map")
+#: The classes are read at one size for the workshop table and for the
+#: sidecar generation honours, so the row an author corrects is the row the
+#: world gets. It is about a simulation grid's width: finer buys nothing the
+#: grid can carry, coarser blurs a stamped forest into its neighbours.
+READING_WIDTH = 1024
+
+
+def _reading_shape(shape) -> Tuple[int, int]:
+    height, width = int(shape[0]), int(shape[1])
+    if width <= READING_WIDTH:
+        return height, width
+    return max(1, int(round(height * READING_WIDTH / width))), READING_WIDTH
+
+
+def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
+                    ocean_sensitivity: float,
+                    operations: Sequence[Mapping[str, Any]]
+                    ) -> Tuple[np.ndarray, Dict[str, Any], int]:
+    """The land mask the author confirms: the kind's reading plus despeckling."""
+    land, interpretation = _land_for_kind(
+        cleaned, resolved, sea_level, ocean_sensitivity, operations)
+    specks_removed = 0
+    for step in operations or []:
+        if str((step or {}).get("op") or "") == "despeckle":
+            land, specks_removed = _despeckle(
+                land, max(1, int(step.get("min_cells", 6))))
+            land, thin_removed = _remove_thin_land_artifacts(land)
+            specks_removed += thin_removed
+    return land, interpretation, specks_removed
+#: Where a hypsometric sheet's land sits in the prepared 0..1 surface: just
+#: above the sea-level half for the lowest tint, the foothills for the highest.
+#: With the default 6,500 m ceiling that is roughly 65 m to 1,800 m, and the
+#: square in between keeps most land low; painted ranges rise beyond it by class.
+HYPSOMETRIC_SHORE = 0.505
+HYPSOMETRIC_FOOTHILLS = 0.64
 
 
 def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
@@ -1079,13 +1142,58 @@ def read_map_meaning(cleaned: Mapping[str, Any], land: np.ndarray,
                            "heightfield", "elevation-metres") else "") + "."),
             "summary": "No classes read: not a colour map.",
         }
+    height, width = _reading_shape(np.asarray(land).shape)
+    rgb = _resize_rgb(rgb, width, height)
+    land = _resize(np.asarray(land, dtype=float), width, height) >= 0.5
     reading = map_reading.read_classes(rgb, land, legend=legend)
     report = map_reading.json_safe(reading)
     report["summary"] = map_reading.describe(reading)
     report["overlay_data_url"] = map_reading.overlay_png_data_url(
         reading["class_index"])
+    report["reading_shape"] = [int(height), int(width)]
     report["_class_index"] = reading["class_index"]
     return report
+
+
+def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str, Any]] = None
+                         ) -> Dict[str, Any]:
+    """Does this sheet look like a whole planet, or a region of one?
+
+    A map whose land never reaches the edge of the picture, with water all
+    round it, is a region: its author drew one continent, not a globe, and
+    stretching it across a sphere puts its north coast at the pole. Land
+    that runs off the edge is the sign of a whole-world sheet whose
+    continents continue round the back. The author is told the reason and
+    can choose either way.
+    """
+    land = np.asarray(land, dtype=bool)
+    height, width = land.shape
+    depth = max(1, min(height, width) // 40)
+    edge = np.zeros(land.shape, dtype=bool)
+    edge[:depth, :] = edge[-depth:, :] = True
+    edge[:, :depth] = edge[:, -depth:] = True
+    edge_land = float(land[edge].mean()) if edge.any() else 0.0
+    land_share = float(land.mean())
+    rows = np.nonzero(land.any(axis=1))[0]
+    cols = np.nonzero(land.any(axis=0))[0]
+    if not len(rows):
+        return {"suggested": "planet", "edge_land_share": 0.0, "land_share": 0.0,
+                "reason": "No land was read, so the sheet is taken as a whole planet."}
+    extent_share = ((rows[-1] - rows[0] + 1) / height) * ((cols[-1] - cols[0] + 1) / width)
+    if edge_land < 0.02 and extent_share < 0.9:
+        return {
+            "suggested": "region", "edge_land_share": round(edge_land, 4),
+            "land_share": round(land_share, 4),
+            "reason": ("The land sits inside the picture with water all round it: "
+                       "this reads as one region of a larger planet. Atlas can "
+                       "generate the rest of the world around it."),
+        }
+    return {
+        "suggested": "planet", "edge_land_share": round(edge_land, 4),
+        "land_share": round(land_share, 4),
+        "reason": ("Land runs to the edge of the picture, as a whole-world sheet's "
+                   "continents do when they continue round the back."),
+    }
 
 
 def inspect(data: bytes, filename: str = "",
@@ -1110,6 +1218,7 @@ def inspect(data: bytes, filename: str = "",
     elevation = result.pop("elevation")
     result["intents"] = intent_report(intents, resolved)
     result["plan"] = rebuild_plan(resolved)
+    result["world_extent"] = suggest_world_extent(land, result.get("interpretation"))
     result["source"] = {"filename": str(filename or ""),
                         "shape": source["shape"],
                         "working_shape": source.get("working_shape",
@@ -1118,11 +1227,15 @@ def inspect(data: bytes, filename: str = "",
     result["_land"] = land
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
-    # The map's meaning, read at preview size from the cleaned colours.
+    # The map's meaning, read from the cleaned colours and the confirmed
+    # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
-    cleaned = dict(cleaned)
-    cleaned["rgb"] = _resize_rgb(cleaned.get("rgb"), land.shape[1], land.shape[0])
-    reading = read_map_meaning(cleaned, land, resolved, legend)
+    if resolved in COLOUR_KINDS and cleaned.get("rgb") is not None:
+        confirmed, _interpretation, _specks = _confirmed_land(
+            cleaned, resolved, sea_level, ocean_sensitivity, operations)
+    else:
+        confirmed = land
+    reading = read_map_meaning(cleaned, confirmed, resolved, legend)
     reading.pop("_class_index", None)
     result["reading"] = reading
     return result
@@ -1160,9 +1273,15 @@ def render_preview_data_url(result: Mapping[str, Any]) -> str:
 
 
 def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
-                           *, categorical: bool = False
+                           *, categorical: bool = False,
+                           centre_latitude: float = 0.0
                            ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
-    """Centre one regional source on a 2:1 global canvas with a coverage mask."""
+    """Place one regional source on a 2:1 global canvas with a coverage mask.
+
+    The source is centred on the meridian and on ``centre_latitude``, kept
+    whole inside the canvas: an author who drew a northern kingdom can put
+    it in the north without its top row becoming the pole.
+    """
     source = np.asarray(array)
     canvas_height, canvas_width = 512, 1024
     fraction = float(np.clip(coverage_fraction, 0.20, 0.90))
@@ -1186,13 +1305,19 @@ def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
         canvas = np.zeros((canvas_height, canvas_width), dtype=bool)
     else:
         canvas = np.zeros((canvas_height, canvas_width), dtype=np.float32)
-    top = (canvas_height - target_height) // 2
+    latitude = float(np.clip(float(centre_latitude or 0.0), -80.0, 80.0))
+    centre_row = (90.0 - latitude) / 180.0 * canvas_height
+    top = int(round(centre_row - target_height / 2.0))
+    top = max(0, min(canvas_height - target_height, top))
     left = (canvas_width - target_width) // 2
     canvas[top:top + target_height, left:left + target_width] = resized_array
     coverage = np.zeros((canvas_height, canvas_width), dtype=bool)
     coverage[top:top + target_height, left:left + target_width] = True
     return canvas, coverage, {
         "requested_longitude_fraction": round(fraction, 3),
+        "centre_latitude": round(latitude, 2),
+        "placed_latitudes": [round(90.0 - (top + target_height) / canvas_height * 180.0, 2),
+                             round(90.0 - top / canvas_height * 180.0, 2)],
         "canvas_shape": [canvas_height, canvas_width],
         "placed_shape": [target_height, target_width],
         "placed_bounds_pixels": [top, left, top + target_height,
@@ -1208,6 +1333,7 @@ def prepare_generation(data: bytes, filename: str = "",
                        max_source_bytes: int = MAX_SOURCE_BYTES,
                        complete_world: bool = False,
                        coverage_fraction: float = 0.68,
+                       centre_latitude: float = 0.0,
                        legend: Optional[Sequence[Mapping[str, Any]]] = None
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
@@ -1228,15 +1354,8 @@ def prepare_generation(data: bytes, filename: str = "",
             and source.get("rgb") is None:
         raise ValueError(f"A {resolved} interpretation needs a colour image")
     cleaned = apply_operations(source, operations)
-    land, interpretation = _land_for_kind(
+    land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations)
-    specks_removed = 0
-    for step in operations or []:
-        if str((step or {}).get("op") or "") == "despeckle":
-            land, specks_removed = _despeckle(
-                land, max(1, int(step.get("min_cells", 6))))
-            land, thin_removed = _remove_thin_land_artifacts(land)
-            specks_removed += thin_removed
 
     land_share = float(land.mean())
     if land_share < 0.005 or land_share > 0.995:
@@ -1257,7 +1376,8 @@ def prepare_generation(data: bytes, filename: str = "",
         coverage = None
         if complete_world:
             land, coverage, completion = _place_on_world_canvas(
-                land, coverage_fraction, categorical=True)
+                land, coverage_fraction, categorical=True,
+                centre_latitude=centre_latitude)
         pixels = np.empty((*land.shape, 3), dtype=np.uint8)
         pixels[~land] = (24, 72, 156)
         pixels[land] = (255, 255, 255)
@@ -1275,7 +1395,7 @@ def prepare_generation(data: bytes, filename: str = "",
         field = np.asarray(cleaned["field"], dtype=np.float32)
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
-                field, coverage_fraction)
+                field, coverage_fraction, centre_latitude=centre_latitude)
             np.savez_compressed(
                 output, elevation=field,
                 coverage=coverage.astype(np.uint8))
@@ -1292,7 +1412,7 @@ def prepare_generation(data: bytes, filename: str = "",
         coverage = None
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
-                field, coverage_fraction)
+                field, coverage_fraction, centre_latitude=centre_latitude)
         pixels = np.rint(field * 255.0).astype(np.uint8)
         if coverage is not None:
             pixels = np.dstack((pixels, pixels, pixels,

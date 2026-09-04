@@ -164,6 +164,7 @@ BRIEF = {
     "header-atlas-label-output": "NESTED:composer-options",
     "header-atlas-label-profile": "NESTED:composer-options",
     "header-lake-display-profile": "NESTED:composer-options",
+    "header-map-projection": "NESTED:composer-options",
     "open-manual": "NESTED:composer-options",
 
     # --- the optional setup guide -----------------------------------------
@@ -394,7 +395,7 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 118, (
+    assert controls <= 119, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "

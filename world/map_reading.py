@@ -85,42 +85,130 @@ def _hsl(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     return (hue * 60.0) % 360.0, np.clip(sat, 0.0, 1.0), light
 
 
-def quantise(rgb: np.ndarray, colours: int = QUANTISE_COLOURS
+def quantise(rgb: np.ndarray, colours: int = QUANTISE_COLOURS,
+             mask: Optional[np.ndarray] = None
              ) -> Tuple[np.ndarray, np.ndarray]:
-    """Cluster labels per pixel and cluster centres in 0..1."""
-    image = Image.fromarray(
-        np.clip(np.asarray(rgb, dtype=float) * 255.0, 0, 255).astype(np.uint8),
-        mode="RGB").quantize(colors=colours, method=Image.Quantize.MEDIANCUT,
-                             dither=Image.Dither.NONE)
-    labels = np.asarray(image, dtype=np.int16)
-    count = int(labels.max()) + 1
+    """Cluster labels per pixel and cluster centres in 0..1.
+
+    With a mask, only the pixels inside it are clustered and the rest are
+    labelled -1. The sea of a painted map is a dozen shades of textured blue
+    that would otherwise take most of the palette, leaving the land a handful
+    of clusters too coarse to tell a canopy from a range.
+    """
+    pixels = np.clip(np.asarray(rgb, dtype=float) * 255.0, 0, 255).astype(np.uint8)
+    if mask is None:
+        image = Image.fromarray(pixels, mode="RGB").quantize(
+            colors=colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        labels = np.asarray(image, dtype=np.int16)
+        count = int(labels.max()) + 1
+        palette = np.asarray(image.getpalette(), dtype=float).reshape(-1, 3)
+        return labels, palette[:count] / 255.0
+    mask = np.asarray(mask, dtype=bool)
+    chosen = pixels[mask]
+    labels = np.full(mask.shape, -1, dtype=np.int16)
+    if chosen.shape[0] == 0:
+        return labels, np.zeros((0, 3), dtype=float)
+    # The chosen pixels are laid out as a strip image; the padding repeats a
+    # real pixel so it cannot seed a phantom cluster.
+    width = 1024
+    rows = (chosen.shape[0] + width - 1) // width
+    strip = np.empty((rows * width, 3), dtype=np.uint8)
+    strip[:chosen.shape[0]] = chosen
+    strip[chosen.shape[0]:] = chosen[-1]
+    image = Image.fromarray(strip.reshape(rows, width, 3), mode="RGB").quantize(
+        colors=colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    strip_labels = np.asarray(image, dtype=np.int16).ravel()[:chosen.shape[0]]
+    labels[mask] = strip_labels
+    count = int(strip_labels.max()) + 1
     palette = np.asarray(image.getpalette(), dtype=float).reshape(-1, 3)
     return labels, palette[:count] / 255.0
+
+
+def cluster_texture(rgb: np.ndarray, labels: np.ndarray, land: np.ndarray,
+                    count: int) -> np.ndarray:
+    """How much each cluster's pixels vary from their neighbours, relative
+    to the land's median cluster: 1 is ordinary, well above 1 is hatching or
+    stamped symbols. Colour says what a patch is painted as; texture says
+    whether it is drawn relief.
+
+    Only a region's deep interior is measured -- pixels a few steps away
+    from any boundary between majority labels -- so a thin flat band is not
+    mistaken for hatching by its own edges, while the hatch lines inside a
+    drawn range still count against the fill between them. A flat map has
+    no interior texture and every cluster reads as 1, so the rules fall
+    back to colour alone.
+    """
+    colour = np.asarray(rgb, dtype=float)
+    labels = np.asarray(labels)
+    land = np.asarray(land, dtype=bool)
+    luminance = colour[..., 0] * 0.299 + colour[..., 1] * 0.587 + colour[..., 2] * 0.114
+    detail = np.abs(luminance - _box_blur(luminance, 2))
+    majority = coherent_classes(labels, land, radius=2)
+    boundary = np.zeros(labels.shape, dtype=bool)
+    boundary[1:, :] |= majority[1:, :] != majority[:-1, :]
+    boundary[:, 1:] |= majority[:, 1:] != majority[:, :-1]
+    interior = land & (labels >= 0) & (_box_blur(boundary.astype(float), 3) <= 1e-9)
+    inside = labels[interior].ravel()
+    totals = np.bincount(inside, minlength=count).astype(float)
+    summed = np.bincount(inside, weights=detail[interior].ravel(), minlength=count)
+    per_cluster = np.where(totals > 0, summed / np.maximum(totals, 1.0), np.nan)
+    measured = ~np.isnan(per_cluster)
+    reference = float(np.median(per_cluster[measured])) if measured.any() else 0.0
+    if reference < 1e-4:
+        return np.ones(count, dtype=float)
+    return np.where(measured, per_cluster / reference, 1.0)
 
 
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
 
+#: A cluster whose pixels vary this many times more than the land's median
+#: cluster is drawn relief (hatching, stamped peaks), whatever its colour.
+DRAWN_RELIEF_TEXTURE = 1.5
+
+
 def guess_class(centre: Sequence[float], *, land_share: float = 1.0,
-                map_light: float = 0.5) -> Tuple[str, float, str]:
+                map_light: float = 0.5, texture: float = 1.0,
+                sea_colour: Optional[Sequence[float]] = None
+                ) -> Tuple[str, float, str]:
     """One cluster's class, confidence, and the reason in plain words.
 
     `land_share` is how much of the cluster lies inside the detected land;
     `map_light` is the median lightness of the map's land, so a pale
-    sepia sheet does not read every tan as desert.
+    sepia sheet does not read every tan as desert; `texture` is the
+    cluster's grain relative to the land's median (see `cluster_texture`).
+    The rules cover both the natural-map convention (green low, tan dry,
+    brown high, white cold) and the illustrated one, where forests are
+    stamped olive or pink canopies and ranges are hatched tan and white.
     """
     centre = np.asarray(centre, dtype=float)
     hue, sat, light = (float(v) for v in _hsl(centre))
+    red, green, blue = (float(v) for v in centre)
     # Chroma (the spread between channels) says "how coloured" better than
     # HSL saturation, which inflates for near-white and near-black tints.
     chroma = float(centre.max() - centre.min())
+    hatched = texture >= DRAWN_RELIEF_TEXTURE
     if land_share < 0.4:
         return "water", 0.9 if land_share < 0.15 else 0.65, \
             "lies in the detected sea"
-    # Ice: near-white, almost no colour.
+    # The sea's own colour inside the land: a lake or inland sea.
+    if sea_colour is not None and float(np.linalg.norm(
+            centre - np.asarray(sea_colour, dtype=float))) < 0.12:
+        return "water", 0.75, "the sea's own colour, inside the land: a lake"
+    # Blue inside the land: a lake, an inland sea, or a drawn river.
+    if 195 <= hue < 250 and sat >= 0.12 and chroma >= 0.08 and light < 0.72:
+        return "water", 0.7, "blue inside the land: a lake or river"
+    # Ice: near-white, almost no colour; hatched, it is a drawn peak.
     if light > 0.86 and chroma < 0.12:
+        if hatched:
+            return "mountains", 0.6, "near-white with strong hatching: drawn peaks"
         return "ice", 0.8, "near-white with almost no colour"
+    # Pale cream: bare parchment, or drawn peaks when hatched.
+    if light >= 0.85 and chroma < 0.2:
+        if hatched:
+            return "mountains", 0.6, "pale cream with strong hatching: drawn peaks"
+        return "unknown", 0.3, "pale cream: bare parchment"
     # Wetland: teal and blue-green, mid lightness.
     if 150 <= hue < 200 and sat >= 0.15 and 0.28 <= light <= 0.68:
         return "wetland", 0.6, "teal, between green and blue"
@@ -130,11 +218,29 @@ def guess_class(centre: Sequence[float], *, land_share: float = 1.0,
     # Grassland: lighter green and yellow-green.
     if 62 <= hue < 170 and sat >= 0.12:
         return "grassland", 0.7, "light green or yellow-green"
-    # Desert and steppe: tan, yellow, orange with real colour.
+    if 50 <= hue < 62 and sat >= 0.12 and red - green <= 0.03 and light >= 0.45:
+        return "grassland", 0.6, "yellow-green, no red in it"
+    # Pink and magenta: blossom, the flowering woodland of illustrated maps.
+    if (hue >= 290 or hue < 25) and sat >= 0.2 and chroma >= 0.12 \
+            and 0.45 <= light <= 0.9 and blue >= 0.95 * green:
+        return "forest", 0.55, "pink: flowering woodland, as illustrated maps draw it"
+    # Warm brown, darker than tan: the highland of a physical map and the
+    # fill of a drawn range alike.
+    if 15 <= hue < 35 and light < 0.55 and sat >= 0.25:
+        return "mountains", 0.55, "warm brown: highland"
+    # Desert and steppe: tan, yellow, orange with real colour; hatched, it is
+    # a drawn range in the warm brown physical maps and illustrations use.
     if 22 <= hue < 62 and sat >= 0.22 and light >= 0.45:
+        if hatched:
+            return "mountains", 0.6, "tan with strong hatching: drawn relief"
         return "desert", 0.75 if sat >= 0.35 else 0.6, "tan, yellow or orange"
-    # Tundra: pale, greyish, faintly green or blue.
+    # Dark olive and khaki: the canopy colour illustrated maps stamp forests in.
+    if 30 <= hue < 80 and light < 0.5 and green - blue >= 0.08 and red - green <= 0.1:
+        return "forest", 0.6, "dark olive: a stamped canopy"
+    # Pale and grey: tundra when faintly tinted, bare rock or drawn peaks when not.
     if light >= 0.6 and chroma < 0.14:
+        if chroma < 0.05 or hatched:
+            return "mountains", 0.5, "pale grey: bare rock or drawn peaks"
         return "tundra", 0.5, "pale and grey"
     # Mountains: dark or grey-brown, little colour.
     if (light < 0.5 and chroma < 0.2) or (10 <= hue < 45 and light < 0.42):
@@ -158,13 +264,63 @@ def _normalise_legend(legend: Optional[Iterable[Mapping[str, Any]]]
     return out
 
 
+def _box_blur(field: np.ndarray, radius: int) -> np.ndarray:
+    """Separable box mean with edge padding; small and dependency-free."""
+    radius = max(0, int(radius))
+    if radius < 1:
+        return np.asarray(field, dtype=float)
+    out = np.asarray(field, dtype=float)
+    window = 2 * radius + 1
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (radius, radius)
+        padded = np.pad(out, pad, mode="edge")
+        summed = np.cumsum(padded, axis=axis)
+        summed = np.concatenate([np.zeros_like(np.take(summed, [0], axis=axis)), summed], axis=axis)
+        upper = np.take(summed, np.arange(window, window + out.shape[axis]), axis=axis)
+        lower = np.take(summed, np.arange(0, out.shape[axis]), axis=axis)
+        out = (upper - lower) / window
+    return out
+
+
+def coherent_classes(class_index: np.ndarray, land: np.ndarray,
+                     radius: Optional[int] = None) -> np.ndarray:
+    """The majority class around each land cell, at the scale of a stamp.
+
+    An illustrated forest is hundreds of tree symbols with the ground
+    showing between them; read pixel by pixel it is salt and pepper, and
+    once each grain drives relief the ground between two trees is a pit.
+    Voting over a window a little larger than one symbol turns the stamps
+    back into the region the author painted. The sea is never voted over.
+    """
+    raster = np.asarray(class_index, dtype=np.int16)
+    land = np.asarray(land, dtype=bool)
+    height, width = raster.shape
+    radius = int(radius) if radius is not None else max(1, min(height, width) // 80)
+    if radius < 1:
+        return raster.astype(np.int8)
+    present = [int(v) for v in np.unique(raster[land])] if land.any() else []
+    if len(present) < 2:
+        return raster.astype(np.int8)
+    best = np.full(raster.shape, -1.0)
+    winner = raster.copy()
+    for class_id in present:
+        votes = _box_blur(((raster == class_id) & land).astype(float), radius)
+        better = votes > best
+        winner = np.where(better, class_id, winner)
+        best = np.where(better, votes, best)
+    out = np.where(land, winner, raster)
+    return out.astype(np.int8)
+
+
 # ---------------------------------------------------------------------------
 # The reading
 # ---------------------------------------------------------------------------
 
 def read_classes(rgb: np.ndarray, land: np.ndarray, *,
                  legend: Optional[Iterable[Mapping[str, Any]]] = None,
-                 colours: int = QUANTISE_COLOURS) -> Dict[str, Any]:
+                 colours: int = QUANTISE_COLOURS,
+                 coherence: bool = True) -> Dict[str, Any]:
     """Classify a colour map's palette and return the class raster.
 
     Returns a dict with:
@@ -178,8 +334,15 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
     """
     rgb = np.asarray(rgb, dtype=float)
     land = np.asarray(land, dtype=bool)
-    labels, centres = quantise(rgb, colours)
+    # The land gets the whole palette; the detected sea is one cluster.
+    labels, centres = quantise(rgb, colours, mask=land)
+    sea_index = centres.shape[0]
+    sea_colour = (rgb[~land].mean(axis=0) if (~land).any()
+                  else np.array([0.14, 0.37, 0.66]))
+    labels = np.where(land, labels, sea_index).astype(np.int16)
+    centres = np.vstack([centres, sea_colour[None, :]]) if centres.size else sea_colour[None, :]
     count = centres.shape[0]
+    texture = cluster_texture(rgb, labels, land, count)
     totals = np.bincount(labels.ravel(), minlength=count).astype(float)
     on_land = np.bincount(labels[land].ravel(), minlength=count).astype(float)
     share = totals / max(float(totals.sum()), 1.0)
@@ -198,7 +361,8 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
             continue
         guessed, confidence, reason = guess_class(
             centres[index], land_share=float(land_share[index]),
-            map_light=map_light)
+            map_light=map_light, texture=float(texture[index]),
+            sea_colour=sea_colour if (~land).any() else None)
         chosen = overrides.get(index, guessed)
         cluster_class[index] = CLASS_IDS.index(chosen)
         colour = [int(round(v * 255.0)) for v in centres[index]]
@@ -213,16 +377,69 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
             "confidence": round(float(1.0 if index in overrides else confidence), 2),
             "reason": ("set by you" if index in overrides else reason),
             "from_legend": index in overrides,
+            "texture": round(float(texture[index]), 2),
         })
+    # Second pass, by neighbourhood. On a drawn map one colour serves two
+    # things: the dark ink of a range's hatching also draws the trunks and
+    # shade of stamped trees, and the peach between hatch lines is also the
+    # blossom of a flowering wood. Colour cannot tell them apart; company
+    # can. Confident pixels anchor each side -- canopy (forest, grassland,
+    # marsh) and range (warm brown, hatched peaks, ice) -- and each
+    # ambiguous cluster is measured against them at the scale of a stamp.
+    # A cluster with members on both sides is split pixel by pixel; one
+    # that lies almost wholly among ranges is their fill; the rest keep
+    # their colour's class. The author's legend wins over all of it.
+    mountain_id = CLASS_IDS.index("mountains")
+    forest_id = CLASS_IDS.index("forest")
+    pixel_class = cluster_class[labels]
+    by_cluster = {row["cluster"]: row for row in clusters}
+    ambiguous_rows = [row for row in clusters if not row["from_legend"] and (
+        row["reason"] == "dark brown or grey" or row["class"] in ("unknown", "desert", "tundra"))]
+    ambiguous = np.isin(labels, [row["cluster"] for row in ambiguous_rows]) & land
+    canopy_ids = [CLASS_IDS.index(name) for name in ("forest", "grassland", "wetland")]
+    range_ids = [mountain_id, CLASS_IDS.index("ice")]
+    canopy_anchor = land & ~ambiguous & np.isin(pixel_class, canopy_ids)
+    range_anchor = land & ~ambiguous & np.isin(pixel_class, range_ids)
+    split = np.zeros(labels.shape, dtype=np.int8)      # 0 keep, 1 forest, 2 mountains
+    if ambiguous.any() and (canopy_anchor.any() or range_anchor.any()):
+        reach = max(3, min(labels.shape) // 60)
+        canopy_votes = _box_blur(canopy_anchor.astype(float), reach)
+        range_votes = _box_blur(range_anchor.astype(float), reach)
+        canopy_side = ambiguous & (canopy_votes > range_votes) & (canopy_votes > 0.02)
+        range_side = ambiguous & (range_votes > canopy_votes) & (range_votes > 0.02)
+        for row in ambiguous_rows:
+            member = labels == row["cluster"]
+            total = max(int(member.sum()), 1)
+            canopy_share = float((member & canopy_side).sum() / total)
+            range_share = float((member & range_side).sum() / total)
+            if canopy_share >= 0.2 and range_share >= 0.2:
+                split[member & canopy_side] = 1
+                split[member & range_side] = 2
+                row.update({"reason": row["reason"] + "; split by company: forest among canopies, range among hatching",
+                            "canopy_share": round(canopy_share, 2), "range_share": round(range_share, 2)})
+            elif range_share >= 0.6:
+                cluster_class[row["cluster"]] = mountain_id
+                row.update({"class": "mountains", "guessed": "mountains", "confidence": 0.6,
+                            "reason": "lies among the hatching of a drawn range",
+                            "range_share": round(range_share, 2)})
+            elif canopy_share >= 0.6 and row["class"] == "unknown":
+                cluster_class[row["cluster"]] = forest_id
+                row.update({"class": "forest", "guessed": "forest", "confidence": 0.5,
+                            "reason": "lies among stamped canopies",
+                            "canopy_share": round(canopy_share, 2)})
     clusters.sort(key=lambda row: -row["share"])
 
     class_index = cluster_class[labels]
+    class_index = np.where(split == 1, forest_id, class_index)
+    class_index = np.where(split == 2, mountain_id, class_index)
     # A cluster the author or the rules call water, sitting inside detected
     # land, is a lake or inland sea; leave it to the class raster. A land
     # class sitting in the sea (a legend swatch, a compass rose) is noise:
     # the detected coastline wins there.
     water_id = CLASS_IDS.index("water")
     class_index = np.where(~land, water_id, class_index).astype(np.int8)
+    if coherence:
+        class_index = coherent_classes(class_index, land)
 
     counts = np.bincount(class_index.ravel(), minlength=len(CLASS_IDS)).astype(float)
     total = max(float(counts.sum()), 1.0)

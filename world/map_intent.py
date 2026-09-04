@@ -101,6 +101,25 @@ def _class_lookup(class_ids) -> Dict[int, Dict[str, Any]]:
             for index, cid in enumerate(class_ids)}
 
 
+def _drop_specks(mask: np.ndarray, minimum_neighbours: int = 2) -> np.ndarray:
+    """Keep cells of the mask with at least this many masked neighbours (8-way, wrapping in x)."""
+    mask = np.asarray(mask, dtype=bool)
+    count = np.zeros(mask.shape, dtype=np.int16)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy == 0 and dx == 0:
+                continue
+            shifted = np.roll(mask, dx, axis=1)
+            if dy:
+                shifted = np.roll(shifted, dy, axis=0)
+                if dy > 0:
+                    shifted[:dy, :] = False
+                else:
+                    shifted[dy:, :] = False
+            count += shifted
+    return mask & (count >= int(minimum_neighbours))
+
+
 def intent_fields(class_index: np.ndarray, land: np.ndarray, grid,
                   class_ids=None) -> Dict[str, Any]:
     """Grid-sized leanings from a grid-sized class raster.
@@ -146,15 +165,25 @@ def intent_fields(class_index: np.ndarray, land: np.ndarray, grid,
     # Classed dry land that is neither range, ice nor marsh: a colour map has
     # no relief of its own there, and perfectly flat wet lowland reads as
     # bog, so it gets a little undulation to drain.
-    lowland = np.zeros(raster.shape, dtype=bool)
+    # Unclassed land is included: left at the imported base while its
+    # neighbours rise, it was the hollow every lake pooled in.
+    lowland = land.copy()
     for index, spec in lookup.items():
-        if spec["water"] or spec["moisture"] is None or spec["relief"] in ("ridge", "high", "low"):
-            continue
-        lowland |= (raster == index) & land
+        if spec["water"] or spec["relief"] in ("ridge", "high", "low"):
+            lowland &= raster != index
+    # A lone range cell is a stamp's edge or a stray pixel, not a range:
+    # it would rise 350 m on its own and read as a pillar.
+    ridge = _drop_specks(ridge, minimum_neighbours=2)
+    lakes = np.zeros(raster.shape, dtype=bool)
+    for index, spec in lookup.items():
+        if spec["water"]:
+            lakes |= (raster == index) & land
+    # A lone water cell is a drawn river or a stray pixel, not a lake.
+    lakes = _drop_specks(lakes, minimum_neighbours=3)
     return {
         "moisture": moisture_s, "moisture_confidence": moisture_c,
         "temperature": temperature_s, "temperature_confidence": temperature_c,
-        "ridge": ridge, "ice": ice, "lowland": lowland,
+        "ridge": ridge, "ice": ice, "lowland": lowland, "lakes": lakes,
         "classed_land_share": round(share, 4),
     }
 
@@ -163,12 +192,174 @@ def intent_fields(class_index: np.ndarray, land: np.ndarray, grid,
 # Relief
 # ---------------------------------------------------------------------------
 
+def _components(mask: np.ndarray):
+    """Yield (rows, cols) of each 8-connected component of the mask, wrapping in x."""
+    mask = np.asarray(mask, dtype=bool)
+    height, width = mask.shape
+    seen = np.zeros(mask.shape, dtype=bool)
+    ys, xs = np.nonzero(mask)
+    for start_y, start_x in zip(ys, xs):
+        if seen[start_y, start_x]:
+            continue
+        seen[start_y, start_x] = True
+        stack = [(int(start_y), int(start_x))]
+        rows, cols = [], []
+        while stack:
+            y, x = stack.pop()
+            rows.append(y)
+            cols.append(x)
+            for dy in (-1, 0, 1):
+                ny = y + dy
+                if ny < 0 or ny >= height:
+                    continue
+                for dx in (-1, 0, 1):
+                    nx = (x + dx) % width
+                    if (dy or dx) and mask[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+        yield np.asarray(rows), np.asarray(cols)
+
+
+def drain_surface(elevation: np.ndarray, land: np.ndarray, *,
+                  within: Optional[np.ndarray] = None,
+                  lakes: Optional[np.ndarray] = None,
+                  lake_depth_m: float = 70.0,
+                  shallow_m: float = 8.0,
+                  step_m: float = 0.02) -> Dict[str, Any]:
+    """Let every basin on a synthetic surface drain to the sea, in place.
+
+    A surface built from a map's colours has hollows the author never drew:
+    a valley the ramp reads as low with a range raised around it, the ground
+    between two stamped symbols, a brown tint inside a green one. Left alone,
+    hydrology fills each one and a quarter of the continent drowns.
+
+    A priority flood from the sea finds every hollow and how it would spill.
+    Shallow ones (under ``shallow_m``) are simply raised to their spill
+    level, tilted a step per cell so they drain. Deep ones are *breached*
+    rather than filled: from each pit the flood's own path back toward the
+    sea is followed to the first ground lower than the pit, and that path
+    is cut down to a steady descent. A valley the author ringed with
+    mountains keeps its floor and gains the gorge its river leaves by,
+    instead of becoming a plateau at the height of the pass with rivers
+    running in parallel lines across it. Hollows the author *did* draw --
+    the ``lakes`` mask, the map's water class inside the land -- are kept,
+    sunk a lake's depth below their own floor so hydrology finds them as
+    lakes. Nothing outside ``within`` moves.
+    """
+    import heapq
+    elevation = np.asarray(elevation)
+    land = np.asarray(land, dtype=bool)
+    scope = land & (np.asarray(within, dtype=bool) if within is not None else True)
+    height, width = elevation.shape
+    surface = elevation.astype(np.float64)
+    lake_mask = (np.asarray(lakes, dtype=bool) & scope) if lakes is not None else np.zeros(scope.shape, dtype=bool)
+    neighbours = [(dy, dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+    report: Dict[str, Any] = {}
+
+    def flood(base: np.ndarray):
+        """Spill level and flood parent of every land cell, from the sea.
+
+        Land outside the scope is crossed but never moved, so a hollow whose
+        only way out climbs over it is raised to that spill, not breached.
+        """
+        filled = base.copy()
+        parent = np.full(base.shape, -1, dtype=np.int64)
+        done = ~land
+        sea = done.copy()   # frozen: seeds must not seed their own neighbours
+        heap = []
+        for dy, dx in neighbours:
+            shifted = np.roll(sea, (dy, dx), axis=(0, 1))
+            if dy == 1:
+                shifted[0, :] = False
+            elif dy == -1:
+                shifted[-1, :] = False
+            for y, x in zip(*np.nonzero(land & shifted)):
+                if not done[y, x]:
+                    done[y, x] = True
+                    heapq.heappush(heap, (filled[y, x], int(y), int(x)))
+        while heap:
+            level, y, x = heapq.heappop(heap)
+            for dy, dx in neighbours:
+                ny, nx = y + dy, (x + dx) % width
+                if ny < 0 or ny >= height or done[ny, nx]:
+                    continue
+                done[ny, nx] = True
+                parent[ny, nx] = y * width + x
+                if filled[ny, nx] <= level:
+                    filled[ny, nx] = level + step_m
+                heapq.heappush(heap, (filled[ny, nx], ny, nx))
+        return filled, parent
+
+    filled, parent = flood(surface)
+    depth = np.where(scope, filled - surface, 0.0)
+    breached = 0
+    channels = 0
+    # One gorge per hollow. Each pass finds the deep hollows, breaches each
+    # from its lowest cell along the flood's path to the first ground below
+    # it, and floods again: the rest of that hollow now drains through the
+    # gorge, its own floor kept. Carving from every low cell instead would
+    # cut a comb of parallel channels and rivers would run in lines.
+    for _pass in range(8):
+        deep = scope & (depth > shallow_m) & ~lake_mask
+        if not deep.any():
+            break
+        carved_any = False
+        for cells in _components(deep):
+            ys, xs = cells
+            lowest = int(np.argmin(surface[ys, xs]))
+            y, x = int(ys[lowest]), int(xs[lowest])
+            pit_level = float(surface[y, x])
+            path = [(y, x)]
+            cursor = parent[y, x]
+            leaves_scope = False
+            while cursor >= 0:
+                cy, cx = divmod(int(cursor), width)
+                if not scope[cy, cx]:
+                    leaves_scope = True
+                    break
+                path.append((cy, cx))
+                if surface[cy, cx] < pit_level:
+                    break
+                cursor = parent[cy, cx]
+            if len(path) < 2 or leaves_scope:
+                continue
+            end_y, end_x = path[-1]
+            end_level = min(float(surface[end_y, end_x]), pit_level - 0.5)
+            steps = len(path) - 1
+            for index, (py, px) in enumerate(path[1:], 1):
+                target = pit_level - (pit_level - end_level) * index / steps
+                if surface[py, px] > target:
+                    surface[py, px] = target
+                    breached += 1
+            channels += 1
+            carved_any = True
+        if not carved_any:
+            break
+        filled, parent = flood(surface)
+        depth = np.where(scope, filled - surface, 0.0)
+    # What is left is shallow: raise it to its tilted spill level.
+    shallow = scope & (depth > 0) & ~lake_mask
+    raised = int(shallow.sum())
+    surface = np.where(shallow, filled, surface)
+    report.update({"gorges": int(channels), "breached_cells": int(breached), "raised_cells": raised,
+                   "raised_max_m": round(float(depth[shallow].max()), 1) if raised else 0.0})
+    if lake_mask.any():
+        floor = float(surface[lake_mask].min())
+        surface = np.where(lake_mask, np.maximum(floor - float(lake_depth_m), 1.0), surface)
+        report["lake_cells"] = int(lake_mask.sum())
+    elevation[...] = np.where(scope, surface, elevation).astype(elevation.dtype)
+    return report
+
+
 def apply_relief(elevation: np.ndarray, land: np.ndarray, ridge: np.ndarray,
                  ice: np.ndarray, grid, *, seed: int = 1,
                  ridge_height_m: float = 2000.0,
                  ice_height_m: float = 320.0,
                  lowland: Optional[np.ndarray] = None,
-                 texture_m: float = 160.0) -> Dict[str, Any]:
+                 texture_m: float = 160.0,
+                 drain: bool = False,
+                 lakes: Optional[np.ndarray] = None,
+                 within: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Raise painted ranges and ice on the imported surface, in place.
 
     Ridges rise toward the middle of the painted range (distance to its edge,
@@ -186,6 +377,8 @@ def apply_relief(elevation: np.ndarray, land: np.ndarray, ridge: np.ndarray,
     report: Dict[str, Any] = {"ridge_cells": int(ridge.sum()), "ice_cells": int(ice.sum()),
                               "textured_cells": int(lowland.sum())}
     if not ridge.any() and not ice.any() and not lowland.any():
+        if drain:
+            report["drainage"] = drain_surface(elevation, land, within=within, lakes=lakes)
         return report
     rng = np.random.default_rng(int(seed) & 0xFFFFFFFF)
     noise = grid.smooth(rng.normal(0.0, 1.0, elevation.shape), passes=4, weight=0.5)
@@ -225,6 +418,8 @@ def apply_relief(elevation: np.ndarray, land: np.ndarray, ridge: np.ndarray,
         raised = np.where(ice, np.maximum(elevation, base + lift), elevation)
         report["ice_added_max_m"] = round(float((raised - elevation)[ice].max()), 1)
         elevation[...] = raised
+    if drain:
+        report["drainage"] = drain_surface(elevation, land, within=within, lakes=lakes)
     return report
 
 

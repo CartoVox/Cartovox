@@ -989,6 +989,16 @@
                       </select>
                     </label>
                     <small>This changes relief and illustrated-map drawing only. Lake data and scientific views stay complete.</small>
+                    <label>
+                      <span>Map projection</span>
+                      <select id="header-map-projection">
+                        <option value="equirectangular">Stretched grid · the simulation's own sheet</option>
+                        <option value="equal-earth" selected>Equal Earth · natural shapes, true areas</option>
+                        <option value="robinson">Robinson · the classic atlas look</option>
+                        <option value="mollweide">Mollweide · a full ellipse</option>
+                      </select>
+                    </label>
+                    <small>How every whole-world map and the world plate are shown. The simulation stays on its own grid; you can change this later from the Maps tab.</small>
                   </div>
                   <label class="switch">
                     <input type="checkbox" id="header-atlas" checked>
@@ -2480,6 +2490,16 @@
                       <a href="#" id="btn-dl-project-backup">Complete project backup (.atlas)</a>
                     </div>
                   </div>
+                  <label id="map-projection-control" class="map-detail-control map-projection-control"
+                         title="How this world's whole-world sheets are drawn. The stretched grid is the simulation's own; the others keep land its natural shape.">
+                    <span>Projection</span>
+                    <select id="map-projection-select" aria-label="Map projection" disabled>
+                      <option value="equirectangular" selected>Stretched</option>
+                      <option value="equal-earth">Equal Earth</option>
+                      <option value="robinson">Robinson</option>
+                      <option value="mollweide">Mollweide</option>
+                    </select>
+                  </label>
                   <label id="map-detail-control" class="map-detail-control">
                     <span>Map detail</span>
                     <select id="map-detail-select" aria-label="Map detail" disabled>
@@ -3886,6 +3906,7 @@
   <script src="dialogs.js"></script>
   <script src="library.js"></script>
   <script src="generation-jobs.js"></script>
+  <script src="map-projection.js"></script>
   <script src="map-annotations.js"></script>
   <script src="travel.js"></script>
   <script src="campaign.js"></script>

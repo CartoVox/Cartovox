@@ -193,3 +193,40 @@ def test_module_loads_before_app_and_private_compatibility_shims_remain():
         method = "init" if name == "setupImportWorkshop" else name
         assert f"importWorkshopDomain.{method}" in app
     assert "function dispose()" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_reader_suggests_region_or_planet_and_the_author_has_the_last_word():
+    result = _run("""
+      state.terrainImportUpload={name:'isle.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      const response={using_kind:'colour-map',preview_data_url:'data:image/png;base64,BBBB',
+        detected:{kind:'colour-map',confidence:.9,reason:'edge ocean'},
+        world_extent:{suggested:'region',reason:'The land sits inside the picture with water all round it.'},
+        after:{land_share:.3,landmasses:1},applied:[]};
+      const controller=workshopModule.create({...base,
+        fetch:async()=>({ok:true,json:async()=>response})});
+      controller.init();
+      await controller.inspectImportSource();
+      const first={complete:state.terrainImportUpload.interpretation.complete_world,
+        latitude:state.terrainImportUpload.interpretation.centre_latitude,
+        html:nodes['import-workshop'].innerHTML};
+      // The author says planet; a redraw must not overturn that.
+      const panel=nodes['import-workshop'];
+      panel.querySelectorAll=()=>[];
+      panel.listeners.change({target:{dataset:{importExtent:''},value:'planet',closest:()=>null}});
+      await controller.inspectImportSource();
+      const afterChoice=state.terrainImportUpload.interpretation.complete_world;
+      panel.listeners.change({target:{dataset:{importExtent:''},value:'region',closest:()=>null}});
+      panel.listeners.input({target:{dataset:{importLatitude:''},value:'45'}});
+      process.stdout.write(JSON.stringify({first,afterChoice,
+        final:state.terrainImportUpload.interpretation,overrides}));
+    """)
+    assert result["first"]["complete"] is True, "a lone continent is suggested as a region"
+    assert result["first"]["latitude"] == 0
+    assert "What does this map show?" in result["first"]["html"]
+    assert "water all round it" in result["first"]["html"]
+    assert 'value="region" data-import-extent' in result["first"]["html"]
+    assert result["afterChoice"] is False
+    assert result["final"]["complete_world"] is True
+    assert result["final"]["centre_latitude"] == 45

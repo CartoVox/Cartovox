@@ -51,6 +51,25 @@ def _resize_float(field: np.ndarray, width: int, height: int) -> np.ndarray:
     return np.asarray(image, dtype=np.float32)
 
 
+def _with_reference_detail(elevation: np.ndarray, land: np.ndarray,
+                           reference: np.ndarray, grid, *,
+                           amplitude_m: float = 110.0,
+                           valley_cells: int = 10) -> np.ndarray:
+    """Lay the generated relief's valleys over an imported colour-map surface."""
+    from .map_reading import _box_blur
+    elevation = np.asarray(elevation, dtype=np.float32)
+    if reference.shape != elevation.shape:
+        reference = _resize_float(reference, elevation.shape[1], elevation.shape[0])
+    detail = reference - _box_blur(reference, valley_cells)
+    scale = float(np.std(detail[land])) if land.any() else 0.0
+    if scale < 1e-6:
+        return elevation
+    detail = detail / scale
+    with_height = np.clip(elevation, 0.0, None) / 1500.0
+    added = detail * amplitude_m * (0.6 + with_height)
+    return np.where(land, np.maximum(elevation + added, 5.0), elevation).astype(np.float32)
+
+
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
@@ -243,9 +262,19 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         classes = resize_classes(sidecar["class_index"], grid.w, grid.h)
         intent = intent_fields(classes, land, grid, sidecar["class_ids"])
         elevation = np.asarray(elevation, dtype=np.float32).copy()
+        if not categorical and reference_elevation is not None:
+            # A surface read from a map's colours is broad ramp and painted
+            # range; it has no valleys, so water runs down its flanks in
+            # parallel lines. The generated tectonic relief has the
+            # dendritic detail erosion leaves: its fine part is laid over the
+            # imported land, gently on lowland and more on highland, without
+            # moving the coastline.
+            elevation = _with_reference_detail(
+                elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
         relief_report = apply_relief(
             elevation, land, intent["ridge"], intent["ice"], grid,
-            seed=int(getattr(cfg, "seed", 1) or 1), lowland=intent["lowland"])
+            seed=int(getattr(cfg, "seed", 1) or 1), lowland=intent["lowland"],
+            lakes=intent.get("lakes"), within=coverage, drain=True)
         map_reading_report = {
             "classed_land_share": intent["classed_land_share"],
             "relief": relief_report,

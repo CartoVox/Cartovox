@@ -220,7 +220,7 @@ def get_region_image(_world_id: str, world_dir: str, query: Query,
             float(query_value(query, "radius_km", "1200")),
             str(query_value(query, "view", "relief")),
         )
-        return BinaryResponse(body, "image/png", body_etag=True)
+        return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -304,7 +304,7 @@ def get_reading(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def get_rainfall_bands(_world_id: str, world_dir: str, _query: Query,
+def get_rainfall_bands(_world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     from world.render import PRECIPITATION_BANDS_FILENAME
 
@@ -313,7 +313,7 @@ def get_rainfall_bands(_world_id: str, world_dir: str, _query: Query,
         if not os.path.isfile(rainfall_path):
             from world.projection import render_saved_precipitation
             rainfall_path = render_saved_precipitation(world_dir)
-        return FileResponse(rainfall_path)
+        return _projected(FileResponse(rainfall_path), world_dir, query)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -329,7 +329,7 @@ def get_dynamic_map(_world_id: str, world_dir: str, query: Query,
         control_spec = dynamic_map_spec(world_dir, view) or {}
         body = render_dynamic_map(
             world_dir, view, **_dynamic_map_options(query, control_spec))
-        return BinaryResponse(body, "image/png", body_etag=True)
+        return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, KeyError, ValueError) as exc:
@@ -395,9 +395,9 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             "error": "The high-density drawing is temporarily unavailable.",
             "detail": str(exc),
         }, 503)
-    return FileResponse(
+    return _projected(FileResponse(
         target, content_type="image/png",
-        cache_control="private, no-cache, must-revalidate", etag=etag)
+        cache_control="private, no-cache, must-revalidate", etag=etag), world_dir, query)
 
 
 def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
@@ -704,12 +704,56 @@ def get_feature_selection(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def get_world_file(_world_id: str, world_dir: str, _query: Query,
+def _requested_projection(query: Query) -> str:
+    """The presentation projection a map request asks for, if any."""
+    from world.presentation import normalise_projection
+    raw = query_value(query, "projection", "") or ""
+    return normalise_projection(raw) if raw else "equirectangular"
+
+
+def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteResponse:
+    """Serve a whole-world PNG in the requested presentation projection.
+
+    A file is warped once per source revision and kept under
+    ``projections/<id>/presentation``; an in-memory render is warped on the
+    way out. Anything that is not a PNG, or a request without a projection,
+    passes through untouched.
+    """
+    projection = _requested_projection(query)
+    if projection == "equirectangular":
+        return response
+    from world.presentation import project_png_bytes, project_png_file
+    try:
+        if isinstance(response, FileResponse):
+            if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
+                return response
+            return FileResponse(
+                project_png_file(world_dir, response.path, projection),
+                download_name=response.download_name, content_type="image/png",
+                cache_control=response.cache_control)
+        if isinstance(response, BinaryResponse) and response.content_type == "image/png":
+            return BinaryResponse(project_png_bytes(response.body, projection),
+                                  "image/png", cache_control=response.cache_control,
+                                  body_etag=True)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": f"The map could not be projected: {exc}"}, 400)
+    return response
+
+
+def get_presentation(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.presentation import describe, load_presentation, projection_options
+    current = load_presentation(world_dir)
+    return JsonResponse({**current, "projection_detail": describe(current["projection"]),
+                         "options": projection_options()})
+
+
+def get_world_file(_world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
     file_path = os.path.realpath(os.path.join(world_dir, params.get("path", "")))
     if not file_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid path"}, 400)
-    return FileResponse(file_path)
+    return _projected(FileResponse(file_path), world_dir, query)
 
 
 PREVIEW_DIR = "previews"
@@ -870,7 +914,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
-def get_style(_world_id: str, world_dir: str, _query: Query,
+def get_style(_world_id: str, world_dir: str, query: Query,
               params: Mapping[str, str]) -> RouteResponse:
     style_key = params.get("path", "tolkien")
     if not STYLE_KEY_RE.fullmatch(style_key):
@@ -887,7 +931,7 @@ def get_style(_world_id: str, world_dir: str, _query: Query,
         except (OSError, KeyError, ValueError):
             pass
     if os.path.exists(style_path):
-        return FileResponse(style_path)
+        return _projected(FileResponse(style_path), world_dir, query)
     return JsonResponse({"error": "Style map not found"}, 404)
 
 
@@ -932,6 +976,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/cell", "cell", get_cell),
     _world_route("/api/worlds/{world_id}/edits", "edits", get_edits),
     _world_route("/api/worlds/{world_id}/maps", "maps", get_maps),
+    _world_route("/api/worlds/{world_id}/presentation", "presentation",
+                 get_presentation),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  get_lore_overrides),
     _world_route("/api/worlds/{world_id}/names", "names", get_names),

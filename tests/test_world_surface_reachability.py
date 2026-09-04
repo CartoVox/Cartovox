@@ -59,6 +59,7 @@ HOME = {
     "btn-zoom-out": PERSISTENT,
     "btn-zoom-reset": PERSISTENT,
     "map-detail-select": PERSISTENT,
+    "map-projection-select": PERSISTENT,
 
     # --- the map library -------------------------------------------------
     "layer-scroll-prev": "MODE:library",

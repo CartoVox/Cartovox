@@ -1232,6 +1232,21 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         arr[..., 1] += 4 * (1 - vig)
         img = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
+        # ---- presentation projection -----------------------------------
+        # The world plate is the one sheet that shows the whole sphere, so
+        # it takes the world's projection here, after the names and before
+        # the frame: the map inside the frame takes the projection's shape,
+        # the paper apparatus around it does not.
+        if mode == "world":
+            from .presentation import load_presentation, project_band
+            projection = load_presentation(cfg.out_dir)["projection"] \
+                if getattr(cfg, "out_dir", None) else "equirectangular"
+            if projection != "equirectangular":
+                band_south = float(region[0]) if region else -90.0
+                band_north = float(region[1]) if region else 90.0
+                img = project_band(img, projection, band_south, band_north,
+                                   background=(238, 228, 202))
+
         # ---- lay the plate onto a sheet with a margin ------------------
         sheet_height = H
         if band:

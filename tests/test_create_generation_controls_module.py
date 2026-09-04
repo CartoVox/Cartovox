@@ -119,6 +119,7 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
         "label_output": "unlabelled",
         "label_profile": "reference",
         "lake_profile": "major",
+        "projection": "equal-earth",
     }
     assert result["quick"] is True
     assert result["atlas"] is False
@@ -170,6 +171,7 @@ def test_reset_preferences_returns_every_create_output_option_to_default():
         "label_output": "both",
         "label_profile": "balanced",
         "lake_profile": "balanced",
+        "projection": "equal-earth",
     }
     assert result["saved"]["quick"] is False
     assert result["saved"]["atlas"] is True

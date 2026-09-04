@@ -196,13 +196,22 @@
     return url ? { url, scale, original: false } : original;
   }
 
+  /* A globe wraps the equirectangular sheet itself; a presentation
+     projection would fold the world twice, so it is dropped here. */
+  function withoutProjection(url) {
+    if (!url) return url;
+    return String(url).replace(/([?&])projection=[^&]*(&|$)/, (_m, lead, tail) => (tail ? lead : ''))
+      .replace(/[?&]$/, '');
+  }
+
   function globeTextureUrl(options = {}) {
     const capability = options.capability;
-    if (!density || !capability) return options.originalUrl || null;
-    return density.scaledUrl(
+    const original = withoutProjection(options.originalUrl);
+    if (!density || !capability) return original || null;
+    return withoutProjection(density.scaledUrl(
       capability.endpoint, capability.view || options.viewId, 1,
-      options.variant, options.originalUrl)
-      || options.originalUrl || null;
+      options.variant, original))
+      || original || null;
   }
 
   return {

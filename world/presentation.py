@@ -1,0 +1,350 @@
+"""How a world's maps are shown: the projection every sheet is drawn in.
+
+The simulation grid is equirectangular and always will be: every cell is
+kept, the seam wraps cleanly, and every scientific export reads it straight.
+But a rectangle that stretches the poles across its full width is not how
+anyone wants to *look* at a world. This module carries one presentation
+choice per world -- the projection -- and the maths and warps that let the
+data maps, the styles, the dynamic sheets and the illustrated world plate be
+served in it, while the interactive viewer projects its overlays the same
+way. Nothing here changes a saved field; a presentation is a lens.
+"""
+from __future__ import annotations
+
+import io
+import math
+import os
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+import numpy as np
+from PIL import Image
+
+from .manifest import atomic_write_json, read_json
+from .projection import PROJECTION_SPECS, _ROBINSON_X, _ROBINSON_Y
+
+PRESENTATION_FILE = "presentation.json"
+DEFAULT_PROJECTION = "equal-earth"
+
+#: The projections a world's sheets can be shown in, in the order the studio
+#: offers them. Each has a forward and an inverse here and in the browser.
+PROJECTIONS: Dict[str, Dict[str, str]] = {
+    "equirectangular": {
+        "label": "Stretched grid (equirectangular)",
+        "short": "Equirectangular",
+        "note": "The simulation's own sheet: longitude across, latitude down. "
+                "Land near the poles is stretched wide.",
+    },
+    "equal-earth": {
+        "label": "Equal Earth (natural, areas true)",
+        "short": "Equal Earth",
+        "note": "Continents keep their relative size and a natural shape; "
+                "the sheet is a gentle ellipse.",
+    },
+    "robinson": {
+        "label": "Robinson (classic atlas look)",
+        "short": "Robinson",
+        "note": "The compromise most printed atlases use: nothing is true, "
+                "nothing is badly wrong.",
+    },
+    "mollweide": {
+        "label": "Mollweide (ellipse, areas true)",
+        "short": "Mollweide",
+        "note": "A full ellipse with true areas; shapes stretch toward the rim.",
+    },
+}
+PROJECTION_IDS = tuple(PROJECTIONS)
+
+_EQUAL_EARTH = (1.340264, -0.081106, 0.000893, 0.003796)
+_ROBINSON_LATITUDES = np.arange(0.0, 95.0, 5.0)
+
+
+def normalise_projection(value: Any) -> str:
+    key = str(value or DEFAULT_PROJECTION).strip().lower().replace("_", "-")
+    aliases = {"plate-carree": "equirectangular", "stretched": "equirectangular",
+               "grid": "equirectangular", "equalearth": "equal-earth"}
+    key = aliases.get(key, key)
+    return key if key in PROJECTIONS else DEFAULT_PROJECTION
+
+
+def projection_options() -> list:
+    return [{"id": key, **spec} for key, spec in PROJECTIONS.items()]
+
+
+def sheet_aspect(projection: str) -> float:
+    """Width over height of a whole-world sheet in this projection."""
+    projection = normalise_projection(projection)
+    if projection == "equirectangular":
+        return 2.0
+    return float(PROJECTION_SPECS[projection]["aspect"])
+
+
+# ---------------------------------------------------------------------------
+# The file
+# ---------------------------------------------------------------------------
+
+def load_presentation(world_dir: str) -> Dict[str, Any]:
+    data = read_json(os.path.join(world_dir, PRESENTATION_FILE), {}) or {}
+    if not isinstance(data, Mapping):
+        data = {}
+    return {"projection": normalise_projection(data.get("projection"))}
+
+
+def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
+    current = load_presentation(world_dir)
+    if "projection" in updates:
+        current["projection"] = normalise_projection(updates.get("projection"))
+    os.makedirs(world_dir, exist_ok=True)
+    atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
+                      {"schema_version": 1, **current})
+    return current
+
+
+def describe(projection: str) -> Dict[str, Any]:
+    projection = normalise_projection(projection)
+    return {"id": projection, **PROJECTIONS[projection],
+            "aspect": round(sheet_aspect(projection), 5)}
+
+
+# ---------------------------------------------------------------------------
+# Forward and inverse, in sheet fractions
+#
+# Every projection maps (longitude, latitude) to a point on a whole-world
+# sheet whose top-left is (0, 0) and bottom-right is (1, 1). The browser
+# carries the same formulas; the tests hold the two to one another.
+# ---------------------------------------------------------------------------
+
+def _equal_earth_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    a1, a2, a3, a4 = _EQUAL_EARTH
+    theta = np.arcsin(np.sqrt(3.0) / 2.0 * np.sin(lat))
+    t2 = theta * theta
+    t6 = t2 * t2 * t2
+    x = (2.0 * np.sqrt(3.0) * lon * np.cos(theta)
+         / (3.0 * (a1 + 3.0 * a2 * t2 + t6 * (7.0 * a3 + 9.0 * a4 * t2))))
+    y = theta * (a1 + a2 * t2 + t6 * (a3 + a4 * t2))
+    return x, y
+
+
+def _equal_earth_extent() -> Tuple[float, float]:
+    a1, a2, a3, a4 = _EQUAL_EARTH
+    theta = math.asin(math.sqrt(3.0) / 2.0)
+    y_max = a1 * theta + a2 * theta ** 3 + a3 * theta ** 7 + a4 * theta ** 9
+    x_max = 2.0 * math.sqrt(3.0) * math.pi / (3.0 * a1)
+    return x_max, y_max
+
+
+def _mollweide_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    theta = lat.copy()
+    target = math.pi * np.sin(lat)
+    for _ in range(12):
+        step = (2.0 * theta + np.sin(2.0 * theta) - target) / (2.0 + 2.0 * np.cos(2.0 * theta) + 1e-12)
+        theta = theta - step
+    x = 2.0 * math.sqrt(2.0) / math.pi * lon * np.cos(theta)
+    y = math.sqrt(2.0) * np.sin(theta)
+    return x, y
+
+
+def _robinson_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    lat_deg = np.abs(np.degrees(lat))
+    x_coefficient = np.interp(lat_deg, _ROBINSON_LATITUDES, _ROBINSON_X)
+    y_coefficient = np.interp(lat_deg, _ROBINSON_LATITUDES, _ROBINSON_Y)
+    x = 0.8487 * x_coefficient * lon
+    y = 1.3523 * y_coefficient * np.sign(lat)
+    return x, y
+
+
+def _extent(projection: str) -> Tuple[float, float]:
+    if projection == "equal-earth":
+        return _equal_earth_extent()
+    if projection == "mollweide":
+        return 2.0 * math.sqrt(2.0), math.sqrt(2.0)
+    return 0.8487 * math.pi, 1.3523
+
+
+def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.ndarray, np.ndarray]:
+    """Sheet fractions (x right, y down, both 0..1) of the given degrees."""
+    projection = normalise_projection(projection)
+    lon = np.radians(((np.asarray(lon_deg, dtype=np.float64) + 180.0) % 360.0) - 180.0)
+    lat = np.radians(np.clip(np.asarray(lat_deg, dtype=np.float64), -90.0, 90.0))
+    if projection == "equirectangular":
+        return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
+    x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
+            "robinson": _robinson_forward}[projection](lon, lat)
+    x_max, y_max = _extent(projection)
+    return (x / x_max + 1.0) / 2.0, (1.0 - y / y_max) / 2.0
+
+
+def inverse_fraction(projection: str, fx: Any, fy: Any
+                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Degrees at the given sheet fractions, and whether each lies on the world."""
+    projection = normalise_projection(projection)
+    fx = np.asarray(fx, dtype=np.float64)
+    fy = np.asarray(fy, dtype=np.float64)
+    if projection == "equirectangular":
+        inside = (fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)
+        return fx * 360.0 - 180.0, 90.0 - fy * 180.0, inside
+    x_max, y_max = _extent(projection)
+    x = (fx * 2.0 - 1.0) * x_max
+    y = (1.0 - fy * 2.0) * y_max
+    if projection == "equal-earth":
+        a1, a2, a3, a4 = _EQUAL_EARTH
+        theta = np.clip(y / a1, -math.pi / 3.0, math.pi / 3.0)
+        for _ in range(10):
+            t2 = theta * theta
+            value = theta * (a1 + a2 * t2 + t2 * t2 * t2 * (a3 + a4 * t2))
+            derivative = a1 + 3.0 * a2 * t2 + t2 * t2 * t2 * (7.0 * a3 + 9.0 * a4 * t2)
+            theta = theta - (value - y) / derivative
+        sin_lat = 2.0 * np.sin(theta) / math.sqrt(3.0)
+        valid = np.abs(sin_lat) <= 1.000001
+        lat = np.arcsin(np.clip(sin_lat, -1.0, 1.0))
+        t2 = theta * theta
+        polynomial = a1 + 3.0 * a2 * t2 + t2 * t2 * t2 * (7.0 * a3 + 9.0 * a4 * t2)
+        lon = x * 3.0 * polynomial / (2.0 * math.sqrt(3.0) * np.cos(theta))
+    elif projection == "mollweide":
+        ratio = y / math.sqrt(2.0)
+        valid = np.abs(ratio) <= 1.0
+        theta = np.arcsin(np.clip(ratio, -1.0, 1.0))
+        lat = np.arcsin(np.clip((2.0 * theta + np.sin(2.0 * theta)) / math.pi, -1.0, 1.0))
+        cos_theta = np.cos(theta)
+        at_pole = cos_theta <= 1e-9
+        lon = np.where(at_pole, 0.0,
+                       math.pi * x / (2.0 * math.sqrt(2.0) * np.maximum(cos_theta, 1e-9)))
+        # At the very pole only the meridian's own point exists.
+        valid = valid & (~at_pole | (np.abs(x) < 1e-9))
+    else:
+        ratio = np.abs(y) / 1.3523
+        valid = ratio <= 1.0
+        lat_deg = np.interp(np.clip(ratio, 0.0, 1.0), _ROBINSON_Y, _ROBINSON_LATITUDES)
+        coefficient = np.interp(lat_deg, _ROBINSON_LATITUDES, _ROBINSON_X)
+        lon = x / (0.8487 * coefficient)
+        lat = np.radians(lat_deg) * np.sign(y)
+    valid = valid & (np.abs(lon) <= math.pi + 1e-9)
+    return np.degrees(lon), np.degrees(lat), valid
+
+
+# ---------------------------------------------------------------------------
+# Warping finished sheets
+# ---------------------------------------------------------------------------
+
+def project_image(image: Image.Image, projection: str, *,
+                  width: Optional[int] = None,
+                  background: Optional[Tuple[int, int, int]] = None) -> Image.Image:
+    """A whole-world equirectangular sheet, redrawn in the projection.
+
+    The result is RGBA with a transparent sky around the world unless a
+    background colour is given. Equirectangular returns the sheet unchanged.
+    """
+    projection = normalise_projection(projection)
+    if projection == "equirectangular":
+        return image if background is None else image.convert("RGB")
+    from .projection import reproject_compromise_image
+    caption = str(image.info.get("atlas_caption") or "") if hasattr(image, "info") else ""
+    body = image
+    if caption:
+        # The caption band sits on the polar rows; lift it off, warp the
+        # world, and write it back over the sky the projection leaves.
+        try:
+            band = int(image.info.get("atlas_caption_height") or 40)
+        except (TypeError, ValueError):
+            band = 40
+        body = image.crop((0, min(band, image.height - 2), image.width, image.height))
+        body = body.resize((image.width, image.height), Image.Resampling.LANCZOS)
+    warped = reproject_compromise_image(body, projection, width=width)
+    if caption:
+        _draw_caption(warped, caption)
+    if background is None:
+        return warped
+    sheet = Image.new("RGB", warped.size, tuple(background))
+    sheet.paste(warped, mask=warped.split()[3])
+    return sheet
+
+
+def _draw_caption(image: Image.Image, text: str) -> None:
+    """The data sheets' caption, in their own style, on a projected sheet."""
+    from PIL import ImageDraw, ImageFont
+    draw = ImageDraw.Draw(image, "RGBA")
+    try:
+        font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Times New Roman.ttf", 26)
+    except Exception:
+        font = ImageFont.load_default()
+    try:
+        width = int(draw.textlength(text, font=font)) + 28
+    except Exception:
+        width = image.width // 3
+    draw.rectangle([0, 0, min(image.width, width), 40], fill=(0, 0, 0, 110))
+    draw.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
+
+
+def project_png_bytes(data: bytes, projection: str, *,
+                      width: Optional[int] = None) -> bytes:
+    projection = normalise_projection(projection)
+    if projection == "equirectangular":
+        return data
+    with Image.open(io.BytesIO(data)) as image:
+        image.load()
+        warped = project_image(image, projection, width=width)
+    out = io.BytesIO()
+    warped.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def projected_cache_path(world_dir: str, relative_path: str, projection: str) -> str:
+    """Where a served file's projected copy is kept: rebuildable cache."""
+    projection = normalise_projection(projection)
+    relative = relative_path.replace("\\", "/").lstrip("/")
+    stem, _ext = os.path.splitext(relative)
+    return os.path.join(world_dir, "projections", projection, "presentation",
+                        stem + ".png")
+
+
+def project_png_file(world_dir: str, source_path: str, projection: str) -> str:
+    """The projected copy of a saved PNG, built once per source revision."""
+    projection = normalise_projection(projection)
+    if projection == "equirectangular":
+        return source_path
+    relative = os.path.relpath(source_path, world_dir)
+    target = projected_cache_path(world_dir, relative, projection)
+    source_stat = os.stat(source_path)
+    if os.path.isfile(target):
+        target_stat = os.stat(target)
+        if target_stat.st_mtime_ns >= source_stat.st_mtime_ns and target_stat.st_size > 0:
+            return target
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with Image.open(source_path) as image:
+        image.load()
+        warped = project_image(image, projection)
+    temporary = target + ".tmp"
+    warped.save(temporary, format="PNG", optimize=True)
+    os.replace(temporary, target)
+    return target
+
+
+def project_band(image: Image.Image, projection: str, lat_south: float,
+                 lat_north: float, *, background: Tuple[int, int, int]
+                 ) -> Image.Image:
+    """Warp a sheet that covers only a latitude band (all longitudes).
+
+    The illustrated world plate is cropped to the band that holds land. The
+    band is set into a whole-world canvas, the canvas is projected, and the
+    rows the band projects to are cut back out, so the plate keeps its own
+    size while the world inside it takes the projection's shape.
+    """
+    projection = normalise_projection(projection)
+    if projection == "equirectangular":
+        return image
+    width, height = image.size
+    lat_south = max(-90.0, float(lat_south))
+    lat_north = min(90.0, float(lat_north))
+    span = max(1e-6, lat_north - lat_south)
+    full_height = max(height, int(round(height * 180.0 / span)))
+    canvas = Image.new("RGB", (width, full_height), tuple(background))
+    top = int(round((90.0 - lat_north) / 180.0 * full_height))
+    canvas.paste(image.convert("RGB"), (0, top))
+    projected = project_image(canvas, projection, background=background)
+    _fx, fy_north = forward_fraction(projection, 0.0, lat_north)
+    _fx, fy_south = forward_fraction(projection, 0.0, lat_south)
+    row_top = int(math.floor(float(fy_north) * projected.height))
+    row_bottom = int(math.ceil(float(fy_south) * projected.height))
+    row_top = max(0, min(projected.height - 2, row_top))
+    row_bottom = max(row_top + 2, min(projected.height, row_bottom))
+    band = projected.crop((0, row_top, projected.width, row_bottom))
+    return band.resize((width, height), Image.Resampling.LANCZOS)

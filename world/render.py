@@ -393,7 +393,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path, **({"pnginfo": pnginfo} if pnginfo else {}))
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo)
     return img
 
 
@@ -422,7 +422,7 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path, **({"pnginfo": pnginfo} if pnginfo else {}))
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo)
     return img
 
 
@@ -462,7 +462,7 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None)
     return img
 
 
@@ -500,7 +500,7 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    captioned.save(out_path)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None)
     return img
 
 
@@ -516,13 +516,32 @@ def _graticule(img, grid, step=30):
     d.line([(0, h / 2), (w, h / 2)], fill=(255, 255, 255, 70), width=1)
 
 
+CAPTION_HEIGHT = 40
+
+
+def _save_captioned(captioned, out_path, title, pnginfo=None):
+    """Save a sheet and record its caption band in the PNG's text chunks.
+
+    The caption sits on the top rows of an equirectangular sheet, which are
+    the north polar cap. A presentation projection warps those rows into
+    the top of an ellipse, so the projector needs to know there is a band
+    to lift off and redraw; the chunk says so without a second file.
+    """
+    from PIL import PngImagePlugin
+    info = pnginfo if pnginfo is not None else PngImagePlugin.PngInfo()
+    if title:
+        info.add_text("atlas_caption", str(title))
+        info.add_text("atlas_caption_height", str(CAPTION_HEIGHT))
+    captioned.save(out_path, pnginfo=info)
+
+
 def _caption(img, text):
     d = ImageDraw.Draw(img, "RGBA")
     try:
         font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Times New Roman.ttf", 26)
     except Exception:
         font = ImageFont.load_default()
-    d.rectangle([0, 0, img.size[0], 40], fill=(0, 0, 0, 110))
+    d.rectangle([0, 0, img.size[0], CAPTION_HEIGHT], fill=(0, 0, 0, 110))
     d.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
 
 

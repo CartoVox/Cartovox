@@ -12,6 +12,7 @@ of ``render_atlas``.  Set ``ATLAS_WRITE_PARITY=1`` to re-record after a
 from __future__ import annotations
 
 from dataclasses import replace
+import tempfile
 import hashlib
 import json
 import os
@@ -125,9 +126,16 @@ def _rich_plate_inputs():
         "ranges": {"M1": "The Spine"}, "rivers": {"R1": "Long River"},
         "powers": {},
     }
+    # The recorded plates are the simulation's own sheet: the parity guard
+    # pins the presentation to it, since a world without a saved choice is
+    # otherwise shown in Equal Earth.
+    from world.presentation import save_presentation
+    presentation_dir = tempfile.mkdtemp(prefix="atlas-parity-")
+    save_presentation(presentation_dir, {"projection": "equirectangular"})
     cfg = replace(
         CONFIG, atlas_supersample=1, atlas_memory_guard=False,
-        atlas_margin=True, atlas_label_profile="balanced", draw_leylines=True)
+        atlas_margin=True, atlas_label_profile="balanced", draw_leylines=True,
+        out_dir=presentation_dir)
     return (grid, cfg, elevation, land, hydrology, biome, canopy,
             civilization, settlement, fantasy, tectonics, names)
 

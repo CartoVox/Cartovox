@@ -323,3 +323,41 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "storage.setItem(" in source
     assert "version !== catalogVersion" in source
     assert "[data-retry-map-catalog]" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_projection_control_shows_the_worlds_presentation_and_changes_it():
+    result = _run("""
+      const select=control('map-projection-select');
+      const calls=[];
+      const catalog={views:[{id:'relief',group:'terrain',title:'Relief',available:true,
+          inspectable:true,layout:'world-map',url:'/api/worlds/world-a/file/01_relief.png?projection=equal-earth',
+          projection:{id:'equal-earth',label:'Equal Earth'}}],
+        groups:[{id:'terrain',title:'Terrain'}],evidence_classes:[],
+        presentation:{projection:'equal-earth'}};
+      const lens={active:'equirectangular',setActive(id){this.active=id;}};
+      const request=async(url,options={})=>{calls.push([url,options.method||'GET',options.body||null]);
+        return {ok:true,status:200,text:async()=>JSON.stringify(catalog),json:async()=>({})};};
+      const controller=mapCatalog.create({document,elements:{...elements,mapProjectionSelect:select},
+        state:{...baseState},fetch:request,window:{AtlasMapProjection:lens},
+        mapWorkspace:{catalogueSelection:(payload,layer)=>({views:payload.views,groups:payload.groups,
+          selected:payload.views[0]})},
+        setTimeout:(fn)=>fn(),logError(){}});
+      controller.init();
+      (async()=>{
+        await controller.loadMapCatalog();
+        const shown={value:select.value,disabled:select.disabled,lens:lens.active,src:image.src};
+        catalog.presentation={projection:'robinson'};
+        catalog.views[0].projection={id:'robinson'};
+        select.value='robinson';
+        await controller.changeProjection('robinson');
+        process.stdout.write(JSON.stringify({shown,after:{value:select.value,lens:lens.active},calls}));
+      })();
+    """)
+    assert result["shown"]["value"] == "equal-earth" and result["shown"]["disabled"] is False
+    assert result["shown"]["lens"] == "equal-earth"
+    assert "projection=equal-earth" in result["shown"]["src"]
+    patch = next(call for call in result["calls"] if call[1] == "PATCH")
+    assert patch[0] == "/api/worlds/world-a/presentation"
+    assert json.loads(patch[2]) == {"projection": "robinson"}
+    assert result["after"]["lens"] == "robinson"

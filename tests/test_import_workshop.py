@@ -248,6 +248,32 @@ class DetectionTests(unittest.TestCase):
         self.assertEqual(result["using_kind"], "land-water")
 
 
+class HypsometricRampTests(unittest.TestCase):
+    def test_the_ramp_is_smooth_over_the_land_and_keeps_most_land_low(self):
+        rgb = np.zeros((120, 200, 3), dtype=float)
+        rgb[:] = (0.18, 0.37, 0.69)                       # sea
+        land = np.zeros((120, 200), dtype=bool)
+        land[20:100, 30:170] = True
+        rgb[land] = (0.55, 0.72, 0.35)                    # green lowland
+        rgb[40:80, 90:130] = (0.62, 0.42, 0.22)           # a brown highland
+        # Stamped symbols: dark dots all over the lowland, as a drawn forest.
+        rng = np.random.default_rng(2)
+        dots = land & (rng.random(land.shape) < 0.2)
+        rgb[dots] = (0.24, 0.20, 0.10)
+        field = iw._hypsometric_field(rgb, land)
+        self.assertGreaterEqual(float(field[land].min()), iw.HYPSOMETRIC_SHORE - 1e-6)
+        self.assertLessEqual(float(field[land].max()), iw.HYPSOMETRIC_FOOTHILLS + 1e-6)
+        self.assertLess(float(field[~land].max()), 0.5)
+        # Neighbouring lowland cells differ by a hair, not by a stamped dot.
+        lowland = field[25:35, 40:80]
+        self.assertLess(float(np.abs(np.diff(lowland, axis=1)).max()), 0.004)
+        # The brown highland still reads higher than the green around it.
+        self.assertGreater(float(field[60, 110]), float(field[30, 50]) + 0.02)
+        # Most land is low: the median sits in the bottom third of the band.
+        band = iw.HYPSOMETRIC_FOOTHILLS - iw.HYPSOMETRIC_SHORE
+        self.assertLess(float(np.median(field[land])), iw.HYPSOMETRIC_SHORE + band / 3)
+
+
 class OperationTests(unittest.TestCase):
     def setUp(self):
         self.source = iw.read_source(

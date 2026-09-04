@@ -29,7 +29,7 @@ def _dispatch(root: Path, suffix: str = "", body=None):
 
 def test_mutation_registry_is_unique_governed_and_matches_examples():
     keys = [(route.method, route.pattern) for route in WORLD_MUTATION_ROUTES]
-    assert len(keys) == len(set(keys)) == 7
+    assert len(keys) == len(set(keys)) == 8
     inventory = {
         (row["method"], row["pattern"]) for row in route_inventory()
     }

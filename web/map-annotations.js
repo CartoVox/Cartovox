@@ -49,8 +49,15 @@
       .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   }
 
-  /* An equirectangular whole-world plate: longitude across, latitude down. */
+  /* A whole-world plate: longitude across, latitude down on the
+     simulation's own sheet, or wherever the world's presentation
+     projection puts the point when one is active. */
   function projectWorld(lon, lat) {
+    const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    if (projection?.isActive?.()) {
+      const fraction = projection.activeToFraction(lon, lat);
+      return { x: fraction.x * PLATE_WIDTH, y: fraction.y * PLATE_HEIGHT };
+    }
     return {
       x: (Number(lon) + 180) / 360 * PLATE_WIDTH,
       y: (90 - Number(lat)) / 180 * PLATE_HEIGHT,

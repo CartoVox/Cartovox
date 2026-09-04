@@ -618,9 +618,10 @@ class MapCatalogTests(unittest.TestCase):
             biome_view = views["biomes"]
             self.assertTrue(biome_view["url"].startswith(
                 "/api/worlds/world_test/dynamic-map"))
+            # Shown in the world's presentation, Equal Earth unless chosen otherwise.
             self.assertEqual(
                 biome_view["original_url"],
-                "/api/worlds/world_test/file/02_biomes.png",
+                "/api/worlds/world_test/file/02_biomes.png?projection=equal-earth",
             )
             self.assertEqual(
                 biome_view["original_download_name"], "02_biomes.png")

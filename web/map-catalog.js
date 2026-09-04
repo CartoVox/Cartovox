@@ -48,6 +48,8 @@
         elements.mapCategoryBar?.addEventListener?.('click', handleCategoryClick);
         elements.mapEvidenceFilter?.addEventListener?.(
           'change', handleEvidenceFilterChange);
+        elements.mapProjectionSelect?.addEventListener?.(
+          'change', handleProjectionChange);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         elements.layerBar?.addEventListener?.(
@@ -220,6 +222,8 @@
       }
 
       function clearMapCatalog(label = 'No world open', options = {}) {
+        state.mapPresentation = null;
+        syncProjectionControl();
         context.cancelMapDetailRequest?.();
         state.mapCatalog = [];
         state.mapCatalogGroups = [];
@@ -690,6 +694,8 @@
           elements.activeMapViewDescription.textContent = view.description || '';
         }
         renderActiveMapEvidence(view);
+        // Every overlay and pointer reading follows the sheet's projection.
+        win.AtlasMapProjection?.setActive?.(view?.projection?.id || 'equirectangular');
         if (elements.btnDownloadMapProvenance) {
           elements.btnDownloadMapProvenance.disabled = !mapEvidence(view);
         }
@@ -898,6 +904,43 @@
         }
       }
 
+      /* The projection control shows the world's presentation and, when
+         changed, saves it with the world and redraws the open map in it. */
+      function syncProjectionControl() {
+        const select = elements.mapProjectionSelect;
+        if (!select) return;
+        const presentation = state.mapPresentation;
+        select.disabled = !presentation || !state.activeWorldId;
+        if (presentation?.projection) select.value = presentation.projection;
+      }
+
+      async function changeProjection(projection) {
+        if (!state.activeWorldId) return false;
+        const worldId = state.activeWorldId;
+        const layer = state.activeLayer;
+        const select = elements.mapProjectionSelect;
+        if (select) select.disabled = true;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/presentation`,
+            { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ projection: String(projection || 'equirectangular') }) });
+          if (!response.ok) throw new Error(`presentation request failed (${response.status})`);
+        } catch (error) {
+          context.logError?.('Failed to change the map projection:', error);
+          syncProjectionControl();
+          return false;
+        }
+        if (state.activeWorldId !== worldId) return false;
+        const loaded = await loadMapCatalog();
+        if (loaded && layer && state.activeWorldId === worldId) selectMapView(layer);
+        return loaded;
+      }
+
+      function handleProjectionChange(event) {
+        changeProjection(event.target?.value);
+      }
+
       async function loadMapCatalog() {
         if (!initialized) return false;
         if (!state.activeWorldId) {
@@ -926,6 +969,8 @@
             if (!initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
             state.mapEvidenceClasses = catalog.evidence_classes || [];
+            state.mapPresentation = catalog.presentation || null;
+            syncProjectionControl();
             if (state.mapEvidenceFilter !== 'all'
                 && !state.mapEvidenceClasses.some(
                   row => row.id === state.mapEvidenceFilter)) {
@@ -1004,6 +1049,7 @@
       }
 
       const controller = Object.freeze({
+        changeProjection, syncProjectionControl,
         init,
         dispose,
         setMapActionLink,

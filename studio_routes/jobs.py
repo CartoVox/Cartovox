@@ -328,7 +328,14 @@ def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | No
             "error": "Lake detail must be scientific, balanced, or major"
         }, 400)
     from world.lake_display import normalise_lake_display_profile
+    from world.presentation import PROJECTIONS, normalise_projection
+    raw_projection = str(raw_atlas_options.get("projection") or "equal-earth")
+    if normalise_projection(raw_projection) != raw_projection.strip().lower().replace("_", "-") \
+            and raw_projection.strip().lower() not in ("", "stretched", "grid", "plate-carree"):
+        return None, JsonResponse({
+            "error": "Map projection must be one of: " + ", ".join(PROJECTIONS)}, 400)
     return {
+        "projection": normalise_projection(raw_projection),
         "quality": ("draft" if raw_atlas_options.get("quality") == "draft"
                     else "publication"),
         "include_world": bool(raw_atlas_options.get("include_world", True)),
@@ -399,6 +406,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         complete_world=bool(interpretation.get("complete_world", False)),
         coverage_fraction=float(interpretation.get(
             "coverage_fraction", 0.68)),
+        centre_latitude=float(interpretation.get("centre_latitude", 0.0) or 0.0),
         legend=(interpretation.get("legend")
                 if isinstance(interpretation.get("legend"), list) else []))
     preparation["report"]["source_sha256"] = (

@@ -120,6 +120,8 @@
       const fx = (event.clientX - box.left - plate.left) / plate.width;
       const fy = (event.clientY - box.top - plate.top) / plate.height;
       if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+      const projection = win.AtlasMapProjection;
+      if (projection?.isActive?.()) return projection.activeFromFraction(fx, fy);
       return { lon: fx * 360 - 180, lat: 90 - fy * 180 };
     }
 

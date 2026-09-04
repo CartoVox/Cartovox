@@ -315,6 +315,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         atomic_write_json(
             os.path.join(out_dir, "terrain_import_recipe.json"),
             terrain_preparation["report"])
+    # The presentation the author chose is part of the world from its first
+    # file: every sheet drawn below, and the viewer, read it from here.
+    from .presentation import save_presentation
+    save_presentation(out_dir, {"projection": atlas_options.get("projection")})
     ensure_manifest(out_dir, world_id=world_id, seed=seed,
                     preset=preset_name,
                     name=spec.world_name or f"World {seed}",

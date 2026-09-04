@@ -34,6 +34,8 @@
         ocean_sensitivity: 0.22,
         complete_world: false,
         coverage_fraction: 0.68,
+        centre_latitude: 0,
+        extent_chosen: false,
         request_id: 0,
       };
       const removeListeners = [];
@@ -61,6 +63,8 @@
         cleanup.ocean_sensitivity = 0.22;
         cleanup.complete_world = false;
         cleanup.coverage_fraction = 0.68;
+        cleanup.centre_latitude = 0;
+        cleanup.extent_chosen = false;
         cleanup.legend = {};
         cleanup.request_id += 1;
       }
@@ -101,6 +105,12 @@
         button.disabled = waiting;
         button.title = waiting
           ? 'Confirm the interpreted coastline first' : '';
+      }
+
+      function formatLatitude(value) {
+        const degrees = Math.round(Number(value) || 0);
+        if (!degrees) return 'equator';
+        return `${Math.abs(degrees)}°${degrees > 0 ? 'N' : 'S'}`;
       }
 
       function importOperations() {
@@ -154,6 +164,12 @@
           }
           if (requestId !== cleanup.request_id
               || upload !== state.terrainImportUpload) return false;
+          // Whole planet or one region of it: the reader suggests, the
+          // author decides, and a decision is never overturned by a redraw.
+          upload.world_extent = data.world_extent || null;
+          if (!cleanup.extent_chosen && data.world_extent?.suggested) {
+            cleanup.complete_world = data.world_extent.suggested === 'region';
+          }
           upload.preview_data_url = data.preview_data_url || '';
           upload.interpretation = {
             kind: data.using_kind,
@@ -161,6 +177,7 @@
             ocean_sensitivity: cleanup.ocean_sensitivity,
             complete_world: cleanup.complete_world,
             coverage_fraction: cleanup.coverage_fraction,
+            centre_latitude: cleanup.centre_latitude,
             operations: importOperations(),
             legend: importLegend(),
             reading: data.reading ? {
@@ -304,20 +321,40 @@
               Math.round(seaLevel * 100)}%</span>
                 <input type="range" min="0.05" max="0.95" step="0.01"
                        data-import-sea value="${seaLevel}"></label>`}
-          <div class="import-world-completion">
-            <label class="switch"><input type="checkbox" data-import-complete
-              ${cleanup.complete_world ? 'checked' : ''}>
-              <span class="switch-text"><strong>Complete the rest of the planet</strong>
-                <em>Keep this map in the centre and generate other continents outside it.</em></span></label>
-            <label class="composer-field ${cleanup.complete_world ? '' : 'hidden'}"
-                   data-import-coverage-field>
-              <span>Imported map width · <b data-import-coverage-label>${
-                Math.round(cleanup.coverage_fraction * 100)}%</b> of the world</span>
-              <input type="range" min="0.20" max="0.90" step="0.01"
-                     data-import-coverage value="${cleanup.coverage_fraction}">
-              <small>The confirmed map stays unchanged inside this area; generated terrain fills everything outside it.</small>
+          <fieldset class="import-world-extent" data-import-extent-field>
+            <legend>What does this map show?</legend>
+            <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
+              <input type="radio" name="import-extent" value="region" data-import-extent
+                ${cleanup.complete_world ? 'checked' : ''}>
+              <span class="import-extent-copy"><strong>A region of a larger planet</strong>
+                <em>Your map keeps its shape and size; Atlas generates the rest of the world around it.</em></span>
             </label>
-          </div>
+            <label class="import-extent-choice ${cleanup.complete_world ? '' : 'is-selected'}">
+              <input type="radio" name="import-extent" value="planet" data-import-extent
+                ${cleanup.complete_world ? '' : 'checked'}>
+              <span class="import-extent-copy"><strong>The whole planet</strong>
+                <em>The sheet wraps the globe: its left and right edges meet, its top and bottom are the poles.</em></span>
+            </label>
+            ${data.world_extent?.reason
+              ? `<p class="side-note import-extent-reason">${escapeHtml(data.world_extent.reason)}</p>` : ''}
+            <div class="import-extent-placement ${cleanup.complete_world ? '' : 'hidden'}"
+                 data-import-coverage-field>
+              <label class="composer-field">
+                <span>Imported map width · <b data-import-coverage-label>${
+                  Math.round(cleanup.coverage_fraction * 100)}%</b> of the world</span>
+                <input type="range" min="0.20" max="0.90" step="0.01"
+                       data-import-coverage value="${cleanup.coverage_fraction}">
+              </label>
+              <label class="composer-field">
+                <span>Centre latitude · <b data-import-latitude-label>${
+                  formatLatitude(cleanup.centre_latitude)}</b></span>
+                <input type="range" min="-60" max="60" step="1"
+                       data-import-latitude value="${cleanup.centre_latitude}">
+                <small>Where the map sits between the equator and the poles: a temperate north at 45°N, a tropical realm near 0°.</small>
+              </label>
+              <small>The confirmed map stays unchanged inside its area; generated terrain fills everything outside it.</small>
+            </div>
+          </fieldset>
           ${(data.applied || []).length
             ? `<p class="side-note">Applied: ${data.applied.map(step =>
               escapeHtml(step.op)).join(', ')}.</p>` : ''}
@@ -559,6 +596,9 @@
         cleanup.complete_world = Boolean(interpretation.complete_world);
         cleanup.coverage_fraction = Number.isFinite(Number(interpretation.coverage_fraction))
           ? Number(interpretation.coverage_fraction) : 0.68;
+        cleanup.centre_latitude = Number.isFinite(Number(interpretation.centre_latitude))
+          ? Number(interpretation.centre_latitude) : 0;
+        cleanup.extent_chosen = true;
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
         cleanup.invert = operations.has('invert');
@@ -712,14 +752,19 @@
         listen(drop, 'drop', event => readImportFile(
           event.dataTransfer?.files?.[0]));
         listen(panel, 'change', event => {
-          if (event.target.dataset.importComplete !== undefined) {
-            cleanup.complete_world = !!event.target.checked;
+          if (event.target.dataset.importExtent !== undefined) {
+            cleanup.complete_world = event.target.value === 'region';
+            cleanup.extent_chosen = true;
             if (state.terrainImportUpload?.interpretation) {
               state.terrainImportUpload.interpretation.complete_world =
                 cleanup.complete_world;
             }
             panel.querySelector?.('[data-import-coverage-field]')?.classList
               .toggle('hidden', !cleanup.complete_world);
+            panel.querySelectorAll?.('.import-extent-choice')?.forEach?.(choice => {
+              choice.classList.toggle(
+                'is-selected', choice.querySelector('input')?.checked === true);
+            });
             updateOverrideCount();
             return;
           }
@@ -754,6 +799,16 @@
             cleanup.sea_level = Number(event.target.value);
           } else if (event.target.dataset.importOcean !== undefined) {
             cleanup.ocean_sensitivity = Number(event.target.value);
+          } else if (event.target.dataset.importLatitude !== undefined) {
+            cleanup.centre_latitude = Number(event.target.value) || 0;
+            cleanup.extent_chosen = true;
+            if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.centre_latitude =
+                cleanup.centre_latitude;
+            }
+            const label = panel.querySelector?.('[data-import-latitude-label]');
+            if (label) label.textContent = formatLatitude(cleanup.centre_latitude);
+            return;
           } else if (event.target.dataset.importCoverage !== undefined) {
             cleanup.coverage_fraction = Number(event.target.value);
             if (state.terrainImportUpload?.interpretation) {

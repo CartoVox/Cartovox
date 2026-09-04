@@ -199,3 +199,134 @@ def test_import_heightfield_honours_a_sidecar_and_ignores_its_absence():
         assert read.elevation.max() > plain.elevation.max()    # the range rose
         forest = ~np.isnan(read.intent["moisture"]) & (read.intent["moisture"] > 0.7)
         assert forest.any()
+
+
+def _fill_depth(elevation, land):
+    """Water each land cell would hold once every hollow is filled (8-way, as rivers route)."""
+    filled = np.where(land, np.inf, elevation).astype(float)
+    changed = True
+    while changed:
+        changed = False
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            shifted = np.roll(filled, (dy, dx), axis=(0, 1))
+            lower = np.maximum(elevation, np.minimum(filled, shifted))
+            if np.any(lower < filled - 1e-9):
+                filled = np.where(land, lower, filled)
+                changed = True
+    return np.where(land, filled - elevation, 0.0)
+
+
+def test_a_synthetic_surface_drains_to_the_sea_and_keeps_the_drawn_lakes():
+    land = np.zeros((40, 80), dtype=bool)
+    land[8:32, 10:70] = True
+    elevation = np.where(land, 300.0, -1500.0).astype(np.float32)
+    elevation[14:26, 20:40] = 120.0            # a valley the colours implied
+    elevation[12:28, 18:42] = np.where(elevation[12:28, 18:42] == 120.0, 120.0, 900.0)  # ringed by a range
+    elevation[16:22, 50:60] = 200.0            # a hollow the author drew as a lake
+    lakes = np.zeros_like(land)
+    lakes[16:22, 50:60] = True
+    before = elevation.copy()
+    report = mi.drain_surface(elevation, land, lakes=lakes)
+    # The valley kept its floor: it was breached through the range, not filled.
+    assert report["breached_cells"] > 0 and report["gorges"] >= 1
+    assert abs(float(elevation[20, 30]) - 120.0) < 1.0, "the floor is kept, tilted a hair to drain"
+    assert float(elevation[12:28, 18:42].min()) < 120.0, "a gorge leaves the valley below its floor"
+    # Nothing outside the scope moved, and no hollow is left but the lake.
+    assert np.array_equal(elevation[~land], before[~land])
+    depth = _fill_depth(elevation, land)
+    assert float(depth[land & ~lakes].max()) < 0.5
+    # The drawn lake stayed a lake: a basin a lake's depth below its floor.
+    assert float(depth[lakes].min()) >= 60.0
+    assert report["lake_cells"] == int(lakes.sum())
+
+
+def test_draining_stays_inside_the_import_when_asked():
+    land = np.ones((20, 40), dtype=bool)
+    land[:, :2] = False
+    elevation = np.full(land.shape, 100.0, dtype=np.float32)
+    elevation[:, :2] = -1500.0
+    elevation[5:15, 10:20] = 20.0             # inside the import
+    elevation[5:15, 25:35] = 20.0             # outside it
+    within = np.zeros_like(land)
+    within[:, :22] = True
+    before = elevation.copy()
+    mi.drain_surface(elevation, land, within=within)
+    # Inside the import the hollow gained a way out; outside, nothing moved.
+    depth = _fill_depth(elevation, land)
+    assert float(depth[within & land].max()) < 0.5
+    assert np.array_equal(elevation[~within], before[~within])
+    assert elevation[10, 30] == 20.0
+
+
+def test_lakes_come_from_the_water_class_inside_the_land_and_ridge_specks_are_dropped():
+    grid, land, classes = _grid_fields()
+    water = mr.CLASS_IDS.index("water")
+    ridge = mr.CLASS_IDS.index("mountains")
+    classes = classes.copy()
+    classes[20:24, 60:66] = water              # a drawn lake
+    classes[10, 70] = water                    # a stray blue pixel
+    classes[40, 20] = ridge                    # a lone brown pixel
+    fields = mi.intent_fields(classes, land, grid)
+    assert fields["lakes"][22, 62] and not fields["lakes"][10, 70]
+    assert not fields["ridge"][40, 20]
+    # Unclassed land is part of the lowland dome now, so it cannot stay a hollow.
+    plain = mr.CLASS_IDS.index("unknown")
+    assert fields["lowland"][classes == plain].all() if (classes == plain).any() else True
+
+
+def test_import_heightfield_drains_a_colour_map_surface():
+    prepared = iw.prepare_generation(_png(biome_map()), "biomes.png", kind="hypsometric-map")
+    reference = np.full((64, 128), -1200.0, dtype=float)
+    reference[10:50, 10:100] = 300.0
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "source_heightfield.png")
+        Path(path).write_bytes(prepared["data"])
+        mi.write_sidecar(mi.sidecar_path(path), prepared["class_index"])
+        cfg = replace(CONFIG, width=128, height=64, out_dir=folder,
+                      terrain_heightmap_path=path,
+                      terrain_image_mode=prepared["terrain_image_mode"],
+                      terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"])
+        read = import_heightfield(cfg, Grid(128, 64, cfg.radius_km),
+                                  reference_elevation=reference)
+    relief = read.report["map_reading"]["relief"]
+    assert "drainage" in relief
+    # Every land cell can reach the sea downhill (or level): no hidden basin.
+    elevation, land = read.elevation, read.land
+    filled = elevation.astype(float).copy()
+    changed = True
+    while changed:
+        changed = False
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            shifted = np.roll(filled, (dy, dx), axis=(0, 1))
+            lower = np.minimum(filled, np.maximum(shifted, elevation))
+            if np.any(lower < filled - 1e-6):
+                filled = np.where(land, lower, filled)
+                changed = True
+    assert float((filled - elevation)[land].max()) < 1.0
+
+
+def test_a_hypsometric_import_borrows_the_generated_valleys_and_still_drains():
+    prepared = iw.prepare_generation(_png(biome_map()), "biomes.png", kind="hypsometric-map")
+    rng = np.random.default_rng(5)
+    grid = Grid(128, 64, CONFIG.radius_km)
+    reference = (grid.smooth(rng.normal(0, 1, (64, 128)), passes=2, weight=0.5) * 80.0
+                 + grid.smooth(rng.normal(0, 1, (64, 128)), passes=12, weight=0.5) * 600.0)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "source_heightfield.png")
+        Path(path).write_bytes(prepared["data"])
+        mi.write_sidecar(mi.sidecar_path(path), prepared["class_index"])
+        cfg = replace(CONFIG, width=128, height=64, out_dir=folder,
+                      terrain_heightmap_path=path,
+                      terrain_image_mode=prepared["terrain_image_mode"],
+                      terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"])
+        flat = import_heightfield(cfg, grid, reference_elevation=None)
+        detailed = import_heightfield(cfg, grid, reference_elevation=reference)
+    assert np.array_equal(flat.land, detailed.land), "the coastline never moves"
+    land = detailed.land
+    # What the reference added is its own fine relief, its valleys included.
+    from world.map_reading import _box_blur
+    added = (detailed.elevation - flat.elevation)[land]
+    fine_reference = (reference - _box_blur(reference, 10))[land]
+    assert np.corrcoef(added, fine_reference)[0, 1] > 0.7
+    assert float(detailed.elevation[land].min()) > 0.0
+    assert float(_fill_depth(detailed.elevation, land)[land].max()) < 0.5

@@ -113,11 +113,22 @@
     }
     nx = Math.max(0, Math.min(1, nx));
     ny = Math.max(0, Math.min(1, ny));
+    const projection = activeProjection();
+    if (projection) return projection.activeFromFraction(nx, ny);
     return { lon: nx * 360.0 - 180.0, lat: 90.0 - ny * 180.0 };
+  }
+
+  /* The world's presentation projection, when one other than the
+     simulation's own sheet is active. */
+  function activeProjection() {
+    const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    return projection?.isActive?.() ? projection : null;
   }
 
   /** Degrees to a fraction of the plate, 0..1 from its top left corner. */
   function latLonToFraction(lat, lon) {
+    const projection = activeProjection();
+    if (projection) return projection.activeToFraction(lon, lat);
     return {
       x: (Number(lon) + 180.0) / 360.0,
       y: (90.0 - Number(lat)) / 180.0,
