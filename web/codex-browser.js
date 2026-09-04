@@ -60,6 +60,7 @@
     const renderLands = context.renderLands || (() => {});
     const showAuthorQuestionOnMap =
       context.showAuthorQuestionOnMap || (() => {});
+    const handleInlineAnswer = context.handleInlineAnswer || (() => false);
     const openAuthorQuestionEditor =
       context.openAuthorQuestionEditor || (() => {});
     const announce = context.announce || (() => {});
@@ -458,6 +459,11 @@
             if (href.startsWith('#atlas-question-edit-')) {
               openAuthorQuestionEditor(decodeURIComponent(
                 href.slice('#atlas-question-edit-'.length)));
+              return;
+            }
+            const answer = href.match(/^#atlas-answer-(save|cancel|full)-(.+)$/);
+            if (answer) {
+              handleInlineAnswer(answer[1], decodeURIComponent(answer[2]));
               return;
             }
           } catch (_) { return; }

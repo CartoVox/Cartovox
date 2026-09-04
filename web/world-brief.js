@@ -356,6 +356,7 @@
           if (!initialized || version !== readingVersion) return null;
           if (!response.ok) throw new Error(data.error || 'could not read the thesis');
           lastReading = data;
+          state.briefReading = data;
           renderReading(host, data);
           return data;
         } catch (error) {

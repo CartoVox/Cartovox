@@ -208,9 +208,14 @@
       || control.getAttribute?.('title') || fallbackDisabledReason(control)).trim();
   }
 
+  let activeDisabledTooltip = null;
+
   function setDisabled(control, disabled, reason = '') {
     if (!control) return;
     const unavailable = Boolean(disabled);
+    if (!unavailable && activeDisabledTooltip && activeDisabledTooltip.control() === control) {
+      activeDisabledTooltip.hide();
+    }
     if ('disabled' in control && control.disabled !== unavailable) {
       control.disabled = unavailable;
     }
@@ -278,10 +283,13 @@
       tooltip.setAttribute('role', 'tooltip');
       doc.body.appendChild(tooltip);
     }
-    const hide = () => tooltip.classList.add('hidden');
+    let shownFor = null;
+    const hide = () => { tooltip.classList.add('hidden'); shownFor = null; };
+    activeDisabledTooltip = { hide, control: () => shownFor };
     doc.addEventListener('pointerover', event => {
       const control = event.target?.closest?.('[data-disabled-reason]');
       if (!control) return;
+      shownFor = control;
       const box = control.getBoundingClientRect();
       tooltip.textContent = control.dataset.disabledReason;
       tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
@@ -291,6 +299,13 @@
     doc.addEventListener('pointerout', event => {
       if (event.target?.closest?.('[data-disabled-reason]')) hide();
     }, true);
+    // A reason is about a moment: once the author acts, moves on, or the
+    // control is enabled, the explanation must not follow them around.
+    doc.addEventListener('click', hide, true);
+    doc.addEventListener('keydown', event => { if (event.key === 'Escape' || event.key === 'Tab') hide(); }, true);
+    doc.addEventListener('focusout', hide, true);
+    doc.defaultView?.addEventListener?.('blur', hide);
+    doc.addEventListener('scroll', hide, true);
     const observer = typeof MutationObserver === 'undefined' ? null
       : new MutationObserver(records => {
           records.forEach(record => {

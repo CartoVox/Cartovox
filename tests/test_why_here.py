@@ -91,3 +91,18 @@ def test_why_here_omits_feature_specific_subjects_when_the_cell_lacks_them():
     assert [target["id"] for target in result["targets"]] == [
         "biome", "rainfall"]
     assert result["preferred_target"] == "biome"
+
+
+def test_a_water_cell_is_explained_as_water_not_as_a_land_biome():
+    cell = _cell()
+    cell["surface"] = dict(cell.get("surface") or {}, kind="water", elevation_m=-140.0)
+    cell["ecology"] = dict(cell.get("ecology") or {}, biome_id=1, biome="Shelf sea")
+    result = build_why_here(cell)
+    target = next(row for row in result["targets"] if row["id"] == "biome")
+    assert target["label"].startswith("Water ·")
+    labels = [factor["label"] for factor in target["evidence"]]
+    assert "Köppen climate" not in labels
+    assert "Canopy cover" not in labels
+    assert "Lake or sea" in labels
+    assert "sea" in target["summary"]
+

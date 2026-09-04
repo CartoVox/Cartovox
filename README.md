@@ -1709,13 +1709,13 @@ Things that are approximated, in case you build lore that leans on them:
   The binding cost is memory, not seconds — see `atlas_supersample` in
   `world/config.py`, and the note the renderer prints when a plate looks too
   big for the machine.
-- **No bundled illustrated-plate type.** Faces drawn onto map plates are
-  searched for in `assets/fonts/`, then the
-  host's library, then the ones matplotlib installs. Drop EB Garamond or IM
-  Fell into `assets/fonts/` and every plate picks them up; see the README
-  there. These are separate from the licensed Inter, Newsreader, and Cinzel
-  faces already bundled for the dashboard. Nothing is committed to the plate
-  folder, because choosing illustrated-map lettering is the author's call.
+- **Illustrated-plate type is a fallback, not a choice.** Faces drawn onto
+  map plates are searched for in `assets/fonts/` first, then the host's
+  library, and finally the licensed Cinzel and Newsreader faces bundled for
+  the dashboard, so every plate has lettering wherever Atlas runs. Drop EB
+  Garamond or IM Fell into `assets/fonts/` and every plate picks them up; see
+  the README there. Nothing is committed to the plate folder, because
+  choosing illustrated-map lettering is the author's call.
 
 - **Ridge centerlines are evidence, not geology.** They are thinned from
   crest, relief, height, and boundary proximity, and their provenance classes

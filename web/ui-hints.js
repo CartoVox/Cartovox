@@ -255,6 +255,12 @@
         const title = node.getAttribute('title');
         if (!title) return;
         if (!node.hasAttribute('data-tip')) node.setAttribute('data-tip', title);
+        // An icon-only control named itself by its title. Keep that name
+        // where assistive technology reads it, up to the first colon.
+        if (!node.hasAttribute('aria-label') && !node.hasAttribute('aria-labelledby')
+            && !(node.textContent || '').trim()) {
+          node.setAttribute('aria-label', title.split(':')[0].trim() || title);
+        }
         node.removeAttribute('title');
       });
     }

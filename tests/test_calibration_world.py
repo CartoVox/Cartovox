@@ -15,6 +15,7 @@ from world.scientific_validation import (
     basin_outlet_consistency, moisture_budget_from_provenance,
     moisture_source_closure, reach_graph_consistency,
     river_flow_against_saved_elevation, settlement_reachability,
+    settlement_route_graph,
     validate_saved_world,
 )
 
@@ -188,6 +189,30 @@ def test_settlement_network_reports_components_not_failures():
     assert split.evidence["isolated_count"] == 1
     source["settlement"]["sea_lane_ends"] = [[{"index": 1}, {"index": 42}, 1.0]]
     assert settlement_reachability(source, width=10).status == "error"
+
+
+def test_a_road_ending_at_a_town_is_a_spur_not_an_unsaved_settlement():
+    # Seen on a generated world: the endpoint matcher searched towns while the
+    # graph held only major settlements, so a cradle-to-town road was reported
+    # as an edge to an unsaved settlement. The town was saved all along.
+    source = {
+        "civilization": {
+            "cradles": [{"index": 1, "row": 0, "col": 0}],
+            "secondary": [{"index": 3, "row": 4, "col": 4}],
+            "towns": [{"index": 9, "row": 9, "col": 9}],
+        },
+        "settlement": {
+            "sea_lane_ends": [],
+            "roads": [[[0, 0], [2, 2], [4, 4]], [[0, 0], [5, 5], [9, 9]]],
+        },
+    }
+    nodes, edges = settlement_route_graph(source, width=10)
+    assert nodes == ["cell:1", "cell:3"]
+    assert edges == [("cell:1", "cell:3")], "the spur to the town is not an edge"
+    result = settlement_reachability(source, width=10)
+    assert result.status == "pass"
+    assert result.evidence["invalid_edges"] == []
+    assert result.evidence["towns_off_network"] == 1
 
 
 def test_validate_saved_world_runs_every_family_on_the_fixture(tmp_path):

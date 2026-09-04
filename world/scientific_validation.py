@@ -530,10 +530,13 @@ def settlement_route_graph(atlas_source: Mapping[str, Any], *,
     settlement = atlas_source.get("settlement") or {}
     network = [*(civilization.get("cradles") or []),
                *(civilization.get("secondary") or [])]
-    places = [*network, *(civilization.get("towns") or [])]
     nodes = [_settlement_key(row) for row in network if "index" in row]
+    # The graph is the major-settlement network. A road that ends at a town
+    # is a spur off it, not a lane between two of its nodes; matching
+    # endpoints against towns produced edges naming settlements the graph
+    # never held, reported as "unsaved" when they were saved all along.
     by_cell = {}
-    for row in places:
+    for row in network:
         if "row" in row and "col" in row and "index" in row:
             by_cell[(int(row["row"]), int(row["col"]))] = _settlement_key(row)
     edges: list[tuple[str, str]] = []

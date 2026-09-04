@@ -35,6 +35,7 @@ from source_helpers import code_between, strip_comments  # noqa: E402,F401
 E2E_ENABLED = os.environ.get("ATLAS_E2E") == "1"
 VIEWPORTS = (
     {"name": "desktop", "width": 1440, "height": 1000},
+    {"name": "laptop", "width": 1280, "height": 720},
     {"name": "compact", "width": 390, "height": 844},
 )
 

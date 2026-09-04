@@ -166,7 +166,9 @@
               || upload !== state.terrainImportUpload) return false;
           // Whole planet or one region of it: the reader suggests, the
           // author decides, and a decision is never overturned by a redraw.
-          upload.world_extent = data.world_extent || null;
+          upload.world_extent = upload.drawn
+            ? { suggested: 'planet', reason: 'Drawn on the blank canvas, which is a whole world that wraps east to west.' }
+            : (data.world_extent || null);
           if (!cleanup.extent_chosen && data.world_extent?.suggested) {
             cleanup.complete_world = data.world_extent.suggested === 'region';
           }
@@ -490,6 +492,11 @@
       function applyDrawing(result) {
         if (!result?.data_url || !(Number(result.land_share) > 0)) return false;
         resetImportCleanup();
+        // The canvas is an equirectangular sheet that wraps east to west: a
+        // drawing is the whole planet by construction. The decision is made
+        // here, so the reader's later guess from its pixels cannot overturn it.
+        cleanup.complete_world = false;
+        cleanup.extent_chosen = true;
         state.terrainImportOriginal = null;
         state.terrainImportTrace = null;
         state.terrainImportUpload = {

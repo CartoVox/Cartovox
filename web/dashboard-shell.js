@@ -330,6 +330,13 @@
       if (tabControl) {
         event.preventDefault();
         openTab(tabControl.dataset.openTab);
+        // A start card that already answers the route's first question
+        // ("Generate a world") should not be asked it again.
+        if (tabControl.dataset.createChoice) {
+          document.dispatchEvent(new CustomEvent('atlas:create-choice', {
+            detail: { choice: tabControl.dataset.createChoice },
+          }));
+        }
         return;
       }
       if (event.target.closest('[data-open-import]')) {

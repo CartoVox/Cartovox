@@ -54,7 +54,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     contract = page.locator("#create-contract")
     assert contract.is_visible()
     expected_position = (
-        "sticky" if atlas_page.viewport["name"] == "desktop" else "relative")
+        "relative" if atlas_page.viewport["name"] == "compact" else "sticky")
     assert contract.evaluate(
         "element => getComputedStyle(element).position") == expected_position
     page.locator("#create-output-summary").filter(

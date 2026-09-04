@@ -41,6 +41,7 @@ SCREENS = (
     ("world-campaign", ("world", "campaign"), "world"),
     ("write-codex", ("write", "dossier"), "world"),
     ("write-chronicle", ("write", "chronicle"), "world"),
+    ("draw-canvas", ("create", "explorer"), "canvas"),
 )
 
 
@@ -78,6 +79,16 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
     if needs == "settings":
         page.locator("#app-settings-launcher").click()
         page.locator(".app-settings-tab").first.wait_for(state="visible")
+    if needs == "canvas":
+        # The blank canvas desk: rail, strip, an empty sheet and the foot.
+        page.evaluate("document.querySelector('[data-open-draw]').click()")
+        page.locator("#world-canvas-canvas").wait_for(state="visible")
+        page.wait_for_timeout(400)
+    # The stylesheets must have applied: under load a screenshot can land on
+    # the unstyled document, which is a race, not a regression.
+    page.wait_for_function(
+        "() => getComputedStyle(document.documentElement).getPropertyValue('--line').trim() !== ''"
+        " && document.styleSheets.length >= 2", timeout=15000)
     # Settle: fonts, lazy images, pending requests and the reveal
     # transitions of the shell; then a known scroll position, because a
     # screen mid-scroll is not evidence about a stylesheet.
@@ -106,6 +117,13 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
     baseline = _platform_dir() / f"{name}-{atlas_page.viewport['name']}.png"
     update = os.environ.get("ATLAS_UPDATE_BASELINES") == "1"
     if update or not baseline.is_file():
+        if not update and os.environ.get("ATLAS_REQUIRE_BASELINES") == "1":
+            # In CI a missing baseline is a hole in the gate, not a first
+            # run: the screen would be recorded and skipped on every build.
+            pytest.fail(
+                f"no recorded baseline at {baseline}. Run the "
+                "record-visual-baselines workflow on this platform, review "
+                "the images, and commit them.")
         baseline.parent.mkdir(parents=True, exist_ok=True)
         baseline.write_bytes(actual)
         if not update:

@@ -747,16 +747,22 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     d = ImageDraw.Draw(sheet, "RGBA")
     col_x = ox + field + int(Hp * 0.04)
     col_w = Wp - col_x - int(Hp * 0.03)
-    title_font = _font(max(18, int(Wp * 0.03)), "display")
     sub_font = _font(max(11, int(Wp * 0.0135)), "italic")
     body_font = _font(max(10, int(Wp * 0.0125)), "body")
     y = oy + int(Hp * 0.02)
-    d.text((col_x, y), plan["name"].upper(), font=title_font, fill=INK, anchor="la")
-    y += int(Wp * 0.045)
+    # A long name is fitted, not cut: the title shrinks to its column and,
+    # past that, wraps onto a second line.
+    title_font, title_lines = _fit_title(plan["name"].upper(), max(18, int(Wp * 0.03)), col_w, d)
+    for line in title_lines:
+        d.text((col_x, y), line, font=title_font, fill=INK, anchor="la")
+        y += int(title_font.size * 1.15)
+    y += int(Wp * 0.012)
     role = "capital of " + plan["realm"] if plan.get("realm") and plan.get("role") == "capital" \
         else ("a seat of " + plan["realm"] if plan.get("realm") else "a city")
-    d.text((col_x, y), role, font=sub_font, fill=INK_SOFT, anchor="la")
-    y += int(Wp * 0.03)
+    for line in _wrap(role, sub_font, col_w, d):
+        d.text((col_x, y), line, font=sub_font, fill=INK_SOFT, anchor="la")
+        y += int(Wp * 0.018)
+    y += int(Wp * 0.012)
     facts = [f"Streets: {'laid out on a grid' if plan['style'] == 'grid' else 'grown in rings about the square'}"]
     if plan.get("government"):
         facts.append(f"Rule: {plan['government']}")
@@ -804,6 +810,20 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     out = sheet.resize((W, H), Image.LANCZOS)
     out.save(out_path)
     return out
+
+
+def _fit_title(text: str, size: int, width: float, d: ImageDraw.ImageDraw):
+    """The display face at the largest size that fits the column, in one line
+    or two. Shrinks by steps to two thirds of the asked size first; only a
+    name that still overflows is wrapped."""
+    floor = max(12, int(size * 0.66))
+    for candidate in range(int(size), floor - 1, -1):
+        font = _font(candidate, "display")
+        if d.textlength(text, font=font) <= width:
+            return font, [text]
+    font = _font(floor, "display")
+    lines = _wrap(text, font, width, d)
+    return font, lines[:2] if len(lines) > 2 else lines
 
 
 def _wrap(text: str, font, width: float, d: ImageDraw.ImageDraw) -> List[str]:

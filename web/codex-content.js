@@ -213,16 +213,90 @@ async function showAuthorQuestionOnMap(questionId) {
   if (feature) scheduleFrame(() => openLoreFeature(feature.id));
 };
 
+/* Write the answer where the question is. The card carries the evidence,
+   the prompt, the answer and its saved state together; the full Lore
+   editor stays one link away for everything else. Saving goes through the
+   editor's own fields and button, so the persistence path is the same.
+   The card's actions are links the Codex browser delegates back here,
+   so this module wires no listeners of its own. */
+function inlineAnswerHost(question) {
+  const link = doc.querySelector?.(
+    `#dossier-content a[href="#atlas-question-edit-${encodeURIComponent(question.id)}"]`);
+  const actions = link?.closest?.('.author-question-actions');
+  return { actions, card: actions?.closest?.('.author-question-card') };
+}
+
+function openInlineAnswer(question, slug) {
+  const { actions, card } = inlineAnswerHost(question);
+  if (!card || !doc.getElementById('le-apply-note')) return false;
+  card.querySelector('.author-answer')?.remove();
+  const existing = state.loreOverrides?.notes?.[slug] || '';
+  const id = encodeURIComponent(question.id);
+  const form = doc.createElement('div');
+  form.className = 'author-answer';
+  form.dataset.questionId = String(question.id);
+  form.innerHTML = `
+    <label class="author-answer-field">
+      <span>Your answer</span>
+      <textarea rows="4" data-author-answer-text placeholder="Decide it here. Markdown is fine; this becomes an author note kept with the world."></textarea>
+    </label>
+    <div class="author-answer-actions">
+      <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}">Save answer</a>
+      <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}">Cancel</a>
+      <a class="author-question-action" href="#atlas-answer-full-${id}">Open the full editor</a>
+      <span class="side-note" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
+    </div>`;
+  const text = form.querySelector('[data-author-answer-text]');
+  text.value = existing || `## ${question.question || 'Author decision'}\n\n`;
+  actions.insertAdjacentElement('afterend', form);
+  scheduleFrame(() => {
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+  });
+  return true;
+}
+
+/* One of the inline card's actions, by name: save, cancel or full. */
+function handleInlineAnswer(action, questionId) {
+  const question = authorQuestionById(questionId);
+  if (!question) return false;
+  const target = question.override_target || {};
+  const slug = target.note_slug || String(question.id || 'author-question');
+  const { card } = inlineAnswerHost(question);
+  const form = card?.querySelector?.('.author-answer');
+  if (action === 'cancel') { form?.remove(); return true; }
+  if (action === 'full') { form?.remove(); openLoreEditorForQuestion(question, slug); return true; }
+  if (action !== 'save' || !form) return false;
+  const slugInput = doc.getElementById('le-note-slug');
+  const noteInput = doc.getElementById('le-note-text');
+  const apply = doc.getElementById('le-apply-note');
+  if (!slugInput || !noteInput || !apply) return false;
+  slugInput.value = slug;
+  noteInput.value = form.querySelector('[data-author-answer-text]').value;
+  apply.click();
+  const status = form.querySelector('[data-author-answer-status]');
+  if (status) status.textContent = 'Saved with the world; it survives regeneration.';
+  card.classList.add('is-answered');
+  return true;
+}
+
 function openAuthorQuestionEditor(questionId) {
   const question = authorQuestionById(questionId);
   if (!question) return;
+  const target = question.override_target || {};
+  const slug = target.note_slug || String(question.id || 'author-question');
+  if (openInlineAnswer(question, slug)) return;
+  openLoreEditorForQuestion(question, slug);
+}
+
+function openLoreEditorForQuestion(question, slug) {
   const target = question.override_target || {};
   const realm = (state.activeWorldData?.lore?.realms || []).find(row =>
     String(row.id) === String(target.id || question.realm_id)
     || String(row.name) === String(target.name || question.realm_name));
   const editor = doc.getElementById('lore-editor');
   const realmSelect = doc.getElementById('le-realm-select');
-  const slug = target.note_slug || String(question.id || 'author-question');
   const slugInput = doc.getElementById('le-note-slug');
   const noteInput = doc.getElementById('le-note-text');
   if (!editor || !slugInput || !noteInput) return;
@@ -758,6 +832,7 @@ async function lockName(entityId, suggested, options = {}) {
       namesDocument: generateNamingDocument,
       showQuestionOnMap: showAuthorQuestionOnMap,
       openQuestionEditor: openAuthorQuestionEditor,
+      handleInlineAnswer,
       applySuggestedNameBatch,
       lockName,
       loreFieldValue,

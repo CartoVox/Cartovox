@@ -163,7 +163,63 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             limitation="Placement fit is not population, prosperity, or historical inevitability."))
 
     biome_id = ecology.get("biome_id")
-    if biome_id is not None:
+    water = next((value for value in cell.values()
+                  if isinstance(value, Mapping) and "lake" in value), {})
+    is_water = str(surface.get("kind") or "").lower() == "water" or bool(water.get("lake"))
+    if biome_id is not None and is_water:
+        # Sea, shelf and lake cells carry a water class, not a terrestrial
+        # biome: a Köppen code and a canopy figure would explain nothing here.
+        subject = str(ecology.get("biome") or "Water")
+        lake = bool(water.get("lake"))
+        depth = surface.get("elevation_m")
+        targets.append(_target(
+            "biome", f"Water · {subject}", subject,
+            ("This cell is standing water on land: a lake left by the drainage "
+             "solution, classed by whether it drains or evaporates."
+             if lake else
+             "This cell is sea: its class follows the saved seafloor depth and "
+             "surface temperature, not a land climate."),
+            "deterministic derivative",
+            [
+                _evidence(
+                    "Lake or sea", "lake" if lake else "sea",
+                    "decisive", source_map="relief" if not lake else "drainage",
+                    source_map_label="Physical relief" if not lake else "Drainage",
+                    inspector_section="cell-section-ground" if not lake else "cell-section-water",
+                    inspector_label="Ground & plate" if not lake else "Water",
+                    source_field="land" if not lake else "lake",
+                    note=("The land mask decides that this is open water."
+                          if not lake else
+                          "The drainage solution filled this depression with water.")),
+                _evidence(
+                    "Depth below sea level" if not lake else "Surface elevation",
+                    _number(depth, " m"),
+                    "decisive", source_map="relief",
+                    source_map_label="Physical relief",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="elevation",
+                    note=("Shallow water within the shelf depth is shelf sea; deeper is open ocean."
+                          if not lake else "The lake surface sits at this height.")),
+                _evidence(
+                    "Surface temperature",
+                    _number(climate.get("temperature_annual_c"), " °C", 1),
+                    "supporting", source_map="temperature",
+                    source_map_label="Annual temperature",
+                    inspector_section="cell-section-climate",
+                    inspector_label="Climate & ecology", source_field="temp_annual",
+                    note=("Warm shallow water may be classed as reef; cold water may freeze."
+                          if not lake else "Cold lakes freeze in winter; warm ones do not.")),
+                _evidence(
+                    "Currents, tides and sub-cell bathymetry", "not resolved",
+                    "uncertain", source_map="ocean_currents",
+                    source_map_label="Ocean currents",
+                    inspector_section="cell-section-ground",
+                    inspector_label="Ground & plate", source_field="grid scale",
+                    note="Reefs, banks and channels smaller than a cell are not resolved here."),
+            ], row=row, column=column, latitude=latitude,
+            longitude=longitude,
+            limitation="A grid-cell water class is not a chart: no soundings or hazards are implied."))
+    elif biome_id is not None:
         subject = str(ecology.get("biome") or "Biome")
         koppen = climate.get("koppen") or {}
         targets.append(_target(

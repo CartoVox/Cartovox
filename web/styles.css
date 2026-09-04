@@ -6459,6 +6459,14 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* The row carrying the remove button keeps its two fields on the same line. */
 .nation-realm-row:has(.icon-btn) input,
 .nation-realm-row:has(.icon-btn) select { flex-basis: calc(50% - 21px); }
+/* An author's answer, written beside the question that asked for it. */
+.author-answer { margin: 8px 0 2px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--bg-panel); }
+.author-answer-field { display: flex; flex-direction: column; gap: 4px; }
+.author-answer-field > span { font: 650 0.625rem/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.author-answer-field textarea { width: 100%; min-height: 84px; resize: vertical; font: inherit; }
+.author-answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.author-question-card.is-answered > h3::after { content: " · answered"; font-size: 0.7em; color: var(--accent); }
+
 /* Tongues: one card per language the author defines. */
 .brief-tongues { grid-column: 1 / -1; display: grid; gap: 10px; margin: 4px 0 0; }
 .brief-tongue-actions { grid-column: 1 / -1; margin-top: 8px; }
@@ -7688,7 +7696,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .wc-strip-label { color: var(--ink-3); font: 650 0.5625rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; margin: 0 4px 0 8px; white-space: nowrap; }
 .wc-brush { display: none; flex: 0 0 auto; align-items: center; gap: 10px; white-space: nowrap; padding-left: 10px; border-left: 1px solid var(--line); }
 .wc-brush.is-active { display: inline-flex; }
-.wc-strip-end { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; border-left: 1px solid var(--line); }
+.wc-strip-end {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding-left: 10px; border-left: 1px solid var(--line);
+  /* The strip scrolls its optional tools; the history and the way out stay pinned at the right edge. */
+  position: sticky; right: 0; z-index: 1; background: var(--bg-panel);
+  box-shadow: -10px 0 10px -8px rgba(0, 0, 0, .35);
+}
+@media (max-width: 1360px) { .wc-strip-title { display: none; } }
 .wc-desk .world-canvas-stage { flex: 1 1 auto; }
 .wc-desk .world-canvas-foot { min-height: 30px; padding: 4px 12px; gap: 8px 16px; border-top: 1px solid var(--line); background: var(--bg-panel); font-size: 0.6875rem; }
 .wc-desk .world-canvas-foot .side-note { flex: 1 1 320px; font-size: 0.6875rem; color: var(--ink-2); }

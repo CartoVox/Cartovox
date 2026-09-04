@@ -488,6 +488,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   renderLands: renderLandsView,
   showAuthorQuestionOnMap: codexContentDomain.showQuestionOnMap,
   openAuthorQuestionEditor: codexContentDomain.openQuestionEditor,
+  handleInlineAnswer: (action, id) => codexContentDomain.handleInlineAnswer(action, id),
   announce: announceInteraction,
   openExternal: (url, target) => window.open(url, target),
   switchTab,
@@ -3896,7 +3897,15 @@ function skipCreateRoute() {
 }
 
 function setupCreateRoute() {
-  return createRoutingDomain.setupCreateRoute();
+  const ready = createRoutingDomain.setupCreateRoute();
+  // The Library's "Generate a world" card answers the route's first
+  // question on the way in; the chooser then asks only what it needs.
+  document.addEventListener('atlas:create-choice', event => {
+    window.setTimeout(() => {
+      createRoutingDomain.chooseRoute(event.detail?.choice);
+    }, 0);
+  });
+  return ready;
 }
 
 document.addEventListener('DOMContentLoaded', () => {

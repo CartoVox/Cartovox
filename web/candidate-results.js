@@ -162,18 +162,29 @@
         }
       }
 
+      /* The percentage is of measured constraints: the archetype's shape
+         checks and any scored author rules. It is not the whole premise.
+         Cues the thesis reader found but the author has not applied, and
+         wishes nothing measures, are said beside it rather than folded in. */
+      function unappliedCues() {
+        return Number(state.briefReading?.conflict_count || 0);
+      }
+
       function contractBadge(contract) {
         const score = value(contract?.score, '%');
         const inferredReviews = (contract?.checks || [])
           .filter(check => check?.scored === false).length;
         const reviews = Number(
           contract?.review_required_count || inferredReviews || 0);
+        const cues = unappliedCues();
+        const tail = cues ? ` · ${cues} thesis cue${cues === 1 ? '' : 's'} not applied` : '';
         if (reviews > 0 || contract?.fully_evaluated === false) {
           const count = reviews || 1;
           return `Measured ${score} · ${count} author review${
-            count === 1 ? '' : 's'}`;
+            count === 1 ? '' : 's'}${tail}`;
         }
-        return `${contract?.passed ? 'Brief match' : 'Near match'} · ${score}`;
+        return `${contract?.passed ? 'Measured constraints satisfied'
+          : 'Measured constraints partly met'} · ${score}${tail}`;
       }
 
       function cardMarkup(world) {

@@ -184,3 +184,16 @@ def test_a_rename_redraws_the_plans_that_carry_the_old_name(tmp_path):
     assert redrawn["realm"] == "The Amber March"
     assert (world / redrawn["path"]).read_bytes() != before
 
+
+def test_a_long_city_name_is_fitted_to_its_column_not_cut():
+    from PIL import ImageDraw
+    canvas = Image.new("RGB", (400, 100), "white")
+    d = ImageDraw.Draw(canvas)
+    short_font, short_lines = city_plans._fit_title("ZHARG", 40, 300, d)
+    assert short_lines == ["ZHARG"] and short_font.size == 40
+    font, lines = city_plans._fit_title("ZHARGUNDBAR OF THE EASTERN MARCHES", 40, 300, d)
+    assert font.size < 40
+    assert 1 <= len(lines) <= 2
+    for line in lines:
+        assert d.textlength(line, font=font) <= 300
+

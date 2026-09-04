@@ -25,6 +25,10 @@ RENAMED = {
     # count tells first-time authors this is where their empires go.
     "label:summary:Nations and cultures none described":
         "label:summary:Nations, cultures and tongues none yet — describe your empires here",
+    # v0.8.0: the Library's Generate card also answers the route's first
+    # question, so it is not asked again on arrival.
+    "data:button:data-open-tab=explorer|occurrence:3":
+        "data:button:data-create-choice=generate;data-open-tab=explorer",
 }
 
 

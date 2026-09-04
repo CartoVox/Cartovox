@@ -13,9 +13,9 @@ LAYOUT_STORE = "atlasStudio.layoutPreferences.v1"
 def _open_layout(atlas_page):
     page = atlas_page.page
     launcher_id = (
-        "#layout-launcher"
-        if atlas_page.viewport["name"] == "desktop"
-        else "#layout-mobile-launcher"
+        "#layout-mobile-launcher"
+        if atlas_page.viewport["name"] == "compact"
+        else "#layout-launcher"
     )
     page.locator(launcher_id).click()
     drawer = page.locator("#layout-drawer")

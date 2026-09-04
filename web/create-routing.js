@@ -316,6 +316,21 @@
         context.loadCreationChecklist?.();
       }
 
+      /* Answer the route's current question from elsewhere in the desk.
+         Only a question still being asked is answered: a resolved or
+         skipped route is the author's, and a card click never resets it. */
+      async function chooseRoute(choice) {
+        if (!choice || route.surfaceMode !== 'asking') return false;
+        const transition = workflow.chooseRoute(route, String(choice));
+        Object.assign(route, transition.state);
+        if (!transition.resolve) {
+          renderCreateRoute();
+          return true;
+        }
+        await applyCreateRoute();
+        return true;
+      }
+
       function setupCreateRoute() {
         if (initialized) return true;
         const elements = createRouteElements();
@@ -379,6 +394,7 @@
         loadCreateRoute,
         renderCreateRoute,
         applyCreateRoute,
+        chooseRoute,
         renderSkippedRoute,
         openCreateRouteChooser,
         skipCreateRoute,
