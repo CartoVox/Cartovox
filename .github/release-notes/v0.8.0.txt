@@ -29,3 +29,4 @@ Atlas Studio 0.8.0 is the professionalization release: a broad pass over creatio
 ## Compatibility
 
 - Atlas is pre-1.0. This release changes the default presentation of every existing world and re-keys the plate cache; no migration shims are kept. Regenerate a world to pick up model changes.
+- Generating city plans increases saved-world size and peak generation memory. This is an accepted 0.8.0 cost; the measured cohort and reviewed baseline changes are documented in `docs/releases/v0.8.0-validation.md`.

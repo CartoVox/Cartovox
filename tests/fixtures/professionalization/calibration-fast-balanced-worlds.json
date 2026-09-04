@@ -43,10 +43,10 @@
       "robust_low": 16.428337
     },
     "canonical_bytes": {
-      "material_tolerance": 419894.65,
-      "median": 10800798.0,
-      "robust_high": 11642304.5,
-      "robust_low": 10442605.5
+      "material_tolerance": 729498.075,
+      "median": 24316602.5,
+      "robust_high": 25038510.0,
+      "robust_low": 23879679.5
     },
     "closed_basin_share": {
       "material_tolerance": 0.001053,
@@ -307,16 +307,16 @@
       "robust_low": 0.95655
     },
     "output_bytes": {
-      "material_tolerance": 697425.575,
-      "median": 17012009.0,
-      "robust_high": 18336699.5,
-      "robust_low": 16344055.0
+      "material_tolerance": 935419.65,
+      "median": 31180655.0,
+      "robust_high": 32449128.0,
+      "robust_low": 30402808.5
     },
     "peak_rss_mb": {
-      "material_tolerance": 44.07539,
-      "median": 747.585938,
-      "robust_high": 812.414062,
-      "robust_low": 686.484375
+      "material_tolerance": 30.650391,
+      "median": 1021.679688,
+      "robust_high": 1066.765625,
+      "robust_low": 993.585938
     },
     "plate_count": {
       "material_tolerance": 0.45,
