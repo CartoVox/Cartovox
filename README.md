@@ -20,6 +20,19 @@ editable atlas, naming system, history, and writing workspace.
   handed to the import workshop as a heightfield, so its coastline is checked,
   its provenance recorded as author-drawn, and every downstream system is
   simulated on it.
+- Automatically previews coastlines when a reference image is loaded in
+  **Draw your world → Reference**. Colour maps, line drawings, light/dark
+  masks and transparent backgrounds have separate readings. Review the green
+  preview, use **Mark land / Mark water** and **Detect coastline** to correct
+  ambiguous areas, then **Apply coastline** as one undoable change. Refine
+  detection controls water tolerance, ink-gap closing and small-island cleanup;
+  turn cleanup off when it removes real details. Existing elevations on
+  detected land are preserved, and islands use a raster mask without the
+  hand-drawn outline count limit. Processing stays local. Images up to 32 MB
+  and 160 million pixels are accepted and inspected at up to four million
+  pixels; the chosen canvas resolution limits final detail. Labels, political
+  fills and decorative borders can still need correction; no reading can
+  reliably distinguish every map convention without author review.
 - Lets you draw rivers and write labels on that canvas. A drawn river is
   carved as a descending valley so the hydrology solver has a lowest path to
   follow, and the finished world reports how much of each drawn river it

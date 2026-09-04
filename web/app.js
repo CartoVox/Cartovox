@@ -588,6 +588,9 @@ const importViewerDomain = window.AtlasImportViewer.create({
 
 const worldCanvasDomain = window.AtlasWorldCanvas.create({
   document,
+  fetch: (...args) => window.fetch(...args),
+  coastlineDetection: window.AtlasCoastlineDetection,
+  AbortController: window.AbortController,
   storage: localStorage,
   Image: window.Image,
   FileReader: window.FileReader,

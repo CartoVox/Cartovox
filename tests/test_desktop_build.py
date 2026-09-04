@@ -426,10 +426,15 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
             "steps": [{"id": "physical"}],
             "preflight": {},
         }).encode("utf-8"),
+        "api/world-canvas/detect-outline": json.dumps({
+            "land_regions": 1, "width": 1024, "land_share": 0.25,
+            "mask_data_url": "data:image/png;base64,fixture",
+        }).encode("utf-8"),
     }
     content_types = {
         "": "text/html; charset=utf-8",
         "api/creation-checklist": "application/json; charset=utf-8",
+        "api/world-canvas/detect-outline": "application/json; charset=utf-8",
     }
     for relative, content_type in RUNTIME_ASSETS.items():
         source = source_web / relative

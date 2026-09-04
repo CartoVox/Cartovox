@@ -30,6 +30,7 @@ DEPENDENCIES = (
     ("numpy", "runtime"),
     ("Pillow", "runtime"),
     ("matplotlib", "runtime"),
+    ("opencv-python-headless", "runtime"),
     ("certifi", "runtime"),
     ("pywebview", "runtime"),
     ("PyQt6", "runtime-linux"),

@@ -93,6 +93,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
             assert request["query_parser"] == "none"
             assert request["max_body_bytes"] in {
                 studio.MAX_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
+                studio.MAX_OUTLINE_JSON_BODY_BYTES,
             }
             assert row["authorization"] == {
                 "policy": (
@@ -107,6 +108,10 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
         "body_parser": "bounded-raw-atlas-stream",
         "max_body_bytes": 20 * 1024 * 1024 * 1024,
     }
+    outline = _by_id()["POST /api/world-canvas/detect-outline"]
+    assert outline["request"]["max_body_bytes"] == studio.MAX_OUTLINE_JSON_BODY_BYTES
+    assert outline["side_effect"] == "read-only-computation"
+    assert outline["owner"]["service"] == "world.outline_detection"
 
 
 def test_binary_and_structured_response_contracts_are_honest():
@@ -164,7 +169,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 118
+    assert len(actions) == 119
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}

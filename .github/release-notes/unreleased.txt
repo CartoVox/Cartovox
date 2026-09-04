@@ -2,6 +2,12 @@ Upcoming — in development
 
 These changes are in development and have not been assigned to a published release yet. Details may change before release.
 
+## Automatic coastlines in Draw your world
+
+- Loading a reference image now previews detected land boundaries and islands. Apply the coastline as one undoable change, then continue sculpting and tracing.
+- Choose colour-map, line-drawing, light/dark-mask or transparency readings. Adjust cleanup and mark land or water to correct ambiguous map colours, labels and borders.
+- Detection runs locally, preserves existing elevations on detected land and supports archipelagos without the hand-drawn outline count limit. Very small features remain limited by image and canvas resolution.
+
 ## Release notes inside Atlas Studio
 
 - Browse previous and current release notes in App settings → Release notes, with a version selector and Older / Newer navigation.

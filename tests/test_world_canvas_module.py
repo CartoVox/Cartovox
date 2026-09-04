@@ -102,6 +102,28 @@ def test_the_land_brush_raises_ocean_to_lowland_and_wraps_across_the_seam():
     assert result["falloff"] == [1, 1, pytest.approx(0.0012, abs=1e-3), 0]
 
 
+def test_detected_coastline_keeps_land_height_and_undoes_as_one_edit():
+    result = _run("""
+      const controller=canvasModule.create({...base,createCanvas(){
+        const c=fakeCanvas();c.pixels=new Uint8ClampedArray(1024*512*4);
+        c.pixels[100*4]=255;c.pixels[101*4]=255;return c;
+      }});
+      controller.open();flush();
+      controller.state.field[100]=0.9;controller.state.field[200]=0.8;
+      controller.state.labels=[{x:10,y:10,text:'Keep me'}];
+      const applied=controller.applyDetectedCoastline({}, {width:1024,height:512});
+      const after=[100,101,200].map(i=>controller.state.field[i]);
+      const labels=controller.state.labels;
+      controller.undo();const undone=[100,101,200].map(i=>controller.state.field[i]);
+      const wrong=controller.applyDetectedCoastline({}, {width:2048,height:1024});
+      process.stdout.write(JSON.stringify({applied,after,undone,labels,wrong}));
+    """)
+    assert result["applied"] is True and result["wrong"] is False
+    assert result["after"] == pytest.approx([0.9, 0.58, 0.3])
+    assert result["undone"] == pytest.approx([0.9, 0.3, 0.8])
+    assert result["labels"][0]["text"] == "Keep me"
+
+
 def test_water_raise_lower_smooth_and_flatten_do_what_they_say():
     result = _run("""
       const m=canvasModule;const w=48,h=24;const field=m.createField(w,h,m.LAND_LEVEL);

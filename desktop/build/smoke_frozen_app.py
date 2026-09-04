@@ -41,6 +41,7 @@ SESSION_TOKEN_RE = re.compile(
     br'<meta name="atlas-session-token" content="([^"]+)">'
 )
 RUNTIME_ASSETS = {
+    "coastline-detection.js": "application/javascript; charset=utf-8",
     "dashboard-shell.js": "application/javascript; charset=utf-8",
     "interaction-state.css": "text/css; charset=utf-8",
     "interaction-state.js": "application/javascript; charset=utf-8",
@@ -144,6 +145,17 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
             raise RuntimeError(f"Frozen runtime changed {relative}")
 
     verify_checklist_endpoint(base_url, html)
+    # Exercise the packaged OpenCV extension, not just its Python import.
+    outline = fetch_json(base_url, "api/world-canvas/detect-outline",
+                         token=session_token(html), timeout=10.0, body={
+                             "data_url": "data:image/png;base64,"
+                             "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAAAAABSayKFAAAAG0lE"
+                             "QVR4nGNgGHjACGP8xyHBRMgEpmGhYDAAAJULARC6HRyIAAAAAElFTkSuQmCC",
+                             "options": {"mode": "light-land"}})
+    if (outline.get("land_regions") != 1 or outline.get("width") != 1024
+            or not 0.2 < outline.get("land_share", 0) < 0.3
+            or not outline.get("mask_data_url", "").startswith("data:image/png;base64,")):
+        raise RuntimeError("Frozen coastline detection returned an invalid land mask")
     return html
 
 

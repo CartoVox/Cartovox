@@ -14,6 +14,7 @@ from typing import Any
 SESSION_HEADER = "X-Atlas-Session"
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
+MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
 MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024
 
 

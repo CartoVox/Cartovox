@@ -1470,6 +1470,14 @@
       };
       const removeListeners = [];
       let initialized = false;
+      let traceLoadId = 0;
+      const coastline = context.coastlineDetection?.create({
+        document: doc, Image: ImageClass, AbortController: context.AbortController,
+        fetch: (...args) => context.fetch(...args),
+        getSize: () => ({ width: state.width, height: state.height }),
+        isHd: () => Boolean(state.hd), redraw: requestDraw,
+        applyMask: applyDetectedCoastline,
+      });
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -2309,6 +2317,7 @@
           if (!state.coverSurface) rebuildCover();
           if (state.coverSurface) ctx.drawImage(state.coverSurface, ox, oy, drawWidth, drawHeight);
         }
+        coastline?.draw(ctx, ox, oy, drawWidth, drawHeight);
         if (state.showGrid && !state.hd) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
         if (state.hd) {
           ctx.save();
@@ -2483,7 +2492,7 @@
       }
 
       function panning(event) {
-        return state.tool === 'pan' || event.button === 1 || event.button === 2
+        return (state.tool === 'pan' && !coastline?.state.marking) || event.button === 1 || event.button === 2
           || state.spaceHeld;
       }
 
@@ -2868,13 +2877,42 @@
 
       function openTraceFile(file) {
         if (!file || typeof win?.FileReader !== 'function') return;
+        if (file.size > 32 * 1024 * 1024) { notice('Choose a reference image smaller than 32 MB.'); return; }
+        const loadId = ++traceLoadId;
         const reader = new win.FileReader();
+        reader.onerror = () => notice('That reference image could not be read.');
         reader.onload = () => {
           const image = new win.Image();
-          image.onload = () => { state.trace = image; requestDraw(); };
+          image.onerror = () => notice('That reference image could not be decoded.');
+          image.onload = () => {
+            if (loadId !== traceLoadId) return;
+            if (state.hd) leaveHd();
+            state.trace = image;
+            setGroup('reference');
+            coastline?.setReference(String(reader.result || ''));
+            requestDraw();
+          };
           image.src = String(reader.result || '');
         };
         reader.readAsDataURL(file);
+      }
+
+      function applyDetectedCoastline(image, result) {
+        if (state.hd || result.width !== state.width || result.height !== state.height) return false;
+        ensureField();
+        const scratch = createCanvas();
+        scratch.width = state.width; scratch.height = state.height;
+        const ctx = scratch.getContext('2d');
+        ctx.drawImage(image, 0, 0, state.width, state.height);
+        const pixels = ctx.getImageData(0, 0, state.width, state.height).data;
+        pushHistory();
+        for (let i = 0; i < state.field.length; i += 1) {
+          state.field[i] = pixels[i * 4] >= 128
+            ? Math.max(state.field[i], LAND_LEVEL) : Math.min(state.field[i], OCEAN_LEVEL);
+        }
+        state.strokes += 1; state.tools.add('detect-coast'); state.starterSeed = null;
+        rebuildSurface(); requestDraw(); scheduleDraft();
+        return true;
       }
 
       function cancelRiver() {
@@ -3097,6 +3135,7 @@
 
       function onPointerDown(event) {
         if (!state.open) return;
+        if (event.target?.closest?.('#coast-detect-panel')) return;
         if (event.target?.closest?.('#world-canvas-label-editor')) return;
         /* preventDefault below stops the browser focusing the stage, so a
            select or slider used a moment ago would still own Enter and the
@@ -3117,8 +3156,10 @@
           event.preventDefault?.();
           return;
         }
-        if (event.button !== 0 || !TOOLS[state.tool]) return;
+        if (event.button !== 0) return;
         const point = screenToCanvas(state.view, sx, sy);
+        if (coastline?.sample(point[0], point[1])) { event.preventDefault?.(); return; }
+        if (!TOOLS[state.tool]) return;
         if (COVER_TOOL_IDS.includes(state.tool)) {
           if (state.hd) return;
           pushHistory();
@@ -3460,6 +3501,7 @@
 
       function onWheel(event) {
         if (!state.open) return;
+        if (event.target?.closest?.('#coast-detect-panel')) return;
         event.preventDefault?.();
         const [sx, sy] = pointerPosition(event);
         setZoom(event.deltaY < 0 ? 1.18 : 1 / 1.18, sx, sy);
@@ -3467,6 +3509,7 @@
 
       function onDoubleClick(event) {
         if (!state.open) return;
+        if (event.target?.closest?.('#coast-detect-panel')) return;
         event.preventDefault?.();
         if (state.tool === 'river' && state.activeRiver) {
           // A double-click lands two identical points; drop the extra one.
@@ -3499,6 +3542,7 @@
 
       function setTool(tool) {
         if (tool !== 'pan' && !TOOLS[tool]) return false;
+        coastline?.stopMarking();
         if (state.activeRiver && tool !== 'river') finishRiver();
         if (state.activeOutline && tool !== 'outline') finishOutline();
         if (state.activeRange && tool !== 'range') finishRange();
@@ -3839,7 +3883,9 @@
           requestDraw();
         });
         listen(node('world-canvas-trace-clear'), 'click', () => {
+          traceLoadId += 1;
           state.trace = null;
+          coastline?.setReference(null);
           requestDraw();
         });
         // A picture dropped on the canvas becomes the reference to trace over.
@@ -3884,6 +3930,8 @@
       }
 
       function dispose() {
+        traceLoadId += 1;
+        coastline?.dispose();
         removeListeners.splice(0).forEach(remove => remove());
         if (state.draftTimer) cancel(state.draftTimer);
         state.draftTimer = null;
@@ -3909,6 +3957,8 @@
         setTool, setGroup, setRadius,
         drawingResult,
         openDrawingFile,
+        openTraceFile,
+        applyDetectedCoastline,
         finishRiver,
         cancelRiver,
         deleteSelected,

@@ -3553,6 +3553,7 @@
                 <input type="file" id="world-canvas-trace-file" accept="image/*" hidden></label>
               <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-run" disabled>Detect coastline</button>
             </div>
             </div>
             <div class="wc-brush" id="world-canvas-brush">
@@ -3576,6 +3577,38 @@
           </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west"></canvas>
+          <section id="coast-detect-panel" class="coast-detect-panel" aria-labelledby="coast-detect-title" hidden>
+            <div class="coast-detect-heading">
+              <h3 id="coast-detect-title">Coastline preview</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-close" aria-label="Dismiss coastline preview">×</button>
+            </div>
+            <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
+            <label>Map reading <select id="coast-detect-mode">
+              <option value="auto">Auto</option><option value="colour">Colour map</option>
+              <option value="line-art">Line drawing</option><option value="light-land">Light land / dark water</option>
+              <option value="dark-land">Dark land / light water</option><option value="alpha">Transparent water</option>
+            </select></label>
+            <details>
+              <summary>Refine detection</summary>
+              <label>Water tolerance <input type="range" id="coast-detect-sensitivity" min="0" max="100" value="35"></label>
+              <label>Close ink gaps <select id="coast-detect-gaps">
+                <option value="0">Off · finest channels</option><option value="1" selected>Small gaps</option>
+                <option value="2">Medium gaps</option><option value="3">Larger gaps</option>
+              </select></label>
+              <label>Smallest island (image pixels) <input type="number" id="coast-detect-minimum" min="1" max="1000" value="4"></label>
+              <label class="coast-detect-check"><input type="checkbox" id="coast-detect-invert">Swap land and water</label>
+              <label class="coast-detect-check"><input type="checkbox" id="coast-detect-cleanup" checked>Reduce labels and texture</label>
+              <p class="side-note">Turn cleanup off to keep ambiguous tiny marks. A small island and map lettering can look alike.</p>
+            </details>
+            <div class="coast-detect-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-mark-water" aria-pressed="false">Mark water</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-mark-land" aria-pressed="false">Mark land</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-clear-samples" disabled>Clear marks</button>
+            </div>
+            <p id="coast-detect-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
+            <button type="button" class="btn btn-primary btn-sm" id="coast-detect-apply" disabled>Apply coastline</button>
+            <p class="side-note">Sets land and water, keeping existing land elevations. Undo restores your drawing. Detection runs locally.</p>
+          </section>
           <!-- Inside an HD region: what the patch is, and the way back. -->
           <div id="world-canvas-hd-banner" class="world-canvas-hd-banner" hidden>
             <strong>HD region</strong>
@@ -3994,6 +4027,7 @@
   <script src="advanced-settings.js"></script>
   <script src="celestial-settings.js"></script>
   <script src="import-viewer.js"></script>
+  <script src="coastline-detection.js"></script>
   <script src="world-canvas.js"></script>
   <script src="import-workshop.js"></script>
   <script src="generation-recipes.js"></script>

@@ -213,6 +213,26 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
     return JsonResponse(json_safe(result))
 
 
+def post_outline_detect(body: Body, _params: Mapping[str, str],
+                        _context: Context) -> JsonResponse:
+    from world.outline_detection import MAX_BYTES, detect_outline
+
+    data_url = body.get("data_url")
+    if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
+        return JsonResponse({"error": "Choose a reference image first."}, 400)
+    header, _, encoded = data_url.partition(",")
+    if ";base64" not in header or len(encoded) > (MAX_BYTES + 2) // 3 * 4:
+        return JsonResponse({"error": "Choose a reference image smaller than 32 MB."}, 400)
+    try:
+        options = body.get("options", {})
+        if not isinstance(options, dict):
+            raise ValueError("Detection options must be an object.")
+        result = detect_outline(base64.b64decode(encoded, validate=True), options)
+    except (ValueError, TypeError, binascii.Error) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(result)
+
+
 def post_tectonic_director_preflight(body: Body, _params: Mapping[str, str],
                                      _context: Context) -> JsonResponse:
     from world.tectonic_director import preflight
@@ -317,6 +337,7 @@ ACTION_ROUTES = (
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/world-canvas/detect-outline", post_outline_detect),
     _exact("/api/recipe/inspect", post_recipe_inspect),
     _exact("/api/tectonic-director/preflight",
            post_tectonic_director_preflight),

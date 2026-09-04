@@ -15,6 +15,7 @@ from typing import Any, Iterable
 
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
+    MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
 )
 
@@ -247,6 +248,7 @@ SERVICE_OWNER_RULES = (
     ("/scan", "world.preview"),
     ("/preview", "world.preview"),
     ("/creation-checklist", "world.creation_checklist"),
+    ("/world-canvas/detect-outline", "world.outline_detection"),
     ("/edit-plan", "world.edit_plan"),
     ("/settings-help", "world.setting_help"),
     ("/setting-preview", "world.setting_preview"),
@@ -317,6 +319,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/recipe/inspect", "/api/brief/reading",
+    "/api/world-canvas/detect-outline",
 })
 READ_COMPUTE_SUFFIXES = (
     "/climate-compare", "/erosion-lab/preview",
@@ -380,6 +383,8 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
         accepts_body = method in {"POST", "PATCH"}
         max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
+        if accepts_body and pattern == "/api/world-canvas/detect-outline":
+            max_body = MAX_OUTLINE_JSON_BODY_BYTES
         contracts.append({
             "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
             "id": route["identity"],
