@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+import importlib
 import json
 from pathlib import Path
 import shutil
@@ -21,6 +23,22 @@ from world.scientific_validation import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.mark.parametrize("module_name", [
+    "world.calibration_world", "world.atlas_stages",
+])
+def test_diagnostics_modules_import_without_unix_resource(monkeypatch, module_name):
+    original_import = builtins.__import__
+
+    def without_resource(name, *args, **kwargs):
+        if name == "resource":
+            raise ModuleNotFoundError("No module named 'resource'")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_resource)
+    module = importlib.import_module(module_name)
+    importlib.reload(module)
 
 
 def test_every_world_metric_is_labelled_and_collectors_tolerate_missing_inputs(

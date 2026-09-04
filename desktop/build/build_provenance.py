@@ -201,6 +201,12 @@ def _artifact_names(version: str, system: str, machine: str) -> list[str]:
     return []
 
 
+def _json_bytes(payload: dict) -> bytes:
+    """Use the same UTF-8/LF payload for hashing and disk writes on every OS."""
+    return (json.dumps(
+        payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def build_documents(*, system: str | None = None,
                     machine: str | None = None,
                     require_installed: bool = False) -> tuple[dict, dict]:
@@ -281,8 +287,7 @@ def build_documents(*, system: str | None = None,
             ],
         ],
     }
-    sbom_bytes = (json.dumps(
-        sbom, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+    sbom_bytes = _json_bytes(sbom)
     record = {
         "schema_version": BUILD_PROVENANCE_SCHEMA_VERSION,
         "kind": "atlas-build-record",
@@ -330,9 +335,7 @@ def write_build_provenance(destination: Path, *,
             (SBOM_FILENAME, sbom), (BUILD_RECORD_FILENAME, record)):
         target = destination / filename
         temporary = target.with_suffix(target.suffix + ".tmp")
-        temporary.write_text(
-            json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False)
-            + "\n", encoding="utf-8")
+        temporary.write_bytes(_json_bytes(payload))
         temporary.replace(target)
         paths.append(target)
     return paths[0], paths[1]

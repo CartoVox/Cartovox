@@ -131,6 +131,22 @@ def test_written_provenance_verifies_and_detects_tampering(tmp_path, monkeypatch
         provenance.verify_build_provenance(tmp_path)
 
 
+def test_provenance_survives_windows_default_text_newlines(tmp_path, monkeypatch):
+    _deterministic_sources(monkeypatch)
+    original_write_text = Path.write_text
+
+    def windows_write_text(path, data, *args, **kwargs):
+        if kwargs.get("newline") is None:
+            kwargs["newline"] = "\r\n"
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", windows_write_text)
+    sbom_path, record_path = provenance.write_build_provenance(tmp_path)
+    provenance.verify_build_provenance(tmp_path)
+    assert b"\r\n" not in sbom_path.read_bytes()
+    assert b"\r\n" not in record_path.read_bytes()
+
+
 def test_frozen_provenance_is_byte_exact(tmp_path, monkeypatch):
     _deterministic_sources(monkeypatch)
     source = tmp_path / "source"

@@ -18,9 +18,7 @@ import json
 import math
 import os
 from pathlib import Path
-import resource
 import shutil
-import sys
 import tempfile
 import time
 from typing import Any
@@ -33,6 +31,7 @@ from .calibration import (
     render_contact_sheet, summarize_records,
 )
 from .manifest import read_json
+from .process_memory import peak_rss_mb as _peak_rss_mb
 
 
 WORLD_CALIBRATION_SCHEMA_VERSION = 1
@@ -495,12 +494,6 @@ def _thumbnail(world_dir: Path) -> str | None:
                     image.convert("RGB").resize((360, 180)), format="JPEG",
                     quality=80)
     return None
-
-
-def _peak_rss_mb() -> float:
-    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # macOS reports bytes; Linux reports kilobytes.
-    return float(usage) / (1024 ** 2 if sys.platform == "darwin" else 1024)
 
 
 def build_saved_world(seed: int, *, preset: str, width: int, height: int,

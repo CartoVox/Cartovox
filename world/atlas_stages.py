@@ -16,13 +16,13 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-import resource
-import sys
 import time
 from typing import Any, Iterator
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+from .process_memory import peak_rss_mb as _peak_rss_mb
 
 
 # ---------------------------------------------------------------------------
@@ -163,11 +163,6 @@ class Canvas:
 # ---------------------------------------------------------------------------
 # Diagnostics
 # ---------------------------------------------------------------------------
-
-def _peak_rss_mb() -> float:
-    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return float(usage) / (1024 ** 2 if sys.platform == "darwin" else 1024)
-
 
 class StageTimer:
     """Per-stage wall time and peak-resident-memory estimate."""
