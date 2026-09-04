@@ -29,6 +29,8 @@ crossing a frontier can be named twice, exactly as real border rivers are.
 
 import hashlib
 import json
+import contextlib
+import contextvars
 import re
 
 import numpy as np
@@ -1413,16 +1415,63 @@ lun|drowned water|water,dark
 
 FAMILY_ORDER = list(FAMILIES)
 
+# Tongues an author defined for one world are installed for the duration of
+# that world's work -- a build, a re-simulation, a rename -- and never leak
+# into the module tables another world reads at the same time.
+_INSTALLED_TONGUES = contextvars.ContextVar("atlas_installed_tongues", default=None)
+
+
+def installed_specs():
+    return dict(_INSTALLED_TONGUES.get() or {})
+
+
+def family_specs():
+    """Every family the current work may name in: the six, plus any tongues."""
+    merged = dict(FAMILIES)
+    merged.update(installed_specs())
+    return merged
+
+
+def family_order():
+    return list(FAMILIES) + list(installed_specs())
+
+
+def install_tongues(specs):
+    """Install compiled tongue specs; returns a token for ``uninstall_tongues``."""
+    return _INSTALLED_TONGUES.set(dict(specs or {}))
+
+
+def uninstall_tongues(token):
+    _INSTALLED_TONGUES.reset(token)
+
+
+@contextlib.contextmanager
+def installed_tongues(specs):
+    token = install_tongues(specs)
+    try:
+        yield
+    finally:
+        uninstall_tongues(token)
+
+
+_FAMILY_LABELS = {
+    "vahlen": "Vahlen", "aeloria": "Aeloria", "qadir": "Qadir",
+    "shen": "Shen", "motu": "Motu", "khorash": "Khorash",
+}
+
+
+def family_label(key):
+    spec = family_specs().get(key) or {}
+    return spec.get("label") or _FAMILY_LABELS.get(key, str(key).title())
+
 
 def family_catalog():
-    """Stable author-facing language-family choices."""
-    labels = {
-        "vahlen": "Vahlen", "aeloria": "Aeloria", "qadir": "Qadir",
-        "shen": "Shen", "motu": "Motu", "khorash": "Khorash",
-    }
-    return [{"id": key, "label": labels.get(key, key.title()),
-             "description": FAMILIES[key]["blurb"]}
-            for key in FAMILY_ORDER]
+    """Stable author-facing language-family choices, tongues included."""
+    specs = family_specs()
+    return [{"id": key, "label": family_label(key),
+             "description": specs[key]["blurb"],
+             "custom": key not in FAMILIES}
+            for key in family_order()]
 
 # How many places one root may head before the world starts sounding like a
 # generator. Two is too tight for a tongue naming two hundred features out of a
@@ -1442,8 +1491,9 @@ class Language:
 
     def __init__(self, key, seed, loan_from=None):
         self.key = key
-        self.spec = spec = FAMILIES[key]
-        self.loan_from = loan_from if loan_from in FAMILIES and loan_from != key else None
+        specs = family_specs()
+        self.spec = spec = specs[key]
+        self.loan_from = loan_from if loan_from in specs and loan_from != key else None
         rng = np.random.default_rng(seed)
 
         def take(pool, keep):
@@ -1460,7 +1510,7 @@ class Language:
         # neighbours had first, which is why a small, fixed share is right and a
         # blend of equals is not.
         if self.loan_from:
-            other = FAMILIES[self.loan_from]
+            other = family_specs()[self.loan_from]
             for bank, key_ in ((self.prefixes, "prefixes"),
                                (self.stems, "stems"),
                                (self.suffixes, "suffixes")):
@@ -1849,7 +1899,7 @@ class NameForge:
         def family_values(value):
             values = value if isinstance(value, (list, tuple)) else str(
                 value or "").split(",")
-            return [key for key in FAMILY_ORDER if key in {
+            return [key for key in family_order() if key in {
                 str(item).strip().lower() for item in values}]
 
         relation = str(getattr(
@@ -1860,11 +1910,11 @@ class NameForge:
         allowed = family_values(getattr(cfg, "name_allowed_families", ()))
         forbidden = set(family_values(
             getattr(cfg, "name_forbidden_families", ())))
-        available = [key for key in (allowed or FAMILY_ORDER)
+        available = [key for key in (allowed or family_order())
                      if key not in forbidden]
         intent_warnings = []
         if not available:
-            available = list(FAMILY_ORDER)
+            available = list(family_order())
             intent_warnings.append({
                 "code": "empty_family_pool",
                 "message": ("Every language family was excluded; Atlas used "
@@ -1889,7 +1939,7 @@ class NameForge:
                 continue
             family = str(realm.get("language_family") or "").lower()
             mode = str(realm.get("language_family_mode") or "prefer").lower()
-            if family not in FAMILY_ORDER:
+            if family not in family_order():
                 continue
             if mode == "lock":
                 if family not in locked:
@@ -1955,7 +2005,7 @@ class NameForge:
             missing = [key for key in selected if key not in spoken]
             remaining_slots = len(cradles) - i
             must_introduce = missing and len(missing) >= remaining_slots
-            if mode == "lock" and requested in FAMILY_ORDER:
+            if mode == "lock" and requested in family_order():
                 fam = requested
             elif must_introduce:
                 fam = missing[0]
@@ -1986,7 +2036,7 @@ class NameForge:
                 "loan_from": loan,
             })
 
-        spoken = [key for key in FAMILY_ORDER
+        spoken = [key for key in family_order()
                   if any(language.key == key for language in self.hearth_lang)]
         self.language_intent = {
             "relation": relation,
@@ -2370,14 +2420,17 @@ class NameForge:
         # codex's Tongues page. Only the families actually spoken here.
         spoken = {lg.key for lg in self.hearth_lang} | {self.ancient.key}
         out["tongues"] = {}
-        for k in FAMILY_ORDER:
+        specs = family_specs()
+        for k in family_order():
             if k not in spoken:
                 continue
             hearth_ids = [f"C{i + 1}" for i, lg in enumerate(self.hearth_lang)
                           if lg.key == k]
             out["tongues"][k] = {
-                "blurb": FAMILIES[k]["blurb"],
-                "stress": FAMILIES[k].get("stress", "penultimate"),
+                "label": family_label(k),
+                "blurb": specs[k]["blurb"],
+                "stress": specs[k].get("stress", "penultimate"),
+                "custom": k not in FAMILIES,
                 # IDs remain useful provenance, but prose consumes the
                 # separately stored names through resolve_hearth_display_names.
                 "hearth_ids": hearth_ids,

@@ -328,6 +328,22 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               progress_callback=None,
                               cancel_callback=None,
                               merge_existing: bool = True) -> Dict[str, Any]:
+    """Re-run the world with the author's tongues installed, as the build had them."""
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(os.path.join(worlds_dir(), world_id))):
+        return _resimulate_with_overrides(
+            world_id, seed, preset, overrides_data, log_callback=log_callback,
+            progress_callback=progress_callback, cancel_callback=cancel_callback,
+            merge_existing=merge_existing)
+
+
+def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
+                               overrides_data: Dict[str, Any],
+                               log_callback=None,
+                               progress_callback=None,
+                               cancel_callback=None,
+                               merge_existing: bool = True) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """

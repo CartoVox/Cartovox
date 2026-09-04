@@ -98,7 +98,7 @@
         if (count) {
           const named = brief.realms.filter(
             realm => (realm.name || '').trim()).length;
-          count.textContent = named ? `${named} described` : 'none described';
+          count.textContent = named ? `${named} described` : 'none yet — describe your empires here';
         }
         host.innerHTML = brief.realms.map((realm, index) => `
           <div class="nation-realm" data-realm-index="${index}">
@@ -133,10 +133,7 @@
                       aria-label="Realm language family"
                       title="Language family for this realm">
                 <option value="">Use World Brief and geography</option>
-                ${brief.languageFamilies.map(row => `
-                  <option value="${escapeHtml(row.id)}"
-                    ${realm.language_family === row.id ? 'selected' : ''}
-                    title="${escapeHtml(row.description || '')}">${escapeHtml(row.label)}</option>`).join('')}
+                ${familyOptions(realm.language_family)}
               </select>
               <select data-realm-field="language_family_mode"
                       aria-label="Language family strength"
@@ -149,6 +146,30 @@
               </select>
             </div>
           </div>`).join('') || '<p class="side-note">No realms yet.</p>';
+      }
+
+      /* The installed families, then the author's own tongues from the
+         World Brief on the same sheet (or the saved world's). */
+      function tongueRows() {
+        const fromBrief = (state.activeBrief?.naming?.tongues || [])
+          .filter(row => row && row.id)
+          .map(row => ({ id: `tongue:${row.id}`, label: row.name || row.id,
+            description: 'A tongue you defined', custom: true }));
+        const known = new Set(fromBrief.map(row => row.id));
+        const fromWorld = brief.languageFamilies.filter(row => row.custom && !known.has(row.id));
+        return fromBrief.concat(fromWorld);
+      }
+
+      function familyOptions(selected) {
+        const option = row => `
+                  <option value="${escapeHtml(row.id)}"
+                    ${selected === row.id ? 'selected' : ''}
+                    title="${escapeHtml(row.description || '')}">${escapeHtml(row.label)}</option>`;
+        const installed = brief.languageFamilies.filter(row => !row.custom).map(option).join('');
+        const own = tongueRows().map(option).join('');
+        return own
+          ? `<optgroup label="Your tongues">${own}</optgroup><optgroup label="Installed families">${installed}</optgroup>`
+          : installed;
       }
 
       function renderVerdicts(report) {
@@ -212,7 +233,7 @@
         if (!count) return;
         const named = brief.realms.filter(
           realm => (realm.name || '').trim()).length;
-        count.textContent = named ? `${named} described` : 'none described';
+        count.textContent = named ? `${named} described` : 'none yet — describe your empires here';
       }
 
       function addRealm() {
@@ -403,6 +424,7 @@
         replace,
         check,
         refresh,
+        render,
         renderVerdicts,
         addRealm,
         clear,

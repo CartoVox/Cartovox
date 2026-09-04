@@ -6459,6 +6459,32 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* The row carrying the remove button keeps its two fields on the same line. */
 .nation-realm-row:has(.icon-btn) input,
 .nation-realm-row:has(.icon-btn) select { flex-basis: calc(50% - 21px); }
+/* Tongues: one card per language the author defines. */
+.brief-tongues { grid-column: 1 / -1; display: grid; gap: 10px; margin: 4px 0 0; }
+.brief-tongue-actions { grid-column: 1 / -1; margin-top: 8px; }
+.tongue-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--bg-panel); }
+.tongue-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.tongue-row input { flex: 1 1 auto; min-width: 0; }
+.tongue-row .icon-btn { flex: 0 0 auto; }
+.tongue-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 8px; }
+.tongue-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent;
+  color: var(--ink-3); font: inherit; font-size: 0.72rem; cursor: pointer;
+}
+.tongue-chip i { font-style: normal; font-size: 0.6rem; letter-spacing: 1px; opacity: .8; }
+.tongue-chip:hover { color: var(--ink); border-color: var(--ink-3); }
+.tongue-chip.level-1, .tongue-chip.level-2, .tongue-chip.level-3 { color: var(--ink); border-color: var(--accent); }
+.tongue-chip.level-2 { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tongue-chip.level-3 { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.tongue-preview { border-top: 1px dashed var(--line); padding-top: 6px; }
+.tongue-preview-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.tongue-preview em { display: block; font-size: 0.72rem; color: var(--warning, var(--ink-3)); margin: 2px 0; }
+.tongue-names { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.tongue-names li { display: inline-flex; align-items: baseline; gap: 4px; font-size: 0.8rem; }
+.tongue-names li strong { font-family: var(--display); font-weight: 500; }
+.tongue-names li small { color: var(--ink-3); font-size: 0.62rem; }
+.tongue-empty { grid-column: 1 / -1; }
 .brief-grid-section {
   grid-column: 1 / -1; display: flex; justify-content: space-between;
   gap: 8px; align-items: baseline; margin-top: 4px; color: var(--ink);

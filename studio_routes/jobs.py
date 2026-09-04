@@ -565,8 +565,14 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
             if row["name"].lower() not in taken]
         brief_document["realms"] = existing + drawn_realms
     if brief_document.get("realms"):
+        from world.names import installed_tongues
         from world.nation_brief import normalise as normalise_brief
-        candidate = normalise_brief(brief_document)
+        from world.tongues import specs_from_brief
+        # A realm may name one of the author's tongues; the World Brief on
+        # the same sheet is where those are defined.
+        with installed_tongues(specs_from_brief(
+                body.get("brief") if isinstance(body.get("brief"), dict) else None)):
+            candidate = normalise_brief(brief_document)
         if candidate["realms"]:
             nation_brief = candidate
 

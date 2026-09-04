@@ -17,8 +17,21 @@ def _identities(rows, key="id"):
     return {row[key] for row in rows}
 
 
+#: Surface identities that were deliberately renamed since the baseline
+#: release. A rename is recorded here, old to new, and the new identity
+#: must exist; anything else that goes missing is still a regression.
+RENAMED = {
+    # v0.8.0: the panel now also holds the author's tongues, and the empty
+    # count tells first-time authors this is where their empires go.
+    "label:summary:Nations and cultures none described":
+        "label:summary:Nations, cultures and tongues none yet — describe your empires here",
+}
+
+
 def _assert_preserved(label, baseline, current):
-    missing = sorted(set(baseline) - set(current))
+    current = set(current)
+    missing = sorted(identity for identity in set(baseline) - current
+                     if RENAMED.get(identity) not in current)
     assert not missing, f"{label} disappeared from the public surface: {missing}"
 
 

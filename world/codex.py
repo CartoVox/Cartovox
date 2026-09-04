@@ -866,8 +866,11 @@ def _write_tongues_file(codex_dir: str, world_name: str, stats: Dict[str, Any]):
         rows = by_lang.get(key, [])
         hearths = resolve_hearth_display_names(
             names, meta, stats.get("name_registry"))
+        heading = meta.get("label") or key.capitalize()
+        if meta.get("custom"):
+            heading += " (a tongue the author defined)"
         lines += [
-            f"## {key.capitalize()}",
+            f"## {heading}",
             "",
             f"*{meta.get('blurb', '')}*",
             "",

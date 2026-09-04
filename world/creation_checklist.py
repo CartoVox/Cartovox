@@ -117,8 +117,24 @@ STEPS: Tuple[Dict[str, Any], ...] = (
         "element": "brief-thesis",
     },
     {
-        "id": "physical",
+        "id": "peoples",
         "number": 3,
+        "name": "Name the peoples and their tongues",
+        "question": "Who are the empires, and what do their places sound like?",
+        "why": "Realms you describe here are placed, named and checked "
+               "against the ground instead of being invented. A tongue you "
+               "define — French with a little Russian, Old English and "
+               "Cherokee — names every river, city and realm that speaks it.",
+        "required": False,
+        "optional_note": "Optional. Skipping it lets Atlas invent the peoples "
+                         "and pick from its six installed families.",
+        "settings_step": None,
+        "tab": "explorer",
+        "element": "nation-brief-panel",
+    },
+    {
+        "id": "physical",
+        "number": 4,
         "name": "Shape the physical world",
         "question": "What kind of planet, and what kind of geography?",
         "why": "These reach the simulation itself, so they decide the terrain, "
@@ -133,7 +149,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     },
     {
         "id": "society",
-        "number": 4,
+        "number": 5,
         "name": "Choose society and fantasy",
         "question": "Who lives here, and is the world magical?",
         "why": "These run after the planet is solved. They move settlements, "
@@ -151,7 +167,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
     },
     {
         "id": "review",
-        "number": 5,
+        "number": 6,
         "name": "Review before spending time",
         "question": "Is this the run you meant to start?",
         "why": "A full build is long enough that finding out afterwards is "

@@ -101,9 +101,9 @@ def _identity(value: Any) -> Optional[str]:
 
 def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
     homeland = value.get("homeland") or {}
-    from .names import FAMILY_ORDER
-    requested_family = anno.text(value.get("language_family"), 40).lower()
-    language_family = requested_family if requested_family in FAMILY_ORDER else None
+    from .names import family_order
+    requested_family = anno.text(value.get("language_family"), 60).lower()
+    language_family = requested_family if requested_family in family_order() else None
     requested_mode = anno.text(value.get("language_family_mode"), 20).lower()
     language_family_mode = (
         requested_mode if requested_mode in LANGUAGE_FAMILY_MODES else "prefer")

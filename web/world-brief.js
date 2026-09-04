@@ -165,6 +165,7 @@
         set('brief-avoid', (brief.avoid || [])
           .map(value => typeof value === 'string' ? value : value.rule)
           .join(', '));
+        context.onFilled?.(brief);
       }
 
       function applyStarter(archetype, overwriteCreativeFields = true) {

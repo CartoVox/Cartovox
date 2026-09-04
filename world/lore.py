@@ -391,9 +391,9 @@ class LoreForge:
                     "id": f"culture_frontier_{i + 1}",
                     "name": f"The people of {cap}", "military": None}
             # Ruler given-name from the same language family as the city.
-            from .names import Language, FAMILIES
+            from .names import Language, family_specs
             fam = (self.names.get("languages") or {}).get(cid, "vahlen")
-            if fam not in FAMILIES:
+            if fam not in family_specs():
                 fam = "vahlen"
             lang = Language(fam, self.seed + 7000 + i)
             # A given name, not a place name: the roots a people uses for its

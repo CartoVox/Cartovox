@@ -34,7 +34,7 @@ def test_the_declaration_is_sound():
 
 def test_there_are_five_steps_numbered_in_order():
     numbers = [row["number"] for row in cc.STEPS]
-    assert numbers == [1, 2, 3, 4, 5]
+    assert numbers == [1, 2, 3, 4, 5, 6]
 
 
 def test_exactly_one_thing_is_required_before_the_review():

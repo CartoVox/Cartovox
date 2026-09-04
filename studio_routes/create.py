@@ -54,6 +54,31 @@ def get_briefs() -> JsonResponse:
     return JsonResponse({"briefs": list_starter_briefs()})
 
 
+def get_tongue_flavours() -> JsonResponse:
+    """The sound systems a tongue can be blended from."""
+    from world.tongues import FLAVOUR_ALIASES, MAX_TONGUES, MAX_WEIGHT, flavour_catalog
+    return JsonResponse({"flavours": flavour_catalog(), "aliases": FLAVOUR_ALIASES,
+                         "max_tongues": MAX_TONGUES, "max_weight": MAX_WEIGHT})
+
+
+def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:
+    """Names in a tongue as the author is defining it; nothing is saved."""
+    from world.tongues import preview
+    tongue = body.get("tongue")
+    if not isinstance(tongue, dict):
+        return JsonResponse({"error": "tongue must be an object"}, 400)
+    try:
+        seed = int(body.get("seed", 0) or 0)
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "seed must be a whole number"}, 400)
+    count = body.get("count", 12)
+    try:
+        count = max(1, min(40, int(count)))
+    except (TypeError, ValueError):
+        count = 12
+    return JsonResponse(preview(tongue, seed=int(seed), count=count))
+
+
 def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     """Read a thesis against the structured brief; suggest, never change."""
 

@@ -53,6 +53,9 @@ def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
     master = Image.open(root / "assets" / "app-icon" / "AtlasStudio-1024.png").convert("RGBA")
     assert master.size == (1024, 1024)
     assert render_icon(1024).tobytes() == master.tobytes()
+    logo = Image.open(root / "web" / "brand-logo.png").convert("RGBA")
+    assert logo.size == (512, 512)
+    assert logo.getpixel((2, 2))[3] == 0, "the wordmark logo is a disc on a clear surround"
     for size in (180, 192, 512):
         shipped = Image.open(root / "web" / f"app-icon-{size}.png").convert("RGBA")
         assert shipped.size == (size, size)
@@ -81,6 +84,7 @@ def test_web_shell_uses_the_shared_app_icon_assets():
         "app-icon-180.png",
         "app-icon-192.png",
         "app-icon-512.png",
+        "brand-logo.png",
     ):
         assert (root / "web" / asset).is_file()
     assert '"src": "app-icon-192.png"' in manifest

@@ -1236,15 +1236,21 @@
               </select>
             </label>
             <details class="nation-brief-panel" id="nation-brief-panel">
-              <summary><strong>Nations and cultures</strong>
-                <span id="nation-brief-count" class="side-note">none described</span>
+              <summary><strong>Nations, cultures and tongues</strong>
+                <span id="nation-brief-count" class="side-note">none yet — describe your empires here</span>
               </summary>
-              <p class="side-note">Name realms before they are invented. Each
-                one is checked against the ground: a seafaring people in the
-                middle of a continent is reported, not quietly given a coast.</p>
+              <p class="side-note">This is where your world's peoples go. Name
+                each empire before it is invented: its capital, its way of
+                life, where its homeland lies, and the tongue its places are
+                named in. Each one is checked against the ground: a seafaring
+                people in the middle of a continent is reported, not quietly
+                given a coast. Want a tongue of your own, French with a little
+                Russian, or Old English and Cherokee? Define it under
+                Tongues, then pick it here.</p>
               <div id="nation-brief-realms" class="nation-brief-realms"></div>
               <div class="brief-actions">
                 <button type="button" id="btn-add-realm" class="btn btn-ghost btn-sm">Add a realm</button>
+                <button type="button" id="btn-define-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
                 <button type="button" id="btn-check-realms" class="btn btn-ghost btn-sm">Check against this world</button>
               </div>
               <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
@@ -1320,6 +1326,16 @@
               <label class="brief-field"><span>Apostrophes</span>
                 <select id="brief-apostrophes"><option value="forbid">None</option><option value="rare" selected>Rare</option></select>
               </label>
+              <div class="brief-grid-section">
+                <strong>Tongues</strong>
+                <span>Languages you define. Blend the sounds of real languages, add
+                  words you like, and hear the names before the world exists.
+                  Give a tongue to a realm under Nations, cultures and tongues.</span>
+              </div>
+              <div id="brief-tongues" class="brief-tongues" aria-live="polite"></div>
+              <div class="brief-actions brief-tongue-actions">
+                <button type="button" id="btn-add-tongue" class="btn btn-ghost btn-sm">Define a tongue</button>
+              </div>
             </div>
             <label class="brief-field"><span>Must have</span>
               <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier">
@@ -3242,6 +3258,7 @@
       <section id="tab-archive" class="tab-view active">
         <div class="page">
           <section class="home-hero" aria-labelledby="home-heading">
+            <img class="home-hero-logo" src="brand-logo.png" alt="" width="168" height="168" decoding="async">
             <div>
               <span class="eyebrow">Your worldbuilding desk</span>
               <h1 id="home-heading">Pick up where you left off—or begin a new world.</h1>
@@ -3892,6 +3909,7 @@
   <script src="tester-reports.js"></script>
   <script src="tectonic-director.js"></script>
   <script src="nation-brief.js"></script>
+  <script src="tongues.js"></script>
   <script src="world-brief.js"></script>
   <script src="candidate-workspace.js"></script>
   <script src="candidate-results.js"></script>

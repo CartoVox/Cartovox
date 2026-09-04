@@ -79,10 +79,13 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
 
 def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
                             _context: Context) -> JsonResponse:
+    from world.names import installed_tongues
     from world.nation_brief import check as check_brief
+    from world.tongues import specs_from_world_dir
 
     try:
-        return JsonResponse(check_brief(world_dir, body.get("brief") or body))
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            return JsonResponse(check_brief(world_dir, body.get("brief") or body))
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError) as exc:
@@ -91,10 +94,13 @@ def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
 
 def post_nation_brief(_world_id: str, world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
+    from world.names import installed_tongues
     from world.nation_brief import save_brief
+    from world.tongues import specs_from_world_dir
 
     try:
-        saved = save_brief(world_dir, body.get("brief") or body)
+        with installed_tongues(specs_from_world_dir(world_dir)):
+            saved = save_brief(world_dir, body.get("brief") or body)
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse({"brief": saved, "saved": True,

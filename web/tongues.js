@@ -1,0 +1,395 @@
+/* Atlas Studio tongues: the language families an author defines.
+
+   A tongue lives in the World Brief (naming.tongues), so it is saved,
+   exported and imported with the sheet and travels with the world. Each
+   card blends real-language flavours by weight, takes a few words the
+   author likes, and shows a live preview of names the engine would build.
+   The Nation Brief lists every tongue beside the installed families, so a
+   realm can be named in it. */
+(function attachAtlasTongues(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasTongues = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function tonguesModule() {
+  'use strict';
+
+  const MAX_TONGUES = 8;
+  const MAX_WEIGHT = 3;
+  const PREVIEW_DELAY_MS = 420;
+  const LEVELS = Object.freeze(['off', 'a little', 'some', 'mostly']);
+
+  /* Weight cycles 0 → 1 → 2 → 3 → 0 with each press of a flavour chip. */
+  function nextWeight(current) {
+    const value = Number(current) || 0;
+    return value >= MAX_WEIGHT ? 0 : Math.min(MAX_WEIGHT, Math.floor(value) + 1);
+  }
+
+  function slug(value) {
+    return String(value || '').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  }
+
+  /* Which flavours a sentence names, first named leading. */
+  function flavoursFromText(text, aliases) {
+    const lowered = ` ${String(text || '').toLowerCase().replace(/[^a-z\s-]+/g, ' ')} `;
+    const positions = {};
+    Object.keys(aliases || {}).forEach((alias) => {
+      const flavour = aliases[alias];
+      const pattern = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+      const match = pattern.exec(lowered);
+      if (match && (!(flavour in positions) || match.index < positions[flavour])) positions[flavour] = match.index;
+    });
+    const found = {};
+    Object.keys(positions).sort((a, b) => positions[a] - positions[b])
+      .forEach((flavour, index) => { found[flavour] = index === 0 ? 2 : 1; });
+    return found;
+  }
+
+  function samplesFromText(text) {
+    return String(text || '').split(/[,\n;]+/)
+      .map(item => item.replace(/[^A-Za-z'\-]+/g, '').replace(/^['-]+|['-]+$/g, ''))
+      .filter(item => item.length >= 2 && item.length <= 16)
+      .slice(0, 24);
+  }
+
+  function describeWeights(tongue, flavours) {
+    const rows = Object.entries(tongue.flavours || {})
+      .filter(([, weight]) => Number(weight) > 0)
+      .sort((a, b) => b[1] - a[1]);
+    if (!rows.length) return 'No flavour yet';
+    const label = id => (flavours.find(row => row.id === id) || { label: id }).label;
+    return rows.map(([id, weight]) => `${label(id)} ${'●'.repeat(Number(weight))}`).join(' · ');
+  }
+
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value));
+    const onChange = typeof context.onChange === 'function' ? context.onChange : () => {};
+    let flavours = [];
+    let aliases = {};
+    let initialized = false;
+    let loaded = false;
+    const previews = new Map();   // tongue id → { seed, timer, version, names }
+    const ownedListeners = [];
+
+    function listen(target, type, handler) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler);
+      ownedListeners.push({ target, type, handler });
+    }
+
+    function naming() {
+      state.activeBrief = state.activeBrief || {};
+      state.activeBrief.naming = state.activeBrief.naming || {};
+      if (!Array.isArray(state.activeBrief.naming.tongues)) state.activeBrief.naming.tongues = [];
+      return state.activeBrief.naming;
+    }
+
+    function tongues() { return naming().tongues; }
+
+    function tongueById(id) { return tongues().find(row => row.id === id); }
+
+    /* A tongue is keyed by its slug. Renaming keeps the id so a realm that
+       chose it stays attached; ids only change when they were empty. */
+    function uniqueId(tongue, base) {
+      let candidate = base;
+      let n = 2;
+      while (tongues().some(row => row !== tongue && row.id === candidate)) candidate = `${base}-${n++}`;
+      return candidate;
+    }
+
+    function ensureId(tongue) {
+      if (!tongue.id) tongue.id = uniqueId(tongue, slug(tongue.name) || 'tongue');
+      return tongue.id;
+    }
+
+    /* A tongue named after it was created takes its name as its id, so a
+       realm can say "tongue:valoric" rather than "tongue:tongue-2". Once
+       it has a real id it keeps it, whatever the name becomes. */
+    function adoptNameAsId(tongue) {
+      if (!/^tongue(-\d+)?$/.test(tongue.id || '') || !slug(tongue.name)) return false;
+      const previous = tongue.id;
+      tongue.id = uniqueId(tongue, slug(tongue.name));
+      if (previews.has(previous)) { previews.set(tongue.id, previews.get(previous)); previews.delete(previous); }
+      return true;
+    }
+
+    async function load() {
+      if (loaded || !request) return;
+      try {
+        const response = await request('/api/tongues/flavours');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'could not load flavours');
+        flavours = Array.isArray(data.flavours) ? data.flavours : [];
+        aliases = data.aliases || {};
+        loaded = true;
+        render();
+      } catch (error) {
+        context.logError?.('tongues', error);
+      }
+    }
+
+    function card(tongue, index) {
+      const weights = tongue.flavours || {};
+      const chips = flavours.map((flavour) => {
+        const weight = Number(weights[flavour.id]) || 0;
+        return `<button type="button" class="tongue-chip level-${weight}" data-tongue-flavour="${escapeHtml(flavour.id)}"
+                  title="${escapeHtml(flavour.blurb || '')} — ${LEVELS[weight]}" aria-pressed="${weight > 0}">
+                  <span>${escapeHtml(flavour.label)}</span><i aria-hidden="true">${'●'.repeat(weight)}${'○'.repeat(MAX_WEIGHT - weight)}</i>
+                </button>`;
+      }).join('');
+      const preview = previews.get(tongue.id) || {};
+      const names = (preview.names || []).map(row => `
+        <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+          <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('');
+      const warnings = (preview.warnings || []).map(row => `<em>${escapeHtml(row)}</em>`).join('');
+      return `
+        <div class="tongue-card" data-tongue-index="${index}" data-tongue-id="${escapeHtml(tongue.id)}">
+          <div class="tongue-row">
+            <input data-tongue-field="name" placeholder="Name this tongue (Valoric, High Ashkani…)"
+                   value="${escapeHtml(tongue.name || '')}" maxlength="60" aria-label="Tongue name">
+            <button type="button" class="icon-btn" data-tongue-remove aria-label="Remove this tongue">×</button>
+          </div>
+          <div class="tongue-row">
+            <input data-tongue-field="notes" placeholder="Describe it: French and Russian with a little Latin"
+                   value="${escapeHtml(tongue.notes || '')}" maxlength="200" aria-label="Describe the tongue">
+          </div>
+          <div class="tongue-chips" role="group" aria-label="Flavours">${chips}</div>
+          <div class="tongue-row">
+            <input data-tongue-field="samples" placeholder="Words or names you like, comma-separated (optional)"
+                   value="${escapeHtml((tongue.samples || []).join(', '))}" aria-label="Sample words">
+          </div>
+          <div class="tongue-preview">
+            <div class="tongue-preview-head">
+              <span class="side-note">${escapeHtml(describeWeights(tongue, flavours))}</span>
+              <button type="button" class="text-btn" data-tongue-reroll>More names</button>
+            </div>
+            ${warnings}
+            <ul class="tongue-names">${names || '<li class="side-note">Names appear here as you choose flavours.</li>'}</ul>
+          </div>
+        </div>`;
+    }
+
+    function render() {
+      const host = doc.getElementById?.('brief-tongues');
+      if (!host) return;
+      const rows = tongues();
+      host.innerHTML = rows.length
+        ? rows.map(card).join('')
+        : '<p class="side-note tongue-empty">No tongues yet. Define one to name an empire\'s places in a language you shaped.</p>';
+      const add = doc.getElementById?.('btn-add-tongue');
+      if (add) add.disabled = rows.length >= MAX_TONGUES;
+      syncFamilySelects();
+      rows.forEach(row => schedulePreview(row, false));
+    }
+
+    /* The allowed / forbidden family lists offer the tongues too. */
+    function syncFamilySelects() {
+      ['brief-family-allowed', 'brief-family-forbidden'].forEach((id) => {
+        const select = doc.getElementById?.(id);
+        if (!select) return;
+        const wanted = tongues().map(row => ({ value: `tongue:${row.id}`, label: row.name || row.id }));
+        Array.from(select.querySelectorAll('option[data-tongue]')).forEach((option) => {
+          if (!wanted.some(row => row.value === option.value)) option.remove();
+        });
+        wanted.forEach((row) => {
+          let option = Array.from(select.options).find(item => item.value === row.value);
+          if (!option) {
+            option = doc.createElement('option');
+            option.value = row.value;
+            option.dataset.tongue = '1';
+            select.appendChild(option);
+          }
+          option.textContent = `${row.label} (your tongue)`;
+        });
+      });
+    }
+
+    function schedulePreview(tongue, immediate) {
+      if (!request || !tongue) return;
+      const entry = previews.get(tongue.id) || { seed: 1, version: 0, names: [] };
+      previews.set(tongue.id, entry);
+      if (entry.timer) clearTimeout(entry.timer);
+      const run = () => fetchPreview(tongue, entry);
+      entry.timer = setTimeout(run, immediate ? 0 : PREVIEW_DELAY_MS);
+    }
+
+    async function fetchPreview(tongue, entry) {
+      const version = ++entry.version;
+      const hasFlavour = Object.values(tongue.flavours || {}).some(weight => Number(weight) > 0);
+      if (!hasFlavour && !(tongue.notes || '').trim()) {
+        entry.names = [];
+        entry.warnings = [];
+        paintPreview(tongue.id);
+        return;
+      }
+      try {
+        const response = await request('/api/tongues/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tongue, seed: entry.seed, count: 12 }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'could not preview the tongue');
+        if (version !== entry.version) return;
+        entry.names = data.names || [];
+        entry.warnings = data.warnings || [];
+        entry.family = data.family || null;
+        paintPreview(tongue.id);
+      } catch (error) {
+        context.logError?.('tongue preview', error);
+      }
+    }
+
+    function paintPreview(id) {
+      const host = doc.querySelector?.(`.tongue-card[data-tongue-id="${CSS.escape ? CSS.escape(id) : id}"]`);
+      if (!host) return;
+      const entry = previews.get(id) || {};
+      const list = host.querySelector('.tongue-names');
+      if (list) {
+        list.innerHTML = (entry.names || []).map(row => `
+          <li title="${escapeHtml(row.gloss || '')}${row.say ? ` · say ${escapeHtml(row.say)}` : ''}">
+            <strong>${escapeHtml(row.name || '')}</strong><small>${escapeHtml(row.kind || '')}</small></li>`).join('')
+          || '<li class="side-note">Names appear here as you choose flavours.</li>';
+      }
+      const head = host.querySelector('.tongue-preview-head .side-note');
+      const tongue = tongueById(id);
+      if (head && tongue) head.textContent = describeWeights(tongue, flavours);
+    }
+
+    function commit(tongue, { rerender = false } = {}) {
+      ensureId(tongue);
+      onChange();
+      if (rerender) render(); else { syncFamilySelects(); schedulePreview(tongue, false); }
+    }
+
+    function onClick(event) {
+      const target = event.target;
+      const cardNode = target?.closest?.('.tongue-card');
+      if (!cardNode) return;
+      const tongue = tongueById(cardNode.dataset.tongueId);
+      if (!tongue) return;
+      const chip = target.closest('[data-tongue-flavour]');
+      if (chip) {
+        tongue.flavours = tongue.flavours || {};
+        const next = nextWeight(tongue.flavours[chip.dataset.tongueFlavour]);
+        if (next) tongue.flavours[chip.dataset.tongueFlavour] = next;
+        else delete tongue.flavours[chip.dataset.tongueFlavour];
+        chip.className = `tongue-chip level-${next}`;
+        chip.setAttribute('aria-pressed', String(next > 0));
+        chip.querySelector('i').textContent = '●'.repeat(next) + '○'.repeat(MAX_WEIGHT - next);
+        commit(tongue);
+        return;
+      }
+      if (target.closest('[data-tongue-reroll]')) {
+        const entry = previews.get(tongue.id) || { seed: 1, version: 0 };
+        entry.seed = (entry.seed || 1) + 1;
+        previews.set(tongue.id, entry);
+        schedulePreview(tongue, true);
+        return;
+      }
+      if (target.closest('[data-tongue-remove]')) {
+        const list = tongues();
+        list.splice(list.indexOf(tongue), 1);
+        previews.delete(tongue.id);
+        onChange();
+        render();
+      }
+    }
+
+    function onInput(event) {
+      const target = event.target;
+      const field = target?.dataset?.tongueField;
+      if (!field) return;
+      const tongue = tongueById(target.closest('.tongue-card')?.dataset.tongueId);
+      if (!tongue) return;
+      if (field === 'name') {
+        tongue.name = target.value;
+        if (adoptNameAsId(tongue)) {
+          const cardNode = target.closest('.tongue-card');
+          if (cardNode) cardNode.dataset.tongueId = tongue.id;
+        }
+      }
+      if (field === 'samples') tongue.samples = samplesFromText(target.value);
+      if (field === 'notes') {
+        tongue.notes = target.value;
+        /* A description names flavours; the chips follow it until the
+           author touches a chip themselves. */
+        const named = flavoursFromText(target.value, aliases);
+        if (Object.keys(named).length && !tongue.chips_touched) {
+          tongue.flavours = named;
+          commit(tongue, { rerender: true });
+          const again = doc.querySelector?.(`.tongue-card[data-tongue-id="${tongue.id}"] [data-tongue-field="notes"]`);
+          if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+          return;
+        }
+      }
+      commit(tongue);
+    }
+
+    function onChipTouch(event) {
+      const chip = event.target?.closest?.('[data-tongue-flavour]');
+      if (!chip) return;
+      const tongue = tongueById(chip.closest('.tongue-card')?.dataset.tongueId);
+      if (tongue) tongue.chips_touched = true;
+    }
+
+    /* The Tongues block sits in the collapsible constraints panel; asking
+       for a tongue opens that panel and brings the new card into view. */
+    function reveal() {
+      let node = doc.getElementById?.('brief-tongues');
+      while (node) {
+        if (node.tagName === 'DETAILS') node.open = true;
+        if (node.classList?.contains('is-panel-collapsed')) {
+          node.querySelector('.panel-collapse-toggle, .panel-collapse-bar button')?.click();
+        }
+        node = node.parentElement;
+      }
+    }
+
+    function add(seed = {}) {
+      if (tongues().length >= MAX_TONGUES) return null;
+      reveal();
+      const tongue = { name: seed.name || '', flavours: seed.flavours || {}, samples: seed.samples || [], notes: seed.notes || '' };
+      if (tongue.notes && !Object.keys(tongue.flavours).length) tongue.flavours = flavoursFromText(tongue.notes, aliases);
+      tongues().push(tongue);
+      ensureId(tongue);
+      onChange();
+      render();
+      const input = doc.querySelector?.(`.tongue-card[data-tongue-id="${tongue.id}"] [data-tongue-field="name"]`);
+      if (input) { input.scrollIntoView?.({ block: 'center' }); input.focus(); }
+      return tongue;
+    }
+
+    function init() {
+      if (initialized) return controller;
+      const host = doc.getElementById?.('brief-tongues');
+      if (!host) return controller;
+      initialized = true;
+      listen(host, 'click', onClick);
+      listen(host, 'mousedown', onChipTouch);
+      listen(host, 'input', onInput);
+      listen(doc.getElementById?.('btn-add-tongue'), 'click', () => add());
+      listen(doc.getElementById?.('btn-define-tongue'), 'click', () => add());
+      load();
+      render();
+      return controller;
+    }
+
+    function destroy() {
+      ownedListeners.splice(0).forEach(({ target, type, handler }) => target.removeEventListener(type, handler));
+      previews.forEach(entry => entry.timer && clearTimeout(entry.timer));
+      previews.clear();
+      initialized = false;
+    }
+
+    const controller = { init, render, add, load, destroy, syncFamilySelects,
+      tongues: () => tongues().map(row => ({ ...row })) };
+    return controller;
+  }
+
+  return { create, nextWeight, slug, flavoursFromText, samplesFromText, describeWeights, MAX_TONGUES, MAX_WEIGHT, LEVELS };
+}));

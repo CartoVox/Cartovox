@@ -759,11 +759,28 @@ const nationBriefDomain = window.AtlasNationBrief.create({
   escapeHtml,
 });
 
+const tonguesDomain = window.AtlasTongues.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  logError: (...args) => console.error(...args),
+  // A tongue changed: the brief is saved with it, and the realm rows offer it.
+  onChange: () => {
+    if (typeof saveBrief === 'function') saveBrief();
+    if (nationBriefDomain.isInitialized()) nationBriefDomain.render();
+  },
+});
+
 const worldBriefDomain = window.AtlasWorldBrief.create({
   document,
   state,
   storage: localStorage,
   fetch: (...args) => window.fetch(...args),
+  onFilled: () => {
+    tonguesDomain.render();
+    if (nationBriefDomain.isInitialized()) nationBriefDomain.render();
+  },
   renderContract: renderCreateContractInputs,
   reconcileDomestication: reconcileDomesticationIntent,
   updateOverrideCount,
@@ -1764,7 +1781,9 @@ function saveBrief() {
 }
 
 function setupBriefComposer() {
-  return worldBriefDomain.init();
+  const controller = worldBriefDomain.init();
+  tonguesDomain.init();
+  return controller;
 }
 
 function setupCandidateWorkspace() {

@@ -124,7 +124,25 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     `progress_callback(fraction, label)` is called as each phase starts and,
     inside the two long phases (climate and atlas plates), as each of their
     sub-steps lands. Without it the run is silent but identical.
+
+    The author's tongues (custom language families from the World Brief
+    saved beside the world) are installed for the whole build, so naming,
+    lore and the codex all speak them.
     """
+    from world.names import installed_tongues
+    from world.tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(cfg.out_dir)):
+        return _build_world(cfg, atlas_enabled=atlas_enabled, atlas_region=atlas_region,
+                            log_callback=log_callback, progress_callback=progress_callback,
+                            cancel_callback=cancel_callback, atlas_plan=atlas_plan,
+                            atlas_stop_callback=atlas_stop_callback,
+                            prepare_deferred_atlas=prepare_deferred_atlas)
+
+
+def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
+                 progress_callback=None, cancel_callback=None,
+                 atlas_plan=None, atlas_stop_callback=None,
+                 prepare_deferred_atlas=False):
     os.makedirs(cfg.out_dir, exist_ok=True)
     t_start = time.time()
 

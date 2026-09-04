@@ -412,7 +412,10 @@ def build_name_registry(named: Dict[str, Any], seed: int,
 
 
 def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int) -> Dict[str, Any]:
-    registry = build_name_registry(named, seed, load_name_choices(world_dir))
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(world_dir)):
+        registry = build_name_registry(named, seed, load_name_choices(world_dir))
     atomic_write_json(os.path.join(world_dir, REGISTRY_FILE), registry)
     return registry
 

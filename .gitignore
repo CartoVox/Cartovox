@@ -74,6 +74,7 @@ node_modules/
 !web/app-icon-180.png
 !web/app-icon-192.png
 !web/app-icon-512.png
+!web/brand-logo.png
 !web/app.webmanifest
 
 # Visual regression baselines are evidence, not artefacts: keep them.

@@ -50,6 +50,7 @@ DEFAULT_BRIEF: Dict[str, Any] = {
         "family_relation": "related_cluster",
         "allowed_families": [],
         "forbidden_families": [],
+        "tongues": [],
     },
     "must_have": [],
     "prefer": [],
@@ -366,15 +367,19 @@ def normalize_brief(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         lo, hi = int(count[0]), int(count[1])
     except (TypeError, ValueError):
         lo, hi = 2, 4
-    lo = max(1, min(len(LANGUAGE_FAMILIES), lo))
-    hi = max(lo, min(len(LANGUAGE_FAMILIES), hi))
+    from .tongues import key_for, normalise_tongues
+    naming["tongues"] = normalise_tongues(naming.get("tongues"))
+    tongue_keys = [key_for(tongue["id"]) for tongue in naming["tongues"]]
+    family_keys = tuple(LANGUAGE_FAMILIES) + tuple(tongue_keys)
+    lo = max(1, min(len(family_keys), lo))
+    hi = max(lo, min(len(family_keys), hi))
     if naming["family_relation"] == "one_family":
         lo = hi = 1
     naming["family_count"] = [lo, hi]
     allowed = [str(key) for key in naming.get("allowed_families") or []
-               if str(key) in LANGUAGE_FAMILIES]
+               if str(key) in family_keys]
     forbidden = [str(key) for key in naming.get("forbidden_families") or []
-                 if str(key) in LANGUAGE_FAMILIES]
+                 if str(key) in family_keys]
     naming["allowed_families"] = list(dict.fromkeys(allowed))
     naming["forbidden_families"] = list(dict.fromkeys(forbidden))
     naming.pop("related_languages", None)
@@ -414,7 +419,10 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         messages.append({"level": "warning", "field": "civilisation.maritime",
                          "message": "A single compact continent offers fewer independent maritime theatres."})
     naming = brief["naming"]
-    available = (set(naming.get("allowed_families") or LANGUAGE_FAMILIES)
+    from .tongues import key_for
+    installed = tuple(LANGUAGE_FAMILIES) + tuple(
+        key_for(tongue["id"]) for tongue in naming.get("tongues") or [])
+    available = (set(naming.get("allowed_families") or installed)
                  - set(naming.get("forbidden_families") or []))
     if not available:
         messages.append({

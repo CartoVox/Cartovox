@@ -205,9 +205,11 @@ BRIEF = {
     "brief-family-forbidden": "MODE:constraints",
     "brief-name-length": "MODE:constraints",
     "brief-apostrophes": "MODE:constraints",
+    "btn-add-tongue": "MODE:constraints",
 
-    # --- nations and cultures ---------------------------------------------
+    # --- nations, cultures and tongues ------------------------------------
     "btn-add-realm": "NESTED:nation-brief-panel",
+    "btn-define-tongue": "NESTED:nation-brief-panel",
     "btn-check-realms": "NESTED:nation-brief-panel",
 
     # --- the tectonic director, today embedded in the brief ---------------
@@ -395,13 +397,14 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 119, (
+    assert controls <= 121, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
-        "feedback model, the thesis example button, and the draw-your-own "
-        "door beside the import door on the route strip. Re-measure "
-        "before continuing.")
+        "feedback model, the thesis example button, the draw-your-own "
+        "door beside the import door on the route strip, and the two "
+        "doors into Tongues (one in the constraints, one beside the "
+        "realms). Re-measure before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
