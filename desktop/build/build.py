@@ -8,6 +8,7 @@ import hashlib
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -246,8 +247,41 @@ def verify_frozen_build_provenance(
     return bundled
 
 
+def prepare_windows_build_output() -> None:
+    """Clear the previous Windows bundle before PyInstaller does expensive work."""
+    if not sys.platform.startswith("win"):
+        return
+    output = APP_DIST / APP_DISPLAY_NAME
+    if not output.exists():
+        return
+
+    def remove_readonly(function, path, error):
+        # Windows refuses to delete read-only files. Clear only that attribute
+        # on generated build output; a real sharing/permission error still fails.
+        if not isinstance(error, PermissionError):
+            raise error
+        mode = os.stat(path).st_mode
+        if mode & stat.S_IWRITE:
+            raise error
+        os.chmod(path, mode | stat.S_IWRITE)
+        function(path)
+
+    try:
+        shutil.rmtree(output, onexc=remove_readonly)
+    except PermissionError as error:
+        blocked = error.filename or str(output)
+        raise RuntimeError(
+            f"Windows cannot remove the previous build file: {blocked}. "
+            "Close Atlas Studio, including any background Atlas Studio.exe "
+            "process, then retry the build. If no app is running, check this "
+            "file's permissions or security-software lock. Compilation has "
+            "not started; the installer was not rebuilt."
+        ) from error
+
+
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
+    prepare_windows_build_output()
     # Keep release-tag validation dependency-free in the publishing job.
     from desktop.build.make_icons import generate_icons
 

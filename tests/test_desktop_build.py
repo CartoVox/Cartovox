@@ -1,6 +1,8 @@
 import json
 import os
 from pathlib import Path
+import stat
+from types import SimpleNamespace
 from urllib.error import URLError
 from urllib.request import Request
 
@@ -117,6 +119,92 @@ def test_windows_installer_fallback_matches_central_version():
     assert 'UninstallIcon "${ICON_FILE}"' in script
     assert 'FindWindow $0 "" "Atlas Studio"' in script
     assert "fully close Atlas Studio" in script
+
+
+def test_windows_rebuild_clears_only_its_previous_bundle(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(desktop_build, "APP_DIST", tmp_path)
+    bundle = tmp_path / APP_DISPLAY_NAME
+    bundle.mkdir()
+    (bundle / "old.dll").write_bytes(b"old build")
+    other = tmp_path / "keep.txt"
+    other.write_bytes(b"unrelated output")
+
+    desktop_build.prepare_windows_build_output()
+    desktop_build.prepare_windows_build_output()  # A fresh build has no bundle.
+    assert not bundle.exists()
+    assert other.read_bytes() == b"unrelated output"
+
+
+def test_windows_rebuild_removes_readonly_dll(tmp_path, monkeypatch):
+    monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(desktop_build, "APP_DIST", tmp_path)
+    bundle = tmp_path / APP_DISPLAY_NAME
+    bundle.mkdir()
+    dll = bundle / "ClrLoader.dll"
+    dll.write_bytes(b"old build")
+    dll.chmod(stat.S_IREAD)
+    original_rmtree = desktop_build.shutil.rmtree
+
+    def windows_unlink(path):
+        if not Path(path).stat().st_mode & stat.S_IWRITE:
+            raise PermissionError(13, "Access is denied", str(path))
+        Path(path).unlink()
+
+    def windows_rmtree(path, *, onexc):
+        try:
+            windows_unlink(dll)
+        except PermissionError as error:
+            onexc(windows_unlink, str(dll), error)
+        original_rmtree(path)
+
+    monkeypatch.setattr(desktop_build.shutil, "rmtree", windows_rmtree)
+    desktop_build.prepare_windows_build_output()
+    assert not bundle.exists()
+
+
+@pytest.mark.parametrize("readonly", [False, True])
+def test_windows_locked_dll_stops_before_compilation(tmp_path, monkeypatch, readonly):
+    monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(desktop_build, "APP_DIST", tmp_path)
+    bundle = tmp_path / APP_DISPLAY_NAME
+    bundle.mkdir()
+    dll = bundle / "ClrLoader.dll"
+    dll.write_bytes(b"loaded DLL")
+    if readonly:
+        dll.chmod(stat.S_IREAD)
+
+    def locked_unlink(path):
+        raise PermissionError(13, "Access is denied", str(path))
+
+    def windows_rmtree(path, *, onexc):
+        try:
+            locked_unlink(dll)
+        except PermissionError as error:
+            onexc(locked_unlink, str(dll), error)
+
+    monkeypatch.setattr(desktop_build.shutil, "rmtree", windows_rmtree)
+    monkeypatch.setattr(desktop_build, "write_build_provenance", lambda *a, **kw:
+                        pytest.fail("Build inputs must not change while locked"))
+    monkeypatch.setattr(desktop_build, "run", lambda *a, **kw:
+                        pytest.fail("PyInstaller must not run while locked"))
+    with pytest.raises(RuntimeError, match="Close Atlas Studio") as error:
+        desktop_build.freeze()
+    assert str(dll) in str(error.value)
+    assert "Compilation has not started" in str(error.value)
+    assert dll.read_bytes() == b"loaded DLL"
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_windows_cleanup_does_not_touch_other_platforms(tmp_path, monkeypatch, platform):
+    monkeypatch.setattr(desktop_build, "sys", SimpleNamespace(platform=platform))
+    monkeypatch.setattr(desktop_build, "APP_DIST", tmp_path)
+    bundle = tmp_path / APP_DISPLAY_NAME
+    bundle.mkdir()
+    monkeypatch.setattr(desktop_build.shutil, "rmtree", lambda *a, **kw:
+                        pytest.fail("Windows cleanup must not run on this OS"))
+    desktop_build.prepare_windows_build_output()
+    assert bundle.is_dir()
 
 
 def test_release_tag_must_match_central_version():
