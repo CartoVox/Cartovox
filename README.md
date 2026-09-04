@@ -279,7 +279,7 @@ On a Debian or Ubuntu x64 machine, install the downloaded package with the
 system software installer or from a terminal:
 
 ```bash
-sudo apt install ./Atlas-Studio-0.7.6-Linux-x64.deb
+sudo apt install ./Atlas-Studio-0.8.0-Linux-x64.deb
 ```
 
 The package manager supplies the small set of desktop libraries Qt needs. Atlas

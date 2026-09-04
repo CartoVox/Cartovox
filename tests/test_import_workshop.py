@@ -762,3 +762,49 @@ class GenerationIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LabelMarkTests(unittest.TestCase):
+    """Map lettering read as land is removed; islets are not."""
+
+    def _mask(self):
+        mask = np.zeros((120, 240), dtype=bool)
+        # A row of five glyph-sized marks on one baseline: a name in open water.
+        for i in range(5):
+            mask[40:44, 20 + i * 7: 20 + i * 7 + 4] = True
+        mask[40, 21] = mask[43, 22] = False   # letters are not solid blocks
+        # A word whose letters merged into one short wide block.
+        mask[90:94, 150:163] = True
+        # Islets: one round, and a cluster at different heights.
+        mask[60:66, 100:106] = True
+        mask[60, 100] = mask[60, 105] = mask[65, 100] = mask[65, 105] = False
+        mask[10:15, 200:205] = True
+        mask[18:22, 209:213] = True
+        mask[26:29, 217:220] = True
+        # A real island.
+        mask[70:110, 30:80] = True
+        return mask
+
+    def test_a_row_of_glyphs_and_a_merged_word_go_and_islets_stay(self):
+        from world.import_workshop import _remove_label_marks
+        mask = self._mask()
+        out, removed = _remove_label_marks(mask)
+        self.assertEqual(removed, 6)
+        self.assertFalse(out[40:44, 20:55].any(), "the lettering row is gone")
+        self.assertFalse(out[90:94, 150:163].any(), "the merged word is gone")
+        self.assertTrue(out[60:66, 100:106].any(), "a round islet stays")
+        self.assertTrue(out[10:15, 200:205].all() and out[26:29, 217:220].all(),
+                        "islets at different heights are not a baseline")
+        self.assertTrue(out[70:110, 30:80].all(), "an island is untouched")
+
+    def test_despeckling_a_preview_counts_the_lettering_it_removed(self):
+        from world.import_workshop import preview, read_source
+        mask = self._mask()
+        rgb = np.where(mask[..., None], np.array([153, 179, 102]), np.array([51, 89, 153])).astype(np.uint8)
+        buffer = io.BytesIO()
+        Image.fromarray(rgb, mode="RGB").save(buffer, "PNG")
+        source = read_source(buffer.getvalue(), "labels.png")
+        cleaned = preview(source, [{"op": "despeckle", "min_cells": 4}], kind="colour-map",
+                          width=240, height=120)
+        self.assertGreaterEqual(cleaned["after"]["specks_removed"], 6)
+        self.assertLessEqual(cleaned["after"]["landmasses"], 5)

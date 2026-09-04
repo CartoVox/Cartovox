@@ -512,6 +512,69 @@ def _despeckle(mask: np.ndarray, min_cells: int) -> Tuple[np.ndarray, int]:
     return out, removed
 
 
+def _remove_label_marks(mask: np.ndarray) -> Tuple[np.ndarray, int]:
+    """Drop map lettering that was read as land.
+
+    A finished map carries names in open water -- "ITHOS" across a strait,
+    "ELANDRIS" under a coast -- and a colour reading takes their strokes for
+    islets. Lettering has a shape islets do not: a row of small marks of the
+    same height sitting on one baseline, or a single short wide block where
+    the letters merged. Both are removed; a lone round islet, a cluster of
+    islets at different heights, and anything the size of a real island are
+    left alone.
+    """
+    from .analysis import label_components
+    from .sphere import Grid
+
+    out = np.asarray(mask, dtype=bool).copy()
+    height, width = out.shape
+    grid = Grid(width, height, 6100.0)
+    labels, components = label_components(grid, out)
+    limit = max(64, int(out.size * 0.0006))
+    glyphs = []
+    for component in components:
+        cells = component.get("cells")
+        if cells is None or not len(cells) or len(cells) > limit:
+            continue
+        rows, cols = cells[:, 0], cells[:, 1]
+        h = int(rows.max() - rows.min() + 1)
+        w = int(cols.max() - cols.min() + 1)
+        if h > 6:
+            continue
+        glyphs.append({"id": component["id"], "n": len(cells), "h": h, "w": w,
+                       "fill": len(cells) / float(w * h),
+                       "centre": (rows.min() + rows.max()) / 2.0,
+                       "left": int(cols.min()), "right": int(cols.max())})
+    doomed = set()
+    # A single word whose letters merged: short, wide, solid.
+    for g in glyphs:
+        if g["h"] <= 5 and g["w"] >= 9 and g["w"] >= 2.0 * g["h"] and g["fill"] >= 0.6:
+            doomed.add(g["id"])
+    # A row of marks on one baseline with matching heights.
+    glyphs.sort(key=lambda g: (g["centre"], g["left"]))
+    used = set()
+    for index, g in enumerate(glyphs):
+        if g["id"] in used:
+            continue
+        row = [g]
+        for other in glyphs[index + 1:]:
+            if other["id"] in used:
+                continue
+            if abs(other["centre"] - g["centre"]) > 1.5:
+                continue
+            gap = other["left"] - max(item["right"] for item in row)
+            heights = [item["h"] for item in row] + [other["h"]]
+            if 0 <= gap <= 2.5 * max(heights) and max(heights) <= 1.6 * min(heights):
+                row.append(other)
+        if len(row) >= 3:
+            for item in row:
+                doomed.add(item["id"])
+                used.add(item["id"])
+    for component_id in doomed:
+        out[labels == component_id] = False
+    return out, len(doomed)
+
+
 def _remove_thin_land_artifacts(mask: np.ndarray,
                                 min_length: int = 12) -> Tuple[np.ndarray, int]:
     """Remove long pen strokes in the ocean without deleting round islands.
@@ -865,7 +928,8 @@ def preview(source: Mapping[str, Any],
             land, despeckled = _despeckle(
                 land, max(1, int(step.get("min_cells", 6))))
             land, thin_removed = _remove_thin_land_artifacts(land)
-            despeckled += thin_removed
+            land, label_removed = _remove_label_marks(land)
+            despeckled += thin_removed + label_removed
 
     # Drainage on the surface the author would actually get. A coastline that
     # routes no water is usually a coastline read the wrong way round.
@@ -1107,7 +1171,8 @@ def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
             land, specks_removed = _despeckle(
                 land, max(1, int(step.get("min_cells", 6))))
             land, thin_removed = _remove_thin_land_artifacts(land)
-            specks_removed += thin_removed
+            land, label_removed = _remove_label_marks(land)
+            specks_removed += thin_removed + label_removed
     return land, interpretation, specks_removed
 #: Where a hypsometric sheet's land sits in the prepared 0..1 surface: just
 #: above the sea-level half for the lowest tint, the foothills for the highest.

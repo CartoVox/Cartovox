@@ -45,6 +45,20 @@ class FlavourLibraryTests(unittest.TestCase):
             self.assertEqual(set(spec["generic"]), KINDS, key)
             self.assertIn(spec["stress"], ("initial", "penultimate", "antepenultimate", "final"))
 
+    def test_every_gloss_reads_as_a_noun_so_derivations_make_sense(self):
+        # The engine composes "head of the modifier"; a gloss that is a bare
+        # preposition or article gives "at of the bird".
+        import re
+        for key, spec in tg.FLAVOURS.items():
+            for bank in ("prefixes", "stems", "suffixes"):
+                for row in names._parse_lex(spec[bank]):
+                    first = row["meaning"].split(",")[0].strip().lower()
+                    self.assertFalse(
+                        re.match(r"^(at|of|beside|toward|own|to|in|on|from|by)\b", first)
+                        or first in ("the", "the many", "the one", "the thing")
+                        or first.endswith(" of"),
+                        f"{key} {bank} {row['form']}: {row['meaning']!r}")
+
     def test_the_asked_for_languages_are_all_here_and_understood_in_prose(self):
         for flavour in ("french", "russian", "latin", "old_english", "spanish", "cherokee"):
             self.assertIn(flavour, tg.FLAVOURS)

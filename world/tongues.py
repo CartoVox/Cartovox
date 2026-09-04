@@ -107,7 +107,7 @@ eux|abundance|plant,water
 ois|people's|power
 ette|little one|craft
 onne|great one|power
-ières|the many|land
+ières|many-place|land
 euil|clearing|plant,land
 ançon|stronghold|war
 mont|hill|stone
@@ -165,12 +165,12 @@ step|steppe|land,dry
 """,
         "suffixes": """
 sk|place|land
-ov|own|power
+ov|holding|power
 ovo|estate|land
 insk|river-place|water
 ich|son|blood
-aya|the one|land
-oye|the thing|land
+aya|homeland|land
+oye|holding|land
 grad|city|land,power
 burg|fortress town|war,land
 vka|little place|land
@@ -229,12 +229,12 @@ campus|plain|land
         "suffixes": """
 ium|place|land
 ia|land|land
-ana|own|power
+ana|holding|power
 ensis|native place|land
 orum|people's|power,blood
 ona|great town|land,trade
 inum|the town|land
-ates|the folk of|blood
+ates|folk|blood
 etum|grove|plant
 ensia|the province|land,power
 """,
@@ -352,14 +352,14 @@ fuente|spring|water
         "suffixes": """
 illa|little one|craft
 ejo|old place|time,land
-ares|the many|land
+ares|many-place|land
 ona|great|power
 ita|little one|craft
-ada|the whole|land
+ada|expanse|land
 oso|abounding|plant,water
 ero|workplace|craft,trade
 uela|small town|land
-ente|the flowing|water
+ente|flow|water
 """,
     },
     "cherokee": {
@@ -405,7 +405,7 @@ nuna|hill|stone,land
 wado|thanks|sacred
 tsisqua|bird|sky,air
 inali|black fox|dark,night
-gadu|bread|plant,craft
+gadugi|shared labour|craft,power
 uweyv|river|water
 odalv|mountain|stone,sky
 sali|persimmon|plant
@@ -414,15 +414,15 @@ kamama|butterfly|air,plant
 """,
         "suffixes": """
 yi|place|land
-hi|at|land
-ni|beside|water,land
+hi|dwelling|land
+ni|waterside|water,land
 sdi|small place|land
-ya|the true|sacred
-lv|the many|land
-ge|the|power
+ya|true heart|sacred
+lv|gathering|land,power
+ge|kin|power,blood
 nvyi|rock place|stone
 sgi|the people|blood
-di|toward|land
+di|road|land,trade
 """,
     },
     "greek": {
@@ -447,7 +447,7 @@ palaio|old|time
 mega|great|power
 kalli|beautiful|sun,white
 chryso|golden|sun,craft,trade
-thalasso|of the sea|water
+thalasso|sea-|water
 petro|rock|stone
 helio|sun|sun,fire
 nykto|night|night,dark
@@ -473,10 +473,10 @@ naos|temple|sacred
 """,
         "suffixes": """
 ia|land|land
-os|the|land
+os|ground|land
 ion|place|land
 eia|realm|power
-ikos|own|power
+ikos|kin|power,blood
 opolis|city|land,trade
 ene|people's|blood
 issa|the great|power
@@ -590,13 +590,13 @@ rih|wind|air,sky
 hajar|stone|stone
 """,
         "suffixes": """
-iyah|own|land
+iyah|domain|land,power
 an|the place|land
 abad|settlement|land
 ayn|two springs|water
 iya|the region|land
-at|the many|land
-ah|the great|power
+at|host|land,power
+ah|greatness|power
 ain|the well|water
 """,
     },
@@ -652,7 +652,7 @@ gawa|river|water
 yama|mountain|stone
 mura|village|land
 machi|town|land,trade
-no|the|land
+no|ground|land
 shima|island|land,water
 hama|beach|water,sand
 ji|temple|sacred
