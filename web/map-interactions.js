@@ -139,10 +139,12 @@
         if (!surface || !image) return;
         if (win.matchMedia?.('(max-width: 760px)').matches
             && image.naturalWidth && image.naturalHeight) {
-          surface.style.aspectRatio =
-            `${image.naturalWidth} / ${image.naturalHeight}`;
+          /* The stylesheet decides which box takes the map's shape: the
+             viewport itself, or the map stage that sits above the phone HUD. */
+          surface.style.setProperty?.('--map-aspect',
+            `${image.naturalWidth} / ${image.naturalHeight}`);
         } else {
-          surface.style.removeProperty?.('aspect-ratio');
+          surface.style.removeProperty?.('--map-aspect');
         }
       }
 

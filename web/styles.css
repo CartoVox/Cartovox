@@ -5979,9 +5979,10 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .measurements { max-height: none; overflow: visible; }
   .map-panel { min-height: auto; }
   .map-viewport {
+    --map-aspect: 2 / 1; /* the open map's own proportions, set at runtime */
     flex: none;
     width: 100%;
-    aspect-ratio: 2 / 1;
+    aspect-ratio: var(--map-aspect);
     min-height: 0;
   }
   .map-hud { left: 8px; right: 8px; bottom: 8px; }

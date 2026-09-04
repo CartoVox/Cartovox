@@ -1189,6 +1189,25 @@ body.has-map-surface-fallback { overflow: hidden; }
   .map-hud-tools > * {
     flex: 0 0 auto;
   }
+  /* Stacked, the HUD is taller than a 2:1 map at phone width, so it was
+     clipped above the viewport and the planet beneath caught its clicks.
+     The viewport becomes two rows: the map stage, then its tools in flow
+     below it. Nothing is clipped and nothing covers the map. */
+  #tab-studio .map-viewport {
+    display: grid;
+    grid-template-rows: auto auto;
+    aspect-ratio: auto;
+  }
+  #tab-studio .map-viewport > #map-container {
+    position: relative;
+    inset: auto;
+    aspect-ratio: var(--map-aspect);
+  }
+  #tab-studio .map-viewport > .map-hud {
+    position: static;
+    grid-row: 2;
+    margin: 6px;
+  }
   /* The wrapped HUD is roughly three controls high at phone width. Measure
      used the desktop 47px bottom offset and its panel covered Focus map and
      Measure themselves. Give the active measuring surface enough vertical

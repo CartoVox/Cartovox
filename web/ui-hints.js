@@ -30,6 +30,7 @@
     '.settings-hint',
     '.switch-text > em',
     '.create-action-choice > small',
+    '.candidate-search-commit > small',
     '.side-head > p',
     '.brief-grid-section > span',
     '.field-help',
