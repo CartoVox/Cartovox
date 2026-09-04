@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.release_notes import release_history
 from world.build_history import summary as build_history_summary
 from world.erosion_lab import catalog as erosion_catalog
 from world.render_studio import catalog as render_catalog
@@ -47,6 +48,14 @@ def get_import_limits() -> JsonResponse:
     """Publish the current machine's bounded map-import allowance."""
 
     return JsonResponse(import_limit(worlds_root()))
+
+
+def get_release_notes() -> JsonResponse:
+    return JsonResponse(release_history())
+
+
+def post_release_notes_refresh() -> JsonResponse:
+    return JsonResponse(release_history(refresh=True))
 
 
 def get_generation_activity(snapshot: Mapping[str, Any]) -> JsonResponse:

@@ -1,0 +1,28 @@
+Atlas Studio 0.1.1 — invited technical alpha
+
+## Invited technical alpha
+
+Atlas Studio `v0.1.1` is the first build distributed through the public beta
+portal. It is intended for the 50 invited testers who received a unique access
+key. The key is entered once, verified offline, and stored locally; no account,
+activation server, telemetry, or hardware fingerprint is used.
+
+Choose the installer that matches your computer:
+
+- `macOS-arm64.dmg` — Apple Silicon Mac
+- `macOS-x64.dmg` — Intel Mac
+- `Windows-Setup.exe` — Windows 10 or 11
+
+These installers are **unsigned**. macOS and Windows will display an
+unknown-developer warning. Download only from this release, and stop if the
+filename or SHA-256 value does not match `SHA256SUMS.txt` or GitHub's asset
+metadata. On macOS, right-click and choose **Open**, or use Privacy & Security →
+Open Anyway. On Windows, use More info → Run anyway.
+
+Generated worlds stay on your computer. Before posting a public bug report,
+inspect every screenshot and diagnostics archive you attach, and never include
+your activation key. Please report problems through the repository's structured
+[issue forms](https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose).
+
+Built and tested on macOS Apple Silicon, macOS Intel, and Windows from private
+development commit `7c2ad70e83a8131fb3d9ec141dd8980993c435a8`.

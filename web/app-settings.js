@@ -654,6 +654,7 @@
       try { return context.localStorage; } catch (_error) { return null; }
     })();
     let lastLauncher = null;
+    const releaseNotes = context.AtlasReleaseNotes?.mount(context);
 
     const launchers = () =>
       Array.from(doc.querySelectorAll('[data-app-settings-launcher]'));
@@ -1092,10 +1093,14 @@
     }
 
     function showSection(name) {
+      if (name === 'releases') releaseNotes?.load();
       dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
         const current = tab.dataset.settingsSection === name;
         tab.classList.toggle('is-current', current);
-        if (current) tab.setAttribute('aria-current', 'page');
+        if (current) {
+          tab.setAttribute('aria-current', 'page');
+          tab.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        }
         else tab.removeAttribute('aria-current');
       });
       dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {

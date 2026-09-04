@@ -1,0 +1,15 @@
+Atlas Studio 0.1.2 — invited technical alpha
+
+## Invited technical alpha
+
+Version 0.1.2 fixes the Windows Unicode failure at the end of long generations, restores the map-cell inspector, and serves the requested fixed-band annual rainfall map for both new and existing saved worlds. The updater now prevents installation during active generation and closes the old app service before future updates.
+
+This prerelease is limited to invited testers who received a unique Atlas Studio beta key. The key is entered once on first launch and is verified offline; no account or internet connection is required.
+
+**Full generation is intentionally heavy and may take longer than expected.** On the current high-end test machines, a Full world with its atlas takes about **20–25 minutes on macOS** and **50–55 minutes on Windows**. Hardware, world settings, and atlas size can increase or reduce that time. Use Preview or Quick mode while exploring settings, and leave Atlas Studio open until the progress log reports completion.
+
+These installers are **unsigned**, so the operating system may show a security or privacy warning even when the download is valid. Download only from this GitHub release and verify the filename or SHA-256 value first. On macOS, control-click Atlas Studio and choose **Open → Open**; if it is still blocked, go to **System Settings → Privacy & Security → Open Anyway**. On Windows, open **Windows protected your PC → More info → Run anyway**. Stop instead of bypassing the warning if the file did not come from this release or its checksum does not match.
+
+Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG that matches your Mac, or the Windows Setup executable. Generated worlds stay local. Please include your beta tester ID, app version, seed, preset, generation mode, and diagnostics archive in useful bug reports—after inspecting anything you share.
+
+Built from private development commit: 89077f4464bd4754f9cc3d40737f7c14a804ef69

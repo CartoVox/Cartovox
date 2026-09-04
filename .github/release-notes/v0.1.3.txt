@@ -1,0 +1,16 @@
+Atlas Studio 0.1.3 — invited technical alpha
+
+## Invited technical alpha
+
+Version 0.1.3 turns the World dashboard into a complete generated-map library. Terrain, geology, annual and seasonal climate, four seasonal wind maps, hydrology, biomes, civilization, every cartographic style, atlas plate, and rendered projection are now organized in one responsive browser. Every available view can be opened at full resolution or downloaded as a PNG; older worlds clearly mark layers that were not generated, while compatible rainfall and style views are rebuilt on demand.
+
+This prerelease is limited to invited testers who received a unique Atlas Studio beta key. The key is entered once on first launch and is verified offline; no account or internet connection is required.
+
+**Full generation is intentionally heavy and may take longer than expected.** On the current high-end test machines, a Full world with its atlas takes about **20–25 minutes on macOS** and **50–55 minutes on Windows**. Hardware, world settings, and atlas size can increase or reduce that time. Use Preview or Quick mode while exploring settings, and leave Atlas Studio open until the progress log reports completion.
+
+These installers are **unsigned**, so the operating system may show a security or privacy warning even when the download is valid. Download only from this GitHub release and verify the filename or SHA-256 value first. On macOS, control-click Atlas Studio and choose **Open → Open**; if it is still blocked, go to **System Settings → Privacy & Security → Open Anyway**. On Windows, open **Windows protected your PC → More info → Run anyway**. Stop instead of bypassing the warning if the file did not come from this release or its checksum does not match.
+
+Choose the Apple Silicon (`arm64`) or Intel (`x64`) DMG that matches your Mac, or the Windows Setup executable. Generated worlds stay local. Please include your beta tester ID, app version, seed, preset, generation mode, and diagnostics archive in useful bug reports—after inspecting anything you share.
+
+
+  Built from private development commit: 01b0825d7b90314b8f038850c7ebb775b080933c

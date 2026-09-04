@@ -366,6 +366,11 @@
                   aria-controls="settings-panel-updates">
             Updates &amp; support
           </button>
+          <button type="button" class="app-settings-tab"
+                  data-settings-section="releases"
+                  aria-controls="settings-panel-releases">
+            Release notes
+          </button>
         </nav>
 
         <div class="app-settings-panels">
@@ -867,11 +872,44 @@
               <legend>About</legend>
               <dl class="settings-about" id="settings-about"></dl>
               <button type="button" class="btn btn-ghost btn-sm"
+                      data-open-app-settings-section="releases">Read release notes</button>
+              <button type="button" class="btn btn-ghost btn-sm"
                       data-settings-copy-app-info>Copy app info</button>
               <p class="settings-hint">Copies name, version, build mode and
                 platform for a bug report. Never paths, keys, environment
                 variables, world names or anything you have written.</p>
             </fieldset>
+          </section>
+
+          <section id="settings-panel-releases" class="app-settings-panel"
+                   data-settings-panel="releases"
+                   aria-labelledby="settings-heading-releases" hidden>
+            <h3 id="settings-heading-releases">Release notes</h3>
+            <p class="settings-hint">Browse what changed in each version.
+              Saved notes work offline. Check GitHub to read notes for newer
+              versions as they are published.</p>
+            <div class="release-notes-toolbar">
+              <label for="release-notes-version">Version</label>
+              <select id="release-notes-version" disabled>
+                <option>Loading versions…</option>
+              </select>
+              <div class="settings-options">
+                <button type="button" id="release-notes-newer"
+                        class="btn btn-ghost btn-sm" disabled>Newer</button>
+                <button type="button" id="release-notes-older"
+                        class="btn btn-ghost btn-sm" disabled>Older</button>
+                <button type="button" id="release-notes-refresh"
+                        class="btn btn-ghost btn-sm">Check for newer notes</button>
+              </div>
+            </div>
+            <p id="release-notes-status" class="settings-hint"
+               role="status" aria-live="polite"></p>
+            <article id="release-notes-article" class="release-notes-article"
+                     aria-labelledby="release-notes-title" hidden>
+              <p id="release-notes-meta" class="release-notes-meta"></p>
+              <h4 id="release-notes-title"></h4>
+              <div id="release-notes-body" class="release-notes-body"></div>
+            </article>
           </section>
         </div>
       </div>
@@ -3843,6 +3881,8 @@
                 and what Atlas does and does not send.</li>
               <li><strong>Updates &amp; support</strong> — version, update
                 checks, folders, diagnostics, and reporting a bug.</li>
+              <li><strong>Release notes</strong> — previous and current changes,
+                upcoming notes, and a manual check for newer published notes.</li>
             </ul>
             <p><strong>Three kinds of memory, kept apart.</strong> App settings
               belong to this installation. Layout and remembered sections belong
@@ -3898,6 +3938,7 @@
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
   <script src="diagnostics.js"></script>
+  <script src="release-notes.js"></script>
   <script src="app-settings.js"></script>
   <script src="desktop-integration.js"></script>
   <script src="workspace-navigation.js"></script>

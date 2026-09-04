@@ -1,0 +1,9 @@
+Upcoming — in development
+
+These changes are in development and have not been assigned to a published release yet. Details may change before release.
+
+## Release notes inside Atlas Studio
+
+- Browse previous and current release notes in App settings → Release notes, with a version selector and Older / Newer navigation.
+- Read bundled history offline. Check for newer notes to fetch future published releases from GitHub, and keep those notes available offline too.
+- See which notes describe the running version, an older version, a newer published version, or upcoming work.

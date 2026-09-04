@@ -385,6 +385,13 @@ commit, run:
 python3 release.py start
 ```
 
+The in-app release reader bundles every `.github/release-notes/vX.Y.Z.txt`
+file. Keep development notes in `.github/release-notes/unreleased.txt`; move
+completed entries into the versioned notes and remove them from the upcoming
+file when preparing a release. The reader labels this file as not released.
+Published GitHub release bodies become available through **Check for newer
+notes**, including to people still running an older version.
+
 `start` verifies the version, notes, tag, clean/synchronized `main`, and full
 test suite before creating or refreshing a pre-release draft in
 `harsit14/FantasyMapGenerator-Beta`. It never publishes the draft. Use
@@ -1334,8 +1341,8 @@ already did.
 The gear beside **Help & learn**, or `Ctrl`/`⌘` `,`. It changes how Atlas
 Studio looks and behaves on this computer, and nothing else: **Appearance**,
 **Accessibility**, **Workspace & layout**, **Creation defaults**, **Data &
-privacy**, and **Updates & support**. Changes apply immediately; there is no
-Save button that could disagree with what is on screen.
+privacy**, **Updates & support**, and **Release notes**. Changes apply
+immediately; there is no Save button that could disagree with what is on screen.
 
 ### Three kinds of memory, kept apart
 
@@ -1449,6 +1456,14 @@ bridge; in an ordinary browser tab it shows name, version and mode from a small
 read-only endpoint, so the version is answerable either way. **Copy app info**
 copies name, version, build mode and platform for a bug report — never paths,
 keys, environment variables, world names or anything you have written.
+
+**Release notes** opens the history inside App settings, starting at the
+running version. Choose a version or use **Older** / **Newer** to read its
+changes. Bundled notes work offline in both the browser and installed app;
+upcoming work is explicitly marked as not released. **Check for newer notes**
+contacts the public GitHub release portal only when clicked, then saves the
+published history locally for later offline reading. A failed refresh keeps
+the saved notes available.
 
 Diagnostics bundles are assembled in Python from build and system information
 plus redacted logs. App settings and custom themes live in browser storage and

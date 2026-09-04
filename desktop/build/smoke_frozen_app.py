@@ -154,6 +154,10 @@ def verify_health_version_and_data_root(base_url: str, data_root: Path,
     if health.get("status") != "ok":
         raise RuntimeError(f"Health endpoint answered {health!r}")
     info = fetch_json(base_url, "api/app-info")
+    history = fetch_json(base_url, "api/release-notes")
+    if not any(note.get("version") == info.get("version")
+               and note.get("body") for note in history.get("releases", [])):
+        raise RuntimeError("Bundled release notes are missing for the running version")
     if expected_version and info.get("version") != expected_version:
         raise RuntimeError(
             f"App version {info.get('version')!r} does not match "
