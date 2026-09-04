@@ -97,6 +97,20 @@ def _records(rows: list[dict]) -> list[dict]:
     return converted
 
 
+def _recourse_reaches(reaches: list[dict], grid, land, hydrology) -> list[dict]:
+    """Saved reaches take the current river-course model when their cells are kept."""
+    from .river_course import courses_for_reaches
+    if not reaches or not all(row.get("path") is not None for row in reaches):
+        return reaches
+    water = np.asarray(getattr(hydrology, "lake", np.zeros(land.shape)), dtype=bool) \
+        | np.asarray(getattr(hydrology, "salt_pan", np.zeros(land.shape)), dtype=bool)
+    courses_for_reaches(
+        reaches, int(grid.w), int(grid.h), land=np.asarray(land, dtype=bool), water=water,
+        flow_angle=getattr(hydrology, "flow_angle_rad", None),
+        dlon_km=getattr(grid, "dlon_km", None), dlat_km=float(getattr(grid, "dlat_km", 1.0)))
+    return reaches
+
+
 def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
     """Rebuild the light renderer object graph from authoritative saved data."""
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
@@ -137,6 +151,8 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
             deltas=list(hyd_source.get("deltas") or []),
         )
         civ_source = source.get("civilization") or {}
+        hydrology.river_reaches = _recourse_reaches(
+            hydrology.river_reaches, grid, land, hydrology)
         civilization = SimpleNamespace(
             cradles=list(civ_source.get("cradles") or []),
             secondary=list(civ_source.get("secondary") or []),

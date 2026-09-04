@@ -396,10 +396,10 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(len(hydro.river_reaches), 1)
         self.assertEqual(hydro.river_reaches[0]["stream_order"], 3)
         self.assertEqual(hydro.river_reaches[0]["mean_discharge_m3s"], 48.5)
-        self.assertEqual(
-            hydro.river_reaches[0]["geometry_xy"],
-            [[60.0, 30.0], [72.0, 36.0]],
-        )
+        course = hydro.river_reaches[0]["geometry_xy"]
+        self.assertGreaterEqual(len(course), 2)
+        self.assertEqual(course[0], [61.5, 31.5])
+        self.assertEqual(course[-1], [73.5, 37.5])
 
     def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
         from world.upsample import render_scaled_source, scaled_source_etag
@@ -862,7 +862,11 @@ class RebuiltSheetCompletenessTests(unittest.TestCase):
 
         self.assertEqual(len(reaches), 1)
         self.assertEqual(reaches[0]["stream_order"], 3)
-        self.assertEqual(reaches[0]["geometry_xy"], [[20.0, 10.0], [22.0, 11.0]])
+        course = reaches[0]["geometry_xy"]
+        # The course runs from the start cell's centre to the end cell's.
+        self.assertEqual(course[0], [20.5, 10.5])
+        self.assertEqual(course[-1], [22.5, 11.5])
+        self.assertGreaterEqual(len(course), 2)
 
     def test_reconstructed_reaches_follow_scaled_map_coordinates(self):
         import json
@@ -882,8 +886,9 @@ class RebuiltSheetCompletenessTests(unittest.TestCase):
             reaches = saved_river_reaches(
                 world, Grid(256, 128, 6100.0), scale=4)
 
-        self.assertEqual(
-            reaches[0]["geometry_xy"], [[24.0, 16.0], [44.0, 28.0]])
+        course = reaches[0]["geometry_xy"]
+        self.assertEqual(course[0], [26.0, 18.0])
+        self.assertEqual(course[-1], [46.0, 30.0])
 
     def test_a_world_without_a_hydrology_graph_rebuilds_without_rivers(self):
         import tempfile

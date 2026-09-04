@@ -204,6 +204,17 @@ function chronicleDraftMarkup() {
   return chronicleEventGeometry(event) + handles;
 }
 
+
+/* A whole-world base sheet in the projection its catalogue view declares,
+   without the data sheet's title band. The lens is set to match so tracks,
+   events and pins land on the ground they name. */
+function presentedSheet(url, view) {
+  if (!url) return url;
+  const projection = String(view?.projection?.id || 'equirectangular');
+  (typeof window !== 'undefined' ? window : globalThis).AtlasMapProjection?.setActive?.(projection);
+  return `${url}${url.includes('?') ? '&' : '?'}caption=0`;
+}
+
 function renderChronicleMap() {
   const data = state.historicalMapData;
   const era = activeHistoricalEra();
@@ -225,7 +236,7 @@ function renderChronicleMap() {
     || views.find(row => row.id === 'style_realms')
     || views.find(row => row.id === 'relief') || views[0];
   if (view) {
-    const url = mapViewUrl(view);
+    const url = presentedSheet(mapViewUrl(view), view);
     if (el.image?.getAttribute('src') !== url) el.image.src = url;
     el.empty?.classList.add('hidden');
   } else {

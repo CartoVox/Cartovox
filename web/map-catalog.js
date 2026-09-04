@@ -90,8 +90,14 @@
       }
 
       function handleLayerClick(event) {
-        const button = event.target?.closest?.(
+        let button = event.target?.closest?.(
           '[data-map-atlas-variant], .layer-btn');
+        // An atlas card is one target: a click on its blank ground, beside
+        // the chips, opens the plate its name row would.
+        if (!button) {
+          const entry = event.target?.closest?.('.atlas-map-entry');
+          button = entry?.querySelector?.('.layer-btn') || null;
+        }
         if (!button || button.disabled) return;
         if (button.dataset.createMapView) {
           const view = state.mapCatalog.find(

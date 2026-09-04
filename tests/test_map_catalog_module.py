@@ -361,3 +361,37 @@ def test_the_projection_control_shows_the_worlds_presentation_and_changes_it():
     assert patch[0] == "/api/worlds/world-a/presentation"
     assert json.loads(patch[2]) == {"projection": "robinson"}
     assert result["after"]["lens"] == "robinson"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_atlas_card_is_one_target_so_its_blank_ground_opens_the_plate():
+    result = _run("""
+      const views=[{id:'atlas_world_named',group:'atlas',title:'Illustrated world',available:true,
+          inspectable:false,layout:'atlas-plate',url:'/api/worlds/world-a/file/plates/00-world.png'},
+        {id:'atlas_world_unlabelled',group:'atlas',title:'Illustrated world',available:true,
+          inspectable:false,layout:'atlas-plate',url:'/api/worlds/world-a/file/plates/00-world-unlabelled.png'}];
+      const state={...baseState,activeLayer:'relief',mapCatalog:views,mapCatalogGroups:[{id:'atlas',title:'Atlas'}]};
+      const selected=[];
+      const controller=mapCatalog.create({document,elements,state,
+        fetch:async()=>({ok:false,status:500,text:async()=>'{}'}),
+        setTimeout:(fn)=>fn(),logError(){}});
+      controller.init();
+      const record=()=>selected.push(state.activeLayer);
+      const nameButton={disabled:false,dataset:{layer:'atlas_world_named'},closest(){return null;}};
+      const entry={querySelector:()=>nameButton};
+      const ground={closest:selector=>selector==='.atlas-map-entry'?entry:null};
+      [...layerBar.listeners.get('click')][0]({target:ground}); record();
+      const chip={disabled:false,dataset:{layer:'atlas_world_unlabelled'},closest:selector=>selector.includes('data-map-atlas-variant')?chip:null};
+      [...layerBar.listeners.get('click')][0]({target:chip}); record();
+      const elsewhere={closest:()=>null};
+      [...layerBar.listeners.get('click')][0]({target:elsewhere}); record();
+      process.stdout.write(JSON.stringify(selected));
+    """)
+    assert result == ["atlas_world_named", "atlas_world_unlabelled", "atlas_world_unlabelled"]
+
+
+def test_the_atlas_card_lights_as_one_on_hover():
+    styles = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert ".atlas-map-entry:hover { background: var(--bg-hover); }" in styles
+    assert ".atlas-map-entry:hover > .layer-btn { background: transparent" in styles
+    assert ".atlas-map-entry { cursor: pointer; }" in styles

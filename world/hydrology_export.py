@@ -93,6 +93,9 @@ def build_hydrology_graph(hydrology: Any) -> dict:
             "start": _location(hydrology, reach["start"]),
             "end": _location(hydrology, reach["end"]),
             "cell_count": int(len(reach["path"])),
+            # The routed cells themselves: a redraw rebuilds the course from
+            # them, so a saved world's rivers bend as the live one's did.
+            "cells": [int(value) for value in np.asarray(reach["path"]).reshape(-1)],
             "upstream_reaches": [int(value) for value in
                                   reach.get("upstream_reaches", [])],
             "downstream_reach": int(reach.get("downstream_reach", -1)),

@@ -1071,3 +1071,14 @@ def test_the_two_that_can_be_collapsed_shut_keep_their_words():
     assert ".brief-grid > .panel-collapse-bar .panel-collapse-label" in block
     assert "font-size: 0.625rem" in rule
     assert "clip-path" not in rule, "these two are read, not guessed at"
+
+
+def test_the_composer_pill_never_clips_its_generation_options_popover():
+    """The gear opens a popover that hangs below the pill; a hidden overflow
+    on the pill once swallowed it, so the click looked dead."""
+    import re
+    redesign = (ROOT / "web" / "redesign.css").read_text(encoding="utf-8")
+    rule = re.search(r"#app #create-contract \.composer \{([^}]*)\}", redesign)
+    assert rule, "the composer pill rule moved"
+    assert "overflow: visible" in rule.group(1)
+    assert "overflow: hidden" not in rule.group(1)

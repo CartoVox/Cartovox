@@ -704,11 +704,17 @@ def get_feature_selection(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def _requested_projection(query: Query) -> str:
-    """The presentation projection a map request asks for, if any."""
-    from world.presentation import normalise_projection
-    raw = query_value(query, "projection", "") or ""
-    return normalise_projection(raw) if raw else "equirectangular"
+def _requested_projection(query: Query, world_dir: str = "") -> str:
+    """The presentation projection a map request asks for, if any.
+
+    ``projection=world`` means the world's own saved presentation, for a
+    caller that does not carry the catalogue (a library thumbnail).
+    """
+    from world.presentation import load_presentation, normalise_projection
+    raw = (query_value(query, "projection", "") or "").strip().lower()
+    if raw == "world" and world_dir:
+        return load_presentation(world_dir)["projection"]
+    return normalise_projection(raw) if raw and raw != "world" else "equirectangular"
 
 
 def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteResponse:
@@ -719,8 +725,9 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     way out. Anything that is not a PNG, or a request without a projection,
     passes through untouched.
     """
-    projection = _requested_projection(query)
-    if projection == "equirectangular":
+    projection = _requested_projection(query, world_dir)
+    keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
+    if projection == "equirectangular" and keep_caption:
         return response
     from world.presentation import project_png_bytes, project_png_file
     try:
@@ -728,11 +735,11 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
             if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
                 return response
             return FileResponse(
-                project_png_file(world_dir, response.path, projection),
+                project_png_file(world_dir, response.path, projection, keep_caption=keep_caption),
                 download_name=response.download_name, content_type="image/png",
                 cache_control=response.cache_control)
         if isinstance(response, BinaryResponse) and response.content_type == "image/png":
-            return BinaryResponse(project_png_bytes(response.body, projection),
+            return BinaryResponse(project_png_bytes(response.body, projection, keep_caption=keep_caption),
                                   "image/png", cache_control=response.cache_control,
                                   body_etag=True)
     except (OSError, ValueError) as exc:

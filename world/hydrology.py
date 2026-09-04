@@ -1648,7 +1648,7 @@ class Hydrology:
         for reach in reaches:
             rid = int(reach["id"])
             reach["stream_order"] = int(max(orders[rid], 1))
-            reach["geometry_xy"] = self._reach_geometry(reach)
+            reach["geometry_xy"] = None
 
         # Rasterize the canonical graph back into queryable physical fields.
         # Shared confluence cells retain the largest hierarchy/dimensions.
@@ -1680,6 +1680,17 @@ class Hydrology:
             flat_floodplain[cells] = np.maximum(
                 flat_floodplain[cells], float(reach["floodplain_width_km"]))
 
+        from .river_course import courses_for_reaches
+        courses_for_reaches(
+            reaches, self.g.w, self.g.h,
+            land=np.asarray(self.land, dtype=bool),
+            water=np.asarray(getattr(self, "water", np.zeros(self.land.shape)), dtype=bool),
+            flow_angle=getattr(self, "flow_angle_rad", None),
+            dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
+            meander_scale=float(self.cfg.channel_meander_scale))
+        for reach in reaches:
+            if reach.get("geometry_xy") is None:
+                reach["geometry_xy"] = self._reach_geometry(reach)
         turns = 0
         orthogonal = 0
         for reach in reaches:
@@ -1700,75 +1711,19 @@ class Hydrology:
             "orthogonal_turns": orthogonal,
             "routed_turns": turns,
             "orthogonal_turn_share": round(orthogonal / max(turns, 1), 6),
-            "geometry": "D-infinity tangent-constrained cubic reaches",
+            "geometry": "shared river course: centripetal spline, physical wander, tangential confluences",
         }
 
     def _reach_geometry(self, reach):
-        """Construct a seam-safe cubic flow line aligned to continuous angles."""
-
-        path = np.asarray(reach["path"], dtype=np.int64)
-        rows, columns = np.unravel_index(path, (self.g.h, self.g.w))
-        x = columns.astype(float) + 0.5
-        y = rows.astype(float) + 0.5
-        for index in range(1, len(x)):
-            delta = x[index] - x[index - 1]
-            if delta > self.g.w / 2:
-                x[index:] -= self.g.w
-            elif delta < -self.g.w / 2:
-                x[index:] += self.g.w
-        centres = np.column_stack((x, y))
-        if len(centres) < 2:
-            return centres
-
-        theta = np.asarray(
-            getattr(self, "flow_angle_rad", self.flow_dir * (np.pi / 4.0)),
-            dtype=float).reshape(-1)[path]
-        # Convert physical east/north bearings into equirectangular cell-space
-        # tangents.  Longitude cells narrow poleward, so the x component must
-        # account for the local metric before normalization.
-        dlon = np.maximum(self.g.dlon_km[rows, columns], 1e-6)
-        tx = np.sin(theta) / dlon
-        ty = -np.cos(theta) / max(float(self.g.dlat_km), 1e-6)
-        norm = np.maximum(np.hypot(tx, ty), 1e-9)
-        tangent = np.column_stack((tx / norm, ty / norm))
-
-        pieces = [centres[0]]
-        samples = 4
-        for index in range(len(centres) - 1):
-            p0, p1 = centres[index], centres[index + 1]
-            distance = float(np.linalg.norm(p1 - p0))
-            m0 = tangent[index] * distance * 0.42
-            m1 = tangent[index + 1] * distance * 0.42
-            for value in np.linspace(0.0, 1.0, samples + 1)[1:]:
-                t2, t3 = value * value, value * value * value
-                point = (
-                    (2 * t3 - 3 * t2 + 1) * p0
-                    + (t3 - 2 * t2 + value) * m0
-                    + (-2 * t3 + 3 * t2) * p1
-                    + (t3 - t2) * m1)
-                pieces.append(point)
-        points = np.asarray(pieces, dtype=float)
-
-        morphology = reach["morphology"]
-        if morphology in ("meandering", "wandering", "anastomosing") and len(points) > 4:
-            segments = np.linalg.norm(np.diff(points, axis=0), axis=1)
-            distance = np.concatenate(([0.0], np.cumsum(segments)))
-            direction = np.gradient(points, axis=0)
-            dn = np.maximum(np.linalg.norm(direction, axis=1), 1e-9)
-            normal = np.column_stack((-direction[:, 1] / dn, direction[:, 0] / dn))
-            amplitude = float(np.clip(
-                0.08 + 0.34 * (float(reach["sinuosity_target"]) - 1.0)
-                * float(self.cfg.channel_meander_scale), 0.0, 0.42))
-            wavelength = max(2.8, 5.5 - 2.0 * float(reach["confinement"]))
-            phase = (int(reach["id"]) * 0.754877666) % (2.0 * np.pi)
-            offset = np.sin(distance * 2.0 * np.pi / wavelength + phase) * amplitude
-            taper = np.clip(np.minimum(distance, distance[-1] - distance)
-                            / max(distance[-1] * 0.10, 1e-6), 0.0, 1.0)
-            points += normal * (offset * taper)[:, None]
-
-        points[:, 0] = np.mod(points[:, 0], self.g.w)
-        points[:, 1] = np.clip(points[:, 1], 0.0, self.g.h - 1e-6)
-        return points
+        """The reach's continuous course, from the shared river-course model."""
+        from .river_course import reach_course
+        water = np.asarray(getattr(self, "water", np.zeros(self.land.shape)), dtype=bool)
+        return reach_course(
+            np.asarray(reach["path"], dtype=np.int64), self.g.w, self.g.h,
+            attributes=reach, land=np.asarray(self.land, dtype=bool), water=water,
+            flow_angle=getattr(self, "flow_angle_rad", None),
+            dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
+            meander_scale=float(self.cfg.channel_meander_scale))
 
     # ------------------------------------------------------------------
 

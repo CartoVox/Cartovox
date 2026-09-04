@@ -1628,42 +1628,54 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
 def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
     """Rebuild drawable river reaches from the persisted hydrology graph.
 
-    `hydrology_graph.json` keeps the directed network — every reach's endpoints
-    and stream order — but not the sub-cell cubic curve, which lives only in
-    the live simulation. Straight segments between endpoints therefore lose a
-    reach's wander while keeping the network exactly where it belongs, and
-    reaches are short enough that the difference is slight.
-
-    Without this a rebuilt vector sheet would carry coastlines and lakes but no
-    rivers at all, which is a worse map than the one it replaced.
+    `hydrology_graph.json` keeps the directed network and, since the graph
+    began recording them, every reach's routed cells. From those and the
+    saved routing fields the shared river-course model rebuilds the same
+    bending course the live simulation drew, so a redrawn sheet, the vector
+    sheet and the density redraws all carry rivers rather than straight
+    legs between endpoints. A graph without cells walks the saved receiver
+    field from start to end instead.
     """
     from .manifest import read_json
+    from .river_course import courses_for_reaches, walk_receivers
 
     scale = validate_scale(scale)
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     reaches = graph.get("river_reaches") or []
+    width, height = int(grid.w), int(grid.h)
+    fields = _saved_routing_fields(world_dir, width, height)
     rebuilt = []
     for reach in reaches:
         start, end = reach.get("start"), reach.get("end")
         if not isinstance(start, dict) or not isinstance(end, dict):
             continue
         try:
-            first = (float(start["column"]), float(start["row"]))
-            last = (float(end["column"]), float(end["row"]))
+            first = (int(start["column"]), int(start["row"]))
+            last = (int(end["column"]), int(end["row"]))
         except (KeyError, TypeError, ValueError):
             continue
         if first == last:
             continue
+        start_cell = first[1] * width + first[0]
+        end_cell = last[1] * width + last[0]
+        cells = reach.get("cells")
+        if not isinstance(cells, list) or len(cells) < 2:
+            receiver = fields.get("receiver")
+            budget = max(int(reach.get("cell_count", 0) or 0) * 4, 64)
+            cells = (walk_receivers(start_cell, end_cell, receiver, budget,
+                                    alternate=fields.get("alternate"),
+                                    channel=fields.get("is_river"),
+                                    drainage=fields.get("drainage"))
+                     if receiver is not None else [start_cell, end_cell])
         rebuilt.append({
             "id": int(reach.get("id", len(rebuilt))),
             "upstream_reaches": [int(v) for v in reach.get("upstream_reaches", []) or []],
             "downstream_reach": int(reach.get("downstream_reach", -1)),
             "stream_order": int(reach.get("stream_order", 1)),
-            "geometry_xy": [
-                [first[0] * scale, first[1] * scale],
-                [last[0] * scale, last[1] * scale],
-            ],
+            "path": np.asarray([int(v) for v in cells], dtype=np.int64),
             "morphology": str(reach.get("morphology", "unknown")),
+            "sinuosity_target": float(reach.get("sinuosity_target", 1.0) or 1.0),
+            "confinement": float(reach.get("confinement", 0.5) or 0.0),
             "length_km": float(reach.get("length_km", 0.0)),
             "mean_discharge_m3s": float(
                 reach.get("mean_discharge_m3s", 0.0)),
@@ -1676,7 +1688,60 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1) -> list:
             "floodplain_width_km": float(
                 reach.get("floodplain_width_km", 0.0)),
         })
+    courses_for_reaches(
+        rebuilt, width, height, land=fields.get("land"), water=fields.get("water"),
+        flow_angle=fields.get("flow_angle"), dlon_km=getattr(grid, "dlon_km", None),
+        dlat_km=float(getattr(grid, "dlat_km", 1.0)), scale=float(scale))
+    for reach in rebuilt:
+        reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]
     return rebuilt
+
+
+def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
+    """The saved fields a rebuilt river course needs, at grid size, if kept."""
+    path = os.path.join(world_dir, "world_data.npz")
+    out: dict = {}
+    if not os.path.isfile(path):
+        return out
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            def field(name):
+                if name not in data.files:
+                    return None
+                value = np.asarray(data[name])
+                return value if value.shape == (height, width) else None
+            land = field("land")
+            elevation = field("elevation")
+            if land is None and elevation is not None:
+                land = elevation > 0.0
+            if land is not None:
+                out["land"] = land.astype(bool)
+            lake = field("lake")
+            salt = field("salt_pan")
+            water = np.zeros((height, width), dtype=bool)
+            if lake is not None:
+                water |= lake.astype(bool)
+            if salt is not None:
+                water |= salt.astype(bool)
+            out["water"] = water
+            angle = field("flow_angle_rad")
+            if angle is not None:
+                out["flow_angle"] = angle.astype(float)
+            receiver = field("flow_receiver_a")
+            if receiver is not None:
+                out["receiver"] = receiver.astype(np.int64)
+            alternate = field("flow_receiver_b")
+            if alternate is not None:
+                out["alternate"] = alternate.astype(np.int64)
+            is_river = field("is_river")
+            if is_river is not None:
+                out["is_river"] = is_river.astype(bool)
+            drainage = field("drainage_km2")
+            if drainage is not None:
+                out["drainage"] = drainage.astype(float)
+    except (OSError, ValueError):
+        return {}
+    return out
 
 
 def render_saved_svg(world_dir: str) -> str:

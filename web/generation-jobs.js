@@ -134,6 +134,19 @@
       updateConflicts(running);
     }
 
+    /* A finished job is shown again after a reload only while the session
+       remembers it. Opening the world or dismissing the notice is the
+       author saying they have seen it, so the memory goes with it. */
+    function forget() {
+      try {
+        if (storage?.getItem?.('atlas.lastJob') === dock.worldId || !dock.worldId) {
+          storage?.removeItem?.('atlas.lastJob');
+        }
+      } catch (_error) {
+        // Private browsing may refuse storage; the in-memory flag still holds.
+      }
+    }
+
     async function restore() {
       const token = ++restoreToken;
       try {
@@ -164,10 +177,12 @@
       open: () => {
         if (dock.worldId) context.openWorld(dock.worldId);
         context.switchTab('studio');
+        forget();
         hide();
       },
       dismiss: () => {
         dock.dismissed = true;
+        forget();
         hide();
       },
       workElsewhere: () => context.generationModal?.classList.add('hidden'),

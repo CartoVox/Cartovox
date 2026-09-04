@@ -178,3 +178,20 @@ def test_codex_content_owns_name_routes_and_no_browser_listener():
     assert "/names`" in source
     assert "const request = context.fetch" in source
     assert ".addEventListener(" not in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_overview_previews_three_different_kinds_of_question():
+    result = _run("""
+      const controller = content.create({document:{}});
+      const lore = {world_name:'W', realms:[{id:'a',name:'A'},{id:'b',name:'B'},{id:'c',name:'C'},{id:'d',name:'D'}]};
+      const q = (realm, kind) => ({id:`decision_${realm}_${kind}`, realm_id:realm, realm_name:realm.toUpperCase(),
+        question:`${kind} of ${realm}?`, why_now:'', dimensions:[], measured_evidence:[], map_focus:{}, related_entities:[]});
+      const questions = [q('a','water'), q('b','water'), q('c','water'), q('a','frontier'), q('b','exchange'), q('d','water'), q('c','power')];
+      const preview = controller.previewQuestions(questions, lore).map(row => row.id);
+      // With one realm only, the preview still fills to three with what there is.
+      const single = controller.previewQuestions([q('a','water'), q('a','frontier'), q('a','power')], lore).map(row => row.id);
+      return {preview, single};
+    """)
+    assert result["preview"] == ["decision_a_water", "decision_b_exchange", "decision_c_power"]
+    assert result["single"] == ["decision_a_water"]

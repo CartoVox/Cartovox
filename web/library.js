@@ -67,10 +67,12 @@
         const stats = w.stats || {};
         const encodedWorldId = encodeURIComponent(w.id);
         const worldId = escapeHtml(w.id);
+        // The card shows the world as its own presentation shows it, without
+        // the data sheet's title band: a silhouette, not a spreadsheet.
         const thumbUrl = escapeHtml(
-          `/api/worlds/${encodedWorldId}/file/01_relief.png`);
+          `/api/worlds/${encodedWorldId}/file/01_relief.png?projection=world&caption=0`);
         const fallbackUrl = escapeHtml(
-          `/api/worlds/${encodedWorldId}/file/02_biomes.png`);
+          `/api/worlds/${encodedWorldId}/file/02_biomes.png?projection=world&caption=0`);
         const pending = ['generating', 'interrupted', 'failed', 'incomplete']
           .includes(w.project_status);
         const statusLabel = w.project_status === 'generating'

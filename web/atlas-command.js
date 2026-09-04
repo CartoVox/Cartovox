@@ -136,6 +136,14 @@
     }
 
     /* --- the catalogue of commands ---------------------------------------- */
+    /* A control's words, without the "i" mark the hint layer appends to
+       it: that mark is a button for the pointer, not part of the name. */
+    function plainCaption(node) {
+      const copy = node.cloneNode(true);
+      copy.querySelectorAll?.('.hint-mark, .ui-tip').forEach(mark => mark.remove());
+      return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
     function sectionCommands() {
       const out = [];
       doc.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
@@ -259,12 +267,12 @@
           const details = node.parentElement;
           if (!details.id) return;
           control = details;
-          caption = (node.querySelector('strong, h3, h2') || node).textContent.trim();
+          caption = plainCaption(node.querySelector('strong, h3, h2') || node);
         } else {
           control = node.querySelector('select, input:not([type=hidden]), textarea') || null;
           if (!control || !control.id) return;
           const span = node.querySelector(':scope > span, :scope > strong, :scope > .field-label');
-          caption = (span ? span.textContent : node.textContent).replace(/\s+/g, ' ').trim();
+          caption = plainCaption(span || node);
         }
         if (!caption || caption.length > 60 || seen.has(control.id)) return;
         seen.add(control.id);
@@ -389,7 +397,20 @@
         return { cmd, value };
       }).filter(row => row.value > 0);
       scored.sort((a, b) => b.value - a.value);
-      items = scored.slice(0, query ? 40 : 18).map(row => row.cmd);
+      const kept = scored.slice(0, query ? 40 : 18);
+      // One heading per group: groups appear in order of their best match,
+      // and each keeps its own matches together under it.
+      const order = [];
+      for (const row of kept) {
+        const group = !query && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group;
+        if (!order.includes(group)) order.push(group);
+      }
+      kept.sort((a, b) => {
+        const groupOf = row => (!query && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group);
+        const rank = order.indexOf(groupOf(a)) - order.indexOf(groupOf(b));
+        return rank || b.value - a.value;
+      });
+      items = kept.map(row => row.cmd);
       if (coordinate) items.unshift(coordinate);
       cursor = 0;
       list.replaceChildren();

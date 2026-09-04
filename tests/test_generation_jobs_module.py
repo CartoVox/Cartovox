@@ -158,3 +158,50 @@ def test_generation_job_module_owns_reattachment_and_exact_conflicts():
         assert allowed in block
     for forbidden in ("btn-export", "btn-open-world", "btn-atlas"):
         assert forbidden not in block
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
+    result = _run_module("""
+        function classes() {
+          const values = new Set(['hidden']);
+          return {
+            add: value => values.add(value), remove: value => values.delete(value),
+            toggle(value, force) { force ? values.add(value) : values.delete(value); },
+            contains: value => values.has(value),
+          };
+        }
+        const listeners = {};
+        function node(id) {
+          return {classList: classes(), dataset: {}, style: {}, textContent: '',
+            addEventListener(type, handler) { listeners[id] = handler; },
+            removeEventListener() {}};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance',
+                          'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview']) ids[id] = node(id);
+        const memory = new Map([['atlas.lastJob', 'world_test']]);
+        const sessionStorage = {getItem: key => memory.get(key) ?? null,
+          setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key)};
+        const finished = {world_id: 'world_test', status: 'completed', elapsed: 596.2};
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node('body'),
+          state: {}, sessionStorage,
+          fetch: async () => ({ok: true, json: async () => ({running: [], finished: [finished]})}),
+          interactionState: {estimateConfidence: () => 'medium', setDisabled() {}},
+          switchTab() {}, openWorld() {},
+        });
+        controller.init();
+        return (async () => {
+          await controller.restore();
+          const shownAfterReload = !ids['generation-dock'].classList.contains('hidden');
+          listeners['btn-dock-dismiss']();
+          const remembered = memory.get('atlas.lastJob') ?? null;
+          await controller.restore();
+          const shownAgain = !ids['generation-dock'].classList.contains('hidden');
+          return {shownAfterReload, remembered, shownAgain};
+        })();
+    """)
+    assert result == {"shownAfterReload": True, "remembered": None, "shownAgain": False}

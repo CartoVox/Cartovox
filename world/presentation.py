@@ -23,6 +23,8 @@ from .manifest import atomic_write_json, read_json
 from .projection import PROJECTION_SPECS, _ROBINSON_X, _ROBINSON_Y
 
 PRESENTATION_FILE = "presentation.json"
+#: Bump when the warp or caption handling changes, so kept copies are rebuilt.
+PRESENTATION_CACHE_VERSION = 5
 DEFAULT_PROJECTION = "equal-earth"
 
 #: The projections a world's sheets can be shown in, in the order the studio
@@ -239,13 +241,10 @@ def project_image(image: Image.Image, projection: str, *,
     from .projection import reproject_compromise_image
     caption = str(image.info.get("atlas_caption") or "") if hasattr(image, "info") else ""
     body = image
-    if caption:
+    band = _caption_band_height(image)
+    if band > 0:
         # The caption band sits on the polar rows; lift it off, warp the
-        # world, and write it back over the sky the projection leaves.
-        try:
-            band = int(image.info.get("atlas_caption_height") or 40)
-        except (TypeError, ValueError):
-            band = 40
+        # world, and write the title back over the sky the projection leaves.
         body = image.crop((0, min(band, image.height - 2), image.width, image.height))
         body = body.resize((image.width, image.height), Image.Resampling.LANCZOS)
     warped = reproject_compromise_image(body, projection, width=width)
@@ -275,13 +274,14 @@ def _draw_caption(image: Image.Image, text: str) -> None:
 
 
 def project_png_bytes(data: bytes, projection: str, *,
-                      width: Optional[int] = None) -> bytes:
+                      width: Optional[int] = None, keep_caption: bool = True) -> bytes:
     projection = normalise_projection(projection)
-    if projection == "equirectangular":
+    if projection == "equirectangular" and keep_caption:
         return data
     with Image.open(io.BytesIO(data)) as image:
         image.load()
-        warped = project_image(image, projection, width=width)
+        body = image if keep_caption else strip_caption(image)
+        warped = project_image(body, projection, width=width)
     out = io.BytesIO()
     warped.save(out, format="PNG", optimize=True)
     return out.getvalue()
@@ -292,17 +292,68 @@ def projected_cache_path(world_dir: str, relative_path: str, projection: str) ->
     projection = normalise_projection(projection)
     relative = relative_path.replace("\\", "/").lstrip("/")
     stem, _ext = os.path.splitext(relative)
-    return os.path.join(world_dir, "projections", projection, "presentation",
-                        stem + ".png")
+    return os.path.join(world_dir, "projections", projection,
+                        f"presentation-v{PRESENTATION_CACHE_VERSION}", stem + ".png")
 
 
-def project_png_file(world_dir: str, source_path: str, projection: str) -> str:
-    """The projected copy of a saved PNG, built once per source revision."""
+def _caption_band_height(image: Image.Image) -> int:
+    """The caption band's height, from the PNG's own record or from its pixels.
+
+    A sheet rendered before the record existed still carries the band: a
+    translucent dark bar over the top forty rows. It shows as a sharp drop
+    in brightness at exactly that row, which nothing on a map does by
+    itself, so it can be found without the metadata.
+    """
+    caption = str(image.info.get("atlas_caption") or "") if hasattr(image, "info") else ""
+    recorded = 0
+    if caption:
+        try:
+            recorded = int(image.info.get("atlas_caption_height") or 40)
+        except (TypeError, ValueError):
+            recorded = 40
+    if image.height < 120 or image.width < 80:
+        return recorded
+    grey = np.asarray(image.convert("L"), dtype=np.float64)
+    probe = 24
+    # The bar is drawn over rows 0..40 inclusive, so its edge may sit a row
+    # below the nominal height; the pixels say which.
+    for band in (40, 41, 42):
+        above = float(grey[band - probe:band].mean())
+        below = float(grey[band:band + probe].mean())
+        edge = float(np.abs(grey[band - 1] - grey[band]).mean())
+        inside = float(np.abs(grey[band - 2] - grey[band - 1]).mean())
+        # A dark polar sea keeps the ratio modest; the edge is the tell.
+        if below > 12.0 and above / below < 0.9 and edge > 10.0 and edge > 6.0 * max(inside, 1.0):
+            return band
+    return recorded
+
+
+def strip_caption(image: Image.Image) -> Image.Image:
+    """The sheet without its caption band, when it carries one."""
+    band = _caption_band_height(image)
+    if band <= 0:
+        return image
+    body = image.crop((0, min(band, image.height - 2), image.width, image.height))
+    body = body.resize((image.width, image.height), Image.Resampling.LANCZOS)
+    body.info = {}   # the band is gone; nothing should redraw it
+    return body
+
+
+def project_png_file(world_dir: str, source_path: str, projection: str, *,
+                     keep_caption: bool = True) -> str:
+    """The projected copy of a saved PNG, built once per source revision.
+
+    ``keep_caption=False`` serves the sheet without its title band, which a
+    surface that lays its own furniture over the map (the journey desk, the
+    campaign table) wants whatever the projection.
+    """
     projection = normalise_projection(projection)
-    if projection == "equirectangular":
+    if projection == "equirectangular" and keep_caption:
         return source_path
     relative = os.path.relpath(source_path, world_dir)
     target = projected_cache_path(world_dir, relative, projection)
+    if not keep_caption:
+        target = target[:-4] + ".uncaptioned.png"
     source_stat = os.stat(source_path)
     if os.path.isfile(target):
         target_stat = os.stat(target)
@@ -311,7 +362,8 @@ def project_png_file(world_dir: str, source_path: str, projection: str) -> str:
     os.makedirs(os.path.dirname(target), exist_ok=True)
     with Image.open(source_path) as image:
         image.load()
-        warped = project_image(image, projection)
+        body = image if keep_caption else strip_caption(image)
+        warped = project_image(body, projection)
     temporary = target + ".tmp"
     warped.save(temporary, format="PNG", optimize=True)
     os.replace(temporary, target)

@@ -90,9 +90,20 @@
       travelMapFile = chosen;
       travelMapDetail = 1;
       const world = encodeURIComponent(state.activeWorldId);
-      el.image.src = `/api/worlds/${world}/file/${chosen}.png`;
+      const query = presentedQuery();
+      el.image.src = `/api/worlds/${world}/file/${chosen}.png${query}`;
       try { storage?.setItem?.(TRAVEL_MAP_VIEW_KEY, chosen); } catch (_error) { /* private mode */ }
       syncTravelMapDetail();
+    }
+
+    /* The journey map is the world's own sheet in the world's projection,
+       without the title band the data sheets carry: the route and its
+       markers are the furniture here. The lens is set so the route lands
+       where the sheet puts the ground. */
+    function presentedQuery(joiner = '?') {
+      const projection = String(state.mapPresentation?.projection || 'equal-earth');
+      win.AtlasMapProjection?.setActive?.(projection);
+      return `${joiner}projection=${encodeURIComponent(projection)}&caption=0`;
     }
 
     /* Past 2x the drawing is just bigger pixels; a redrawn map is not. The
@@ -109,9 +120,11 @@
       const probe = new win.Image();
       probe.onload = () => { if (travelMapDetail === wanted) el.image.src = probe.src; };
       if (wanted > 1) {
-        probe.src = `/api/worlds/${world}/scaled-map?view=${encodeURIComponent(row[2])}&scale=${wanted}`;
+        const query = presentedQuery('&');
+        probe.src = `/api/worlds/${world}/scaled-map?view=${encodeURIComponent(row[2])}&scale=${wanted}${query}`;
       } else {
-        probe.src = `/api/worlds/${world}/file/${travelMapFile}.png`;
+        const query = presentedQuery();
+        probe.src = `/api/worlds/${world}/file/${travelMapFile}.png${query}`;
       }
     }
 

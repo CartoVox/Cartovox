@@ -127,6 +127,31 @@ function authorQuestionRealm(question, lore) {
     || 'World-wide decisions';
 }
 
+/* Three questions that show the world's range: one realm each, and one
+   kind each while kinds last. Every realm asks about its water, so taking
+   the first three by realm read as the same question three times over. */
+function previewQuestions(questions, lore, limit = 3) {
+  const kindOf = question => String(question.id || '').split('_').pop() || 'decision';
+  const seenRealms = new Set();
+  const seenKinds = new Set();
+  const chosen = [];
+  const passes = [
+    question => !seenKinds.has(kindOf(question)),
+    () => true,
+  ];
+  for (const admit of passes) {
+    for (const question of questions) {
+      if (chosen.length >= limit) break;
+      const realm = authorQuestionRealm(question, lore);
+      if (seenRealms.has(realm) || !admit(question)) continue;
+      seenRealms.add(realm);
+      seenKinds.add(kindOf(question));
+      chosen.push(question);
+    }
+  }
+  return chosen;
+}
+
 function authorQuestionCard(question, options = {}) {
   const evidence = (question.measured_evidence || []).filter(item =>
     item && typeof item === 'object' && item.value);
@@ -219,13 +244,7 @@ function generateOverviewMarkdown(lore) {
   const detailedNames = new Set(presentation.detailed.map(realm => realm.name));
   const interpretations = (lore.interpretation_alternatives || [])
     .filter(item => detailedNames.has(item.subject));
-  const seenRealms = new Set();
-  const questionPreview = questions.filter(question => {
-    const realm = authorQuestionRealm(question, lore);
-    if (seenRealms.has(realm)) return false;
-    seenRealms.add(realm);
-    return true;
-  }).slice(0, 3);
+  const questionPreview = previewQuestions(questions, lore);
   return `
 # ${lore.world_name}
 
@@ -726,6 +745,7 @@ async function lockName(entityId, suggested, options = {}) {
       render: renderPage,
       dispose,
       overview: generateOverviewMarkdown,
+      previewQuestions,
       questions: generateAuthorQuestionsMarkdown,
       realms: generateRealmsMarkdown,
       cultures: generateCulturesMarkdown,

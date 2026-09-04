@@ -262,14 +262,42 @@ def _river_overlay(grid, hydro, cfg, supersample=3,
     reaches = _visible_river_reaches(
         getattr(hydro, "river_reaches", None) or [], grid.w)
     if reaches:
-        for reach in sorted(
-                reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
+        def stroke_width(reach):
             q = max(float(reach.get("mean_discharge_m3s", 0.0)), 0.01)
             order = max(int(reach.get("stream_order", 1)), 1)
-            width_px = float(np.clip(
+            return float(np.clip(
                 0.48 + 0.18 * order + 0.16 * np.log10(q + 1.0), 0.62, 2.8))
-            draw_paths([reach], width_px + 0.66, (20, 49, 78, 190))
-            draw_paths([reach], width_px, color)
+
+        by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(reaches)}
+
+        def draw_tapered(reach, extra, fill):
+            """A reach widens from what feeds it to its own width, so a
+            confluence reads as water joining water rather than a step."""
+            geometry = reach.get("geometry_xy")
+            own = stroke_width(reach) + extra
+            feeders = [by_id[int(v)] for v in reach.get("upstream_reaches", []) or [] if int(v) in by_id]
+            start_width = (max(stroke_width(f) for f in feeders) + extra) if feeders else own * 0.72
+            if geometry is None:
+                draw_paths([reach], own, fill)
+                return
+            for sequence in _split_wrapped_geometry(geometry, grid.w, excluded=excluded):
+                points = np.asarray(sequence) * scale
+                if len(points) < 2:
+                    continue
+                pieces = max(1, min(6, len(points) // 4))
+                bounds = np.linspace(0, len(points) - 1, pieces + 1).astype(int)
+                for index in range(pieces):
+                    part = points[bounds[index]:bounds[index + 1] + 1]
+                    if len(part) < 2:
+                        continue
+                    width_px = start_width + (own - start_width) * (index + 0.5) / pieces
+                    draw.line([tuple(p) for p in part], fill=fill,
+                              width=max(1, int(round(width_px * scale))), joint="curve")
+
+        for reach in sorted(
+                reaches, key=lambda item: float(item.get("mean_discharge_m3s", 0.0))):
+            draw_tapered(reach, 0.66, (20, 49, 78, 190))
+            draw_tapered(reach, 0.0, color)
         if (grid.w * scale, grid.h * scale) != target:
             overlay = overlay.resize(target, Image.Resampling.LANCZOS)
             pixels = np.asarray(overlay).copy()

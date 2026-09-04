@@ -1876,6 +1876,12 @@ a { color: inherit; text-decoration: none; }
 }
 .atlas-map-entry.active { background: var(--bg-active); }
 .atlas-map-entry > .layer-btn.active { background: transparent; }
+/* The whole card is the target, as the whole card lights when chosen: the
+   name row and the label chips are one thing to point at. */
+.atlas-map-entry { cursor: pointer; }
+.atlas-map-entry:hover { background: var(--bg-hover); }
+.atlas-map-entry.active:hover { background: var(--bg-active); }
+.atlas-map-entry:hover > .layer-btn { background: transparent; color: var(--ink); }
 .map-atlas-variants {
   display: flex;
   gap: 4px;

@@ -408,6 +408,17 @@ function renderCampaignEditor(campaign) {
   return restoreCampaignDraft(campaign);
 }
 
+
+/* A whole-world base sheet in the projection its catalogue view declares,
+   without the data sheet's title band. The lens is set to match so tracks,
+   events and pins land on the ground they name. */
+function presentedSheet(url, view) {
+  if (!url) return url;
+  const projection = String(view?.projection?.id || 'equirectangular');
+  (typeof window !== 'undefined' ? window : globalThis).AtlasMapProjection?.setActive?.(projection);
+  return `${url}${url.includes('?') ? '&' : '?'}caption=0`;
+}
+
 function renderCampaignMap(campaign = activeCampaign()) {
   const el = campaignElements();
   if (!campaign || !state.activeWorldId) {
@@ -452,7 +463,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
   }
   if (el.playerMap && el.playerMap.value !== chosenId) el.playerMap.value = chosenId;
   const view = visibleViews.find(row => row.id === chosenId);
-  const url = mapViewUrl(view);
+  const url = presentedSheet(mapViewUrl(view), view);
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
   el.emptyAction?.classList.add('hidden');
   el.empty?.classList.add('hidden');

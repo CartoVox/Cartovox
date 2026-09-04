@@ -131,7 +131,7 @@ class WarpTests(unittest.TestCase):
             with open(source, "wb") as handle:
                 handle.write(_png_bytes())
             first = pr.project_png_file(world, source, "equal-earth")
-            self.assertTrue(first.startswith(os.path.join(world, "projections", "equal-earth", "presentation")))
+            self.assertTrue(first.startswith(os.path.join(world, "projections", "equal-earth", "presentation-v")))
             stamp = os.stat(first).st_mtime_ns
             again = pr.project_png_file(world, source, "equal-earth")
             self.assertEqual(again, first)
@@ -277,3 +277,70 @@ class ImportExtentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaptionStripTests(unittest.TestCase):
+    def test_a_surface_can_ask_for_the_sheet_without_its_title_band(self):
+        from studio_routes.parsers import FileResponse
+        from studio_routes.world_read import _projected
+        with tempfile.TemporaryDirectory() as root:
+            world = os.path.realpath(root)
+            source = os.path.join(world, "01_relief.png")
+            with open(source, "wb") as handle:
+                handle.write(_png_bytes(caption="Physical relief"))
+            kept = _projected(FileResponse(source), world, {})
+            self.assertEqual(kept.path, source)
+            bare = _projected(FileResponse(source), world, {"caption": ["0"]})
+            self.assertNotEqual(bare.path, source)
+            with Image.open(bare.path) as image:
+                self.assertEqual(image.size, (360, 180))
+                self.assertEqual(image.getpixel((5, 5))[:3], (10, 20, 200), "no caption band")
+            projected = _projected(FileResponse(source), world, {"projection": ["equal-earth"], "caption": ["0"]})
+            with Image.open(projected.path) as image:
+                self.assertEqual(image.getpixel((5, 5))[3], 0, "sky, not a redrawn caption")
+        self.assertEqual(pr.project_png_bytes(_png_bytes(), "equirectangular", keep_caption=False) != b"", True)
+
+    def test_the_journey_campaign_and_chronicle_sheets_follow_the_projection(self):
+        travel = open(os.path.join(ROOT, "web", "travel.js"), encoding="utf-8").read()
+        self.assertIn("el.image.src = `/api/worlds/${world}/file/${chosen}.png${query}`", travel)
+        self.assertIn("&caption=0", travel)
+        self.assertIn("AtlasMapProjection?.setActive?.(projection)", travel)
+        for name in ("campaign.js", "chronicle.js"):
+            source = open(os.path.join(ROOT, "web", name), encoding="utf-8").read()
+            self.assertIn("presentedSheet(mapViewUrl(view), view)", source, name)
+            self.assertIn("view?.projection?.id", source, name)
+
+
+class WorldsOwnProjectionTests(unittest.TestCase):
+    def test_a_thumbnail_can_ask_for_the_worlds_own_presentation(self):
+        from studio_routes.parsers import FileResponse
+        from studio_routes.world_read import _projected, _requested_projection
+        with tempfile.TemporaryDirectory() as root:
+            world = os.path.realpath(root)
+            source = os.path.join(world, "01_relief.png")
+            with open(source, "wb") as handle:
+                handle.write(_png_bytes(caption="Physical relief"))
+            self.assertEqual(_requested_projection({"projection": ["world"]}, world), "equal-earth")
+            pr.save_presentation(world, {"projection": "robinson"})
+            self.assertEqual(_requested_projection({"projection": ["world"]}, world), "robinson")
+            self.assertEqual(_requested_projection({"projection": ["world"]}), "equirectangular",
+                             "without a world there is no presentation to read")
+            shown = _projected(FileResponse(source), world, {"projection": ["world"], "caption": ["0"]})
+            with Image.open(shown.path) as image:
+                self.assertAlmostEqual(image.width / image.height, pr.sheet_aspect("robinson"), delta=0.05)
+                self.assertEqual(image.getpixel((5, 5))[3], 0)
+        library = open(os.path.join(ROOT, "web", "library.js"), encoding="utf-8").read()
+        self.assertEqual(library.count("?projection=world&caption=0"), 2)
+
+
+class BandDetectionTests(unittest.TestCase):
+    def test_a_band_is_found_on_a_sheet_that_carries_no_record_of_it(self):
+        from PIL import ImageDraw
+        sheet = Image.new("RGB", (400, 200), (90, 140, 200))
+        ImageDraw.Draw(sheet).rectangle([0, 0, 400, 40], fill=(38, 60, 86))   # the bar over the map
+        plain = Image.new("RGB", (400, 200), (90, 140, 200))
+        self.assertEqual(pr._caption_band_height(sheet), 41, "the bar covers rows 0..40 inclusive")
+        self.assertEqual(pr._caption_band_height(plain), 0)
+        stripped = pr.strip_caption(sheet)
+        self.assertEqual(stripped.getpixel((5, 5)), (90, 140, 200))
+        self.assertEqual(pr.strip_caption(plain).getpixel((5, 5)), (90, 140, 200))

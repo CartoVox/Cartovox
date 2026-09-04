@@ -1219,9 +1219,21 @@ def _draw_river_reaches(image: Image.Image, world_dir: str | None,
         width = 0.35 * scale + 0.28 * scale * max(relative, 0.0) + 0.12 * scale * (order - 1)
         width = int(round(min(max(width, 1.0), 1.6 * scale)))
         alpha = int(min(255, 150 + 24 * order))
-        start, end = row["geometry_xy"]
-        draw.line([(start[0] + 0.5, start[1] + 0.5), (end[0] + 0.5, end[1] + 0.5)],
-                  fill=(40, 111, 174, alpha), width=width)
+        points = [(float(x), float(y)) for x, y in row["geometry_xy"]]
+        if len(points) < 2:
+            continue
+        # A reach that crosses the seam is drawn in two runs.
+        runs, current = [], [points[0]]
+        for previous, point in zip(points, points[1:]):
+            if abs(point[0] - previous[0]) > image.width / 2:
+                runs.append(current)
+                current = [point]
+            else:
+                current.append(point)
+        runs.append(current)
+        for run in runs:
+            if len(run) >= 2:
+                draw.line(run, fill=(40, 111, 174, alpha), width=width, joint="curve")
     return Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB")
 
 
