@@ -457,6 +457,7 @@ def test_book_exports_in_chapter_order_with_headers_and_page_numbers(tmp_path):
     create_chapter(str(world), "Book", "First", markdown="# Dawn\n\nIt **began** at [[Havdal]].\n\nMore.")
     reorder_chapters(str(world), "Book", ["First", "Second"])
     set_book_style(str(world), "Book", {"author": "A. Writer", "subtitle": "A tale", "page_size": "a4",
+                                        "page_margin": "wide", "paragraphs": "both",
                                         "header": "author-title", "footer": "page-title"})
     with pytest.raises(ManuscriptError):
         export_book(str(world), "Book", "pdf")
@@ -472,6 +473,7 @@ def test_book_exports_in_chapter_order_with_headers_and_page_numbers(tmp_path):
     assert "<w:b/>" in document and "<w:i/>" in document
     assert "at Havdal." in document and "[[" not in document
     assert 'w:w="11906"' in document and "headerReference" in document and "footerReference" in document
+    assert 'w:left="1440"' in document and 'w:firstLine="480"' in document and 'w:after="240"' in document
     assert "A. Writer · Book" in header
     assert "PAGE" in footer and "Book · " in footer
 

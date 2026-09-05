@@ -63,7 +63,7 @@
   const MEASURES = Object.freeze({ narrow: '560px', normal: '680px', wide: '820px', full: 'none' });
   const STYLE_DEFAULTS = Object.freeze({
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
-    line_height: '1.65', measure: 'normal', paragraphs: 'indent', header: 'author-title',
+    line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
     footer: 'page', page_size: 'letter', chapter_numbers: true,
   });
   /* Pages at CSS pixels: the same sizes the docx export names. */
@@ -72,7 +72,7 @@
     a4: { width: 794, height: 1123, label: 'A4' },
     trade: { width: 576, height: 864, label: '6 × 9 in' },
   });
-  const PAGE_MARGIN = 72;
+  const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
   const PAGE_BAND = 40;
 
   function wordCount(text) {
@@ -162,7 +162,9 @@
       size: `${size}px`,
       lineHeight: String(merged.line_height || '1.65'),
       measure: MEASURES[merged.measure] || MEASURES.normal,
-      indent: merged.paragraphs === 'indent',
+      indent: merged.paragraphs === 'indent' || merged.paragraphs === 'both',
+      gap: merged.paragraphs === 'spaced' || merged.paragraphs === 'both',
+      pageMargin: PAGE_MARGINS[merged.page_margin] || PAGE_MARGINS.normal,
     };
   }
 
@@ -573,6 +575,31 @@
       let text = '';
       let editorView = null;
 
+      /* Word's rule, not ProseMirror's: a selection becomes bold unless all
+         of it already is. Toggling a paragraph that holds one bold letter
+         therefore bolds the paragraph rather than un-bolding the letter. */
+      function toggleMarkLikeWord(markType) {
+        return (editorState, dispatch) => {
+          const { from, to, empty, $from } = editorState.selection;
+          if (empty) return kit.toggleMark(markType)(editorState, dispatch);
+          let hasText = false;
+          let allMarked = true;
+          editorState.doc.nodesBetween(from, to, node => {
+            if (!node.isText) return;
+            hasText = true;
+            if (!markType.isInSet(node.marks)) allMarked = false;
+          });
+          if (!hasText) return kit.toggleMark(markType)(editorState, dispatch);
+          if (dispatch) {
+            const tr = allMarked
+              ? editorState.tr.removeMark(from, to, markType)
+              : editorState.tr.addMark(from, to, markType.create());
+            dispatch(tr.scrollIntoView());
+          }
+          return true;
+        };
+      }
+
       function buildInputRules() {
         const rules = [
           kit.textblockTypeInputRule(/^(#{1,6})\s$/, schema.nodes.heading,
@@ -593,8 +620,8 @@
           'Mod-z': kit.undo,
           'Shift-Mod-z': kit.redo,
           'Mod-y': kit.redo,
-          'Mod-b': kit.toggleMark(schema.marks.strong),
-          'Mod-i': kit.toggleMark(schema.marks.em),
+          'Mod-b': toggleMarkLikeWord(schema.marks.strong),
+          'Mod-i': toggleMarkLikeWord(schema.marks.em),
           'Mod-s': () => { flush(); return true; },
           Escape: () => { closeLinkMenu(); return true; },
           Enter: kit.chainCommands(kit.splitListItem(schema.nodes.list_item), kit.baseKeymap.Enter),
@@ -777,8 +804,8 @@
         },
         command(name) {
           const commands = {
-            bold: kit.toggleMark(schema.marks.strong),
-            italic: kit.toggleMark(schema.marks.em),
+            bold: toggleMarkLikeWord(schema.marks.strong),
+            italic: toggleMarkLikeWord(schema.marks.em),
             heading: kit.setBlockType(schema.nodes.heading, { level: 2 }),
             heading1: kit.setBlockType(schema.nodes.heading, { level: 1 }),
             heading3: kit.setBlockType(schema.nodes.heading, { level: 3 }),
@@ -946,6 +973,7 @@
       main.style.setProperty('--ms-line', css.lineHeight);
       main.style.setProperty('--ms-measure', css.measure);
       main.classList?.toggle?.('ms-indent', css.indent);
+      main.classList?.toggle?.('ms-gap', css.gap);
     }
 
     async function setBookStyle(updates) {
@@ -1087,10 +1115,11 @@
       pagesHost.replaceChildren();
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
-      pagesHost.style.setProperty('--ms-page-margin', `${PAGE_MARGIN}px`);
+      const pageMargin = css.pageMargin;
+      pagesHost.style.setProperty('--ms-page-margin', `${pageMargin}px`);
       pagesHost.style.setProperty('--ms-page-band', `${PAGE_BAND}px`);
-      const bodyWidth = size.width - 2 * PAGE_MARGIN;
-      const bodyHeight = size.height - 2 * PAGE_MARGIN - 2 * PAGE_BAND;
+      const bodyWidth = size.width - 2 * pageMargin;
+      const bodyHeight = size.height - 2 * pageMargin - 2 * PAGE_BAND;
 
       const measure = document.createElement('div');
       measure.className = 'manuscript-page-body manuscript-page-measure';

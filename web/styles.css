@@ -7781,10 +7781,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-size: var(--ms-size, 1.0625rem); line-height: var(--ms-line, 1.75);
 }
 .manuscript-prose h1, .manuscript-prose h2, .manuscript-prose h3 { font-family: var(--ms-heading-font, var(--display)); }
-.ms-indent .manuscript-prose p { margin: 0; }
+.manuscript-prose p { margin: 0; }
+.ms-gap .manuscript-prose p { margin: 0 0 1em; }
 .ms-indent .manuscript-prose p + p { text-indent: 1.5em; }
 .ms-indent .manuscript-prose h1 + p, .ms-indent .manuscript-prose h2 + p, .ms-indent .manuscript-prose h3 + p,
-.ms-indent .manuscript-prose hr + p, .ms-indent .manuscript-prose blockquote + p { text-indent: 0; }
+.ms-indent .manuscript-prose hr + p, .ms-indent .manuscript-prose blockquote + p,
+.ms-indent .manuscript-prose p:has(> br.ProseMirror-trailingBreak:only-child) + p { text-indent: 0; }
 .manuscript-side-tabs { flex: none; display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); }
 .manuscript-side-tabs button {
   padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent;
@@ -7838,8 +7840,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   position: absolute; left: -10000px; top: 0; visibility: hidden; height: auto; overflow: visible;
   color: #1c1a17; font-family: var(--ms-font, Georgia, serif); font-size: var(--ms-size, 17px); line-height: var(--ms-line, 1.65);
 }
-.manuscript-page-body p, .manuscript-page-measure p { margin: 0 0 1em; }
-.ms-indent .manuscript-page-body p, .ms-indent .manuscript-page-measure p { margin: 0; }
+.manuscript-page-body p, .manuscript-page-measure p { margin: 0; }
+.ms-gap .manuscript-page-body p, .ms-gap .manuscript-page-measure p { margin: 0 0 1em; }
 .ms-indent .manuscript-page-body p + p, .ms-indent .manuscript-page-measure p + p { text-indent: 1.5em; }
 .manuscript-page-body h1, .manuscript-page-body h2, .manuscript-page-body h3, .manuscript-page-measure h1, .manuscript-page-measure h2, .manuscript-page-measure h3 {
   font-family: var(--ms-heading-font, var(--display)); line-height: 1.25; margin: 1.2em 0 0.6em;
@@ -8397,19 +8399,23 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-main { min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .manuscript-main .empty-state { flex: 1; }
 .manuscript-workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* The bars keep their place: one row each, fixed height, and the status
+   and word count own reserved widths so their text changing never shifts
+   a control. A long title gives way with an ellipsis instead of wrapping. */
 .manuscript-toolbar {
-  flex: none; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
-  justify-content: space-between; padding: 12px 20px;
+  flex: none; display: flex; flex-wrap: nowrap; gap: 10px 16px; align-items: center;
+  justify-content: space-between; height: 58px; padding: 0 20px; overflow-x: auto;
   border-bottom: 1px solid var(--line); background: var(--bg-raised);
 }
-.manuscript-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; min-width: 0; }
-.manuscript-heading h2 { margin: 0; font-family: var(--display); font-size: 1rem; }
-.manuscript-words { color: var(--ink-2); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-.manuscript-save-state { color: var(--ink-3); font-size: 0.6875rem; }
+.manuscript-heading { flex: 1 1 auto; display: flex; flex-wrap: nowrap; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; }
+.manuscript-heading h2 { margin: 0; font-family: var(--display); font-size: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manuscript-words { flex: none; min-width: 9.5em; color: var(--ink-2); font-size: 0.75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.manuscript-save-state { flex: none; min-width: 10.5em; color: var(--ink-3); font-size: 0.6875rem; white-space: nowrap; }
+#manuscript-read-toggle { min-width: 4.6em; }
 .manuscript-save-state[data-state="unsaved"] { color: var(--accent); }
 .manuscript-save-state[data-state="error"],
 .manuscript-save-state[data-state="conflict"] { color: var(--danger); }
-.manuscript-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.manuscript-tools { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
 .manuscript-tool { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 0.6875rem; }
 .manuscript-tool select, .manuscript-tool input, .manuscript-history {
   height: var(--control-h-sm); padding: 0 8px; border: 1px solid var(--line);
@@ -8439,8 +8445,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 /* ---- Manuscript: rich surface, link menu, world panel ---------------- */
 .manuscript-format {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-  padding: 6px 20px; border-bottom: 1px solid var(--line); background: var(--bg-raised);
+  flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+  height: 44px; padding: 0 20px; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--bg-raised);
 }
 .manuscript-format .btn { min-width: 34px; font-size: 0.75rem; }
 .manuscript-format-gap { flex: 1; }
@@ -8456,7 +8462,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   font-family: var(--ms-font, Georgia, "Iowan Old Style", "Times New Roman", serif);
   font-size: var(--ms-size, 1.0625rem); line-height: var(--ms-line, 1.75);
 }
-.manuscript-prose p { margin: 0 0 1em; }
 .manuscript-prose h1, .manuscript-prose h2, .manuscript-prose h3 { font-family: var(--ms-heading-font, var(--display)); margin: 1.2em 0 0.6em; line-height: 1.25; }
 .manuscript-prose h1 { font-size: 1.6rem; } .manuscript-prose h2 { font-size: 1.3rem; } .manuscript-prose h3 { font-size: 1.1rem; }
 .manuscript-prose blockquote { margin: 0 0 1em; padding-left: 16px; border-left: 3px solid var(--line-strong); color: var(--ink-2); }

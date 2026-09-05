@@ -970,8 +970,8 @@ usual shortcuts; `# `, `> `, `- ` and `---` convert as you type. If the
 editor bundle fails to load, the plain text editor takes over.
 
 The **Style** tab sets the book: author and subtitle, font, headings, size,
-line height, margins, paragraph style, running header, footer, page size and
-chapter numbering. The editor writes in that style, and **Read** sets the
+line height, text width, paragraph style (blank line, first-line indent, or
+both), page margins, running header, footer, page size and chapter numbering. The editor writes in that style, and **Read** sets the
 whole book as pages of the chosen size with a title page, running headers and
 page numbers; **Print / PDF** prints those pages. **Insert map…** places a
 whole-world sheet, plate or city plan in the chapter, and the **Checks** tab

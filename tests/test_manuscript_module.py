@@ -485,12 +485,13 @@ def test_typesetting_helpers_are_pure_and_bounded():
         };
     """)
     assert result["defaults"]["size"] == "17px"
-    assert result["defaults"]["indent"] is True
+    assert result["defaults"]["indent"] is False and result["defaults"]["gap"] is True
+    assert result["defaults"]["pageMargin"] == 72
     assert "Georgia" in result["defaults"]["font"]
     assert result["defaults"]["measure"] == "680px"
     assert result["palatino"]["size"] == "26px"
     assert "Palatino" in result["palatino"]["font"] and "Palatino" in result["palatino"]["headingFont"]
-    assert result["palatino"] == {**result["palatino"], "lineHeight": "2", "measure": "none", "indent": False}
+    assert result["palatino"] == {**result["palatino"], "lineHeight": "2", "measure": "none", "indent": False, "gap": True}
     assert result["sizes"] == ["letter", "a4", "trade"]
     assert result["numbered"] == "Chapter 3: The Road"
     assert result["prologue"] == "Prologue: Dust"
@@ -514,7 +515,7 @@ def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
     ):
         assert f'id="{control}"' in INDEX, control
     for key in ("author", "subtitle", "font", "heading_font", "font_size", "line_height", "measure",
-                "paragraphs", "header", "footer", "page_size", "chapter_numbers"):
+                "paragraphs", "page_margin", "header", "footer", "page_size", "chapter_numbers"):
         assert f'data-style-key="{key}"' in INDEX, key
     for name in ("heading1", "heading3", "numbered"):
         assert f'data-format="{name}"' in INDEX, name
