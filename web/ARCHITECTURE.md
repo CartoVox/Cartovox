@@ -125,6 +125,10 @@ notice with both word counts, makes the textarea read-only, and leaves the
 draft in place until the author keeps theirs or takes the saved copy. A
 failed save keeps the draft and reports the server's message in the status
 note, which carries `role="status"` so `ui-hints.js` leaves it visible.
+One pending save promise drains edits received during a request. Chapter
+changes, structural commands and exports await it and stop on failure.
+Draft cleanup uses the captured world/chapter and acknowledged text. Exports
+use an attachment navigation after saving, avoiding an asynchronous popup.
 
 Chapter planning data is schema-versioned in `manuscript.json`, separate from
 exported prose. `set_details` saves synopsis, point of view, setting, labels
@@ -134,12 +138,13 @@ can put a chapter back at its former position without overwriting a live file.
 `GET /manuscript/search` performs bounded literal search across prose and the
 planning card, returning one excerpt per matching chapter.
 The existing `POST /writing/import` accepts an optional manuscript book and
-chapter title. It decodes the source once, keeps the original and its portable
-author-page conversion, then adds the converted Markdown as an ordered,
-editable chapter batch. PDF imports use `pypdf`, reject encrypted or scan-only
+chapter title. It decodes the source once, preserves the original upload,
+and adds an ordered editable chapter batch. Only Codex imports create a
+separate author-page conversion; manuscript imports do not duplicate it. PDF imports use `pypdf`, reject encrypted or scan-only
 files with specific copy, remove repeated page furniture and detect common
 chapter, prologue, epilogue and multi-H1 boundaries before the manuscript
-manifest is replaced once.
+manifest is replaced once. Capitalization alone never moves a prose line
+into the chapter title.
 
 The writing surface is `AtlasEditorKit`, a single classic-script bundle at
 `web/vendor/atlas-editor.min.js` built by `tools/atlas-editor/build.mjs` from
@@ -158,9 +163,16 @@ Book style lives in `manuscript.json` and is applied as CSS variables
 (`--ms-font`, `--ms-heading-font`, `--ms-size`, `--ms-line`, `--ms-measure`)
 on the manuscript surface; every rule that sets the prose face reads those
 variables, and a rule later in the stylesheet must not restate the font. The
-read view measures blocks in an off-screen flow that carries the same
-variables and page width, then moves the measured nodes into page articles
-(`paginate` is a pure function under test); printing toggles
-`body.manuscript-printing` so only the pages are visible. Figures are the
+read view renders continuous chapters without measuring or clipping blocks.
+Printing clones the complete book into a temporary body-level root, waits for
+fonts and images, and uses named CSS pages for size, margins, running headers
+and page counters. The browser owns fragmentation; page-margin furniture
+requires browser support. `afterprint` removes the root. A failed chapter
+load disables printing rather than silently omitting its text. Word export
+uses the selected fonts and line spacing, with STYLEREF chapter headers. Figures are the
 one place the manuscript builds an `<img>`: its `src` is only ever the world
 file route for a path that matches the same pattern the server enforces.
+
+Manuscript checks validate explicit links and available figure files. Word
+targets remain progress information; prose capitalization does not imply a
+continuity issue.

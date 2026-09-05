@@ -509,16 +509,6 @@ def _chapter_title(line: str) -> str | None:
     return title
 
 
-def _looks_like_chapter_subtitle(line: str) -> bool:
-    value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip()).strip()
-    words = value.split()
-    if not 1 <= len(words) <= 12 or len(value) > 100:
-        return False
-    if value.endswith((".", "!", "?", ":", ";")) or _chapter_title(value):
-        return False
-    return value.isupper() or value.istitle()
-
-
 def split_writing_chapters(markdown: str, default_title: str) -> list[dict[str, str]]:
     """Return ordered manuscript chapters from common book heading patterns."""
     text = str(markdown or "").replace("\r\n", "\n").replace("\r", "\n").strip()
@@ -560,17 +550,6 @@ def split_writing_chapters(markdown: str, default_title: str) -> list[dict[str, 
     for marker_index, (line_index, title) in enumerate(markers):
         next_index = markers[marker_index + 1][0] if marker_index + 1 < len(markers) else len(lines)
         body_start = line_index + 1
-        # A frequent PDF layout uses CHAPTER ONE on one line and its actual
-        # title on the next. Fold both into the chapter name and remove both
-        # from the prose.
-        if title.lower().startswith("chapter "):
-            probe = body_start
-            while probe < next_index and not lines[probe].strip():
-                probe += 1
-            if probe < next_index and _looks_like_chapter_subtitle(lines[probe]):
-                subtitle = re.sub(r"^#{1,6}\s+", "", lines[probe].strip()).strip()
-                title = f"{title} — {subtitle.title() if subtitle.isupper() else subtitle}"
-                body_start = probe + 1
         body = "\n".join(lines[body_start:next_index]).strip()
         sections.append({"title": title, "markdown": body + ("\n" if body else "")})
     return sections
@@ -616,8 +595,13 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
     }
 
 
-def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any]) -> dict:
-    """Preserve a prepared import as an author page plus its original file."""
+def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any], *,
+                          create_author_page: bool = True) -> dict:
+    """Keep the original; create an author page only for a Codex import.
+
+    Manuscript imports already have editable chapters. A second converted
+    copy in the vault would diverge from them and duplicate writing exports.
+    """
     source = _target(str(prepared.get("source") or ""))
     raw = prepared.get("raw")
     if not isinstance(raw, bytes):
@@ -630,15 +614,18 @@ def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any]) -> dict:
     if not isinstance(sections, list) or not sections:
         raise ValueError("The selected file does not contain readable writing")
 
-    author_dir = os.path.join(world_dir, "codex", "Author imports")
-    page_path = _unique_path(author_dir, stem, ".md")
-    with open(page_path, "w", encoding="utf-8") as handle:
-        handle.write(markdown + "\n")
-
     originals_dir = os.path.join(world_dir, "writing_imports", "originals")
     original_path = _unique_path(originals_dir, stem, extension)
     with open(original_path, "wb") as handle:
         handle.write(raw)
+
+    relative_page = None
+    if create_author_page:
+        author_dir = os.path.join(world_dir, "codex", "Author imports")
+        page_path = _unique_path(author_dir, stem, ".md")
+        with open(page_path, "w", encoding="utf-8") as handle:
+            handle.write(markdown + "\n")
+        relative_page = os.path.relpath(page_path, world_dir).replace(os.sep, "/")
 
     manifest_path = os.path.join(world_dir, "writing_imports", "manifest.json")
     manifest = read_json(manifest_path, {})
@@ -647,7 +634,6 @@ def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any]) -> dict:
     imports = manifest.get("imports")
     if not isinstance(imports, list):
         imports = []
-    relative_page = os.path.relpath(page_path, world_dir).replace(os.sep, "/")
     relative_original = os.path.relpath(original_path, world_dir).replace(os.sep, "/")
     entry = {
         "source": source,
@@ -663,7 +649,7 @@ def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any]) -> dict:
         "schema_version": SCHEMA_VERSION,
         "imports": imports,
     })
-    return {**entry, "title": _page_title(relative_page, markdown)}
+    return {**entry, "title": _page_title(relative_page or stem, markdown)}
 
 
 def import_writing_file(world_dir: str, raw: bytes, filename: str,

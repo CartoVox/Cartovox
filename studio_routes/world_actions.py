@@ -96,7 +96,8 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 if len(markdown.encode("utf-8")) > MAX_CHAPTER_BYTES:
                     raise ValueError(f"{title} is larger than 4 MB")
                 chapter_specs.append({"title": title, "markdown": markdown})
-        result = store_prepared_writing(world_dir, prepared)
+        result = store_prepared_writing(
+            world_dir, prepared, create_author_page=not bool(manuscript_book))
         payload: dict[str, Any] = {"imported": result}
         if manuscript_book and chapter_specs:
             from world.manuscript import create_book, create_chapters, list_manuscript

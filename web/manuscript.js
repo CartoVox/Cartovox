@@ -11,8 +11,8 @@
    the plain textarea remains, so a broken vendor file degrades to phase 1
    rather than to no editor. Typing `[[` offers vault pages; a wiki link in
    the chapter opens that page in the world panel beside the text. The read
-   view sets the whole book as pages, with the running header and page
-   numbers the book's style asks for, and prints from there. */
+   view flows through the whole book; the browser handles page breaks,
+   running headers and page numbers when the author prints it. */
 (function attachAtlasManuscript(root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -75,7 +75,6 @@
     trade: { width: 576, height: 864, label: '6 × 9 in' },
   });
   const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
-  const PAGE_BAND = 40;
 
   function wordCount(text) {
     const matches = String(text || '').match(WORD_RE);
@@ -214,31 +213,38 @@
     return { text, figures };
   }
 
-  /* Page breaks for measured blocks: each block is {top, bottom} in the
-     flow; a block that would cross the page bottom starts the next page. A
-     block taller than a page keeps its own page rather than being cut. */
-  function paginate(blocks, bodyHeight) {
-    const pages = [];
-    let current = [];
-    let pageTop = 0;
-    blocks.forEach((block, index) => {
-      const startsNew = current.length && (block.bottom - pageTop > bodyHeight);
-      if (startsNew) {
-        pages.push(current);
-        current = [];
-        pageTop = block.top;
-      }
-      current.push(index);
-    });
-    if (current.length) pages.push(current);
-    return pages;
-  }
-
   function chapterHeading(row, index, style) {
     const title = String(row?.title || '');
     if (!style?.chapter_numbers) return title;
     if (/^(chapter|prologue|epilogue)\b/i.test(title)) return title;
     return `Chapter ${index + 1}: ${title}`;
+  }
+
+  function printStyles(book, style) {
+    const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
+    const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
+    const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
+      ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';
+    const furniture = (position, content) => `@${position} {
+      content: ${content}; font-family: Georgia, serif; font-size: 9pt;
+    }`;
+    const page = (name, left, right, footer) => `@page ${name} {
+      size: ${size.width}px ${size.height}px; margin: ${margin}px;
+      ${furniture('top-left', left)} ${furniture('top-right', right)}
+      ${furniture('bottom-center', footer)}
+    }`;
+    const rules = [page('atlas-ms-title', 'none', 'none', 'none')];
+    book.chapters.forEach((row, index) => {
+      let left = '', right = '';
+      if (style.header === 'author-title') { left = style.author; right = book.title; }
+      else if (style.header === 'author') left = style.author;
+      else if (style.header === 'title') right = book.title;
+      else if (style.header === 'chapter') { left = book.title; right = chapterHeading(row, index, style); }
+      const footer = style.footer === 'none' ? 'none'
+        : (style.footer === 'page-title' ? quote(book.title + ' · ') + ' ' : '') + 'counter(page)';
+      rules.push(page(`atlas-ms-${index}`, left ? quote(left) : 'none', right ? quote(right) : 'none', footer));
+    });
+    return '@media print { ' + rules.join('\n') + ' }';
   }
 
   function create(context = {}) {
@@ -270,6 +276,7 @@
 
     let initialized = false;
     let autosaveTimer = null;
+    let savePromise = null;
     let detailsTimer = null;
     let detailsSavePromise = null;
     let detailsRevision = 0;
@@ -278,6 +285,8 @@
     let loadSequence = 0;
     let sideSequence = 0;
     let readSequence = 0;
+    let printRoot = null;
+    let printing = false;
     let mutationQueue = Promise.resolve();
     const ownedListeners = [];
 
@@ -306,7 +315,6 @@
       checks: null,
       checksBusy: false,
       reading: false,
-      readPages: 0,
       sessionStartWords: 0,
       zoom: 100,
       detailsSaving: false,
@@ -1187,13 +1195,12 @@
     // Read view
     // ------------------------------------------------------------------
 
-    function setReading(flag) {
+    async function setReading(flag) {
       view.reading = Boolean(flag);
-      if (view.reading) {
-        flush();
-        buildReadView();
-      }
+      if (!view.reading) readSequence += 1;
       renderReadState();
+      if (view.reading) return buildReadView();
+      return true;
     }
 
     function renderReadState() {
@@ -1211,41 +1218,18 @@
       }
     }
 
-    async function chapterTexts(book) {
+    async function chapterTexts(book, worldId) {
       const texts = [];
       for (const row of book.chapters) {
-        if (view.chapter && view.chapter.chapter === row.file) {
+        if (view.worldId === worldId && view.bookId === book.id && view.chapter?.chapter === row.file) {
           texts.push(view.text);
           continue;
         }
-        let markdown = '';
-        try {
-          const result = await api(manuscriptUrl(view.worldId, '/chapter', {
-            book: book.id, chapter: row.file,
-          }));
-          if (result.ok) markdown = result.body.markdown || '';
-        } catch (error) { /* an unreadable chapter prints empty */ }
-        texts.push(markdown);
+        const result = await api(manuscriptUrl(worldId, '/chapter', { book: book.id, chapter: row.file }));
+        if (!result.ok) throw new Error(result.body?.error || `“${row.title}” could not be loaded.`);
+        texts.push(result.body.markdown || '');
       }
       return texts;
-    }
-
-    function headerTexts(style, book, chapterTitle) {
-      const author = style.author || '';
-      const title = book.title || '';
-      switch (style.header) {
-        case 'author': return [author, ''];
-        case 'title': return ['', title];
-        case 'chapter': return [title, chapterTitle];
-        case 'none': return ['', ''];
-        default: return [author, title];
-      }
-    }
-
-    function footerText(style, book, number) {
-      if (style.footer === 'none') return '';
-      if (style.footer === 'page-title') return `${book.title} · ${number}`;
-      return String(number);
     }
 
     function blockElements(container, markdown, figures) {
@@ -1284,37 +1268,55 @@
 
     async function buildReadView() {
       const book = currentBook();
+      const worldId = view.worldId;
       const pagesHost = el(ids.readPages);
       const info = el(ids.readInfo);
-      if (!book || !pagesHost || typeof document.createElement !== 'function') return;
+      const printButton = el(ids.readPrint);
+      if (!book || !pagesHost || typeof document.createElement !== 'function') return false;
       const sequence = ++readSequence;
-      if (info) info.textContent = 'Setting the book…';
+      if (printButton) printButton.disabled = true;
+      if (info) info.textContent = 'Loading the book…';
       const style = currentStyle();
       const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
       const css = styleToCss(style);
-      const texts = await chapterTexts(book);
-      if (sequence !== readSequence) return;
+      let texts;
+      try {
+        texts = await chapterTexts(book, worldId);
+      } catch (error) {
+        if (sequence !== readSequence) return false;
+        pagesHost.replaceChildren();
+        if (info) info.textContent = `Book not ready · ${error.message} Reopen Read to retry.`;
+        return false;
+      }
+      if (sequence !== readSequence || view.worldId !== worldId || currentBook()?.id !== book.id) return false;
       pagesHost.replaceChildren();
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
-      const pageMargin = css.pageMargin;
-      pagesHost.style.setProperty('--ms-page-margin', `${pageMargin}px`);
-      pagesHost.style.setProperty('--ms-page-band', `${PAGE_BAND}px`);
-      const bodyWidth = size.width - 2 * pageMargin;
-      const bodyHeight = size.height - 2 * pageMargin - 2 * PAGE_BAND;
-
-      const measure = document.createElement('div');
-      measure.className = 'manuscript-page-body manuscript-page-measure';
-      measure.style.width = `${bodyWidth}px`;
-      pagesHost.appendChild(measure);
-
-      const entries = [];
+      pagesHost.style.setProperty('--ms-page-margin', `${css.pageMargin}px`);
+      const titlePage = document.createElement('article');
+      titlePage.className = 'manuscript-page manuscript-page-title';
+      titlePage.style.page = 'atlas-ms-title';
+      const title = document.createElement('h1');
+      title.textContent = book.title;
+      titlePage.appendChild(title);
+      for (const key of ['subtitle', 'author']) {
+        if (!style[key]) continue;
+        const line = document.createElement('p');
+        line.className = `manuscript-page-${key}`;
+        line.textContent = style[key];
+        titlePage.appendChild(line);
+      }
+      pagesHost.appendChild(titlePage);
       book.chapters.forEach((row, index) => {
+        const article = document.createElement('article');
+        article.className = 'manuscript-page manuscript-read-chapter';
+        article.dataset.chapter = row.file;
+        article.style.page = `atlas-ms-${index}`;
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';
         heading.textContent = chapterHeading(row, index, style);
-        entries.push({ node: heading, chapterStart: true, chapterTitle: heading.textContent });
-        const { text, figures } = figureEmbeds(texts[index] || '');
+        article.appendChild(heading);
+        const { text, figures } = figureEmbeds(texts[index]);
         const container = document.createElement('div');
         if (typeof renderMarkdown === 'function') {
           try { renderMarkdown(container, text); } catch (error) { container.textContent = text; }
@@ -1326,107 +1328,68 @@
             container.appendChild(p);
           }
         }
-        for (const node of blockElements(container, text, figures)) {
-          entries.push({ node, chapterStart: false, chapterTitle: heading.textContent });
-        }
-      });
-      for (const entry of entries) measure.appendChild(entry.node);
-
-      const positions = entries.map(entry => {
-        const top = Number(entry.node.offsetTop) || 0;
-        const height = Number(entry.node.offsetHeight) || 0;
-        return { top, bottom: top + height };
-      });
-      // Chapters open on a fresh page: give each chapter its own flow.
-      const pages = [];
-      let run = [];
-      let runStart = 0;
-      entries.forEach((entry, index) => {
-        if (entry.chapterStart && run.length) {
-          const offset = positions[runStart].top;
-          const local = run.map(i => ({ top: positions[i].top - offset, bottom: positions[i].bottom - offset }));
-          for (const page of paginate(local, bodyHeight)) pages.push(page.map(i => run[i]));
-          run = [];
-          runStart = index;
-        }
-        if (!run.length) runStart = index;
-        run.push(index);
-      });
-      if (run.length) {
-        const offset = positions[runStart].top;
-        const local = run.map(i => ({ top: positions[i].top - offset, bottom: positions[i].bottom - offset }));
-        for (const page of paginate(local, bodyHeight)) pages.push(page.map(i => run[i]));
-      }
-
-      pagesHost.replaceChildren();
-      let number = 0;
-      const hasTitlePage = Boolean(book.title);
-      if (hasTitlePage) {
-        const page = document.createElement('article');
-        page.className = 'manuscript-page manuscript-page-title';
-        const title = document.createElement('h1');
-        title.textContent = book.title;
-        page.appendChild(title);
-        if (style.subtitle) {
-          const subtitle = document.createElement('p');
-          subtitle.className = 'manuscript-page-subtitle';
-          subtitle.textContent = style.subtitle;
-          page.appendChild(subtitle);
-        }
-        if (style.author) {
-          const author = document.createElement('p');
-          author.className = 'manuscript-page-author';
-          author.textContent = style.author;
-          page.appendChild(author);
-        }
-        pagesHost.appendChild(page);
-      }
-      for (const page of pages) {
-        number += 1;
-        const article = document.createElement('article');
-        article.className = 'manuscript-page';
-        const chapterTitle = entries[page[0]].chapterTitle;
-        const [left, right] = headerTexts(style, book, chapterTitle);
-        const header = document.createElement('header');
-        header.className = 'manuscript-page-header';
-        const leftSpan = document.createElement('span');
-        leftSpan.textContent = left;
-        const rightSpan = document.createElement('span');
-        rightSpan.textContent = right;
-        header.append(leftSpan, rightSpan);
         const body = document.createElement('div');
         body.className = 'manuscript-page-body';
-        for (const index of page) body.appendChild(entries[index].node);
-        const footer = document.createElement('footer');
-        footer.className = 'manuscript-page-footer';
-        footer.textContent = footerText(style, book, number);
-        if (entries[page[0]].chapterStart) article.dataset.chapter = book.chapters[
-          entries.slice(0, page[0] + 1).filter(entry => entry.chapterStart).length - 1]?.file || '';
-        article.append(header, body, footer);
+        for (const node of blockElements(container, text, figures)) body.appendChild(node);
+        article.appendChild(body);
         pagesHost.appendChild(article);
-      }
-      view.readPages = number;
-      if (info) {
-        info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${number} page${number === 1 ? '' : 's'} · ${size.label} · ${formatWords(book.chapters.reduce((sum, row, index) => sum + wordCount(texts[index] || ''), 0))}`;
-      }
-      if (css) pagesHost.dataset.font = style.font;
+      });
+      if (printButton) printButton.disabled = false;
+      if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
+      return true;
     }
 
     function scrollReadToChapter(file) {
       const pagesHost = el(ids.readPages);
-      if (!pagesHost || typeof pagesHost.querySelector !== 'function') return;
-      const page = pagesHost.querySelector(`[data-chapter="${CSS?.escape ? CSS.escape(file) : file}"]`);
-      page?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      const chapter = Array.from(pagesHost?.querySelectorAll?.('[data-chapter]') || [])
+        .find(row => row.dataset.chapter === file);
+      chapter?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
     }
 
-    function printBook() {
-      const bodyElement = document.body;
-      bodyElement?.classList?.add?.('manuscript-printing');
-      const done = () => bodyElement?.classList?.remove?.('manuscript-printing');
-      if (context.window?.addEventListener) {
-        context.window.addEventListener('afterprint', done, { once: true });
+    function finishPrint() {
+      document.body?.classList?.remove?.('manuscript-printing');
+      printRoot?.remove?.();
+      printRoot = null;
+      printing = false;
+    }
+
+    async function printBook() {
+      if (printing) return false;
+      printing = true;
+      try {
+        if (!await flush() || !await buildReadView()) { finishPrint(); return false; }
+        const book = currentBook();
+        const style = currentStyle();
+        const css = styleToCss(style);
+        printRoot = document.createElement('div');
+        printRoot.id = 'manuscript-print-root';
+        printRoot.classList.toggle('ms-indent', css.indent);
+        printRoot.classList.toggle('ms-gap', css.gap);
+        for (const [key, value] of Object.entries({
+          font: css.font, 'heading-font': css.headingFont, size: css.size, line: css.lineHeight,
+        })) printRoot.style.setProperty(`--ms-${key}`, value);
+        const content = el(ids.readPages).cloneNode(true);
+        content.id = 'manuscript-print-content';
+        printRoot.appendChild(content);
+        const rules = document.createElement('style');
+        rules.textContent = printStyles(book, style);
+        printRoot.appendChild(rules);
+        document.body.appendChild(printRoot);
+        await document.fonts?.ready;
+        await Promise.all(Array.from(content.querySelectorAll('img')).map(img => img.decode()));
+        document.body.classList.add('manuscript-printing');
+        printPage();
+        return true;
+      } catch (error) {
+        finishPrint();
+        announceInteraction('failed', 'Book could not be printed', error.message);
+        return false;
+      } finally {
+        // window.print blocks until its dialog closes. afterprint also
+        // handles hosts that expose a non-blocking native print dialog.
+        if (!context.window) finishPrint();
+        else if (!document.body?.classList?.contains?.('manuscript-printing')) finishPrint();
       }
-      try { printPage(); } finally { schedule(done, 4000); }
     }
 
     // ------------------------------------------------------------------
@@ -1495,7 +1458,7 @@
     async function runChecks() {
       const book = currentBook();
       if (!book || view.checksBusy) return null;
-      await flush();
+      if (!await flush()) return null;
       view.checksBusy = true;
       renderChecks();
       let result;
@@ -1527,18 +1490,16 @@
       const report = view.checks;
       if (!report || report.book !== book?.id) {
         body.innerHTML = `<p class="manuscript-checks-note">${book
-          ? 'Finds wiki links with no vault page, names the world has never heard of, and chapters short of their target.'
+          ? 'Checks wiki links and map references, with chapter word-target progress.'
           : 'Open a book to check it.'}</p>`;
         return;
       }
       const totals = report.totals || {};
       const parts = [];
-      parts.push(`<p class="manuscript-checks-summary">${escapeHtml(String(report.known_names || 0))} known names in this world · `
-        + `${totals.unresolved_links || 0} unresolved link${totals.unresolved_links === 1 ? '' : 's'} · `
-        + `${totals.unknown_names || 0} unknown name${totals.unknown_names === 1 ? '' : 's'} · `
+      parts.push(`<p class="manuscript-checks-summary">${totals.unresolved_links || 0} unresolved reference${totals.unresolved_links === 1 ? '' : 's'} · `
         + `${totals.below_target || 0} chapter${totals.below_target === 1 ? '' : 's'} below target</p>`);
       for (const chapter of report.chapters || []) {
-        const issues = (chapter.unresolved_links?.length || 0) + (chapter.unknown_names?.length || 0) + (chapter.below_target ? 1 : 0);
+        const issues = chapter.unresolved_links?.length || 0;
         parts.push(`<section class="manuscript-checks-chapter">
           <h4><button type="button" class="manuscript-checks-open" data-open-chapter="${escapeHtml(chapter.file)}">${escapeHtml(chapter.title)}</button>
             <span>${issues ? `${issues} to look at` : 'clear'}</span></h4>`);
@@ -1546,17 +1507,9 @@
           parts.push(`<p class="manuscript-checks-item">${formatWords(chapter.words)} of a ${Number(chapter.target_words).toLocaleString()}-word target.</p>`);
         }
         for (const link of chapter.unresolved_links || []) {
-          parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not a map or plan of this world.' : 'has no page in the vault.'}</p>`);
-        }
-        if (chapter.unknown_names?.length) {
-          parts.push(`<p class="manuscript-checks-item">Not in the world: ${chapter.unknown_names.map(row =>
-            `<b>${escapeHtml(row.name)}</b>${row.count > 1 ? ` ×${row.count}` : ''}`).join(', ')}</p>`);
+          parts.push(`<p class="manuscript-checks-item"><span class="manuscript-wikilink">${escapeHtml(link.target)}</span> ${link.kind === 'figure' ? 'is not an available map or plan of this world.' : 'has no page in the vault.'}</p>`);
         }
         parts.push('</section>');
-      }
-      if (report.recurring_unknown?.length) {
-        parts.push(`<p class="manuscript-checks-note">Recurring across chapters: ${report.recurring_unknown.slice(0, 12).map(row =>
-          `<b>${escapeHtml(row.name)}</b>`).join(', ')}. A name that recurs is probably a character; give it a vault page so the world remembers it.</p>`);
       }
       body.innerHTML = parts.join('');
     }
@@ -1584,11 +1537,13 @@
         renderPlanStatus();
         return;
       }
-      setControlValue(ids.planPov, chapter.pov || '');
-      setControlValue(ids.planSetting, chapter.setting || '');
-      setControlValue(ids.planLabels, (chapter.labels || []).join(', '));
-      setControlValue(ids.planSynopsis, chapter.synopsis || '');
-      setControlValue(ids.planNotes, chapter.notes || '');
+      if (!view.detailsSaving && detailsRevision <= detailsSavedRevision) {
+        setControlValue(ids.planPov, chapter.pov || '');
+        setControlValue(ids.planSetting, chapter.setting || '');
+        setControlValue(ids.planLabels, (chapter.labels || []).join(', '));
+        setControlValue(ids.planSynopsis, chapter.synopsis || '');
+        setControlValue(ids.planNotes, chapter.notes || '');
+      }
       setControlValue(ids.chapterStatus, chapter.status || 'draft');
       setControlValue(ids.target, chapter.target_words || '');
       renderPlanStatus();
@@ -1757,7 +1712,7 @@
     async function load(options = {}) {
       const worldId = state.activeWorldId || null;
       const sequence = ++loadSequence;
-      if (view.worldId && view.worldId !== worldId) await flush();
+      if (view.chapter && (view.worldId !== worldId || options.force) && !await flush()) return null;
       if (view.worldId !== worldId) {
         forgetLinkTargets();
         view.figures = null;
@@ -1832,7 +1787,7 @@
 
     async function openChapter(bookId, chapterId) {
       if (view.chapter && (view.chapter.chapter !== chapterId || view.bookId !== bookId)) {
-        await flush();
+        if (!await flush()) return null;
       }
       if (view.reading) {
         scrollReadToChapter(chapterId);
@@ -1895,74 +1850,93 @@
       }, autosaveDelay);
     }
 
-    async function save({ reason = 'manual', force = false, keepalive = false } = {}) {
-      if (!view.chapter || !view.worldId) return null;
+    function save({ reason = 'manual', force = false, keepalive = false } = {}) {
+      // Every caller joins the same operation, including typing that arrives
+      // while a request is in flight. Navigation/export wait for its result.
+      if (savePromise) return savePromise;
+      if (!view.chapter || !view.worldId) return Promise.resolve(null);
       if (!isDirty() && !force) {
         if (view.status !== 'conflict') setStatus('saved');
-        return null;
+        return Promise.resolve(null);
       }
-      if (view.saving) return null;
-      if (view.conflict && !force) return null;
+      if (view.conflict && !force) return Promise.resolve(null);
+      const worldId = view.worldId;
       const bookId = view.bookId;
-      const chapterId = view.chapter.chapter;
-      const text = view.text;
-      const baseVersion = force ? (view.conflict?.version || view.version) : view.version;
+      const chapter = view.chapter;
+      const chapterId = chapter.chapter;
+      const stillOpen = () => view.worldId === worldId && view.bookId === bookId
+        && view.chapter === chapter;
       view.saving = true;
-      setStatus('saving');
-      let result;
-      try {
-        result = await command({
-          action: 'save_chapter', book: bookId, chapter: chapterId,
-          markdown: text, base_version: baseVersion,
-        }, { keepalive });
-      } catch (error) {
-        result = { ok: false, status: 0, body: { error: error.message } };
-      }
-      view.saving = false;
-      const stillOpen = view.chapter && view.chapter.chapter === chapterId
-        && view.bookId === bookId && view.worldId;
-      if (result.ok) {
-        const saved = result.body.saved || {};
-        if (stillOpen) {
+      savePromise = (async () => {
+        let saved = null;
+        do {
+          const text = view.text;
+          const baseVersion = force ? (view.conflict?.version || view.version) : view.version;
+          force = false;
+          setStatus('saving');
+          let result;
+          try {
+            result = await command({
+              action: 'save_chapter', book: bookId, chapter: chapterId,
+              markdown: text, base_version: baseVersion,
+            }, { keepalive });
+          } catch (error) {
+            result = { ok: false, status: 0, body: { error: error.message } };
+          }
+          if (!result.ok) {
+            if (stillOpen()) {
+              if (result.status === 409) {
+                view.conflict = result.body.conflict || null;
+                setStatus('conflict');
+                announceInteraction('failed', 'Chapter changed elsewhere',
+                  'The saved copy differs from the one you opened. Choose which to keep.');
+              } else {
+                setStatus('error', result.body?.error || 'The chapter could not be saved');
+                if (reason !== 'idle') {
+                  announceInteraction('failed', 'Chapter not saved',
+                    view.statusDetail, 'Your text is kept in this browser until it saves.');
+                }
+              }
+              writeDraft();
+              render();
+            }
+            return null;
+          }
+          saved = result.body.saved || {};
+          // Only remove the exact draft acknowledged by this request. A
+          // different world, reopened chapter, or newer draft is independent.
+          const draft = readDraft(worldId, bookId, chapterId);
+          if (draft?.text === text) clearDraft(worldId, bookId, chapterId);
+          if (!stillOpen()) return saved;
           view.savedText = text;
           view.version = saved.version || view.version;
           view.conflict = null;
           view.chapter.updated_at = saved.updated_at || view.chapter.updated_at;
           applyManuscript(result.body.manuscript);
-          if (view.text === text) clearDraft(view.worldId, bookId, chapterId);
-          else writeDraft();
-          setStatus(view.text === text ? 'saved' : 'unsaved');
+          writeDraft();
+          setStatus(isDirty() ? 'unsaved' : 'saved');
           render();
-        } else {
-          clearDraft(view.worldId || state.activeWorldId, bookId, chapterId);
-        }
+        } while (stillOpen() && isDirty());
         return saved;
-      }
-      if (result.status === 409 && stillOpen) {
-        view.conflict = result.body.conflict || null;
-        setStatus('conflict');
+      })().finally(() => {
+        savePromise = null;
+        view.saving = false;
         render();
-        announceInteraction('failed', 'Chapter changed elsewhere',
-          'The saved copy differs from the one you opened. Choose which to keep.');
-        return null;
-      }
-      if (stillOpen) {
-        setStatus('error', result.body?.error || 'The chapter could not be saved');
-        writeDraft();
-        render();
-        if (reason !== 'idle') {
-          announceInteraction('failed', 'Chapter not saved',
-            view.statusDetail, 'Your text is kept in this browser until it saves.');
-        }
-      }
-      return null;
+      });
+      return savePromise;
     }
 
     async function flush(options = {}) {
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
-      const details = await flushChapterDetails();
-      if (!isDirty() || view.conflict) return details;
-      return save({ reason: 'flush', keepalive: Boolean(options.keepalive) });
+      await flushChapterDetails();
+      if (detailsRevision > detailsSavedRevision) return false;
+      if (savePromise) {
+        const saved = await savePromise;
+        if (!saved) return false;
+      }
+      if (view.conflict) return false;
+      if (isDirty()) await save({ reason: 'flush', keepalive: Boolean(options.keepalive) });
+      return !isDirty() && !view.conflict;
     }
 
     function keepMine() {
@@ -2016,7 +1990,7 @@
         confirmLabel: 'Create book',
       });
       if (!title) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({ action: 'create_book', title });
       if (!result) return null;
       closeChapter();
@@ -2035,7 +2009,7 @@
         description: 'The vault folder is renamed with the book.',
       });
       if (!title || title === book.title) return null;
-      await flush();
+      if (!await flush()) return null;
       const openChapterId = view.chapter?.chapter || null;
       const result = await runCommand({ action: 'rename_book', book: book.id, title });
       if (!result) return null;
@@ -2060,7 +2034,7 @@
         confirmLabel: 'Move to trash',
       });
       if (!confirmed) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({ action: 'delete_book', book: book.id });
       if (!result) return null;
       structureChanged();
@@ -2081,7 +2055,7 @@
         confirmLabel: 'Create chapter',
       });
       if (!title) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({
         action: 'create_chapter', book: book.id, title,
         after: view.chapter?.chapter || null,
@@ -2123,7 +2097,7 @@
       if (button) button.disabled = true;
       setImportStatus(`Importing ${file.name}…`);
       try {
-        await flush();
+        if (!await flush()) return null;
         const dataUrl = await writingFileData(file);
         const title = String(file.name || 'Imported writing').replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt)$/i, '');
         const result = await api(
@@ -2171,7 +2145,7 @@
         description: 'The chapter file and its history are renamed together.',
       });
       if (!title || title === view.chapter.title) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({
         action: 'rename_chapter', book: view.bookId, chapter: view.chapter.chapter, title,
       });
@@ -2199,7 +2173,7 @@
         confirmLabel: 'Move to trash',
       });
       if (!confirmed) return null;
-      await flush();
+      if (!await flush()) return null;
       const chapterId = view.chapter.chapter;
       const result = await runCommand({
         action: 'delete_chapter', book: view.bookId, chapter: chapterId,
@@ -2221,7 +2195,7 @@
       const index = order.indexOf(view.chapter.chapter);
       const target = index + direction;
       if (index < 0 || target < 0 || target >= order.length) return null;
-      await flush();
+      if (!await flush()) return null;
       [order[index], order[target]] = [order[target], order[index]];
       const result = await runCommand({ action: 'reorder', book: book.id, order });
       render();
@@ -2230,7 +2204,7 @@
 
     async function setChapterStatus(status) {
       if (!view.chapter) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({
         action: 'set_status', book: view.bookId, chapter: view.chapter.chapter, status,
       });
@@ -2242,7 +2216,7 @@
     async function setChapterTarget(value) {
       if (!view.chapter) return null;
       const target = Math.max(0, Math.floor(Number(value) || 0));
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({
         action: 'set_target', book: view.bookId, chapter: view.chapter.chapter,
         target_words: target,
@@ -2283,7 +2257,7 @@
         if (!result) {
           if (stillOpen) {
             view.detailsStatus = 'Plan not saved';
-            renderPlanStatus();
+            renderPlan();
           }
           return null;
         }
@@ -2302,7 +2276,8 @@
         return await detailsSavePromise;
       } finally {
         detailsSavePromise = null;
-        if (view.chapter && detailsRevision > detailsSavedRevision && !detailsTimer) {
+        if (view.chapter && detailsSavedRevision >= revision
+            && detailsRevision > detailsSavedRevision && !detailsTimer) {
           detailsTimer = schedule(() => {
             detailsTimer = null;
             saveChapterDetails();
@@ -2338,7 +2313,7 @@
         confirmLabel: 'Duplicate',
       });
       if (!title) return null;
-      await flush();
+      if (!await flush()) return null;
       const result = await runCommand({
         action: 'duplicate_chapter', book: view.bookId,
         chapter: view.chapter.chapter, title,
@@ -2487,12 +2462,13 @@
       return save({ reason: 'restore' });
     }
 
-    function exportBook(format) {
+    async function exportBook(format) {
+      const worldId = view.worldId;
       const book = currentBook();
       if (!book || !format) return null;
-      flush();
-      const url = manuscriptUrl(view.worldId, '/export', { book: book.id, format });
-      openExternal(url, '_blank');
+      if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
+      const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
+      openExternal(url, '_self');
       return url;
     }
 
@@ -2712,7 +2688,7 @@
       listen(el(ids.bookSelect), 'change', async event => {
         const bookId = event?.target?.value;
         if (!bookId || bookId === view.bookId) return;
-        await flush();
+        if (!await flush()) return null;
         closeChapter();
         view.bookId = bookId;
         view.checks = null;
@@ -2876,11 +2852,13 @@
         if (document.visibilityState === 'hidden') flush({ keepalive: true });
       });
       listen(document, 'keydown', onKeydown);
+      listen(context.window, 'afterprint', finishPrint);
       listen(context.window, 'beforeunload', () => { flush({ keepalive: true }); });
       return controller;
     }
 
     function dispose() {
+      finishPrint();
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
       if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
       if (searchTimer) { cancel(searchTimer); searchTimer = null; }
@@ -2912,6 +2890,7 @@
       setBookStyle,
       setReading,
       buildReadView,
+      printBook,
       runChecks,
       searchBook,
       replaceAllInChapter,
@@ -2949,7 +2928,7 @@
     figureSrc,
     figureEmbeds,
     styleToCss,
-    paginate,
+    printStyles,
     chapterHeading,
     AUTOSAVE_DELAY_MS,
     DRAFT_PREFIX,

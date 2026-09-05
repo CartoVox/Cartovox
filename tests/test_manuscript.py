@@ -553,7 +553,7 @@ def test_figures_list_only_sheets_plates_and_city_plans(tmp_path):
     assert served.status == 200 and len(served.body["figures"]) == 3
 
 
-def test_continuity_finds_unresolved_links_unknown_names_and_short_chapters(tmp_path):
+def test_continuity_checks_explicit_references_and_reports_target_progress(tmp_path):
     world = _world(tmp_path)
     (world / "codex" / "_generated" / "cities").mkdir()
     (world / "codex" / "_generated" / "cities" / "Baraziath.md").write_text("# Baraziath\n", encoding="utf-8")
@@ -568,15 +568,14 @@ def test_continuity_finds_unresolved_links_unknown_names_and_short_chapters(tmp_
     set_chapter_target(str(world), "Book", "One", 5000)
     create_chapter(str(world), "Book", "Two", markdown="Nothing here but Beorrik.")
     report = continuity_report(str(world), "Book")
-    assert report["totals"] == {"unresolved_links": 2, "unknown_names": 2, "below_target": 1}
+    assert report["totals"] == {"unresolved_links": 2, "below_target": 1}
     one = report["chapters"][0]
     assert one["unresolved_links"] == [
         {"target": "Nowhere", "kind": "link"}, {"target": "secret/x.png", "kind": "figure"}]
-    assert [row["name"] for row in one["unknown_names"]] == ["Kaelen", "Nameless"]
+    assert "unknown_names" not in one
     assert one["below_target"] is True and one["words"] < 5000
     two = report["chapters"][1]
-    assert two["unknown_names"] == [] and two["unresolved_links"] == [] and two["below_target"] is False
-    assert report["known_names"] >= 4
+    assert two["unresolved_links"] == [] and two["below_target"] is False
     served = _get(tmp_path, "manuscript/continuity", book="Book")
     assert served.status == 200 and served.body["book"] == "Book"
     assert _get(tmp_path, "manuscript/continuity", book="Missing").status == 404
@@ -626,3 +625,81 @@ def test_book_exports_in_chapter_order_with_headers_and_page_numbers(tmp_path):
     assert getattr(served, "download_name", None) == "Book.docx"
     empty = create_book(str(world), "Empty")
     assert _get(tmp_path, "manuscript/export", book=empty["id"], format="docx").status == 400
+
+
+def test_manuscript_import_has_one_editable_copy_and_keeps_existing_author_pages(tmp_path):
+    world = _world(tmp_path)
+    author_dir = world / "codex" / "Author imports"
+    author_dir.mkdir()
+    existing = author_dir / "Existing.md"
+    existing.write_text("Keep this earlier author page.\n", encoding="utf-8")
+    raw = b"CHAPTER ONE\n\nNever Again\n\nKeep this exact prose.\n"
+    imported = _post(tmp_path, "writing/import", {
+        "source": "scrivener", "filename": "Imported.md", "create_book": True,
+        "data_url": "data:text/markdown;base64," + base64.b64encode(raw).decode(),
+    })
+    assert imported.status == 201
+    assert imported.body["imported"]["codex_page"] is None
+    assert (world / imported.body["imported"]["original_file"]).read_bytes() == raw
+    assert list(author_dir.iterdir()) == [existing]
+    assert existing.read_text() == "Keep this earlier author page.\n"
+    chapter = read_chapter(str(world), "Imported", "Chapter One")
+    assert chapter["markdown"] == "Never Again\n\nKeep this exact prose.\n"
+    from world.writing_interchange import _collect_pages
+    pages = _collect_pages(str(world))
+    assert sum("Keep this exact prose." in page["markdown"] for page in pages) == 1
+
+
+def test_word_export_respects_fonts_spacing_and_current_chapter_headers(tmp_path):
+    from xml.etree import ElementTree as ET
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "Arrival", markdown="First.\n")
+    create_chapter(str(world), "Book", "Return", markdown="Second.\n")
+    set_book_style(str(world), "Book", {
+        "font": "palatino", "heading_font": "serif", "font_size": 20,
+        "line_height": "2", "header": "chapter", "page_margin": "narrow",
+    })
+    exported = export_book(str(world), "Book", "docx")
+    ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+    w = "{" + ns["w"] + "}"
+    with zipfile.ZipFile(exported["path"]) as archive:
+        styles = ET.fromstring(archive.read("word/styles.xml"))
+        header = ET.fromstring(archive.read("word/header1.xml"))
+    defaults = styles.find("w:docDefaults", ns)
+    assert defaults.find(".//w:rFonts", ns).get(w + "ascii") == "Palatino Linotype"
+    assert defaults.find(".//w:sz", ns).get(w + "val") == "30"
+    assert defaults.find(".//w:spacing", ns).get(w + "line") == "480"
+    heading = styles.find("w:style[@w:styleId='Heading1']", ns)
+    assert heading.find(".//w:rFonts", ns).get(w + "ascii") == "Palatino Linotype"
+    field = header.find(".//w:fldSimple", ns)
+    assert 'STYLEREF "Heading 1"' in field.get(w + "instr")
+    assert "Chapter 1: Arrival" in "".join(header.itertext())
+
+
+def test_continuity_detects_missing_map_files_without_guessing_character_names(tmp_path):
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown=(
+        "Winter came early. Winter settled. Mara waited. Mara sang.\n\n![[02_biomes.png]]"))
+    report = continuity_report(str(world), "Book")
+    assert report["totals"] == {"unresolved_links": 1, "below_target": 0}
+    assert report["chapters"][0]["unresolved_links"] == [{"target": "02_biomes.png", "kind": "figure"}]
+
+
+def test_unreadable_chapter_fails_export_without_writing_an_incomplete_book(tmp_path, monkeypatch):
+    from world import manuscript
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown="Do not omit me.\n")
+    original_read = manuscript._read_text
+
+    def failed_read(path):
+        if str(path).endswith('/One.md'):
+            raise OSError('Unreadable chapter')
+        return original_read(path)
+
+    monkeypatch.setattr(manuscript, '_read_text', failed_read)
+    with pytest.raises(OSError, match='Unreadable chapter'):
+        export_book(str(world), 'Book', 'markdown')
+    assert not (world / 'renders/manuscript/Book.md').exists()

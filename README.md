@@ -953,7 +953,8 @@ pause, on blur, and on Ctrl/Cmd+S; every save first copies the previous text
 into `.history/` beside the chapter (the newest fifty copies are kept), and a
 save based on a stale copy is refused with both texts shown rather than
 overwriting either. Unsaved text is also mirrored in the browser and offered
-back when the chapter reopens. Named H2/H3 scenes form a clickable chapter
+back when the chapter reopens. Chapter changes and exports wait for the latest
+writing to save; a failed save keeps the chapter open for recovery. Named H2/H3 scenes form a clickable chapter
 outline, and the live session count shows progress since the chapter opened.
 Moving a chapter or book to the trash places it under
 `codex/novels/.trash/`; the manuscript Trash panel can restore it, and Atlas
@@ -976,7 +977,10 @@ chapter. The chapter rail has its own icon-only disclosure. **Import writing**
 accepts PDF, docx, RTF, OPML, Markdown and plain text. PDF and multi-heading
 documents are split into ordered editable chapters, including prologue,
 epilogue and front matter, while the original upload is preserved inside the
-world. If the manuscript is empty, the filename becomes the new book title.
+world. Manuscript imports create one editable chapter set, without a duplicate
+Codex article; existing author pages remain intact. Ambiguous lines after a
+chapter heading stay in the prose. If the manuscript is empty, the filename
+becomes the new book title.
 PDFs need selectable text; scan-only files must be OCRed first.
 Bold, italic, headings, quotes, lists and scene breaks have buttons and the
 usual shortcuts; `# `, `> `, `- ` and `---` convert as you type. If the
@@ -986,12 +990,14 @@ The toolbar's **Style** button opens editor zoom and the book settings: author
 and subtitle, font, headings, size, line height, text width, paragraph style
 (blank line, first-line indent, or both), page margins, running header, footer,
 page size and chapter numbering. Zoom is a local writing-view preference; the
-book settings drive the editor, Read view and exports. **Read** sets the
-whole book as pages of the chosen size with a title page, running headers and
-page numbers; **Print / PDF** prints those pages. **Insert map…** places a
-whole-world sheet, plate or city plan in the chapter, and the **Checks** tab
-reports links with no vault page, names the world has never heard of, and
-chapters short of their target. **Export book…** writes the book in chapter
+book settings drive the editor, reading typography and formatted output.
+**Read** flows through the whole book with its title and chapter headings.
+**Print / PDF** lets the browser paginate the full text at the selected size
+and margins; browsers supporting page-margin boxes also print the chosen
+running headers and page numbers. Long paragraphs can continue across pages.
+**Insert map…** places a whole-world sheet, plate or city plan in the chapter.
+**Checks** reports missing vault links and unavailable map references, with
+chapter word-target progress shown separately from reference problems. **Export book…** writes the book in chapter
 order as a Word document with a running header and page numbers, a single
 Markdown file, or a Scrivener package, under `renders/manuscript/`.
 

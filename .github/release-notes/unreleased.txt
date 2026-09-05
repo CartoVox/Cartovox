@@ -2,12 +2,16 @@ Upcoming — in development
 
 These changes are in development and have not been assigned to a published release yet. Details may change before release.
 
-## A complete manuscript desk
+## Manuscript writing desk
 
 - Plan chapters beside the prose with a synopsis, point of view, setting, labels, private notes, word targets and a named-scene navigator. Chapter cards show status, progress and labels; an icon-only rail control hides the outline.
 - Search prose and planning notes across the whole book, replace exact text in the open chapter, duplicate a chapter and track words added in the current session.
 - Import a PDF, docx, RTF, OPML, Markdown or plain-text book directly into the current manuscript. Atlas creates the book when needed, detects common chapter, prologue, epilogue and heading boundaries, creates the ordered chapters together and preserves the original upload for recovery.
 - Open Style from the manuscript toolbar to change editor zoom, text width and typography, or choose the page size, margins, running furniture and chapter numbering used by Read and Word export.
+- Chapter changes and exports wait for the latest writing to save. Failed prose or planning saves keep the chapter open; newer browser drafts survive an earlier save completing.
+- Read the whole book as continuous chapters and print through the browser's page layout, so long paragraphs flow across pages. Page size, margins, chapter numbering and typography remain available; supported browsers print the selected running headers and page numbers. Word export now honors font, line spacing and chapter-header choices.
+- Manuscript imports keep the original upload and one editable chapter set. Existing Codex articles remain untouched, and ambiguous title-cased lines stay in the prose.
+- Checks focus on broken links and unavailable map references, with word-target progress alongside them; new characters and ordinary capitalized words are no longer flagged as unknown names.
 - Restore books and chapters from the manuscript Trash panel. Atlas keeps the prose, planning card, order and chapter history together and never empties manuscript trash automatically.
 - Search world pages beside the text, read them without leaving the draft and insert a selected page as a portable `[[wiki link]]` at the caret.
 

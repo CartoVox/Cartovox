@@ -35,6 +35,7 @@ def _run(script):
 HARNESS = """
     const controls = new Map();
     const listeners = [];
+    const handlers = new Map();
     function control(id) {
       if (!controls.has(id)) {
         const classes = new Set();
@@ -46,7 +47,7 @@ HARNESS = """
             has(name) { return classes.has(name); },
           },
           querySelector() { return { textContent: '' }; },
-          addEventListener(type, handler) { listeners.push(['add', id, type]); },
+          addEventListener(type, handler) { listeners.push(['add', id, type]); handlers.set(id + ':' + type, handler); },
           removeEventListener(type, handler) { listeners.push(['remove', id, type]); },
         });
       }
@@ -64,9 +65,13 @@ HARNESS = """
       removeItem: key => store.delete(key),
     };
     const calls = [];
+    const exportEvents = [];
+    let beforePatch = async () => {};
+    let beforeRead = async () => {};
     const server = { books: [], trash: [], chapter: { markdown: '', version: 'v1' },
                      search: { query: '', matches: 0, chapters: [] }, saveStatus: 200 };
     const fetch = async (url, options = {}) => {
+      if (!options.method) await beforeRead(url);
       calls.push({ url, method: options.method || 'GET',
                    body: options.body ? JSON.parse(options.body) : null,
                    keepalive: Boolean(options.keepalive) });
@@ -76,12 +81,13 @@ HARNESS = """
       }
       if (url.includes('/manuscript/search')) return json(server.search);
       if (url.includes('/manuscript/chapter')) {
-        return json({ book: 'Book', chapter: 'One', title: 'One', status: 'draft',
+        return json({ book: 'Book', chapter: new URL(url, 'http://atlas').searchParams.get('chapter'), title: 'One', status: 'draft',
                       target_words: 0, updated_at: 1, history: [],
                       markdown: server.chapter.markdown, version: server.chapter.version });
       }
       if (options.method === 'PATCH') {
         const body = JSON.parse(options.body);
+        await beforePatch(body);
         if (body.action === 'save_chapter') {
           if (server.saveStatus === 409) {
             return { ok: false, status: 409, json: async () => ({
@@ -101,6 +107,7 @@ HARNESS = """
     const timers = [];
     const controller = manuscript.create({
       document: doc, state, fetch, storage,
+      openExternal: (url, target) => exportEvents.push({ url, target, text: server.chapter.markdown }),
       requestConfirmation: async () => confirmAnswer,
       requestTextInput: async () => 'Typed',
       announceInteraction: (...args) => announcements.push(args),
@@ -576,9 +583,6 @@ def test_typesetting_helpers_are_pure_and_bounded():
           src: manuscript.figureSrc('w 1', 'plates/00-world.png'),
           badSrc: manuscript.figureSrc('w1', 'secret/x.png'),
           embeds: manuscript.figureEmbeds('Text ![[01_relief.png|The land]] more ![[secret/x.png]] end.'),
-          pages: manuscript.paginate([
-            { top: 0, bottom: 300 }, { top: 300, bottom: 700 }, { top: 700, bottom: 900 },
-            { top: 900, bottom: 2400 }, { top: 2400, bottom: 2500 } ], 1000),
         };
     """)
     assert result["defaults"]["size"] == "17px"
@@ -599,8 +603,6 @@ def test_typesetting_helpers_are_pure_and_bounded():
     assert result["embeds"]["figures"] == [{"path": "01_relief.png", "caption": "The land"}]
     assert "%%ATLASFIG0%%" in result["embeds"]["text"]
     assert "![[secret/x.png]]" in result["embeds"]["text"]
-    # Blocks 0-2 fit one page; block 3 is taller than a page and keeps its own; block 4 follows.
-    assert result["pages"] == [[0, 1, 2], [3], [4]]
 
 
 def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
@@ -619,3 +621,126 @@ def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
     for value in ("docx", "markdown", "scrivener"):
         assert f'<option value="{value}">' in INDEX, value
     assert 'id="manuscript-read-info" role="status"' in INDEX
+
+
+SAVING_HARNESS = HARNESS.replace(
+    "const controller",
+    "let confirmAnswer = false; const announcements = []; "
+    "const state = { activeWorldId: 'w1' }; const controller",
+) + """
+    server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+      chapters: ['One', 'Two'].map(file => ({ file, title: file, status: 'draft', words: 0, target_words: 0 })) }];
+    controller.init();
+    await controller.load();
+    let releaseSave, enteredSave;
+    const saveStarted = new Promise(resolve => { enteredSave = resolve; });
+    let delayed = false;
+    beforePatch = async body => {
+      if (body.action !== 'save_chapter' || delayed) return;
+      delayed = true;
+      enteredSave();
+      await new Promise(resolve => { releaseSave = resolve; });
+    };
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_switching_chapters_waits_for_inflight_save_and_newer_typing():
+    result = _run(SAVING_HARNESS + """
+        controller.onInput({ target: { value: 'First paragraph' } });
+        const saving = controller.save();
+        await saveStarted;
+        controller.onInput({ target: { value: 'First paragraph plus later typing' } });
+        const navigation = controller.openChapter('Book', 'Two');
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        const whileSaving = controller.view.chapter.chapter;
+        releaseSave();
+        await saving;
+        await navigation;
+        const saves = calls.filter(row => row.body?.action === 'save_chapter');
+        return {
+          whileSaving, opened: controller.view.chapter.chapter,
+          text: server.chapter.markdown, saves: saves.map(row => row.body.markdown),
+          latestBase: saves[1].body.base_version,
+          draftRetained: store.has(manuscript.draftKey('w1', 'Book', 'One')),
+        };
+    """)
+    assert result["whileSaving"] == "One"
+    assert result["opened"] == "Two"
+    assert result["text"] == "First paragraph plus later typing"
+    assert result["saves"] == ["First paragraph", "First paragraph plus later typing"]
+    assert result["latestBase"] != "v1"
+    assert result["draftRetained"] is False  # Both versions reached the server.
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_export_waits_for_the_latest_text_and_uses_attachment_navigation():
+    result = _run(SAVING_HARNESS + """
+        controller.onInput({ target: { value: 'Export this paragraph' } });
+        const exporting = controller.exportBook('docx');
+        await saveStarted;
+        const earlyExports = exportEvents.length;
+        controller.onInput({ target: { value: 'Export this paragraph and the last sentence' } });
+        releaseSave();
+        await exporting;
+        return { earlyExports, exportEvents };
+    """)
+    assert result["earlyExports"] == 0
+    assert result["exportEvents"] == [{
+        "url": "/api/worlds/w1/manuscript/export?book=Book&format=docx",
+        "target": "_self", "text": "Export this paragraph and the last sentence",
+    }]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("status", [409, 500])
+def test_failed_save_blocks_export_and_navigation_without_losing_the_draft(status):
+    result = _run(SAVING_HARNESS + f"server.saveStatus = {status};" + """
+        beforePatch = async () => {};
+        controller.onInput({ target: { value: 'Keep this draft' } });
+        await controller.exportBook('markdown');
+        await controller.openChapter('Book', 'Two');
+        return {
+          exports: exportEvents.length, chapter: controller.view.chapter.chapter,
+          draft: JSON.parse(store.get(manuscript.draftKey('w1', 'Book', 'One'))).text,
+          status: controller.view.status,
+        };
+    """)
+    assert result == {"exports": 0, "chapter": "One", "draft": "Keep this draft",
+                      "status": "conflict" if status == 409 else "error"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_plan_save_stays_open_without_an_unbounded_retry_loop():
+    result = _run(SAVING_HARNESS + """
+        beforePatch = async body => { if (body.action === 'set_details') throw new Error('disk full'); };
+        control('manuscript-plan-notes').value = 'Keep my chapter plan';
+        handlers.get('manuscript-plan-notes:input')();
+        await controller.openChapter('Book', 'Two');
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        return {
+          chapter: controller.view.chapter.chapter,
+          notes: control('manuscript-plan-notes').value,
+          status: controller.view.detailsStatus,
+          retries: timers.filter(row => !row.cleared && !row.ran && row.delay === 0).length,
+        };
+    """)
+    assert result == {"chapter": "One", "notes": "Keep my chapter plan",
+                      "status": "Plan not saved", "retries": 0}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_read_failure_disables_print_instead_of_omitting_a_chapter():
+    result = _run(SAVING_HARNESS + """
+        doc.createElement = () => ({});
+        let cleared = false;
+        control('manuscript-read-pages').replaceChildren = () => { cleared = true; };
+        beforeRead = async url => {
+          if (url.includes('/manuscript/chapter') && url.includes('chapter=Two')) throw new Error('Unreadable chapter');
+        };
+        const ready = await controller.setReading(true);
+        return { ready, cleared, disabled: control('manuscript-read-print').disabled,
+          message: control('manuscript-read-info').textContent };
+    """)
+    assert result == {"ready": False, "cleared": True, "disabled": True,
+                      "message": "Book not ready · Unreadable chapter Reopen Read to retry."}

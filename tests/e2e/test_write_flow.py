@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 from urllib.parse import unquote
 import zipfile
+import unicodedata
 
 import pytest
 
@@ -294,3 +295,81 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         assert page.locator('[data-chapter="Homecoming"]').is_visible()
     finally:
         _remove_manuscript_fixture(atlas_page, book, import_name)
+
+
+def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_page, tmp_path):
+    """A long paragraph must flow across real PDF pages without losing text."""
+    from pypdf import PdfReader
+
+    page = atlas_page.page
+    book = f"Print book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+    words = [f'passage{index:04d}' for index in range(1800)]
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    figures = page.request.get(base + '/manuscript/figures').json()['figures']
+    figure = figures[0]['path']
+    command({'action': 'create_chapter', 'book': book, 'title': 'Arrival',
+             'markdown': ' '.join(words) + f'\n\n![[{figure}|Reference map]]\n'})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Return',
+             'markdown': 'The final chapter remains readable.\n'})
+    command({'action': 'set_style', 'book': book, 'style': {
+        'page_size': 'trade', 'page_margin': 'narrow', 'header': 'chapter',
+        'footer': 'page-title', 'font': 'palatino', 'line_height': '2',
+    }})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    page.locator('.manuscript-prose').wait_for(state='visible')
+    page.locator('#manuscript-read-toggle').click()
+    page.locator('#manuscript-read-info').filter(has_text='2 chapters').wait_for(state='visible')
+    page.screenshot(path=str(tmp_path / 'read-view.png'))
+    body = page.locator('.manuscript-read-chapter').first
+    assert 'passage1799' in body.inner_text()
+    assert body.evaluate('node => node.scrollHeight <= node.clientHeight + 1')
+    page.evaluate('window.print = () => { window.__manuscriptPrintRequested = true; }')
+    page.locator('#manuscript-read-print').click()
+    page.wait_for_function('window.__manuscriptPrintRequested === true')
+    pdf_path = tmp_path / 'manuscript.pdf'
+    page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
+    pdf = PdfReader(str(pdf_path))
+    assert len(pdf.pages) > 3
+    texts = [unicodedata.normalize("NFKC", pdf_page.extract_text()) for pdf_page in pdf.pages]
+    printed_words = re.findall(r'passage\d{4}', '\n'.join(texts))
+    assert printed_words == words
+    assert 'The final chapter remains readable.' in texts[-1]
+    assert 'Chapter 2: Return' in texts[-1]
+    assert any('Reference map' in text for text in texts)
+    for pdf_page in pdf.pages:
+        assert abs(float(pdf_page.mediabox.width) - 432) < 1
+        assert abs(float(pdf_page.mediabox.height) - 648) < 1
+    assert 'Chapter 1: Arrival' in texts[2]  # A continued page has the running header.
+    assert book in texts[2]
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    assert page.locator('#manuscript-print-root').count() == 0
+    page.locator('#manuscript-read-close').click()
+
+    # Export straight from a fresh keystroke through the actual download UI.
+    editor = page.locator('.manuscript-prose')
+    editor.fill('The newest sentence must be in the downloaded manuscript.')
+    with page.expect_download() as download:
+        page.locator('#manuscript-export').select_option('markdown')
+    exported = tmp_path / 'manuscript.md'
+    download.value.save_as(exported)
+    assert 'The newest sentence must be in the downloaded manuscript.' in exported.read_text()
+    assert 'The final chapter remains readable.' in exported.read_text()
+    assert editor.is_visible()  # Download did not navigate away from the desk.
+    # Chromium aborts the navigation when the response becomes a download.
+    # The downloaded file above proves this one abort completed successfully.
+    expected_abort = f"GET {download.value.url}: net::ERR_ABORTED"
+    atlas_page.failures.request_failures[:] = [
+        failure for failure in atlas_page.failures.request_failures if failure != expected_abort]

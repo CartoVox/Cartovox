@@ -161,10 +161,10 @@ def test_chapter_detection_preserves_front_matter_and_named_sections():
         "Chapter II: The Bell\n\nIt rang.\n\nEPILOGUE\n\nThe tide returned.",
         "Salt Roads.pdf")
     assert [row["title"] for row in sections] == [
-        "Front matter", "Chapter One — The Arrival", "Chapter II: The Bell", "Epilogue",
+        "Front matter", "Chapter One", "Chapter II: The Bell", "Epilogue",
     ]
     assert sections[0]["markdown"].startswith("Salt Roads")
-    assert sections[1]["markdown"] == "Mara came ashore.\n"
+    assert sections[1]["markdown"] == "THE ARRIVAL\n\nMara came ashore.\n"
 
 
 def test_chapter_detection_does_not_turn_contents_entries_into_empty_chapters():
@@ -186,7 +186,7 @@ def test_pdf_import_removes_page_furniture_and_detects_all_chapters(tmp_path):
     ])
     prepared = prepare_writing_file(raw, "Salt Roads.pdf", "scrivener")
     assert [row["title"] for row in prepared["sections"]] == [
-        "Front matter", "Chapter One — The Arrival", "Chapter Two: The Bell", "Epilogue",
+        "Front matter", "Chapter One", "Chapter Two: The Bell", "Epilogue",
     ]
     assert "Atlas Draft" not in prepared["markdown"]
     assert prepared["sections"][2]["markdown"] == "It rang at dusk.\n"
