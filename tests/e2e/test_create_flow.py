@@ -51,6 +51,24 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
 
+    if atlas_page.viewport['width'] <= 820:
+        # Wrapped inputs must take their full height before the action row.
+        # A later desktop selector previously collapsed this container to
+        # 36px, placing the seed and options over Preview/Create controls.
+        # Read all rectangles in one frame: route scrolling can continue
+        # between separate Playwright calls.
+        geometry = page.evaluate("""() => {
+          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+          return {inputs:rect('#create-contract .composer'),
+                  actions:rect('.create-primary-actions'),
+                  controls:['#header-seed-input','#composer-options > summary'].map(rect)};
+        }""")
+        assert geometry['inputs']['bottom'] <= geometry['actions']['top']
+        assert all(row['bottom'] <= geometry['inputs']['bottom']
+                   for row in geometry['controls'])
+        for selector in ('#header-seed-input', '#composer-options > summary'):
+            page.locator(selector).click(trial=True)
+
     contract = page.locator("#create-contract")
     assert contract.is_visible()
     expected_position = (

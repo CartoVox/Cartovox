@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import posixpath
+import re
+from urllib.parse import unquote
+import zipfile
 
 import pytest
 
@@ -52,7 +57,7 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
         has_text="saved & reapplied").wait_for(state="visible")
 
 
-def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page):
+def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
@@ -94,6 +99,31 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page):
     page.locator('#dossier-content h1').filter(
         has_text='Your canon').wait_for(state='visible')
     assert draft in page.locator('#dossier-content').inner_text()
+    # Finish the author loop through the real download control. A saved
+    # answer is not a usable deliverable if the exported pages lose it or
+    # their image links only work while Atlas is running.
+    with page.expect_download() as download:
+        page.locator('#btn-export-obsidian-zip').click()
+    archive = tmp_path / 'reader-vault.zip'
+    download.value.save_as(archive)
+    with zipfile.ZipFile(archive) as vault:
+        files = set(vault.namelist())
+        assert draft in vault.read('codex/_generated/Author_Notes.md').decode()
+        manifest = json.loads(vault.read('codex/_generated/media-manifest.json'))
+        assert len(manifest['media']) >= 2  # The fixture supplies both core maps.
+        for media in manifest['media']:
+            payload = vault.read('codex/_generated/' + media['path'])
+            assert hashlib.sha256(payload).hexdigest() == media['sha256']
+        references = []
+        for name in sorted(files):
+            if not name.endswith('.md'):
+                continue
+            for target in re.findall(r'!\[[^\]]*\]\(([^)]+)\)', vault.read(name).decode()):
+                resolved = posixpath.normpath(posixpath.join(
+                    posixpath.dirname(name), unquote(target)))
+                assert resolved in files, (name, target)
+                references.append(resolved)
+        assert len(references) >= 2
     _open_lore_editor(page)
     page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
     page.locator("#le-json").fill(json.dumps(original))

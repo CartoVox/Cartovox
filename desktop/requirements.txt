@@ -1,5 +1,4 @@
 -r ../requirements.txt
-certifi>=2024.7.4
 pywebview>=5.4,<7; sys_platform != "linux"
 pywebview[qt]>=5.4,<7; sys_platform == "linux"
 # PyQt 6.10+ moved its Linux wheel baseline beyond glibc 2.28. Keep the

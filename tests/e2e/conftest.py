@@ -373,28 +373,30 @@ def atlas_page(
     page.on("requestfailed", on_request_failed)
     page.on("dialog", on_dialog)
 
-    page.goto(atlas_server.url, wait_until="domcontentloaded")
-    page.locator("#tab-archive.active").wait_for(state="visible")
-    page.locator("#archive-grid article.world-card").first.wait_for(
-        state="visible")
-    # Atlas intentionally keeps some long-lived pollers, so network-idle is
-    # not its readiness contract. The Create route leaving `loading` is the
-    # app's own bounded startup contract.
-    page.wait_for_function("""
-      document.querySelector('#tab-explorer')?.dataset.createRouteState
-        !== 'loading'
-    """, timeout=10_000)
     session = AtlasBrowserPage(
         page=page, context=context, viewport=viewport,
         server=atlas_server, failures=failures)
     collector_messages: list[str] = []
+    ready = False
     try:
+        page.goto(atlas_server.url, wait_until="domcontentloaded")
+        page.locator("#tab-archive.active").wait_for(state="visible")
+        page.locator("#archive-grid article.world-card").first.wait_for(
+            state="visible")
+        # Atlas has long-lived pollers; its own ready state is the contract.
+        page.wait_for_function("""
+          document.querySelector('#tab-explorer')?.dataset.createRouteState
+            !== 'loading'
+        """, timeout=10_000)
+        ready = True
         yield session
     finally:
         collector_messages = failures.messages()
         call_report = getattr(request.node, "rep_call", None)
         call_failed = bool(call_report and call_report.failed)
-        should_capture = call_failed or bool(collector_messages)
+        # Startup failures need the same DOM, logs and trace as failed
+        # journeys, and must never leave a polling browser context behind.
+        should_capture = not ready or call_failed or bool(collector_messages)
         artifact_dir = _artifact_directory(request, viewport)
         if should_capture:
             _write_failure_artifacts(session, artifact_dir, server_log_start)

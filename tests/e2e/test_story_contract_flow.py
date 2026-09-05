@@ -1,0 +1,55 @@
+"""Browser journey: see, apply and audit the checks a shortlist actually uses."""
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+
+def open_brief(atlas_page):
+    atlas_page.open_workspace('create', 'explorer')
+    page = atlas_page.page
+    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    return page
+
+
+def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atlas_page):
+    page = open_brief(atlas_page)
+    page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
+    apply = page.locator('[data-thesis-apply="must_have.continent_count"]')
+    apply.wait_for()
+    assert 'exactly 3' not in page.locator('#brief-must-have').input_value()
+    apply.click()
+    page.locator('.thesis-search-contract').filter(has_text='1 measurable').wait_for()
+    assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'explorer')
+    assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
+    page.locator('#brief-budget').select_option('18')
+    with page.expect_response(lambda response: response.url.endswith('/api/search'), timeout=90_000) as pending:
+        page.locator('#btn-roll-batch').click()
+    data = pending.value.json()
+    page.locator('#seed-grid .candidate-card').first.wait_for()
+    assert data['brief']['must_have'][0]['rule'] == 'exactly 3 major continents'
+    assert data['budget'] == 18 and data['results']
+    passed = []
+    for candidate in data['results']:
+        check = next(row for row in candidate['contract']['checks'] if 'expected_count' in row)
+        assert check['expected_count'] == 3
+        assert check['passed'] == (candidate['metrics']['major_continent_count'] == 3)
+        passed.append(candidate['contract']['passed'])
+    assert passed == sorted(passed, reverse=True)
+    assert page.locator('#seed-grid').text_content().count('Must-have missed:') == passed.count(False)
+
+
+def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page):
+    page = open_brief(atlas_page)
+    # The optional requirements are folded behind their own disclosure.
+    control = page.locator('#brief-must-have')
+    control.evaluate("el => { for(let p=el.parentElement;p;p=p.parentElement) if(p.tagName==='DETAILS')p.open=true; }")
+    control.fill('three continents, four continents')
+    page.locator('.thesis-search-contract [role="alert"]').wait_for()
+    with page.expect_response(lambda response: response.url.endswith('/api/search')) as pending:
+        page.locator('#btn-roll-batch').click()
+    assert pending.value.json()['budget'] == 0
+    page.locator('#seed-grid').filter(has_text='Resolve conflicting checks').wait_for()
+    assert control.evaluate('el => document.activeElement === el')
