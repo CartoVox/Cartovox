@@ -23,6 +23,8 @@
   const DRAFT_PREFIX = 'atlasStudio.manuscriptDraft.v1:';
   const SELECTION_PREFIX = 'atlasStudio.manuscriptSelection.v1:';
   const SIDE_KEY = 'atlasStudio.manuscriptSide.v1';
+  const ZOOM_KEY = 'atlasStudio.manuscriptZoom.v1';
+  const ZOOM_LEVELS = Object.freeze([75, 85, 100, 110, 125, 150, 175, 200]);
   const AUTOSAVE_DELAY_MS = 1500;
   const LINK_MENU_LIMIT = 8;
   // `\w` stays ASCII in JavaScript even with the `u` flag, so spell out
@@ -78,6 +80,37 @@
   function wordCount(text) {
     const matches = String(text || '').match(WORD_RE);
     return matches ? matches.length : 0;
+  }
+
+  function chapterOutline(markdown) {
+    const rows = [];
+    String(markdown || '').split(/\r?\n/).forEach((line, lineIndex) => {
+      const match = /^(#{2,3})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (!match) return;
+      rows.push({ level: match[1].length, title: match[2], line: lineIndex + 1 });
+    });
+    return rows;
+  }
+
+  function replaceAllLiteral(text, find, replacement) {
+    const source = String(text || '');
+    const needle = String(find || '');
+    if (!needle) return { text: source, count: 0 };
+    const pieces = source.split(needle);
+    return { text: pieces.join(String(replacement || '')), count: pieces.length - 1 };
+  }
+
+  function chapterLinks(markdown) {
+    const rows = [];
+    const seen = new Set();
+    const pattern = /(^|[^!])\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]/g;
+    let match;
+    while ((match = pattern.exec(String(markdown || '')))) {
+      const target = match[2].split('#')[0].trim();
+      const key = target.toLowerCase();
+      if (target && !seen.has(key)) { rows.push(target); seen.add(key); }
+    }
+    return rows;
   }
 
   function draftKey(worldId, book, chapter) {
@@ -221,6 +254,8 @@
     const openCodexArticle = context.openCodexArticle || null;
     const openExternal = context.openExternal || (() => {});
     const switchTab = context.switchTab || (() => {});
+    const FileReaderClass = context.FileReader
+      || (typeof globalThis !== 'undefined' ? globalThis.FileReader : null);
     const printPage = context.print || (() => {});
     const editorKit = context.editorKit === undefined
       ? (typeof globalThis !== 'undefined' ? globalThis.AtlasEditorKit : null)
@@ -235,9 +270,15 @@
 
     let initialized = false;
     let autosaveTimer = null;
+    let detailsTimer = null;
+    let detailsSavePromise = null;
+    let detailsRevision = 0;
+    let detailsSavedRevision = 0;
+    let searchTimer = null;
     let loadSequence = 0;
     let sideSequence = 0;
     let readSequence = 0;
+    let mutationQueue = Promise.resolve();
     const ownedListeners = [];
 
     /* What the author is looking at. `savedText` and `version` describe the
@@ -266,6 +307,13 @@
       checksBusy: false,
       reading: false,
       readPages: 0,
+      sessionStartWords: 0,
+      zoom: 100,
+      detailsSaving: false,
+      detailsStatus: '',
+      bookSearch: '',
+      searchResults: null,
+      searchBusy: false,
     };
 
     /* The `[[` completion menu. `from` is the document position of `[[`. */
@@ -288,6 +336,9 @@
     const ids = Object.freeze({
       bookSelect: 'manuscript-book-select',
       newBook: 'manuscript-new-book',
+      importWriting: 'manuscript-import-writing',
+      importFile: 'manuscript-import-file',
+      importStatus: 'manuscript-import-status',
       renameBook: 'manuscript-rename-book',
       deleteBook: 'manuscript-delete-book',
       bookWords: 'manuscript-book-words',
@@ -304,6 +355,33 @@
       words: 'manuscript-words',
       chapterStatus: 'manuscript-chapter-status',
       target: 'manuscript-target',
+      session: 'manuscript-session',
+      planToggle: 'manuscript-plan-toggle',
+      searchToggle: 'manuscript-search-toggle',
+      styleToggle: 'manuscript-style-toggle',
+      sideClose: 'manuscript-side-close',
+      sideHeading: 'manuscript-side-heading',
+      sidePlan: 'manuscript-side-plan',
+      sideSearchPanel: 'manuscript-side-find',
+      sideTrash: 'manuscript-side-trash',
+      planPov: 'manuscript-plan-pov',
+      planSetting: 'manuscript-plan-setting',
+      planLabels: 'manuscript-plan-labels',
+      planSynopsis: 'manuscript-plan-synopsis',
+      planNotes: 'manuscript-plan-notes',
+      planSave: 'manuscript-plan-save',
+      newScene: 'manuscript-new-scene',
+      scenesList: 'manuscript-scenes-list',
+      duplicateChapter: 'manuscript-duplicate-chapter',
+      trashOpen: 'manuscript-trash-open',
+      trashCount: 'manuscript-trash-count',
+      trashList: 'manuscript-trash-list',
+      bookSearch: 'manuscript-book-search',
+      searchSummary: 'manuscript-search-summary',
+      searchResults: 'manuscript-search-results',
+      replaceFind: 'manuscript-replace-find',
+      replaceWith: 'manuscript-replace-with',
+      replaceAll: 'manuscript-replace-all',
       moveUp: 'manuscript-move-up',
       moveDown: 'manuscript-move-down',
       renameChapter: 'manuscript-rename-chapter',
@@ -336,9 +414,14 @@
       sideTitle: 'manuscript-side-title',
       sideKind: 'manuscript-side-kind',
       sideOpen: 'manuscript-side-open',
+      sideInsert: 'manuscript-side-insert',
       sideBody: 'manuscript-side-body',
       sideEmpty: 'manuscript-side-empty',
       styleSizeValue: 'manuscript-style-size-value',
+      zoomOut: 'manuscript-zoom-out',
+      zoomValue: 'manuscript-zoom-value',
+      zoomIn: 'manuscript-zoom-in',
+      zoomReset: 'manuscript-zoom-reset',
       checksRun: 'manuscript-checks-run',
       checksBody: 'manuscript-checks-body',
       main: 'manuscript-main',
@@ -401,16 +484,17 @@
     }
 
     function recallSide() {
-      const fallback = { open: true, tab: 'world' };
+      const fallback = { open: false, tab: 'plan' };
       if (!storage) return fallback;
       try {
         const raw = storage.getItem(SIDE_KEY);
         if (raw === null) return fallback;
-        if (raw === 'open' || raw === 'closed') return { open: raw === 'open', tab: 'world' };
+        if (raw === 'open' || raw === 'closed') return { open: raw === 'open', tab: 'plan' };
         const parsed = JSON.parse(raw);
         return {
           open: parsed?.open !== false,
-          tab: ['world', 'style', 'checks'].includes(parsed?.tab) ? parsed.tab : 'world',
+          tab: ['plan', 'world', 'search', 'style', 'checks', 'trash'].includes(parsed?.tab)
+            ? parsed.tab : 'plan',
         };
       } catch (error) {
         return fallback;
@@ -422,6 +506,35 @@
       try {
         storage.setItem(SIDE_KEY, JSON.stringify({ open: view.sideOpen, tab: view.sideTab }));
       } catch (error) { /* ignore */ }
+    }
+
+    function recallZoom() {
+      if (!storage) return 100;
+      try {
+        const value = Number(storage.getItem(ZOOM_KEY));
+        return ZOOM_LEVELS.includes(value) ? value : 100;
+      } catch (error) {
+        return 100;
+      }
+    }
+
+    function setEditorZoom(value) {
+      const requested = Number(value);
+      view.zoom = ZOOM_LEVELS.reduce((closest, level) =>
+        Math.abs(level - requested) < Math.abs(closest - requested) ? level : closest, 100);
+      if (storage) {
+        try { storage.setItem(ZOOM_KEY, String(view.zoom)); } catch (error) { /* ignore */ }
+      }
+      applyStyle();
+      renderStyleForm();
+      return view.zoom;
+    }
+
+    function stepEditorZoom(direction) {
+      const current = Math.max(0, ZOOM_LEVELS.indexOf(view.zoom));
+      const next = Math.max(0, Math.min(ZOOM_LEVELS.length - 1,
+        current + (direction < 0 ? -1 : 1)));
+      return setEditorZoom(ZOOM_LEVELS[next]);
     }
 
     // ------------------------------------------------------------------
@@ -463,13 +576,20 @@
     }
 
     async function command(body, { keepalive = false } = {}) {
+      const url = manuscriptUrl(view.worldId);
       const options = {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       };
       if (keepalive) options.keepalive = true;
-      return api(manuscriptUrl(view.worldId), options);
+      // The desktop server can handle requests on separate threads, while a
+      // book manifest is one atomic JSON file. Preserve author intent by
+      // sending every manuscript mutation in the order it was made.
+      const pending = mutationQueue.then(
+        () => api(url, options), () => api(url, options));
+      mutationQueue = pending.then(() => undefined, () => undefined);
+      return pending;
     }
 
     async function loadLinkTargets({ force = false } = {}) {
@@ -559,6 +679,28 @@
           textarea.selectionStart = textarea.selectionEnd = start + text.length;
           onInput({ target: textarea });
         },
+        insertLink(title) {
+          if (!textarea) return;
+          const start = Number(textarea.selectionStart ?? textarea.value.length);
+          const end = Number(textarea.selectionEnd ?? start);
+          const before = textarea.value.slice(Math.max(0, start - 1), start);
+          const after = textarea.value.slice(end, end + 1);
+          const prefix = before && !/\s/.test(before) ? ' ' : '';
+          const suffix = after && !/[\s.,!?;:]/.test(after) ? ' ' : '';
+          this.insertText(`${prefix}[[${title}]]${suffix}`);
+        },
+        goToHeading(index) {
+          if (!textarea) return false;
+          const outline = chapterOutline(textarea.value);
+          const row = outline[index];
+          if (!row) return false;
+          const lines = textarea.value.split(/\r?\n/);
+          const start = lines.slice(0, row.line - 1).reduce((sum, line) => sum + line.length + 1, 0);
+          textarea.selectionStart = start;
+          textarea.selectionEnd = start + lines[row.line - 1].length;
+          textarea.focus?.();
+          return true;
+        },
         destroy() {},
       };
     }
@@ -623,7 +765,10 @@
           'Mod-b': toggleMarkLikeWord(schema.marks.strong),
           'Mod-i': toggleMarkLikeWord(schema.marks.em),
           'Mod-s': () => { flush(); return true; },
-          Escape: () => { closeLinkMenu(); return true; },
+          Escape: () => {
+            if (linkMenu.open) { closeLinkMenu(); return true; }
+            return false;
+          },
           Enter: kit.chainCommands(kit.splitListItem(schema.nodes.list_item), kit.baseKeymap.Enter),
           Tab: kit.sinkListItem(schema.nodes.list_item),
           'Shift-Tab': kit.liftListItem(schema.nodes.list_item),
@@ -785,6 +930,20 @@
           editorView.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, from + 1)));
           editorView.focus();
         },
+        insertLink(title) {
+          const { from, to } = editorView.state.selection;
+          const doc = editorView.state.doc;
+          const before = doc.textBetween(Math.max(0, from - 1), from, '', LEAF);
+          const after = doc.textBetween(to, Math.min(doc.content.size, to + 1), '', LEAF);
+          const nodes = [];
+          if (before && !/\s/.test(before)) nodes.push(schema.text(' '));
+          nodes.push(kit.wikilinkNode(title));
+          if (after && !/[\s.,!?;:]/.test(after)) nodes.push(schema.text(' '));
+          const tr = editorView.state.tr.replaceSelection(
+            new kit.Slice(kit.Fragment.fromArray(nodes), 0, 0));
+          editorView.dispatch(tr.scrollIntoView());
+          editorView.focus();
+        },
         insertFigure(path, caption) {
           const editorState = editorView.state;
           const maker = typeof kit.embedNode === 'function' ? kit.embedNode : null;
@@ -801,6 +960,20 @@
         insertText(value) {
           editorView.dispatch(editorView.state.tr.insertText(value).scrollIntoView());
           editorView.focus();
+        },
+        goToHeading(index) {
+          const positions = [];
+          editorView.state.doc.descendants((node, pos) => {
+            if (node.type === schema.nodes.heading && (node.attrs.level === 2 || node.attrs.level === 3)) {
+              positions.push(pos + 1);
+            }
+          });
+          const pos = positions[index];
+          if (!Number.isFinite(pos)) return false;
+          editorView.dispatch(editorView.state.tr.setSelection(
+            kit.TextSelection.create(editorView.state.doc, pos)).scrollIntoView());
+          editorView.focus();
+          return true;
         },
         command(name) {
           const commands = {
@@ -970,6 +1143,8 @@
       main.style.setProperty('--ms-font', css.font);
       main.style.setProperty('--ms-heading-font', css.headingFont);
       main.style.setProperty('--ms-size', css.size);
+      main.style.setProperty('--ms-editor-size',
+        `${(Number.parseFloat(css.size) * view.zoom / 100).toFixed(2)}px`);
       main.style.setProperty('--ms-line', css.lineHeight);
       main.style.setProperty('--ms-measure', css.measure);
       main.classList?.toggle?.('ms-indent', css.indent);
@@ -999,6 +1174,13 @@
       });
       const sizeValue = el(ids.styleSizeValue);
       if (sizeValue) sizeValue.textContent = `${style.font_size}px`;
+      const zoomValue = el(ids.zoomValue);
+      if (zoomValue) zoomValue.textContent = `${view.zoom}%`;
+      const zoomIndex = ZOOM_LEVELS.indexOf(view.zoom);
+      const zoomOut = el(ids.zoomOut);
+      const zoomIn = el(ids.zoomIn);
+      if (zoomOut) zoomOut.disabled = zoomIndex <= 0;
+      if (zoomIn) zoomIn.disabled = zoomIndex >= ZOOM_LEVELS.length - 1;
     }
 
     // ------------------------------------------------------------------
@@ -1254,15 +1436,25 @@
     function setSideOpen(open, { remember = true } = {}) {
       view.sideOpen = Boolean(open);
       if (remember) rememberSide();
-      renderSide();
+      // Trash must remain reachable after the last chapter (or whole book)
+      // has been moved there. In that state the side panel is the workspace,
+      // so rendering only the panel would leave its hidden parent unchanged.
+      if (!view.chapter) render();
+      else renderSide();
     }
 
     function setSideTab(tab) {
-      if (!['world', 'style', 'checks'].includes(tab)) return;
+      if (!['plan', 'world', 'search', 'style', 'checks', 'trash'].includes(tab)) return;
       view.sideTab = tab;
       if (!view.sideOpen) view.sideOpen = true;
       rememberSide();
-      renderSide();
+      if (!view.chapter) render();
+      else renderSide();
+    }
+
+    function toggleSideTab(tab) {
+      if (view.sideOpen && view.sideTab === tab) setSideOpen(false);
+      else setSideTab(tab);
     }
 
     async function openLinkTarget(target, { reveal = false } = {}) {
@@ -1369,6 +1561,76 @@
       body.innerHTML = parts.join('');
     }
 
+    function setControlValue(id, value) {
+      const control = el(id);
+      const next = String(value ?? '');
+      if (control && String(control.value ?? '') !== next) control.value = next;
+    }
+
+    function renderPlanStatus() {
+      const status = el(ids.planSave);
+      if (status) status.textContent = view.detailsStatus || '';
+    }
+
+    function renderPlan() {
+      const chapter = view.chapter;
+      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planSynopsis,
+                        ids.planNotes, ids.chapterStatus, ids.target, ids.newScene,
+                        ids.duplicateChapter]) {
+        const control = el(id);
+        if (control) control.disabled = !chapter || view.detailsSaving;
+      }
+      if (!chapter) {
+        renderPlanStatus();
+        return;
+      }
+      setControlValue(ids.planPov, chapter.pov || '');
+      setControlValue(ids.planSetting, chapter.setting || '');
+      setControlValue(ids.planLabels, (chapter.labels || []).join(', '));
+      setControlValue(ids.planSynopsis, chapter.synopsis || '');
+      setControlValue(ids.planNotes, chapter.notes || '');
+      setControlValue(ids.chapterStatus, chapter.status || 'draft');
+      setControlValue(ids.target, chapter.target_words || '');
+      renderPlanStatus();
+      const scenes = chapterOutline(view.text);
+      const list = el(ids.scenesList);
+      if (list) {
+        list.innerHTML = scenes.length ? scenes.map((row, index) =>
+          `<li><button type="button" class="manuscript-scene" data-scene-index="${index}">${escapeHtml(row.title)} <span>H${row.level} · line ${row.line}</span></button></li>`).join('')
+          : '<li class="manuscript-scene-empty">No named scenes yet. Add one, or format a line as H2 or H3.</li>';
+      }
+    }
+
+    function renderSearch() {
+      setControlValue(ids.bookSearch, view.bookSearch);
+      const summary = el(ids.searchSummary);
+      const list = el(ids.searchResults);
+      const result = view.searchResults;
+      if (summary) {
+        summary.textContent = view.searchBusy ? 'Searching…'
+          : result?.error ? `Search failed · ${result.error}`
+            : result ? `${result.matches || 0} match${result.matches === 1 ? '' : 'es'} in ${(result.chapters || []).length} chapter${(result.chapters || []).length === 1 ? '' : 's'}`
+              : '';
+      }
+      if (!list) return;
+      list.innerHTML = (result?.chapters || []).map(row =>
+        `<li><button type="button" class="manuscript-search-result" data-search-chapter="${escapeHtml(row.file)}"><strong>${escapeHtml(row.title)} · ${row.matches}</strong><span>${escapeHtml(row.excerpt)}</span></button></li>`).join('');
+    }
+
+    function renderTrash() {
+      const rows = view.manuscript?.trash || [];
+      const count = el(ids.trashCount);
+      if (count) count.textContent = rows.length ? `(${rows.length})` : '';
+      const list = el(ids.trashList);
+      if (!list) return;
+      list.innerHTML = rows.length ? rows.map(row => {
+        const detail = row.kind === 'book'
+          ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
+          : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
+        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button></li>`;
+      }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>';
+    }
+
     function renderSide() {
       const main = el(ids.main);
       const side = el(ids.side);
@@ -1376,10 +1638,34 @@
       if (main) main.classList?.toggle?.('side-open', view.sideOpen);
       if (side) side.classList?.toggle?.('hidden', !view.sideOpen);
       if (toggle) {
-        toggle.setAttribute?.('aria-pressed', view.sideOpen ? 'true' : 'false');
-        toggle.classList?.toggle?.('active', view.sideOpen);
+        const active = view.sideOpen && view.sideTab === 'world';
+        toggle.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', active);
+      }
+      const planToggle = el(ids.planToggle);
+      if (planToggle) {
+        const active = view.sideOpen && view.sideTab === 'plan';
+        planToggle.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        planToggle.classList?.toggle?.('active', active);
+      }
+      const searchToggle = el(ids.searchToggle);
+      if (searchToggle) {
+        const active = view.sideOpen && view.sideTab === 'search';
+        searchToggle.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        searchToggle.classList?.toggle?.('active', active);
+      }
+      const styleToggle = el(ids.styleToggle);
+      if (styleToggle) {
+        const active = view.sideOpen && view.sideTab === 'style';
+        styleToggle.setAttribute?.('aria-pressed', active ? 'true' : 'false');
+        styleToggle.classList?.toggle?.('active', active);
       }
       if (!view.sideOpen) return;
+      const sideHeading = el(ids.sideHeading);
+      if (sideHeading) sideHeading.textContent = ({
+        plan: 'Chapter plan', world: 'World reference', search: 'Find in book',
+        style: 'Book style', checks: 'Continuity', trash: 'Manuscript trash',
+      })[view.sideTab] || 'Manuscript';
       const tabs = el(ids.sideTabs);
       if (tabs && typeof tabs.querySelectorAll === 'function') {
         tabs.querySelectorAll('[data-side-tab]').forEach(button => {
@@ -1388,10 +1674,16 @@
           button.setAttribute('aria-selected', active ? 'true' : 'false');
         });
       }
-      for (const [tab, id] of [['world', ids.sideWorld], ['style', ids.sideStyle], ['checks', ids.sideChecks]]) {
+      for (const [tab, id] of [
+        ['plan', ids.sidePlan], ['world', ids.sideWorld], ['search', ids.sideSearchPanel],
+        ['style', ids.sideStyle], ['checks', ids.sideChecks], ['trash', ids.sideTrash],
+      ]) {
         const section = el(id);
         if (section) section.classList?.toggle?.('hidden', view.sideTab !== tab);
       }
+      renderPlan();
+      renderSearch();
+      renderTrash();
       renderStyleForm();
       renderChecks();
       const results = el(ids.sideResults);
@@ -1416,7 +1708,15 @@
       const empty = el(ids.sideEmpty);
       const page = view.sidePage;
       if (article) article.classList?.toggle?.('hidden', !page);
-      if (empty) empty.classList?.toggle?.('hidden', Boolean(page));
+      if (empty) {
+        empty.classList?.toggle?.('hidden', Boolean(page));
+        if (!page) {
+          const mentions = chapterLinks(view.text);
+          empty.innerHTML = mentions.length
+            ? `<p>World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
+            : '<p>Search above, type <span class="manuscript-wikilink">[[</span> in the chapter, or click a linked name to bring the world beside the draft.</p>';
+        }
+      }
       if (!page) return;
       const title = el(ids.sideTitle);
       if (title) title.textContent = page.title;
@@ -1429,6 +1729,8 @@
       }
       const open = el(ids.sideOpen);
       if (open) open.disabled = Boolean(page.missing || page.loading || page.failed);
+      const insert = el(ids.sideInsert);
+      if (insert) insert.disabled = Boolean(page.missing || page.loading || page.failed || !view.chapter);
       const body = el(ids.sideBody);
       if (!body) return;
       if (page.missing) {
@@ -1463,6 +1765,8 @@
         view.sidePage = null;
         view.sideQuery = '';
         view.checks = null;
+        view.bookSearch = '';
+        view.searchResults = null;
         if (view.reading) { view.reading = false; renderReadState(); }
       }
       if (!worldId) {
@@ -1511,6 +1815,7 @@
 
     function closeChapter() {
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
       closeLinkMenu();
       view.chapter = null;
       view.text = '';
@@ -1519,6 +1824,10 @@
       view.conflict = null;
       view.status = 'idle';
       view.statusDetail = '';
+      view.detailsStatus = '';
+      view.sessionStartWords = 0;
+      detailsRevision = 0;
+      detailsSavedRevision = 0;
     }
 
     async function openChapter(bookId, chapterId) {
@@ -1549,6 +1858,7 @@
       view.savedText = result.body.markdown || '';
       view.text = view.savedText;
       view.version = result.body.version || null;
+      view.sessionStartWords = wordCount(view.text);
       rememberSelection();
       const draft = readDraft(view.worldId, bookId, chapterId);
       if (draft && draft.text !== view.savedText) {
@@ -1650,7 +1960,8 @@
 
     async function flush(options = {}) {
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
-      if (!isDirty() || view.conflict) return null;
+      const details = await flushChapterDetails();
+      if (!isDirty() || view.conflict) return details;
       return save({ reason: 'flush', keepalive: Boolean(options.keepalive) });
     }
 
@@ -1784,6 +2095,75 @@
       return created || null;
     }
 
+    function writingFileData(file) {
+      return new Promise((resolve, reject) => {
+        if (!FileReaderClass) {
+          reject(new Error('This browser cannot read local writing files.'));
+          return;
+        }
+        const reader = new FileReaderClass();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('The selected writing file could not be read.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setImportStatus(message, isError = false) {
+      const status = el(ids.importStatus);
+      if (!status) return;
+      status.textContent = message;
+      status.classList?.toggle?.('is-error', isError);
+    }
+
+    async function importChapter(file) {
+      const book = currentBook();
+      if (!view.worldId || !file) return null;
+      const button = el(ids.importWriting);
+      const input = el(ids.importFile);
+      if (button) button.disabled = true;
+      setImportStatus(`Importing ${file.name}…`);
+      try {
+        await flush();
+        const dataUrl = await writingFileData(file);
+        const title = String(file.name || 'Imported writing').replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt)$/i, '');
+        const result = await api(
+          `/api/worlds/${encodeURIComponent(view.worldId)}/writing/import`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: 'scrivener', filename: file.name, data_url: dataUrl,
+              book: book?.id || null, chapter_title: title,
+              create_book: !book, book_title: title,
+              after: book ? (view.chapter?.chapter || null) : null,
+            }),
+          });
+        if (!result.ok) throw new Error(result.body?.error || 'Writing import failed.');
+        applyManuscript(result.body.manuscript);
+        if (result.body.book) view.bookId = result.body.book;
+        structureChanged();
+        const imported = Array.isArray(result.body.chapters) ? result.body.chapters : [];
+        const first = imported[0];
+        if (!first) throw new Error('The import finished without creating a chapter.');
+        setImportStatus(imported.length === 1
+          ? `Imported ${first.title}; the original file is preserved.`
+          : `Imported ${imported.length} chapters; the original file is preserved.`);
+        render();
+        if (first?.file) await openChapter(result.body.book || book?.id, first.file);
+        announceInteraction('saved',
+          imported.length === 1 ? 'Chapter imported' : `${imported.length} chapters imported`,
+          `${file.name} is now editable in this manuscript; Atlas kept the original in the world.`);
+        return first;
+      } catch (error) {
+        setImportStatus(error?.message || 'Writing import failed.', true);
+        announceInteraction('failed', 'Writing not imported',
+          error?.message || 'The selected file could not be added to this book.');
+        return null;
+      } finally {
+        if (input) input.value = '';
+        if (button) button.disabled = !view.worldId;
+      }
+    }
+
     async function renameChapter() {
       if (!view.chapter) return null;
       const title = await requestTextInput({
@@ -1841,6 +2221,7 @@
       const index = order.indexOf(view.chapter.chapter);
       const target = index + direction;
       if (index < 0 || target < 0 || target >= order.length) return null;
+      await flush();
       [order[index], order[target]] = [order[target], order[index]];
       const result = await runCommand({ action: 'reorder', book: book.id, order });
       render();
@@ -1849,6 +2230,7 @@
 
     async function setChapterStatus(status) {
       if (!view.chapter) return null;
+      await flush();
       const result = await runCommand({
         action: 'set_status', book: view.bookId, chapter: view.chapter.chapter, status,
       });
@@ -1860,6 +2242,7 @@
     async function setChapterTarget(value) {
       if (!view.chapter) return null;
       const target = Math.max(0, Math.floor(Number(value) || 0));
+      await flush();
       const result = await runCommand({
         action: 'set_target', book: view.bookId, chapter: view.chapter.chapter,
         target_words: target,
@@ -1867,6 +2250,212 @@
       if (result) view.chapter.target_words = target;
       render();
       return result;
+    }
+
+    function chapterDetailsFromForm() {
+      return {
+        pov: String(el(ids.planPov)?.value || ''),
+        setting: String(el(ids.planSetting)?.value || ''),
+        labels: String(el(ids.planLabels)?.value || '').split(',').map(row => row.trim()).filter(Boolean),
+        synopsis: String(el(ids.planSynopsis)?.value || ''),
+        notes: String(el(ids.planNotes)?.value || ''),
+      };
+    }
+
+    async function saveChapterDetails() {
+      if (!view.chapter) return null;
+      if (detailsSavePromise) return detailsSavePromise;
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      const details = chapterDetailsFromForm();
+      const revision = detailsRevision;
+      const bookId = view.bookId;
+      const chapterId = view.chapter.chapter;
+      view.detailsSaving = true;
+      view.detailsStatus = 'Saving chapter plan…';
+      renderPlan();
+      detailsSavePromise = (async () => {
+        const result = await runCommand({
+          action: 'set_details', book: bookId, chapter: chapterId, details,
+        });
+        const stillOpen = view.chapter && view.bookId === bookId
+          && view.chapter.chapter === chapterId;
+        view.detailsSaving = false;
+        if (!result) {
+          if (stillOpen) {
+            view.detailsStatus = 'Plan not saved';
+            renderPlanStatus();
+          }
+          return null;
+        }
+        detailsSavedRevision = Math.max(detailsSavedRevision, revision);
+        if (stillOpen && detailsRevision === revision) {
+          Object.assign(view.chapter, details);
+          view.detailsStatus = 'Plan saved';
+          render();
+        } else if (stillOpen) {
+          view.detailsStatus = 'Unsaved plan changes';
+          renderPlanStatus();
+        }
+        return result;
+      })();
+      try {
+        return await detailsSavePromise;
+      } finally {
+        detailsSavePromise = null;
+        if (view.chapter && detailsRevision > detailsSavedRevision && !detailsTimer) {
+          detailsTimer = schedule(() => {
+            detailsTimer = null;
+            saveChapterDetails();
+          }, 0);
+        }
+      }
+    }
+
+    async function flushChapterDetails() {
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      if (detailsSavePromise) await detailsSavePromise;
+      if (!view.chapter || detailsRevision <= detailsSavedRevision) return null;
+      return saveChapterDetails();
+    }
+
+    function scheduleDetailsSave() {
+      if (!view.chapter) return;
+      detailsRevision += 1;
+      view.detailsStatus = 'Unsaved plan changes';
+      renderPlanStatus();
+      if (detailsTimer) cancel(detailsTimer);
+      detailsTimer = schedule(() => {
+        detailsTimer = null;
+        saveChapterDetails();
+      }, 700);
+    }
+
+    async function duplicateChapter() {
+      if (!view.chapter) return null;
+      const title = await requestTextInput({
+        title: 'Duplicate chapter', initial: `${view.chapter.title} copy`,
+        description: 'Copies the prose, synopsis, point of view, setting, labels, and notes.',
+        confirmLabel: 'Duplicate',
+      });
+      if (!title) return null;
+      await flush();
+      const result = await runCommand({
+        action: 'duplicate_chapter', book: view.bookId,
+        chapter: view.chapter.chapter, title,
+      });
+      if (!result) return null;
+      structureChanged();
+      const created = result.book.chapters.find(row => row.title === title)
+        || result.book.chapters.find(row => row.file.toLowerCase() === title.trim().toLowerCase());
+      render();
+      if (created) await openChapter(result.book.id, created.file);
+      return created || null;
+    }
+
+    async function restoreTrashItem(item) {
+      if (!item) return null;
+      const result = await runCommand({ action: 'restore_trash', item });
+      if (!result) return null;
+      structureChanged();
+      const restored = result.restored || {};
+      if (restored.kind === 'book') {
+        closeChapter();
+        view.bookId = restored.book;
+        const first = currentBook()?.chapters?.[0];
+        render();
+        if (first) await openChapter(restored.book, first.file);
+      } else if (restored.kind === 'chapter') {
+        view.bookId = restored.book;
+        render();
+        await openChapter(restored.book, restored.chapter);
+      }
+      announceInteraction('saved', 'Writing restored',
+        restored.kind === 'book' ? 'The book is back in the manuscript.' : 'The chapter is back in its book.');
+      return restored;
+    }
+
+    async function searchBook(query) {
+      const book = currentBook();
+      const needle = String(query ?? view.bookSearch).trim();
+      view.bookSearch = String(query ?? view.bookSearch);
+      if (!book || !needle) {
+        view.searchResults = null;
+        view.searchBusy = false;
+        renderSearch();
+        return null;
+      }
+      view.searchBusy = true;
+      renderSearch();
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/search', { book: book.id, q: needle }));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      view.searchBusy = false;
+      if (!result.ok) {
+        view.searchResults = { query: needle, matches: 0, chapters: [], error: result.body?.error || 'Search failed' };
+      } else {
+        view.searchResults = result.body;
+      }
+      renderSearch();
+      return view.searchResults;
+    }
+
+    function scheduleBookSearch(query) {
+      view.bookSearch = String(query || '');
+      if (searchTimer) cancel(searchTimer);
+      if (!view.bookSearch.trim()) {
+        view.searchResults = null;
+        renderSearch();
+        return;
+      }
+      searchTimer = schedule(() => {
+        searchTimer = null;
+        searchBook();
+      }, 250);
+    }
+
+    function replaceAllInChapter() {
+      if (!view.chapter) return 0;
+      const find = String(el(ids.replaceFind)?.value || '');
+      const replacement = String(el(ids.replaceWith)?.value || '');
+      const changed = replaceAllLiteral(view.text, find, replacement);
+      if (!changed.count) {
+        announceInteraction('unavailable', 'No text replaced', find ? `“${find}” is not in this chapter.` : 'Enter text to find.');
+        return 0;
+      }
+      surfaceText = changed.text;
+      view.text = changed.text;
+      surface?.setText(changed.text);
+      writeDraft();
+      setStatus('unsaved');
+      render();
+      scheduleAutosave();
+      announceInteraction('saved', `${changed.count} replacement${changed.count === 1 ? '' : 's'} ready`,
+        'Review the chapter; Atlas will save the change and keep the previous text in history.');
+      return changed.count;
+    }
+
+    async function newScene() {
+      if (!view.chapter) return null;
+      const title = await requestTextInput({
+        title: 'New scene', description: 'Adds a named scene heading at the end of this chapter.',
+        confirmLabel: 'Add scene',
+      });
+      if (!title) return null;
+      const before = view.text.trimEnd();
+      const markdown = `${before}${before ? '\n\n' : ''}## ${String(title).replace(/[\r\n]+/g, ' ').trim()}\n\n`;
+      surfaceText = markdown;
+      view.text = markdown;
+      surface?.setText(markdown);
+      writeDraft();
+      setStatus('unsaved');
+      render();
+      scheduleAutosave();
+      const outline = chapterOutline(markdown);
+      surface?.goToHeading?.(outline.length - 1);
+      return outline[outline.length - 1] || null;
     }
 
     async function restoreHistory(stamp) {
@@ -1936,6 +2525,11 @@
       words.textContent = target
         ? `${formatWords(count)} of ${target.toLocaleString()}`
         : formatWords(count);
+      const session = el(ids.session);
+      if (session) {
+        const change = count - Number(view.sessionStartWords || 0);
+        session.textContent = change ? `Session ${change > 0 ? '+' : ''}${change.toLocaleString()}` : '';
+      }
     }
 
     function renderBooks() {
@@ -1961,6 +2555,8 @@
       }
       const newBook_ = el(ids.newBook);
       if (newBook_) newBook_.disabled = !view.worldId;
+      const importWriting = el(ids.importWriting);
+      if (importWriting) importWriting.disabled = !view.worldId;
     }
 
     function renderChapters() {
@@ -1979,11 +2575,16 @@
       list.innerHTML = rows.map((row, index) => {
         const active = view.chapter && view.chapter.chapter === row.file;
         const words = (active && !view.saving) ? wordCount(view.text) : row.words;
+        const target = Number(row.target_words || 0);
+        const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
+        const labels = (row.labels || []).slice(0, 3);
         return `<li><button type="button" class="manuscript-chapter${active ? ' active' : ''}"
             data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}">
           <span class="manuscript-chapter-index">${index + 1}</span>
           <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
           <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}</span>
+          ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
+          ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button></li>`;
       }).join('');
     }
@@ -1992,8 +2593,11 @@
       const empty = el(ids.empty);
       const workspace = el(ids.workspace);
       const open = Boolean(view.chapter);
+      const panelOnly = !open && view.sideOpen && view.sideTab === 'trash';
+      const workspaceVisible = open || panelOnly;
+      el(ids.main)?.classList?.toggle?.('manuscript-panel-only', panelOnly);
       if (empty) {
-        empty.classList.toggle('hidden', open);
+        empty.classList.toggle('hidden', workspaceVisible);
         const message = empty.querySelector?.('p');
         if (message) {
           message.textContent = !view.worldId
@@ -2003,9 +2607,13 @@
               : 'Add a chapter, or choose one from the list.';
         }
       }
-      if (workspace) workspace.classList.toggle('hidden', !open);
+      if (workspace) workspace.classList.toggle('hidden', !workspaceVisible);
       applyStyle();
-      if (!open) return;
+      if (!open) {
+        const title = el(ids.title);
+        if (title) title.textContent = panelOnly ? 'Manuscript trash' : '';
+        return;
+      }
       mountSurface();
       const title = el(ids.title);
       if (title) title.textContent = view.chapter.title;
@@ -2054,6 +2662,7 @@
       renderChapters();
       renderEditor();
       renderStatus();
+      renderTrash();
       renderSide();
       renderLinkMenu();
     }
@@ -2070,6 +2679,7 @@
       writeDraft();
       setStatus(isDirty() ? 'unsaved' : 'saved');
       renderWords();
+      if (view.sideOpen && view.sideTab === 'plan') renderPlan();
       if (isDirty()) scheduleAutosave();
     }
 
@@ -2081,6 +2691,7 @@
     }
 
     function onKeydown(event) {
+      if (event?.defaultPrevented) return;
       const key = String(event?.key || '').toLowerCase();
       if (key === 's' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault?.();
@@ -2094,8 +2705,8 @@
       const side = recallSide();
       view.sideOpen = side.open;
       view.sideTab = side.tab;
+      view.zoom = recallZoom();
       listen(el(ids.editor), 'input', onInput);
-      listen(el(ids.editor), 'keydown', onKeydown);
       listen(el(ids.editor), 'blur', () => { flush(); });
       listen(el(ids.save), 'click', () => { flush(); });
       listen(el(ids.bookSelect), 'change', async event => {
@@ -2105,6 +2716,8 @@
         closeChapter();
         view.bookId = bookId;
         view.checks = null;
+        view.bookSearch = '';
+        view.searchResults = null;
         rememberSelection();
         render();
         const first = currentBook()?.chapters?.[0];
@@ -2112,10 +2725,16 @@
         if (view.reading) buildReadView();
       });
       listen(el(ids.newBook), 'click', () => { newBook(); });
+      listen(el(ids.importWriting), 'click', () => { el(ids.importFile)?.click?.(); });
+      listen(el(ids.importFile), 'change', event => {
+        const file = event?.target?.files?.[0];
+        if (file) importChapter(file);
+      });
       listen(el(ids.renameBook), 'click', () => { renameBook(); });
       listen(el(ids.deleteBook), 'click', () => { deleteBook(); });
       listen(el(ids.newChapter), 'click', () => { newChapter(); });
       listen(el(ids.renameChapter), 'click', () => { renameChapter(); });
+      listen(el(ids.duplicateChapter), 'click', () => { duplicateChapter(); });
       listen(el(ids.deleteChapter), 'click', () => { deleteChapter(); });
       listen(el(ids.moveUp), 'click', () => { moveChapter(-1); });
       listen(el(ids.moveDown), 'click', () => { moveChapter(1); });
@@ -2129,6 +2748,16 @@
       });
       listen(el(ids.target), 'change', event => {
         setChapterTarget(event?.target?.value);
+      });
+      for (const id of [ids.planPov, ids.planSetting, ids.planLabels, ids.planSynopsis, ids.planNotes]) {
+        listen(el(id), 'input', () => { scheduleDetailsSave(); });
+      }
+      listen(el(ids.newScene), 'click', () => { newScene(); });
+      listen(el(ids.scenesList), 'click', event => {
+        const button = event?.target?.closest?.('[data-scene-index]');
+        if (!button) return;
+        setSideOpen(false);
+        surface?.goToHeading?.(Number(button.dataset.sceneIndex));
       });
       listen(el(ids.history), 'change', event => {
         const stamp = event?.target?.value;
@@ -2166,7 +2795,15 @@
         event.preventDefault?.();
         acceptLinkItem(linkMenu.items[Number(button.dataset.index)]);
       });
-      listen(el(ids.sideToggle), 'click', () => { setSideOpen(!view.sideOpen); });
+      listen(el(ids.planToggle), 'click', () => { toggleSideTab('plan'); });
+      listen(el(ids.sideToggle), 'click', () => { toggleSideTab('world'); });
+      listen(el(ids.searchToggle), 'click', () => { toggleSideTab('search'); });
+      listen(el(ids.styleToggle), 'click', () => { toggleSideTab('style'); });
+      listen(el(ids.trashOpen), 'click', () => { setSideTab('trash'); });
+      listen(el(ids.sideClose), 'click', () => { setSideOpen(false); });
+      listen(el(ids.zoomOut), 'click', () => { stepEditorZoom(-1); });
+      listen(el(ids.zoomIn), 'click', () => { stepEditorZoom(1); });
+      listen(el(ids.zoomReset), 'click', () => { setEditorZoom(100); });
       listen(el(ids.sideTabs), 'click', event => {
         const button = event?.target?.closest?.('[data-side-tab]');
         if (button) setSideTab(button.dataset.sideTab);
@@ -2191,6 +2828,19 @@
         if (!button || !view.bookId) return;
         openChapter(view.bookId, button.dataset.openChapter);
       });
+      listen(el(ids.bookSearch), 'input', event => {
+        scheduleBookSearch(event?.target?.value);
+      });
+      listen(el(ids.searchResults), 'click', event => {
+        const button = event?.target?.closest?.('[data-search-chapter]');
+        if (!button || !view.bookId) return;
+        openChapter(view.bookId, button.dataset.searchChapter);
+      });
+      listen(el(ids.replaceAll), 'click', () => { replaceAllInChapter(); });
+      listen(el(ids.trashList), 'click', event => {
+        const button = event?.target?.closest?.('[data-restore-trash]');
+        if (button && !button.disabled) restoreTrashItem(button.dataset.restoreTrash);
+      });
       listen(el(ids.sideSearch), 'input', event => {
         view.sideQuery = String(event?.target?.value ?? '');
         renderSide();
@@ -2199,6 +2849,10 @@
         const button = event?.target?.closest?.('[data-title]');
         if (!button) return;
         openLinkTarget(button.dataset.path || button.dataset.title);
+      });
+      listen(el(ids.sideEmpty), 'click', event => {
+        const button = event?.target?.closest?.('[data-world-link]');
+        if (button) openLinkTarget(button.dataset.worldLink);
       });
       listen(el(ids.sideBody), 'click', event => {
         const link = event?.target?.closest?.('[data-wikilink]');
@@ -2212,15 +2866,24 @@
         if (typeof openCodexArticle === 'function') openCodexArticle(page.title);
         switchTab('dossier');
       });
+      listen(el(ids.sideInsert), 'click', () => {
+        const page = view.sidePage;
+        if (!page || page.missing || !surface) return;
+        surface.insertLink?.(page.title);
+        setSideOpen(false);
+      });
       listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'hidden') flush({ keepalive: true });
       });
+      listen(document, 'keydown', onKeydown);
       listen(context.window, 'beforeunload', () => { flush({ keepalive: true }); });
       return controller;
     }
 
     function dispose() {
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      if (searchTimer) { cancel(searchTimer); searchTimer = null; }
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
@@ -2250,6 +2913,14 @@
       setReading,
       buildReadView,
       runChecks,
+      searchBook,
+      replaceAllInChapter,
+      saveChapterDetails,
+      restoreTrashItem,
+      duplicateChapter,
+      importChapter,
+      newScene,
+      setEditorZoom,
       exportBook,
       insertFigure,
       loadLinkTargets,
@@ -2266,6 +2937,9 @@
   return Object.freeze({
     create,
     wordCount,
+    chapterOutline,
+    replaceAllLiteral,
+    chapterLinks,
     draftKey,
     linkQueryBefore,
     filterLinkTargets,
@@ -2281,6 +2955,8 @@
     DRAFT_PREFIX,
     SELECTION_PREFIX,
     SIDE_KEY,
+    ZOOM_KEY,
+    ZOOM_LEVELS,
     STATUS_LABELS,
     STYLE_DEFAULTS,
     PAGE_SIZES,

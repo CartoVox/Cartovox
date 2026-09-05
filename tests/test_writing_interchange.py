@@ -8,12 +8,15 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+from pypdf import PdfReader, PdfWriter
 
 from world.writing_interchange import (
     _combined_docx,
     decode_data_url,
     export_writing_bundle,
     import_writing_file,
+    prepare_writing_file,
+    split_writing_chapters,
 )
 
 
@@ -31,6 +34,51 @@ def _world(tmp_path: Path) -> Path:
     (author / "Draft.md").write_text(
         "# My draft\n\nAuthor text.\n", encoding="utf-8")
     return world
+
+
+def _text_pdf(pages: list[list[str]]) -> bytes:
+    """A small standards-compliant text PDF, built without a test-only library."""
+    font_id = 3 + len(pages) * 2
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        ("<< /Type /Pages /Count %d /Kids [%s] >>" % (
+            len(pages), " ".join(f"{3 + index * 2} 0 R" for index in range(len(pages)))
+         )).encode("ascii"),
+    ]
+    for index, lines in enumerate(pages):
+        page_id = 3 + index * 2
+        content_id = page_id + 1
+        content_lines = ["BT", "/F1 12 Tf", "72 720 Td"]
+        for line_index, line in enumerate(lines):
+            escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            content_lines.append(f"({escaped}) Tj")
+            if line_index + 1 < len(lines):
+                content_lines.append("0 -18 Td")
+        content_lines.append("ET")
+        stream = "\n".join(content_lines).encode("ascii")
+        objects.extend([
+            (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+             f"/Resources << /Font << /F1 {font_id} 0 R >> >> "
+             f"/Contents {content_id} 0 R >>").encode("ascii"),
+            b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n"
+            + stream + b"\nendstream",
+        ])
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    data = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for object_id, payload in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(f"{object_id} 0 obj\n".encode("ascii"))
+        data.extend(payload)
+        data.extend(b"\nendobj\n")
+    xref = len(data)
+    data.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    data.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    data.extend((f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+                 f"startxref\n{xref}\n%%EOF\n").encode("ascii"))
+    return bytes(data)
 
 
 def test_scrivener_transfer_has_rtf_outline_pages_and_portable_links(tmp_path):
@@ -105,6 +153,72 @@ def test_docx_import_restores_headings_as_markdown(tmp_path):
     assert "# Imported novel" in markdown
     assert "# Part One" in markdown
     assert "Opening paragraph." in markdown
+
+
+def test_chapter_detection_preserves_front_matter_and_named_sections():
+    sections = split_writing_chapters(
+        "Salt Roads\nBy H. Author\n\nCHAPTER ONE\nTHE ARRIVAL\n\nMara came ashore.\n\n"
+        "Chapter II: The Bell\n\nIt rang.\n\nEPILOGUE\n\nThe tide returned.",
+        "Salt Roads.pdf")
+    assert [row["title"] for row in sections] == [
+        "Front matter", "Chapter One — The Arrival", "Chapter II: The Bell", "Epilogue",
+    ]
+    assert sections[0]["markdown"].startswith("Salt Roads")
+    assert sections[1]["markdown"] == "Mara came ashore.\n"
+
+
+def test_chapter_detection_does_not_turn_contents_entries_into_empty_chapters():
+    sections = split_writing_chapters(
+        "CONTENTS\nChapter One 3\nChapter Two 9\n\nCHAPTER ONE\n\nFirst.\n\n"
+        "CHAPTER TWO\n\nSecond.", "Book.pdf")
+    assert [row["title"] for row in sections] == [
+        "Front matter", "Chapter One", "Chapter Two",
+    ]
+    assert sections[1]["markdown"] == "First.\n"
+
+
+def test_pdf_import_removes_page_furniture_and_detects_all_chapters(tmp_path):
+    raw = _text_pdf([
+        ["Atlas Draft", "Salt Roads", "H. Author", "1"],
+        ["Atlas Draft", "CHAPTER ONE", "THE ARRIVAL", "Mara came ashore.", "2"],
+        ["Atlas Draft", "CHAPTER TWO: The Bell", "It rang at dusk.", "3"],
+        ["Atlas Draft", "EPILOGUE", "The tide returned.", "4"],
+    ])
+    prepared = prepare_writing_file(raw, "Salt Roads.pdf", "scrivener")
+    assert [row["title"] for row in prepared["sections"]] == [
+        "Front matter", "Chapter One — The Arrival", "Chapter Two: The Bell", "Epilogue",
+    ]
+    assert "Atlas Draft" not in prepared["markdown"]
+    assert prepared["sections"][2]["markdown"] == "It rang at dusk.\n"
+
+    world = _world(tmp_path)
+    imported = import_writing_file(str(world), raw, "Salt Roads.pdf", "scrivener")
+    assert imported["detected_chapters"] == 4
+    assert (world / imported["original_file"]).read_bytes() == raw
+
+
+def test_image_only_pdf_explains_that_ocr_is_needed():
+    with pytest.raises(ValueError, match="OCRed"):
+        prepare_writing_file(_text_pdf([[]]), "scan.pdf", "scrivener")
+
+
+def test_pdf_bookmarks_detect_chapters_whose_titles_do_not_say_chapter():
+    source = PdfReader(io.BytesIO(_text_pdf([
+        ["The Crossing", "Mara left the salt road."],
+        ["The Return", "She came home at winter."],
+    ])))
+    writer = PdfWriter()
+    writer.append_pages_from_reader(source)
+    writer.add_outline_item("The Crossing", 0)
+    writer.add_outline_item("The Return", 1)
+    stream = io.BytesIO()
+    writer.write(stream)
+
+    prepared = prepare_writing_file(stream.getvalue(), "Roads.pdf", "scrivener")
+    assert [row["title"] for row in prepared["sections"]] == [
+        "The Crossing", "The Return",
+    ]
+    assert prepared["sections"][1]["markdown"] == "She came home at winter.\n"
 
 
 def test_docx_import_rejects_archive_paths_and_target_mismatches(tmp_path):

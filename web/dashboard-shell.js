@@ -426,7 +426,8 @@
       button.type = 'button';
       button.className = 'panel-collapse-toggle';
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg>'
-        + '<span class="panel-collapse-label"></span>';
+        + (panel.dataset.collapseIconOnly === 'true'
+          ? '' : '<span class="panel-collapse-label"></span>');
       bar.appendChild(button);
       panel.prepend(bar);
     }

@@ -77,6 +77,7 @@ STATE_OWNERSHIP = {
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
     "atlasStudio.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "atlasStudio.manuscriptSide.v1": ("manuscript.js", CLEAR, ""),
+    "atlasStudio.manuscriptZoom.v1": ("manuscript.js", CLEAR, ""),
     "atlasStudio.mapMinimap": ("map-extras.js", CLEAR, ""),
     "atlasStudio.mapGrid": ("map-extras.js", CLEAR, ""),
     "atlasStudio.dismissedUpdateVersion": (

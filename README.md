@@ -945,19 +945,23 @@ author pages can live anywhere outside `codex/_generated/`.
 
 The Write workspace has a **Manuscript** tab. A book is a folder under
 `codex/novels/<Book>/` with one Markdown file per chapter and a small
-`manuscript.json` that records order, status and word targets, so a chapter
+`manuscript.json` that records order, status, word targets, synopsis, point of
+view, setting, labels and private notes, so a chapter
 written in the studio is at once an Obsidian page, part of the vault zip, and a
 page in the Scrivener and Ellipsus transfers. The editor autosaves after a
 pause, on blur, and on Ctrl/Cmd+S; every save first copies the previous text
 into `.history/` beside the chapter (the newest fifty copies are kept), and a
 save based on a stale copy is refused with both texts shown rather than
 overwriting either. Unsaved text is also mirrored in the browser and offered
-back when the chapter reopens. Moving a chapter or book to the trash places it
-under `codex/novels/.trash/`; nothing is deleted. The studio exposes the same
+back when the chapter reopens. Named H2/H3 scenes form a clickable chapter
+outline, and the live session count shows progress since the chapter opened.
+Moving a chapter or book to the trash places it under
+`codex/novels/.trash/`; the manuscript Trash panel can restore it, and Atlas
+never empties that trash automatically. The studio exposes the same
 layer at `GET/PATCH /api/worlds/<id>/manuscript` and
-`GET /api/worlds/<id>/manuscript/chapter`. Manuscript writes never touch a
-world field: see `MANUSCRIPT-EDITOR-IMPLEMENTATION-PLAN.md` for the phases
-that follow.
+`GET /api/worlds/<id>/manuscript/chapter`; whole-book search is
+`GET /api/worlds/<id>/manuscript/search`. Manuscript writes never touch a
+world field.
 
 The editor itself is ProseMirror, vendored as one file
 (`web/vendor/atlas-editor.min.js`, rebuilt from `tools/atlas-editor/`), with a
@@ -965,13 +969,24 @@ Markdown schema that keeps `[[wiki links]]` intact. Type `[[` and a name to
 link any vault page — realms, cities, cultures, places of power, natural
 regions, your own notes, other chapters — and click a link to read that page
 in the **World** panel beside the chapter without leaving the manuscript.
+The panel lists world pages already mentioned in the chapter and can insert a
+selected page as a link at the caret. **Find** searches prose and chapter
+planning cards across the open book and can replace exact text in the open
+chapter. The chapter rail has its own icon-only disclosure. **Import writing**
+accepts PDF, docx, RTF, OPML, Markdown and plain text. PDF and multi-heading
+documents are split into ordered editable chapters, including prologue,
+epilogue and front matter, while the original upload is preserved inside the
+world. If the manuscript is empty, the filename becomes the new book title.
+PDFs need selectable text; scan-only files must be OCRed first.
 Bold, italic, headings, quotes, lists and scene breaks have buttons and the
 usual shortcuts; `# `, `> `, `- ` and `---` convert as you type. If the
 editor bundle fails to load, the plain text editor takes over.
 
-The **Style** tab sets the book: author and subtitle, font, headings, size,
-line height, text width, paragraph style (blank line, first-line indent, or
-both), page margins, running header, footer, page size and chapter numbering. The editor writes in that style, and **Read** sets the
+The toolbar's **Style** button opens editor zoom and the book settings: author
+and subtitle, font, headings, size, line height, text width, paragraph style
+(blank line, first-line indent, or both), page margins, running header, footer,
+page size and chapter numbering. Zoom is a local writing-view preference; the
+book settings drive the editor, Read view and exports. **Read** sets the
 whole book as pages of the chosen size with a title page, running headers and
 page numbers; **Print / PDF** prints those pages. **Insert map…** places a
 whole-world sheet, plate or city plan in the chapter, and the **Checks** tab

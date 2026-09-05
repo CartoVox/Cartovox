@@ -64,15 +64,17 @@ HARNESS = """
       removeItem: key => store.delete(key),
     };
     const calls = [];
-    const server = { books: [], chapter: { markdown: '', version: 'v1' }, saveStatus: 200 };
+    const server = { books: [], trash: [], chapter: { markdown: '', version: 'v1' },
+                     search: { query: '', matches: 0, chapters: [] }, saveStatus: 200 };
     const fetch = async (url, options = {}) => {
       calls.push({ url, method: options.method || 'GET',
                    body: options.body ? JSON.parse(options.body) : null,
                    keepalive: Boolean(options.keepalive) });
       const json = body => ({ ok: true, status: 200, json: async () => body });
       if (url.endsWith('/manuscript') && !options.method) {
-        return json({ books: server.books });
+        return json({ books: server.books, trash: server.trash });
       }
+      if (url.includes('/manuscript/search')) return json(server.search);
       if (url.includes('/manuscript/chapter')) {
         return json({ book: 'Book', chapter: 'One', title: 'One', status: 'draft',
                       target_words: 0, updated_at: 1, history: [],
@@ -127,6 +129,27 @@ def test_word_count_and_draft_keys_are_stable():
     assert result == {
         "empty": 0, "words": 6, "markdown": 3,
         "key": "atlasStudio.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_scene_outline_and_literal_replace_are_predictable():
+    result = _run("""
+        return {
+          outline: manuscript.chapterOutline('# Chapter\\n\\n## Arrival\\nText\\n### The bargain ###\\n\\nNot a # heading'),
+          replaced: manuscript.replaceAllLiteral('rain Rain rain', 'rain', 'snow'),
+          empty: manuscript.replaceAllLiteral('keep', '', 'x'),
+          links: manuscript.chapterLinks('[[Mara]] and [[cities/Salt Gate|the gate]] then [[mara]] ![[01_relief.png]]'),
+        };
+    """)
+    assert result == {
+        "outline": [
+            {"level": 2, "title": "Arrival", "line": 3},
+            {"level": 3, "title": "The bargain", "line": 5},
+        ],
+        "replaced": {"text": "snow Rain snow", "count": 2},
+        "empty": {"text": "keep", "count": 0},
+        "links": ["Mara", "cities/Salt Gate"],
     }
 
 
@@ -275,9 +298,73 @@ def test_no_world_renders_the_empty_state_and_nothing_is_fetched():
         await controller.load();
         return { calls: calls.length, empty: control('manuscript-empty').classList.has('hidden'),
                  workspace: control('manuscript-workspace').classList.has('hidden'),
-                 newBook: control('manuscript-new-book').disabled };
+                 newBook: control('manuscript-new-book').disabled,
+                 importWriting: control('manuscript-import-writing').disabled };
     """)
-    assert result == {"calls": 0, "empty": False, "workspace": True, "newBook": True}
+    assert result == {"calls": 0, "empty": False, "workspace": True,
+                      "newBook": True, "importWriting": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_empty_manuscript_can_import_a_whole_book_without_setup():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [];
+        controller.init();
+        await controller.load();
+        return {
+          importWriting: control('manuscript-import-writing').disabled,
+          newChapter: control('manuscript-new-chapter').disabled,
+        };
+    """)
+    assert result == {"importWriting": False, "newChapter": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_planning_search_replace_scene_and_style_share_the_open_chapter():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 4, target_words: 1000,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 4,
+                       target_words: 1000, synopsis: '', pov: '', setting: '', notes: '', labels: [] }] }];
+        server.chapter = { markdown: 'Rain came. Rain stayed.', version: 'v1' };
+        server.search = { query: 'Mara', matches: 2, chapters: [
+          { file: 'One', title: 'One', matches: 2, excerpt: 'Mara crossed the gate.' } ] };
+        controller.init();
+        await controller.load();
+        control('manuscript-plan-pov').value = 'Mara';
+        control('manuscript-plan-setting').value = 'Salt Gate';
+        control('manuscript-plan-labels').value = 'Act I, reveal';
+        control('manuscript-plan-synopsis').value = 'The gate opens.';
+        control('manuscript-plan-notes').value = 'Check the tide.';
+        await controller.saveChapterDetails();
+        const detailCall = calls.filter(row => row.body?.action === 'set_details').pop().body;
+        const found = await controller.searchBook('Mara');
+        control('manuscript-replace-find').value = 'Rain';
+        control('manuscript-replace-with').value = 'Snow';
+        const replacements = controller.replaceAllInChapter();
+        await controller.newScene();
+        controller.setSideTab('style');
+        controller.setEditorZoom(150);
+        return {
+          details: detailCall.details, found: found.matches,
+          searchMarkup: control('manuscript-search-results').innerHTML,
+          replacements, text: controller.view.text,
+          outline: manuscript.chapterOutline(controller.view.text),
+          styleOpen: control('manuscript-style-toggle').classList.has('active'),
+          zoom: controller.view.zoom, savedZoom: store.get(manuscript.ZOOM_KEY),
+          session: control('manuscript-session').textContent,
+        };
+    """)
+    assert result["details"] == {
+        "pov": "Mara", "setting": "Salt Gate", "labels": ["Act I", "reveal"],
+        "synopsis": "The gate opens.", "notes": "Check the tide.",
+    }
+    assert result["found"] == 2 and 'data-search-chapter="One"' in result["searchMarkup"]
+    assert result["replacements"] == 2
+    assert result["text"] == "Snow came. Snow stayed.\n\n## Typed\n\n"
+    assert result["outline"] == [{"level": 2, "title": "Typed", "line": 3}]
+    assert result["styleOpen"] is True
+    assert result["zoom"] == 150 and result["savedZoom"] == "150"
+    assert result["session"] == "Session +1"
 
 
 def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
@@ -291,11 +378,20 @@ def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
         "manuscript-delete-chapter", "manuscript-save", "manuscript-history",
         "manuscript-conflict", "manuscript-conflict-text",
         "manuscript-conflict-keep-mine", "manuscript-conflict-take-theirs",
+        "manuscript-layout", "manuscript-plan-toggle", "manuscript-search-toggle",
+        "manuscript-style-toggle", "manuscript-side-plan", "manuscript-side-find",
+        "manuscript-side-trash", "manuscript-trash-list", "manuscript-book-search",
+        "manuscript-replace-all", "manuscript-new-scene", "manuscript-duplicate-chapter",
+        "manuscript-side-insert",
+        "manuscript-zoom-out", "manuscript-zoom-value", "manuscript-zoom-in",
+        "manuscript-zoom-reset",
     )
     for control in ids:
         assert f'id="{control}"' in INDEX, control
     assert 'id="manuscript-status" role="status"' in INDEX
     assert 'data-workspace="write" data-tab="manuscript"' in INDEX
+    assert 'data-collapse-icon-only="true"' in INDEX
+    assert 'id="manuscript-focus"' not in INDEX
     assert '<script src="manuscript.js"></script>' in INDEX
     assert INDEX.index('<script src="manuscript.js">') < INDEX.index('<script src="app.js">')
 
@@ -448,6 +544,7 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
         "manuscript-side-search", "manuscript-side-results", "manuscript-side-article",
         "manuscript-side-title", "manuscript-side-kind", "manuscript-side-open",
         "manuscript-side-body", "manuscript-side-empty", "manuscript-main",
+        "manuscript-import-writing", "manuscript-import-file", "manuscript-import-status",
     ):
         assert f'id="{control}"' in INDEX, control
     assert '<script src="vendor/atlas-editor.min.js"></script>' in INDEX

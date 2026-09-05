@@ -388,6 +388,7 @@ const manuscriptDomain = window.AtlasManuscript.create({
   openExternal: (url, target) => window.open(url, target),
   print: () => window.print(),
   switchTab,
+  FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
 });

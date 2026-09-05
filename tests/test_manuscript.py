@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -12,12 +13,14 @@ import pytest
 
 from studio_routes.world_mutations import dispatch_world_mutation_route
 from studio_routes.world_read import dispatch_world_read_route
+from studio_routes.world_actions import dispatch_world_action_route
 from world.endpoint_contract import endpoint_contracts
 from world.manuscript import (
     HISTORY_KEEP, ManuscriptConflict, ManuscriptError, ManuscriptNotFound,
-    clean_title, count_words, create_book, create_chapter, delete_book,
-    continuity_report, delete_chapter, export_book, list_figures, list_link_targets,
-    list_manuscript, normalise_style, read_chapter, read_history, set_book_style,
+    clean_title, count_words, create_book, create_chapter, create_chapters, delete_book,
+    continuity_report, delete_chapter, duplicate_chapter, export_book, list_figures,
+    list_link_targets, list_manuscript, normalise_style, read_chapter, read_history,
+    restore_trash, search_book, set_book_style, set_chapter_details,
     rename_book, rename_chapter, reorder_chapters, save_chapter,
     set_chapter_status, set_chapter_target, update_manuscript,
 )
@@ -114,6 +117,27 @@ def test_book_and_chapter_lifecycle_keeps_order_across_rename(tmp_path):
         read_chapter(world, "The Long Road", "One")
 
 
+def test_chapter_batch_is_ordered_and_rejects_the_whole_duplicate_batch(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "Anchor", markdown="Before.")
+    book = create_chapters(world, "Book", [
+        {"title": "Chapter One", "markdown": "First."},
+        {"title": "Chapter Two", "markdown": "Second."},
+    ], after="Anchor")
+    assert [row["file"] for row in book["chapters"]] == [
+        "Anchor", "Chapter One", "Chapter Two",
+    ]
+    assert read_chapter(world, "Book", "Chapter Two")["markdown"] == "Second."
+
+    with pytest.raises(ManuscriptError, match="already exists"):
+        create_chapters(world, "Book", [
+            {"title": "New", "markdown": "Would be new."},
+            {"title": "chapter one", "markdown": "Duplicate."},
+        ])
+    assert not (Path(world) / "codex/novels/Book/New.md").exists()
+
+
 def test_save_records_history_reports_versions_and_refuses_stale_saves(tmp_path):
     world = str(_world(tmp_path))
     create_book(world, "Book")
@@ -177,6 +201,49 @@ def test_deletes_move_into_trash_and_never_remove_text(tmp_path):
         encoding="utf-8") == "Two."
     with pytest.raises(ManuscriptNotFound):
         delete_book(world, "Book")
+
+
+def test_chapter_cards_duplicate_search_and_restore_without_touching_prose(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "Arrival", markdown="Mara crossed the salt gate. Mara waited.")
+    book = set_chapter_details(world, "Book", "Arrival", {
+        "synopsis": "  Mara enters the drowned city.\r\nThe bargain fails.  ",
+        "pov": "  Mara   Venn ", "setting": " Salt Gate ",
+        "notes": "Check the old treaty.",
+        "labels": ["Act I", "Reveal", "act i", ""],
+    })
+    card = book["chapters"][0]
+    assert card["synopsis"] == "Mara enters the drowned city.\nThe bargain fails."
+    assert card["pov"] == "Mara Venn" and card["setting"] == "Salt Gate"
+    assert card["labels"] == ["Act I", "Reveal"]
+    assert read_chapter(world, "Book", "Arrival")["notes"] == "Check the old treaty."
+
+    copied = duplicate_chapter(world, "Book", "Arrival", "Arrival alternate")
+    duplicate = copied["chapters"][1]
+    assert duplicate["synopsis"] == card["synopsis"] and duplicate["labels"] == card["labels"]
+    assert read_chapter(world, "Book", "Arrival alternate")["markdown"].startswith("Mara crossed")
+
+    found = search_book(world, "Book", "Mara")
+    assert found["matches"] == 8
+    assert [row["file"] for row in found["chapters"]] == ["Arrival", "Arrival alternate"]
+    assert found["chapters"][0]["in_prose"] is True
+
+    deleted = delete_chapter(world, "Book", "Arrival")
+    listing = list_manuscript(world)
+    assert listing["trash"][0]["kind"] == "chapter"
+    assert listing["trash"][0]["can_restore"] is True
+    restored = restore_trash(world, listing["trash"][0]["id"])
+    assert restored["restored"] == {"kind": "chapter", "book": "Book", "chapter": "Arrival"}
+    assert read_chapter(world, "Book", "Arrival")["markdown"] == "Mara crossed the salt gate. Mara waited."
+    assert [row["file"] for row in list_manuscript(world)["books"][0]["chapters"]] == [
+        "Arrival", "Arrival alternate"]
+
+    trashed_book = delete_book(world, "Book")
+    item = Path(trashed_book["trash"]).name
+    assert list_manuscript(world)["trash"][0]["kind"] == "book"
+    restore_trash(world, item)
+    assert list_manuscript(world)["books"][0]["id"] == "Book"
 
 
 def test_hand_placed_chapter_files_are_adopted_and_missing_rows_dropped(tmp_path):
@@ -255,6 +322,12 @@ def _get(root: Path, suffix: str, **query):
         worlds_root=str(root))
 
 
+def _post(root: Path, suffix: str, body: dict):
+    return dispatch_world_action_route(
+        f"/api/worlds/{WORLD_ID}/{suffix}", body=body,
+        worlds_root=str(root))
+
+
 def test_routes_read_mutate_and_answer_conflicts_with_the_current_text(tmp_path):
     _world(tmp_path)
     empty = _get(tmp_path, "manuscript")
@@ -275,6 +348,12 @@ def test_routes_read_mutate_and_answer_conflicts_with_the_current_text(tmp_path)
     assert chapter.body["markdown"] == "Hello road."
     assert chapter.body["version"] == version
 
+    planned = _patch(tmp_path, {"action": "set_details", "book": "Book", "chapter": "One",
+                                "details": {"pov": "Mara", "synopsis": "A hard road"}})
+    assert planned.status == 200 and planned.body["book"]["chapters"][0]["pov"] == "Mara"
+    searched = _get(tmp_path, "manuscript/search", book="Book", q="road")
+    assert searched.status == 200 and searched.body["matches"] == 2
+
     stale = _patch(tmp_path, {"action": "save_chapter", "book": "Book",
                               "chapter": "One", "markdown": "Mine",
                               "base_version": "0000000000000000"})
@@ -288,6 +367,41 @@ def test_routes_read_mutate_and_answer_conflicts_with_the_current_text(tmp_path)
 
     missing = _get(tmp_path, "manuscript/chapter", book="Book", chapter="Nine")
     assert missing.status == 404 and missing.body == {"error": "Chapter not found"}
+
+
+def test_writing_import_can_add_an_editable_chapter_to_a_book(tmp_path):
+    _world(tmp_path)
+    _patch(tmp_path, {"action": "create_book", "title": "Book"})
+    raw = b"# Imported opening\n\nMara crossed the salt gate.\n"
+    data_url = "data:text/markdown;base64," + base64.b64encode(raw).decode("ascii")
+    imported = _post(tmp_path, "writing/import", {
+        "source": "scrivener", "filename": "Opening.md",
+        "data_url": data_url, "book": "Book", "chapter_title": "Opening",
+    })
+    assert imported.status == 201
+    assert imported.body["chapters"][0]["file"] == "Opening"
+    assert read_chapter(str(tmp_path / WORLD_ID), "Book", "Opening")["markdown"].startswith(
+        "# Imported opening")
+    assert (tmp_path / WORLD_ID / imported.body["imported"]["original_file"]).read_bytes() == raw
+
+    duplicate = _post(tmp_path, "writing/import", {
+        "source": "scrivener", "filename": "Opening.md",
+        "data_url": data_url, "book": "Book", "chapter_title": "Opening",
+    })
+    assert duplicate.status == 201
+    assert duplicate.body["chapters"][0]["file"] == "Opening 2"
+
+    multi_raw = b"# The Crossing\n\nFirst chapter.\n\n# The Return\n\nSecond chapter.\n"
+    multi_url = "data:text/markdown;base64," + base64.b64encode(multi_raw).decode("ascii")
+    multi = _post(tmp_path, "writing/import", {
+        "source": "scrivener", "filename": "Novel.md",
+        "data_url": multi_url, "book": "Book",
+    })
+    assert multi.status == 201
+    assert [row["file"] for row in multi.body["chapters"]] == [
+        "The Crossing", "The Return",
+    ]
+    assert read_chapter(str(tmp_path / WORLD_ID), "Book", "The Return")["markdown"] == "Second chapter.\n"
     bad = _patch(tmp_path, {"action": "create_book", "title": "_template"})
     assert bad.status == 400 and "underscore" in bad.body["error"]
     unknown = _patch(tmp_path, {"action": "nope"})
@@ -296,13 +410,30 @@ def test_routes_read_mutate_and_answer_conflicts_with_the_current_text(tmp_path)
     assert absent.status == 404
 
 
+def test_writing_import_creates_a_book_when_the_manuscript_is_empty(tmp_path):
+    _world(tmp_path)
+    raw = b"# Crossing\n\nFirst.\n\n# Return\n\nSecond.\n"
+    data_url = "data:text/markdown;base64," + base64.b64encode(raw).decode("ascii")
+    imported = _post(tmp_path, "writing/import", {
+        "source": "scrivener", "filename": "Salt Roads.md",
+        "data_url": data_url, "create_book": True, "book_title": "Salt Roads",
+    })
+    assert imported.status == 201
+    assert imported.body["book"] == "Salt Roads"
+    assert [row["file"] for row in imported.body["chapters"]] == [
+        "Crossing", "Return",
+    ]
+    assert read_chapter(str(tmp_path / WORLD_ID), "Salt Roads", "Return")["markdown"] == "Second.\n"
+
+
 def test_manuscript_routes_are_governed_as_world_manuscript_writes():
     rows = {row["id"]: row for row in endpoint_contracts()}
     listing = rows["GET /api/worlds/{world_id}/manuscript"]
     chapter = rows["GET /api/worlds/{world_id}/manuscript/chapter"]
     history = rows["GET /api/worlds/{world_id}/manuscript/history"]
+    search = rows["GET /api/worlds/{world_id}/manuscript/search"]
     mutation = rows["PATCH /api/worlds/{world_id}/manuscript"]
-    for row in (listing, chapter, history, mutation):
+    for row in (listing, chapter, history, search, mutation):
         assert row["owner"]["service"] == "world.manuscript"
     assert listing["side_effect"] == "read-only"
     assert chapter["side_effect"] == "read-only"
@@ -315,10 +446,11 @@ def test_manuscript_json_is_readable_and_versioned(tmp_path):
     create_chapter(world, "Book", "One")
     manifest = json.loads((Path(world) / "codex/novels/Book/manuscript.json")
                           .read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 1
+    assert manifest["schema_version"] == 2
     assert manifest["title"] == "Book"
     assert manifest["chapters"][0] == {
         "file": "One", "title": "One", "status": "draft", "target_words": 0,
+        "synopsis": "", "pov": "", "setting": "", "notes": "", "labels": [],
         "updated_at": manifest["chapters"][0]["updated_at"],
     }
     assert os.path.isfile(os.path.join(world, "codex", "novels", "Book", "One.md"))

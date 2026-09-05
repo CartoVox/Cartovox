@@ -6,6 +6,8 @@ import json
 import hashlib
 import posixpath
 import re
+import shutil
+from pathlib import Path
 from urllib.parse import unquote
 import zipfile
 
@@ -13,6 +15,50 @@ import pytest
 
 
 pytestmark = pytest.mark.e2e
+
+
+def _submit_text(page, label: str, value: str) -> None:
+    modal = page.locator("#text-input-modal")
+    modal.wait_for(state="visible")
+    field = modal.locator("#text-input-value")
+    field.fill(value)
+    modal.get_by_role("button", name=label, exact=True).click()
+    modal.wait_for(state="hidden")
+
+
+def _remove_manuscript_fixture(atlas_page, book: str, import_name: str = "") -> None:
+    """Keep the shared disposable world identical across viewport runs."""
+    novels = atlas_page.server.world_dir / "codex" / "novels"
+    shutil.rmtree(novels / book, ignore_errors=True)
+    trash = novels / ".trash"
+    if trash.is_dir():
+        for item in trash.iterdir():
+            meta_path = item / "trash.json"
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if meta.get("book") == book:
+                shutil.rmtree(item, ignore_errors=True)
+    if not import_name:
+        return
+    stem = Path(import_name).stem
+    for path in (
+        atlas_page.server.world_dir / "codex" / "Author imports" / f"{stem}.md",
+        atlas_page.server.world_dir / "writing_imports" / "originals" / import_name,
+    ):
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+    manifest_path = atlas_page.server.world_dir / "writing_imports" / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    manifest["imports"] = [row for row in manifest.get("imports", [])
+                           if row.get("original_name") != import_name]
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
 def _open_lore_editor(page) -> None:
@@ -130,3 +176,121 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     page.get_by_role("button", name="Save JSON", exact=True).click()
     page.locator("#lore-editor-status").filter(
         has_text="saved & reapplied").wait_for(state="visible")
+
+
+def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
+    page = atlas_page.page
+    book = f"Browser novel {atlas_page.viewport['name']}"
+    chapter = "The Salt Gate"
+    import_name = f"Browser import {atlas_page.viewport['name']}.md"
+    _remove_manuscript_fixture(atlas_page, book, import_name)
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace("write", "manuscript")
+
+        rail_toggle = page.locator(
+            ".manuscript-rail > .panel-collapse-bar .panel-collapse-toggle")
+        rail_toggle.wait_for(state="visible")
+        assert rail_toggle.inner_text().strip() == ""
+        assert rail_toggle.get_attribute("aria-label") == "Hide Manuscript chapters"
+        rail_toggle.click()
+        assert "is-panel-collapsed" in page.locator(".manuscript-rail").get_attribute("class")
+        assert rail_toggle.get_attribute("aria-label") == "Show Manuscript chapters"
+        rail_toggle.click()
+
+        page.locator("#manuscript-new-book").click()
+        _submit_text(page, "Create book", book)
+        page.locator("#manuscript-book-select").wait_for(state="visible")
+        assert page.locator("#manuscript-book-select").input_value() == book
+
+        page.locator("#manuscript-new-chapter").click()
+        _submit_text(page, "Create chapter", chapter)
+        editor = page.locator(".manuscript-prose")
+        editor.wait_for(state="visible")
+        editor.fill("Mara reached Baraziath before the tide.\n\nThe bells answered.")
+        page.locator("#manuscript-status").filter(
+            has_text="Unsaved changes").wait_for(state="visible")
+        page.locator("#manuscript-status").filter(
+            has_text="Saved").wait_for(state="visible", timeout=10_000)
+
+        page.locator("#manuscript-plan-toggle").click()
+        page.locator("#manuscript-side-plan").wait_for(state="visible")
+        page.locator("#manuscript-plan-pov").fill("Mara Venn")
+        page.locator("#manuscript-plan-setting").fill("Salt Gate")
+        page.locator("#manuscript-plan-labels").fill("Act I, arrival")
+        page.locator("#manuscript-plan-synopsis").fill(
+            "Mara crosses the drowned gate and hears the warning bell.")
+        page.locator("#manuscript-target").fill("1200")
+        page.locator("#manuscript-target").press("Tab")
+        page.locator("#manuscript-chapter-status").select_option("revising")
+        page.locator("#manuscript-plan-save").filter(
+            has_text="Plan saved").wait_for(state="visible", timeout=10_000)
+
+        page.locator("#manuscript-new-scene").click()
+        _submit_text(page, "Add scene", "The Drowned Bell")
+        page.locator("#manuscript-scenes-list").filter(
+            has_text="The Drowned Bell").wait_for(state="visible")
+        page.locator("#manuscript-status").filter(
+            has_text="Saved").wait_for(state="visible", timeout=10_000)
+
+        page.locator("#manuscript-search-toggle").click()
+        page.locator("#manuscript-book-search").fill("Baraziath")
+        page.locator("#manuscript-search-results .manuscript-search-result").filter(
+            has_text=chapter).wait_for(state="visible", timeout=10_000)
+
+        # Style is a first-class toolbar tool. Zoom changes only the writing
+        # view, while page size is saved with the book for Read and export.
+        page.locator("#manuscript-style-toggle").click()
+        page.locator("#manuscript-side-style").wait_for(state="visible")
+        page.locator("#manuscript-zoom-reset").click()
+        base_size = float(editor.evaluate(
+            "node => parseFloat(getComputedStyle(node).fontSize)"))
+        page.locator("#manuscript-zoom-in").click()
+        page.locator("#manuscript-zoom-value").filter(has_text="110%").wait_for(
+            state="visible")
+        zoomed_size = float(editor.evaluate(
+            "node => parseFloat(getComputedStyle(node).fontSize)"))
+        assert zoomed_size > base_size
+        page.locator('[data-style-key="page_size"]').select_option("trade")
+        assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
+
+        page.locator("#manuscript-plan-toggle").click()
+        page.locator("#manuscript-delete-chapter").click()
+        modal = page.locator("#text-input-modal")
+        modal.wait_for(state="visible")
+        modal.get_by_role("button", name="Move to trash", exact=True).click()
+        modal.wait_for(state="hidden")
+        page.locator("#manuscript-trash-open").click()
+        restore = page.locator("#manuscript-trash-list").get_by_role(
+            "button", name="Restore", exact=True)
+        restore.wait_for(state="visible")
+        restore.click()
+        editor.wait_for(state="visible")
+        assert "Baraziath" in editor.inner_text()
+
+        atlas_page.reload()
+        atlas_page.open_workspace("write", "manuscript")
+        page.locator("#manuscript-book-select").select_option(book)
+        page.locator('[data-chapter="The Salt Gate"]').click()
+        editor.wait_for(state="visible")
+        assert "The Drowned Bell" in editor.inner_text()
+        page.locator("#manuscript-plan-toggle").click()
+        assert page.locator("#manuscript-plan-pov").input_value() == "Mara Venn"
+        assert page.locator("#manuscript-plan-setting").input_value() == "Salt Gate"
+        page.locator("#manuscript-style-toggle").click()
+        assert page.locator("#manuscript-zoom-value").inner_text() == "110%"
+        assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
+
+        page.locator("#manuscript-import-file").set_input_files({
+            "name": import_name,
+            "mimeType": "text/markdown",
+            "buffer": (b"# Imported scene\n\nThe courier returned to Baraziath.\n\n"
+                       b"# Homecoming\n\nThe gate opened again.\n"),
+        })
+        page.locator("#manuscript-import-status").filter(
+            has_text="Imported 2 chapters").wait_for(state="visible", timeout=10_000)
+        editor.wait_for(state="visible")
+        assert "courier returned" in editor.inner_text()
+        assert page.locator('[data-chapter="Homecoming"]').is_visible()
+    finally:
+        _remove_manuscript_fixture(atlas_page, book, import_name)

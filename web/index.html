@@ -3339,25 +3339,39 @@
 
       <!-- ---------------------------------------------- Manuscript ---- -->
       <section id="tab-manuscript" class="tab-view">
-        <div class="manuscript-layout">
-          <aside class="side-panel manuscript-rail" data-collapsible
+        <div class="manuscript-layout" id="manuscript-layout">
+          <aside class="side-panel manuscript-rail" data-collapsible data-collapse-icon-only="true"
                  data-collapse-label="Manuscript chapters">
             <div class="side-head">
               <span class="eyebrow">Write in the vault</span>
-              <h2>Books and chapters</h2>
-              <p>Each chapter is a Markdown file under <code>codex/novels/</code> in the world folder. Obsidian, the vault zip and the Scrivener export see it at once.</p>
+              <h2>Manuscript</h2>
+              <p>Plan the book, draft each chapter, and keep the world within reach.</p>
             </div>
             <label class="travel-field"><span>Book</span>
               <select id="manuscript-book-select" aria-label="Book"></select>
             </label>
             <div class="manuscript-book-actions">
               <button type="button" id="manuscript-new-book" class="btn btn-primary btn-sm">New book</button>
+              <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-sm">Import writing</button>
+              <input id="manuscript-import-file" type="file" hidden
+                     accept=".pdf,.docx,.md,.markdown,.opml,.rtf,.txt">
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm">Rename</button>
               <button type="button" id="manuscript-delete-book" class="btn btn-ghost btn-sm">Trash book</button>
+            </div>
+            <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
+            <div class="manuscript-book-tools">
+              <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Set the whole book as pages, with running headers and page numbers">Read book</button>
+              <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
+                <option value="">Export book…</option>
+                <option value="docx">Word document (.docx)</option>
+                <option value="markdown">Markdown (.md)</option>
+                <option value="scrivener">Scrivener package (.zip)</option>
+              </select>
             </div>
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
             <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters"></ol>
             <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block">＋ Add chapter</button>
+            <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-block manuscript-trash-open">Trash <span id="manuscript-trash-count"></span></button>
           </aside>
 
           <div class="manuscript-main" id="manuscript-main">
@@ -3369,33 +3383,14 @@
                 <div class="manuscript-heading">
                   <h2 id="manuscript-title"></h2>
                   <span class="manuscript-words" id="manuscript-words"></span>
+                  <span class="manuscript-session" id="manuscript-session"></span>
                   <span class="manuscript-save-state" id="manuscript-status" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-tools">
-                  <label class="manuscript-tool"><span>Status</span>
-                    <select id="manuscript-chapter-status" aria-label="Chapter status">
-                      <option value="outline">Outline</option>
-                      <option value="draft">Draft</option>
-                      <option value="revising">Revising</option>
-                      <option value="done">Done</option>
-                    </select>
-                  </label>
-                  <label class="manuscript-tool"><span>Target</span>
-                    <input id="manuscript-target" type="number" min="0" step="100" inputmode="numeric" placeholder="words" aria-label="Target words">
-                  </label>
-                  <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm" aria-label="Move chapter up">↑</button>
-                  <button type="button" id="manuscript-move-down" class="btn btn-ghost btn-sm" aria-label="Move chapter down">↓</button>
-                  <button type="button" id="manuscript-rename-chapter" class="btn btn-ghost btn-sm">Rename</button>
-                  <button type="button" id="manuscript-delete-chapter" class="btn btn-ghost btn-sm">Trash</button>
-                  <select id="manuscript-history" class="manuscript-history" aria-label="Restore an earlier copy"></select>
+                  <button type="button" id="manuscript-plan-toggle" class="btn btn-ghost btn-sm" aria-pressed="false">Chapter</button>
                   <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show the world panel beside the chapter">World</button>
-                  <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Set the whole book as pages, with running headers and page numbers">Read</button>
-                  <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
-                    <option value="">Export book…</option>
-                    <option value="docx">Word document (.docx)</option>
-                    <option value="markdown">Markdown (.md)</option>
-                    <option value="scrivener">Scrivener package (.zip)</option>
-                  </select>
+                  <button type="button" id="manuscript-search-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Search this book">Find</button>
+                  <button type="button" id="manuscript-style-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Typography, editor zoom, and page setup">Style</button>
                   <button type="button" id="manuscript-save" class="btn btn-primary btn-sm" disabled>Save</button>
                 </div>
               </header>
@@ -3432,12 +3427,53 @@
                   <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter. Markdown is welcome: *italics*, **bold**, # headings, and [[Place]] links resolve in the vault."></textarea>
                   <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
                 </div>
-                <aside id="manuscript-side" class="manuscript-side hidden" aria-label="World panel">
+                <aside id="manuscript-side" class="manuscript-side hidden" aria-label="Manuscript panel">
+                  <div class="manuscript-side-top">
+                    <strong id="manuscript-side-heading">Chapter</strong>
+                    <button type="button" id="manuscript-side-close" class="btn btn-ghost btn-sm" aria-label="Close manuscript panel">×</button>
+                  </div>
                   <div class="manuscript-side-tabs" id="manuscript-side-tabs" role="tablist" aria-label="Manuscript panel">
-                    <button type="button" role="tab" data-side-tab="world" class="active" aria-selected="true">World</button>
+                    <button type="button" role="tab" data-side-tab="plan" class="active" aria-selected="true">Plan</button>
+                    <button type="button" role="tab" data-side-tab="world" aria-selected="false">World</button>
+                    <button type="button" role="tab" data-side-tab="search" aria-selected="false">Find</button>
                     <button type="button" role="tab" data-side-tab="style" aria-selected="false">Style</button>
                     <button type="button" role="tab" data-side-tab="checks" aria-selected="false">Checks</button>
+                    <button type="button" role="tab" data-side-tab="trash" aria-selected="false">Trash</button>
                   </div>
+                  <form id="manuscript-side-plan" class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false">
+                    <p class="manuscript-side-lead">Keep the scene-level intent beside the prose. These notes stay in the manuscript manifest and do not appear in exports.</p>
+                    <div class="manuscript-plan-row">
+                      <label><span>Status</span>
+                        <select id="manuscript-chapter-status" aria-label="Chapter status">
+                          <option value="outline">Outline</option>
+                          <option value="draft">Draft</option>
+                          <option value="revising">Revising</option>
+                          <option value="done">Done</option>
+                        </select>
+                      </label>
+                      <label><span>Word target</span>
+                        <input id="manuscript-target" type="number" min="0" step="100" inputmode="numeric" placeholder="No target" aria-label="Target words">
+                      </label>
+                    </div>
+                    <label><span>Point of view</span><input id="manuscript-plan-pov" type="text" maxlength="160" placeholder="Whose eyes are we in?"></label>
+                    <label><span>Setting</span><input id="manuscript-plan-setting" type="text" maxlength="160" placeholder="Place, route, or time"></label>
+                    <label><span>Labels</span><input id="manuscript-plan-labels" type="text" maxlength="500" placeholder="Act I, reveal, subplot"></label>
+                    <label><span>Synopsis</span><textarea id="manuscript-plan-synopsis" maxlength="4000" rows="5" placeholder="What changes in this chapter?"></textarea></label>
+                    <label><span>Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, revisions, research"></textarea></label>
+                    <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
+                    <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm">＋ Scene</button></div>
+                      <ol id="manuscript-scenes-list"></ol>
+                    </section>
+                    <div class="manuscript-plan-actions">
+                      <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm">Move up</button>
+                      <button type="button" id="manuscript-move-down" class="btn btn-ghost btn-sm">Move down</button>
+                      <button type="button" id="manuscript-rename-chapter" class="btn btn-ghost btn-sm">Rename</button>
+                      <button type="button" id="manuscript-duplicate-chapter" class="btn btn-ghost btn-sm">Duplicate</button>
+                      <select id="manuscript-history" class="manuscript-history" aria-label="Restore an earlier copy"></select>
+                      <button type="button" id="manuscript-delete-chapter" class="btn btn-ghost btn-sm danger">Move to trash</button>
+                    </div>
+                  </form>
                   <div id="manuscript-side-world">
                   <div class="manuscript-side-head">
                     <span class="eyebrow">The world beside the text</span>
@@ -3451,16 +3487,46 @@
                     <header>
                       <span class="manuscript-side-kind" id="manuscript-side-kind"></span>
                       <h3 id="manuscript-side-title"></h3>
-                      <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Codex</button>
+                      <div class="manuscript-side-page-actions">
+                        <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm">Insert link</button>
+                        <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Codex</button>
+                      </div>
                     </header>
                     <div class="manuscript-side-body dossier-content" id="manuscript-side-body"></div>
                   </article>
                   </div>
+                  <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find in book">
+                    <p class="manuscript-side-lead">Search every chapter, synopsis, point of view, setting, label, and private note in this book.</p>
+                    <label><span>Find in book</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…"></label>
+                    <div id="manuscript-search-summary" class="manuscript-search-summary" role="status" aria-live="polite"></div>
+                    <ol id="manuscript-search-results" class="manuscript-search-results"></ol>
+                    <hr>
+                    <p class="manuscript-side-lead">Replace exact text in the open chapter. You will see the unsaved result before it is saved.</p>
+                    <label><span>Find</span><input id="manuscript-replace-find" type="text"></label>
+                    <label><span>Replace with</span><input id="manuscript-replace-with" type="text"></label>
+                    <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm">Replace all in chapter</button>
+                  </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
-                    <p class="manuscript-side-lead">How this book is set, in the editor, the read view and the Word export alike.</p>
-                    <label><span>Author</span><input type="text" data-style-key="author" maxlength="200" placeholder="Name on the title page and running header"></label>
-                    <label><span>Subtitle</span><input type="text" data-style-key="subtitle" maxlength="200" placeholder="Optional"></label>
-                    <label><span>Font</span>
+                    <p class="manuscript-side-lead">Set the writing view and the pages readers will see. Editor zoom stays on this computer; the other choices travel with the book.</p>
+                    <fieldset class="manuscript-style-group">
+                      <legend>Writing view</legend>
+                      <div class="manuscript-zoom-row">
+                        <span>Editor zoom</span>
+                        <div class="manuscript-zoom-controls" role="group" aria-label="Editor zoom">
+                          <button type="button" id="manuscript-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out">−</button>
+                          <output id="manuscript-zoom-value" aria-live="polite">100%</output>
+                          <button type="button" id="manuscript-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in">+</button>
+                          <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm">Reset</button>
+                        </div>
+                      </div>
+                      <label><span>Text width</span>
+                        <select data-style-key="measure">
+                          <option value="narrow">Narrow text column</option>
+                          <option value="normal">Book</option>
+                          <option value="wide">Wide text column</option>
+                          <option value="full">Full width</option>
+                        </select></label>
+                      <label><span>Font</span>
                       <select data-style-key="font">
                         <option value="georgia">Georgia</option>
                         <option value="palatino">Palatino</option>
@@ -3470,40 +3536,44 @@
                         <option value="inter">Inter (sans)</option>
                         <option value="mono">Courier (typewriter)</option>
                       </select></label>
-                    <label><span>Headings</span>
+                      <label><span>Headings</span>
                       <select data-style-key="heading_font">
                         <option value="display">Atlas display face</option>
                         <option value="serif">Same as the text</option>
                         <option value="sans">Inter (sans)</option>
                       </select></label>
-                    <label><span>Size <output id="manuscript-style-size-value">17px</output></span><input type="range" data-style-key="font_size" min="13" max="26" step="1"></label>
-                    <label><span>Line height</span>
+                      <label><span>Type size <output id="manuscript-style-size-value">17px</output></span><input type="range" data-style-key="font_size" min="13" max="26" step="1"></label>
+                      <label><span>Line height</span>
                       <select data-style-key="line_height">
                         <option value="1.5">Tight (1.5)</option>
                         <option value="1.65">Book (1.65)</option>
                         <option value="1.8">Open (1.8)</option>
                         <option value="2">Double (2.0)</option>
                       </select></label>
-                    <label><span>Text width (editor)</span>
-                      <select data-style-key="measure">
-                        <option value="narrow">Narrow text column</option>
-                        <option value="normal">Book</option>
-                        <option value="wide">Wide text column</option>
-                        <option value="full">Full width</option>
-                      </select></label>
-                    <label><span>Paragraphs</span>
+                      <label><span>Paragraphs</span>
                       <select data-style-key="paragraphs">
                         <option value="spaced">Blank line between, no indent</option>
                         <option value="indent">First line indented, no gap (novel)</option>
                         <option value="both">Indented and spaced</option>
                       </select></label>
-                    <label><span>Page margins (Read and Word)</span>
+                    </fieldset>
+                    <fieldset class="manuscript-style-group">
+                      <legend>Page and export</legend>
+                      <label><span>Page size</span>
+                        <select data-style-key="page_size">
+                          <option value="letter">US Letter</option>
+                          <option value="a4">A4</option>
+                          <option value="trade">Trade 6 × 9 in</option>
+                        </select></label>
+                      <label><span>Page margins</span>
                       <select data-style-key="page_margin">
                         <option value="narrow">Narrow (½ in)</option>
                         <option value="normal">Normal (¾ in)</option>
                         <option value="wide">Wide (1 in)</option>
                       </select></label>
-                    <label><span>Running header</span>
+                      <label><span>Author</span><input type="text" data-style-key="author" maxlength="200" placeholder="Name on the title page and running header"></label>
+                      <label><span>Subtitle</span><input type="text" data-style-key="subtitle" maxlength="200" placeholder="Optional"></label>
+                      <label><span>Running header</span>
                       <select data-style-key="header">
                         <option value="author-title">Author · Title</option>
                         <option value="author">Author only</option>
@@ -3511,25 +3581,24 @@
                         <option value="chapter">Title · Chapter</option>
                         <option value="none">None</option>
                       </select></label>
-                    <label><span>Footer</span>
+                      <label><span>Footer</span>
                       <select data-style-key="footer">
                         <option value="page">Page number</option>
                         <option value="page-title">Title · page number</option>
                         <option value="none">None</option>
                       </select></label>
-                    <label><span>Page size</span>
-                      <select data-style-key="page_size">
-                        <option value="letter">US Letter</option>
-                        <option value="a4">A4</option>
-                        <option value="trade">Trade 6 × 9 in</option>
-                      </select></label>
-                    <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
+                      <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
+                    </fieldset>
                   </form>
                   <div id="manuscript-side-checks" class="manuscript-side-checks hidden">
                     <p class="manuscript-side-lead">Continuity against the world: links with no page, names the world has never heard of, chapters short of their target.</p>
                     <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm">Run checks</button>
                     <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
                   </div>
+                  <section id="manuscript-side-trash" class="manuscript-side-trash hidden" aria-label="Manuscript trash">
+                    <p class="manuscript-side-lead">Books and chapters remain here until you restore them. Atlas never empties this trash automatically.</p>
+                    <ol id="manuscript-trash-list"></ol>
+                  </section>
                 </aside>
               </div>
               <div class="manuscript-read hidden" id="manuscript-read">

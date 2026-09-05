@@ -43,16 +43,81 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
 def post_writing_import(_world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     from world.manager import invalidate_search_index
-    from world.writing_interchange import decode_data_url, import_writing_file
+    from world.writing_interchange import (
+        decode_data_url, prepare_writing_file, store_prepared_writing,
+    )
 
     try:
         raw = decode_data_url(body.get("data_url") or "")
-        result = import_writing_file(
-            world_dir, raw, body.get("filename") or "",
-            body.get("source") or "")
+        prepared = prepare_writing_file(
+            raw, body.get("filename") or "", body.get("source") or "")
+        manuscript_book = str(body.get("book") or "").strip()
+        create_manuscript_book = bool(body.get("create_book")) and not manuscript_book
+        chapter_specs: list[dict[str, str]] = []
+        imported_titles: list[str] = []
+        if manuscript_book or create_manuscript_book:
+            from world.manuscript import (
+                MAX_CHAPTER_BYTES, MAX_TITLE_CHARS, clean_title, list_manuscript,
+            )
+
+            books = list_manuscript(world_dir)["books"]
+            if create_manuscript_book:
+                base_book = clean_title(
+                    body.get("book_title") or prepared["stem"], what="Book")
+                manuscript_book = base_book
+                used_books = {book["id"].casefold() for book in books}
+                suffix = 2
+                while manuscript_book.casefold() in used_books:
+                    marker = f" {suffix}"
+                    manuscript_book = (
+                        base_book[:MAX_TITLE_CHARS - len(marker)].rstrip() + marker)
+                    suffix += 1
+                selected = {"chapters": []}
+            else:
+                selected = next(
+                    (book for book in books if book["id"] == manuscript_book), None)
+                if selected is None:
+                    raise ValueError("Book not found")
+            used = {row["file"].casefold() for row in selected["chapters"]}
+            sections = prepared["sections"]
+            for index, section in enumerate(sections):
+                requested = (body.get("chapter_title")
+                             if len(sections) == 1 and index == 0 else None)
+                base = clean_title(requested or section["title"], what="Chapter")
+                title = base
+                suffix = 2
+                while title.casefold() in used:
+                    marker = f" {suffix}"
+                    title = base[:MAX_TITLE_CHARS - len(marker)].rstrip() + marker
+                    suffix += 1
+                used.add(title.casefold())
+                imported_titles.append(title)
+                markdown = str(section.get("markdown") or "")
+                if len(markdown.encode("utf-8")) > MAX_CHAPTER_BYTES:
+                    raise ValueError(f"{title} is larger than 4 MB")
+                chapter_specs.append({"title": title, "markdown": markdown})
+        result = store_prepared_writing(world_dir, prepared)
+        payload: dict[str, Any] = {"imported": result}
+        if manuscript_book and chapter_specs:
+            from world.manuscript import create_book, create_chapters, list_manuscript
+
+            if create_manuscript_book:
+                create_book(world_dir, manuscript_book)
+            book = create_chapters(
+                world_dir, manuscript_book, chapter_specs, after=body.get("after"))
+            chapters = [
+                next(row for row in book["chapters"]
+                     if row["file"].casefold() == title.casefold())
+                for title in imported_titles
+            ]
+            payload.update({
+                "book": manuscript_book,
+                "chapters": chapters,
+                "manuscript": list_manuscript(world_dir),
+            })
         invalidate_search_index()
-        return JsonResponse({"imported": result}, 201)
-    except (OSError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse(payload, 201)
+    except (OSError, TypeError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
 
 

@@ -802,6 +802,19 @@ def get_manuscript_history(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> JsonResponse:
+    """Matches across a book's prose and chapter planning cards."""
+    from world.manuscript import search_book
+
+    try:
+        return JsonResponse(search_book(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "q", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
 def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     """Vault pages a wiki link can target, for the editor's autocomplete."""
@@ -1110,6 +1123,8 @@ WORLD_READ_ROUTES = (
                  "manuscript/chapter", get_manuscript_chapter),
     _world_route("/api/worlds/{world_id}/manuscript/history",
                  "manuscript/history", get_manuscript_history),
+    _world_route("/api/worlds/{world_id}/manuscript/search",
+                 "manuscript/search", get_manuscript_search),
     _world_route("/api/worlds/{world_id}/manuscript/links",
                  "manuscript/links", get_manuscript_links),
     _world_route("/api/worlds/{world_id}/manuscript/figures",

@@ -126,6 +126,21 @@ draft in place until the author keeps theirs or takes the saved copy. A
 failed save keeps the draft and reports the server's message in the status
 note, which carries `role="status"` so `ui-hints.js` leaves it visible.
 
+Chapter planning data is schema-versioned in `manuscript.json`, separate from
+exported prose. `set_details` saves synopsis, point of view, setting, labels
+and private notes; headings remain in Markdown and form the scene navigator.
+The manuscript listing includes structured trash metadata so `restore_trash`
+can put a chapter back at its former position without overwriting a live file.
+`GET /manuscript/search` performs bounded literal search across prose and the
+planning card, returning one excerpt per matching chapter.
+The existing `POST /writing/import` accepts an optional manuscript book and
+chapter title. It decodes the source once, keeps the original and its portable
+author-page conversion, then adds the converted Markdown as an ordered,
+editable chapter batch. PDF imports use `pypdf`, reject encrypted or scan-only
+files with specific copy, remove repeated page furniture and detect common
+chapter, prologue, epilogue and multi-H1 boundaries before the manuscript
+manifest is replaced once.
+
 The writing surface is `AtlasEditorKit`, a single classic-script bundle at
 `web/vendor/atlas-editor.min.js` built by `tools/atlas-editor/build.mjs` from
 ProseMirror and prosemirror-markdown, following the `three.min.js` precedent

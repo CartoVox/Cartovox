@@ -8,6 +8,7 @@ retaining the original upload for recovery.
 from __future__ import annotations
 
 import base64
+from collections import Counter
 import html
 import io
 import json
@@ -16,21 +17,35 @@ import re
 import time
 import zipfile
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable, Mapping
 from xml.etree import ElementTree as ET
 
 from .manifest import atomic_write_json, read_json
 
+try:
+    from pypdf import PdfReader
+except ImportError:  # A stale source checkout should still open non-PDF worlds.
+    PdfReader = None
+
 
 SCHEMA_VERSION = 1
-MAX_IMPORT_BYTES = 16 * 1024 * 1024
+MAX_IMPORT_BYTES = 24 * 1024 * 1024
 MAX_DOCX_ENTRIES = 256
 MAX_DOCX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_PDF_PAGES = 2_500
+MAX_PDF_TEXT_CHARS = 32 * 1024 * 1024
+MAX_IMPORTED_CHAPTERS = 500
 TARGET_EXTENSIONS = {
-    "scrivener": {".docx", ".md", ".markdown", ".opml", ".rtf", ".txt"},
+    "scrivener": {".docx", ".md", ".markdown", ".opml", ".pdf", ".rtf", ".txt"},
     "ellipsus": {".docx", ".md", ".markdown", ".txt"},
 }
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+_CHAPTER_RE = re.compile(
+    r"^(?P<title>(?:prologue|epilogue|foreword|afterword|introduction|"
+    r"interlude(?:\s+[\w'’.-]+){0,6}|chapter\s+(?:\d+|[ivxlcdm]+|"
+    r"[a-z][\w'’.-]*)(?:\s*(?::|[-–—])\s*.+|(?:\s+[\w'’.-]+){1,12})?))$",
+    re.IGNORECASE,
+)
 
 
 def _target(value: str) -> str:
@@ -349,6 +364,218 @@ def _opml_to_markdown(raw: bytes) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+def _pdf_boundary_line(lines: list[str], *, first: bool) -> str:
+    values = [line.strip() for line in lines if line.strip()]
+    if not values:
+        return ""
+    value = values[0] if first else values[-1]
+    return value if len(value) <= 120 else ""
+
+
+def _pdf_outline_pages(reader: Any) -> dict[int, str]:
+    """Use top-level bookmarks as chapter titles when a PDF supplies them."""
+    try:
+        outline = reader.outline
+    except Exception:
+        return {}
+    rows: list[tuple[int, str]] = []
+    for item in outline if isinstance(outline, list) else []:
+        if isinstance(item, list):  # Nested scene and subsection bookmarks.
+            continue
+        title = re.sub(r"\s+", " ", str(getattr(item, "title", ""))).strip()
+        if (not title or len(title) > 120
+                or title.casefold() in {"contents", "table of contents"}):
+            continue
+        try:
+            page_number = int(reader.get_destination_page_number(item))
+        except Exception:
+            continue
+        if page_number >= 0:
+            rows.append((page_number, title))
+    if len(rows) < 2:
+        return {}
+    return dict(rows)
+
+
+def _pdf_to_markdown(raw: bytes) -> str:
+    """Extract a text PDF without pretending that image-only pages are prose."""
+    if PdfReader is None:
+        raise ValueError(
+            "PDF import is unavailable in this build. Reinstall Atlas Studio "
+            "or install its pypdf dependency.")
+    try:
+        reader = PdfReader(io.BytesIO(raw), strict=False)
+    except Exception as exc:
+        raise ValueError("PDF file is not readable") from exc
+    if reader.is_encrypted:
+        try:
+            unlocked = reader.decrypt("")
+        except Exception as exc:
+            raise ValueError("Password-protected PDF files cannot be imported") from exc
+        if not unlocked:
+            raise ValueError("Password-protected PDF files cannot be imported")
+    if len(reader.pages) > MAX_PDF_PAGES:
+        raise ValueError(f"PDF has more than {MAX_PDF_PAGES:,} pages")
+    outline_pages = _pdf_outline_pages(reader)
+
+    pages: list[list[str]] = []
+    extracted_chars = 0
+    for page_number, page in enumerate(reader.pages, 1):
+        try:
+            text = page.extract_text() or ""
+        except Exception as exc:
+            raise ValueError(f"PDF page {page_number} could not be read") from exc
+        text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+        extracted_chars += len(text)
+        if extracted_chars > MAX_PDF_TEXT_CHARS:
+            raise ValueError("PDF expands to more than 32 MB of text")
+        pages.append(text.splitlines())
+    if not any(line.strip() for page in pages for line in page):
+        raise ValueError(
+            "This PDF has no selectable text. Atlas cannot import scanned "
+            "pages until the file has been OCRed.")
+
+    # Page furniture is useful in the source PDF and poisonous in a chapter.
+    # Remove only a short first/last line repeated on most pages, plus isolated
+    # page numbers at those boundaries. Body text is otherwise left intact.
+    threshold = max(3, (len(pages) * 3 + 4) // 5)
+    first_counts = Counter(_pdf_boundary_line(page, first=True).casefold()
+                           for page in pages)
+    last_counts = Counter(_pdf_boundary_line(page, first=False).casefold()
+                          for page in pages)
+    repeated_first = {line for line, count in first_counts.items()
+                      if line and count >= threshold}
+    repeated_last = {line for line, count in last_counts.items()
+                     if line and count >= threshold}
+    cleaned_pages: list[str] = []
+    for lines in pages:
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if lines and (_pdf_boundary_line(lines, first=True).casefold() in repeated_first
+                      or re.fullmatch(r"(?:page\s+)?\d+", lines[0].strip(), re.IGNORECASE)):
+            lines.pop(0)
+        if lines and (_pdf_boundary_line(lines, first=False).casefold() in repeated_last
+                      or re.fullmatch(r"(?:page\s+)?\d+", lines[-1].strip(), re.IGNORECASE)):
+            lines.pop()
+        cleaned_pages.append("\n".join(lines).strip())
+    for page_number, title in outline_pages.items():
+        if page_number >= len(cleaned_pages):
+            continue
+        text = cleaned_pages[page_number]
+        lines = text.splitlines()
+        first = next((index for index, line in enumerate(lines) if line.strip()), None)
+        if first is not None:
+            visible = re.sub(r"^#{1,6}\s+", "", lines[first].strip()).strip()
+            if _chapter_title(visible):
+                continue
+            if visible.casefold() == title.casefold():
+                lines[first] = f"# {title}"
+                cleaned_pages[page_number] = "\n".join(lines)
+                continue
+        cleaned_pages[page_number] = f"# {title}\n\n{text}".strip()
+    return "\n\n".join(page for page in cleaned_pages if page).strip() + "\n"
+
+
+def _chapter_title(line: str) -> str | None:
+    value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip())
+    value = re.sub(r"\s+#+\s*$", "", value).strip()
+    if not value or len(value) > 120 or re.search(r"\.{3,}\s*\d+\s*$", value):
+        return None
+    # A contents line such as "Chapter One 17" is an index entry, not a
+    # second copy of the chapter. A bare "Chapter 17" still remains valid.
+    chapter_tail = re.fullmatch(r"chapter\s+\S+(.*)", value, re.IGNORECASE)
+    if (chapter_tail and chapter_tail.group(1).strip()
+            and re.search(r"\s\d+\s*$", value)
+            and not re.search(r"[:–—-]", chapter_tail.group(1))):
+        return None
+    match = _CHAPTER_RE.fullmatch(value)
+    if not match:
+        return None
+    title = re.sub(r"\s+", " ", match.group("title")).strip()
+    numbered = re.fullmatch(r"chapter\s+([^\s:–—-]+)(.*)", title, re.IGNORECASE)
+    if numbered:
+        number = numbered.group(1)
+        if re.fullmatch(r"[ivxlcdm]+", number, re.IGNORECASE):
+            number = number.upper()
+        elif number.isalpha():
+            number = number.title()
+        title = f"Chapter {number}{numbered.group(2)}"
+    if title.isupper():
+        title = title.title()
+        title = re.sub(r"\b[ivxlcdm]+\b", lambda row: row.group(0).upper(),
+                       title, flags=re.IGNORECASE)
+    return title
+
+
+def _looks_like_chapter_subtitle(line: str) -> bool:
+    value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip()).strip()
+    words = value.split()
+    if not 1 <= len(words) <= 12 or len(value) > 100:
+        return False
+    if value.endswith((".", "!", "?", ":", ";")) or _chapter_title(value):
+        return False
+    return value.isupper() or value.istitle()
+
+
+def split_writing_chapters(markdown: str, default_title: str) -> list[dict[str, str]]:
+    """Return ordered manuscript chapters from common book heading patterns."""
+    text = str(markdown or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return []
+    lines = text.splitlines()
+    markers: list[tuple[int, str]] = []
+    for index, line in enumerate(lines):
+        title = _chapter_title(line)
+        if title:
+            markers.append((index, title))
+    if markers:
+        # Some PDFs repeat plain chapter headings in an unnumbered contents
+        # page. Prefer the later occurrence, where the prose actually starts.
+        last_marker = {title.casefold(): index for index, title in markers}
+        markers = [(index, title) for index, title in markers
+                   if last_marker[title.casefold()] == index]
+
+    # Markdown manuscripts often use plain H1 headings instead of spelling
+    # out "Chapter". Require at least two so a document title is not mistaken
+    # for a chapter boundary.
+    if not markers:
+        headings = []
+        for index, line in enumerate(lines):
+            match = re.fullmatch(r"#\s+(.+?)\s*#*", line.strip())
+            if match and len(match.group(1).strip()) <= 120:
+                headings.append((index, match.group(1).strip()))
+        if len(headings) >= 2:
+            markers = headings
+    if not markers:
+        return [{"title": _safe_stem(default_title), "markdown": text + "\n"}]
+    if len(markers) > MAX_IMPORTED_CHAPTERS:
+        raise ValueError(f"Writing file contains more than {MAX_IMPORTED_CHAPTERS} chapters")
+
+    sections: list[dict[str, str]] = []
+    preamble = "\n".join(lines[:markers[0][0]]).strip()
+    if preamble:
+        sections.append({"title": "Front matter", "markdown": preamble + "\n"})
+    for marker_index, (line_index, title) in enumerate(markers):
+        next_index = markers[marker_index + 1][0] if marker_index + 1 < len(markers) else len(lines)
+        body_start = line_index + 1
+        # A frequent PDF layout uses CHAPTER ONE on one line and its actual
+        # title on the next. Fold both into the chapter name and remove both
+        # from the prose.
+        if title.lower().startswith("chapter "):
+            probe = body_start
+            while probe < next_index and not lines[probe].strip():
+                probe += 1
+            if probe < next_index and _looks_like_chapter_subtitle(lines[probe]):
+                subtitle = re.sub(r"^#{1,6}\s+", "", lines[probe].strip()).strip()
+                title = f"{title} — {subtitle.title() if subtitle.isupper() else subtitle}"
+                body_start = probe + 1
+        body = "\n".join(lines[body_start:next_index]).strip()
+        sections.append({"title": title, "markdown": body + ("\n" if body else "")})
+    return sections
+
+
 def _decode_writing(raw: bytes, extension: str) -> str:
     if extension == ".docx":
         return _docx_to_markdown(raw)
@@ -356,16 +583,18 @@ def _decode_writing(raw: bytes, extension: str) -> str:
         return _rtf_to_markdown(raw)
     if extension == ".opml":
         return _opml_to_markdown(raw)
+    if extension == ".pdf":
+        return _pdf_to_markdown(raw)
     return raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n")
 
 
-def import_writing_file(world_dir: str, raw: bytes, filename: str,
-                        source: str) -> dict:
+def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, Any]:
+    """Validate and decode once so storage and manuscript creation agree."""
     source = _target(source)
     if not isinstance(raw, bytes) or not raw:
         raise ValueError("Choose a writing file to import")
     if len(raw) > MAX_IMPORT_BYTES:
-        raise ValueError("Writing file is larger than 16 MB")
+        raise ValueError("Writing file is larger than 24 MB")
     original_name = os.path.basename(str(filename or ""))
     extension = Path(original_name).suffix.lower()
     if extension not in TARGET_EXTENSIONS[source]:
@@ -374,6 +603,31 @@ def import_writing_file(world_dir: str, raw: bytes, filename: str,
     stem = _safe_stem(original_name)
     markdown = _portable_markdown(_decode_writing(raw, extension)).strip()
     if not markdown:
+        raise ValueError("The selected file does not contain readable writing")
+    sections = split_writing_chapters(markdown, stem)
+    return {
+        "source": source,
+        "raw": raw,
+        "original_name": original_name,
+        "extension": extension,
+        "stem": stem,
+        "markdown": markdown,
+        "sections": sections,
+    }
+
+
+def store_prepared_writing(world_dir: str, prepared: Mapping[str, Any]) -> dict:
+    """Preserve a prepared import as an author page plus its original file."""
+    source = _target(str(prepared.get("source") or ""))
+    raw = prepared.get("raw")
+    if not isinstance(raw, bytes):
+        raise TypeError("Prepared writing is missing its original bytes")
+    original_name = os.path.basename(str(prepared.get("original_name") or ""))
+    extension = str(prepared.get("extension") or "").lower()
+    stem = _safe_stem(str(prepared.get("stem") or original_name))
+    markdown = str(prepared.get("markdown") or "").strip()
+    sections = prepared.get("sections")
+    if not isinstance(sections, list) or not sections:
         raise ValueError("The selected file does not contain readable writing")
 
     author_dir = os.path.join(world_dir, "codex", "Author imports")
@@ -402,6 +656,7 @@ def import_writing_file(world_dir: str, raw: bytes, filename: str,
         "original_file": relative_original,
         "codex_page": relative_page,
         "bytes": len(raw),
+        "detected_chapters": len(sections),
     }
     imports.append(entry)
     atomic_write_json(manifest_path, {
@@ -409,6 +664,12 @@ def import_writing_file(world_dir: str, raw: bytes, filename: str,
         "imports": imports,
     })
     return {**entry, "title": _page_title(relative_page, markdown)}
+
+
+def import_writing_file(world_dir: str, raw: bytes, filename: str,
+                        source: str) -> dict:
+    return store_prepared_writing(
+        world_dir, prepare_writing_file(raw, filename, source))
 
 
 def decode_data_url(value: str) -> bytes:
@@ -420,5 +681,5 @@ def decode_data_url(value: str) -> bytes:
     except (ValueError, TypeError) as exc:
         raise ValueError("Writing upload could not be decoded") from exc
     if len(raw) > MAX_IMPORT_BYTES:
-        raise ValueError("Writing file is larger than 16 MB")
+        raise ValueError("Writing file is larger than 24 MB")
     return raw

@@ -514,7 +514,16 @@ def test_the_route_explanation_obeys_its_own_hidden_attribute():
 def _create_head_block():
     start = STYLES.index("CREATE WORKSPACE — the head becomes one band")
     start = STYLES.index("@media (min-width: 900px)", start)
-    return STYLES[start:]
+    opening = STYLES.index("{", start)
+    depth = 0
+    for index in range(opening, len(STYLES)):
+        if STYLES[index] == "{":
+            depth += 1
+        elif STYLES[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return STYLES[start:index + 1]
+    raise AssertionError("Create workspace media block is not closed")
 
 
 def test_the_create_head_is_scoped_to_the_layout_it_belongs_to():

@@ -345,6 +345,15 @@ def test_linux_freeze_uses_bundled_qt_backend():
     assert 'return {"gui": "qt"} if sys.platform.startswith("linux") else {}' in launcher
 
 
+def test_frozen_app_collects_the_pdf_import_runtime():
+    root = Path(__file__).resolve().parents[1]
+    requirements = (root / "requirements.txt").read_text(encoding="utf-8")
+    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+        encoding="utf-8")
+    assert "pypdf>=5.0,<7" in requirements
+    assert 'collect_submodules("pypdf")' in spec
+
+
 def test_frozen_app_bundles_the_beta_public_key():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(

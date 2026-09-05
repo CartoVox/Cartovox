@@ -142,6 +142,10 @@ def test_lands_layout_has_desktop_and_phone_reading_shapes():
         ".land-fact-grid", ".land-neighbour-list",
     ):
         assert selector in STYLES
-    mobile = STYLES.rsplit("@media (max-width: 760px)", 1)[1]
+    mobile_rule = STYLES.index(".land-region-list, .land-fact-grid")
+    mobile_start = STYLES.rfind(
+        "@media (max-width: 760px)", 0, mobile_rule)
+    assert mobile_start >= 0
+    mobile = STYLES[mobile_start:mobile_rule + 200]
     assert ".land-region-list" in mobile
     assert ".land-fact-grid" in mobile
