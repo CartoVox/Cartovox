@@ -188,8 +188,6 @@ def downstream_graph(receivers: np.ndarray, *,
             positions[node] = len(chain)
             chain.append(node)
             target = int(receiver[node])
-            if target == node:
-                break
             node = target
         for visited in chain:
             state[visited] = 2
@@ -380,48 +378,181 @@ def moisture_budget_from_provenance(provenance: Mapping[str, Any]) -> InvariantR
         units=str((provenance.get("units") or {}).get("budget") or "mm/year"))
 
 
+def _flow_rises(elevation, receivers, land, exceptions, tolerance_m):
+    """Assess every active branch, but count each source cell only once."""
+    shape = np.asarray(land).shape
+    elevation = np.asarray(elevation, dtype=float).reshape(-1)
+    receiver = np.asarray(receivers, dtype=np.int64).reshape(-1, elevation.size)
+    active = (np.asarray(land, dtype=bool).reshape(1, -1) & (receiver >= 0)
+              & (receiver < elevation.size))
+    rise = np.zeros(receiver.shape, dtype=float)
+    for branch in range(len(receiver)):
+        cells = active[branch]
+        rise[branch, cells] = elevation[receiver[branch, cells]] - elevation[cells]
+    exceptions = np.asarray(exceptions, dtype=bool).reshape(-1)
+    climbs = (active & (rise > tolerance_m)).any(axis=0)
+    violation = climbs & ~exceptions
+    evidence = {
+        "units": "m", "active_count": int(active.any(axis=0).sum()),
+        "active_edge_count": int(active.sum()),
+        "violation_count": int(violation.sum()),
+        "maximum_rise_m": float(rise[:, violation].max()) if violation.any() else 0.0,
+        "exception_count": int(exceptions.sum()),
+        "exception_rise_count": int((climbs & exceptions).sum()),
+        "maximum_exception_rise_m": (float(rise[:, climbs & exceptions].max())
+                                     if (climbs & exceptions).any() else 0.0),
+        "tolerance_m": tolerance_m,
+    }
+    return evidence, violation.reshape(shape), active.any(axis=0).reshape(shape)
+
+
 def river_flow_against_saved_elevation(
         elevation: np.ndarray, receivers: np.ndarray, *, land: np.ndarray,
         is_river: np.ndarray | None, exception_mask: np.ndarray,
-        tolerance_m: float = 1e-5) -> InvariantResult:
-    """Report flow that rises on the *saved* elevation.
+        tolerance_m: float = 1e-5, conditioned_surfaces_saved: bool = False,
+        ) -> InvariantResult:
+    """Describe routed edges against delivered terrain, not hydraulic potential.
 
-    Routing runs on conditioned (filled and carved) elevation that the archive
-    does not store, so a rise against the raw field is evidence about
-    conditioning strength rather than a routing failure.  Rises inside
-    documented lake/depression cells are excluded; the remaining share among
-    river cells is warned about above ``RIVER_RISE_WARNING_SHARE``.
+    Receivers may contain one or both branches; inactive slots must be -1.
+    Lake/depression handling is counted separately. Remaining river-cell rises
+    above the warning share require inspecting the terrain/routing difference.
     """
-
-    elevation = np.asarray(elevation, dtype=float).reshape(-1)
-    receiver = np.asarray(receivers, dtype=np.int64).reshape(-1)
-    active = (np.asarray(land, dtype=bool).reshape(-1) & (receiver >= 0)
-              & (receiver < receiver.size))
-    exceptions = np.asarray(exception_mask, dtype=bool).reshape(-1)
-    rise = np.zeros(elevation.size, dtype=float)
-    rise[active] = elevation[receiver[active]] - elevation[active]
-    violation = active & ~exceptions & (rise > tolerance_m)
+    evidence, violation, active = _flow_rises(
+        elevation, receivers, land, exception_mask, tolerance_m)
     river = (np.asarray(is_river, dtype=bool).reshape(-1)
-             if is_river is not None else active)
-    river_active = river & active & ~exceptions
-    river_share = (float((violation & river).sum()) / float(river_active.sum())
+             if is_river is not None else active.reshape(-1))
+    river_active = (river & active.reshape(-1)
+                    & ~np.asarray(exception_mask, dtype=bool).reshape(-1))
+    river_share = (float((violation.reshape(-1) & river).sum()) / float(river_active.sum())
                    if river_active.any() else 0.0)
     status = "warning" if river_share > RIVER_RISE_WARNING_SHARE else "pass"
     return InvariantResult(
         "hydrology.downhill_flow_saved_elevation", status,
-        ("Many river cells flow uphill on the saved elevation; conditioning "
-         "carved deeper than the archive shows" if status == "warning" else
-         "River flow follows the saved elevation outside documented "
-         "lake and depression handling"),
-        {"units": "m", "active_count": int(active.sum()),
-         "violation_count": int(violation.sum()),
-         "river_violation_share": river_share,
-         "maximum_rise_m": float(rise[violation].max()) if violation.any() else 0.0,
-         "exception_count": int(exceptions.sum()),
+        ("Many routed river cells rise on the displayed terrain; compare "
+         "the conditioned surfaces" if status == "warning" else
+         "Displayed-terrain river rises stay within the warning band "
+         "outside lake and depression handling"),
+        {**evidence, "surface": "elevation", "river_violation_share": river_share,
+         "assessed_river_count": int(river_active.sum()),
          "warning_share": RIVER_RISE_WARNING_SHARE,
-         "note": ("Routing uses conditioned elevation that is not saved; "
-                  "this compares against the raw field.")},
+         "conditioned_surfaces_saved": conditioned_surfaces_saved,
+         "note": ("This compares active distributed-flow edges with delivered "
+                  "terrain, which can differ after conditioning and erosion. "
+                  + ("Filled and routing surfaces are assessed separately."
+                     if conditioned_surfaces_saved else
+                     "Conditioned surfaces are unavailable; this does not "
+                     "establish a routing failure."))},
         _first_location(violation))
+
+
+def saved_hydrology_checks(archive: Mapping[str, Any]) -> list[InvariantResult]:
+    """Validate positive-fraction flow and its saved hydraulic evidence."""
+    required = ("land", "elevation", "flow_receiver_a", "flow_receiver_b",
+                "flow_fraction_a", "flow_fraction_b")
+    missing = [name for name in required if name not in archive]
+    if missing:
+        return [InvariantResult(
+            "hydrology.flow_evidence", "warning",
+            "Distributed-flow validation is unavailable: required fields were not saved",
+            {"missing": missing})]
+    fields = {name: np.asarray(archive[name]) for name in required}
+    shape = fields["elevation"].shape
+    errors = []
+    for name, values in fields.items():
+        result = array_contract(name, values, shape=shape,
+                                units="fraction" if "fraction" in name else "grid field",
+                                minimum=0.0 if "fraction" in name else None,
+                                maximum=1.0 if "fraction" in name else None)
+        if result.status == "error":
+            errors.append(result)
+        elif "receiver" in name and not np.issubdtype(values.dtype, np.integer):
+            errors.append(InvariantResult(
+                f"array.{name}", "error", f"{name} must contain integer cell indices",
+                {"dtype": str(values.dtype)}))
+    for name in ("lake", "depression_id", "is_river",
+                 "hydrology_filled_elevation_m", "hydrology_routing_elevation_m"):
+        if name in archive:
+            fields[name] = np.asarray(archive[name])
+            result = array_contract(name, fields[name], shape=shape, units=(
+                "m" if name.endswith("_m") else "grid field"))
+            if result.status == "error":
+                errors.append(result)
+    if errors:
+        return errors
+    land = fields["land"].astype(bool)
+    receiver = np.stack([fields[f"flow_receiver_{key}"] for key in ("a", "b")])
+    fraction = np.stack([fields[f"flow_fraction_{key}"] for key in ("a", "b")])
+    # Accumulation uses every strictly positive fraction, including tiny
+    # secondary branches. The channel-selection threshold is a different rule.
+    active = land[None, ...] & (fraction > 0.0)
+    invalid = active & ((receiver < 0) | (receiver >= land.size))
+    total = fraction.sum(axis=0)
+    unclosed = land & active.any(axis=0) & (np.abs(total - 1.0) > 1e-6)
+    if invalid.any() or unclosed.any():
+        return [InvariantResult(
+            "hydrology.flow_evidence", "error",
+            "Active flow has an invalid receiver or fractions that do not sum to one",
+            {"invalid_receiver_count": int(invalid.sum()),
+             "fraction_sum_violation_count": int(unclosed.sum()),
+             "fraction_sum_tolerance": 1e-6},
+            _first_location(invalid.any(axis=0) | unclosed))]
+    # Zero-fraction slots can contain uphill neighbours or apparent loops.
+    # They carry no water and must not participate in either check.
+    receiver = np.where(active, receiver, -1).astype(np.int64).reshape(2, -1)
+    active = active.reshape(2, -1)
+    indegree = np.bincount(receiver[active], minlength=land.size)
+    nodes = active.any(axis=0)
+    nodes[receiver[active]] = True
+    ready = np.flatnonzero(nodes & (indegree == 0)).tolist()
+    while ready:
+        cell = ready.pop()
+        for target in receiver[:, cell]:
+            if target >= 0:
+                indegree[target] -= 1
+                if indegree[target] == 0:
+                    ready.append(int(target))
+    blocked = nodes & (indegree > 0)
+    results = [InvariantResult(
+        "hydrology.downstream_graph", "error" if blocked.any() else "pass",
+        ("Active distributed flow contains a cycle" if blocked.any() else
+         "Both active distributed-flow branches form an acyclic graph"),
+        {"node_count": int(nodes.sum()), "active_edge_count": int(active.sum()),
+         "ignored_zero_fraction_slots": int((land[None, ...] & (fraction == 0.0)).sum()),
+         "blocked_node_count": int(blocked.sum()), "fraction_threshold": 0.0},
+        _first_location(blocked.reshape(shape)))]
+    exceptions = np.zeros(shape, dtype=bool)
+    if "lake" in fields:
+        exceptions |= fields["lake"].astype(bool)
+    if "depression_id" in fields:
+        exceptions |= fields["depression_id"] >= 0
+    surfaces = ("hydrology_filled_elevation_m", "hydrology_routing_elevation_m")
+    missing_surfaces = [name for name in surfaces if name not in fields]
+    if missing_surfaces:
+        results.append(InvariantResult(
+            "hydrology.conditioned_surfaces", "warning",
+            "Conditioned-surface validation is incomplete: surface fields were not saved",
+            {"missing": missing_surfaces}))
+    for surface, label, identifier in (
+            (surfaces[0], "Filled hydraulic potential", "filled_elevation"),
+            (surfaces[1], "Routing surface", "routing_elevation")):
+        if surface not in fields:
+            continue
+        mask = np.zeros(shape, bool) if surface == surfaces[0] else exceptions
+        evidence, violation, _active = _flow_rises(
+            fields[surface], receiver, land, mask, 1e-5)
+        results.append(InvariantResult(
+            f"hydrology.downhill_flow_{identifier}",
+            "error" if violation.any() else "pass",
+            f"{label} " + ("has unexplained uphill flow" if violation.any() else
+                            "supports active flow outside the stated exceptions"),
+            {**evidence, "surface": surface,
+             "exception_scope": ("none" if surface == surfaces[0] else
+                                 "saved lake and depression source cells; includes hydraulic breaches")},
+            _first_location(violation)))
+    results.append(river_flow_against_saved_elevation(
+        fields["elevation"], receiver, land=land, is_river=fields.get("is_river"),
+        exception_mask=exceptions, conditioned_surfaces_saved=not missing_surfaces))
+    return results
 
 
 def _cell_of(value: Any) -> int:
@@ -653,32 +784,7 @@ def validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
                 "This world predates moisture provenance; the legacy "
                 "ocean-fetch diagnostic applies (legacy_ocean_fetch)",
                 {"method": "legacy_ocean_fetch"}))
-        if {"flow_receiver_a", "elevation", "land"} <= names:
-            receivers = np.asarray(archive["flow_receiver_a"])
-            land = np.asarray(archive["land"]).astype(bool)
-            active = land.reshape(-1) & (receivers.reshape(-1) >= 0)
-            cell_graph = downstream_graph(receivers, active=active)
-            if cell_graph.status == "error" and cell_graph.evidence.get(
-                    "cycle_node") is not None:
-                # ``flow_receiver_a`` is the primary of two partial-flow
-                # directions; a primary-only loop across a flat is documented
-                # multi-direction routing, not a routing failure.  The reach
-                # graph below is the acyclic contract.
-                cell_graph = InvariantResult(
-                    "hydrology.downstream_graph", "warning",
-                    "Primary partial-flow receivers loop across a flat; the "
-                    "reach graph carries the acyclic contract",
-                    dict(cell_graph.evidence), cell_graph.location)
-            checks.append(cell_graph)
-            exceptions = np.zeros(land.shape, dtype=bool)
-            if "lake" in names:
-                exceptions |= np.asarray(archive["lake"]).astype(bool)
-            if "depression_id" in names:
-                exceptions |= np.asarray(archive["depression_id"]) >= 0
-            checks.append(river_flow_against_saved_elevation(
-                archive["elevation"], receivers, land=land,
-                is_river=archive["is_river"] if "is_river" in names else None,
-                exception_mask=exceptions))
+        checks.extend(saved_hydrology_checks(archive))
         width = int(np.asarray(archive["elevation"]).shape[1]) \
             if "elevation" in names else None
     provenance_path = root / "moisture_provenance.json"

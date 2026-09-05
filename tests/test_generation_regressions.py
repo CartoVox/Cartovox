@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from generate import build_world
 from world.config import CONFIG
-from world.scientific_validation import validate_saved_archive
+from world.scientific_validation import validate_saved_archive, validate_saved_world
 
 
 def test_generated_world_lake_topology_matches_health_report(tmp_path):
@@ -41,3 +41,11 @@ def test_generated_world_lake_topology_matches_health_report(tmp_path):
     assert lake_check["evidence"]["invalid_outlets"] == 0
     for lake in graph["lakes"]:
         assert bool(lake["hydrologically_open"]) == (lake["outlet"] is not None)
+
+    saved_checks = {row["id"]: row for row in validate_saved_world(tmp_path)["checks"]}
+    for identifier in ("hydrology.downstream_graph",
+                       "hydrology.downhill_flow_filled_elevation",
+                       "hydrology.downhill_flow_routing_elevation"):
+        assert saved_checks[identifier]["status"] == "pass", saved_checks[identifier]
+    assert saved_checks["hydrology.downhill_flow_filled_elevation"]["evidence"][
+        "exception_count"] == 0

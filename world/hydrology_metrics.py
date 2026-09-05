@@ -39,7 +39,7 @@ HYDROLOGY_METRIC_LABELS = {
     "bifurcation_ratio_basin_median": "median per-basin Horton bifurcation ratio",
     "hack_exponent": "Hack's law exponent (length vs basin area)",
     "hypsometric_integral_mean": "mean basin hypsometric integral",
-    "reach_uphill_share": "share of reaches ending higher than they start",
+    "reach_uphill_share": "share of reaches ending higher on displayed terrain",
     "seasonal_flow_closure": "seasonal discharge closure (relative)",
     "water_balance_ratio": "outlet discharge / land runoff volume",
     "delta_coastal_share": "deltas whose mouth touches the sea",
@@ -412,8 +412,9 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
     if outside("reach_uphill_share"):
         findings.append({"metric": "reach_uphill_share",
                          "stage": "terrain conditioning",
-                         "why": "reaches climb on the saved elevation, so "
-                                "carving or filling diverged from the field"})
+                         "why": "reaches climb on delivered terrain; compare "
+                                "filled and routing surfaces before attributing "
+                                "this to a routing failure"})
     if outside("bifurcation_ratio_basin_median"):
         findings.append({"metric": "bifurcation_ratio_basin_median",
                          "stage": "thresholding",
@@ -518,8 +519,9 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
     }
     return {
         "schema_version": HYDROLOGY_METRICS_SCHEMA_VERSION,
-        "scope": ("Regional, non-CFD river routing measured on the saved "
-                  "world; author-carved rivers are part of the measured field."),
+        "scope": ("Regional, non-CFD river metrics measured on the saved world. "
+                  "Reach uphill share uses delivered elevation, not the filled "
+                  "hydraulic potential or conditioned routing surface."),
         "metrics": metrics,
         "reference_ranges": {key: list(value) for key, value in REFERENCE_RANGES.items()},
         "detail": {
