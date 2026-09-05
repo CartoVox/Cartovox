@@ -106,6 +106,19 @@ class DesktopPathTests(unittest.TestCase):
         self.assertIs(server, fake_server)
         self.assertEqual(port, 43125)
 
+    def test_source_startup_advertises_the_bound_address_after_host_resolution(self):
+        import studio
+
+        server = mock.Mock()
+        server.server_address = ("127.0.0.1", 43125)
+        server.serve_forever.side_effect = KeyboardInterrupt
+        with mock.patch.object(studio, "create_server", return_value=(server, 43125)), \
+                mock.patch("builtins.print") as output:
+            studio.run_server(port=0, host="localhost")
+
+        output.assert_any_call(" Open your browser at: http://127.0.0.1:43125")
+        server.server_close.assert_called_once_with()
+
     def test_loopback_server_rejects_cross_origin_writes_and_dns_rebinding(self):
         import studio
 

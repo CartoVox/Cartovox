@@ -390,12 +390,11 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertEqual(remote_scripts, [])
 
     def test_a_missing_vendored_library_is_reported_not_replaced(self):
-        self.assertIn("ATLAS_MISSING_VENDOR_ASSETS", self.index)
         self.assertIn("vendor/marked.min.js", self.index)
         self.assertIn("vendor/three.min.js", self.index)
-        self.assertIn("data-atlas-vendor-warning", self.index)
-        self.assertIn("Close warning", self.index)
-        self.assertNotIn("position:fixed;inset:0 0 auto 0", self.index)
+        self.assertIn("atlas:startup-failed", self.index)
+        self.assertIn('id="atlas-startup-error"', self.index)
+        self.assertIn("Reload Atlas Studio", self.index)
 
     def test_dashboard_asset_mime_types_do_not_depend_on_the_windows_registry(self):
         with mock.patch.object(

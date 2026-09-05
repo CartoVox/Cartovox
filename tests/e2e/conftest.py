@@ -231,9 +231,10 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
             daemon=True,
         )
         thread.start()
-        # Use the advertised host.  This also exercises the same Origin/Host
-        # pairing an author sees when launching Studio from the terminal.
-        url = f"http://localhost:{port}/"
+        # Match the bound address and the desktop shell. localhost may choose
+        # IPv6, where this IPv4 server is not listening; an ephemeral client
+        # port collision can then connect back to the browser's own socket.
+        url = f"http://{server.server_address[0]}:{port}/"
         deadline = time.monotonic() + 10
         while True:
             try:
@@ -280,6 +281,14 @@ def browser_engine() -> Iterator[Any]:
         executable = os.environ.get("ATLAS_E2E_EXECUTABLE")
         if executable:
             options["executable_path"] = executable
+        # Playwright traces show a failed request but not the socket/parser
+        # events that caused it. Opt in when investigating transport faults;
+        # Chromium's default capture mode omits cookies and credentials.
+        net_log = os.environ.get("ATLAS_E2E_NET_LOG")
+        if net_log:
+            net_log_path = Path(net_log).resolve()
+            net_log_path.parent.mkdir(parents=True, exist_ok=True)
+            options["args"] = [f"--log-net-log={net_log_path}"]
         browser = runtime.chromium.launch(**options)
         try:
             yield browser

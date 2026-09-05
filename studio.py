@@ -832,7 +832,10 @@ def run_server(port=8080, host="127.0.0.1"):
 
     print("-" * 72)
     print(" ATLAS STUDIO — Local Worldbuilding Workspace")
-    print(f" Open your browser at: http://localhost:{actual_port}")
+    # Advertise the address we actually bound. Resolving localhost can select
+    # IPv6 even though this server listens on IPv4, including a self-connect
+    # when a client's ephemeral port happens to equal the requested port.
+    print(f" Open your browser at: http://{httpd.server_address[0]}:{actual_port}")
     print("    Press Ctrl+C to stop the server.")
     print("-" * 72)
 

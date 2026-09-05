@@ -23,6 +23,36 @@ ES modules are not mixed into this phase: doing so would introduce a second
 loading lifecycle and different local-file/package behavior. A future build
 system can replace this contract only as an intentional compatibility change.
 
+## Startup recovery
+
+The source server advertises its bound numeric address; browser journeys use
+that address too, matching the desktop shell's IPv4 loopback URL. Do not replace
+it with `localhost` while the server only listens on IPv4. On macOS, Chromium
+can try `::1` and select a client port equal to the server's ephemeral port. The
+socket then connects to itself and receives its own HTTP request, producing
+`ERR_INVALID_HTTP_RESPONSE` without reaching Atlas. The captured socket chain
+and a separate no-listener reproduction are retained under
+`out/astra-startup-2026-09-05/`.
+
+The inline guard in `index.html` runs before external scripts, independently of
+the dashboard's controllers and stylesheets. A failed script, incomplete vendor
+library, or uncaught initialization error opens a native modal with a Reload
+action. The browser keeps the partially initialized dashboard inert. Reload
+does not reset browser storage or mutate saved projects. The guard keeps browser
+errors available to diagnostics; it does not retry downloads automatically or
+fetch substitute code.
+
+`app.js` emits `atlas:ready` after its initialization and draft restoration
+finish. The guard then removes its error listeners: later operation failures
+belong to their domain's recovery UI. This signal does not promise that every
+optional API request or generated output succeeded.
+
+For transport faults that a Playwright trace cannot explain, opt into Chromium
+network logging with `ATLAS_E2E_NET_LOG=/absolute/path/netlog.json` when running
+the browser suite. The browser writes the log on close, using its default
+capture mode. Use the isolated test library and retain the log alongside the
+failure trace; a clean rerun alone does not establish an intermittent fix.
+
 `storage-manager.js` follows the same contract: it owns the Storage and
 display-cache disclosure inside App settings, receives `request` and
 `formatting` explicitly, and exposes `init`/`dispose`.

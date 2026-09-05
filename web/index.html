@@ -6,6 +6,67 @@
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>Atlas Studio</title>
   <meta name="theme-color" content="#131417">
+  <!-- Recovery must load with the document: another external script cannot
+       report its own failed download. Keep its controls independent of the
+       dashboard controllers and stylesheets. -->
+  <style>
+    #atlas-startup-error {
+      box-sizing: border-box; width: 32rem; max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 32px); margin: auto; padding: 24px;
+      border: 1px solid #626b79; border-radius: 12px; overflow: auto;
+      background: #202329; color: #f3eee5; font: 16px/1.5 system-ui, sans-serif;
+      box-shadow: 0 16px 60px #0008;
+    }
+    #atlas-startup-error:not([open]) { display: none; }
+    #atlas-startup-error::backdrop { background: #000b; }
+    #atlas-startup-error h1 { margin: 0 0 16px; font: 600 24px/1.25 system-ui, sans-serif; }
+    #atlas-startup-error p { margin: 0 0 16px; }
+    #atlas-startup-error button {
+      padding: 10px 18px; border: 1px solid #b8ccec; border-radius: 6px;
+      background: #c7d8f2; color: #162032; font: 600 16px/1.5 system-ui, sans-serif;
+      cursor: pointer;
+    }
+    #atlas-startup-error button:focus-visible { outline: 3px solid #e4efff; outline-offset: 3px; }
+  </style>
+  <script data-atlas-startup-guard>
+    (function () {
+      'use strict';
+      var failed = false;
+      function showFailure() {
+        var dialog = document.getElementById('atlas-startup-error');
+        if (!failed || !dialog || dialog.open) return;
+        dialog.showModal();
+        document.getElementById('atlas-startup-reload').focus();
+      }
+      function fail() {
+        failed = true;
+        showFailure();
+      }
+      function onError(event) {
+        // Ignore images and other optional resources. A missing script or an
+        // uncaught exception before initialization finishes is a boot fault.
+        if ((event.target && event.target.tagName === 'SCRIPT')
+            || event instanceof ErrorEvent) fail();
+      }
+      window.addEventListener('error', onError, true);
+      window.addEventListener('unhandledrejection', fail);
+      window.addEventListener('atlas:startup-failed', fail);
+      window.addEventListener('atlas:ready', function () {
+        // Later operation errors belong to the operation's own recovery UI.
+        window.removeEventListener('error', onError, true);
+        window.removeEventListener('unhandledrejection', fail);
+        window.removeEventListener('atlas:startup-failed', fail);
+      }, { once: true });
+      document.addEventListener('DOMContentLoaded', function () {
+        var dialog = document.getElementById('atlas-startup-error');
+        dialog.addEventListener('cancel', function (event) { event.preventDefault(); });
+        document.getElementById('atlas-startup-reload').addEventListener('click', function () {
+          window.location.reload();
+        });
+        showFailure();
+      }, { once: true });
+    })();
+  </script>
   <link rel="icon" href="app-icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="app-icon-180.png">
   <link rel="manifest" href="app.webmanifest">
@@ -117,45 +178,25 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/marked.min.js"></script>
   <script>
-    // Atlas runs offline. A vendored library that failed to load used to be repaired by
-    // pulling an unpinned, unhashed script from a public CDN into the origin
-    // that holds the session token — a supply-chain hole opened by a build
-    // packaging mistake. Say so plainly instead; an incomplete install is a
-    // bug to report, not something to paper over with someone else's code.
+    // A successful HTTP response can still contain an incomplete library.
+    // Keep recovery local; never replace executable assets from a CDN.
     (function () {
-      var missing = [];
-      if (typeof THREE === 'undefined') missing.push('vendor/three.min.js');
-      if (typeof marked === 'undefined') missing.push('vendor/marked.min.js');
-      if (!missing.length) return;
-      window.ATLAS_MISSING_VENDOR_ASSETS = missing;
-      document.addEventListener('DOMContentLoaded', function () {
-        var banner = document.createElement('div');
-        banner.setAttribute('role', 'alert');
-        banner.setAttribute('data-atlas-vendor-warning', '');
-        banner.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;'
-          + 'display:flex;align-items:flex-start;gap:12px;max-width:520px;'
-          + 'padding:12px 14px;border:1px solid #a84a4a;border-radius:10px;'
-          + 'background:#5b1d1d;color:#fbeaea;box-shadow:0 12px 36px #0008;'
-          + 'font:14px/1.5 system-ui,sans-serif;text-align:left;';
-        var message = document.createElement('span');
-        message.textContent = 'Atlas could not load local dashboard scripts ('
-          + missing.join(', ') + '). The dashboard may be limited. Close and '
-          + 'reopen Atlas Studio; if this continues, install the latest official build.';
-        var close = document.createElement('button');
-        close.type = 'button';
-        close.setAttribute('aria-label', 'Close warning');
-        close.textContent = '\u00d7';
-        close.style.cssText = 'flex:0 0 auto;border:0;background:transparent;'
-          + 'color:inherit;font:700 20px/1 system-ui,sans-serif;cursor:pointer;';
-        close.addEventListener('click', function () { banner.remove(); });
-        banner.appendChild(message);
-        banner.appendChild(close);
-        document.body.appendChild(banner);
-      });
+      if (typeof THREE === 'undefined' || typeof marked === 'undefined') {
+        window.dispatchEvent(new Event('atlas:startup-failed'));
+      }
     })();
   </script>
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
+
+  <dialog id="atlas-startup-error" aria-labelledby="atlas-startup-error-title"
+          aria-describedby="atlas-startup-error-detail">
+    <h1 id="atlas-startup-error-title">Atlas could not finish loading</h1>
+    <p id="atlas-startup-error-detail">The dashboard did not start correctly.
+      Reload to try again. If this continues, close and reopen Atlas Studio.</p>
+    <p>Reloading does not delete your saved worlds.</p>
+    <button id="atlas-startup-reload" type="button" autofocus>Reload Atlas Studio</button>
+  </dialog>
 
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->

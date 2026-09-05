@@ -215,7 +215,8 @@ python3 -m pip install -r requirements.txt
 python3 studio.py
 ```
 
-Open **<http://localhost:8080>**.
+Open the address printed in the terminal (by default **<http://127.0.0.1:8080>**).
+It matches the IPv4 address where the local server listens.
 
 ### Native desktop development preview
 

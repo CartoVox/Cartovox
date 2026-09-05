@@ -1488,6 +1488,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Last, deliberately: opening a prior world resets the sheet, so anything
   // restored before this point would be silently thrown away again.
   await restoreSettingsDraft();
+  window.dispatchEvent(new Event('atlas:ready'));
 });
 
 // ==========================================================================
