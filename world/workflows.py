@@ -34,7 +34,7 @@ SCHEMA_VERSION = 5
 #: that does not exist is a failing test rather than a dead button.
 TABS = ("explorer", "history", "compare", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle", "settings",
-        "dossier", "archive")
+        "dossier", "manuscript", "archive")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -99,6 +99,7 @@ WORKSPACE_ROUTES = {
     "chronicle": "purpose:writing",
     "settings": "path:import, path:draw and capability_tour:saved_recipes",
     "dossier": "purpose:writing",
+    "manuscript": "purpose:writing",
     "archive": "world prerequisite and purpose:writing",
 }
 
@@ -275,10 +276,12 @@ PURPOSES: tuple = (
         "atlas": False,
         "nation_brief": True,
         "domestication_intent": True,
-        "tools": ("dossier", "chronicle", "studio", "archive"),
+        "tools": ("dossier", "manuscript", "chronicle", "studio", "archive"),
         "actions": (
             _action("Open the codex", "dossier",
                     "Realms, cultures, religions and hooks"),
+            _action("Write the book", "manuscript",
+                    "Chapters saved as Markdown in the vault"),
             _action("Lay out the chronicle", "chronicle",
                     "Eras and events on the map"),
         ),

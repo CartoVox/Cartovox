@@ -758,9 +758,104 @@ def get_presentation(_world_id: str, world_dir: str, _query: Query,
                          "options": projection_options()})
 
 
+def _manuscript_error(exc: Exception) -> JsonResponse:
+    from world.manuscript import ManuscriptNotFound
+
+    status = 404 if isinstance(exc, ManuscriptNotFound) else 400
+    return JsonResponse({"error": error_text(exc)}, status)
+
+
+def get_manuscript(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """Every book the author is writing in this world, with chapter summaries."""
+    from world.manuscript import list_manuscript
+
+    try:
+        return JsonResponse(list_manuscript(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_chapter(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """One chapter's text and version, plus its history listing."""
+    from world.manuscript import read_chapter
+
+    try:
+        return JsonResponse(read_chapter(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "chapter", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_history(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """An earlier saved copy of a chapter, never the live file."""
+    from world.manuscript import read_history
+
+    try:
+        return JsonResponse(read_history(
+            world_dir, query_value(query, "book", ""),
+            query_value(query, "chapter", ""), query_value(query, "stamp", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """Vault pages a wiki link can target, for the editor's autocomplete."""
+    from world.manuscript import list_link_targets
+
+    try:
+        return JsonResponse(list_link_targets(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_figures(_world_id: str, world_dir: str, _query: Query,
+                           _params: Mapping[str, str]) -> JsonResponse:
+    """Maps and city plans a chapter can embed."""
+    from world.manuscript import list_figures
+
+    try:
+        return JsonResponse(list_figures(world_dir))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Links without a page and names the world has not heard of, per chapter."""
+    from world.manuscript import continuity_report
+
+    try:
+        return JsonResponse(continuity_report(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
+                          _params: Mapping[str, str]) -> RouteResponse:
+    """One book in chapter order as docx, Markdown or a Scrivener package."""
+    from world.manuscript import export_book
+
+    try:
+        result = export_book(world_dir, query_value(query, "book", ""),
+                             query_value(query, "format", "docx"))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type=result["content_type"])
+
+
 def get_world_file(_world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
-    file_path = os.path.realpath(os.path.join(world_dir, params.get("path", "")))
+    # Browsers percent-encode the spaces and brackets that vault page names
+    # carry (``lands/Mithiath (phys_0035).md``); decode before resolving so
+    # the containment check sees the real path.
+    relative = urllib.parse.unquote(params.get("path", ""))
+    file_path = os.path.realpath(os.path.join(world_dir, relative))
     if not file_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid path"}, 400)
     return _projected(FileResponse(file_path), world_dir, query)
@@ -1011,6 +1106,20 @@ WORLD_READ_ROUTES = (
                  "climate-plausibility", get_climate_plausibility),
     _world_route("/api/worlds/{world_id}/feature-selection",
                  "feature-selection", get_feature_selection),
+    _world_route("/api/worlds/{world_id}/manuscript/chapter",
+                 "manuscript/chapter", get_manuscript_chapter),
+    _world_route("/api/worlds/{world_id}/manuscript/history",
+                 "manuscript/history", get_manuscript_history),
+    _world_route("/api/worlds/{world_id}/manuscript/links",
+                 "manuscript/links", get_manuscript_links),
+    _world_route("/api/worlds/{world_id}/manuscript/figures",
+                 "manuscript/figures", get_manuscript_figures),
+    _world_route("/api/worlds/{world_id}/manuscript/continuity",
+                 "manuscript/continuity", get_manuscript_continuity),
+    _world_route("/api/worlds/{world_id}/manuscript/export",
+                 "manuscript/export", get_manuscript_export),
+    _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
+                 get_manuscript),
     _world_route("/api/worlds/{world_id}/file/{path}",
                  r"file/(?P<path>.*)", get_world_file),
     _world_route("/api/worlds/{world_id}/annotations", "annotations", get_annotations),

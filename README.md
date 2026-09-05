@@ -941,6 +941,45 @@ rules and premise; `novels/_template/` is a per-book plan/characters/beats
 scaffold. Structured canon should live in `lore_overrides.json`; free-form
 author pages can live anywhere outside `codex/_generated/`.
 
+### Writing the book in the studio
+
+The Write workspace has a **Manuscript** tab. A book is a folder under
+`codex/novels/<Book>/` with one Markdown file per chapter and a small
+`manuscript.json` that records order, status and word targets, so a chapter
+written in the studio is at once an Obsidian page, part of the vault zip, and a
+page in the Scrivener and Ellipsus transfers. The editor autosaves after a
+pause, on blur, and on Ctrl/Cmd+S; every save first copies the previous text
+into `.history/` beside the chapter (the newest fifty copies are kept), and a
+save based on a stale copy is refused with both texts shown rather than
+overwriting either. Unsaved text is also mirrored in the browser and offered
+back when the chapter reopens. Moving a chapter or book to the trash places it
+under `codex/novels/.trash/`; nothing is deleted. The studio exposes the same
+layer at `GET/PATCH /api/worlds/<id>/manuscript` and
+`GET /api/worlds/<id>/manuscript/chapter`. Manuscript writes never touch a
+world field: see `MANUSCRIPT-EDITOR-IMPLEMENTATION-PLAN.md` for the phases
+that follow.
+
+The editor itself is ProseMirror, vendored as one file
+(`web/vendor/atlas-editor.min.js`, rebuilt from `tools/atlas-editor/`), with a
+Markdown schema that keeps `[[wiki links]]` intact. Type `[[` and a name to
+link any vault page — realms, cities, cultures, places of power, natural
+regions, your own notes, other chapters — and click a link to read that page
+in the **World** panel beside the chapter without leaving the manuscript.
+Bold, italic, headings, quotes, lists and scene breaks have buttons and the
+usual shortcuts; `# `, `> `, `- ` and `---` convert as you type. If the
+editor bundle fails to load, the plain text editor takes over.
+
+The **Style** tab sets the book: author and subtitle, font, headings, size,
+line height, margins, paragraph style, running header, footer, page size and
+chapter numbering. The editor writes in that style, and **Read** sets the
+whole book as pages of the chosen size with a title page, running headers and
+page numbers; **Print / PDF** prints those pages. **Insert map…** places a
+whole-world sheet, plate or city plan in the chapter, and the **Checks** tab
+reports links with no vault page, names the world has never heard of, and
+chapters short of their target. **Export book…** writes the book in chapter
+order as a Word document with a running header and page numbers, a single
+Markdown file, or a Scrivener package, under `renders/manuscript/`.
+
 ### Version control
 
 The repository tracks code while generated worlds (`worlds/`, `out/`) are

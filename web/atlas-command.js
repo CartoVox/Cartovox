@@ -27,13 +27,14 @@
   const TAB_LABELS = Object.freeze({
     explorer: 'Brief', history: 'Deep Time', compare: 'Compare', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
-    dossier: 'Codex', archive: 'Library', settings: 'Advanced settings',
+    dossier: 'Codex', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
     'region-project': 'Regional project',
   });
   const TAB_OF_SECTION = Object.freeze({
     'tab-explorer': 'explorer', 'tab-history': 'history', 'tab-compare': 'compare',
     'tab-studio': 'studio', 'tab-atlas': 'atlas', 'tab-travel': 'travel',
     'tab-campaign': 'campaign', 'tab-chronicle': 'chronicle', 'tab-dossier': 'dossier',
+    'tab-manuscript': 'manuscript',
     'tab-archive': 'archive', 'tab-settings': 'settings', 'tab-region-project': 'region-project',
   });
   /* Map tools and their keys. The letter is the first sound of the tool

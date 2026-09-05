@@ -104,3 +104,48 @@ coastal raster's zero outside its coastal band must not replace an ocean value.
 Null means no applicable recorded measurement, while a saved zero remains zero.
 The UI states why lake and inland tides are absent and preserves the distinction
 between regional estimates and a local tide table.
+
+## Manuscript
+
+`web/manuscript.js` owns the Manuscript tab under the same lifecycle contract
+as Chronicle: `create(context)` receives the document, state, transport,
+storage and dialog helpers explicitly; `init` is idempotent and `dispose`
+removes every listener and timer. The controller holds one `view`: the text in
+the textarea, the last text the server acknowledged, and that copy's version.
+`world/manuscript.py` is the only writer of `codex/novels/`; it never reads a
+world field, and `tests/test_manuscript.py` hashes every other file in a world
+across a full editing session to prove it.
+
+Saving is the trust boundary. A keystroke mirrors the text into
+`localStorage` under `atlasStudio.manuscriptDraft.v1:<world>/<book>/<chapter>`
+and arms a 1.5 s autosave; blur, tab changes (`flushManuscript` from
+`workspace-navigation.js`), `visibilitychange` and Ctrl/Cmd+S flush at once.
+A save carries the version it was based on; HTTP 409 opens the conflict
+notice with both word counts, makes the textarea read-only, and leaves the
+draft in place until the author keeps theirs or takes the saved copy. A
+failed save keeps the draft and reports the server's message in the status
+note, which carries `role="status"` so `ui-hints.js` leaves it visible.
+
+The writing surface is `AtlasEditorKit`, a single classic-script bundle at
+`web/vendor/atlas-editor.min.js` built by `tools/atlas-editor/build.mjs` from
+ProseMirror and prosemirror-markdown, following the `three.min.js` precedent
+rather than introducing a bundler. Its schema adds an atomic inline
+`wikilink` node so `[[Page]]` and `[[path|alias]]` survive the Markdown round
+trip. `manuscript.js` wraps the kit behind a small surface object (`getText`,
+`setText`, `setReadOnly`, `acceptLink`, `command`) and falls back to the
+textarea surface when the kit is absent, so every save path is shared. The
+completion menu is a ProseMirror plugin registered before the keymaps so it
+owns Enter, Tab and the arrows; targets come from `GET /manuscript/links`.
+The world panel fetches a page through the world file route and renders it
+with the codex browser's sanitiser, never with `innerHTML` of raw Markdown.
+
+Book style lives in `manuscript.json` and is applied as CSS variables
+(`--ms-font`, `--ms-heading-font`, `--ms-size`, `--ms-line`, `--ms-measure`)
+on the manuscript surface; every rule that sets the prose face reads those
+variables, and a rule later in the stylesheet must not restate the font. The
+read view measures blocks in an off-screen flow that carries the same
+variables and page width, then moves the measured nodes into page articles
+(`paginate` is a pure function under test); printing toggles
+`body.manuscript-printing` so only the pages are visible. Figures are the
+one place the manuscript builds an `<img>`: its `src` is only ever the world
+file route for a path that matches the same pattern the server enforces.

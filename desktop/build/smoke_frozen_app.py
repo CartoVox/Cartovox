@@ -48,6 +48,7 @@ RUNTIME_ASSETS = {
     "layout-presets.js": "application/javascript; charset=utf-8",
     "vendor/marked.min.js": "application/javascript; charset=utf-8",
     "vendor/three.min.js": "application/javascript; charset=utf-8",
+    "vendor/atlas-editor.min.js": "application/javascript; charset=utf-8",
     "vendor/fonts/Inter-Variable.ttf": "font/ttf",
 }
 FIXTURE_WORLD_ID = "world_professionalization"

@@ -208,6 +208,7 @@ SERVICE_OWNER_RULES = (
     ("/checkpoint", "world.manifest"),
     ("/edits", "world.feature_edits"),
     ("/lore_overrides", "world.lore_override"),
+    ("/manuscript", "world.manuscript"),
     ("/lore-map", "world.lore_map"),
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),
@@ -345,6 +346,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if pattern.endswith((
                 "/downscale/image", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
+                "/manuscript/export",
                 "/render-studio/download",
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"

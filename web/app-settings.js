@@ -569,6 +569,7 @@
       'atlas.createRoute',
       'atlas.capabilityTourDismissed.v1',
       'atlasStudio.commandRecent.v1',
+      'atlasStudio.manuscriptSide.v1',
       'atlasStudio.mapMinimap',
       'atlasStudio.mapGrid',
       'atlasStudio.dismissedUpdateVersion',

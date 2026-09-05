@@ -30,6 +30,8 @@
       const loadTravelLab = context.loadTravelLab || (() => {});
       const loadCampaigns = context.loadCampaigns || (() => {});
       const loadHistoricalMap = context.loadHistoricalMap || (() => {});
+      const loadManuscript = context.loadManuscript || (() => {});
+      const flushManuscript = context.flushManuscript || (() => {});
       const restoreSettingsDraft = context.restoreSettingsDraft || (() => {});
       const renderActiveCodexView = context.renderActiveCodexView || (() => {});
       const renderCompareGrid = context.renderCompareGrid || (() => {});
@@ -111,6 +113,8 @@
         if (tabId === 'travel') loadTravelLab();
         if (tabId === 'campaign') loadCampaigns();
         if (tabId === 'chronicle') loadHistoricalMap();
+        if (tabId === 'manuscript') loadManuscript();
+        else flushManuscript();
         if (tabId === 'explorer') restoreSettingsDraft();
         if (tabId === 'dossier') renderActiveCodexView();
         if (tabId === 'compare') renderCompareGrid();

@@ -177,6 +177,7 @@
   <!-- JS libraries are vendored locally and are never fetched remotely. -->
   <script src="vendor/three.min.js"></script>
   <script src="vendor/marked.min.js"></script>
+  <script src="vendor/atlas-editor.min.js"></script>
   <script>
     // A successful HTTP response can still contain an incomplete library.
     // Keep recovery local; never replace executable assets from a CDN.
@@ -312,6 +313,9 @@
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Codex" aria-controls="tab-dossier" title="Lore and writing">
           <svg class="icon"><use href="#i-lore"/></svg><span>Codex</span>
+        </button>
+        <button class="tab-btn" data-workspace="write" data-tab="manuscript" aria-label="Manuscript" aria-controls="tab-manuscript" title="Write the book inside the world's vault">
+          <svg class="icon"><use href="#i-chronicle"/></svg><span>Manuscript</span>
         </button>
         <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" aria-controls="tab-archive" aria-current="page" title="Saved worlds and recoverable trash">
           <svg class="icon"><use href="#i-library"/></svg><span>Library</span>
@@ -3333,6 +3337,207 @@
         </div>
       </section>
 
+      <!-- ---------------------------------------------- Manuscript ---- -->
+      <section id="tab-manuscript" class="tab-view">
+        <div class="manuscript-layout">
+          <aside class="side-panel manuscript-rail" data-collapsible
+                 data-collapse-label="Manuscript chapters">
+            <div class="side-head">
+              <span class="eyebrow">Write in the vault</span>
+              <h2>Books and chapters</h2>
+              <p>Each chapter is a Markdown file under <code>codex/novels/</code> in the world folder. Obsidian, the vault zip and the Scrivener export see it at once.</p>
+            </div>
+            <label class="travel-field"><span>Book</span>
+              <select id="manuscript-book-select" aria-label="Book"></select>
+            </label>
+            <div class="manuscript-book-actions">
+              <button type="button" id="manuscript-new-book" class="btn btn-primary btn-sm">New book</button>
+              <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm">Rename</button>
+              <button type="button" id="manuscript-delete-book" class="btn btn-ghost btn-sm">Trash book</button>
+            </div>
+            <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
+            <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters"></ol>
+            <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block">＋ Add chapter</button>
+          </aside>
+
+          <div class="manuscript-main" id="manuscript-main">
+            <div class="empty-state" id="manuscript-empty">
+              <p>Open a world from the library to write in its vault.</p>
+            </div>
+            <div class="manuscript-workspace hidden" id="manuscript-workspace">
+              <header class="manuscript-toolbar">
+                <div class="manuscript-heading">
+                  <h2 id="manuscript-title"></h2>
+                  <span class="manuscript-words" id="manuscript-words"></span>
+                  <span class="manuscript-save-state" id="manuscript-status" role="status" aria-live="polite"></span>
+                </div>
+                <div class="manuscript-tools">
+                  <label class="manuscript-tool"><span>Status</span>
+                    <select id="manuscript-chapter-status" aria-label="Chapter status">
+                      <option value="outline">Outline</option>
+                      <option value="draft">Draft</option>
+                      <option value="revising">Revising</option>
+                      <option value="done">Done</option>
+                    </select>
+                  </label>
+                  <label class="manuscript-tool"><span>Target</span>
+                    <input id="manuscript-target" type="number" min="0" step="100" inputmode="numeric" placeholder="words" aria-label="Target words">
+                  </label>
+                  <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm" aria-label="Move chapter up">↑</button>
+                  <button type="button" id="manuscript-move-down" class="btn btn-ghost btn-sm" aria-label="Move chapter down">↓</button>
+                  <button type="button" id="manuscript-rename-chapter" class="btn btn-ghost btn-sm">Rename</button>
+                  <button type="button" id="manuscript-delete-chapter" class="btn btn-ghost btn-sm">Trash</button>
+                  <select id="manuscript-history" class="manuscript-history" aria-label="Restore an earlier copy"></select>
+                  <button type="button" id="manuscript-side-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Show the world panel beside the chapter">World</button>
+                  <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Set the whole book as pages, with running headers and page numbers">Read</button>
+                  <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
+                    <option value="">Export book…</option>
+                    <option value="docx">Word document (.docx)</option>
+                    <option value="markdown">Markdown (.md)</option>
+                    <option value="scrivener">Scrivener package (.zip)</option>
+                  </select>
+                  <button type="button" id="manuscript-save" class="btn btn-primary btn-sm" disabled>Save</button>
+                </div>
+              </header>
+              <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Formatting">
+                <button type="button" class="btn btn-ghost btn-sm" data-format="bold" title="Bold (Ctrl/Cmd+B)"><strong>B</strong></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="italic" title="Italic (Ctrl/Cmd+I)"><em>I</em></button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading1" title="Chapter-level heading">H1</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading" title="Section heading">H2</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="heading3" title="Minor heading">H3</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="paragraph" title="Plain paragraph">¶</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="quote" title="Quote">“ ”</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="list" title="List">•</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="numbered" title="Numbered list">1.</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Scene break">* * *</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a vault page: type [[ and a name">[[ ]]</button>
+                <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled>
+                  <option value="">Insert map…</option>
+                </select>
+                <span class="manuscript-format-gap"></span>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="redo" title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+              </div>
+              <aside class="manuscript-conflict hidden" id="manuscript-conflict" role="alert">
+                <strong>This chapter changed since you opened it.</strong>
+                <p id="manuscript-conflict-text"></p>
+                <div class="manuscript-conflict-actions">
+                  <button type="button" id="manuscript-conflict-keep-mine" class="btn btn-primary btn-sm">Keep mine</button>
+                  <button type="button" id="manuscript-conflict-take-theirs" class="btn btn-ghost btn-sm">Take saved copy</button>
+                </div>
+              </aside>
+              <div class="manuscript-body" id="manuscript-body">
+                <div class="manuscript-editor-pane" id="manuscript-editor-pane">
+                  <div id="manuscript-editor-mount" class="manuscript-editor-mount hidden"></div>
+                  <textarea id="manuscript-editor" class="manuscript-editor" spellcheck="true" aria-label="Chapter text" placeholder="Begin the chapter. Markdown is welcome: *italics*, **bold**, # headings, and [[Place]] links resolve in the vault."></textarea>
+                  <ul id="manuscript-link-menu" class="manuscript-link-menu hidden" role="listbox" aria-label="Vault pages"></ul>
+                </div>
+                <aside id="manuscript-side" class="manuscript-side hidden" aria-label="World panel">
+                  <div class="manuscript-side-tabs" id="manuscript-side-tabs" role="tablist" aria-label="Manuscript panel">
+                    <button type="button" role="tab" data-side-tab="world" class="active" aria-selected="true">World</button>
+                    <button type="button" role="tab" data-side-tab="style" aria-selected="false">Style</button>
+                    <button type="button" role="tab" data-side-tab="checks" aria-selected="false">Checks</button>
+                  </div>
+                  <div id="manuscript-side-world">
+                  <div class="manuscript-side-head">
+                    <span class="eyebrow">The world beside the text</span>
+                    <input id="manuscript-side-search" type="search" placeholder="Find a realm, city, region, page…" aria-label="Search vault pages" autocomplete="off">
+                    <ul id="manuscript-side-results" class="manuscript-side-results"></ul>
+                  </div>
+                  <div class="manuscript-side-empty" id="manuscript-side-empty">
+                    <p>Click a <span class="manuscript-wikilink">[[link]]</span> in the chapter, or search above, to read that codex page here without leaving the manuscript.</p>
+                  </div>
+                  <article class="manuscript-side-article hidden" id="manuscript-side-article">
+                    <header>
+                      <span class="manuscript-side-kind" id="manuscript-side-kind"></span>
+                      <h3 id="manuscript-side-title"></h3>
+                      <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Codex</button>
+                    </header>
+                    <div class="manuscript-side-body dossier-content" id="manuscript-side-body"></div>
+                  </article>
+                  </div>
+                  <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
+                    <p class="manuscript-side-lead">How this book is set, in the editor, the read view and the Word export alike.</p>
+                    <label><span>Author</span><input type="text" data-style-key="author" maxlength="200" placeholder="Name on the title page and running header"></label>
+                    <label><span>Subtitle</span><input type="text" data-style-key="subtitle" maxlength="200" placeholder="Optional"></label>
+                    <label><span>Font</span>
+                      <select data-style-key="font">
+                        <option value="georgia">Georgia</option>
+                        <option value="palatino">Palatino</option>
+                        <option value="baskerville">Baskerville</option>
+                        <option value="times">Times</option>
+                        <option value="charter">Charter</option>
+                        <option value="inter">Inter (sans)</option>
+                        <option value="mono">Courier (typewriter)</option>
+                      </select></label>
+                    <label><span>Headings</span>
+                      <select data-style-key="heading_font">
+                        <option value="display">Atlas display face</option>
+                        <option value="serif">Same as the text</option>
+                        <option value="sans">Inter (sans)</option>
+                      </select></label>
+                    <label><span>Size <output id="manuscript-style-size-value">17px</output></span><input type="range" data-style-key="font_size" min="13" max="26" step="1"></label>
+                    <label><span>Line height</span>
+                      <select data-style-key="line_height">
+                        <option value="1.5">Tight (1.5)</option>
+                        <option value="1.65">Book (1.65)</option>
+                        <option value="1.8">Open (1.8)</option>
+                        <option value="2">Double (2.0)</option>
+                      </select></label>
+                    <label><span>Margins</span>
+                      <select data-style-key="measure">
+                        <option value="narrow">Wide margins (narrow text)</option>
+                        <option value="normal">Book</option>
+                        <option value="wide">Narrow margins (wide text)</option>
+                        <option value="full">Full width</option>
+                      </select></label>
+                    <label><span>Paragraphs</span>
+                      <select data-style-key="paragraphs">
+                        <option value="indent">Indented, no gap (novel)</option>
+                        <option value="spaced">Blank line between (manuscript)</option>
+                      </select></label>
+                    <label><span>Running header</span>
+                      <select data-style-key="header">
+                        <option value="author-title">Author · Title</option>
+                        <option value="author">Author only</option>
+                        <option value="title">Title only</option>
+                        <option value="chapter">Title · Chapter</option>
+                        <option value="none">None</option>
+                      </select></label>
+                    <label><span>Footer</span>
+                      <select data-style-key="footer">
+                        <option value="page">Page number</option>
+                        <option value="page-title">Title · page number</option>
+                        <option value="none">None</option>
+                      </select></label>
+                    <label><span>Page size</span>
+                      <select data-style-key="page_size">
+                        <option value="letter">US Letter</option>
+                        <option value="a4">A4</option>
+                        <option value="trade">Trade 6 × 9 in</option>
+                      </select></label>
+                    <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
+                  </form>
+                  <div id="manuscript-side-checks" class="manuscript-side-checks hidden">
+                    <p class="manuscript-side-lead">Continuity against the world: links with no page, names the world has never heard of, chapters short of their target.</p>
+                    <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm">Run checks</button>
+                    <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
+                  </div>
+                </aside>
+              </div>
+              <div class="manuscript-read hidden" id="manuscript-read">
+                <div class="manuscript-read-bar">
+                  <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <span class="manuscript-read-info" id="manuscript-read-info" role="status" aria-live="polite"></span>
+                  <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" title="Print the set pages or save them as a PDF">Print / PDF</button>
+                </div>
+                <div class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The book as pages"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ------------------------------------------------- Library ---- -->
       <section id="tab-archive" class="tab-view active">
         <div class="page">
@@ -4045,6 +4250,7 @@
   <script src="travel.js"></script>
   <script src="campaign.js"></script>
   <script src="chronicle.js"></script>
+  <script src="manuscript.js"></script>
   <script src="regional-projects.js"></script>
   <script src="lore-editor.js"></script>
   <script src="lands-browser.js"></script>

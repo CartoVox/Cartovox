@@ -372,6 +372,26 @@ const chronicleDomain = window.AtlasChronicle.create({
   clearInterval: timer => window.clearInterval(timer),
 });
 
+const manuscriptDomain = window.AtlasManuscript.create({
+  document,
+  window,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  storage: localStorage,
+  escapeHtml,
+  requestTextInput,
+  requestConfirmation,
+  announceInteraction,
+  editorKit: window.AtlasEditorKit || null,
+  renderMarkdown: (target, markdown) => codexBrowserDomain.renderMarkdown(target, markdown),
+  openCodexArticle: title => codexBrowserDomain.openArticle(title),
+  openExternal: (url, target) => window.open(url, target),
+  print: () => window.print(),
+  switchTab,
+  setTimeout: (callback, delay) => window.setTimeout(callback, delay),
+  clearTimeout: timer => window.clearTimeout(timer),
+});
+
 const regionalProjectsDomain = window.AtlasRegionalProjects.create({
   document,
   annotations: window.AtlasMapAnnotations,
@@ -539,6 +559,8 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   loadTravelLab,
   loadCampaigns,
   loadHistoricalMap,
+  loadManuscript,
+  flushManuscript,
   restoreSettingsDraft,
   renderActiveCodexView,
   renderCompareGrid,
@@ -1411,6 +1433,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCampaignStudio();
   setupRegionalProjects();
   setupChronicle();
+  setupManuscript();
   setupWorldExploration();
   setupMapMeasurement();
   setupCellInspector();
@@ -3255,6 +3278,18 @@ function stopChroniclePlayback() {
 
 function setupChronicle() {
   return chronicleDomain.init();
+}
+
+async function loadManuscript(options = {}) {
+  return manuscriptDomain.load(options);
+}
+
+function flushManuscript() {
+  return manuscriptDomain.flush();
+}
+
+function setupManuscript() {
+  return manuscriptDomain.init();
 }
 
 // ==========================================================================

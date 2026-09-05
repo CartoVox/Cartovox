@@ -178,6 +178,27 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
     return JsonResponse({"overrides": overrides, "lore": lore})
 
 
+def patch_manuscript(_world_id: str, world_dir: str, body: Body,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """One authored manuscript command; a stale save answers 409 with the
+    current text rather than overwriting it."""
+    from world.manager import invalidate_search_index
+    from world.manuscript import (
+        ManuscriptConflict, ManuscriptNotFound, update_manuscript,
+    )
+
+    try:
+        result = update_manuscript(world_dir, body)
+    except ManuscriptConflict as exc:
+        return JsonResponse({"error": str(exc), "conflict": exc.current}, 409)
+    except ManuscriptNotFound as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    invalidate_search_index()
+    return JsonResponse(result)
+
+
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """The projection every sheet of this world is shown in, from now on."""
@@ -217,6 +238,8 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
+    _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
+                 patch_manuscript),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",
                  patch_presentation),
     _world_route("/api/worlds/{world_id}", None, patch_world),

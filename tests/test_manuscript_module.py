@@ -1,0 +1,523 @@
+"""The Manuscript editor saves safely without a DOM and cleans up after itself."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+
+
+def _run(script):
+    module = (WEB / "manuscript.js").as_posix()
+    source = textwrap.dedent(f"""
+        const manuscript = require({json.dumps(module)});
+        const result = (async () => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+# A tiny DOM: elements by id, remembering listeners and classes.
+HARNESS = """
+    const controls = new Map();
+    const listeners = [];
+    function control(id) {
+      if (!controls.has(id)) {
+        const classes = new Set();
+        controls.set(id, {
+          id, value: '', textContent: '', innerHTML: '', disabled: false,
+          dataset: {}, readOnly: false,
+          classList: {
+            toggle(name, force) { force ? classes.add(name) : classes.delete(name); },
+            has(name) { return classes.has(name); },
+          },
+          querySelector() { return { textContent: '' }; },
+          addEventListener(type, handler) { listeners.push(['add', id, type]); },
+          removeEventListener(type, handler) { listeners.push(['remove', id, type]); },
+        });
+      }
+      return controls.get(id);
+    }
+    const doc = {
+      getElementById: control, visibilityState: 'visible',
+      addEventListener(type) { listeners.push(['add', 'document', type]); },
+      removeEventListener(type) { listeners.push(['remove', 'document', type]); },
+    };
+    const store = new Map();
+    const storage = {
+      getItem: key => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: key => store.delete(key),
+    };
+    const calls = [];
+    const server = { books: [], chapter: { markdown: '', version: 'v1' }, saveStatus: 200 };
+    const fetch = async (url, options = {}) => {
+      calls.push({ url, method: options.method || 'GET',
+                   body: options.body ? JSON.parse(options.body) : null,
+                   keepalive: Boolean(options.keepalive) });
+      const json = body => ({ ok: true, status: 200, json: async () => body });
+      if (url.endsWith('/manuscript') && !options.method) {
+        return json({ books: server.books });
+      }
+      if (url.includes('/manuscript/chapter')) {
+        return json({ book: 'Book', chapter: 'One', title: 'One', status: 'draft',
+                      target_words: 0, updated_at: 1, history: [],
+                      markdown: server.chapter.markdown, version: server.chapter.version });
+      }
+      if (options.method === 'PATCH') {
+        const body = JSON.parse(options.body);
+        if (body.action === 'save_chapter') {
+          if (server.saveStatus === 409) {
+            return { ok: false, status: 409, json: async () => ({
+              error: 'changed', conflict: { markdown: 'Theirs', version: 'v9', words: 1 } }) };
+          }
+          if (server.saveStatus !== 200) {
+            return { ok: false, status: server.saveStatus, json: async () => ({ error: 'disk full' }) };
+          }
+          server.chapter = { markdown: body.markdown, version: 'v' + (calls.length + 1) };
+          return json({ saved: { version: server.chapter.version, words: 2, updated_at: 5 },
+                        manuscript: { books: server.books } });
+        }
+        return json({ book: server.books[0], manuscript: { books: server.books } });
+      }
+      return json({});
+    };
+    const timers = [];
+    const controller = manuscript.create({
+      document: doc, state, fetch, storage,
+      requestConfirmation: async () => confirmAnswer,
+      requestTextInput: async () => 'Typed',
+      announceInteraction: (...args) => announcements.push(args),
+      setTimeout: (callback, delay) => { timers.push({ callback, delay }); return timers.length; },
+      clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+      now: () => 1000,
+    });
+    async function runTimers() {
+      const pending = timers.filter(t => !t.cleared && !t.ran);
+      for (const t of pending) { t.ran = true; await t.callback(); }
+    }
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_word_count_and_draft_keys_are_stable():
+    result = _run("""
+        return {
+          empty: manuscript.wordCount(''),
+          words: manuscript.wordCount("It's a well-known road — naïve café."),
+          markdown: manuscript.wordCount('# Heading\\n\\nTwo *words*.'),
+          key: manuscript.draftKey('w1', 'Book', 'One'),
+          delay: manuscript.AUTOSAVE_DELAY_MS,
+        };
+    """)
+    assert result == {
+        "empty": 0, "words": 6, "markdown": 3,
+        "key": "atlasStudio.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_lifecycle_registers_once_and_dispose_removes_everything():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = {}; const controller") + """
+        controller.init();
+        controller.init();
+        const added = listeners.filter(row => row[0] === 'add').length;
+        controller.dispose();
+        controller.dispose();
+        const removed = listeners.filter(row => row[0] === 'remove').length;
+        return { added, removed, ids: Object.keys(controller.ids).length };
+    """)
+    assert result["added"] > 10
+    assert result["added"] == result["removed"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_typing_mirrors_a_draft_then_idle_autosave_clears_it():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        controller.init();
+        await controller.load();
+        const opened = { chapter: controller.view.chapter.chapter, status: controller.view.status };
+        controller.onInput({ target: { value: 'Hello road' } });
+        const draftKey = manuscript.draftKey('w1', 'Book', 'One');
+        const draftWhileTyping = JSON.parse(store.get(draftKey));
+        const statusWhileTyping = controller.view.status;
+        const saveButtonEnabled = !control('manuscript-save').disabled;
+        await runTimers();
+        const save = calls.find(row => row.body && row.body.action === 'save_chapter');
+        return {
+          opened, draftWhileTyping, statusWhileTyping, saveButtonEnabled,
+          saveBody: save && save.body, draftAfter: store.has(draftKey),
+          statusAfter: controller.view.status, version: controller.view.version,
+          dirty: controller.isDirty(), words: control('manuscript-words').textContent,
+          statusText: control('manuscript-status').textContent,
+        };
+    """)
+    assert result["opened"] == {"chapter": "One", "status": "saved"}
+    assert result["draftWhileTyping"] == {"text": "Hello road", "version": "v1", "at": 1000}
+    assert result["statusWhileTyping"] == "unsaved"
+    assert result["saveButtonEnabled"] is True
+    assert result["saveBody"] == {
+        "action": "save_chapter", "book": "Book", "chapter": "One",
+        "markdown": "Hello road", "base_version": "v1",
+    }
+    assert result["draftAfter"] is False
+    assert result["statusAfter"] == "saved"
+    assert result["dirty"] is False
+    assert result["words"] == "2 words"
+    assert result["statusText"] == "Saved"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_stale_save_shows_conflict_and_keep_mine_forces_with_current_version():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        controller.init();
+        await controller.load();
+        controller.onInput({ target: { value: 'Mine' } });
+        server.saveStatus = 409;
+        await controller.flush();
+        const conflict = {
+          status: controller.view.status, readOnly: control('manuscript-editor').readOnly,
+          hidden: control('manuscript-conflict').classList.has('hidden'),
+          announced: announcements.map(row => row[1]),
+          draftKept: store.has(manuscript.draftKey('w1', 'Book', 'One')),
+        };
+        server.saveStatus = 200;
+        await controller.keepMine();
+        const forced = calls.filter(row => row.body && row.body.action === 'save_chapter').pop().body;
+        return { conflict, forced, after: controller.view.status, text: controller.view.text };
+    """)
+    assert result["conflict"] == {
+        "status": "conflict", "readOnly": True, "hidden": False,
+        "announced": ["Chapter changed elsewhere"], "draftKept": True,
+    }
+    assert result["forced"]["base_version"] == "v9"
+    assert result["forced"]["markdown"] == "Mine"
+    assert result["after"] == "saved"
+    assert result["text"] == "Mine"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_take_theirs_discards_the_draft_and_failed_saves_keep_it():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        controller.init();
+        await controller.load();
+        controller.onInput({ target: { value: 'Mine' } });
+        server.saveStatus = 409;
+        await controller.flush();
+        controller.takeTheirs();
+        const theirs = { text: controller.view.text, version: controller.view.version,
+                         status: controller.view.status,
+                         draft: store.has(manuscript.draftKey('w1', 'Book', 'One')) };
+        server.saveStatus = 500;
+        controller.onInput({ target: { value: 'Again' } });
+        await controller.flush();
+        const failed = { status: controller.view.status,
+                         detail: control('manuscript-status').textContent,
+                         draft: JSON.parse(store.get(manuscript.draftKey('w1', 'Book', 'One'))).text };
+        return { theirs, failed };
+    """)
+    assert result["theirs"] == {"text": "Theirs", "version": "v9", "status": "saved", "draft": False}
+    assert result["failed"] == {"status": "error", "detail": "Not saved · disk full", "draft": "Again"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_unsaved_draft_is_offered_when_the_chapter_reopens():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = true; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        server.chapter = { markdown: 'Saved text', version: 'v1' };
+        store.set(manuscript.draftKey('w1', 'Book', 'One'),
+                  JSON.stringify({ text: 'Recovered draft', version: 'v1', at: 1 }));
+        controller.init();
+        await controller.load();
+        const restored = { text: controller.view.text, status: controller.view.status,
+                           editor: control('manuscript-editor').value };
+        await runTimers();
+        const saved = calls.filter(row => row.body && row.body.action === 'save_chapter').pop().body;
+        confirmAnswer = false;
+        store.set(manuscript.draftKey('w1', 'Book', 'One'),
+                  JSON.stringify({ text: 'Declined draft', version: 'v1', at: 1 }));
+        await controller.openChapter('Book', 'One');
+        return { restored, saved: saved.markdown,
+                 declined: { text: controller.view.text,
+                             draft: store.has(manuscript.draftKey('w1', 'Book', 'One')) } };
+    """)
+    assert result["restored"] == {"text": "Recovered draft", "status": "unsaved", "editor": "Recovered draft"}
+    assert result["saved"] == "Recovered draft"
+    assert result["declined"]["draft"] is False
+    assert result["declined"]["text"] == "Recovered draft"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_no_world_renders_the_empty_state_and_nothing_is_fetched():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: null }; const controller") + """
+        controller.init();
+        await controller.load();
+        return { calls: calls.length, empty: control('manuscript-empty').classList.has('hidden'),
+                 workspace: control('manuscript-workspace').classList.has('hidden'),
+                 newBook: control('manuscript-new-book').disabled };
+    """)
+    assert result == {"calls": 0, "empty": False, "workspace": True, "newBook": True}
+
+
+def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
+    ids = (
+        "manuscript-book-select", "manuscript-new-book", "manuscript-rename-book",
+        "manuscript-delete-book", "manuscript-book-words", "manuscript-chapter-list",
+        "manuscript-new-chapter", "manuscript-empty", "manuscript-workspace",
+        "manuscript-title", "manuscript-editor", "manuscript-status",
+        "manuscript-words", "manuscript-chapter-status", "manuscript-target",
+        "manuscript-move-up", "manuscript-move-down", "manuscript-rename-chapter",
+        "manuscript-delete-chapter", "manuscript-save", "manuscript-history",
+        "manuscript-conflict", "manuscript-conflict-text",
+        "manuscript-conflict-keep-mine", "manuscript-conflict-take-theirs",
+    )
+    for control in ids:
+        assert f'id="{control}"' in INDEX, control
+    assert 'id="manuscript-status" role="status"' in INDEX
+    assert 'data-workspace="write" data-tab="manuscript"' in INDEX
+    assert '<script src="manuscript.js"></script>' in INDEX
+    assert INDEX.index('<script src="manuscript.js">') < INDEX.index('<script src="app.js">')
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_server_without_the_routes_is_named_instead_of_a_shrug():
+    result = _run("""
+        const announcements = [];
+        const controller = manuscript.create({
+          document: { getElementById: () => null },
+          state: { activeWorldId: 'w1' },
+          fetch: async () => ({ ok: false, status: 404, json: async () => { throw new Error('html'); } }),
+          requestTextInput: async () => 'Book',
+          announceInteraction: (...args) => announcements.push(args),
+        });
+        controller.view.worldId = 'w1';
+        await controller.newBook();
+        return announcements;
+    """)
+    assert result == [[
+        "failed", "Manuscript change not applied",
+        "The running Atlas Studio server does not know the Manuscript routes. "
+        "Restart Atlas Studio and try again.",
+    ]]
+
+
+# --------------------------------------------------------------------------
+# Phase 2: editor kit, link completion, world panel
+# --------------------------------------------------------------------------
+
+KIT = (WEB / "vendor" / "atlas-editor.min.js").as_posix()
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_editor_kit_round_trips_wiki_links_emphasis_and_embeds():
+    result = _run(f"""
+        const kit = require({json.dumps(KIT)});
+        const md = '# One\\n\\nOut of [[Harrowgate]] ran *north* into the **rain**.\\n\\nSee [[lands/Mithiath (phys_0035)|Mithiath]] and ![[map.png]] here.\\n\\n> quote';
+        const doc = kit.parseMarkdown(md);
+        const links = [];
+        doc.descendants(node => {{ if (node.type.name === 'wikilink' || node.type.name === 'embed') links.push({{ ...node.attrs, kind: node.type.name }}); }});
+        return {{ out: kit.serializeMarkdown(doc), links, text: doc.textContent,
+                 label: kit.wikilinkLabel({{ target: 'lands/X (phys_1)', alias: null }}),
+                 split: kit.splitWikilink(' a/b | Alias ') }};
+    """)
+    assert result["out"] == (
+        "# One\n\nOut of [[Harrowgate]] ran *north* into the **rain**.\n\n"
+        "See [[lands/Mithiath (phys_0035)|Mithiath]] and ![[map.png]] here.\n\n> quote")
+    assert result["links"] == [
+        {"target": "Harrowgate", "alias": None, "kind": "wikilink"},
+        {"target": "lands/Mithiath (phys_0035)", "alias": "Mithiath", "kind": "wikilink"},
+        {"target": "map.png", "alias": None, "kind": "embed"},
+    ]
+    assert "[[Harrowgate]]" in result["text"]
+    assert result["label"] == "X (phys_1)"
+    assert result["split"] == {"target": "a/b", "alias": "Alias"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_link_query_ranking_and_target_resolution_are_pure():
+    result = _run("""
+        const targets = [
+          { title: 'Mithiath (phys_0035)', path: 'codex/_generated/lands/Mithiath (phys_0035).md', kind: 'lands', label: 'Natural region' },
+          { title: 'Baraziath', path: 'codex/_generated/cities/Baraziath.md', kind: 'cities', label: 'City' },
+          { title: 'Beorrik', path: 'codex/_generated/realms/Beorrik.md', kind: 'realms', label: 'Realm' },
+          { title: 'Ideas', path: 'codex/My notes/Ideas.md', kind: 'My notes', label: 'My Notes' },
+          { title: 'Abar', path: 'codex/_generated/cultures/Abar.md', kind: 'cultures', label: 'Culture' },
+        ];
+        return {
+          query: manuscript.linkQueryBefore('The road out of [[Bar'),
+          noQuery: manuscript.linkQueryBefore('closed [[Harrowgate]] link'),
+          leaf: manuscript.linkQueryBefore('a ￼ then [[x'),
+          bar: manuscript.filterLinkTargets(targets, 'bar').map(r => r.title),
+          empty: manuscript.filterLinkTargets(targets, '', 3).map(r => r.title),
+          byTitle: manuscript.resolveLinkTarget(targets, 'baraziath').path,
+          byPath: manuscript.resolveLinkTarget(targets, 'lands/Mithiath (phys_0035)').title,
+          byFolderless: manuscript.resolveLinkTarget(targets, 'My notes/Ideas').title,
+          aliased: manuscript.resolveLinkTarget(targets, 'lands/Mithiath (phys_0035)|Mithiath').title,
+          heading: manuscript.resolveLinkTarget(targets, 'Beorrik#Rulers').title,
+          missing: manuscript.resolveLinkTarget(targets, 'Nowhere'),
+          encoded: manuscript.encodePath('codex/_generated/lands/Mithiath (phys_0035).md'),
+        };
+    """)
+    assert result["query"] == {"query": "Bar", "length": 5}
+    assert result["noQuery"] is None
+    assert result["leaf"] == {"query": "x", "length": 3}
+    assert result["bar"] == ["Baraziath", "Abar"]
+    assert result["empty"] == ["Beorrik", "Baraziath", "Abar"]
+    assert result["byTitle"] == "codex/_generated/cities/Baraziath.md"
+    assert result["byPath"] == "Mithiath (phys_0035)"
+    assert result["byFolderless"] == "Ideas"
+    assert result["aliased"] == "Mithiath (phys_0035)"
+    assert result["heading"] == "Beorrik"
+    assert result["missing"] is None
+    assert result["encoded"] == "codex/_generated/lands/Mithiath%20(phys_0035).md"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_world_panel_opens_a_vault_page_and_names_a_missing_one():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        const rendered = [];
+        const panelController = manuscript.create({
+          document: doc, state, storage,
+          fetch: async (url, options = {}) => {
+            calls.push({ url });
+            if (url.endsWith('/manuscript/links')) {
+              return { ok: true, status: 200, json: async () => ({ targets: [
+                { title: 'Baraziath', path: 'codex/_generated/cities/Baraziath.md', kind: 'cities', label: 'City' } ] }) };
+            }
+            if (url.includes('/file/')) {
+              return { ok: true, status: 200, text: async () => '# Baraziath\\n\\nA port.' };
+            }
+            return fetch(url, options);
+          },
+          renderMarkdown: (target, markdown) => { rendered.push(markdown); target.textContent = 'rendered'; },
+          editorKit: null,
+        });
+        panelController.view.worldId = 'w1';
+        panelController.init();
+        const page = await panelController.openLinkTarget('baraziath', { reveal: true });
+        const shown = {
+          title: control('manuscript-side-title').textContent,
+          kind: control('manuscript-side-kind').textContent,
+          body: control('manuscript-side-body').textContent,
+          sideHidden: control('manuscript-side').classList.has('hidden'),
+          openDisabled: control('manuscript-side-open').disabled,
+          fileUrl: calls.find(row => row.url.includes('/file/')).url,
+        };
+        const missing = await panelController.openLinkTarget('Nowhere');
+        return { page: page.title, shown, rendered, missingKind: control('manuscript-side-kind').textContent,
+                 missingDisabled: control('manuscript-side-open').disabled, missing: missing.missing,
+                 sideStored: store.get(manuscript.SIDE_KEY) };
+    """)
+    assert result["page"] == "Baraziath"
+    assert result["shown"] == {
+        "title": "Baraziath", "kind": "City", "body": "rendered", "sideHidden": False,
+        "openDisabled": False,
+        "fileUrl": "/api/worlds/w1/file/codex/_generated/cities/Baraziath.md",
+    }
+    assert result["rendered"] == ["# Baraziath\n\nA port."]
+    assert result["missingKind"] == "No page in the vault yet"
+    assert result["missingDisabled"] is True and result["missing"] is True
+    assert result.get("sideStored") in (None, "open") or json.loads(result["sideStored"])["open"] is True
+
+
+def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
+    for control in (
+        "manuscript-editor-mount", "manuscript-editor-pane", "manuscript-format",
+        "manuscript-link-menu", "manuscript-side-toggle", "manuscript-side",
+        "manuscript-side-search", "manuscript-side-results", "manuscript-side-article",
+        "manuscript-side-title", "manuscript-side-kind", "manuscript-side-open",
+        "manuscript-side-body", "manuscript-side-empty", "manuscript-main",
+    ):
+        assert f'id="{control}"' in INDEX, control
+    assert '<script src="vendor/atlas-editor.min.js"></script>' in INDEX
+    assert INDEX.index('vendor/atlas-editor.min.js') < INDEX.index('<script src="manuscript.js">')
+    for name in ("bold", "italic", "heading", "quote", "list", "break", "link", "undo", "redo"):
+        assert f'data-format="{name}"' in INDEX, name
+    bundle = (WEB / "vendor" / "atlas-editor.min.js").read_text(encoding="utf-8")
+    assert bundle.startswith("/*! Atlas Studio manuscript editor kit.")
+    assert "eval(" not in bundle and "new Function(" not in bundle
+
+
+# --------------------------------------------------------------------------
+# Phase 3: typesetting, read view, figures
+# --------------------------------------------------------------------------
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_typesetting_helpers_are_pure_and_bounded():
+    result = _run("""
+        return {
+          defaults: manuscript.styleToCss({}),
+          palatino: manuscript.styleToCss({ font: 'palatino', heading_font: 'serif', font_size: 40, line_height: '2', measure: 'full', paragraphs: 'spaced' }),
+          sizes: Object.keys(manuscript.PAGE_SIZES),
+          numbered: manuscript.chapterHeading({ title: 'The Road' }, 2, { chapter_numbers: true }),
+          prologue: manuscript.chapterHeading({ title: 'Prologue: Dust' }, 0, { chapter_numbers: true }),
+          plain: manuscript.chapterHeading({ title: 'The Road' }, 2, { chapter_numbers: false }),
+          figure: [manuscript.isFigurePath('01_relief.png'), manuscript.isFigurePath('plates/00-world.png'),
+                   manuscript.isFigurePath('city_plans/C1-zhargundbar.png'), manuscript.isFigurePath('../secret.png'),
+                   manuscript.isFigurePath('codex/x.md')],
+          src: manuscript.figureSrc('w 1', 'plates/00-world.png'),
+          badSrc: manuscript.figureSrc('w1', 'secret/x.png'),
+          embeds: manuscript.figureEmbeds('Text ![[01_relief.png|The land]] more ![[secret/x.png]] end.'),
+          pages: manuscript.paginate([
+            { top: 0, bottom: 300 }, { top: 300, bottom: 700 }, { top: 700, bottom: 900 },
+            { top: 900, bottom: 2400 }, { top: 2400, bottom: 2500 } ], 1000),
+        };
+    """)
+    assert result["defaults"]["size"] == "17px"
+    assert result["defaults"]["indent"] is True
+    assert "Georgia" in result["defaults"]["font"]
+    assert result["defaults"]["measure"] == "680px"
+    assert result["palatino"]["size"] == "26px"
+    assert "Palatino" in result["palatino"]["font"] and "Palatino" in result["palatino"]["headingFont"]
+    assert result["palatino"] == {**result["palatino"], "lineHeight": "2", "measure": "none", "indent": False}
+    assert result["sizes"] == ["letter", "a4", "trade"]
+    assert result["numbered"] == "Chapter 3: The Road"
+    assert result["prologue"] == "Prologue: Dust"
+    assert result["plain"] == "The Road"
+    assert result["figure"] == [True, True, True, False, False]
+    assert result["src"] == "/api/worlds/w%201/file/plates/00-world.png"
+    assert result["badSrc"] is None
+    assert result["embeds"]["figures"] == [{"path": "01_relief.png", "caption": "The land"}]
+    assert "%%ATLASFIG0%%" in result["embeds"]["text"]
+    assert "![[secret/x.png]]" in result["embeds"]["text"]
+    # Blocks 0-2 fit one page; block 3 is taller than a page and keeps its own; block 4 follows.
+    assert result["pages"] == [[0, 1, 2], [3], [4]]
+
+
+def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
+    for control in (
+        "manuscript-read-toggle", "manuscript-export", "manuscript-figure", "manuscript-read",
+        "manuscript-read-close", "manuscript-read-print", "manuscript-read-info", "manuscript-read-pages",
+        "manuscript-side-tabs", "manuscript-side-world", "manuscript-side-style", "manuscript-side-checks",
+        "manuscript-style-size-value", "manuscript-checks-run", "manuscript-checks-body",
+    ):
+        assert f'id="{control}"' in INDEX, control
+    for key in ("author", "subtitle", "font", "heading_font", "font_size", "line_height", "measure",
+                "paragraphs", "header", "footer", "page_size", "chapter_numbers"):
+        assert f'data-style-key="{key}"' in INDEX, key
+    for name in ("heading1", "heading3", "numbered"):
+        assert f'data-format="{name}"' in INDEX, name
+    for value in ("docx", "markdown", "scrivener"):
+        assert f'<option value="{value}">' in INDEX, value
+    assert 'id="manuscript-read-info" role="status"' in INDEX
