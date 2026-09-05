@@ -326,6 +326,7 @@ const generationJobsDomain = window.AtlasGenerationJobs.create({
   interactionState: InteractionState,
   generationModal: elements.generationModal,
   reattach: (worldId, options) => pollGenerationLogs(worldId, options),
+  presentJob: job => generationRunnerDomain.presentJob(job),
   openWorld: worldId => loadWorldIntoStudio(worldId),
   switchTab,
 });
@@ -838,6 +839,7 @@ const createGenerationControlsDomain =
     fetch: (...args) => window.fetch(...args),
     previewSeed,
     switchTab,
+    openWorld: worldId => loadWorldIntoStudio(worldId),
     rollBatch,
     triggerFullGeneration,
     openExternal: (url, target) => window.open(url, target),
@@ -1331,6 +1333,7 @@ const atlasPlateBrowserDomain = window.AtlasPlateBrowser.create({
   escapeHtml,
   pollGenerationLogs,
   setGenerationCancellationAvailable,
+  presentJob: job => generationRunnerDomain.presentJob(job),
   refreshWorldData,
   loadMapCatalog,
   renderLoreOverlay,

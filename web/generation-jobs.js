@@ -9,10 +9,12 @@
   'use strict';
   const formatting = typeof module !== 'undefined' && module.exports
     ? require('./formatting.js') : root?.AtlasFormatting;
-  const api = Object.freeze(factory(formatting));
+  const presentation = typeof module !== 'undefined' && module.exports
+    ? require('./job-presentation.js') : root?.AtlasJobPresentation;
+  const api = Object.freeze(factory(formatting, presentation));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasGenerationJobs = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, presentation) {
   'use strict';
 
   const CONFLICTING_CONTROLS = Object.freeze([
@@ -30,6 +32,7 @@
       worldId: null,
       status: null,
       dismissed: false,
+      destination: 'studio',
     };
     let initialized = false;
     let restoreToken = 0;
@@ -82,6 +85,9 @@
       // started, but it is live and can still be cancelled.
       const queued = job.status === 'queued';
       const running = job.status === 'running' || queued;
+      const copy = presentation.describe(job);
+      context.presentJob?.(job);
+      dock.destination = copy.destination;
       el.root.dataset.interactionState = running ? 'loading'
         : job.status === 'failed' ? 'failed'
           : job.status === 'cancelled' ? 'deferred' : 'completed';
@@ -92,13 +98,8 @@
       el.root.classList.toggle('is-done', job.status === 'completed');
       body?.classList.add('has-generation-dock');
 
-      el.title.textContent = queued
-        ? `Waiting to build ${job.world_id || 'a world'}`
-        : running
-        ? `Building ${job.world_id || 'a world'}`
-        : job.status === 'completed' ? 'World generated'
-        : job.status === 'cancelled' ? 'Run cancelled'
-        : 'Generation failed';
+      el.title.textContent = copy.title;
+      el.open.textContent = copy.openLabel;
       el.step.textContent = running
         ? (job.current_step || 'Working…')
         : (job.status === 'failed'
@@ -125,11 +126,11 @@
         'hidden', !running
           && !['completed', 'failed', 'cancelled'].includes(job.status));
       el.reassurance.textContent = running
-        ? 'This keeps running while you work elsewhere. Moving around Atlas will not stop it — only Cancel run does.'
+        ? 'This keeps running while you work elsewhere. Moving around Atlas will not stop it; use the stop or cancel control in Details.'
         : job.status === 'completed'
-          ? 'The generated project is saved. Open it now, or dismiss this message and return from the Library later.'
+          ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or return from the Library later.'
           : job.status === 'failed'
-            ? 'No completed world replaced your work. Open details to review the failure; your remembered recipe remains available in Create.'
+            ? copy.recovery
             : 'The run stopped at a safe boundary. Open details to see whether a recoverable partial project was retained.';
       updateConflicts(running);
     }
@@ -159,7 +160,7 @@
           state.isGenerating = true;
           state.activeJobId = running.world_id;
           render(running);
-          context.reattach(running.world_id, { reattached: true });
+          context.reattach(running.world_id, { reattached: true, kind: running.kind });
           return;
         }
         const finished = (data.finished || [])[0];
@@ -174,9 +175,10 @@
 
     const handlers = {
       details: () => context.generationModal?.classList.remove('hidden'),
-      open: () => {
-        if (dock.worldId) context.openWorld(dock.worldId);
-        context.switchTab('studio');
+      open: async () => {
+        const destination = dock.destination;
+        if (dock.worldId) await context.openWorld(dock.worldId);
+        context.switchTab(destination);
         forget();
         hide();
       },

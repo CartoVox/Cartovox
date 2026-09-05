@@ -371,9 +371,14 @@
           elements.generationModal?.classList?.add('hidden');
         });
         listen(elements.btnCancelGeneration, 'click', cancelGeneration);
-        listen(elements.btnViewGeneratedWorld, 'click', () => {
+        listen(elements.btnViewGeneratedWorld, 'click', async () => {
+          const worldId = elements.generationModal?.dataset?.jobWorldId;
+          const destination = elements.generationModal?.dataset?.jobDestination;
+          if (worldId && state.activeWorldId !== worldId) {
+            await context.openWorld?.(worldId);
+          }
           elements.generationModal?.classList?.add('hidden');
-          switchTab('studio');
+          switchTab(destination === 'atlas' ? 'atlas' : 'studio');
         });
         listen(elements.btnExportMarkdown, 'click', () => {
           if (!state.activeWorldId) return;

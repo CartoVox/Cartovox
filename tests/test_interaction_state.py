@@ -239,8 +239,9 @@ class InteractionStateIntegrationTests(unittest.TestCase):
         self.assertIn("${confidence}-confidence estimate", GENERATION_RUNNER)
         self.assertIn("current safe simulation unit", GENERATION_RUNNER)
         self.assertIn("saved output state", INDEX)
-        self.assertIn("generated project is saved", GENERATION_JOBS)
-        self.assertIn("recipe is still available", GENERATION_RUNNER)
+        self.assertIn("project is saved", GENERATION_JOBS)
+        self.assertIn("recipe remains available", (
+            ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8"))
         self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)
 
     def test_settings_reset_uses_atlas_confirmation_when_available(self):

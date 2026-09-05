@@ -100,6 +100,9 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     }
     if job.get("kind"):
         card["kind"] = job["kind"]
+    atlas_render = (job.get("outputs") or {}).get("atlas_render") or {}
+    if "deferred" in atlas_render:
+        card["atlas_deferred_count"] = len(atlas_render["deferred"] or [])
     if job.get("queued_behind"):
         card["queued_behind"] = job["queued_behind"]
     if job.get("failure"):

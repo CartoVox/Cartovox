@@ -21,6 +21,7 @@
     const request = context.fetch;
     const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
     const pollGenerationLogs = context.pollGenerationLogs || (() => {});
+    const presentJob = context.presentJob || (() => {});
     const setGenerationCancellationAvailable =
       context.setGenerationCancellationAvailable || (() => {});
     const refreshWorldData = context.refreshWorldData || (async () => {});
@@ -309,6 +310,7 @@
         named: 'labeled', unlabelled: 'no labels', both: 'both versions',
       }[labelOutput] || 'both versions';
       state.isGenerating = true;
+      presentJob({ kind: 'atlas_deferred', status: 'running' });
       elements.generationModal.classList.remove('hidden');
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
@@ -333,10 +335,12 @@
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
+          kind: 'atlas_deferred',
           doneText: 'Deferred atlas rendering finished.',
           onComplete: () => loadAtlasPlates(),
         });
       } catch (error) {
+        presentJob({ kind: 'atlas_deferred', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);
@@ -351,16 +355,18 @@
     async function renderCityPlans() {
       if (!state.activeWorldId || state.isGenerating) return;
       state.isGenerating = true;
+      presentJob({ kind: 'city_plans', status: 'running' });
       elements.generationModal.classList.remove('hidden');
       elements.generationModal.dataset.interactionState = 'working';
       elements.generationProgressBar.classList.remove('failed');
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.style.width = '0%';
       elements.generationStepText.textContent = 'Drawing city plans from the saved fields…';
+      elements.generationSubtitle.textContent = 'Saved-world city plans';
       elements.generationClock.textContent = '0%  ·  elapsed 0s';
       elements.generationLogTerminal.innerHTML = '';
       elements.btnViewGeneratedWorld.classList.add('hidden');
-      setGenerationCancellationAvailable(true, true);
+      setGenerationCancellationAvailable(true);
       try {
         const response = await request(
           `/api/worlds/${encodeURIComponent(state.activeWorldId)}/city-plans/render`,
@@ -371,10 +377,12 @@
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
+          kind: 'city_plans',
           doneText: 'City plans drawn.',
           onComplete: () => loadAtlasPlates(),
         });
       } catch (error) {
+        presentJob({ kind: 'city_plans', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);
@@ -392,6 +400,7 @@
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
       state.isGenerating = true;
+      presentJob({ kind: 'atlas_variants', status: 'running' });
       elements.generationModal.classList.remove('hidden');
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
@@ -417,6 +426,7 @@
         }
         state.activeJobId = result.world_id;
         pollGenerationLogs(result.world_id, {
+          kind: 'atlas_variants',
           doneText: refreshLabels
             ? 'Atlas labels now match the current canon.'
             : 'Atlas lettering variants are ready.',
@@ -427,6 +437,7 @@
           },
         });
       } catch (error) {
+        presentJob({ kind: 'atlas_variants', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);

@@ -24,6 +24,15 @@ def _registry() -> JobRegistry:
     return JobRegistry("test", gate=MemoryGate())
 
 
+def test_finished_job_card_retains_atlas_completeness_without_the_full_output():
+    job = jobs.new_job('world_a', 1, 'balanced', 'start', 'render', kind='atlas_deferred')
+    job.update(status='completed', outputs={'atlas_render': {'deferred': [{'file': 'north.png'}]}})
+    card = jobs.job_card('world_a', job)
+    assert card['kind'] == 'atlas_deferred'
+    assert card['atlas_deferred_count'] == 1
+    assert 'outputs' not in card
+
+
 def _launch(registry, world_id, runner, **overrides):
     spec = JobLaunch(
         world_id=world_id, seed=1, preset="balanced",

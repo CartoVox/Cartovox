@@ -120,7 +120,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
         };
     """)
     assert result == {
-        "title": "Building world_test",
+        "title": "Simulating the world",
         "step": "Hydrology",
         "clock": "42% · 2m 05s · about 1m 00s left · medium-confidence estimate",
         "width": "42%",
@@ -150,7 +150,7 @@ def test_generation_jobs_load_before_app_and_keep_private_shims():
 def test_generation_job_module_owns_reattachment_and_exact_conflicts():
     source = (WEB / "generation-jobs.js").read_text(encoding="utf-8")
     assert "request('/api/generate/active')" in source
-    assert "context.reattach(running.world_id, { reattached: true })" in source
+    assert "context.reattach(running.world_id, { reattached: true, kind: running.kind })" in source
     block = source.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
     for allowed in (
         "btn-generate-full", "btn-settings-generate", "btn-quick-preview",

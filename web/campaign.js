@@ -525,11 +525,11 @@ function renderCampaignStudio() {
   const campaign = activeCampaign();
   const recoveredDraft = renderCampaignEditor(campaign);
   el.playerControls?.classList.toggle('hidden', !campaign);
+  el.playerSummary?.classList.toggle('hidden', !campaign);
+  el.create?.classList.toggle('hidden', !campaign);
   if (!campaign) {
-    el.title.textContent = state.activeWorldId ? 'Create a campaign profile' : 'No campaign selected';
-    el.playerSummary.textContent = state.activeWorldId
-      ? 'Choose New campaign to make a spoiler-safe player atlas.'
-      : 'Open a generated world to prepare a spoiler-safe map.';
+    el.title.textContent = 'Player atlas';
+    el.playerSummary.textContent = '';
     el.playerMap.innerHTML = '';
     el.present.disabled = true;
     renderCampaignMap(null);

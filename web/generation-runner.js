@@ -1,11 +1,13 @@
 /* Atlas Studio generation start, progress, logs, and terminal-state ownership. */
 (function attachAtlasGenerationRunner(root, factory) {
   'use strict';
-  const api = Object.freeze(factory());
+  const presentation = typeof module !== 'undefined' && module.exports
+    ? require('./job-presentation.js') : root.AtlasJobPresentation;
+  const api = Object.freeze(factory(presentation));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasGenerationRunner = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this,
-  function createGenerationRunnerModule() {
+  function createGenerationRunnerModule(presentation) {
     'use strict';
 
     function create(context = {}) {
@@ -30,6 +32,38 @@
 
       function formatDuration(seconds) {
         return duration(seconds);
+      }
+
+      function presentJob(job) {
+        const copy = presentation.describe(job);
+        if (copy.sheets) context.setGenerationRecipeNote?.(null);
+        const title = node('modal-title');
+        if (title) title.textContent = copy.title;
+        if (elements.generationModal) {
+          elements.generationModal.dataset.jobKind = job.kind || 'generation';
+          elements.generationModal.dataset.jobDestination = copy.destination;
+          elements.generationModal.dataset.jobWorldId = job.world_id || '';
+        }
+        if (elements.btnViewGeneratedWorld) {
+          elements.btnViewGeneratedWorld.textContent = copy.openLabel;
+        }
+        // A finished card restored after reload has no active transcript
+        // poll. Its Details dialog must still describe the saved result.
+        if (copy.sheets && job.status === 'completed') {
+          if (elements.generationStepText) elements.generationStepText.textContent = copy.completed;
+          if (elements.generationClock) {
+            elements.generationClock.textContent = `finished in ${formatDuration(job.elapsed || 0)}`;
+          }
+          if (elements.generationProgressBar) {
+            elements.generationProgressBar.style.width = '100%';
+            elements.generationProgressBar.classList.remove('working');
+            elements.generationProgressBar.classList.remove('failed');
+          }
+          if (elements.generationModal) elements.generationModal.dataset.interactionState = 'completed';
+          elements.btnViewGeneratedWorld?.classList?.remove('hidden');
+          setCancellationAvailable(false);
+        }
+        return copy;
       }
 
       function appendLogLines(lines) {
@@ -101,6 +135,7 @@
       }
 
       function resetStartFailure(error) {
+        presentJob({ kind: 'generation', status: 'failed' });
         state.isGenerating = false;
         state.activeJobId = null;
         setCancellationAvailable(false);
@@ -180,6 +215,7 @@
         const brief = context.collectBrief?.() || {};
 
         elements.generationModal?.classList?.remove('hidden');
+        presentJob({ kind: 'generation', status: 'running' });
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -266,6 +302,8 @@
         let eta = null;
         let percent = 0;
         let inFlight = false;
+        let kind = options.kind || 'generation';
+        presentJob({ kind, status: 'running', world_id: worldId });
         const timers = { tick: null, poll: null };
 
         const current = () => initialized && token === pollVersion;
@@ -292,6 +330,9 @@
                 + `&since=${seen}`);
             const data = await response.json();
             if (!current()) return;
+            if (!response.ok) throw new Error(data.error || 'Could not read job status');
+            kind = data.kind || kind;
+            const copy = presentJob({ ...data, kind });
 
             setCancellationAvailable(
               Boolean(data.cancellable
@@ -323,6 +364,8 @@
             eta = typeof data.eta === 'number' ? data.eta : null;
             setClock(percent, elapsed, eta);
             context.showDock?.({
+              kind,
+              outputs: data.outputs,
               world_id: worldId,
               status: data.status,
               progress: percent,
@@ -351,6 +394,7 @@
               if (elements.generationStepText) {
                 elements.generationStepText.textContent = resolutionUpgrade
                   ? (options.doneText || 'Full-resolution simulation ready.')
+                  : copy.sheets ? copy.completed
                   : atlasRender.available_later
                     ? 'Quick world ready — publication plates can be created later from this saved world.'
                     : deferred
@@ -363,16 +407,18 @@
                   `finished in ${formatDuration(elapsed)}`;
               }
               elements.btnViewGeneratedWorld?.classList?.remove('hidden');
-              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
 
               await refreshArchive();
               if (!current()) return;
               invokeHook(options.onComplete, data, 'completion');
               if (!elements.generationModal?.classList?.contains('hidden')) {
-                invokeHook(
-                  context.loadWorldIntoStudio,
-                  data.world_id || worldId,
-                  'world-open');
+                if (!copy.sheets) {
+                  invokeHook(
+                    context.loadWorldIntoStudio,
+                    data.world_id || worldId,
+                    'world-open');
+                }
               }
             } else if (data.status === 'failed') {
               stop();
@@ -387,13 +433,13 @@
               }
               if (elements.generationStepText) {
                 elements.generationStepText.textContent =
-                  `Generation failed: ${data.error || 'Unknown error'}. No completed world replaced your work; your recipe is still available.`;
+                  `${copy.title}: ${data.error || 'Unknown error'}. ${copy.recovery}`;
               }
               if (elements.generationClock) {
                 elements.generationClock.textContent =
                   `stopped after ${formatDuration(elapsed)}`;
               }
-              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               invokeHook(options.onFailure, data, 'failure');
             } else if (data.status === 'cancelled') {
               stop();
@@ -413,7 +459,7 @@
                 elements.generationClock.textContent =
                   `cancelled after ${formatDuration(elapsed)}`;
               }
-              context.setGenerationRecipeNote?.(state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               await refreshArchive();
               if (!current()) return;
               invokeHook(options.onCancel, data, 'cancellation');
@@ -455,6 +501,7 @@
         appendLogLines,
         setClock,
         setCancellationAvailable,
+        presentJob,
         start,
         poll,
         isInitialized: () => initialized,

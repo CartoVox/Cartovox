@@ -34,7 +34,7 @@ def _run(script):
           }};
         }}
         const ids=['header-atlas','header-quick','btn-work-elsewhere',
-          'generation-operation-note','import-workshop','terrain-heightfield-status'];
+          'generation-operation-note','import-workshop','terrain-heightfield-status','modal-title'];
         const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
         nodes['header-atlas'].checked=true;
         const document={{getElementById:id=>nodes[id]||null,
@@ -174,6 +174,62 @@ def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("kind,status,deferred,title", [
+    ('atlas_deferred', 'completed', 0, 'Atlas ready'),
+    ('atlas_variants', 'completed', 2, 'Atlas partially ready'),
+    ('atlas_deferred', 'failed', 0, 'Atlas rendering failed'),
+    ('atlas_deferred', 'cancelled', 2, 'Atlas rendering stopped'),
+    ('city_plans', 'completed', 0, 'City plans ready'),
+])
+def test_saved_render_terminals_keep_their_identity_and_actual_completeness(kind, status, deferred, title):
+    payload = {'kind': kind, 'status': status, 'world_id': 'saved-world',
+               'logs': [], 'log_from': 0, 'log_total': 0, 'elapsed': 6,
+               'error': 'Disk full' if status == 'failed' else None,
+               'outputs': {'atlas_render': {'deferred': [{}] * deferred}}}
+    result = _run(f"""
+      const docks=[],opened=[];
+      const controller=generationRunner.create({{document,state:{{isGenerating:true}},elements,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(payload)})}}),
+        setInterval,clearInterval,showDock:job=>docks.push(job),
+        loadWorldIntoStudio:id=>opened.push(id)}});
+      elements.generationModal.classList.remove('hidden');
+      controller.init();controller.poll('saved-world',{{reattached:true}});
+      timerCallbacks.get(2)().then(()=>process.stdout.write(JSON.stringify({{
+        title:nodes['modal-title'].textContent,step:elements.generationStepText.textContent,
+        destination:elements.generationModal.dataset.jobDestination,
+        button:elements.btnViewGeneratedWorld.textContent,docks,opened}})));
+    """)
+    assert result['title'] == title
+    assert result['destination'] == 'atlas'
+    assert result['button'] == 'View in Atlas'
+    assert result['docks'][0]['kind'] == kind
+    assert result['opened'] == []  # Saved rendering does not force Map navigation.
+    if status == 'completed':
+        assert 'saved' in result['step']
+        assert 'World generated' not in result['step']
+        if deferred:
+            assert '2 atlas plates remain deferred' in result['step']
+    elif status == 'failed':
+        assert 'Disk full' in result['step']
+        assert 'Completed sheets remain saved' in result['step']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_new_simulation_resets_an_old_atlas_title_and_destination():
+    result = _run("""
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:async()=>({ok:true,json:async()=>({world_id:'new-world'})}),
+        setInterval,clearInterval});
+      controller.init();controller.presentJob({kind:'atlas_deferred',status:'completed'});
+      controller.start(1,'balanced').then(()=>process.stdout.write(JSON.stringify({
+        title:nodes['modal-title'].textContent,
+        destination:elements.generationModal.dataset.jobDestination,
+        button:elements.btnViewGeneratedWorld.textContent})));
+    """)
+    assert result == {'title': 'Simulating the world', 'destination': 'studio', 'button': 'Open in studio'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_failed_and_cancelled_terminals_have_distinct_recovery_contracts():
     result = _run("""
       async function exercise(status){
@@ -190,7 +246,7 @@ def test_failed_and_cancelled_terminals_have_distinct_recovery_contracts():
           current_step:status==='cancelled'?'Cancelled after hydrology':undefined,
           log_from:0,logs:[],log_total:0,progress:44,elapsed:19};
         const controller=generationRunner.create({document,state,elements:local,
-          fetch:async()=>({async json(){return data;}}),sessionStorage:{setItem(){}},
+          fetch:async()=>({ok:true,async json(){return data;}}),sessionStorage:{setItem(){}},
           formatDuration:value=>`${value}s`,setInterval:add,
           clearInterval:id=>timers.delete(id),loadArchive:async()=>{calls.archive+=1;}});
         controller.init();controller.poll('world-1',{
