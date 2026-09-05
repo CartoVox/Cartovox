@@ -492,13 +492,16 @@ class Climate:
         t = t_ref.copy()
         dt = 2.4e5
         wet_f = self.ocean.astype(float)
+        if cfg.sst_advect_iterations > 0:
+            # Currents and the coast mask are fixed throughout this pass.
+            advect = self._advection_sampler(cu, cv, dt)
+            from_sea = advect(wet_f) > 0.6
         for _ in range(cfg.sst_advect_iterations):
-            adv = self._semi_lagrangian(t, cu, cv, dt)
+            adv = advect(t)
             # Land is a no-flux boundary. Letting a coastal cell trace back onto
             # land imports a land temperature into the sea and pins a spurious
             # hot or cold pixel against every shoreline.
-            from_sea = self._semi_lagrangian(wet_f, cu, cv, dt)
-            t = np.where(from_sea > 0.6, adv, t)
+            t = np.where(from_sea, adv, t)
             t = np.where(self.ocean, t, t_ref)
             # Relax back toward the local radiative balance. Too weak a
             # restoring term lets a fast zonal jet smear one latitude's water
@@ -568,8 +571,13 @@ class Climate:
             out = out * (1.0 - s) + wide * s
         return out
 
-    def _semi_lagrangian(self, field, u, v, dt):
-        """Trace back along the flow and interpolate. Wraps in longitude."""
+    def _advection_sampler(self, u, v, dt):
+        """Prepare interpolation for fields sharing this flow and time step.
+
+        Wrap longitude and clamp latitude exactly as the transport did before.
+        Keep the two weight multiplications separate: precombining them changes
+        rounding and can propagate through later simulation stages.
+        """
         g = self.g
         h, w = g.h, g.w
         # Convert m/s * s into cell offsets
@@ -599,17 +607,23 @@ class Climate:
         y0 = np.clip(y0, 0, h - 1)
         y1 = np.clip(y0 + 1, 0, h - 1)
 
-        flat = np.ascontiguousarray(field).reshape(-1)
         row0 = y0 * w
         row1 = y1 * w
+        i00, i01 = row0 + x0, row0 + x1
+        i10, i11 = row1 + x0, row1 + x1
         gx = 1 - fx
         gy = 1 - fy
-        return (
-            flat[row0 + x0] * gx * gy
-            + flat[row0 + x1] * fx * gy
-            + flat[row1 + x0] * gx * fy
-            + flat[row1 + x1] * fx * fy
-        )
+
+        def sample(field):
+            flat = np.ascontiguousarray(field).reshape(-1)
+            return (
+                flat[i00] * gx * gy
+                + flat[i01] * fx * gy
+                + flat[i10] * gx * fy
+                + flat[i11] * fx * fy
+            )
+
+        return sample
 
     # ------------------------------------------------------------------
     # Precipitation
@@ -710,10 +724,14 @@ class Climate:
         for it in range(cfg.moisture_iterations):
             if wander:
                 du, dv = wander[it % len(wander)]
-                transport(lambda field, du=du, dv=dv: self._semi_lagrangian(
-                    field, u + du, v + dv, dt))
+                advect = self._advection_sampler(u + du, v + dv, dt)
             else:
-                transport(lambda field: self._semi_lagrangian(field, u, v, dt))
+                advect = self._advection_sampler(u, v, dt)
+            # Humidity and its three source tracers follow the same flow.
+            # Release the stencil before the rest of the moisture step; keeping
+            # all six storm states would trade this saving for persistent RAM.
+            transport(advect)
+            del advect
 
             # Evaporation from the sea surface
             evap = cfg.evaporation_rate * np.maximum(qsat_sea - q, 0.0) * self.ocean
