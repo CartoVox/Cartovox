@@ -49,7 +49,7 @@ def _run(script):
         const elements={{cellInspector:inspector,cellInspectorTitle:title,
           cellInspectorBody:body}};
         const state={{activeWorldId:'world-a',activeLayer:'relief'}};
-        const baseContext={{document,state,elements,cellResponseSchemaVersion:15,
+        const baseContext={{document,state,elements,cellResponseSchemaVersion:16,
           escapeHtml:value=>String(value).replaceAll('<','&lt;'),
           displayUnit:(kind,value)=>`${{kind}}:${{value}}`,
           displayUnitRange:(kind,values)=>`${{kind}}:${{values.join('/')}}`,
@@ -66,7 +66,7 @@ def _run(script):
 
 def _cell(region_name="Second Vale"):
     return {
-        "schema_version": 15,
+        "schema_version": 16,
         "coordinates": {
             "row": 2,
             "column": 3,
@@ -115,6 +115,61 @@ def _why_here():
             }],
         }],
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("water_body", ["lake", "ocean", None])
+def test_inspector_distinguishes_water_surface_from_underlying_geology(water_body):
+    cell = _cell()
+    cell["surface"].update(kind="water" if water_body else "land", water_body=water_body)
+    cell["ecology"] = {"biome": "Freshwater lake" if water_body == "lake" else "Woodland",
+                       "canopy_fraction": 1.0}
+    cell["surface_geology"] = {"soil": "Brown earth", "bedrock": "Granite",
+                               "soil_depth_m": 1.71, "rockiness": 0.39}
+    cell["hydrology"]["tidal_scope"] = "lake_unresolved" if water_body == "lake" else "inland"
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      console.log(JSON.stringify({{body:body.innerHTML,title:title.textContent}}));
+    """)
+    html = result["body"]
+    assert "Granite" in html
+    if water_body:
+        assert "Underlying geology" in html
+        assert "Terrestrial soil readings do not apply" in html
+        assert "Brown earth" not in html
+        for label in ("Profile depth", "Rockiness", "Köppen climate", ">Canopy<"):
+            assert label not in html
+        assert ("Lake-bed elevation" if water_body == "lake" else "Seafloor elevation") in html
+        if water_body == "lake":
+            assert result["title"] == "Freshwater lake · lake"
+            assert "Not modelled for lakes" in html
+    else:
+        for label in ("Soil &amp; substrate", "Profile depth", "Rockiness", "Köppen climate", ">Canopy<"):
+            assert label in html
+        assert "Brown earth" in html
+        assert "Not applicable inland" in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("scope,label", [("ocean", "Ocean tidal estimate"), ("coastal", "Regional coastal tide")])
+@pytest.mark.parametrize("tide", [4.11, 0.0, None])
+def test_inspector_shows_the_applicable_tide_including_zero_and_missing(scope, label, tide):
+    cell = _cell()
+    cell["hydrology"].update(tidal_scope=scope, tidal_range_m=tide,
+                             coastal_tidal_range_m=0.0)
+    result = _run(f"""
+      const controller=cellInspector.create({{...baseContext,
+        fetch:async()=>({{ok:true,json:async()=>({json.dumps(cell)})}})}});
+      await controller.inspect(0,0);
+      console.log(JSON.stringify(body.innerHTML));
+    """)
+    # The coastal field is zero offshore; it must not replace an ocean estimate.
+    assert label in result
+    reading = result.split(f">{label}</span>")[1].split("</div>")[0]
+    assert (f"length-m:{tide:g}" if tide is not None else "not recorded") in reading
+    assert "not a local tide table" in result
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

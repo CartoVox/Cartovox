@@ -166,6 +166,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
     water = next((value for value in cell.values()
                   if isinstance(value, Mapping) and "lake" in value), {})
     is_water = str(surface.get("kind") or "").lower() == "water" or bool(water.get("lake"))
+    geology_label = "Underlying geology" if is_water else "Soil & substrate"
     if biome_id is not None and is_water:
         # Sea, shelf and lake cells carry a water class, not a terrestrial
         # biome: a Köppen code and a canopy figure would explain nothing here.
@@ -192,14 +193,15 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                           if not lake else
                           "The drainage solution filled this depression with water.")),
                 _evidence(
-                    "Depth below sea level" if not lake else "Surface elevation",
+                    "Seafloor elevation" if not lake else "Lake-bed elevation",
                     _number(depth, " m"),
                     "decisive", source_map="relief",
                     source_map_label="Physical relief",
                     inspector_section="cell-section-ground",
                     inspector_label="Ground & plate", source_field="elevation",
                     note=("Shallow water within the shelf depth is shelf sea; deeper is open ocean."
-                          if not lake else "The lake surface sits at this height.")),
+                          if not lake else
+                          "Saved terrain beneath the lake; this is not its water-surface level.")),
                 _evidence(
                     "Surface temperature",
                     _number(climate.get("temperature_annual_c"), " °C", 1),
@@ -210,12 +212,16 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     note=("Warm shallow water may be classed as reef; cold water may freeze."
                           if not lake else "Cold lakes freeze in winter; warm ones do not.")),
                 _evidence(
-                    "Currents, tides and sub-cell bathymetry", "not resolved",
-                    "uncertain", source_map="ocean_currents",
-                    source_map_label="Ocean currents",
-                    inspector_section="cell-section-ground",
-                    inspector_label="Ground & plate", source_field="grid scale",
-                    note="Reefs, banks and channels smaller than a cell are not resolved here."),
+                    ("Lake currents, tides and local bathymetry" if lake else
+                     "Local currents, tide timing and sub-cell bathymetry"),
+                    "not resolved",
+                    "uncertain", source_map="drainage" if lake else "ocean_currents",
+                    source_map_label="Drainage" if lake else "Ocean currents",
+                    inspector_section="cell-section-water",
+                    inspector_label="Water", source_field="grid scale",
+                    note=("The ocean current and tidal models do not resolve lake circulation or tides."
+                          if lake else
+                          "Ocean currents and tidal ranges are regional estimates; local timing, banks and channels are not resolved.")),
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
             limitation="A grid-cell water class is not a chart: no soundings or hazards are implied."))
@@ -291,7 +297,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     "supporting", source_map="bedrock",
                     source_map_label="Bedrock",
                     inspector_section="cell-section-soil",
-                    inspector_label="Soil & substrate", source_field="bedrock_id",
+                    inspector_label=geology_label, source_field="bedrock_id",
                     note="The substrate supplies part of the geological context."),
                 _evidence(
                     "Surface-parent crust age",
@@ -299,7 +305,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     "supporting", source_map="crust_history",
                     source_map_label="Crust age & igneous provinces",
                     inspector_section="cell-section-soil",
-                    inspector_label="Soil & substrate",
+                    inspector_label=geology_label,
                     source_field="surface_crust_age_myr",
                     note="Crustal history helps distinguish plausible deposit families."),
                 _evidence(
@@ -425,7 +431,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     "supporting", source_map="bedrock",
                     source_map_label="Bedrock",
                     inspector_section="cell-section-soil",
-                    inspector_label="Soil & substrate", source_field="bedrock_id",
+                    inspector_label=geology_label, source_field="bedrock_id",
                     note="Physical substrate provides a grounded setting for authored consequences."),
                 _evidence(
                     "Meaning and effects beyond the footprint", "author decision",

@@ -11,7 +11,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from world.cell_inspector import FEATURE_EDIT_ACTIONS, inspect_world_cell
+from world.cell_inspector import (
+    CELL_RESPONSE_SCHEMA_VERSION, FEATURE_EDIT_ACTIONS, inspect_world_cell,
+)
 from world.edit_plan import plan
 from world.feature_edits import apply_fantasy_feature_changes
 from world.feature_fantasy import build_fantasy_feature_operation
@@ -64,7 +66,7 @@ def test_magical_region_is_named_selectable_and_highlights_all_fragments(tmp_pat
     reading = inspect_world_cell(str(tmp_path), 15.0, -105.0)
     feature = next(row for row in reading["editable_features"]
                    if row["type"] == "magical_region")
-    assert reading["schema_version"] == 15
+    assert reading["schema_version"] == CELL_RESPONSE_SCHEMA_VERSION
     assert feature == {
         "id": "fantasy:magical_region:4:2-2",
         "domain": "fantasy",

@@ -105,4 +105,11 @@ def test_a_water_cell_is_explained_as_water_not_as_a_land_biome():
     assert "Canopy cover" not in labels
     assert "Lake or sea" in labels
     assert "sea" in target["summary"]
-
+    assert "Seafloor elevation" in labels
+    assert "Currents, tides and sub-cell bathymetry" not in labels
+    geology_links = [factor for target in result["targets"]
+                     for factor in target["evidence"]
+                     if factor["inspector_section"] == "cell-section-soil"]
+    assert geology_links
+    assert all(factor["inspector_label"] == "Underlying geology"
+               for factor in geology_links)

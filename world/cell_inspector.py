@@ -24,7 +24,7 @@ from .hydrology import (
 )
 
 
-CELL_RESPONSE_SCHEMA_VERSION = 15
+CELL_RESPONSE_SCHEMA_VERSION = 16
 
 # One source of truth for the editor's generated-feature affordances.  The
 # inspector uses this matrix directly and tests assert the complete public
@@ -89,6 +89,26 @@ def _cell(data: np.lib.npyio.NpzFile, name: str, row: int, col: int,
 
 def _round(value: Any, digits: int = 2) -> Any:
     return round(float(value), digits) if value is not None else None
+
+
+def _coastal_land(land: np.ndarray, row: int, col: int) -> bool:
+    """Match the tides model's eight-neighbour shoreline at one cell.
+
+    Longitude wraps; polar neighbours reflect with a half-world shift, as
+    in Grid.neighbors8. Avoid constructing a whole spherical grid per click.
+    """
+    height, width = land.shape
+    for dy in (-1, 0, 1):
+        y = row + dy
+        polar = y < 0 or y >= height
+        y = min(height - 1, max(0, y))
+        for dx in (-1, 0, 1):
+            if not (dy or dx):
+                continue
+            x = (col + dx - (width // 2 if polar else 0)) % width
+            if not land[y, x]:
+                return True
+    return False
 
 
 def _cradle_summary(centre: Any, index: int,
@@ -157,7 +177,17 @@ def inspect_world_cell(world_dir: str, latitude: float,
         center_lat = 90.0 - (row + 0.5) * 180.0 / height
         center_lon = -180.0 + (col + 0.5) * 360.0 / width
 
-        land = bool(_cell(data, "land", row, col, shape, False))
+        land_field = data["land"] if "land" in data.files else None
+        if land_field is not None and land_field.shape != shape:
+            land_field = None
+        land = bool(land_field[row, col]) if land_field is not None else False
+        lake = land and bool(_cell(data, "lake", row, col, shape, False))
+        water_body = "lake" if lake else (None if land else "ocean")
+        tidal_scope = (
+            "unavailable" if land_field is None else
+            "lake_unresolved" if lake else
+            "ocean" if not land else
+            "coastal" if _coastal_land(land_field, row, col) else "inland")
         boundary_code = int(_cell(data, "boundary_type", row, col, shape, 0))
         biome_id = int(_cell(data, "biome_id", row, col, shape, -1))
         fantasy_id = int(_cell(data, "fantasy_id", row, col, shape, 0))
@@ -471,7 +501,8 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "grid_height": height,
             },
             "surface": {
-                "kind": "land" if land else "water",
+                "kind": "water" if water_body else "land",
+                "water_body": water_body,
                 "elevation_m": _round(_cell(data, "elevation", row, col, shape), 1),
                 "continental_crust": bool(_cell(
                     data, "continental_crust", row, col, shape, False)),
@@ -562,7 +593,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "channel_depth_m", row, col, shape), 2),
                 "floodplain_width_km": _round(_cell(
                     data, "floodplain_width_km", row, col, shape), 2),
-                "lake": bool(_cell(data, "lake", row, col, shape, False)),
+                "lake": lake,
                 "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
                 "lake_id": lake_id if lake_id >= 0 else None,
                 "lake_regime_id": (
@@ -589,6 +620,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     data, "substrate_permeability", row, col, shape), 3),
                 "permafrost_fraction": _round(_cell(
                     data, "permafrost_fraction", row, col, shape), 3),
+                "tidal_scope": tidal_scope,
                 "tidal_range_m": _round(_cell(
                     data, "tidal_range_m", row, col, shape), 2),
                 "coastal_tidal_range_m": _round(_cell(
@@ -688,6 +720,23 @@ def inspect_world_cell(world_dir: str, latitude: float,
             },
             "editable_features": editable_features,
         }
+        # These arrays also describe the terrain under standing water. They
+        # are not observations of soil or vegetation at the water surface.
+        # Mask the query response only; preserve all canonical saved fields.
+        if water_body:
+            result["climate"]["koppen"] = None
+            result["ecology"]["canopy_fraction"] = None
+            for field in ("soil_id", "soil", "soil_depth_m", "fertility",
+                          "rockiness", "drainage", "organic_carbon"):
+                result["surface_geology"][field] = None
+        if land:
+            for field in ("sea_ice", "current_east", "current_north",
+                          "current_speed", "sst_anomaly_c"):
+                result["climate"][field] = None
+        if tidal_scope not in ("ocean", "coastal"):
+            for field in ("tidal_range_m", "coastal_tidal_range_m",
+                          "intertidal_fraction"):
+                result["hydrology"][field] = None
         from .why_here import build_why_here
         result["why_here"] = build_why_here(result)
         return result

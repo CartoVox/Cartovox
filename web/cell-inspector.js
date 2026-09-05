@@ -402,6 +402,17 @@
         const civ = data.civilization || {};
         const d = data.domestication || null;
         const f = data.fantasy || {};
+        const isWater = s.kind === 'water';
+        const isLake = s.water_body === 'lake';
+        const elevationLabel = isWater
+          ? (isLake ? 'Lake-bed elevation' : 'Seafloor elevation') : 'Elevation';
+        const hasTidalEstimate = ['ocean', 'coastal'].includes(h.tidal_scope);
+        const tidalLabel = h.tidal_scope === 'ocean' ? 'Ocean tidal estimate'
+          : h.tidal_scope === 'coastal' ? 'Regional coastal tide' : 'Tides';
+        const tidalValue = hasTidalEstimate
+          ? cellMeasurement('length-m', h.tidal_range_m, 2)
+          : h.tidal_scope === 'lake_unresolved' ? 'Not modelled for lakes'
+          : h.tidal_scope === 'inland' ? 'Not applicable inland' : cellValue(null);
         const renameControl = (name, entityId) => {
           if (!name || !entityId) return cellValue(name);
           return `<button type="button" class="cell-name-button"
@@ -417,7 +428,7 @@
           : cellValue(naturalRegionName);
         if (elements.cellInspectorTitle) {
           elements.cellInspectorTitle.textContent =
-            `${nr.name || e.biome || 'Unclassified'} · ${s.kind || 'unknown'}`;
+            `${(isWater ? e.biome : nr.name || e.biome) || 'Unclassified'} · ${s.water_body || s.kind || 'unknown'}`;
         }
         if (!elements.cellInspectorBody) return;
         elements.cellInspectorBody.innerHTML = `
@@ -429,32 +440,34 @@
               ['Region area', cellMeasurement('area-km2', nr.area_km2, 0)],
               ['Regional relief', cellMeasurement('length-m', nr.relief_m, 0)],
             ] : []),
-            ['Elevation', cellMeasurement('length-m', s.elevation_m, 0)],
+            [elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
             ['Plate', cellValue(s.plate_id == null ? null : `#${s.plate_id + 1}`)],
             ['Boundary', cellValue(s.boundary?.name)],
             ['Crust', s.continental_crust ? 'Continental' : 'Oceanic'],
           ])}</section>
           <section id="cell-section-climate" tabindex="-1"><h4>Climate &amp; ecology</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
-            ['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)],
-            ['Sea ice', cellValue(c.sea_ice?.name)],
+            ...(!isWater ? [['Köppen climate', cellValue(c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null)]] : []),
+            ...(s.water_body === 'ocean' ? [['Sea ice', cellValue(c.sea_ice?.name)]] : []),
             ['Annual temperature', cellMeasurement('temperature-c', c.temperature_annual_c, 1)],
             ['Warmest / coldest', cellMeasurementRange('temperature-c', [c.temperature_warmest_c, c.temperature_coldest_c], 1)],
             ['Annual rain', cellMeasurement('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0)],
             ['Ice cover', cellValue(c.ice_fraction == null ? null : c.ice_fraction * 100, '%', 1)],
-            ['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)],
-          ])}</section>
-          <section id="cell-section-soil" tabindex="-1"><h4>Soil &amp; substrate</h4>${cellRows([
-            ['Soil', cellValue(sg.soil)],
+            ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
+          ])}${isWater ? '<p class="cell-grid-note">This is a water surface. Land climate classes and forest canopy do not apply.</p>' : ''}</section>
+          <section id="cell-section-soil" tabindex="-1"><h4>${isWater ? 'Underlying geology' : 'Soil &amp; substrate'}</h4>${cellRows([
+            ...(!isWater ? [['Soil', cellValue(sg.soil)]] : []),
             ['Bedrock', cellValue(sg.bedrock)],
-            ['Profile depth', cellMeasurement('length-m', sg.soil_depth_m, 2)],
-            ['Fertility', cellValue(sg.fertility == null ? null : sg.fertility * 100, '%', 0)],
-            ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
-            ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
-            ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
+            ...(!isWater ? [
+              ['Profile depth', cellMeasurement('length-m', sg.soil_depth_m, 2)],
+              ['Fertility', cellValue(sg.fertility == null ? null : sg.fertility * 100, '%', 0)],
+              ['Rockiness', cellValue(sg.rockiness == null ? null : sg.rockiness * 100, '%', 0)],
+              ['Free drainage', cellValue(sg.drainage == null ? null : sg.drainage * 100, '%', 0)],
+              ['Organic carbon', cellValue(sg.organic_carbon == null ? null : sg.organic_carbon * 100, '%', 0)],
+            ] : []),
             ['Surface-parent crust age', cellValue(sg.surface_crust_age_myr, ' Myr', 0)],
             ['Flood-basalt intensity', cellValue(sg.flood_basalt_intensity, '', 3)],
-          ])}</section>
+          ])}${isWater ? '<p class="cell-grid-note">Bedrock and crust describe the substrate beneath the water. Terrestrial soil readings do not apply here.</p>' : ''}</section>
           <section id="cell-section-glacial" tabindex="-1"><h4>Glacial history</h4>${cellRows([
             ['Legacy strength', cellValue(gh.legacy_intensity == null ? null : gh.legacy_intensity * 100, '%', 0)],
             ['Maximum ice', cellMeasurement('length-m', gh.maximum_ice_thickness_m, 0)],
@@ -484,8 +497,8 @@
             ['Lake regime', (h.lake || h.salt_pan) ? cellValue(h.lake_regime) : cellValue(null)],
             ['Lake depth', (h.lake || h.salt_pan) ? cellMeasurement('length-m', h.lake_depth_m, 1) : cellValue(null)],
             ['Solved outlet', (h.lake || h.salt_pan) ? (h.lake_outlet ? 'This cell' : 'Elsewhere or closed') : cellValue(null)],
-            ['Tidal range', cellMeasurement('length-m', h.coastal_tidal_range_m ?? h.tidal_range_m, 2)],
-          ])}</section>
+            [tidalLabel, tidalValue],
+          ])}${hasTidalEstimate ? '<p class="cell-grid-note">Tides are a regional estimate from orbital forcing and coastal amplification, not a local tide table.</p>' : ''}</section>
           <section id="cell-section-runoff" tabindex="-1"><h4>Runoff &amp; storage</h4>${cellRows([
             ['Aquifer', cellValue(h.aquifer?.id ? h.aquifer.id.toUpperCase().replace('_', '-') : null)],
             ['Recharge status', cellValue(h.aquifer ? (h.aquifer.renewable === true ? 'Renewable' : h.aquifer.renewable === false ? 'Fossil' : 'Unknown') : null)],
