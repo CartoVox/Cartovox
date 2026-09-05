@@ -311,11 +311,27 @@
 
       function renderReading(host, data) {
         if (!host) return;
+        const plan = data.search_contract || {};
+        const checks = plan.checks || [];
+        const measured = checks.filter(check => check.scored);
+        const review = checks.filter(check => !check.scored);
+        const method = measured.find(check => check.method)?.method;
+        const searchContract = checks.length ? `
+          <details class="thesis-search-contract" open>
+            <summary><strong>Search checks</strong> · ${measured.length} measurable · ${review.length} for your review</summary>
+            <ul>${checks.map(check => `<li><strong>${check.scored
+              ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
+              : 'Your review'}:</strong> ${escapeHtml(check.label)}${check.scored
+              ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
+            ${method ? `<p>${escapeHtml(method)}</p>` : ''}
+            <p>${escapeHtml(plan.note || '')}</p>
+            ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
+          </details>` : '';
         if (data.strength === 'empty') {
           host.innerHTML = '<p class="thesis-reading-empty">Two or three sentences: '
             + 'what the world is, what is scarce or contested, and what the map '
             + 'must show. <button type="button" class="text-btn" data-thesis-example>'
-            + 'Use an example</button></p>';
+            + 'Use an example</button></p>' + searchContract;
           return;
         }
         const strength = { thin: 'Thin', workable: 'Workable', strong: 'Strong' }[
@@ -326,7 +342,8 @@
             ${cue.agrees
               ? '<em>set</em>'
               : `<button type="button" class="text-btn" data-thesis-apply="${
-                escapeHtml(cue.field)}" data-thesis-value="${escapeHtml(cue.value)}">Apply</button>`}
+                escapeHtml(cue.field)}" data-thesis-value="${escapeHtml(cue.value)}">${cue.field === 'must_have.continent_count'
+                  ? (cue.current?.length ? 'Replace check' : 'Apply check') : 'Apply'}</button>`}
           </li>`).join('');
         const conflicts = Number(data.conflict_count) || 0;
         host.innerHTML = `
@@ -338,6 +355,7 @@
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
           </div>
           ${cues ? `<ul class="thesis-cues">${cues}</ul>` : ''}
+          ${searchContract}
           ${(data.advice || []).length
             ? `<ul class="thesis-advice">${data.advice.map(line =>
               `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`;
@@ -368,7 +386,15 @@
       }
 
       function applyCue(field, value) {
-        if (field === 'topology.archetype') {
+        if (field === 'must_have.continent_count') {
+          const cue = lastReading?.cues?.find(row => row.field === field && row.value === value);
+          const control = doc.getElementById?.('brief-must-have');
+          if (!cue || !control) return false;
+          const rules = control.value.split(',').map(rule => rule.trim()).filter(Boolean);
+          const replaced = new Set(cue.replace_rules || []);
+          control.value = [...new Set([...rules.filter(rule => !replaced.has(rule)),
+            cue.label])].join(', ');
+        } else if (field === 'topology.archetype') {
           applyArchetype(value);
         } else {
           const control = doc.getElementById?.(CUE_CONTROLS[field] || '');
@@ -450,7 +476,8 @@
         // The reading follows the thesis and the controls it is read against.
         CHANGE_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'change', scheduleReading));
-        listen(doc.getElementById?.('brief-thesis'), 'input', scheduleReading);
+        LIVE_TEXT_FIELDS.forEach(id =>
+          listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',

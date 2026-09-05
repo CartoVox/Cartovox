@@ -363,6 +363,36 @@ def test_the_thesis_reading_suggests_and_applies_cues():
     assert result["timersLeft"] == 0, "dispose cancels the pending reading"
 
 
+def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosaves():
+    result = _run("""
+      const reading={strength:'workable',word_count:6,conflict_count:1,
+        cues:[{field:'must_have.continent_count',value:'3',label:'exactly 3 major continents',
+          evidence:'Three continents',current:['five continents'],replace_rules:['five continents']}],
+        search_contract:{checks:[{mode:'must',label:'five continents',scored:true,target:'exactly 5 major continents'},
+          {mode:'must',label:'a single strait',scored:false}],note:'Review other story details.'}};
+      const controller=briefModule.create({document,state,storage,...timing,escapeHtml:String,
+        fetch:async()=>({ok:true,json:async()=>reading})});
+      controller.init();
+      node('brief-thesis').value='Three continents surround a contested sea.';
+      node('brief-must-have').value='five continents, a single strait';
+      controller.collect();await controller.readThesis();
+      const before=node('brief-must-have').value;
+      const html=node('brief-thesis-reading').innerHTML;
+      controller.applyCue('must_have.continent_count','3');
+      controller.applyCue('must_have.continent_count','3');
+      const after=node('brief-must-have').value;
+      const saved=JSON.parse(stored.get('fantasymap.worldBrief'));
+      controller.dispose();
+      process.stdout.write(JSON.stringify({before,after,html,saved}));
+    """)
+    assert result['before'] == 'five continents, a single strait'
+    assert result['after'] == 'a single strait, exactly 3 major continents'
+    assert 'Replace check' in result['html']
+    assert '1 measurable · 1 for your review' in result['html']
+    assert [rule['rule'] for rule in result['saved']['must_have']] == [
+        'a single strait', 'exactly 3 major continents']
+
+
 def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

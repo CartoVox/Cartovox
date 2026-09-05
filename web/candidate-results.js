@@ -121,7 +121,14 @@
           const summary = doc.getElementById?.('candidate-search-summary');
           if (summary) summary.textContent = searchSummary(data);
           renderTaste();
-          announce(
+          const conflicts = data.search_contract?.conflicts || [];
+          if (conflicts.length) {
+            const control = doc.getElementById?.('brief-must-have');
+            control?.scrollIntoView?.({ block: 'center' });
+            control?.focus?.({ preventScroll: true });
+            announce('warning', 'Resolve conflicting checks', conflicts.join(' '),
+              'Edit Must have or Avoid, then search again.');
+          } else announce(
             'completed',
             'Candidate shortlist ready',
             `${state.candidateWorlds.length} measured candidate${
@@ -176,8 +183,11 @@
           .filter(check => check?.scored === false).length;
         const reviews = Number(
           contract?.review_required_count || inferredReviews || 0);
-        const cues = unappliedCues();
+        const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
         const tail = cues ? ` · ${cues} thesis cue${cues === 1 ? '' : 's'} not applied` : '';
+        const failures = (contract?.checks || []).filter(check => check.hard && check.passed === false);
+        const miss = failures.find(check => check.source === 'author') || failures[0];
+        if (miss) return `Must-have missed: ${miss.actual || miss.label}; wanted ${miss.target}${tail}`;
         if (reviews > 0 || contract?.fully_evaluated === false) {
           const count = reviews || 1;
           return `Measured ${score} · ${count} author review${
@@ -185,6 +195,13 @@
         }
         return `${contract?.passed ? 'Measured constraints satisfied'
           : 'Measured constraints partly met'} · ${score}${tail}`;
+      }
+
+      function contractTone(contract) {
+        if (contract?.passed === false) return 'failed';
+        return contract?.status === 'review' || contract?.status === 'near'
+          || Number(contract?.unapplied_cue_count ?? unappliedCues()) > 0
+          ? 'review' : 'match';
       }
 
       function cardMarkup(world) {
@@ -198,7 +215,7 @@
           `<li class="${check.scored === false
             ? 'unscored' : (check.passed ? 'pass' : 'miss')}"><span>${
             check.scored === false ? '?' : (check.passed ? '✓' : '!')}</span>${
-            escapeHtml(check.label)} <em>${escapeHtml(check.target)}</em></li>`
+            escapeHtml(check.label)}${check.actual ? ` — ${escapeHtml(check.actual)}` : ''} <em>${escapeHtml(check.target)}</em></li>`
         ).join('');
         const stories = (world.story_affordances || []).map(item =>
           `<li>${escapeHtml(item)}</li>`).join('');
@@ -219,7 +236,7 @@
                   ? `<img src="${thumbnail}" alt="">`
                   : '<span class="candidate-image-missing">Preview image expired<br><small>Preview to rebuild it</small></span>'}
                 <span class="contract-badge ${
-                  escapeHtml(contract.status || 'near')}">${
+                  contractTone(contract)}">${
                   escapeHtml(contractBadge(contract))}</span>
                 <span class="candidate-preview-note">Approximate structural preview</span>
               </button>
@@ -291,18 +308,19 @@
 
       function render(worlds) {
         if (!worlds || !worlds.length) {
+          const conflicts = state.searchResult?.search_contract?.conflicts || [];
           renderProductState(elements.seedGrid, {
             kind: 'empty',
-            title: 'No candidate met every must-have',
-            detail: 'The search completed, but none of the measured worlds '
+            title: conflicts.length ? 'Resolve conflicting checks' : 'No candidate met every must-have',
+            detail: conflicts.length ? conflicts.join(' ') : 'The search completed, but none of the measured worlds '
               + 'satisfied this brief strongly enough.',
-            recovery: 'Relax one must-have or increase search depth; your '
-              + 'current brief remains unchanged until you edit it.',
+            recovery: conflicts.length ? 'Keep one exact count in Must have and remove any Avoid rule that forbids it.'
+              : 'Relax one must-have or increase search depth; your current brief remains unchanged until you edit it.',
             action: {
               label: 'Review the brief',
               className: 'route-step',
               dataset: {
-                routeStep: 'explorer', routeElement: 'brief-must-haves',
+                routeStep: 'explorer', routeElement: 'brief-must-have',
               },
             },
           });
@@ -327,7 +345,8 @@
           if (state.candidateSort === 'seed') {
             return Number(left.seed) - Number(right.seed);
           }
-          return Number(right.quality_score || right.contract?.score || 0)
+          return Number(right.contract?.passed === true) - Number(left.contract?.passed === true)
+            || Number(right.quality_score || right.contract?.score || 0)
             - Number(left.quality_score || left.contract?.score || 0);
         });
         if (!visible.length) {
@@ -466,7 +485,7 @@
             <div class="compare-column-body">
               <div class="card-title-row"><h2>#${seed}</h2>
                 <span class="contract-badge ${
-                  escapeHtml(contract.status || 'near')}">${
+                  contractTone(contract)}">${
                   escapeHtml(contractBadge(contract))}</span></div>
               <button type="button" class="text-btn compare-remove"
                       data-ui-action="candidate-compare" data-seed="${seed}">Remove from comparison</button>

@@ -4648,6 +4648,12 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-reading { margin-bottom: 13px; font-size: 0.71875rem; line-height: 1.45; color: var(--ink-3); }
 .thesis-reading:empty { display: none; }
 .thesis-reading-empty { margin: 0; }
+.thesis-search-contract { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; font-size: .8125rem; color: var(--ink-2); }
+.thesis-search-contract summary { cursor: pointer; }
+.thesis-search-contract ul { margin: 10px 0; padding-left: 18px; }
+.thesis-search-contract p { margin: 8px 0 0; }
+.saved-story-checks { padding-left: 18px; font-size: .8125rem; }
+.saved-story-checks .miss { color: var(--danger); }
 .thesis-reading-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .thesis-reading-head strong { color: var(--ink); font-size: 0.75rem; }
 .thesis-reading-head .text-btn { padding: 0; }
@@ -4731,6 +4737,10 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   font-weight: 700;
 }
 .contract-badge {
+  /* Map overlays keep a dark surface in every app theme. */
+  --ok: var(--dock-ok);
+  --warning: var(--dock-warning);
+  --accent-hi: var(--dock-accent);
   position: absolute;
   left: 9px;
   top: 9px;
@@ -4740,10 +4750,10 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   background: rgba(10, 11, 13, .78);
   backdrop-filter: blur(8px);
   color: var(--ok);
-  font-size: 0.625rem;
+  max-width: calc(100% - 52px);
+  font-size: 0.6875rem;
   font-weight: 700;
-  letter-spacing: .05em;
-  text-transform: uppercase;
+  line-height: 1.35;
 }
 .contract-badge.failed { color: var(--warning); }
 .contract-badge.review { color: var(--accent-hi); }

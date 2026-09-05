@@ -105,8 +105,9 @@ def _summary_facts(world_dir: str) -> Dict[str, Any]:
     lore = summary.get("lore") or {}
     planet = summary.get("planet") or {}
     landmasses = summary.get("landmasses") or []
+    from .story_contract import MAJOR_CONTINENT_KM2
     continents = [item for item in landmasses
-                  if item.get("area_km2", 0) >= 2.0e6]
+                  if item.get("area_km2", 0) >= MAJOR_CONTINENT_KM2]
     return {
         "name": lore.get("world_name") or names.get("world"),
         "stats": {
@@ -275,6 +276,11 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    from .metrics import saved_continent_checks
+    count = (world.get("stats") or {}).get("continent_count")
+    world["story_checks"] = (saved_continent_checks(world.get("brief") or {}, count)
+                             if count is not None and "landmasses" in
+                             (world.get("summary") or {}) else [])
     # Distance tools need the radius of this exact saved planet. Keep the
     # browser contract narrow rather than sending the whole resolved recipe,
     # and cover legacy worlds whose manifest predates resolved_config.

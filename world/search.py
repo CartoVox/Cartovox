@@ -10,8 +10,9 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from .brief import brief_overrides, normalize_brief, validate_brief
-from .metrics import evaluate_brief_contract, shape_distance, story_affordances
+from .brief import brief_overrides, normalize_brief, read_thesis, validate_brief
+from .metrics import (describe_brief_contract, evaluate_brief_contract,
+                      shape_distance, story_affordances)
 from .preview import generate_preview
 from .taste import assess_candidate_taste, normalize_taste_profile
 
@@ -89,12 +90,20 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
     rng = np.random.default_rng(int(search_seed))
     seeds = [int(value) for value in rng.integers(1, 2_147_483_647, size=budget)]
     taste = normalize_taste_profile(taste_profile)
+    plan = describe_brief_contract(brief)
+    reading = read_thesis(brief.get("thesis"), brief)
+    if plan["conflicts"]:
+        return {"brief": brief, "archetype": archetype, "search_seed": int(search_seed),
+                "budget": 0, "requested_budget": budget, "pass_count": 0,
+                "result_count": 0, "results": [], "messages": validate_brief(brief),
+                "compiled_overrides": compiled, "search_contract": plan}
 
     pool: List[Dict[str, Any]] = []
     for seed in seeds:
         candidate = _cached_preview(seed, archetype, width, height, compiled,
                                     include_image=False)
         candidate["contract"] = evaluate_brief_contract(brief, candidate["metrics"])
+        candidate["contract"]["unapplied_cue_count"] = reading["conflict_count"]
         candidate["story_affordances"] = story_affordances(
             candidate["metrics"], archetype, brief.get("avoid"))
         candidate["taste"] = assess_candidate_taste(candidate, taste)
@@ -102,8 +111,10 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         pool.append(candidate)
 
     passing = [item for item in pool if item["contract"]["passed"]]
-    ranked_pool = passing if len(passing) >= count else pool
-    selected = _diverse_shortlist(ranked_pool, count)
+    selected = _diverse_shortlist(passing, count)
+    if len(selected) < count:
+        alternatives = [item for item in pool if not item["contract"]["passed"]]
+        selected.extend(_diverse_shortlist(alternatives, count - len(selected)))
     for candidate in selected:
         rendered = _cached_preview(candidate["seed"], archetype, width, height,
                                    compiled, include_image=True)
@@ -117,6 +128,7 @@ def search_candidates(raw_brief: Optional[Dict[str, Any]], *, count: int = 6,
         "pass_count": len(passing),
         "result_count": len(selected),
         "messages": validate_brief(brief),
+        "search_contract": plan,
         "compiled_overrides": compiled,
         "taste_summary": {
             **taste["summary"],

@@ -9,10 +9,19 @@ import numpy as np
 from PIL import Image
 
 from .analysis import label_components
+from .story_contract import (CONTINENT_METHOD, MAJOR_CONTINENT_KM2,
+                             exact_continent_count, rule_text)
 
 
-MAJOR_LAND_KM2 = 2.0e6
+MAJOR_LAND_KM2 = MAJOR_CONTINENT_KM2
 MIN_ISLAND_KM2 = 4.0e4
+SCALAR_METRICS = frozenset((
+    "major_continent_count land_component_count island_count land_fraction "
+    "land_area_mkm2 largest_land_share second_land_share twin_mass_ratio "
+    "primary_separation_deg inland_sea_area_mkm2 inland_sea_share "
+    "coastline_thousand_km coast_complexity polar_land_share "
+    "high_latitude_land_share tropical_land_share highest_peak_m deepest_trench_m"
+).split())
 
 
 def _angular_separation(a: Dict[str, Any], b: Dict[str, Any]) -> float:
@@ -92,16 +101,20 @@ def shape_distance(a: Dict[str, Any], b: Dict[str, Any]) -> float:
     return round(min(1.0, visual * 0.72 + scalar * 0.28), 4)
 
 
-def _check(label: str, value: float, low: float = None, high: float = None,
-           hard: bool = True, unit: str = "") -> Dict[str, Any]:
-    passed = (low is None or value >= low) and (high is None or value <= high)
+def _range_target(low: float, high: float, unit: str) -> str:
     target = []
     if low is not None:
         target.append(f"≥ {low:g}{unit}")
     if high is not None:
         target.append(f"≤ {high:g}{unit}")
+    return " and ".join(target)
+
+
+def _check(label: str, value: float, low: float = None, high: float = None,
+           hard: bool = True, unit: str = "") -> Dict[str, Any]:
+    passed = (low is None or value >= low) and (high is None or value <= high)
     return {"label": label, "value": round(float(value), 3),
-            "target": " and ".join(target), "passed": passed, "hard": hard}
+            "target": _range_target(low, high, unit), "passed": passed, "hard": hard}
 
 
 def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]:
@@ -159,30 +172,48 @@ def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]
     }
 
 
-def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
-                       ) -> Dict[str, Any]:
-    """Compile one author phrase or structured metric into a visible check."""
-    if isinstance(rule, dict) and rule.get("metric") in metrics:
-        metric = str(rule["metric"])
-        value = float(metrics[metric])
-        check = _check(str(rule.get("label") or metric.replace("_", " ").title()),
-                       value, low=rule.get("min"), high=rule.get("max"),
-                       hard=mode in ("must", "avoid"),
-                       unit=str(rule.get("unit") or ""))
-        return check
-    text = str(rule.get("rule", "") if isinstance(rule, dict) else rule).strip()
+def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
+    """Describe a check before search, without pretending to measure a world."""
+    text = rule_text(rule)
     lowered = text.lower()
     hard = mode in ("must", "avoid")
     label_prefix = "Avoid: " if mode == "avoid" else ""
+    base = {"label": label_prefix + (text or "Unnamed author constraint"),
+            "hard": hard, "source": "author", "mode": mode}
+    count = exact_continent_count(rule)
+    if count is not None:
+        return {**base, "metric": "major_continent_count", "expected_count": count,
+                "target": ("not exactly " if mode == "avoid" else "exactly ")
+                          + f"{count} major continent{'s' if count != 1 else ''}",
+                "method": CONTINENT_METHOD, "scored": True}
+    if isinstance(rule, dict) and rule.get("metric"):
+        metric = str(rule["metric"])
+        low, high = rule.get("min"), rule.get("max")
+        if (metric not in SCALAR_METRICS or (low is None and high is None)
+                or any(bound is not None and (not isinstance(bound, (int, float))
+                       or not math.isfinite(bound)) for bound in (low, high))):
+            return {**base, "target": "author review", "scored": False,
+                    "requires_author_review": True}
+        unit = str(rule.get("unit") or "")
+        label = str(rule.get("label") or metric.replace("_", " ").title())
+        return {**base, "label": label, "metric": metric, "low": low, "high": high,
+                "unit": unit, "multiplier": 1, "scored": True,
+                "target": _range_target(low, high, unit)}
 
     specs = []
-    if any(term in lowered for term in ("inner sea", "inland sea", "enclosed sea")):
+    negative = False
+    # A longer continent request is not satisfied by one smaller clause in it.
+    if "continent" in lowered and any(token.isdigit() or token in
+            {"one", "two", "three", "four", "five", "six", "seven", "eight",
+             "nine", "ten", "eleven", "twelve", "zero"} for token in lowered.split()):
+        pass
+    elif any(term in lowered for term in ("inner sea", "inland sea", "enclosed sea")):
         specs = [("inland_sea_area_mkm2", 0.35, None, "M km²")]
     elif any(term in lowered for term in ("many islands", "island chain", "archipelago")):
         specs = [("island_count", 12, None, "")]
     elif any(term in lowered for term in ("broken coast", "complex coast", "many harbours", "many harbors")):
         specs = [("coast_complexity", 30, None, "")]
-    elif any(term in lowered for term in ("twin continent", "two continents", "two great lands")):
+    elif any(term in lowered for term in ("twin continent", "two great lands")):
         specs = [("twin_mass_ratio", 0.52, None, "")]
     elif any(term in lowered for term in ("great continent", "single continent", "pangaea")):
         specs = [("largest_land_share", 0.82, None, "")]
@@ -191,41 +222,69 @@ def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
     elif "tropical" in lowered:
         specs = [("tropical_land_share", 0.30, None, "")]
     elif any(term in lowered for term in ("round blob", "one blob", "overwhelming landmass")):
-        # This is already worded as an undesirable quality, so an Avoid entry
-        # passes when the dominant mass stays below the threshold.
-        value = metrics["largest_land_share"] * 100
-        return _check(label_prefix + (text or "One overwhelming landmass"),
-                      value, high=82, hard=hard, unit="%")
+        specs, negative = [("largest_land_share", None, 0.82, "")], True
     elif "too much polar" in lowered:
-        value = metrics["polar_land_share"] * 100
-        return _check(label_prefix + (text or "Too much polar land"),
-                      value, high=28, hard=hard, unit="%")
+        specs, negative = [("polar_land_share", None, 0.28, "")], True
     elif any(term in lowered for term in ("too much land", "mostly land")):
-        value = metrics["land_fraction"] * 100
-        return _check(label_prefix + (text or "Too much land"),
-                      value, high=42, hard=hard, unit="%")
+        specs, negative = [("land_fraction", None, 0.42, "")], True
 
     if not specs:
-        return {"label": text or "Unnamed author constraint", "value": None,
-                "target": "author review", "passed": None, "hard": hard,
-                "scored": False, "requires_author_review": True}
-
+        return {**base, "target": "author review", "scored": False,
+                "requires_author_review": True}
     metric, low, high, unit = specs[0]
-    value = float(metrics[metric])
-    # Ratios are easier for authors to read as percentages.
-    if metric.endswith("_share") or metric == "twin_mass_ratio":
-        value *= 100
+    multiplier = 100 if metric.endswith("_share") or metric in ("twin_mass_ratio", "land_fraction") else 1
+    if multiplier == 100:
         low = low * 100 if low is not None else None
         high = high * 100 if high is not None else None
         unit = "%"
-    # Avoiding a positively worded constraint means staying below its normal
-    # threshold. Explicitly negative phrases were handled above.
-    if mode == "avoid":
+    if mode == "avoid" and not negative:
         high, low = (low - 1 if metric == "island_count" else low), None
-    check = _check(label_prefix + text, value, low=low, high=high,
-                   hard=hard, unit=unit)
-    check["scored"] = True
-    return check
+    return {**base, "metric": metric, "low": low, "high": high, "unit": unit,
+            "multiplier": multiplier, "scored": True,
+            "target": _range_target(low, high, unit)}
+
+
+def _author_rule_check(rule: Any, metrics: Dict[str, Any], mode: str
+                       ) -> Dict[str, Any]:
+    spec = author_rule_spec(rule, mode)
+    if not spec["scored"] or spec.get("metric") not in metrics:
+        return {**spec, "value": None, "passed": None, "scored": False,
+                "target": "author review", "requires_author_review": True}
+    value = float(metrics[spec["metric"]])
+    if "expected_count" in spec:
+        passed = value == spec["expected_count"]
+        if mode == "avoid":
+            passed = not passed
+        return {**spec, "value": value, "passed": passed,
+                "actual": f"{value:g} major continent{'s' if value != 1 else ''}"}
+    checked = _check(spec["label"], value * spec["multiplier"],
+                     spec["low"], spec["high"], spec["hard"], spec["unit"])
+    return {**spec, **checked}
+
+
+def describe_brief_contract(brief: Dict[str, Any]) -> Dict[str, Any]:
+    checks = [author_rule_spec(rule, mode)
+              for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
+              for rule in brief.get(key, []) or []]
+    counts = {check["expected_count"] for check in checks
+              if check["mode"] == "must" and "expected_count" in check}
+    avoided = {check["expected_count"] for check in checks
+               if check["mode"] == "avoid" and "expected_count" in check}
+    conflicts = []
+    if len(counts) > 1:
+        conflicts.append("Different exact continent counts cannot all be must-haves. Keep one count.")
+    if counts & avoided:
+        conflicts.append("The same continent count is required and avoided. Choose which rule to keep.")
+    return {"checks": checks, "conflicts": conflicts,
+            "note": "Search also compares the preset's shape checks. Climate and story details beyond these measurements need your review."}
+
+
+def saved_continent_checks(brief: Dict[str, Any], count: int) -> List[Dict[str, Any]]:
+    """Recheck supported counts against the saved world's own landmasses."""
+    return [{**_author_rule_check(rule, {"major_continent_count": count}, mode),
+             "basis": "saved_simulation", "method": "Connected landmasses of at least 2 million km² in this saved simulation."}
+            for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid"))
+            for rule in brief.get(key, []) or [] if exact_continent_count(rule) is not None]
 
 
 def evaluate_brief_contract(brief: Dict[str, Any], metrics: Dict[str, Any]

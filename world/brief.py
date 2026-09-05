@@ -209,7 +209,7 @@ THESIS_ADVICE = {
     "people": ("Say how people live with it: seafaring, a dense old "
                "heartland, a sparse frontier."),
     "map": ("Say what the map must show. A strait, a delta, where the ice "
-            "ends: the candidate search scores previews against it."),
+            "ends: keep these for author review unless a supported check measures them."),
     "length": ("Two or three sentences work best: what the world is, what "
                "is scarce or contested, and what the map must show."),
 }
@@ -281,8 +281,15 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
             "current": current,
             "agrees": current == value,
         })
+    from .story_contract import continent_suggestion
+    from .metrics import describe_brief_contract
+    continent = continent_suggestion(text, brief.get("must_have") or [])
+    if continent:
+        cues.insert(0, continent)
     conflicts = [cue for cue in cues if not cue["agrees"]]
     themes = {cue["field"].split(".")[0] for cue in cues}
+    if continent:
+        themes.add("topology")
     advice: List[str] = []
     if not text:
         strength = "empty"
@@ -306,6 +313,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
         "cues": cues,
         "conflict_count": len(conflicts),
         "advice": advice,
+        "search_contract": describe_brief_contract(brief),
         "note": ("The reading only suggests. Apply a cue to set that control; "
                  "only supported, applied controls are scored against previews. "
                  "The full thesis is kept with the world for author review."),
@@ -436,6 +444,9 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
             "message": ("The family range is wider than the allowed pool; "
                         "Atlas will use every available family at most."),
         })
+    from .metrics import describe_brief_contract
+    messages.extend({"level": "error", "field": "must_have", "message": message}
+                    for message in describe_brief_contract(brief)["conflicts"])
     return messages
 
 

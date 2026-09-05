@@ -401,6 +401,28 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertEqual(course[0], [61.5, 31.5])
         self.assertEqual(course[-1], [73.5, 37.5])
 
+    def test_saved_cell_paths_keep_the_same_geography_at_every_drawing_scale(self):
+        from world.upsample import load_scaled_world
+
+        # Production graphs store row-major cell ids, not just endpoints.
+        # Decoding them against the drawing width creates long false channels.
+        Path(self.world, "hydrology_graph.json").write_text(json.dumps({
+            "river_reaches": [{
+                "id": 7, "stream_order": 3, "mean_discharge_m3s": 48.5,
+                "start": {"row": 15, "column": 38},
+                "end": {"row": 18, "column": 36},
+                "cells": [15 * 80 + 38, 16 * 80 + 37, 17 * 80 + 37, 18 * 80 + 36],
+            }],
+        }), encoding="utf-8")
+        baseline = load_scaled_world(self.world, 1)[4].river_reaches[0]["geometry_xy"]
+        np.testing.assert_allclose(baseline[0], [38.5, 15.5])
+        np.testing.assert_allclose(baseline[-1], [36.5, 18.5])
+        for scale in (2, 3, 4):
+            with self.subTest(scale=scale):
+                hydro = load_scaled_world(self.world, scale)[4]
+                np.testing.assert_allclose(hydro.river_reaches[0]["geometry_xy"],
+                                           np.asarray(baseline) * scale)
+
     def test_a_scaled_render_has_scaled_pixels_and_is_cached(self):
         from world.upsample import render_scaled_source, scaled_source_etag
 

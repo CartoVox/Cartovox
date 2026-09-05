@@ -203,6 +203,9 @@
           <span class="eyebrow">${world.active_revision ? `Active ${escapeHtml(world.active_revision)}` : 'Active world'}</span>
           <h2>${escapeHtml(world.name || `World #${world.seed}`)}</h2>
           <p>${escapeHtml(thesis || 'No author thesis yet. Add one in Create to guide future variations.')}</p>
+          ${(world.story_checks || []).length ? `<ul class="saved-story-checks">${world.story_checks.map(check =>
+            `<li class="${check.passed ? 'pass' : 'miss'}"><strong>${check.passed ? 'Saved-world check' : 'Saved-world mismatch'}:</strong>
+              ${escapeHtml(check.actual)}; wanted ${escapeHtml(check.target)}.</li>`).join('')}</ul>` : ''}
           <ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
           ${renderFindings(warnings)}
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}

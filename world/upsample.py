@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 17
+SCALED_RENDER_VERSION = 18
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1484,8 +1484,12 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     # sheet is rebuilt later from disk, so its equivalent river geometry must
     # be restored from the persisted graph instead of leaving `rivers=[]` and
     # silently dropping every channel when Map detail changes to 2x-4x.
+    # Persisted cell ids and routing fields use the simulation's row stride.
+    # Decode there, then scale the finished geometry into the drawing grid.
+    # Decoding a 720-wide path at 1440 folds its rows into horizontal streaks.
+    simulation_grid = Grid(width // scale, height // scale, grid.radius_km)
     hydro.river_reaches = saved_river_reaches(
-        world_dir, grid, scale=scale)
+        world_dir, simulation_grid, scale=scale)
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
 

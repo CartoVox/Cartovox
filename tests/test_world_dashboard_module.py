@@ -50,6 +50,20 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_story_mismatch_is_visible_beside_the_thesis():
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},escapeHtml});
+      controller.init();controller.render({name:'A world',brief:{thesis:'Three continents.'},
+        manifest:{},summary:{},preview:{},stats:{},story_checks:[{
+          passed:false,actual:'5 major continents',target:'exactly 3 major continents'}]});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """)
+    assert 'Saved-world mismatch' in result['html']
+    assert '5 major continents; wanted exactly 3 major continents' in result['html']
+    assert result['html'].index('Saved-world mismatch') < result['html'].index('dashboard-facts')
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_disclosure_listener_is_single_owned_lazy_and_disposable():
     result = _run("""
       const state={activeWorldId:'world one'};

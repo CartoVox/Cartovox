@@ -41,6 +41,14 @@ editable atlas, naming system, history, and writing workspace.
   beside the drawn river lines, without pretending the simulation named them.
 - Scores hard constraints, keeps structurally distinct candidates, and supports
   favourites, rejections, notes, comparisons, and controlled variations.
+- Shows which author requirements search can measure before it runs. A thesis
+  such as "Three continents surround a contested sea" offers an explicit
+  **Apply check** action; it does not silently change the brief. Standalone
+  continent counts in Must have, Prefer or Avoid count connected landmasses
+  of at least 2 million km². Hard matches come before alternatives, misses
+  state the actual count, and the saved World rechecks the final simulation.
+  Small islands are excluded; coastlines can change between preview and
+  simulation. Compound or unsupported requests remain for author review.
 - Can use favourite and rejected map structures as an explicit, adjustable
   taste signal for later searches. Hard brief constraints remain authoritative,
   and written notes or rejection reasons never leave the browser.

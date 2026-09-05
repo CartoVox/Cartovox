@@ -147,9 +147,9 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert result["formThesis"] == "A coast shaped by living vows"
     assert result["domestication"] is False
     # 24 change fields + 3 live text fields + domestication + 2 buttons, and
-    # again 24 change fields + the thesis input for the thesis reading.
-    assert result["firstListeners"] == result["secondListeners"] == 55
-    assert result["removed"] == 55
+    # again 24 change fields + all 3 live text inputs for the thesis reading.
+    assert result["firstListeners"] == result["secondListeners"] == 57
+    assert result["removed"] == 57
     assert result["calls"]["tabs"] == ["settings"]
     assert result["calls"]["adjust"] == 1
     assert result["calls"]["override"] == result["calls"]["checklist"] == 1

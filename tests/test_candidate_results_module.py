@@ -126,6 +126,7 @@ def test_cards_curation_and_comparison_share_one_render_owner():
     assert result["selected"] == [11]
     assert result["compareCount"] == 1
     assert "<script>bad()" not in result["grid"]
+    assert "<script>bad()" not in result["comparison"]
     assert "&lt;script&gt;bad()&lt;/script&gt;" in result["grid"]
     assert "Remember the western coast" in result["comparison"]
     assert result["calls"]["saved"] == 5
@@ -209,6 +210,31 @@ def test_disposal_discards_a_late_search_result_and_pending_note():
         "isScanning": False,
         "hidden": True,
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_snapshot():
+    match, miss = _candidate(11, 20), _candidate(22, 80)
+    for row in [match, miss]:
+        row['contract']['unapplied_cue_count'] = 0
+    miss['contract'].update(passed=False, checks=[{
+        'source': 'author', 'hard': True, 'scored': True, 'passed': False,
+        'actual': '5 major continents', 'label': 'Three continents',
+        'target': 'exactly 3 major continents',
+    }])
+    result = _run(f"""
+      const state={{candidateWorlds:{json.dumps([miss, match])},candidateCuration:{{}},
+        compareSeeds:new Set(),candidateFilter:'all',candidateSort:'score',
+        briefReading:{{conflict_count:7}}}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml,
+        figure:()=>'',value:String,rounded:String,displayUnit:String}});
+      controller.init();const rows=controller.render(state.candidateWorlds);
+      process.stdout.write(JSON.stringify({{seeds:rows.map(row=>row.seed),html:elements.seedGrid.innerHTML}}));
+    """)
+    assert result['seeds'] == [11, 22]
+    assert 'Must-have missed: 5 major continents; wanted exactly 3 major continents' in result['html']
+    assert 'contract-badge failed' in result['html']
+    assert 'thesis cues not applied' not in result['html']
 
 
 def test_module_loads_before_app_and_keeps_private_compatibility_shims():

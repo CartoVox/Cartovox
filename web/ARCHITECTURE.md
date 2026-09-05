@@ -41,3 +41,17 @@ A stateful domain should own a single lifecycle object:
 Each extraction lands separately from scientific or product behavior changes.
 Focused module tests, the preservation manifest, live browser journeys, and the
 full suite establish that a move did not remove a capability.
+
+## Author search checks
+
+`world-brief.js` renders the server's `search_contract` and applies thesis cues
+only on an author action. `world/story_contract.py` owns the bounded continent
+parser and the shared area threshold. `world/metrics.py` compiles the same rule
+specifications for pre-search disclosure and measured candidate checks; an
+unsupported request has no pass/fail value. Search snapshots unapplied cues on
+each candidate, and both the server shortlist and the default client sort put
+hard matches first. `candidate-results.js` owns the actual/expected result
+labels and their visual status. `world/manager.py` rechecks continent counts
+from the saved summary; `world-dashboard.js` displays any final mismatch beside
+the saved thesis. A successful structural preview does not certify the final
+simulation or unmeasured story details.

@@ -1,0 +1,154 @@
+"""Story promises must have explicit measurements, misses and final checks."""
+import copy
+from unittest.mock import patch
+
+import pytest
+
+from world.brief import read_thesis, starter_brief, validate_brief
+from world.metrics import (describe_brief_contract, evaluate_brief_contract,
+                           saved_continent_checks)
+from world.search import search_candidates
+from world.story_contract import continent_suggestion, exact_continent_count
+
+
+def metrics(count=3, **extra):
+    return dict(major_continent_count=count, largest_land_share=.5,
+                island_count=16, inland_sea_area_mkm2=1., coast_complexity=40,
+                twin_mass_ratio=.3, polar_land_share=.1, tropical_land_share=.2,
+                shape_signature=[0] * 288, **extra)
+
+
+@pytest.mark.parametrize(('text', 'count'), [
+    ('exactly three continents', 3), ('3 continents', 3),
+    ('Only 1 great continent.', 1), ('zero major continents', 0),
+    ('twelve continents', 12), ('99 continents', 99),
+])
+def test_standalone_counts_are_measured_exactly(text, count):
+    assert exact_continent_count(text) == count
+    brief = starter_brief()
+    brief['must_have'] = [{'rule': text}]
+    for actual in [count, count + 1]:
+        check = evaluate_brief_contract(brief, metrics(actual))['checks'][-1]
+        assert check['scored'] and check['hard']
+        assert check['passed'] == (actual == count)
+        assert check['value'] == actual
+        assert '2 million km²' in check['method']
+
+
+@pytest.mark.parametrize('text', [
+    'at least two continents', 'not three continents', 'two or three continents',
+    'three continents around an inland sea', 'one great continent with a single strait',
+    '3.5 continents', '-3 continents', 'a single narrow strait',
+])
+def test_compound_and_unsupported_requests_are_left_for_review(text):
+    brief = starter_brief()
+    brief['must_have'] = [text]
+    check = evaluate_brief_contract(brief, metrics())['checks'][-1]
+    assert check['scored'] is False and check['passed'] is None
+
+
+def test_thesis_count_requires_explicit_application_and_plan_has_no_fake_observations():
+    brief = starter_brief()
+    brief['thesis'] = 'Three continents surround a warm inner sea.'
+    before = copy.deepcopy(brief)
+    reading = read_thesis(brief['thesis'], brief)
+    cue = reading['cues'][0]
+    assert cue['field'] == 'must_have.continent_count' and not cue['agrees']
+    assert brief == before
+    assert reading['search_contract']['checks'] == []
+    brief['must_have'] = ['exactly 3 major continents', 'a single narrow strait']
+    reading = read_thesis(brief['thesis'], brief)
+    assert reading['cues'][0]['agrees']
+    checks = reading['search_contract']['checks']
+    assert checks[0]['scored'] and not checks[1]['scored']
+    assert all('value' not in check and 'passed' not in check for check in checks)
+
+
+@pytest.mark.parametrize('thesis', [
+    'A merchant visits three continents.', 'Not three continents.',
+    'Three continents or four would work.', 'Three continents. Four continents.',
+])
+def test_ambiguous_prose_does_not_become_an_exact_count_suggestion(thesis):
+    assert continent_suggestion(thesis, []) is None
+
+
+def test_preference_avoidance_and_saved_world_use_the_same_count_definition():
+    brief = starter_brief()
+    brief['prefer'] = ['exactly three continents']
+    check = evaluate_brief_contract(brief, metrics(5))['checks'][-1]
+    assert check['passed'] is False and check['hard'] is False
+    brief['avoid'] = brief.pop('prefer')
+    assert evaluate_brief_contract(brief, metrics(3))['passed'] is False
+    assert evaluate_brief_contract(brief, metrics(5))['passed'] is True
+    brief['avoid'] = []
+    brief['must_have'] = ['exactly three continents']
+    check = saved_continent_checks(brief, 5)[0]
+    assert check['passed'] is False and check['basis'] == 'saved_simulation'
+    assert check['actual'] == '5 major continents'
+
+
+def test_impossible_count_combination_reports_the_conflict_without_generating():
+    for must, avoid in [(['three continents', 'four continents'], []),
+                        (['three continents'], ['three continents'])]:
+        brief = starter_brief()
+        brief.update(must_have=must, avoid=avoid)
+        assert describe_brief_contract(brief)['conflicts']
+        assert any(message['level'] == 'error' for message in validate_brief(brief))
+        with patch('world.search._cached_preview') as preview:
+            result = search_candidates(brief, budget=6)
+        preview.assert_not_called()
+        assert result['budget'] == 0 and not result['results']
+
+
+def test_unknown_structured_metrics_are_not_promised_as_measured():
+    brief = starter_brief()
+    brief['must_have'] = [{'metric': 'dragon_population', 'min': 3}]
+    assert not describe_brief_contract(brief)['checks'][0]['scored']
+    assert not evaluate_brief_contract(brief, metrics())['checks'][-1]['scored']
+
+
+def test_saved_world_rechecks_actual_landmasses_instead_of_preview_or_cached_counts(tmp_path):
+    import json
+    from world.manager import get_world
+
+    folder = tmp_path / 'world_contract'
+    folder.mkdir()
+    (folder / 'world.json').write_text(json.dumps({
+        'brief': {'must_have': ['three continents']},
+        'preview': {'stats': {'continent_count': 3}},
+    }))
+    (folder / 'world_summary.json').write_text(json.dumps({
+        'landmasses': [{'area_km2': 2_000_000}] * 5 + [{'area_km2': 1_999_999}],
+    }))
+    with patch('world.paths.worlds_root', return_value=tmp_path):
+        world = get_world(folder.name)
+        assert world['stats']['continent_count'] == 5
+        assert world['story_checks'][0]['actual'] == '5 major continents'
+        assert world['story_checks'][0]['passed'] is False
+        (folder / 'world_summary.json').unlink()
+        assert get_world(folder.name)['story_checks'] == []
+
+
+def test_a_scarce_hard_match_precedes_better_scoring_alternatives():
+    brief = starter_brief()
+    brief['must_have'] = ['three continents']
+    brief['prefer'] = ['many islands', 'broken coast', 'inner sea']
+    worlds = {}
+
+    def preview(seed, archetype, width, height, overrides, include_image):
+        if seed not in worlds:
+            fields = metrics(3 if not worlds else 5)
+            if not worlds:
+                fields.update(largest_land_share=.9, island_count=0,
+                              coast_complexity=0, inland_sea_area_mkm2=0)
+            worlds[seed] = dict(seed=seed, preset=archetype, metrics=fields,
+                                stats={'continent_count': fields['major_continent_count']})
+        return copy.deepcopy(worlds[seed])
+
+    with patch('world.search._cached_preview', side_effect=preview):
+        result = search_candidates(brief, count=3, budget=4)
+    assert result['pass_count'] == 1
+    first, *others = result['results']
+    assert first['contract']['passed'] is True
+    assert all(not row['contract']['passed'] for row in others)
+    assert others[0]['quality_score'] > first['quality_score']

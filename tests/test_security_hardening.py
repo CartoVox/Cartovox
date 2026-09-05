@@ -360,7 +360,9 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             self.assertIn(expression, candidate)
         self.assertIn("escapeHtml(item.thumbnail", compare)
         self.assertIn("escapeHtml(item.preset", compare)
-        self.assertIn("escapeHtml(contract.status", compare)
+        # Status is now mapped to a fixed visual class, never interpolated.
+        self.assertNotIn("escapeHtml(contract.status", compare)
+        self.assertIn("contractTone(contract)", compare)
         self.assertIn("escapeHtml(label)", figure)
         self.assertIn("escapeHtml(value)", figure)
 
