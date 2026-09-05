@@ -1,0 +1,183 @@
+"""Reproducible cold-process generation measurements in a disposable library.
+
+Run with the application's Python environment, for example::
+
+    python -m scripts.benchmark_generation --output /tmp/atlas-quick --tier quick
+
+Each invocation creates a fresh process and refuses an existing output folder.
+OS file caches are not flushed. Peak RSS is the child's process high-water mark,
+including imports; it is neither a sampled peak nor a per-phase memory delta.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import time
+import traceback
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--tier', choices=('quick', 'full'), default='quick')
+    parser.add_argument('--seed', type=int, default=822666382)
+    parser.add_argument('--brief', type=Path)
+    parser.add_argument('--heightmap', type=Path)
+    parser.add_argument('--world-plate', choices=('none', 'draft', 'publication'), default='none')
+    parser.add_argument('--profile', action='store_true', help='profile Python calls; adds timing overhead')
+    parser.add_argument('--experiment', choices=('none', 'omit-styles'), default='none',
+                        help='diagnostic only; omitted styles are not a product feature')
+    parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
+    return parser.parse_args()
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+
+
+def provenance():
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+    try:
+        return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain')),
+                'tracked_diff_sha256': hashlib.sha256(git('diff', '--binary').encode()).hexdigest(),
+                'benchmark_script_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    except (OSError, subprocess.CalledProcessError):
+        return {'commit': None, 'dirty': None}
+
+
+def worker(args):
+    # Imports belong inside the measured child, after the parent starts its clock.
+    import dataclasses
+    from world.brief import compile_brief, starter_brief
+    from world.generation_quality import apply_atlas_finish, enforce_studio_quality
+    from world.process_memory import peak_rss_mb
+    from world.build_history import directory_size
+    from world.progress import FULL_PIPELINE
+    from generate import build_world
+
+    output = args.output.resolve()
+    world_dir = output / 'data' / 'worlds' / 'benchmark'
+    world_dir.mkdir(parents=True)
+    brief = json.loads(args.brief.read_text()) if args.brief else starter_brief()
+    cfg, brief, messages = compile_brief(brief, seed=args.seed)
+    cfg, adjustments = enforce_studio_quality(cfg, quick=args.tier == 'quick')
+    cfg = dataclasses.replace(cfg, out_dir=str(world_dir))
+    if args.heightmap:
+        cfg = dataclasses.replace(cfg, terrain_heightmap_path=str(args.heightmap.resolve()))
+    if args.world_plate != 'none':
+        cfg = apply_atlas_finish(cfg, args.world_plate)
+    write_json(world_dir / 'world_brief.json', brief)
+    write_json(output / 'resolved-config.json', dataclasses.asdict(cfg))
+
+    phase_peaks = {}
+    current_phase = None
+
+    def progress(fraction, label):
+        nonlocal current_phase
+        phase = next((key for key, title, _weight in FULL_PIPELINE if label.startswith(title)), None)
+        peak = round(peak_rss_mb(), 2)
+        if current_phase:
+            phase_peaks[current_phase] = peak
+        if phase and phase != current_phase:
+            current_phase = phase
+        with (output / 'progress.jsonl').open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps({'at_monotonic': time.monotonic(), 'fraction': fraction,
+                                     'label': label, 'process_peak_rss_mib': peak}) + '\n')
+
+    profiler = None
+    if args.profile:
+        import cProfile
+        profiler = cProfile.Profile()
+    if args.experiment == 'omit-styles':
+        from world.styles import STYLE_RENDERERS
+        # Isolated experiment: no shipping renderer or user preference changes.
+        STYLE_RENDERERS.clear()
+    from world.styles import STYLE_RENDERERS
+    expected_styles = sorted(f'style_{key}.png' for key in STYLE_RENDERERS)
+    started = time.perf_counter()
+    result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
+              'experiment': args.experiment, 'profiled': args.profile,
+              'grid': [cfg.width, cfg.height], 'quality_adjustments': adjustments,
+              'brief_messages': messages, 'world_plate': args.world_plate}
+    try:
+        if profiler:
+            profiler.enable()
+        stats = build_world(cfg, atlas_enabled=args.world_plate != 'none',
+                            prepare_deferred_atlas=True, progress_callback=progress,
+                            atlas_plan={'include_world': True, 'include_continents': False,
+                                        'include_regions': False, 'label_output': 'named',
+                                        'quality': args.world_plate})
+        style_files = sorted(p.name for p in (world_dir / 'styles').glob('*.png'))
+        missing_styles = sorted(set(expected_styles) - set(style_files))
+        atlas_complete = (args.world_plate == 'none'
+                          or bool((stats.get('atlas_render') or {}).get('complete')))
+        result.update(status='partial' if missing_styles or not atlas_complete else 'complete',
+                      build_timings=stats.get('build_timings'),
+                      atlas_render=stats.get('atlas_render'),
+                      style_files=style_files, missing_styles=missing_styles)
+    except BaseException as exc:
+        result['error'] = f'{type(exc).__name__}: {exc}'
+        traceback.print_exc()
+    finally:
+        if profiler:
+            profiler.disable()
+            profiler.dump_stats(str(output / 'generation.prof'))
+        result.update(build_call_seconds=round(time.perf_counter() - started, 3),
+                      peak_rss_mib=round(peak_rss_mb(), 2),
+                      process_high_water_at_phase_end_mib=phase_peaks,
+                      output_bytes=directory_size(str(world_dir)))
+        write_json(output / 'worker-result.json', result)
+    return 0 if result['status'] == 'complete' else 1
+
+
+def main():
+    args = arguments()
+    if args.worker:
+        return worker(args)
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    env = dict(os.environ, ATLAS_STUDIO_DATA_DIR=str(output / 'data'),
+               MPLCONFIGDIR=str(output / 'matplotlib'), PYTHONUNBUFFERED='1')
+    command = [sys.executable, '-m', 'scripts.benchmark_generation',
+               '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),
+               '--world-plate', args.world_plate, '--experiment', args.experiment, '--worker']
+    for name in ('brief', 'heightmap'):
+        path = getattr(args, name)
+        if path:
+            command.extend([f'--{name}', str(path.resolve())])
+    if args.profile:
+        command.append('--profile')
+    info = {'source': provenance(), 'python': sys.version,
+            'machine': {'platform': platform.platform(), 'architecture': platform.machine(),
+                        'processor': platform.processor(), 'logical_cpus': os.cpu_count()},
+            'measurement': 'fresh child process; OS file caches retained',
+            'peak_scope': 'child process lifetime including imports; MiB (1024**2 bytes)',
+            'input_hashes': {key: hashlib.sha256(getattr(args, key).read_bytes()).hexdigest()
+                             for key in ('brief', 'heightmap') if getattr(args, key)}}
+    write_json(output / 'benchmark.json', info)
+    started = time.perf_counter()
+    with (output / 'generation.log').open('w', encoding='utf-8') as log:
+        completed = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    info.update(process_wall_seconds=round(time.perf_counter() - started, 3),
+                exit_code=completed.returncode)
+    result_path = output / 'worker-result.json'
+    if result_path.exists():
+        info['result'] = json.loads(result_path.read_text())
+    write_json(output / 'benchmark.json', info)
+    print(json.dumps({'report': str(output / 'benchmark.json'),
+                      'seconds': info['process_wall_seconds'], 'exit_code': completed.returncode}))
+    return completed.returncode
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

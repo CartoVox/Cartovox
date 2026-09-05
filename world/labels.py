@@ -338,6 +338,26 @@ def interior_points(mask, n=4, min_sep=None):
     return out
 
 
+def component_interior_points(cells, shape, n=1, min_sep=None):
+    """Place labels on a component without flooding the whole world for it.
+
+    Keep a one-cell exterior halo and preserve the original image frame.
+    This retains the distance boundary and row-major tie order used by
+    ``interior_points``, including components that touch the map's edges.
+    """
+    cells = np.asarray(cells)
+    if cells.size == 0:
+        return []
+    low = np.maximum(cells.min(axis=0) - 1, 0)
+    high = np.minimum(cells.max(axis=0) + 2, shape)
+    r0, c0 = map(int, low)
+    r1, c1 = map(int, high)
+    mask = np.zeros((r1 - r0, c1 - c0), dtype=bool)
+    mask[cells[:, 0] - r0, cells[:, 1] - c0] = True
+    return [(y + r0, x + c0, depth) for y, x, depth in
+            interior_points(mask, n=n, min_sep=min_sep)]
+
+
 def dilate(mask, k=1):
     """Grow a mask by `k` cells in the four directions."""
     m = mask

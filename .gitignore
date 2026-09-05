@@ -7,6 +7,7 @@ outputs/
 # public README links to has to ship with the checkout.
 *.md
 !/README.md
+!/docs/PERFORMANCE.md
 !/assets/fonts/README.md
 !/web/vendor/fonts/README.md
 

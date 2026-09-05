@@ -573,10 +573,12 @@ deliberate omission on the right, not something 4× removed for you.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight;
-  a full-resolution world with every publication atlas plate has taken about
+  historical beta runs with every publication atlas plate took about
   20–25 minutes on a high-end Apple Silicon Mac and 50–55 minutes on a high-end
   Windows test machine. Hardware, settings, thermals, and the selected plate
-  count matter. The progress panel reports the current phase and plate, then
+  count matter; these historical figures are not current-release estimates.
+  [Measure a fresh process and its peak memory](docs/PERFORMANCE.md) with the
+  same brief and selected outputs. The progress panel reports the current phase and plate, then
   recalibrates its ETA from completed plate timings. Draft finish, selective
   world/continent/region sheets, and “stop after this plate” keep early review
   runs practical; deferred sheets can be rendered from saved data later.
@@ -1740,15 +1742,17 @@ Things that are approximated, in case you build lore that leans on them:
   too wide, so it reads at about 21. Judging a shape by how it looks on an
   equirectangular plate will mislead you every time near the poles; measure it
   on the sphere.
-- **A full run is slow, on purpose.** Beta measurements range from roughly
+- **Publication cost depends on the selected outputs.** Historical beta measurements range from roughly
   20–25 minutes on a high-end Apple Silicon Mac to 50–55 minutes on a high-end
   Windows machine at 1440×720 with the whole publication plate set, most of it
   in the atlas. The plates are the deliverable, so the renderer spends on them:
   4,200–4,800 px sheets supersampled three times over. `verify.py --perf`
   reports the time rather than failing on it.
-  The binding cost is memory, not seconds — see `atlas_supersample` in
-  `world/config.py`, and the note the renderer prints when a plate looks too
-  big for the machine.
+  Those runs do not establish the bottleneck on today's build or hardware.
+  Measure phase times and process peak memory with the [benchmark harness](docs/PERFORMANCE.md);
+  distinguish a Full simulation, one publication plate, and the whole plate
+  set. See `atlas_supersample` in `world/config.py` and the renderer's memory
+  preflight when a plate looks too big for the machine.
 - **Illustrated-plate type is a fallback, not a choice.** Faces drawn onto
   map plates are searched for in `assets/fonts/` first, then the licensed
   Cinzel and Newsreader faces bundled for the dashboard, then the host's

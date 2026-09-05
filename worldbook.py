@@ -9,7 +9,7 @@ import numpy as np
 from world.analysis import (label_components, span_km, latitude_band_summary,
                             biome_areas)
 from world.biomes import BIOME_NAMES, BIOME_INDEX
-from world.labels import interior_points
+from world.labels import component_interior_points
 from world.names import resolve_hearth_display_names
 from world.tectonics import (BOUNDARY_NAMES, COLLIDE, SUBDUCT, ARC, RIFT,
                              RIDGE, TRANSFORM)
@@ -99,9 +99,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     out["lakes"] = []
     _, kcomps = label_components(grid, hyd.lake, min_area_km2=6000.0)
     for c in kcomps[:40]:
-        mask = np.zeros(land.shape, bool)
-        mask[c["cells"][:, 0], c["cells"][:, 1]] = True
-        pts = interior_points(mask, 1)
+        pts = component_interior_points(c["cells"], land.shape)
         r, col = (pts[0][0], pts[0][1]) if pts else \
             _rc(c["centroid_lat"], c["centroid_lon"])
         out["lakes"].append({

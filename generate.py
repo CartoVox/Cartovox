@@ -477,6 +477,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from worldbook import measure_only
     _pre = measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
                         aridity, fantasy=fant)
+    step("assigning names to measured features")
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
     if _nation_brief is not None:
         # The brief's names, now that each briefed realm is a known hearth:
@@ -889,13 +890,14 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step("writing novel handbooks", phase="handbooks")
     build_handbooks(o, lore_data, stats)
 
-    step("rendering visual styles (Tolkien, Nautical, Modern, Political, Ink, Grimdark) and vector exports",
+    step("rendering visual styles and vector exports",
          phase="styles")
     from world.styles import STYLE_RENDERERS
     from world.export import export_vector_bundle
     styles_dir = os.path.join(o, "styles")
     os.makedirs(styles_dir, exist_ok=True)
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
+        step(f"rendering visual style: {sname}")
         try:
             sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
                            biome_id=biome_id, canopy=canopy, fantasy=fant,
@@ -903,6 +905,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
         except Exception as e:
             print(f"Warning: Failed to render style {skey}: {e}")
+    step("writing vector exports")
     try:
         export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
                              elevation=elev)
@@ -912,6 +915,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     write_hydrology_graph(o, hyd)
 
     if cfg.save_npz:
+        step("writing numerical archive")
         from world.moisture import moisture_export_fields
         from world.ridge_skeleton import ridge_export_fields
         geologic_arrays = {}
