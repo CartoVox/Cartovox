@@ -436,6 +436,7 @@ const codexContentDomain = window.AtlasCodexContent.create({
   focusWorldMapCoordinate,
   openLoreFeature,
   refreshWorldData,
+  saveNote: (slug, text) => loreEditorDomain.saveNote(slug, text),
   renderActiveCodexView,
   renderWorldDashboard,
   announceInteraction,
@@ -476,6 +477,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   renderers: {
     overview: codexContentDomain.overview,
     questions: codexContentDomain.questions,
+    notes: codexContentDomain.notes,
     realms: codexContentDomain.realms,
     cultures: codexContentDomain.cultures,
     timeline: codexContentDomain.timeline,
@@ -489,6 +491,12 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   showAuthorQuestionOnMap: codexContentDomain.showQuestionOnMap,
   openAuthorQuestionEditor: codexContentDomain.openQuestionEditor,
   handleInlineAnswer: (action, id) => codexContentDomain.handleInlineAnswer(action, id),
+  openCanonPlace: () => {
+    const place = state.canonPlace;
+    if (!place || place.worldId !== state.activeWorldId) return;
+    focusWorldMapCoordinate(place.latitude, place.longitude, 'relief', false);
+    inspectMapCell(place.latitude, place.longitude, { focusSection: 'cell-section-why-here' });
+  },
   announce: announceInteraction,
   openExternal: (url, target) => window.open(url, target),
   switchTab,
@@ -602,6 +610,7 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
+  continueToCreate: () => switchTab('explorer'),
   document,
   state,
   fetch: (...args) => window.fetch(...args),
@@ -781,8 +790,8 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   state,
   storage: localStorage,
   fetch: (...args) => window.fetch(...args),
+  prepareOptions: () => tonguesDomain.render(),
   onFilled: () => {
-    tonguesDomain.render();
     if (nationBriefDomain.isInitialized()) nationBriefDomain.render();
   },
   renderContract: renderCreateContractInputs,
@@ -1123,6 +1132,10 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   displayMetricUnit,
   currentUnits: () => window.AtlasUnits?.current() || 'metric',
   cellResponseSchemaVersion: CELL_RESPONSE_SCHEMA_VERSION,
+  openCanon: place => {
+    state.canonPlace = place;
+    openCodexView('notes');
+  },
   claimWorldPanel,
   showLandRegionPage,
   renameCanonicalName: renameCanonicalNameFromMap,

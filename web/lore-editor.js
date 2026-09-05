@@ -26,6 +26,7 @@
     const loadLandGazetteer = context.loadLandGazetteer || null;
     const invalidateLands = context.invalidateLands || (() => {});
     let initialized = false;
+    let pendingNoteSave = null;
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -193,6 +194,46 @@ async function saveLoreOverrides() {
   }
 }
 
+/* A note is a durable operation, not a click on another editor's button.
+   Keep the candidate out of shared state until the server acknowledges it;
+   refreshing the Codex here would destroy the inline draft and its status. */
+async function saveNote(slug, text) {
+  const worldId = state.activeWorldId;
+  if (!worldId || !String(slug || '').trim()) {
+    return { ok: false, error: 'Open a world and give the note a title first.' };
+  }
+  // Snapshot after earlier answers are acknowledged, so two open cards
+  // cannot each replace the other's newly saved note with older state.
+  while (pendingNoteSave) await pendingNoteSave;
+  if (state.activeWorldId !== worldId) {
+    return { ok: false, error: 'The active world changed. Return to that world and retry.' };
+  }
+  let finishSave;
+  pendingNoteSave = new Promise(resolve => { finishSave = resolve; });
+  try {
+    const overrides = JSON.parse(JSON.stringify(state.loreOverrides || emptyOverrides()));
+    overrides.notes = { ...(overrides.notes || {}), [slug]: text };
+    const res = await request(`/api/worlds/${worldId}/lore_overrides`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ overrides }),
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'The answer could not be saved.');
+    if (state.activeWorldId === worldId) {
+      state.loreOverrides = result.overrides || overrides;
+      if (state.activeWorldData && result.lore) state.activeWorldData.lore = result.lore;
+      populateLoreEditor();
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error.message || 'The answer could not be saved.' };
+  } finally {
+    pendingNoteSave = null;
+    finishSave();
+  }
+}
+
 /* One rename from anywhere in the studio: the Lands pages call this so a
    hill renamed in the Codex takes the same durable path as the editor. */
 async function renameEntity(bucket, target, name, currentName = '') {
@@ -290,13 +331,18 @@ function setupLoreEditor() {
     saveLoreOverrides();
   });
 
-  listen(el('le-apply-note'), 'click', () => {
+  listen(el('le-apply-note'), 'click', async () => {
     const slug = el('le-note-slug').value.trim();
     const text = el('le-note-text').value;
     if (!slug) return;
-    state.loreOverrides.notes = state.loreOverrides.notes || {};
-    state.loreOverrides.notes[slug] = text;
-    saveLoreOverrides();
+    const button = el('le-apply-note');
+    const status = el('lore-editor-status');
+    button.disabled = true;
+    status.textContent = 'Saving…';
+    const result = await saveNote(slug, text);
+    button.disabled = false;
+    status.textContent = result.ok ? 'saved & reapplied' : `Not saved: ${result.error}`;
+    if (result.ok) renderActiveCodexView();
   });
 
   listen(el('le-apply-json'), 'click', () => {
@@ -343,6 +389,7 @@ function setupLoreEditor() {
       load: loadLoreOverrides,
       refreshWorldData,
       save: saveLoreOverrides,
+      saveNote,
       rename: renameEntity,
       emptyOverrides,
       renameOptions: leRenameOptions,

@@ -24,6 +24,7 @@
       context.focusWorldMapCoordinate || (() => {});
     const openLoreFeature = context.openLoreFeature || (() => {});
     const refreshWorldData = context.refreshWorldData || (() => {});
+    const saveNote = context.saveNote;
     const renderActiveCodexView =
       context.renderActiveCodexView || (() => {});
     const renderWorldDashboard = context.renderWorldDashboard || (() => {});
@@ -215,8 +216,8 @@ async function showAuthorQuestionOnMap(questionId) {
 
 /* Write the answer where the question is. The card carries the evidence,
    the prompt, the answer and its saved state together; the full Lore
-   editor stays one link away for everything else. Saving goes through the
-   editor's own fields and button, so the persistence path is the same.
+   editor stays one link away for everything else. Both await the same
+   durable note operation before reporting a saved answer.
    The card's actions are links the Codex browser delegates back here,
    so this module wires no listeners of its own. */
 function inlineAnswerHost(question) {
@@ -228,7 +229,7 @@ function inlineAnswerHost(question) {
 
 function openInlineAnswer(question, slug) {
   const { actions, card } = inlineAnswerHost(question);
-  if (!card || !doc.getElementById('le-apply-note')) return false;
+  if (!card || !saveNote) return false;
   card.querySelector('.author-answer')?.remove();
   const existing = state.loreOverrides?.notes?.[slug] || '';
   const id = encodeURIComponent(question.id);
@@ -244,7 +245,7 @@ function openInlineAnswer(question, slug) {
       <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}">Save answer</a>
       <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}">Cancel</a>
       <a class="author-question-action" href="#atlas-answer-full-${id}">Open the full editor</a>
-      <span class="side-note" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
+      <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? 'Answered before; editing that answer.' : ''}</span>
     </div>`;
   const text = form.querySelector('[data-author-answer-text]');
   text.value = existing || `## ${question.question || 'Author decision'}\n\n`;
@@ -258,26 +259,40 @@ function openInlineAnswer(question, slug) {
 }
 
 /* One of the inline card's actions, by name: save, cancel or full. */
-function handleInlineAnswer(action, questionId) {
+async function handleInlineAnswer(action, questionId) {
   const question = authorQuestionById(questionId);
   if (!question) return false;
   const target = question.override_target || {};
   const slug = target.note_slug || String(question.id || 'author-question');
   const { card } = inlineAnswerHost(question);
   const form = card?.querySelector?.('.author-answer');
+  if (form?.dataset.saving === 'true') return true;
   if (action === 'cancel') { form?.remove(); return true; }
   if (action === 'full') { form?.remove(); openLoreEditorForQuestion(question, slug); return true; }
   if (action !== 'save' || !form) return false;
-  const slugInput = doc.getElementById('le-note-slug');
-  const noteInput = doc.getElementById('le-note-text');
-  const apply = doc.getElementById('le-apply-note');
-  if (!slugInput || !noteInput || !apply) return false;
-  slugInput.value = slug;
-  noteInput.value = form.querySelector('[data-author-answer-text]').value;
-  apply.click();
+  if (!saveNote) return false;
+  const input = form.querySelector('[data-author-answer-text]');
   const status = form.querySelector('[data-author-answer-status]');
-  if (status) status.textContent = 'Saved with the world; it survives regeneration.';
-  card.classList.add('is-answered');
+  form.dataset.saving = 'true';
+  form.setAttribute('aria-busy', 'true');
+  input.readOnly = true;
+  form.querySelectorAll('a').forEach(link => link.setAttribute('aria-disabled', 'true'));
+  if (status) status.textContent = 'Saving…';
+  let result;
+  try {
+    result = await saveNote(slug, input.value);
+  } catch (error) {
+    result = { ok: false, error: error.message };
+  } finally {
+    delete form.dataset.saving;
+    form.removeAttribute('aria-busy');
+    input.readOnly = false;
+    form.querySelectorAll('a').forEach(link => link.removeAttribute('aria-disabled'));
+  }
+  if (status) status.textContent = result.ok
+    ? 'Saved with the world; it survives regeneration.'
+    : `Not saved. ${result.error || 'Please try again.'} Your draft is still here.`;
+  if (result.ok) card.classList.add('is-answered');
   return true;
 }
 
@@ -322,8 +337,8 @@ function generateOverviewMarkdown(lore) {
   return `
 # ${lore.world_name}
 
-> An interconnected atlas, geopolitical matrix and narrative setting — every
-> claim in it traceable to something the simulation measured.
+> Measured geography, suggested lore and your own decisions, gathered in one
+> place. Questions invite you to choose what becomes true in this world.
 
 ${questions.length ? `## Questions this world raises
 
@@ -360,6 +375,43 @@ ${kv([
   [viewLink('story_hooks', 'Story hooks'), `${lore.story_hooks.length} plot seeds, ready to write.`],
 ])}
   `;
+}
+
+function generateNotesMarkdown(lore) {
+  const notes = Object.entries(lore.author_notes || {});
+  const focus = state.canonPlace;
+  const back = focus?.worldId === state.activeWorldId
+    ? `<a href="#atlas-canon-place">Back to ${escapeHtml(focus.subject || 'the selected place')} on the map</a>\n\n` : '';
+  if (!notes.length) return '# Your canon\n\n' + back
+    + 'Your decisions will appear here. Select a place in World and choose **Add to Codex**, '
+    + 'or answer a question below.\n\n' + viewLink('questions', 'Choose a question to answer');
+  const questions = new Map((lore.author_questions || []).map(question => [
+    question.override_target?.note_slug, question,
+  ]));
+  const pages = notes.map(([slug, value]) => {
+    const text = String(value || '').trim();
+    const firstHeading = text.match(/^#{1,6}\s+([^\n]+)\n?/);
+    const question = questions.get(slug);
+    const title = question
+      ? `${question.realm_name ? question.realm_name + ': ' : ''}${question.question}`
+      : firstHeading?.[1] || slug.replace(/[_-]+/g, ' ');
+    const body = firstHeading && (!question || firstHeading[1] === question.question)
+      ? text.slice(firstHeading[0].length).trim() : text;
+    // Keep fenced Markdown examples literal while nesting document headings.
+    let fence = null;
+    const nested = body.split('\n').map(line => {
+      const marker = line.match(/^\s*(`{3,}|~{3,})/);
+      if (marker) {
+        if (!fence) fence = marker[1];
+        else if (marker[1][0] === fence[0] && marker[1].length >= fence.length) fence = null;
+      }
+      return !fence && /^#{1,2}\s/.test(line) ? '### ' + line.replace(/^#+\s+/, '') : line;
+    }).join('\n');
+    return `## ${escapeHtml(title)}\n\n${nested}`;
+  });
+  return '# Your canon\n\n' + back
+    + '> Your decisions, kept with the world and included in the illustrated vault.\n\n'
+    + pages.join('\n\n---\n\n');
 }
 
 /* The drawn plan of a realm's capital, when the world has one. Images only
@@ -792,6 +844,7 @@ async function lockName(entityId, suggested, options = {}) {
       const renderers = {
         overview: generateOverviewMarkdown,
         questions: generateAuthorQuestionsMarkdown,
+        notes: generateNotesMarkdown,
         realms: generateRealmsMarkdown,
         cultures: generateCulturesMarkdown,
         timeline: generateTimelineMarkdown,
@@ -821,6 +874,7 @@ async function lockName(entityId, suggested, options = {}) {
       overview: generateOverviewMarkdown,
       previewQuestions,
       questions: generateAuthorQuestionsMarkdown,
+      notes: generateNotesMarkdown,
       realms: generateRealmsMarkdown,
       cultures: generateCulturesMarkdown,
       timeline: generateTimelineMarkdown,

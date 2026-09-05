@@ -110,6 +110,8 @@
 
       function fill(brief) {
         if (!brief) return;
+        // Dynamic language options must exist before restoring selections.
+        context.prepareOptions?.(brief);
         const set = (id, value) => {
           const node = doc.getElementById?.(id);
           if (node && value != null) node.value = value;

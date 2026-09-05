@@ -104,7 +104,7 @@ def test_library_render_keeps_identity_status_and_unknown_seed_contracts():
     assert result["count"] == 1
     assert result["quickstartHidden"] is True
     assert "&lt;Safe &amp; Sound&gt;" in result["html"]
-    assert "Status:Committed" in result["html"]
+    assert "Status:Saved" in result["html"]
     assert "Revision:r0001" in result["html"]
     assert 'card-sub' not in result["html"]
 

@@ -50,3 +50,53 @@ def test_codex_note_persists_and_can_be_cleanly_restored(atlas_page):
     page.get_by_role("button", name="Save JSON", exact=True).click()
     page.locator("#lore-editor-status").filter(
         has_text="saved & reapplied").wait_for(state="visible")
+
+
+def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page.locator('.codex-nav-link[data-view="questions"]').click()
+    page.locator('a[href^="#atlas-question-edit-"]').first.click()
+    form = page.locator(".author-answer")
+    draft = "The pilgrims elect the keepers of the old well."
+    form.locator("textarea").fill(draft)
+    pattern = "**/lore_overrides"
+    original = page.request.get(
+        atlas_page.server.url.rstrip("/") + "/api/worlds/world_professionalization/lore_overrides").json()["overrides"]
+
+    def fail_save(route):
+        if route.request.method == "PATCH":
+            route.fulfill(status=500, content_type="application/json",
+                          body=json.dumps({"error": "Injected disk write failure"}))
+        else:
+            route.continue_()
+
+    page.route(pattern, fail_save)
+    form.get_by_role("link", name="Save answer", exact=True).click()
+    form.locator("[data-author-answer-status]").filter(
+        has_text="Not saved.").wait_for(state="visible")
+    assert form.locator("textarea").input_value() == draft
+    assert "is-answered" not in form.locator("..").get_attribute("class")
+    # The deliberately failed HTTP request is part of the scenario.
+    atlas_page.failures.console_errors[:] = [
+        message for message in atlas_page.failures.console_errors if "500" not in message]
+    page.unroute(pattern, fail_save)
+    form.get_by_role("link", name="Save answer", exact=True).click()
+    form.locator("[data-author-answer-status]").filter(
+        has_text="Saved with the world").wait_for(state="visible", timeout=30_000)
+    atlas_page.reload()
+    atlas_page.open_workspace("write", "dossier")
+    page.locator('.codex-nav-link[data-view="questions"]').click()
+    page.locator('a[href^="#atlas-question-edit-"]').first.click()
+    assert page.locator(".author-answer textarea").input_value() == draft
+    page.locator('.codex-nav-link[data-view="notes"]').click()
+    page.locator('#dossier-content h1').filter(
+        has_text='Your canon').wait_for(state='visible')
+    assert draft in page.locator('#dossier-content').inner_text()
+    _open_lore_editor(page)
+    page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
+    page.locator("#le-json").fill(json.dumps(original))
+    page.get_by_role("button", name="Save JSON", exact=True).click()
+    page.locator("#lore-editor-status").filter(
+        has_text="saved & reapplied").wait_for(state="visible")

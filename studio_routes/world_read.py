@@ -373,7 +373,7 @@ def get_scaled_map(world_id: str, world_dir: str, query: Query,
             body = render_dynamic_map(
                 world_dir, view, scale=scale,
                 **_dynamic_map_options(query, control_spec))
-            return BinaryResponse(body, "image/png", body_etag=True)
+            return _projected(BinaryResponse(body, "image/png", body_etag=True), world_dir, query)
         if variant is None:
             target = render_scaled_source(world_dir, view, scale)
             etag = scaled_source_etag(world_dir, view, scale)

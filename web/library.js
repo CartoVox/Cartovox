@@ -80,7 +80,7 @@
           : w.project_status === 'interrupted' ? 'Generation interrupted'
           : w.project_status === 'failed' ? 'Generation failed'
           : w.project_status === 'incomplete' ? 'Incomplete project'
-          : w.legacy ? 'Migration ready' : 'Committed';
+          : w.legacy ? 'Migration ready' : 'Saved';
         const continentLabel = Number(stats.continent_count) === 1
           ? 'Continent' : 'Continents';
         const revisionLabel = w.legacy ? 'Revisions'

@@ -27,8 +27,8 @@ def _fields(*, coast: bool, river: bool):
     is_river = np.zeros_like(land)
     flow = np.zeros((height, width), dtype=float)
     if river:
-        is_river[6:19, 19] = True
-        flow[6:19, 19] = math.pi * 1.5        # flowing north, beside the site
+        is_river[6:19, 18] = True
+        flow[6:19, 18] = math.pi * 1.5        # flowing north, through the site
     lake = np.zeros_like(land)
     canopy = np.where(land, 0.6, 0.0)
     realm = np.where(land, 0, -1).astype(np.int32)
@@ -43,7 +43,7 @@ def _site(role="capital", **extra):
     base = {"key": "C1", "role": role, "name": "Harbourhold", "row": 12, "col": 29,
             "lat": 0.0, "lon": 0.0, "port": True, "harbour": 0.8, "kind": "port",
             "biome": "Temperate broadleaf forest", "elevation_m": 300.0,
-            "suitability": 0.9, "coast_distance_km": 20.0, "realm": "Westmark",
+            "suitability": 0.9, "coast_distance_km": 3.0, "realm": "Westmark",
             "government": "Merchant League", "culture": "The Westfolk"}
     base.update(extra)
     return base
@@ -197,3 +197,50 @@ def test_a_long_city_name_is_fitted_to_its_column_not_cut():
     for line in lines:
         assert d.textlength(line, font=font) <= 300
 
+
+def test_regional_water_cannot_be_pulled_into_a_city_sheet():
+    fields, at = _fields(coast=True, river=False)
+    for distance in (None, 20.0, 116.779):
+        site = _site(**at, coast_distance_km=distance)
+        plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
+        assert plan["shore"] is None
+        assert plan["port"] is False
+        assert not any(mark["kind"] == "docks" for mark in plan["landmarks"])
+    fields, at = _fields(coast=False, river=False)
+    fields["lake"][at["row"], at["col"] + 1] = True
+    fields["is_river"][at["row"], at["col"] + 1] = True
+    site = _site(**at, port=False)
+    context = city_plans.terrain_context(site, fields)
+    assert context["lake_distance_km"] > 100
+    plan = city_plans.plan_city(site, context, seed=7)
+    assert plan["shore"] is None and plan["river"] is None
+
+
+def test_visible_shore_uses_measured_distance_and_planet_size():
+    fields, at = _fields(coast=True, river=False)
+    site = _site(**at, coast_distance_km=4.5)
+    plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
+    assert plan["shore_distance_km"] == 4.5
+    # Both endpoints are on the measured shore normal; no random displacement there.
+    for x, y in (plan["shore"][0], plan["shore"][-1]):
+        distance = (x - .5) * math.cos(plan["shore_angle"]) + (y - .5) * math.sin(plan["shore_angle"])
+        assert abs(distance * plan["radius_km"] / plan["radius"] - 4.5) < 1e-9
+    fields["radius_km"] = 1000.0
+    small = city_plans.terrain_context(site, fields)
+    fields["radius_km"] = 2000.0
+    large = city_plans.terrain_context(site, fields)
+    assert large["cell_ns_km"] == small["cell_ns_km"] * 2
+
+
+def test_city_foundation_does_not_paint_over_its_river(tmp_path):
+    fields, at = _fields(coast=False, river=True)
+    site = _site(port=False, **at)
+    plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
+    plan['river'] = [(0.38, 0.1), (0.38, 0.9)]
+    for key in ('avenues','roads','rings','lanes','grid_lines','landmarks','gates'):
+        plan[key] = []
+    image = city_plans.render_city_plan(plan, str(tmp_path/'river.png'), width_px=600)
+    x = int(image.height * (.03 + .94 * .38))
+    y = int(image.height * (.03 + .94 * .45))
+    red, green, blue = image.getpixel((x,y))
+    assert blue > red + 20 and green > red + 15, 'water remains visible inside the walls'

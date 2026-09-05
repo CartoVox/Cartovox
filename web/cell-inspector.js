@@ -28,6 +28,7 @@
       let explanationVersion = 0;
       let activeCoordinates = null;
       let activeWhyHere = null;
+      const authorDrafts = new Map();
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -94,6 +95,12 @@
       }
 
       async function handleDocumentClick(event) {
+        const canonLink = event.target?.closest?.('[data-why-open-canon]');
+        if (canonLink && activeCoordinates?.worldId === state.activeWorldId) {
+          const target = whyHereTarget(canonLink.dataset.whyOpenCanon);
+          if (target) context.openCanon?.({ ...activeCoordinates, subject: target.subject });
+          return;
+        }
         const rename = event.target?.closest?.('[data-cell-name-entity]');
         if (rename && activeCoordinates
             && state.activeWorldId === activeCoordinates.worldId
@@ -193,6 +200,9 @@
         const target = whyHereTarget(targetId);
         const content = doc.getElementById?.('cell-why-here-content');
         if (content) content.innerHTML = whyHereDetail(target);
+        const link = doc.getElementById?.('cell-why-canon-link');
+        if (link) link.innerHTML = state.loreOverrides?.notes?.[target?.canon_slug]
+          ? canonLink(target) : '';
       }
 
       function renderWhyHere(data) {
@@ -217,7 +227,13 @@
             <p id="cell-why-here-status" class="cell-grid-note" role="status">
               ${escapeHtml(whyHere.persistence || '')}
             </p>
+            <div id="cell-why-canon-link">${state.loreOverrides?.notes?.[preferred.canon_slug]
+              ? canonLink(preferred) : ''}</div>
           </section>`;
+      }
+
+      function canonLink(target) {
+        return `<button type="button" class="btn btn-ghost btn-sm" data-why-open-canon="${escapeHtml(target.id)}">Read saved canon in Write</button>`;
       }
 
       async function persistWhyHere(action, targetId) {
@@ -225,23 +241,26 @@
         if (!target || !['accept', 'canon', 'override'].includes(action)
             || !state.activeWorldId || !activeCoordinates) return;
         const worldId = state.activeWorldId;
+        const version = inspectVersion;
+        const draftKey = `${worldId}:${target.canon_slug}:${action}`;
         let authorText = '';
         if (action === 'canon') {
           authorText = await context.requestTextInput?.({
             title: `Add canon for ${target.subject}`,
             description: 'Add your interpretation. Atlas will keep the measured evidence beneath it.',
-            initial: '', confirmLabel: 'Add to Codex', multiline: true,
+            initial: authorDrafts.get(draftKey) || '', confirmLabel: 'Add to Codex', multiline: true,
           });
           if (authorText == null) return;
         } else if (action === 'override') {
           authorText = await context.requestTextInput?.({
             title: `Override presentation for ${target.subject}`,
             description: 'Write the author-facing explanation. The measured evidence remains attached and simulation data is unchanged.',
-            initial: target.summary || '', confirmLabel: 'Save wording',
+            initial: authorDrafts.get(draftKey) ?? target.summary ?? '', confirmLabel: 'Save wording',
             multiline: true,
           });
           if (authorText == null) return;
         }
+        if (action !== 'accept') authorDrafts.set(draftKey, authorText);
         const status = doc.getElementById?.('cell-why-here-status');
         if (status) status.textContent = 'Saving to the regeneration-safe Codex layer…';
         try {
@@ -272,6 +291,7 @@
           if (!saveResponse.ok) {
             throw new Error(saved.error || 'could not save the evidence');
           }
+          authorDrafts.delete(draftKey);
           if (state.activeWorldId !== worldId) return;
           context.onLoreChanged?.(saved);
           const message = action === 'accept'
@@ -280,10 +300,13 @@
               ? 'Author wording saved with measured evidence attached.'
               : 'Evidence and author canon added to Codex notes.';
           if (status) status.textContent = `${message} Simulation fields were not changed.`;
+          const link = version === inspectVersion
+            ? doc.getElementById?.('cell-why-canon-link') : null;
+          if (link) link.innerHTML = canonLink(target);
           context.announce?.('completed', 'Why-here evidence saved', message);
         } catch (error) {
           if (state.activeWorldId !== worldId) return;
-          if (status) status.textContent = `Could not save: ${error.message}`;
+          if (status) status.textContent = `Could not save: ${error.message}. ${action === 'accept' ? 'Try again.' : 'Your draft is kept; choose the action again to retry.'}`;
           context.announce?.('failed', 'Why-here evidence was not saved', error.message);
         }
       }
@@ -398,6 +421,7 @@
         }
         if (!elements.cellInspectorBody) return;
         elements.cellInspectorBody.innerHTML = `
+          ${renderWhyHere(data)}
           <section id="cell-section-ground" tabindex="-1"><h4>Ground &amp; plate</h4>${cellRows([
             ...(nr.name || nr.label ? [
               ['Natural region', naturalRegionValue],
@@ -499,7 +523,6 @@
             ] : []),
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
           ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}</section>
-          ${renderWhyHere(data)}
           <section id="cell-why" class="cell-why" tabindex="-1">
             <h4>Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>

@@ -367,7 +367,8 @@ class SideEffectProtectionTests(unittest.TestCase):
         setup = function_block(LORE_EDITOR, "setupLoreEditor")
         # Each apply button mutates the override object and invokes the same
         # PATCH writer; the JSON editor is the eighth save path.
-        self.assertGreaterEqual(setup.count("saveLoreOverrides();"), 8)
+        self.assertGreaterEqual(setup.count("saveLoreOverrides();"), 7)
+        self.assertIn("await saveNote(slug, text)", setup)
         save = function_block(LORE_EDITOR, "saveLoreOverrides")
         self.assertIn("method: 'PATCH'", save)
         self.assertIn("body: JSON.stringify({ overrides: state.loreOverrides })",

@@ -1168,9 +1168,32 @@
             <div class="side-head">
               <span class="eyebrow">World brief</span>
               <h1>Describe the world worth keeping</h1>
-              <p>Must-haves guide the search. The engine rejects weak matches
-                 before they reach your shortlist.</p>
+              <p>Start with the story. Apply suggested controls, then compare
+                 measured matches and the conditions that need your judgment.</p>
             </div>
+            <div class="brief-section-head"><span class="brief-step">1</span><strong>Your story</strong></div>
+            <label class="brief-field">
+              <span>World thesis</span>
+              <textarea id="brief-thesis" rows="5" placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
+            </label>
+            <!-- Supported thesis cues become suggested controls. The full
+                 story and unsupported conditions remain author review. -->
+            <div class="brief-thesis-tools">
+              <button type="button" id="btn-brief-example" class="text-btn">Use an example thesis</button>
+            </div>
+            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
+            <label class="brief-field">
+              <span>Story frame</span>
+              <select id="brief-story-frame">
+                <option value="epic">Epic world history</option>
+                <option value="maritime_rivalry">Maritime rivalry</option>
+                <option value="frontier">Dangerous frontier</option>
+                <option value="migration">Migration and diaspora</option>
+                <option value="trade_crossroads">Trade crossroads</option>
+                <option value="imperial_collapse">Imperial collapse</option>
+                <option value="exploration">Exploration</option>
+              </select>
+            </label>
             <!-- Moved off the route bar, where it was a full-width row
                  of its own. It is not a routing decision: it changes founding
                  hearths, and realms, roads and names are rebuilt from them.
@@ -1198,10 +1221,9 @@
                  A band costs the full width *and* the height; an edge costs
                  one dimension. So the ask collects on the edge, which is
                  where every search interface that works puts it, and the
-                 canvas is left to the answer. Planet type and geography are
-                 the coarsest thing an author decides, so they sit at the top
-                 of the rail rather than below the prose. -->
-            <div class="brief-section-head"><span class="brief-step">1</span><strong>Planet &amp; geography</strong></div>
+                 canvas is left to the answer. Planet type and geography
+                 follow the author's story in the brief. -->
+            <div class="brief-section-head"><span class="brief-step">2</span><strong>Planet &amp; geography</strong></div>
             <div class="create-tuning" id="create-tuning" data-collapsible
                  data-collapse-label="Starting conditions">
               <!-- Two decisions, not one growing preset name: what kind of
@@ -1241,7 +1263,7 @@
                  already names. It was unconditional: 123px of onboarding above
                  the brief's own first field, on every visit forever. The
                  manual it links to keeps three other permanent doors. -->
-            <div class="brief-section-head"><span class="brief-step">2</span><strong>Story &amp; peoples</strong></div>
+            <div class="brief-section-head"><span class="brief-step">3</span><strong>Peoples &amp; languages</strong></div>
             <div id="quickstart-card" class="quickstart-card" hidden>
               <div>
                 <span class="eyebrow">First world?</span>
@@ -1250,29 +1272,6 @@
               </div>
               <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
             </div>
-            <label class="brief-field">
-              <span>World thesis</span>
-              <textarea id="brief-thesis" rows="5" placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean."></textarea>
-            </label>
-            <!-- The thesis is read, not just stored: each landform, climate
-                 and way of life it names is checked against the controls
-                 below and can be applied to them with one click. -->
-            <div class="brief-thesis-tools">
-              <button type="button" id="btn-brief-example" class="text-btn">Use an example thesis</button>
-            </div>
-            <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
-            <label class="brief-field">
-              <span>Story frame</span>
-              <select id="brief-story-frame">
-                <option value="epic">Epic world history</option>
-                <option value="maritime_rivalry">Maritime rivalry</option>
-                <option value="frontier">Dangerous frontier</option>
-                <option value="migration">Migration and diaspora</option>
-                <option value="trade_crossroads">Trade crossroads</option>
-                <option value="imperial_collapse">Imperial collapse</option>
-                <option value="exploration">Exploration</option>
-              </select>
-            </label>
             <details class="nation-brief-panel" id="nation-brief-panel">
               <summary><strong>Nations, cultures and tongues</strong>
                 <span id="nation-brief-count" class="side-note">none yet — describe your empires here</span>
@@ -1293,7 +1292,7 @@
               </div>
               <div id="nation-brief-verdicts" class="nation-brief-verdicts" aria-live="polite"></div>
             </details>
-            <div class="brief-section-head"><span class="brief-step">3</span><strong>Constraints</strong></div>
+            <div class="brief-section-head"><span class="brief-step">4</span><strong>Constraints</strong></div>
             <div class="brief-grid" data-collapsible data-collapse-default="true"
                  data-collapse-label="Detailed world constraints">
               <label class="brief-field"><span>Geological age</span>
@@ -3047,6 +3046,7 @@
           </div>
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
+        <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
         <div class="settings-layout">
           <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
             <div class="side-head">
@@ -3100,7 +3100,6 @@
                    Without it a coastline read the wrong way round only
                    surfaced minutes later, in a world the author had not
                    drawn. -->
-              <div id="import-workshop" class="import-workshop hidden"></div>
             </div>
             <!-- The other way to own a coastline: draw it. The canvas leaves
                  through the same workshop as an upload, so the drawn world
@@ -3146,6 +3145,7 @@
               <ul class="toc-list" id="codex-category-list">
                 <li><a href="#" class="codex-nav-link active" data-view="overview">Overview</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
@@ -3161,7 +3161,7 @@
 
             <div class="side-actions codex-export-actions">
               <button id="btn-export-obsidian-zip" class="btn btn-primary btn-block">
-                <svg class="icon"><use href="#i-download"/></svg> Obsidian vault (.zip)
+                <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
               </button>
               <button id="btn-export-scrivener" class="btn btn-ghost btn-block">
                 <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)

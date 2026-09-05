@@ -542,7 +542,7 @@
               : 'Project warning';
         const affectedShare = Number(finding.affectedShare);
         const affected = Number.isFinite(affectedShare) && affectedShare > 0
-          ? `${value(affectedShare * 100, '%')} of land` : '';
+          ? `${value(Number((affectedShare * 100).toFixed(2)), '%')} of land` : '';
         const confidence = finding.confidence
           && finding.confidence !== 'unknown'
           ? `${finding.confidence} confidence` : '';

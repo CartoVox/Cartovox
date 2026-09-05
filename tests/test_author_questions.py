@@ -173,7 +173,7 @@ def test_codex_writes_and_prominently_links_author_questions(tmp_path: Path):
     assert "decisions for the author" in document
     assert "[[Realm 1]]" in document
     assert "Measured evidence" in document
-    assert "[[Author_Notes#decision_realm_1_water]]" in document
+    assert f"[[Author_Notes#Realm 1: {questions[0]['question']}|Write or read the answer]]" in document
 
 
 def test_dashboard_exposes_question_navigation_map_and_editor_actions():

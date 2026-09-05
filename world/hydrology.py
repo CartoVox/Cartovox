@@ -1809,6 +1809,10 @@ class Hydrology:
             return fields
 
         fields.update({
+            # Preserve the actual routing surface, including sub-millimetre
+            # flat gradients. Float32 can erase their ordering at high elevation.
+            "hydrology_routing_elevation_m": np.asarray(self.routing_elevation, dtype=np.float64),
+            "hydrology_filled_elevation_m": np.asarray(self.filled, dtype=np.float64),
             "flow_angle_rad": self.flow_angle_rad.astype(np.float32),
             "flow_receiver_a": self.flow_receiver_a.astype(np.int32),
             "flow_receiver_b": self.flow_receiver_b.astype(np.int32),

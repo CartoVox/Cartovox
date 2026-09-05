@@ -6,10 +6,13 @@ markdown wiki folder and downloadable zip bundle.
 """
 
 import json
+import hashlib
 import os
+import re
 import shutil
 import zipfile
 from typing import Dict, Any
+from urllib.parse import quote
 
 from .lore_status import ensure_lore_field_status, lore_value
 from .names import resolve_hearth_display_names
@@ -68,6 +71,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
             stats.get("secondary_centres") or [])
     settlement_lands = _settlement_land_pages(
         natural_region_links, land_pages)
+    media = _collect_vault_media(out_dir, generated_dir, stats)
 
     # 1. Overview.md
     _write_overview(
@@ -118,7 +122,7 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
     # 11. City stubs — one page per settlement, so every [[Capital]] link
     #     in the vault resolves to a place you can write.
     _write_city_files(
-        cities_dir, lore, stats, culture_pages, settlement_lands)
+        cities_dir, lore, stats, culture_pages, settlement_lands, media)
 
     # 11b. Lands — one measured page per saved natural region. The generated
     #      namespace is safe to replace; author-owned notes remain outside it.
@@ -128,8 +132,8 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
         natural_region_links)
 
     # 12. Author's own notes, if the override layer carries any.
-    if lore.get("author_notes"):
-        _write_author_notes(generated_dir, lore["author_notes"])
+    _write_author_notes(generated_dir, lore.get("author_notes") or {},
+                        lore.get("author_questions") or [])
 
     # 13. Novel scaffold — a starting point for the book series.
     _write_novel_scaffold(novels_dir, world_name, lore)
@@ -149,6 +153,50 @@ def build_codex_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any])
                 zipf.write(file_full, rel_path)
 
     return zip_path
+
+
+def _collect_vault_media(out_dir: str, generated_dir: str, stats: dict) -> dict:
+    """Bundle only referenced core maps and city plans; never invent a link.
+
+    Atlas plates retain their own export. The manifest describes the actual
+    media in this vault, including absent/deferred maps, with file hashes.
+    """
+    wanted = [("relief", "01_relief.png"), ("biomes", "02_biomes.png")]
+    for plan in stats.get("city_plans") or []:
+        relative = str(plan.get("path") or "").replace("\\", "/")
+        parts = relative.split("/")
+        if len(parts) != 2 or parts[0] != "city_plans" or not parts[1].endswith(".png"):
+            continue
+        wanted.append((str(plan.get("key")), relative))
+    media, records, missing = {}, [], []
+    root = os.path.realpath(out_dir)
+    for key, relative in wanted:
+        source = os.path.realpath(os.path.join(out_dir, relative))
+        if not source.startswith(root + os.sep) or not os.path.isfile(source):
+            missing.append(relative)
+            continue
+        target_relative = "assets/" + relative
+        target = os.path.join(generated_dir, target_relative)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        with open(target, "rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        media[key] = quote(target_relative, safe="/")
+        records.append({"path": target_relative, "bytes": os.path.getsize(target), "sha256": digest})
+    with open(os.path.join(generated_dir, "media-manifest.json"), "w", encoding="utf-8") as handle:
+        json.dump({"schema_version": 1, "media": records, "not_included": missing}, handle, indent=2)
+    lines = ["# Maps and city plans", "",
+             "This vault includes the available relief and biome maps and the city plans linked from its city pages. "
+             "Publication atlas plates are downloaded separately from Atlas Studio.", ""]
+    for key, title in (("relief", "Physical relief"), ("biomes", "Biomes and vegetation")):
+        if key in media:
+            lines.extend([f"## {title}", "", f"![{title}]({media[key]})", ""])
+        else:
+            lines.extend([f"{title}: not yet rendered.", ""])
+    lines.extend(["Media contents and checksums: [manifest](media-manifest.json).", "", "[[Overview]]"])
+    with open(os.path.join(generated_dir, "Maps.md"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+    return media
 
 
 def _slug(name: str) -> str:
@@ -311,6 +359,7 @@ def _write_overview(codex_dir: str, world_name: str, lore: Dict[str, Any],
         "> Welcome to the official worldbuilding codex and atlas documentation.",
         "",
         "## Codex Navigation",
+        "- **[[Maps]]**: included relief, biomes and city plans.",
         f"- **[[Author_Questions]]**: {len(lore.get('author_questions', []))} "
         "measured decisions awaiting the author.",
         f"- **[[Timeline]]**: Chronological history across "
@@ -442,8 +491,9 @@ def _write_author_questions(codex_dir: str, world_name: str,
                 lines.append(f"- **Map focus:** [[{focus['name']}]]")
             target = question.get("override_target") or {}
             if target.get("note_slug"):
+                title = _question_note_title(question)
                 lines.append(
-                    f"- **Answer note:** [[Author_Notes#{target['note_slug']}]]")
+                    f"- **Answer note:** [[Author_Notes#{title}|Write or read the answer]]")
             lines.append("")
     with open(os.path.join(codex_dir, "Author_Questions.md"), "w",
               encoding="utf-8") as handle:
@@ -905,7 +955,8 @@ def _fmt_coord(lat: float, lon: float) -> str:
 
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
-                      settlement_lands: Dict[str, list[str]] | None = None):
+                      settlement_lands: Dict[str, list[str]] | None = None,
+                      media: dict | None = None):
     """
     One stub page per settlement so every [[Capital]] / [[City]] link in the
     vault resolves. The physics supplies coordinates, character, climate and
@@ -915,6 +966,7 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     city_names = names.get("cities") or {}
     realms = lore.get("realms", [])
     settlement_lands = settlement_lands or {}
+    media = media or {}
     written = set()
 
     def _path(city_name, i):
@@ -963,9 +1015,9 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[cid])}")
         plan = city_plan_records.get(cid)
-        if plan:
-            lines.append(
-                f"**City plan**: `{plan.get('path')}` — {plan.get('why', 'drawn from the ground it stands on')}")
+        if plan and cid in media:
+            lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
+                          "", f"![City plan](../{media[cid]})", ""])
         lines += _etymology_block(etymology_for(stats, "cities", cid))
         lines += [
             "",
@@ -997,6 +1049,8 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         if settlement_lands.get(sid):
             lines.append(
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
+        if sid in media:
+            lines.extend(["", f"![City plan](../{media[sid]})", ""])
         lines.extend([
             *_etymology_block(etymology_for(stats, "cities", sid)),
             "",
@@ -1192,18 +1246,48 @@ def _write_land_files(lands_dir: str, regions: list,
             handle.write("\n".join(lines).rstrip() + "\n")
 
 
-def _write_author_notes(codex_dir: str, notes: dict):
+def _question_note_title(question: dict) -> str:
+    title = str(question.get("question") or "Author decision").strip()
+    realm = str(question.get("realm_name") or "").strip()
+    return f"{realm}: {title}" if realm else title
+
+
+def _note_body(markdown: str) -> str:
+    """Nest note headings under their title, leaving fenced examples intact."""
+    rows, fence = [], None
+    for line in markdown.splitlines():
+        marker = re.match(r"^\s*(`{3,}|~{3,})", line)
+        if marker:
+            token = marker[1]
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+        if fence is None and re.match(r"^#{1,2}\s", line):
+            line = "### " + line.lstrip("# ")
+        rows.append(line)
+    return "\n".join(rows)
+
+
+def _write_author_notes(codex_dir: str, notes: dict, questions: list | None = None):
     lines = [
         "# Author's Notes",
         "",
-        "> Private pages kept by the author. These live in `lore_overrides.json` "
-        "under `notes`, so they survive every regeneration.",
+        "> Decisions written by the author, kept with the world through regeneration.",
         "",
     ]
-    for slug, md in notes.items():
-        lines.append(f"## {slug}")
+    titles = {(q.get("override_target") or {}).get("note_slug"): _question_note_title(q)
+              for q in questions or [] if (q.get("override_target") or {}).get("note_slug")}
+    for slug in dict.fromkeys([*notes, *titles]):
+        md = str(notes.get(slug) or "")
+        first = re.match(r"^\s*#{1,6}\s+([^\n]+)\n?", md)
+        title = titles.get(slug) or (first[1] if first else str(slug).replace("_", " ").replace("-", " ").capitalize())
+        if first and (slug not in titles or first[1].strip() == title
+                      or title.endswith(": " + first[1].strip())):
+            md = md[first.end():].lstrip()
+        lines.append(f"## {title}")
         lines.append("")
-        lines.append(str(md))
+        lines.append(_note_body(md) if slug in notes else "*Unanswered — this decision is yours.*")
         lines.append("")
     with open(os.path.join(codex_dir, "Author_Notes.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))

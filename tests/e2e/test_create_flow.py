@@ -121,3 +121,47 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#tab-explorer.active").wait_for(state="visible")
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
+
+
+def test_two_custom_tongues_survive_reload_and_the_next_brief_collection(atlas_page):
+    page = atlas_page.page
+    page.evaluate("""() => {
+      const brief = JSON.parse(localStorage.getItem('fantasymap.worldBrief') || '{}');
+      brief.topology = brief.topology || {archetype:'balanced'};
+      brief.naming = {...(brief.naming || {}), family_count:[2,2], tongues:[
+        {id:'valric',name:'Valric',flavours:{french:2,latin:1},samples:[]},
+        {id:'skeldic',name:'Skeldic',flavours:{norse:2,old_english:1},samples:[]}],
+        allowed_families:['tongue:valric','tongue:skeldic'],forbidden_families:[]};
+      localStorage.setItem('fantasymap.worldBrief', JSON.stringify(brief));
+    }""")
+    atlas_page.reload()
+    page.wait_for_function("document.querySelectorAll('#brief-family-allowed option[data-tongue]').length === 2")
+    selected = page.locator("#brief-family-allowed").evaluate(
+        "el => Array.from(el.selectedOptions, option => option.value)")
+    assert selected == ["tongue:valric", "tongue:skeldic"]
+    # This is the same collector used by search and generation requests.
+    brief = page.evaluate("collectBrief()")
+    assert brief["naming"]["allowed_families"] == selected
+    atlas_page.reload()
+    page.wait_for_function("document.querySelectorAll('#brief-family-allowed option[data-tongue]').length === 2")
+    assert page.locator("#brief-family-allowed").evaluate(
+        "el => Array.from(el.selectedOptions, option => option.value)") == selected
+
+
+def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
+    from pathlib import Path
+
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    page.get_by_role('button', name='Bring in an existing map', exact=True).click()
+    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
+    page.locator('#terrain-heightfield-file').set_input_files(source)
+    page.locator('[data-confirm-import]').wait_for(timeout=30_000)
+    assert page.locator('[data-import-continue]').is_disabled()
+    page.locator('[data-confirm-import]').click()
+    page.locator('[data-import-continue]').click()
+    page.locator('#tab-explorer.active').wait_for(state='visible')
+    assert page.get_by_role('button', name='Create Quick world', exact=True).is_enabled()
+    assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')

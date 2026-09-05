@@ -14,6 +14,30 @@ WEB = ROOT / "web"
 NODE = shutil.which("node")
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_canon_page_has_readable_titles_preserves_authored_markdown_and_scopes_return_link():
+    result = _run(r"""
+      const state = {activeWorldId:'world-a', canonPlace:{worldId:'world-a',
+        subject:'Old Well'}};
+      const controller = content.create({document:{}, state});
+      const lore = {author_notes:{
+        'q-internal-1':'The guild maintains the cisterns.',
+        'why-here-internal':'# Pilgrimage ground\n\n## Rules\nNobody owns the water.\n\n```md\n# Literal example\n```',
+      }, author_questions:[{question:'Who controls the water?',realm_name:'Vale',
+        override_target:{note_slug:'q-internal-1'}}]};
+      const page = controller.notes(lore);
+      state.activeWorldId = 'world-b';
+      return {page, other:controller.notes(lore), empty:controller.notes({})};
+    """)
+    assert "## Vale: Who controls the water?" in result["page"]
+    assert "## Pilgrimage ground\n\n### Rules" in result["page"]
+    assert "```md\n# Literal example\n```" in result["page"]
+    assert "q-internal-1" not in result["page"]
+    assert "#atlas-canon-place" in result["page"]
+    assert "#atlas-canon-place" not in result["other"]
+    assert "Choose a question to answer" in result["empty"]
+
+
 def _run(script):
     module = (WEB / "codex-content.js").as_posix()
     source = textwrap.dedent(f"""
@@ -195,3 +219,37 @@ def test_the_overview_previews_three_different_kinds_of_question():
     """)
     assert result["preview"] == ["decision_a_water", "decision_b_exchange", "decision_c_power"]
     assert result["single"] == ["decision_a_water"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_inline_answer_awaits_save_keeps_failed_draft_and_can_retry():
+    result = _run("""
+      return (async () => {
+        const input = {value:'The water wardens answer to the pilgrims.'};
+        const status = {textContent:''};
+        const form = {dataset:{}, setAttribute(){}, removeAttribute(){},
+          querySelector:s => s === '[data-author-answer-text]' ? input : status,
+          querySelectorAll:()=>[]};
+        let answered = false, finish, calls = 0;
+        const card = {querySelector:()=>form, classList:{add(){answered=true;}}};
+        const document = {querySelector:()=>({closest:()=>({closest:()=>card})})};
+        const state = {activeWorldData:{lore:{author_questions:[{id:'water'}]}}};
+        const controller = content.create({document,state,
+          saveNote:()=>{calls++; return new Promise(resolve=>{finish=resolve;});}});
+        const saving = controller.handleInlineAnswer('save','water');
+        await controller.handleInlineAnswer('save','water');
+        const pending = {message:status.textContent, answered, calls, readOnly:input.readOnly};
+        finish({ok:false,error:'Disk write failed'}); await saving;
+        const failed = {message:status.textContent, answered, text:input.value, readOnly:input.readOnly};
+        const retry = controller.handleInlineAnswer('save','water');
+        finish({ok:true}); await retry;
+        return {pending, failed, saved:status.textContent, answered};
+      })();
+    """)
+    assert result["pending"] == {"message": "Saving…", "answered": False, "calls": 1, "readOnly": True}
+    assert result["failed"]["answered"] is False
+    assert result["failed"]["readOnly"] is False
+    assert "Not saved." in result["failed"]["message"]
+    assert "Disk write failed" in result["failed"]["message"]
+    assert result["failed"]["text"] == "The water wardens answer to the pilgrims."
+    assert result["answered"] is True and result["saved"].startswith("Saved with the world")

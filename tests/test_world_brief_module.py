@@ -196,3 +196,24 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert source.count("target.addEventListener(") == 1
     assert source.count("listener.target.removeEventListener?.(") == 1
     assert "version !== loadVersion" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_custom_options_are_populated_before_saved_selections_are_restored():
+    result = _run("""
+      const saved = {topology:{archetype:'balanced'}, naming:{
+        allowed_families:['tongue:valric','tongue:skeldic'],
+        forbidden_families:['qadir'], tongues:[{id:'valric'},{id:'skeldic'}]} };
+      const state = {activeBrief:saved};
+      const controller = worldBrief.create({document,state,
+        prepareOptions(brief) {
+          for (const id of ['brief-family-allowed','brief-family-forbidden']) {
+            controls[id].options.push(...brief.naming.tongues.map(t=>({value:`tongue:${t.id}`,selected:false})));
+          }
+        } });
+      controller.fill(saved);
+      const brief = controller.collect();
+      process.stdout.write(JSON.stringify(brief.naming));
+    """)
+    assert result["allowed_families"] == ["tongue:valric", "tongue:skeldic"]
+    assert result["forbidden_families"] == ["qadir"]

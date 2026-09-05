@@ -307,8 +307,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
         "conflict_count": len(conflicts),
         "advice": advice,
         "note": ("The reading only suggests. Apply a cue to set that control; "
-                 "the thesis itself is scored against candidate previews and "
-                 "kept with the world."),
+                 "only supported, applied controls are scored against previews. "
+                 "The full thesis is kept with the world for author review."),
     }
 
 

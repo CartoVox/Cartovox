@@ -48,6 +48,8 @@ FIELD_METADATA: Dict[str, Dict[str, str]] = {
     "lake": {"title": "Freshwater lake mask", "units": "boolean, 1 lake"},
     "salt_pan": {"title": "Endorheic salt-pan mask", "units": "boolean, 1 salt pan"},
     "flow_angle_rad": {"title": "Continuous downslope flow bearing", "units": "radians clockwise from north"},
+    "hydrology_routing_elevation_m": {"title": "Conditioned hydrology routing surface, including flat gradients", "units": "metres"},
+    "hydrology_filled_elevation_m": {"title": "Depression-filled hydrology surface", "units": "metres"},
     "flow_receiver_a": {"title": "Primary distributed-flow receiver", "units": "zero-based flattened cell index"},
     "flow_receiver_b": {"title": "Secondary distributed-flow receiver", "units": "zero-based flattened cell index"},
     "flow_fraction_a": {"title": "Flow fraction to primary receiver", "units": "0 to 1"},

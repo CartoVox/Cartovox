@@ -784,7 +784,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle), seed=seed)
+        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=seed)
     build_codex_vault(out_dir, lore_data, stats)
 
     build_handbooks(out_dir, lore_data, stats)

@@ -883,7 +883,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         o, names=named, cradles=list(stats.get("cradles") or civ.cradles),
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle), seed=cfg.seed)
+        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=cfg.seed)
     build_codex_vault(o, lore_data, stats)
 
     step("writing novel handbooks", phase="handbooks")

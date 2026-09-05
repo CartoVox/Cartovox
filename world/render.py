@@ -421,7 +421,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo, clean=img)
     return img
 
 
@@ -450,7 +450,7 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, pnginfo, clean=img)
     return img
 
 
@@ -490,7 +490,7 @@ def render_soils(grid, cfg, elev, land, hydro, surface, out_path, title=None):
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    _save_captioned(captioned, out_path, title if cfg.draw_titles else None)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, clean=img)
     return img
 
 
@@ -528,7 +528,7 @@ def render_resources(grid, cfg, elev, land, hydro, resources, out_path,
     captioned = img.copy()
     if title and cfg.draw_titles:
         _caption(captioned, title)
-    _save_captioned(captioned, out_path, title if cfg.draw_titles else None)
+    _save_captioned(captioned, out_path, title if cfg.draw_titles else None, clean=img)
     return img
 
 
@@ -547,19 +547,21 @@ def _graticule(img, grid, step=30):
 CAPTION_HEIGHT = 40
 
 
-def _save_captioned(captioned, out_path, title, pnginfo=None):
-    """Save a sheet and record its caption band in the PNG's text chunks.
+def _save_captioned(captioned, out_path, title, pnginfo=None, *, clean):
+    """Keep every geographic pixel separately from the printable title.
 
-    The caption sits on the top rows of an equirectangular sheet, which are
-    the north polar cap. A presentation projection warps those rows into
-    the top of an ellipse, so the projector needs to know there is a band
-    to lift off and redraw; the chunk says so without a second file.
+    A caption overlays polar cells; cropping it cannot recover those cells.
+    All captioned map types supply an equally sized clean projection source.
     """
+    import os
     from PIL import PngImagePlugin
     info = pnginfo if pnginfo is not None else PngImagePlugin.PngInfo()
     if title:
         info.add_text("atlas_caption", str(title))
         info.add_text("atlas_caption_height", str(CAPTION_HEIGHT))
+        source_dir = os.path.join(os.path.dirname(out_path), "projection_sources")
+        os.makedirs(source_dir, exist_ok=True)
+        clean.save(os.path.join(source_dir, os.path.basename(out_path)))
     captioned.save(out_path, pnginfo=info)
 
 

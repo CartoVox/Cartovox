@@ -234,6 +234,8 @@
               <h5>Check what Atlas will use</h5></div>
             <span class="import-uncommitted">Not generated</span>
           </div>
+          <div class="import-review-layout">
+          <div class="import-visuals">
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
               upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in"><figcaption>${
@@ -273,6 +275,9 @@
               : `<button type="button" class="btn btn-ghost btn-sm" data-import-trace>${
                 state.terrainImportTrace ? 'Edit the trace' : 'Trace the coastline yourself'}</button>`}
           </div>
+          ${renderReading(data.reading)}
+          </div>
+          <div class="import-controls">
           <label class="composer-field import-kind"><span>How should Atlas read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
@@ -287,42 +292,22 @@
           ${upload?.drawn
             ? reading('read as', 'Your drawing, heights as grey, sea level 0.50')
             : reading('detected as', `${
-              kindLabels[data.detected?.kind] || data.detected?.kind || '—'} (${
-              Math.round((data.detected?.confidence || 0) * 100)}% sure)`)}
+              kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
           ${reading('land', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
           ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
               image needs inverting.</p>` : ''}
-          ${renderReading(data.reading)}
           <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
             ['heightfield', 'elevation-metres', 'hypsometric-map']
-              .includes(data.using_kind) ? ' and its elevation' : ''}${
+              .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
             data.reading?.readable ? ', and the classes read from its colours' : ''}.
-            <strong>Rebuilt:</strong> terrain relief, climate, rivers, lakes, biomes,
+            <strong>Simulated:</strong> ${['heightfield', 'elevation-metres', 'hypsometric-map']
+              .includes(data.using_kind) ? '' : 'terrain relief, '}climate, rivers, lakes, biomes,
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
-          <h5>Correct the reading</h5>
-          <label class="switch"><input type="checkbox" data-import-op="invert"
-            ${cleanup.invert ? 'checked' : ''}>
-            <span class="switch-text"><strong>Invert</strong>
-              <em>If your land came out as sea.</em></span></label>
-          <label class="switch"><input type="checkbox" data-import-op="despeckle"
-            ${cleanup.despeckle ? 'checked' : ''}>
-            <span class="switch-text"><strong>Remove small artifacts</strong>
-              <em>Drop stray marks and pinholes, while keeping major islands.</em></span></label>
-          ${usesOceanPalette
-            ? `<label class="composer-field"><span>Ocean colour tolerance · ${
-              Math.round(cleanup.ocean_sensitivity * 100)}%</span>
-                <input type="range" min="0.08" max="0.45" step="0.01"
-                       data-import-ocean value="${cleanup.ocean_sensitivity}">
-                <small>Raise this if coastal water is missing; lower it if coloured land becomes sea.</small></label>`
-            : `<label class="composer-field"><span>Sea level · ${
-              Math.round(seaLevel * 100)}%</span>
-                <input type="range" min="0.05" max="0.95" step="0.01"
-                       data-import-sea value="${seaLevel}"></label>`}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
@@ -364,6 +349,28 @@
             Use this coastline
           </button>
           <p class="side-note import-confirm-note">Nothing expensive runs until you confirm this preview and choose Generate.</p>
+          <button type="button" class="btn btn-ghost btn-block" data-import-continue disabled>Continue to Create</button>
+          <details class="import-corrections"><summary>Adjust coastline detection</summary>
+          <h5>Correct the reading</h5>
+          <label class="switch"><input type="checkbox" data-import-op="invert"
+            ${cleanup.invert ? 'checked' : ''}>
+            <span class="switch-text"><strong>Invert</strong>
+              <em>If your land came out as sea.</em></span></label>
+          <label class="switch"><input type="checkbox" data-import-op="despeckle"
+            ${cleanup.despeckle ? 'checked' : ''}>
+            <span class="switch-text"><strong>Remove small artifacts</strong>
+              <em>Drop stray marks and pinholes, while keeping major islands.</em></span></label>
+          ${usesOceanPalette
+            ? `<label class="composer-field"><span>Ocean colour tolerance · ${
+              Math.round(cleanup.ocean_sensitivity * 100)}%</span>
+                <input type="range" min="0.08" max="0.45" step="0.01"
+                       data-import-ocean value="${cleanup.ocean_sensitivity}">
+                <small>Raise this if coastal water is missing; lower it if coloured land becomes sea.</small></label>`
+            : `<label class="composer-field"><span>Sea level · ${
+              Math.round(seaLevel * 100)}%</span>
+                <input type="range" min="0.05" max="0.95" step="0.01"
+                       data-import-sea value="${seaLevel}"></label>`}
+          </details>
           <details class="import-guidance"><summary>Which files work best?</summary>
             <ul>
               <li><strong>Finished colour maps:</strong> Atlas follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
@@ -371,7 +378,9 @@
               <li><strong>Heightmaps:</strong> grayscale only, with dark low ground and bright high ground.</li>
               <li>Use an edge-to-edge world map near a 2:1 ratio. Crop legends, frames and blank margins first.</li>
             </ul>
-          </details>`;
+          </details>
+          </div>
+          </div>`;
         const original = panel.querySelector('[data-import-original]');
         if (original && upload) {
           original.src = state.terrainImportOriginal?.data_url || upload.data_url;
@@ -654,6 +663,8 @@
         button.textContent = state.terrainImportUpload.interpretation.reading?.readable
           ? 'Coastline and legend confirmed' : 'Coastline confirmed';
         button.disabled = true;
+        const next = panel?.querySelector('[data-import-continue]');
+        if (next) next.disabled = false;
         const readiness = panel?.querySelector('.import-uncommitted');
         if (readiness) readiness.textContent = 'Ready to generate';
         const note = panel?.querySelector('.import-confirm-note');
@@ -838,6 +849,10 @@
         }, true);
         listen(panel, 'click', event => {
           const target = event.target;
+          if (target.closest?.('[data-import-continue]')) {
+            if (state.terrainImportUpload?.interpretation?.confirmed) context.continueToCreate?.();
+            return;
+          }
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
           if (target.closest?.('[data-import-untrace]')) { discardTrace(); return; }

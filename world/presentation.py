@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import math
 import os
+import tempfile
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
@@ -24,7 +25,7 @@ from .projection import PROJECTION_SPECS, _ROBINSON_X, _ROBINSON_Y
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
-PRESENTATION_CACHE_VERSION = 5
+PRESENTATION_CACHE_VERSION = 6
 DEFAULT_PROJECTION = "equal-earth"
 
 #: The projections a world's sheets can be shown in, in the order the studio
@@ -229,25 +230,23 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
 
 def project_image(image: Image.Image, projection: str, *,
                   width: Optional[int] = None,
-                  background: Optional[Tuple[int, int, int]] = None) -> Image.Image:
+                  background: Optional[Tuple[int, int, int]] = None,
+                  caption: str = "") -> Image.Image:
     """A whole-world equirectangular sheet, redrawn in the projection.
 
     The result is RGBA with a transparent sky around the world unless a
     background colour is given. Equirectangular returns the sheet unchanged.
     """
     projection = normalise_projection(projection)
+    if image.info.get("atlas_caption"):
+        raise ValueError("A captioned map needs its clean projection source; polar pixels cannot be cropped away.")
     if projection == "equirectangular":
-        return image if background is None else image.convert("RGB")
+        warped = image.copy()
+        if caption:
+            _draw_caption(warped, caption)
+        return warped if background is None else warped.convert("RGB")
     from .projection import reproject_compromise_image
-    caption = str(image.info.get("atlas_caption") or "") if hasattr(image, "info") else ""
-    body = image
-    band = _caption_band_height(image)
-    if band > 0:
-        # The caption band sits on the polar rows; lift it off, warp the
-        # world, and write the title back over the sky the projection leaves.
-        body = image.crop((0, min(band, image.height - 2), image.width, image.height))
-        body = body.resize((image.width, image.height), Image.Resampling.LANCZOS)
-    warped = reproject_compromise_image(body, projection, width=width)
+    warped = reproject_compromise_image(image, projection, width=width)
     if caption:
         _draw_caption(warped, caption)
     if background is None:
@@ -280,8 +279,7 @@ def project_png_bytes(data: bytes, projection: str, *,
         return data
     with Image.open(io.BytesIO(data)) as image:
         image.load()
-        body = image if keep_caption else strip_caption(image)
-        warped = project_image(body, projection, width=width)
+        warped = project_image(image, projection, width=width)
     out = io.BytesIO()
     warped.save(out, format="PNG", optimize=True)
     return out.getvalue()
@@ -294,49 +292,6 @@ def projected_cache_path(world_dir: str, relative_path: str, projection: str) ->
     stem, _ext = os.path.splitext(relative)
     return os.path.join(world_dir, "projections", projection,
                         f"presentation-v{PRESENTATION_CACHE_VERSION}", stem + ".png")
-
-
-def _caption_band_height(image: Image.Image) -> int:
-    """The caption band's height, from the PNG's own record or from its pixels.
-
-    A sheet rendered before the record existed still carries the band: a
-    translucent dark bar over the top forty rows. It shows as a sharp drop
-    in brightness at exactly that row, which nothing on a map does by
-    itself, so it can be found without the metadata.
-    """
-    caption = str(image.info.get("atlas_caption") or "") if hasattr(image, "info") else ""
-    recorded = 0
-    if caption:
-        try:
-            recorded = int(image.info.get("atlas_caption_height") or 40)
-        except (TypeError, ValueError):
-            recorded = 40
-    if image.height < 120 or image.width < 80:
-        return recorded
-    grey = np.asarray(image.convert("L"), dtype=np.float64)
-    probe = 24
-    # The bar is drawn over rows 0..40 inclusive, so its edge may sit a row
-    # below the nominal height; the pixels say which.
-    for band in (40, 41, 42):
-        above = float(grey[band - probe:band].mean())
-        below = float(grey[band:band + probe].mean())
-        edge = float(np.abs(grey[band - 1] - grey[band]).mean())
-        inside = float(np.abs(grey[band - 2] - grey[band - 1]).mean())
-        # A dark polar sea keeps the ratio modest; the edge is the tell.
-        if below > 12.0 and above / below < 0.9 and edge > 10.0 and edge > 6.0 * max(inside, 1.0):
-            return band
-    return recorded
-
-
-def strip_caption(image: Image.Image) -> Image.Image:
-    """The sheet without its caption band, when it carries one."""
-    band = _caption_band_height(image)
-    if band <= 0:
-        return image
-    body = image.crop((0, min(band, image.height - 2), image.width, image.height))
-    body = body.resize((image.width, image.height), Image.Resampling.LANCZOS)
-    body.info = {}   # the band is gone; nothing should redraw it
-    return body
 
 
 def project_png_file(world_dir: str, source_path: str, projection: str, *,
@@ -354,19 +309,32 @@ def project_png_file(world_dir: str, source_path: str, projection: str, *,
     target = projected_cache_path(world_dir, relative, projection)
     if not keep_caption:
         target = target[:-4] + ".uncaptioned.png"
-    source_stat = os.stat(source_path)
+    with Image.open(source_path) as source:
+        caption = str(source.info.get("atlas_caption") or "")
+    clean_path = source_path
+    if caption:
+        clean_path = os.path.join(os.path.dirname(source_path), "projection_sources",
+                                  os.path.basename(source_path))
+        if not os.path.isfile(clean_path):
+            raise ValueError("This map has no clean projection source. Redraw the map from saved fields.")
+    source_time = max(os.stat(source_path).st_mtime_ns, os.stat(clean_path).st_mtime_ns)
     if os.path.isfile(target):
         target_stat = os.stat(target)
-        if target_stat.st_mtime_ns >= source_stat.st_mtime_ns and target_stat.st_size > 0:
+        if target_stat.st_mtime_ns >= source_time and target_stat.st_size > 0:
             return target
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with Image.open(source_path) as image:
+    with Image.open(clean_path) as image:
         image.load()
-        body = image if keep_caption else strip_caption(image)
-        warped = project_image(body, projection)
-    temporary = target + ".tmp"
-    warped.save(temporary, format="PNG", optimize=True)
-    os.replace(temporary, target)
+        warped = project_image(image, projection, caption=caption if keep_caption else "")
+    # Concurrent viewers may request the same uncached sheet.
+    descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(target), suffix=".png")
+    os.close(descriptor)
+    try:
+        warped.save(temporary, format="PNG", optimize=True)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
     return target
 
 

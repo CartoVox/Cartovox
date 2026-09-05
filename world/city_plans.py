@@ -6,9 +6,9 @@ parchment sheet of one settlement -- its walls, gates and streets, the
 quarters inside them, the fields and roads outside, the water it was built
 against -- drawn at a few kilometres across rather than a few thousand.
 
-Nothing here invents the setting. Whether a city has a harbour, a river, a
-lake shore, a hill to build its keep on or forest at its gates is read from
-the simulated fields around its cell; the government it answers to decides
+Regional terrain comes from the simulated fields. A shore appears only
+within the measured extent of the plan; rivers require the city's own cell.
+Sub-cell placement is schematic, not surveyed geography. The government decides
 whether its streets grew as rings around a square or were laid out on a
 grid; its size follows its rank and the suitability of its ground. The
 street-level detail below the cell is procedural and seeded from the world,
@@ -28,7 +28,7 @@ from PIL import Image, ImageDraw
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
-CITY_PLANS_SCHEMA_VERSION = 1
+CITY_PLANS_SCHEMA_VERSION = 2
 DEFAULT_WIDTH_PX = 1400
 MAX_PLANS = 24
 
@@ -135,7 +135,8 @@ def _site_record(key: str, role: str, site: dict, *, name: str, realm: Any,
         "biome": str(site.get("biome") or ""),
         "elevation_m": float(site.get("elevation_m") or 0.0),
         "suitability": float(site.get("suitability") or 0.0),
-        "coast_distance_km": float(site.get("coast_distance_km") or 0.0),
+        "coast_distance_km": (float(site["coast_distance_km"])
+                              if site.get("coast_distance_km") is not None else None),
         "realm": str(realm) if realm else None,
         "government": str(government) if government else None,
         "culture": str(culture) if culture else None,
@@ -182,16 +183,29 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     win_lake = _window(np.asarray(lake, bool), row, col, reach) if lake is not None else np.zeros_like(win_land)
     coast = _direction_to(sea)
     lakeside = _direction_to(win_lake & win_land) if win_lake.any() else None
+    # Window cells can be tens or hundreds of kilometres apart. Preserve
+    # that scale instead of pulling every neighboring lake into the city.
+    radius_km = float(fields.get("radius_km", 6371.0))
+    cell_ns_km = math.pi * radius_km / land.shape[0]
+    cell_ew_km = 2 * math.pi * radius_km / land.shape[1] * max(
+        0.0, math.cos(math.radians(float(site.get("lat") or 0.0))))
+    lake_distance = None
+    if lakeside is not None:
+        ys, xs = np.nonzero(win_lake & win_land)
+        distances = np.hypot((ys - reach) * cell_ns_km, (xs - reach) * cell_ew_km)
+        nearest = int(np.argmin(distances))
+        lake_distance = float(distances[nearest])
+        lakeside = math.atan2((ys[nearest] - reach) * cell_ns_km,
+                             (xs[nearest] - reach) * cell_ew_km)
     river = fields.get("is_river")
     river_here = False
     river_angle = None
     if river is not None:
-        win_river = _window(np.asarray(river, bool), row, col, 1)
-        river_here = bool(win_river.any())
+        river_here = bool(np.asarray(river, bool)[row, col])
         if river_here:
             flow = fields.get("flow_angle")
             if flow is not None:
-                angles = _window(np.asarray(flow, float), row, col, 1)[win_river]
+                angles = np.asarray([flow[row, col]], float)
                 if len(angles):
                     # Mean of unit vectors, so 350° and 10° average to north.
                     river_angle = float(math.atan2(
@@ -213,7 +227,10 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
     cold = any(word in biome for word in ("tundra", "ice", "boreal", "polar", "alpine"))
     return {
         "coast": coast,
+        "coast_distance_km": site.get("coast_distance_km"),
         "lakeside": lakeside,
+        "lake_distance_km": lake_distance,
+        "cell_ns_km": cell_ns_km,
         "river": river_here,
         "river_angle": river_angle,
         "uphill": uphill,
@@ -277,17 +294,29 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     rank = 1.0 if site.get("role") == "capital" else 0.72
     radius = (0.24 + 0.06 * float(np.clip(site.get("suitability", 0.5), 0, 1))) * rank
     radius_km = 3.4 * radius / 0.30
+    km_per_unit = radius_km / radius
     coast = context.get("coast")
     lakeside = context.get("lakeside")
+    coast_distance = context.get("coast_distance_km")
+    lake_distance = context.get("lake_distance_km")
+    # The square plan extends half a unit from its centre. Unknown or
+    # off-sheet water remains regional context, even for a regional port.
+    if (coast_distance is None or not math.isfinite(coast_distance)
+            or not 0 < coast_distance <= km_per_unit * 0.5):
+        coast = None
+    if (lake_distance is None or not math.isfinite(lake_distance)
+            or not 0 < lake_distance <= km_per_unit * 0.5):
+        lakeside = None
     shore_angle = coast if coast is not None else lakeside
     shore_kind = "sea" if coast is not None else ("lake" if lakeside is not None else None)
     port = bool(site.get("port")) and shore_angle is not None
+    shore_distance = coast_distance if coast is not None else lake_distance
 
-    # The shore is a wavy line beyond the walls on the water side; a port
-    # pulls it in so the quays can meet it.
+    # Place the schematic shore at the measured distance; the town and its
+    # quays adapt to the water instead of moving it toward the settlement.
     shore = None
     if shore_angle is not None:
-        distance = radius * (0.92 if port else 1.28)
+        distance = shore_distance / km_per_unit
         sx, sy = cx + distance * math.cos(shore_angle), cy + distance * math.sin(shore_angle)
         tx, ty = -math.sin(shore_angle), math.cos(shore_angle)
         shore = _meander(rng, (sx - tx * 1.2, sy - ty * 1.2), (sx + tx * 1.2, sy + ty * 1.2),
@@ -301,8 +330,8 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         delta = math.cos(angle - shore_angle)
         if delta <= 0.05:
             return 10.0
-        distance = radius * (0.92 if port else 1.28)
-        return max(radius * 0.55, distance / delta - 0.03)
+        distance = shore_distance / km_per_unit
+        return max(0.002, distance / delta - 0.04)
 
     walls = _wobble_polygon(rng, cx, cy, radius, n=18, wobble=0.10, limit=shore_limit)
 
@@ -382,7 +411,10 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     landmarks.append({"kind": "market", "angle": 0.0, "distance": 0.0,
                       "label": DISTRICT_NAMES["market"]})
     if port:
-        landmarks.append({"kind": "docks", "angle": shore_angle, "distance": radius * 0.86,
+        quay = min(shore, key=lambda point: (point[0] - cx) ** 2 + (point[1] - cy) ** 2)
+        quay_angle = math.atan2(quay[1] - cy, quay[0] - cx)
+        quay_distance = max(0.0, math.hypot(quay[0] - cx, quay[1] - cy) - 0.025)
+        landmarks.append({"kind": "docks", "angle": quay_angle, "distance": quay_distance,
                           "label": DISTRICT_NAMES["harbour"]})
     if river is not None:
         landmarks.append({"kind": "riverside", "angle": float(context.get("river_angle") or 0.0) + math.pi / 2,
@@ -439,7 +471,10 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "shore": shore,
         "shore_angle": shore_angle,
         "shore_kind": shore_kind,
+        "shore_distance_km": shore_distance if shore_angle is not None else None,
+        "cell_ns_km": context.get("cell_ns_km"),
         "port": port,
+        "regional_port": bool(site.get("port")),
         "river": river,
         "landmarks": landmarks,
         "fields": fields,
@@ -557,11 +592,7 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
             alpha = int(120 - k * 16)
             d.line([P(p) for p in line], fill=(*WATER_DEEP, alpha), width=max(1, SS))
         d.line([P(p) for p in shore], fill=INK, width=max(2, 2 * SS))
-    if plan.get("river"):
-        river = plan["river"]
-        width = unit(0.028 if plan.get("role") == "capital" else 0.022)
-        d.line([P(p) for p in river], fill=WATER_DEEP, width=int(width + 3 * SS), joint="curve")
-        d.line([P(p) for p in river], fill=WATER, width=int(width), joint="curve")
+
 
     # ---- fields and woods outside the walls ---------------------------
     for patch in plan.get("fields", []):
@@ -605,6 +636,12 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     # ---- the walled town ----------------------------------------------
     walls = plan["walls"]
     d.polygon([P(p) for p in walls], fill=PAPER_DARK)
+    # The town foundation must not cover the river through its streets.
+    if plan.get("river"):
+        river = plan["river"]
+        width = unit(0.028 if plan.get("role") == "capital" else 0.022)
+        d.line([P(p) for p in river], fill=WATER_DEEP, width=int(width + 3 * SS), joint="curve")
+        d.line([P(p) for p in river], fill=WATER, width=int(width), joint="curve")
     street_w = max(2, int(unit(0.010)))
     lane_w = max(1, int(unit(0.006)))
     for ring in plan.get("rings", []):
@@ -772,6 +809,8 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         facts.append("A harbour town: quays on the " + ("sea" if plan.get("shore_kind") == "sea" else "lake"))
     elif plan.get("shore_kind"):
         facts.append("Built above the " + ("sea" if plan.get("shore_kind") == "sea" else "lake") + " shore")
+    elif plan.get("regional_port"):
+        facts.append("Regional port; shoreline lies beyond this plan")
     if plan.get("river"):
         facts.append("A river runs through it, bridged at the avenues")
     if plan.get("relief_m", 0) > 400:
@@ -802,6 +841,8 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     d.rectangle([bx0 + bar_px / 2, by0, bx0 + bar_px, by0 + int(Hp * 0.008)], fill=PAPER, outline=INK, width=SS)
     d.text((bx0, by0 - int(Hp * 0.006)), "0", font=body_font, fill=INK, anchor="lb")
     d.text((bx0 + bar_px, by0 - int(Hp * 0.006)), f"{bar_km:g} km", font=body_font, fill=INK, anchor="rb")
+    d.text((col_x, by0 + int(Hp * 0.025)), "Local detail is schematic",
+           font=body_font, fill=INK_SOFT, anchor="lt")
     # Frame.
     pad = max(4, int(Wp * 0.008))
     d.rectangle([0, 0, Wp - 1, Hp - 1], outline=(96, 78, 54), width=pad)
@@ -934,6 +975,8 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
             "shore": plan.get("shore_kind"),
             "style": plan["style"],
             "radius_km": round(float(plan["radius_km"]), 2),
+            "shore_distance_km": plan.get("shore_distance_km"),
+            "world_cell_ns_km": context.get("cell_ns_km"),
             "quarters": [mark["label"] for mark in plan["landmarks"]],
             "why": _why(site, plan),
         })
@@ -965,7 +1008,9 @@ def saved_city_fields(world_dir: str) -> Dict[str, np.ndarray]:
 
         def take(key: str, dtype, default):
             return np.asarray(saved[key], dtype=dtype) if key in saved.files else default
+        config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
         return {
+            "radius_km": float(config.get("radius_km", 6371.0)),
             "land": land,
             "elevation": take("elevation", float, zeros.astype(float)),
             "is_river": take("is_river", bool, np.zeros(land.shape, bool)),
@@ -976,12 +1021,13 @@ def saved_city_fields(world_dir: str) -> Dict[str, np.ndarray]:
         }
 
 
-def fields_from_objects(land, elev, hydro, canopy, settle) -> Dict[str, np.ndarray]:
+def fields_from_objects(land, elev, hydro, canopy, settle, *, radius_km: float) -> dict:
     """The same field set, from the live objects a generation holds."""
     flow = getattr(hydro, "flow_angle_rad", None)
     if flow is None and getattr(hydro, "flow_dir", None) is not None:
         flow = np.asarray(hydro.flow_dir, float) * (math.pi / 4.0)
     return {
+        "radius_km": float(radius_km),
         "land": np.asarray(land, bool),
         "elevation": np.asarray(elev, float),
         "is_river": np.asarray(getattr(hydro, "is_river", np.zeros(np.shape(land), bool)), bool),

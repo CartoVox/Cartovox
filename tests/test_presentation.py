@@ -106,7 +106,8 @@ class WarpTests(unittest.TestCase):
     def test_a_sheet_takes_the_projections_shape_and_its_caption_is_redrawn_not_warped(self):
         data = _png_bytes(caption="Biomes and vegetation")
         for projection in ("equal-earth", "robinson", "mollweide"):
-            warped = Image.open(io.BytesIO(pr.project_png_bytes(data, projection)))
+            warped = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), projection,
+                                      caption="Biomes and vegetation")
             self.assertEqual(warped.mode, "RGBA")
             self.assertAlmostEqual(warped.width / warped.height, pr.sheet_aspect(projection), delta=0.02)
             # The sky beyond the world's rim is transparent; the caption sits over it.
@@ -140,6 +141,22 @@ class WarpTests(unittest.TestCase):
 
 
 class CatalogueAndRouteTests(unittest.TestCase):
+    def test_scaled_dynamic_route_keeps_the_requested_projection(self):
+        from unittest.mock import patch
+        from studio_routes.parsers import BinaryResponse
+        from studio_routes.world_read import get_scaled_map
+        with tempfile.TemporaryDirectory() as world:
+            self._world(world)
+            with patch('world.dynamic_maps.render_dynamic_map', return_value=_png_bytes(720, 360)):
+                shown = get_scaled_map('w', world, {
+                    'view': ['precipitation'], 'scale': ['2'],
+                    'projection': ['robinson'],
+                }, {})
+            self.assertIsInstance(shown, BinaryResponse)
+            with Image.open(io.BytesIO(shown.body)) as image:
+                self.assertAlmostEqual(image.width / image.height,
+                                       pr.sheet_aspect('robinson'), delta=0.01)
+
     def _world(self, root):
         np.savez_compressed(os.path.join(root, "world_data.npz"),
                             elevation=np.zeros((4, 8), dtype=np.float32),
@@ -288,6 +305,9 @@ class CaptionStripTests(unittest.TestCase):
             source = os.path.join(world, "01_relief.png")
             with open(source, "wb") as handle:
                 handle.write(_png_bytes(caption="Physical relief"))
+            os.makedirs(os.path.join(world, "projection_sources"))
+            with open(os.path.join(world, "projection_sources", "01_relief.png"), "wb") as handle:
+                handle.write(_png_bytes())
             kept = _projected(FileResponse(source), world, {})
             self.assertEqual(kept.path, source)
             bare = _projected(FileResponse(source), world, {"caption": ["0"]})
@@ -320,6 +340,9 @@ class WorldsOwnProjectionTests(unittest.TestCase):
             source = os.path.join(world, "01_relief.png")
             with open(source, "wb") as handle:
                 handle.write(_png_bytes(caption="Physical relief"))
+            os.makedirs(os.path.join(world, "projection_sources"))
+            with open(os.path.join(world, "projection_sources", "01_relief.png"), "wb") as handle:
+                handle.write(_png_bytes())
             self.assertEqual(_requested_projection({"projection": ["world"]}, world), "equal-earth")
             pr.save_presentation(world, {"projection": "robinson"})
             self.assertEqual(_requested_projection({"projection": ["world"]}, world), "robinson")
@@ -333,14 +356,56 @@ class WorldsOwnProjectionTests(unittest.TestCase):
         self.assertEqual(library.count("?projection=world&caption=0"), 2)
 
 
-class BandDetectionTests(unittest.TestCase):
-    def test_a_band_is_found_on_a_sheet_that_carries_no_record_of_it(self):
+class PixelRegistrationTests(unittest.TestCase):
+    def test_a_polar_colour_edge_is_geography_and_is_never_trimmed(self):
         from PIL import ImageDraw
-        sheet = Image.new("RGB", (400, 200), (90, 140, 200))
-        ImageDraw.Draw(sheet).rectangle([0, 0, 400, 40], fill=(38, 60, 86))   # the bar over the map
-        plain = Image.new("RGB", (400, 200), (90, 140, 200))
-        self.assertEqual(pr._caption_band_height(sheet), 41, "the bar covers rows 0..40 inclusive")
-        self.assertEqual(pr._caption_band_height(plain), 0)
-        stripped = pr.strip_caption(sheet)
-        self.assertEqual(stripped.getpixel((5, 5)), (90, 140, 200))
-        self.assertEqual(pr.strip_caption(plain).getpixel((5, 5)), (90, 140, 200))
+        sheet = Image.new("RGB", (720, 360), (90, 140, 200))
+        ImageDraw.Draw(sheet).rectangle([0, 0, 719, 40], fill=(38, 60, 86))
+        ImageDraw.Draw(sheet).line([(0, 180), (719, 180)], fill=(255, 0, 0), width=3)
+        warped = np.asarray(pr.project_image(sheet, "equal-earth"))
+        red_rows = np.flatnonzero((warped[:, 360, 0] > 200) & (warped[:, 360, 1] < 60))
+        self.assertAlmostEqual(float(red_rows.mean()), warped.shape[0] / 2, delta=2)
+
+    def test_captioned_png_without_clean_pixels_is_rejected_instead_of_guessed(self):
+        with self.assertRaisesRegex(ValueError, "clean projection source"):
+            pr.project_png_bytes(_png_bytes(caption="Polar title"), "equal-earth")
+
+    def test_real_file_route_keeps_fiducials_and_invalidates_when_clean_pixels_change(self):
+        from PIL import ImageDraw
+        from world.render import _caption, _save_captioned
+        from studio_routes.world_read import get_world_file
+        from studio_routes.parsers import FileResponse
+        with tempfile.TemporaryDirectory() as world:
+            world = os.path.realpath(world)
+            clean = Image.new("RGB", (720, 360), (20, 50, 100))
+            draw = ImageDraw.Draw(clean)
+            for lat in (-60, 0, 60):
+                y = int((90 - lat) * 2)
+                draw.line([(0, y), (719, y)], fill=(255, 0, 0), width=3)
+            draw.line([(540, 0), (540, 359)], fill=(0, 255, 0), width=3)
+            captioned = clean.copy()
+            _caption(captioned, "Northern pixels still exist")
+            source = os.path.join(world, "01_relief.png")
+            _save_captioned(captioned, source, "Northern pixels still exist", clean=clean)
+            for projection in pr.PROJECTION_IDS:
+                for caption in ("0", "1"):
+                    response = get_world_file("fixture", world,
+                        {"projection": [projection], "caption": [caption]}, {"path": "01_relief.png"})
+                    self.assertIsInstance(response, FileResponse)
+                    pixels = np.asarray(Image.open(response.path))
+                    h, w = pixels.shape[:2]
+                    for lat in (-60, 0, 60):
+                        fx, fy = pr.forward_fraction(projection, 0, lat)
+                        y, x = round(float(fy) * h), round(float(fx) * w)
+                        patch = pixels[max(0,y-2):y+3, x-2:x+3]
+                        self.assertTrue(((patch[...,0] > 200) & (patch[...,1] < 60)).any(), (projection,lat))
+                    fx, fy = pr.forward_fraction(projection, 90, -30)
+                    y, x = round(float(fy) * h), round(float(fx) * w)
+                    patch = pixels[y-2:y+3, x-2:x+3]
+                    self.assertTrue(((patch[...,1] > 200) & (patch[...,0] < 60)).any(), projection)
+            target = pr.project_png_file(world, source, "equal-earth", keep_caption=False)
+            old = Image.open(target).getpixel((360, 100))
+            clean_path = os.path.join(world, "projection_sources", "01_relief.png")
+            Image.new("RGB", (720,360), (150,10,30)).save(clean_path)
+            target = pr.project_png_file(world, source, "equal-earth", keep_caption=False)
+            self.assertNotEqual(Image.open(target).getpixel((360,100)), old)

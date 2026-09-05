@@ -451,6 +451,10 @@
                 href.slice('#atlas-view-'.length)));
               return;
             }
+            if (href === '#atlas-canon-place') {
+              context.openCanonPlace?.();
+              return;
+            }
             if (href.startsWith('#atlas-question-map-')) {
               showAuthorQuestionOnMap(decodeURIComponent(
                 href.slice('#atlas-question-map-'.length)));

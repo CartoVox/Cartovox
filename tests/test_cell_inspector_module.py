@@ -36,6 +36,7 @@ def _run(script):
         const extra=control('cell-why-extra');
         const whyHereContent=control('cell-why-here-content');
         const whyHereStatus=control('cell-why-here-status');
+        const canonLink=control('cell-why-canon-link');
         const storySection=control('cell-section-story');
         storySection.scrollIntoView=()=>{{storySection.scrolled=true;}};
         storySection.focus=()=>{{storySection.focused=true;}};
@@ -43,6 +44,7 @@ def _run(script):
           id==='cell-why-extra'?extra:
           id==='cell-why-here-content'?whyHereContent:
           id==='cell-why-here-status'?whyHereStatus:
+          id==='cell-why-canon-link'?canonLink:
           id==='cell-section-story'?storySection:null;
         const elements={{cellInspector:inspector,cellInspectorTitle:title,
           cellInspectorBody:body}};
@@ -230,7 +232,7 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
     payload["why_here"] = _why_here()
     cell = json.dumps(payload)
     result = _run(f"""
-      const requests=[],maps=[],changed=[];
+      const requests=[],maps=[],changed=[],places=[];
       const fetch=async (url,options={{}})=>{{
         requests.push([url,options]);
         if(url.includes('/cell?')) return {{ok:true,json:async()=>({cell})}};
@@ -243,6 +245,7 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
       const controller=cellInspector.create({{...baseContext,fetch,
         selectMapView:id=>maps.push(id),
         requestTextInput:async()=> 'A sacred grove protected by local law.',
+        openCanon:place=>places.push(place),
         onLoreChanged:value=>changed.push(value)}});
       controller.init();await controller.inspect(7,8);
       const rendered=body.innerHTML;
@@ -252,11 +255,14 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
       await click({{target:{{closest:selector=>
         selector==='[data-why-inspector-section]'?{{dataset:{{whyInspectorSection:'cell-section-story'}}}}:null}}}});
       await controller.persistWhyHere('canon','biome');
+      await click({{target:{{closest:selector=>
+        selector==='[data-why-open-canon]'?{{dataset:{{whyOpenCanon:'biome'}}}}:null}}}});
       const patch=requests.find(row=>row[1].method==='PATCH');
       const notes=JSON.parse(patch[1].body).overrides.notes;
       process.stdout.write(JSON.stringify({{rendered,maps,notes,
         changed:changed.length,scrolled:storySection.scrolled,
-        focused:storySection.focused,status:whyHereStatus.textContent}}));
+        focused:storySection.focused,status:whyHereStatus.textContent,
+        link:canonLink.innerHTML,places}}));
     """)
     assert 'id="cell-why-target"' in result["rendered"]
     assert 'data-evidence-role="decisive"' in result["rendered"]
@@ -270,6 +276,9 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
     assert "## Measured evidence" in exported
     assert result["changed"] == 1
     assert "Simulation fields were not changed" in result["status"]
+    assert 'data-why-open-canon="biome"' in result["link"]
+    assert result["places"] == [{"worldId": "world-a", "latitude": 7,
+                                 "longitude": 8, "subject": "Woodland"}]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -335,3 +344,31 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "version !== inspectVersion" in source
     assert "version !== explanationVersion" in source
     assert "document.getElementById('cell-why-run')?.addEventListener" not in app
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_canon_save_reopens_the_authors_draft_for_retry():
+    payload = _cell()
+    payload["why_here"] = _why_here()
+    cell = json.dumps(payload)
+    result = _run(f"""
+      const prompts=[];let writes=0;
+      const fetch=async(url,options={{}})=>{{
+        if(url.includes('/cell?')) return {{ok:true,json:async()=>({cell})}};
+        if(options.method==='PATCH') {{
+          writes++;return {{ok:writes>1,json:async()=>({{error:'Disk unavailable',overrides:{{notes:{{}}}}}})}};
+        }}
+        return {{ok:true,json:async()=>({{overrides:{{notes:{{}}}}}})}};
+      }};
+      const controller=cellInspector.create({{...baseContext,fetch,
+        requestTextInput:async options=>{{prompts.push(options.initial);return prompts.length===1?'Keep the pilgrims safe.':options.initial;}}}});
+      await controller.inspect(4,5);
+      await controller.persistWhyHere('canon','biome');
+      const failure=whyHereStatus.textContent;
+      await controller.persistWhyHere('canon','biome');
+      process.stdout.write(JSON.stringify({{prompts,failure,writes,body:body.innerHTML}}));
+    """)
+    assert result['prompts'] == ['', 'Keep the pilgrims safe.']
+    assert result['writes'] == 2
+    assert 'Your draft is kept' in result['failure']
+    assert result['body'].index('cell-section-why-here') < result['body'].index('cell-section-ground')

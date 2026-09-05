@@ -674,7 +674,7 @@ FLAVOUR_ALIASES = {
     "greek": "greek", "hellenic": "greek", "greece": "greek", "byzantine": "greek",
     "norse": "norse", "old norse": "norse", "viking": "norse", "icelandic": "norse",
     "norwegian": "norse", "scandinavian": "norse",
-    "arabic": "arabic", "arab": "arabic", "persian": "arabic", "moorish": "arabic",
+    "arabic": "arabic", "arab": "arabic", "moorish": "arabic",
     "japanese": "japanese", "japan": "japanese", "nihon": "japanese",
 }
 

@@ -159,3 +159,61 @@ def test_renaming_a_renamed_thing_updates_the_earlier_override():
     """)
     assert result == {"Nimavaniath": "The Amber Reach"}
 
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_note_save_commits_only_acknowledged_data_and_never_destroys_inline_drafts():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId:'one', loreOverrides:{notes:{kept:'Earlier answer'}},
+          activeWorldData:{lore:{}}};
+        let respond, rerenders = 0;
+        const editor = lore.create({document:{getElementById:()=>null}, state,
+          fetch:() => new Promise(resolve => {respond=resolve;}),
+          renderActiveCodexView:() => {rerenders++;}});
+        const pending = editor.saveNote('new', 'My draft');
+        const during = JSON.parse(JSON.stringify(state.loreOverrides));
+        respond({ok:false, json:async()=>({error:'Disk write failed'})});
+        const failed = await pending;
+        const afterFailure = JSON.parse(JSON.stringify(state.loreOverrides));
+        const retry = editor.saveNote('new', 'My draft');
+        respond({ok:true, json:async()=>({overrides:{notes:{kept:'Earlier answer',new:'My draft'}},
+          lore:{world_name:'One'}})});
+        const saved = await retry;
+        return {during, failed, afterFailure, saved, overrides:state.loreOverrides, rerenders};
+      })();
+    """)
+    assert result["during"] == result["afterFailure"] == {"notes": {"kept": "Earlier answer"}}
+    assert result["failed"] == {"ok": False, "error": "Disk write failed"}
+    assert result["saved"] == {"ok": True}
+    assert result["overrides"]["notes"]["new"] == "My draft"
+    assert result["rerenders"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_concurrent_answers_wait_for_acknowledged_state_before_merging():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId:'one', loreOverrides:{notes:{}}};
+        const writes = [], releases = [];
+        const editor = lore.create({document:{getElementById:()=>null}, state,
+          fetch:(_url, options) => {
+            const overrides = JSON.parse(options.body).overrides;
+            writes.push(overrides.notes);
+            return new Promise(resolve => releases.push(() => resolve({
+              ok:true, json:async()=>({overrides})})));
+          }});
+        const first = editor.saveNote('first', 'First answer');
+        const second = editor.saveNote('second', 'Second answer');
+        const before = writes.length;
+        releases.shift()(); await first;
+        releases.shift()(); await second;
+        return {before, writes, notes:state.loreOverrides.notes};
+      })();
+    """)
+    assert result['before'] == 1
+    assert result['writes'] == [
+        {'first': 'First answer'},
+        {'first': 'First answer', 'second': 'Second answer'},
+    ]
+    assert result['notes'] == result['writes'][-1]

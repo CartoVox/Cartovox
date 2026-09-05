@@ -126,6 +126,9 @@ def test_channel_graph_has_one_downstream_reach_and_no_loops():
     assert hydro.drainage_basin_id.shape == land.shape
     assert (hydro.drainage_basin_id[land] > 0).all()
     fields = hydro.export_fields()
+    assert fields["hydrology_routing_elevation_m"].dtype == np.float64
+    np.testing.assert_array_equal(fields["hydrology_routing_elevation_m"], hydro.routing_elevation)
+    np.testing.assert_array_equal(fields["hydrology_filled_elevation_m"], hydro.filled)
     for field in (
             "flow_angle_rad", "drainage_basin_id", "discharge_mean_m3s",
             "channel_regime_id", "stream_order", "channel_width_m"):

@@ -1605,9 +1605,11 @@ Things that are approximated, in case you build lore that leans on them:
 - **Glacial history is reconstructed, not integrated through every ice age.**
   A bounded cold-phase climate expands ice from polar and alpine accumulation,
   routes it over an ice surface, and applies flux-dependent erosion and retreat
-  deposits before rivers run. It does not yet solve time-stepped ice dynamics,
-  isostatic rebound, ice-volume sea-level feedback, or climate feedback from
-  the altered terrain. Large carved basins can become resolved lakes; smaller
+  deposits before rivers run. The snapshot model does not solve time-stepped
+  ice dynamics, isostatic rebound, ice-volume sea-level feedback, or climate
+  feedback from the altered terrain. Optional Deep Time ice feedbacks add
+  bounded ice-volume sea-level and isostatic responses; they are not a full
+  ice-sheet dynamics model. Large carved basins can become resolved lakes; smaller
   tarns and kettle ponds are reported honestly as a sub-grid density field.
 - **Land needs crust to stand on.** Sea level is solved by bisection to hit
   `target_land_fraction` whatever the cost, so asking for more land than there
@@ -1653,7 +1655,9 @@ Things that are approximated, in case you build lore that leans on them:
   one comes out far more lobed than the rest. Extremes are made *rare*, not
   impossible: the vast inland sea is the thing a world gets remembered for.
 - **Lakes** are filled depressions, traced at their shoreline and judged as
-  whole basins. Lake *level* is not solved against evaporation. Depth is asked
+  whole basins. The current lake-node model balances inflow against evaporation
+  and seepage, solves lake level and reports overflow or closed-basin behavior.
+  These are regional water balances, not daily lake forecasts. Depth is asked
   of the basin's deepest point, not of every cell: requiring the whole floor to
   be hundreds of metres down sounds conservative and is really a way of having
   no lakes at all — applied to Earth it rejects Victoria, Erie and Titicaca,
@@ -1738,9 +1742,9 @@ Things that are approximated, in case you build lore that leans on them:
   `world/config.py`, and the note the renderer prints when a plate looks too
   big for the machine.
 - **Illustrated-plate type is a fallback, not a choice.** Faces drawn onto
-  map plates are searched for in `assets/fonts/` first, then the host's
-  library, and finally the licensed Cinzel and Newsreader faces bundled for
-  the dashboard, so every plate has lettering wherever Atlas runs. Drop EB
+  map plates are searched for in `assets/fonts/` first, then the licensed
+  Cinzel and Newsreader faces bundled for the dashboard, then the host's
+  library and Matplotlib fallbacks. Every plate has lettering wherever Atlas runs. Drop EB
   Garamond or IM Fell into `assets/fonts/` and every plate picks them up; see
   the README there. Nothing is committed to the plate folder, because
   choosing illustrated-map lettering is the author's call.

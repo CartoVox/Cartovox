@@ -219,7 +219,7 @@ class WorldCardTests(unittest.TestCase):
         self.block = self.block.split("\n}\n")[0]
 
     def test_status_never_reports_a_revision_identifier(self):
-        self.assertIn("w.legacy ? 'Migration ready' : 'Committed'", self.block)
+        self.assertIn("w.legacy ? 'Migration ready' : 'Saved'", self.block)
         self.assertNotIn("(w.active_revision || 'Committed')", self.block)
 
     def test_the_revision_figure_carries_the_revision(self):
