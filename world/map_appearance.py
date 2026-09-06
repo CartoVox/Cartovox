@@ -60,6 +60,21 @@ MAP_STYLES = {
         "land": ["#718d8b", "#99a79a", "#b9b9a3", "#c9b6a2", "#bd9d91", "#aa8690", "#9291a1", "#b6bbc8", "#e0e6ed", "#f5f6fa"],
         "sea": ["#1d233b", "#303c59", "#455772", "#60748b", "#7e99a8", "#9bb7bf", "#bfd3d2", "#dce8df"],
     },
+    "tropical": {
+        "label": "Tropical", "note": "Vivid emerald plains, sunlit gold ridges and turquoise-to-cobalt seas.",
+        "land": ["#159b60", "#51be61", "#a3d05b", "#e3cd62", "#e6ac4c", "#ce793c", "#a76855", "#c5b3a2", "#edf4e9", "#fbfff9"],
+        "sea": ["#061747", "#092d76", "#075298", "#087fae", "#0ba7bb", "#34c9c6", "#82e2d0", "#c3f2dc"],
+    },
+    "ember": {
+        "label": "Ember", "note": "Golden grasslands and fiery copper mountains against rich sapphire water.",
+        "land": ["#6caa43", "#aac54b", "#ddd054", "#f2bd4b", "#ee8d38", "#d95735", "#a8414a", "#c58b89", "#f3ddd0", "#fff5e6"],
+        "sea": ["#10153f", "#17276d", "#234995", "#316fba", "#4999d1", "#73bcdf", "#a6dce8", "#d2eef0"],
+    },
+    "aurora": {
+        "label": "Aurora", "note": "Jade and mint lowlands, violet ridges and electric blue seas.",
+        "land": ["#15987e", "#49be95", "#9dd6a0", "#d5d191", "#daa579", "#c97481", "#a45b9d", "#b591d1", "#e8dff6", "#faf5ff"],
+        "sea": ["#151044", "#262276", "#304aab", "#2879cc", "#2babd5", "#54cfdf", "#93e6e3", "#cdf5ec"],
+    },
     "classic": {
         "label": "Classic", "note": "The original Atlas elevation colors and relief lighting.",
         "land": [color for _, color in LAND_RAMP_STOPS],
@@ -88,19 +103,25 @@ def ramp(values, stops):
 
 
 def grade_colors(colors, style=DEFAULT_MAP_STYLE):
-    """Affine ink/paper grading preserves distinctions and commutes with ramps."""
+    """Coordinate categorical swatches and continuous map colors."""
     colors = np.asarray(colors, dtype=float)
     style = normalise_map_style(style)
     if style in {"natural", "classic"}:
         return colors.copy()
+    # Vibrant styles use more chroma with much less of the pale paper wash.
+    # Keep the existing styles' grading unchanged for saved worlds.
+    paper_mix = .025 if style in {"tropical", "ember", "aurora"} else .12
     paper, saturation, ink = {
         "verdant": ((232, 247, 227), .94, (0, 4, 1)),
         "parchment": ((237, 219, 185), .74, (8, 1, -6)),
         "dusk": ((210, 216, 241), .83, (2, -1, 9)),
+        "tropical": ((222, 255, 232), 1.24, (-3, 4, 1)),
+        "ember": ((255, 224, 177), 1.22, (8, 1, -4)),
+        "aurora": ((220, 230, 255), 1.26, (1, -2, 9)),
     }[style]
     luminance = np.sum(colors * [0.2126, 0.7152, 0.0722], axis=-1, keepdims=True)
-    return np.clip((colors * saturation + luminance * (1 - saturation)) * .88
-                   + np.array(paper) * .12 + np.array(ink), 0, 255)
+    return np.clip((colors * saturation + luminance * (1 - saturation)) * (1 - paper_mix)
+                   + np.array(paper) * paper_mix + np.array(ink), 0, 255)
 
 
 def grade_hex(color, style):

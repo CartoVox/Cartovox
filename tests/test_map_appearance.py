@@ -21,7 +21,7 @@ def test_style_patch_preserves_projection_and_rejects_unknown_style(tmp_path):
     assert result.status == 200
     assert result.body["projection"] == "robinson"
     assert result.body["map_style"] == "parchment"
-    assert len(result.body["style_options"]) == 5
+    assert {option["id"] for option in result.body["style_options"]} == set(MAP_STYLES)
     before = (tmp_path / 'presentation.json').read_bytes()
     result = patch_presentation('w', str(tmp_path), {"map_style": "../../oops", "projection": "mollweide"}, {})
     assert result.status == 400
@@ -56,7 +56,7 @@ def test_switching_styles_invalidates_all_drawing_caches_and_preserves_data(tmp_
     _saved_world(str(tmp_path))
     numeric = (tmp_path / 'world_data.npz').read_bytes()
     paths, keys, dynamic, gradients = [], [], [], []
-    for style in ('natural', 'dusk', 'natural'):
+    for style in ('natural', 'tropical', 'natural'):
         save_presentation(str(tmp_path), {'map_style': style})
         keys.append(scaled_source_cache_key(str(tmp_path), 'relief', 1))
         path = render_scaled_source(str(tmp_path), 'relief', 1)
@@ -98,16 +98,17 @@ def test_palette_breakpoints_and_class_identifiers_are_stable():
         assert len(set(colors)) == len(colors)
 
 
-def test_scalar_scale_grades_with_the_field_renderer(tmp_path):
+@pytest.mark.parametrize('style', ['dusk', 'tropical', 'ember', 'aurora'])
+def test_scalar_scale_grades_with_the_field_renderer(tmp_path, style):
     from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
     _saved_world(str(tmp_path))
     old = dynamic_map_spec(str(tmp_path), 'temperature')['value_scale']
     before = render_dynamic_map(str(tmp_path), 'temperature')
-    save_presentation(str(tmp_path), {'map_style': 'dusk'})
+    save_presentation(str(tmp_path), {'map_style': style})
     new = dynamic_map_spec(str(tmp_path), 'temperature')['value_scale']
     after = render_dynamic_map(str(tmp_path), 'temperature')
     assert old['minimum'] == new['minimum'] and old['maximum'] == new['maximum']
-    assert new['gradient'] == [grade_hex(color, 'dusk') for color in old['gradient']]
+    assert new['gradient'] == [grade_hex(color, style) for color in old['gradient']]
     assert before != after
 
 
@@ -115,7 +116,7 @@ def test_returning_to_a_palette_has_a_new_browser_revision(tmp_path):
     from world.map_catalog import build_map_catalog
     _saved_world(str(tmp_path))
     revisions, urls = [], []
-    for style in ('natural', 'dusk', 'natural'):
+    for style in ('natural', 'tropical', 'natural'):
         save_presentation(str(tmp_path), {'map_style': style})
         catalog = build_map_catalog('w', str(tmp_path))
         revisions.append(catalog['presentation']['appearance_revision'])

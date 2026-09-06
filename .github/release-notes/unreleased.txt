@@ -7,7 +7,8 @@ These changes are in development and have not been assigned to a published relea
 - A compact map dock groups appearance settings under View and secondary actions under Tools. The reading key, hover reading and coordinates stack without covering each other; narrow screens place the dock below the map.
 
 - Physical relief now opens with a Natural palette: sage lowlands, sandstone uplands and deep teal water, with softer coastlines, light from two directions and subtle terrain-derived texture.
-- Choose Natural, Verdant, Parchment, Dusk or Classic from View → Map colors. The choice stays with each world, and live map class swatches and continuous scales follow the selected colors without changing scientific values or classifications.
+- Choose Natural, Verdant, Parchment, Dusk, Tropical, Ember, Aurora or Classic from View → Map colors. The choice stays with each world, and live map class swatches and continuous scales follow the selected colors without changing scientific values or classifications.
+- Three vibrant palettes add saturated terrain and water: Tropical brings emerald and turquoise, Ember pairs golden and copper land with sapphire seas, and Aurora combines jade lowlands, violet ridges and electric blue water. Their class colors and continuous scales also use richer saturation.
 - World cards, relief redraws, globe textures, projection PNG exports and new Render Studio compositions use the saved appearance. Existing illustrated styles and archived generation products keep their own drawing styles.
 - Existing worlds with saved numerical fields can use the new appearance immediately; no re-simulation is needed.
 
