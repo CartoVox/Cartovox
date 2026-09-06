@@ -24,6 +24,19 @@ def test_browser_accepts_builtins_and_rejects_unsafe_or_incompatible_imports():
         {...recipes[0],settings:{...recipes[0].settings,appearance:{ocean_bands:3.1}}},
         {...recipes[0],settings:{...recipes[0].settings,appearance:{layer_styles:{land:{opacity:null}}}}}];
       const rejected = bad.map(r => {try {api.validate(r,catalog);return false;}catch(e){return true;}});
+      for (const appearance of [
+        {page_labels: [{text: 'bad', x: -1}]}, {page_labels: [{text: '  '}]},
+        {page_labels: Array(51).fill({text:'too many'})},
+        {layer_styles: {labels: {font:'../../face.ttf'}}},
+        {layer_styles: {settlements: {symbol:'<svg>'}}},
+        {layer_styles: {compass: {x:101}}}
+      ]) { try {api.validate({...recipes[0],settings:{...recipes[0].settings,appearance}},catalog);rejected.push(false);} catch (_) {rejected.push(true);} }
+      const annotated = api.validate({...recipes[0],settings:{...recipes[0].settings,appearance:{
+        page_labels:[{text:'The <Kingdoms>',x:25,y:40,size:1.5}],
+        layer_styles:{labels:{font:'italic'},settlements:{symbol:'star'},compass:{x:75,y:20}}
+      }}},catalog);
+      if (annotated.settings.appearance.page_labels[0].text !== 'The <Kingdoms>') throw Error('Caption lost');
+      if (annotated.settings.appearance.layer_styles.compass.x !== 75) throw Error('Position lost');
       const raw = JSON.stringify(recipes[0]);
       const normalized = api.validate(JSON.parse(raw),catalog);
       normalized.settings.layers.push('extra');

@@ -11,12 +11,14 @@ import re
 import numpy as np
 from PIL import Image, ImageDraw, ImageColor
 
+FONTS = ("serif", "italic", "display")
+SYMBOLS = ("default", "circle", "square", "diamond", "triangle", "star")
 FILTERS = ("none", "grayscale", "sepia")
 DEFAULTS = {
     "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
-    "layer_styles": {},
+    "layer_styles": {}, "page_labels": [],
 }
 
 
@@ -97,19 +99,41 @@ def clean_appearance(value, layer_ids):
         raise ValueError("layer_styles must name known layers")
     result["layer_styles"] = {}
     for layer, spec in styles.items():
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "halo_color", "halo_width"}:
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "halo_color", "halo_width", "font", "symbol", "x", "y"}:
             raise ValueError(f"invalid style for {layer}")
         clean = {}
         for key in ("opacity", "width", "size", "halo_width"):
             if key in spec:
                 low, high = (0, 1) if key == "opacity" else (0, 4) if key == "halo_width" else (.25, 4)
                 clean[key] = _number(spec[key], low, high, f"{layer} {key}")
+        for key in ("x", "y"):
+            if key in spec:
+                clean[key] = _number(spec[key], 0, 100, f"{layer} {key}")
+        for key, choices in (("font", FONTS), ("symbol", SYMBOLS)):
+            if key in spec:
+                if spec[key] not in choices:
+                    raise ValueError(f"invalid {layer} {key}")
+                clean[key] = spec[key]
         for key in ("color", "halo_color"):
             if key in spec:
                 if not isinstance(spec[key], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", spec[key]):
                     raise ValueError(f"{layer} {key} must be a six-digit hex color")
                 clean[key] = spec[key].lower()
         result["layer_styles"][layer] = clean
+    labels = result["page_labels"]
+    if not isinstance(labels, list) or len(labels) > 50:
+        raise ValueError("page_labels must be a list of at most 50 captions")
+    result["page_labels"] = []
+    for item in labels:
+        if not isinstance(item, dict) or set(item) - {"text", "x", "y", "size"}:
+            raise ValueError("invalid page caption")
+        text = item.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 160 or any(ord(c) < 32 for c in text):
+            raise ValueError("caption text must contain 1–160 printable characters")
+        result["page_labels"].append({"text": text.strip(),
+            "x": _number(item.get("x", 50), 0, 100, "caption x"),
+            "y": _number(item.get("y", 10), 0, 100, "caption y"),
+            "size": _number(item.get("size", 1), .25, 4, "caption size")})
     return result
 
 
@@ -140,7 +164,7 @@ def finish_layer(pixels, plan, layer):
     pixels = np.array(pixels, copy=True)
     spec = style(plan, layer)
     # Labels and map furniture choose their ink before drawing to retain halos.
-    if spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements"}:
+    if spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements", "landmarks", "captions"}:
         pixels[..., :3] = ImageColor.getrgb(spec["color"])
     pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
     return pixels
@@ -227,10 +251,10 @@ def settlements(window, cache):
         y = record["row"] / window.source.rows * height - oy
         for shift in (-width, 0, width):
             box = (x + shift - radius, y - radius, x + shift + radius, y + radius)
-            if record["rank"] == 0:
-                draw.rectangle(box, fill=ink, outline=(255, 255, 255, 255))
-            else:
-                draw.ellipse(box, fill=ink, outline=(255, 255, 255, 255))
+            symbol = style(window.plan, "settlements").get("symbol", "default")
+            if symbol == "default":
+                symbol = "square" if record["rank"] == 0 else "circle"
+            draw_symbol(draw, x + shift, y, radius, symbol, ink)
     return np.asarray(image)
 
 
@@ -242,17 +266,19 @@ def furniture(window, layer):
     image = Image.new("RGBA", window.size)
     draw = ImageDraw.Draw(image)
     scale = style(window.plan, layer).get("size", 1)
-    font = _font_for({}, max(9, int(width / 100 * scale)))
+    font = _font_for({}, max(9, int(width / 100 * scale)), style(window.plan, layer).get("font", "serif"))
     if layer == "compass":
-        x, y = width * .92 - ox, height * .14 - oy
+        x, y = width * style(window.plan, layer).get("x", 92) / 100 - ox, height * style(window.plan, layer).get("y", 14) / 100 - oy
         radius = width * .023 * scale
         for angle in range(0, 360, 45):
             a = math.radians(angle)
             length = radius * (1 if angle % 90 == 0 else .65)
             tip = (x + math.sin(a) * length, y - math.cos(a) * length)
             p = (math.cos(a) * radius * .14, math.sin(a) * radius * .14)
-            draw.polygon([tip, (x + p[0], y + p[1]), (x, y)], fill=ink)
-            draw.polygon([tip, (x - p[0], y - p[1]), (x, y)], fill=(245, 242, 230, 255), outline=ink)
+            def sheet_points(points):
+                return [(round(px + ox) - ox, round(py + oy) - oy) for px, py in points]
+            draw.polygon(sheet_points([tip, (x + p[0], y + p[1]), (x, y)]), fill=ink)
+            draw.polygon(sheet_points([tip, (x - p[0], y - p[1]), (x, y)]), fill=(245, 242, 230, 255), outline=ink)
         draw.text((x, y - radius * 1.15), "N", font=font, anchor="mb", fill=ink,
                   stroke_width=round(style(window.plan, layer).get("halo_width", 1)), stroke_fill=halo_color(window.plan, layer))
     else:
@@ -265,7 +291,7 @@ def furniture(window, layer):
         power = 10 ** math.floor(math.log10(target))
         distance = max(v * power for v in (1, 2, 5, 10) if v * power <= target)
         length = distance / circumference * width
-        x, y = width * .05 - ox, height * .92 - oy
+        x, y = width * style(window.plan, layer).get("x", 5) / 100 - ox, height * style(window.plan, layer).get("y", 92) / 100 - oy
         weight = max(2, int(width / 700 * scale))
         draw.line([(x, y), (x + length, y)], fill=ink, width=weight)
         for part in range(5):
@@ -284,3 +310,108 @@ def vignette(window):
     edge = np.maximum(abs(x[None, :] * 2 - 1), abs(y[:, None] * 2 - 1))
     alpha = np.clip((edge - .7) / .3, 0, 1) ** 2 * .32
     return _rgba(np.broadcast_to([59, 43, 31], alpha.shape + (3,)), alpha)
+
+
+def draw_symbol(draw, x, y, radius, symbol, ink):
+    outline = (255, 255, 255, 230)
+    box = (x-radius, y-radius, x+radius, y+radius)
+    if symbol == "circle":
+        draw.ellipse(box, fill=ink, outline=outline)
+    elif symbol == "square":
+        draw.rectangle(box, fill=ink, outline=outline)
+    else:
+        count = {"triangle": 3, "star": 10}.get(symbol, 4)
+        points = []
+        for index in range(count):
+            r = radius * (.45 if symbol == "star" and index % 2 else 1)
+            angle = math.tau * index / count
+            points.append((x + math.sin(angle)*r, y - math.cos(angle)*r))
+        draw.polygon(points, fill=ink, outline=outline)
+
+
+def lore_overlay(source):
+    """Reuse the authoring catalogue; do not infer roads or landmark locations."""
+    if not hasattr(source, "cartography_lore"):
+        from .lore_map import build_lore_overlay
+        try:
+            source.cartography_lore = build_lore_overlay(source.world_dir)
+        except FileNotFoundError:
+            source.cartography_lore = {"features": [], "routes": []}
+    return source.cartography_lore
+
+
+def lore_records(source, layer):
+    data = lore_overlay(source)
+    if layer in ("roads", "sea_lanes"):
+        categories = ("roads", "drawn_roads") if layer == "roads" else ("sea_lanes",)
+        records = []
+        for record in data["routes"]:
+            if record["category"] not in categories:
+                continue
+            segments = []
+            for segment in record["segments"]:
+                run = []
+                for lon, lat in segment:
+                    if math.isfinite(lon) and math.isfinite(lat) and -180 <= lon <= 180 and -90 <= lat <= 90:
+                        run.append([lon, lat])
+                    else:
+                        if len(run) >= 2:
+                            segments.append(run)
+                        run = []
+                if len(run) >= 2:
+                    segments.append(run)
+            if segments:
+                records.append({**record, "segments": segments})
+        return records
+    return [r for r in data["features"] if r["category"] in ("wonders", "passes", "story_pins")
+            and math.isfinite(r["lon"]) and math.isfinite(r["lat"])
+            and -180 <= r["lon"] <= 180 and -90 <= r["lat"] <= 90]
+
+
+def routes(window, cache, layer):
+    from .render_studio import _draw_polylines, stroke_weight
+    key = ("saved_routes", layer)
+    if key not in cache:
+        cache[key] = [np.array([[(lon + 180) / 360 * window.source.columns,
+                               (90 - lat) / 180 * window.source.rows] for lon, lat in segment])
+                      for record in lore_records(window.source, layer) for segment in record["segments"]]
+    return np.asarray(_draw_polylines(window, cache[key],
+        (142, 92, 52, 220) if layer == "roads" else (84, 125, 155, 190),
+        stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, layer).get("width", 1)))
+
+
+def landmarks(window, cache):
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ox, oy = window.origin
+    image = Image.new("RGBA", window.size)
+    draw = ImageDraw.Draw(image)
+    spec = style(window.plan, "landmarks")
+    radius = max(3, width / 500) * spec.get("size", 1)
+    ink = color(window.plan, "landmarks", (125, 61, 52, 255))
+    for record in lore_records(window.source, "landmarks"):
+        x = (record["lon"] + 180) / 360 * width - ox
+        y = (90 - record["lat"]) / 180 * height - oy
+        symbol = spec.get("symbol", "default")
+        if symbol == "default":
+            symbol = {"wonders": "star", "passes": "triangle"}.get(record["category"], "diamond")
+        for shift in (-width, 0, width):
+            draw_symbol(draw, x+shift, y, radius, symbol, ink)
+    return np.asarray(image)
+
+
+def captions(window, cache):
+    from .render_studio import _font_for
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ox, oy = window.origin
+    image = Image.new("RGBA", window.size)
+    draw = ImageDraw.Draw(image)
+    spec = style(window.plan, "captions")
+    for record in window.plan["appearance"]["page_labels"]:
+        size = max(9, round(width / 75 * record["size"] * spec.get("size", 1)))
+        font = _font_for(cache, size, spec.get("font", "display"))
+        draw.text((record["x"] / 100 * width - ox, record["y"] / 100 * height - oy),
+                  record["text"], anchor="mm", font=font,
+                  fill=color(window.plan, "captions", (40, 38, 33, 255)),
+                  stroke_width=round(max(1, size / 12) * spec.get("halo_width", 1)),
+                  stroke_fill=halo_color(window.plan, "captions"))
+    return np.asarray(image)

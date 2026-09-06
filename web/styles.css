@@ -8727,3 +8727,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   .manuscript-heading .manuscript-session { display: none; }
   .manuscript-format, .manuscript-toolbar { padding-inline: 10px; }
 }
+
+/* Composition captions retain usable controls in the compact map dock. */
+.render-caption-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.render-caption-row label { display: grid; gap: 4px; min-width: 0; font-size: .78rem; }
+.render-caption-row label:first-child { grid-column: 1 / -1; }
+.render-caption-row input, .render-position-control select { width: 100%; min-width: 0; }
+.render-position-control { display: grid; gap: 5px; font-size: .8rem; }

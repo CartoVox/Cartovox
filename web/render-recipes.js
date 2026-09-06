@@ -51,12 +51,24 @@
         if (key === 'color' || key === 'halo_color') {
           if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error('Invalid ink color.');
           clean[key] = value;
+        } else if (key === 'font' || key === 'symbol') {
+          const choices = key === 'font' ? ['serif', 'italic', 'display'] : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'];
+          if (!choices.includes(value)) throw new Error('Unknown font or marker symbol.');
+          clean[key] = value;
+        } else if (key === 'x' || key === 'y') {
+          clean[key] = number(value, 0, 100);
         } else if (['opacity', 'width', 'size', 'halo_width'].includes(key)) {
           clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
         } else throw new Error('Unknown layer style option.');
       }
       appearance.layer_styles[id] = clean;
     }
+    if (!Array.isArray(appearance.page_labels) || appearance.page_labels.length > 50) throw new Error('Use at most 50 page captions.');
+    appearance.page_labels = appearance.page_labels.map(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['text', 'x', 'y', 'size'].includes(k))
+        || typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error('Captions need 1–160 printable characters.');
+      return {text: item.text.trim(), x: number(item.x ?? 50, 0, 100), y: number(item.y ?? 10, 0, 100), size: number(item.size ?? 1, .25, 4)};
+    });
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');
     }
@@ -159,7 +171,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      renderLayers();
+      renderLayers(); renderCaptions();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -184,16 +196,30 @@
         const spec = studio.appearance.layer_styles[id] || {};
         const controls = doc.createElement('div'); controls.className = 'render-style-fields';
         const keys = ['opacity', 'color'];
-        if (['coastline', 'borders', 'contours', 'graticule', 'rivers'].includes(id)) keys.push('width');
-        if (['labels', 'settlements', 'compass', 'scale_bar'].includes(id)) keys.push('size');
-        if (['labels', 'compass', 'scale_bar'].includes(id)) keys.push('halo_color', 'halo_width');
+        if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes'].includes(id)) keys.push('width');
+        if (['labels', 'settlements', 'compass', 'scale_bar', 'landmarks', 'captions'].includes(id)) keys.push('size');
+        if (['labels', 'compass', 'scale_bar', 'captions'].includes(id)) keys.push('halo_color', 'halo_width', 'font');
+        if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
+        if (['compass', 'scale_bar'].includes(id)) keys.push('x', 'y');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', halo_color: 'Halo color', halo_width: 'Halo width'}[key];
-          const input = doc.createElement('input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
+          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', halo_color: 'Halo color', halo_width: 'Halo width', font: 'Typeface', symbol: 'Symbol', x: 'Horizontal position (%)', y: 'Vertical position (%)'}[key];
+          const input = doc.createElement(['font', 'symbol'].includes(key) ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           input.setAttribute('aria-label', `${layer.label} ${field.textContent.toLowerCase()}`);
-          input.type = key.includes('color') ? 'color' : 'number';
-          input.value = spec[key] ?? (key === 'color' ? '#333333' : key === 'halo_color' ? '#ffffff' : 1);
-          if (input.type !== 'color') { input.min = ['opacity', 'halo_width'].includes(key) ? 0 : .25; input.max = key === 'opacity' ? 1 : 4; input.step = .05; }
+          if (key === 'font' || key === 'symbol') {
+            const choices = key === 'font' ? [['serif', 'Serif'], ['italic', 'Italic serif'], ['display', 'Display capitals']]
+              : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'].map(x => [x, x[0].toUpperCase()+x.slice(1)]);
+            choices.forEach(([value, text]) => option(input, value, text));
+            input.value = spec[key] || (key === 'symbol' ? 'default' : id === 'captions' ? 'display' : 'serif');
+          } else {
+            input.type = key.includes('color') ? 'color' : 'number';
+            const position = key === 'x' || key === 'y';
+            const fallback = position ? (id === 'compass' ? {x: 92, y: 14} : {x: 5, y: 92})[key] : 1;
+            input.value = spec[key] ?? (key === 'color' ? '#333333' : key === 'halo_color' ? '#ffffff' : fallback);
+            if (input.type !== 'color') {
+              input.min = position || ['opacity', 'halo_width'].includes(key) ? 0 : .25;
+              input.max = position ? 100 : key === 'opacity' ? 1 : 4; input.step = position ? .1 : .05;
+            }
+          }
           field.append(input); controls.append(field);
         });
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
@@ -202,8 +228,75 @@
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }
+    function renderCaptions() {
+      const host = node('render-captions'); if (!host) return;
+      host.replaceChildren();
+      const target = node('render-position-target'); const previous = target.value;
+      target.replaceChildren(); option(target, '', 'Preview only');
+      option(target, 'compass', 'Place compass center'); option(target, 'scale_bar', 'Place scale bar start');
+      studio.appearance.page_labels.forEach((caption, index) => {
+        option(target, `caption:${index}`, `Place caption: ${caption.text}`);
+        const row = doc.createElement('div'); row.className = 'render-caption-row';
+        for (const [key, name] of [['text', 'Caption'], ['x', 'Horizontal (%)'], ['y', 'Vertical (%)'], ['size', 'Text size']]) {
+          const field = doc.createElement('label'); field.textContent = name;
+          const input = doc.createElement('input'); input.dataset.captionIndex = index; input.dataset.captionKey = key;
+          input.setAttribute('aria-label', `Caption ${index+1} ${name.toLowerCase()}`);
+          input.type = key === 'text' ? 'text' : 'number'; input.value = caption[key]; input.required = true;
+          if (key === 'text') input.maxLength = 160;
+          else { input.min = key === 'size' ? .25 : 0; input.max = key === 'size' ? 4 : 100; input.step = key === 'size' ? .05 : .1; }
+          field.append(input); row.append(field);
+        }
+        const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'text-btn';
+        remove.textContent = 'Remove caption'; remove.dataset.removeCaption = index;
+        remove.setAttribute('aria-label', `Remove caption ${index+1}`); row.append(remove); host.append(row);
+      });
+      if ([...target.options].some(x => x.value === previous)) target.value = previous;
+    }
     function init() {
       alive = true;
+      listen(node('btn-render-add-caption'), 'click', () => {
+        if (!studio.appearance) return;
+        if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
+        studio.appearance.page_labels.push({text: 'New caption', x: 50, y: 10, size: 1});
+        if (!studio.layers.includes('captions')) studio.layers.push('captions');
+        renderCaptions(); renderLayers(); update();
+        node('render-captions').lastElementChild.querySelector('input').focus();
+      });
+      listen(node('render-captions'), 'change', e => {
+        const input = e.target.closest('[data-caption-index]'); if (!input) return;
+        if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message('Enter non-empty caption text and positions from 0 to 100%.'); return; }
+        const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
+        caption[input.dataset.captionKey] = input.type === 'number' ? Number(input.value) : input.value.trim();
+        if (input.dataset.captionKey === 'text') {
+          const option = [...node('render-position-target').options].find(x => x.value === `caption:${input.dataset.captionIndex}`);
+          if (option) option.textContent = `Place caption: ${caption.text}`;
+        }
+        update();
+      });
+      listen(node('render-captions'), 'click', e => {
+        const button = e.target.closest('[data-remove-caption]'); if (!button) return;
+        studio.appearance.page_labels.splice(Number(button.dataset.removeCaption), 1);
+        node('render-position-target').value = ''; renderCaptions(); update();
+      });
+      listen(node('render-preview-img'), 'click', e => {
+        const target = node('render-position-target')?.value;
+        if (!target || !studio.appearance) return;
+        const rect = e.target.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = Math.round(Math.max(0, Math.min(100, (e.clientX-rect.left)/rect.width*100))*10)/10;
+        const y = Math.round(Math.max(0, Math.min(100, (e.clientY-rect.top)/rect.height*100))*10)/10;
+        if (target.startsWith('caption:')) {
+          const caption = studio.appearance.page_labels[Number(target.split(':')[1])];
+          if (!caption) return;
+          Object.assign(caption, {x, y});
+          if (!studio.layers.includes('captions')) studio.layers.push('captions');
+        } else {
+          Object.assign(studio.appearance.layer_styles[target] ||= {}, {x, y});
+          if (!studio.layers.includes(target)) studio.layers.push(target);
+        }
+        renderCaptions(); renderLayers(); update();
+        message('Position updated. Preview composition to see it, or refine the percentage fields.');
+      });
       listen(node('render-recipe'), 'change', e => {
         const id = e.target.value;
         if (id === 'custom') { current = id; return; }
@@ -238,7 +331,7 @@
         if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }
         if (!input.checkValidity()) { input.reportValidity(); return; }
         const spec = studio.appearance.layer_styles[input.dataset.layerStyle] ||= {};
-        spec[input.dataset.styleKey] = input.type === 'color' ? input.value : Number(input.value); update();
+        spec[input.dataset.styleKey] = input.type === 'number' ? Number(input.value) : input.value; update();
       });
       listen(node('btn-render-save-recipe'), 'click', () => {
         const name = node('render-recipe-name').value.trim();

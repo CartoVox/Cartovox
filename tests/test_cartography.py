@@ -138,3 +138,99 @@ def test_zero_halo_and_legacy_river_width_change_the_actual_export(world):
         'layer_styles': {'labels': {'halo_width': 0}, 'rivers': {'width': 3}}})
     for layer in ('labels', 'rivers'):
         assert not np.array_equal(rs.render_tile(source, original, layer, tile), rs.render_tile(source, styled, layer, tile))
+
+
+@pytest.fixture
+def author_features(world, tmp_path):
+    import shutil
+    root = tmp_path / "authored-world"
+    shutil.copytree(world, root)
+    root.joinpath('world_features.geojson').write_text(json.dumps({'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': [[-120, 30], [-30, 10], [50, -30]]},
+         'properties': {'id': 'road-1', 'name': 'King road', 'type': 'road'}},
+        {'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': [[170, 10], [179, 0], [-179, -2], [-160, -10]]},
+         'properties': {'id': 'sea-1', 'name': 'Eastern passage', 'type': 'sea lane'}},
+    ]}))
+    root.joinpath('overrides.json').write_text(json.dumps({'custom_pois': [
+        {'id': 'pin-1', 'name': 'Ruined watchtower', 'lat': 2, 'lon': -2},
+        {'id': 'pin-2', 'name': 'Seam tower', 'lat': 0, 'lon': 179.9},
+    ]}))
+    return str(root)
+
+
+@pytest.mark.parametrize('layer', ['roads', 'sea_lanes', 'landmarks', 'captions', 'compass', 'scale_bar'])
+def test_authored_composition_is_identical_across_tiles(author_features, layer):
+    appearance = {'page_labels': [{'text': 'The <Northern> Kingdoms', 'x': 50, 'y': 50, 'size': 2}],
+        'layer_styles': {layer: {'x': 50, 'y': 50, 'size': 2, 'width': 2, 'font': 'italic', 'symbol': 'star'}}}
+    source = rs.Source(author_features)
+    plan = rs.plan(author_features, resolution=512, layers=[layer], appearance=appearance)
+    assert plan['layers'][0]['available']
+    whole = rs.render_tile(source, plan, layer, rs.tile_grid(512, 512)[0])
+    tiled = np.zeros_like(whole)
+    cache = {}
+    for tile in rs.tile_grid(512, 128):
+        pixels = rs.render_tile(source, plan, layer, tile, cache=cache)
+        tiled[tile['y']:tile['y']+tile['height'], tile['x']:tile['x']+tile['width']] = pixels
+    assert np.array_equal(whole, tiled)
+    assert whole[..., 3].max() > 0
+    if layer == 'sea_lanes':
+        # The saved path crosses the seam; it must never draw across the middle.
+        assert not whole[:, 128:384, 3].any()
+
+
+def test_missing_saved_features_are_reported(world):
+    plan = rs.plan(world, resolution=256, layers=['roads', 'sea_lanes', 'landmarks', 'captions'])
+    assert len(plan['empty_layers']) == 4
+
+
+@pytest.mark.parametrize('appearance', [
+    {'page_labels': [{'text': '<script>ordinary text</script>', 'x': -1}]},
+    {'page_labels': [{'text': 'a' * 161}]}, {'page_labels': [{'text': '  '}]},
+    {'page_labels': [{'text': 'line\nbreak'}]}, {'page_labels': [{'text': 'x', 'size': 0}]},
+    {'page_labels': [{'text': 'x'}] * 51}, {'page_labels': {}},
+    {'layer_styles': {'labels': {'font': '../../font.ttf'}}},
+    {'layer_styles': {'landmarks': {'symbol': '<svg>'}}},
+    {'layer_styles': {'compass': {'x': float('inf')}}},
+])
+def test_composition_annotations_are_bounded(world, appearance):
+    with pytest.raises(ValueError):
+        rs.plan(world, resolution=256, appearance=appearance)
+
+
+def test_typography_symbols_and_positions_change_pixels(world):
+    source = rs.Source(world)
+    tile = rs.tile_grid(512)[0]
+    for layer, styles in [('labels', [{'font': font} for font in cart.FONTS]),
+                          ('settlements', [{'symbol': symbol, 'size': 3} for symbol in cart.SYMBOLS[1:]]),
+                          ('compass', [{'x': 20, 'y': 30}, {'x': 70, 'y': 70}]),
+                          ('scale_bar', [{'x': 20, 'y': 30}, {'x': 60, 'y': 70}])]:
+        hashes = set()
+        for style in styles:
+            plan = rs.plan(world, resolution=512, layers=[layer], appearance={'layer_styles': {layer: style}})
+            pixels = rs.render_tile(source, plan, layer, tile)
+            hashes.add(hashlib.sha256(pixels.tobytes()).digest())
+        assert len(hashes) == len(styles), layer
+
+
+def test_caption_manifest_roundtrip_preserves_literal_text_and_world(author_features, tmp_path):
+    root = Path(author_features)
+    before = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+    appearance = {'page_labels': [{'text': 'The <Kingdoms> & Isles', 'x': 35, 'y': 21, 'size': 1.8}],
+        'layer_styles': {'captions': {'font': 'display', 'halo_color': '#203040', 'color': '#ffffff'}}}
+    layers = ['ocean', 'land', 'roads', 'sea_lanes', 'landmarks', 'captions']
+    first = rs.render(author_features, str(tmp_path/'first'), resolution=512, layers=layers, appearance=appearance)
+    second = rs.render(author_features, str(tmp_path/'second'), resolution=512, layers=first['composite_order'], appearance=first['appearance'])
+    assert first['appearance']['page_labels'][0]['text'] == 'The <Kingdoms> & Isles'
+    assert np.array_equal(np.asarray(rs.flatten(first, str(tmp_path/'first'))), np.asarray(rs.flatten(second, str(tmp_path/'second'))))
+    assert all(root.joinpath(name).read_bytes() == data for name, data in before.items())
+
+
+def test_invalid_route_points_split_paths_instead_of_creating_connections():
+    from types import SimpleNamespace
+    source = SimpleNamespace(cartography_lore={'features': [], 'routes': [
+        {'category': 'roads', 'segments': [[[0, 0], [1, 1], [float('nan'), 2], [3, 3], [4, 4]]]},
+        {'category': 'roads', 'segments': [[[0, 0], [1, 100]]]},
+    ]})
+    routes = cart.lore_records(source, 'roads')
+    assert len(routes) == 1
+    assert routes[0]['segments'] == [[[0, 0], [1, 1]], [[3, 3], [4, 4]]]

@@ -48,7 +48,7 @@ import tempfile
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from .paths import data_root
 from . import cartography
@@ -125,6 +125,12 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Marching-squares contour of elevation at the datum."},
     {"id": "borders", "label": "Realm borders", "kind": "ink",
      "note": "Contours between realm territories."},
+    {"id": "roads", "label": "Roads", "kind": "ink",
+     "note": "Saved roads and author-drawn roads; no invented connections."},
+    {"id": "sea_lanes", "label": "Sea lanes", "kind": "ink",
+     "note": "Saved sea routes from the world's feature catalogue."},
+    {"id": "landmarks", "label": "Landmark symbols", "kind": "symbol",
+     "note": "Saved wonders, mountain passes and author story pins."},
     {"id": "graticule", "label": "Graticule", "kind": "ink",
      "note": "Parallels and meridians."},
     {"id": "labels", "label": "Labels", "kind": "ink",
@@ -135,6 +141,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "An equatorial distance reference using this world's radius."},
     {"id": "compass", "label": "Compass rose", "kind": "furniture",
      "note": "North-up compass rose."},
+    {"id": "captions", "label": "Titles and captions", "kind": "ink",
+     "note": "Positioned text saved with this composition recipe."},
     {"id": "vignette", "label": "Vignette", "kind": "shade",
      "note": "Soft darkening at the sheet edge."},
 )
@@ -582,7 +590,7 @@ def _clean_textures(textures: Optional[Dict[str, Any]],
     return cleaned
 
 
-def availability(source: Source, width: int = 4096, label_scale: float = 1) -> Dict[str, Dict[str, Any]]:
+def availability(source: Source, width: int = 4096, label_scale: float = 1, font_face: str = "serif") -> Dict[str, Dict[str, Any]]:
     """What each layer will actually find in this world.
 
     A bundle that promises a Rivers layer and delivers a blank transparent
@@ -632,7 +640,7 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1) -> D
     if labels:
         placed, collided = place_labels(
             labels, {}, columns=source.columns, rows=source.rows,
-            sheet_width=int(width), sheet_height=int(width) // 2, label_scale=label_scale)
+            sheet_width=int(width), sheet_height=int(width) // 2, label_scale=label_scale, font_face=font_face)
         report["labels"]["source"] = f"{len(placed)} named places"
         left_off = dropped + collided
         if left_off:
@@ -688,7 +696,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         map_style = appearance["map_style"]
     tiles = tile_grid(width, tile)
     single = width <= SINGLE_IMAGE_MAX_WIDTH
-    have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1))
+    have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
+        appearance["layer_styles"].get("labels", {}).get("font", "serif"))
     symbols, omitted = cartography.settlement_records(source, width,
         appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
     if symbols:
@@ -697,6 +706,13 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         available=float(np.max(source.elevation)) >= appearance["contour_interval"],
         reason="no land reaches the selected contour interval",
         source=f"saved elevation, {appearance['contour_interval']:g} m interval")
+    for layer in ("roads", "sea_lanes", "landmarks"):
+        if layer in chosen:
+            records = cartography.lore_records(source, layer)
+            have[layer].update(available=bool(records), reason="no matching saved features",
+                               source=f"{len(records)} saved features")
+    have["captions"].update(available=bool(appearance["page_labels"]),
+        reason="add a title or caption to this composition", source="composition recipe")
     empty = [entry["label"] for entry in LAYERS
              if entry["id"] in chosen and not have[entry["id"]]["available"]]
 
@@ -1048,8 +1064,10 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
         points = np.asarray(points, dtype=np.float64)
         if len(points) < 2:
             continue
-        xs = points[:, 0] * fx
-        ys = points[:, 1] * fy
+        # Quantize in sheet coordinates: truncating negative tile-local floats
+        # otherwise shifts strokes at tile boundaries.
+        xs = np.rint(points[:, 0] * fx)
+        ys = np.rint(points[:, 1] * fy)
         # Split where the path jumps more than half the sheet: that is the
         # antimeridian, not a real segment.
         breaks = np.nonzero(np.abs(np.diff(xs)) > sheet_width * 0.5)[0]
@@ -1399,27 +1417,17 @@ def label_town_limit(width: int) -> int:
     return max(24, int(width) // 40)
 
 
-def _font_for(cache: Dict[str, Any], size: int):
+def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
+    from .atlas import _font
     fonts = cache.setdefault("fonts", {})
-    size = max(int(size), 8)
-    if size not in fonts:
-        for candidate in (
-                "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
-                "/System/Library/Fonts/Supplemental/Georgia.ttf",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"):
-            try:
-                fonts[size] = ImageFont.truetype(candidate, size)
-                break
-            except Exception:
-                continue
-        else:
-            fonts[size] = ImageFont.load_default()
-    return fonts[size]
+    key = (max(int(size), 8), face)
+    if key not in fonts:
+        fonts[key] = _font(key[0], {"serif": "body", "italic": "italic", "display": "display"}.get(face, "body"))
+    return fonts[key]
 
 
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
-                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1
+                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1, font_face: str = "serif"
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay the labels out once, in sheet pixels, dropping any that collide.
 
@@ -1444,7 +1452,7 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     for record in ordered:
         rank = int(record.get("rank", 2))
         size = int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62))
-        font = _font_for(cache, size)
+        font = _font_for(cache, size, font_face)
         x = record["column"] * fx
         y = record["row"] * fy
         left, top, right, bottom = measure.textbbox(
@@ -1480,7 +1488,8 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
         placed, _collided = place_labels(
             records, cache, columns=window.source.columns,
             rows=window.source.rows, sheet_width=sheet_width,
-            sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1))
+            sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
+            font_face=cartography.style(window.plan, "labels").get("font", "serif"))
         cache["placed_labels"] = placed
 
     ox, oy = window.origin
@@ -1496,7 +1505,7 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 continue
             px = record["x"] + shift - ox
             py = record["y"] - oy
-            font = _font_for(cache, record["size"])
+            font = _font_for(cache, record["size"], cartography.style(window.plan, "labels").get("font", "serif"))
             colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
             colour = cartography.color(window.plan, "labels", colour)
             draw.text((px + base_size * 0.35, py - record["size"] * 0.6),
@@ -1531,6 +1540,10 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "labels": _layer_labels,
     "contours": cartography.contours,
     "settlements": cartography.settlements,
+    "captions": cartography.captions,
+    "landmarks": cartography.landmarks,
+    "roads": lambda window, cache: cartography.routes(window, cache, "roads"),
+    "sea_lanes": lambda window, cache: cartography.routes(window, cache, "sea_lanes"),
 }
 
 
