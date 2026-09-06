@@ -309,8 +309,8 @@ class PlanetConfig:
     # CLIMATE — ocean
     # ================================================================
     current_iterations: int = 900              # elliptic solver sweeps
-    current_relaxation: float = 1.20           # over-relaxation factor
-    wind_drift_gain: float = 5.0e3             # direct Ekman-style surface drift
+    current_relaxation: float = 0.80           # damped Jacobi; legacy values capped at 0.95
+    wind_drift_gain: float = 5.0e3             # direct drift weight; 5000 matches basin response
     current_sst_gain: float = 6.0              # max SST anomaly from advection, C
     sst_advect_iterations: int = 90
 

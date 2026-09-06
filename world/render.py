@@ -816,16 +816,20 @@ def render_currents(grid, land, climate, out_path):
                        np.where(land, np.nan, climate.sst_anomaly),
                        cmap="RdBu_r", shading="auto", vmin=-6, vmax=6)
     # streamplot requires a strictly increasing y axis; our grid runs north to
-    # south, so flip both the axis and the fields (v flips sign with the axis).
+    # south, so reverse row order without changing northward velocity's sign.
+    # Streamplot integrates in lon/lat coordinates: a metre east spans more
+    # longitude at high latitude. Mask land so paths stop at the shoreline.
     speed = np.hypot(climate.current_u, climate.current_v)
+    u = np.ma.masked_where(land, climate.current_u / np.cos(grid.lat2d))
+    v = np.ma.masked_where(land, climate.current_v)
     ax.streamplot(grid.lon_deg, grid.lat_deg[::-1],
-                  climate.current_u[::-1], climate.current_v[::-1],
+                  u[::-1], v[::-1],
                   density=2.2, linewidth=np.clip(speed[::-1] * 2.2, 0.2, 1.8),
                   color="#0d0d0d", arrowsize=0.6)
     _coast(ax, grid, land, color="#111", lw=0.9)
-    _finish(fig, ax, "Wind-driven surface currents and the sea-surface temperature "
+    _finish(fig, ax, "Annual wind-driven surface currents and the sea-surface temperature "
                      "anomaly they carry", out_path, cbar=im,
-            label="SST anomaly vs zonal mean (°C)")
+            label="Current-induced SST anomaly (°C)")
 
 
 def render_biome_legend(grid, land, biome_id, out_path):

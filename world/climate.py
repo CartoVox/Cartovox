@@ -12,7 +12,7 @@ The chain is deliberately causal, so changing the land changes the weather:
                                      v
                                   WINDS
                                      |
-                    wind stress curl -> Sverdrup transport
+                    wind stress curl -> basin circulation
                                      v
                             OCEAN CURRENTS -> SST anomalies
                                      |
@@ -35,6 +35,10 @@ from .sphere import Grid, smoothstep
 RHO_AIR = 1.22
 RHO_SW = 1027.0
 CD = 1.5e-3
+# The historical wind-drift control is expressed on a 5000-unit scale. Match
+# its default response to the stress/rho units used by the basin solve before
+# the combined flow is normalised to the model's surface-current speed scale.
+WIND_DRIFT_REFERENCE_GAIN = 5.0e3
 
 
 def magnus_qsat(t_c):
@@ -63,7 +67,7 @@ class Climate:
 
         omega = 2.0 * np.pi / (cfg.day_length_hours * 3600.0)
         self.f = 2.0 * omega * np.sin(grid.lat2d)
-        # Beta plane parameter, used by the Sverdrup balance
+        # Meridional Coriolis gradient, per metre.
         self.beta = 2.0 * omega * np.cos(grid.lat2d) / (grid.radius_km * 1000.0)
 
         # Distance to the sea drives continentality and moisture supply.
@@ -389,24 +393,14 @@ class Climate:
 
     def ocean_currents(self, u_annual, v_annual):
         """
-        Wind-driven surface circulation, as a streamfunction.
+        Compact annual wind-driven circulation, as a streamfunction plus drift.
 
-        Solves the elliptic problem  laplacian(psi) = curl(tau) / rho  over the
-        water, holding psi = 0 along every coastline. Two things fall out of
-        that boundary condition for free:
-
-          * psi = 0 on the whole coast means the flow is *along* the shore, so
-            currents never run into land;
-          * each basin closes its own circulation, giving genuine gyres --
-            anticyclonic in the subtropics of both hemispheres, since the wind
-            stress curl flips sign across the equator and so does the sense of
-            the resulting psi extremum.
-
-        The earlier zonal-integration form of this produced banded east-west
-        flow with no meridional return, which is the one thing a gyre must have.
-        A latitude band with no meridional boundary anywhere (a circumpolar
-        channel) simply has no closed contour available, and the wind drift
-        term below turns it into a zonal jet on its own.
+        Solve laplacian(psi) = curl(tau) / rho over water with psi = 0 on
+        land, giving basin gyres whose sense follows the wind-stress curl.
+        Add direct drift on the same response scale, allowing net transport
+        through open circumpolar channels, then suppress coast-normal flow.
+        This is a normalised surface-circulation proxy, not a depth-resolved
+        ocean or a full Sverdrup/Stommel model of western intensification.
         """
         g, cfg = self.g, self.cfg
         spd = np.hypot(u_annual, v_annual)
@@ -428,15 +422,19 @@ class Climate:
 
         psi = np.zeros_like(forcing)
         wet = self.ocean
-        # Gauss-Seidel-ish Jacobi sweeps with over-relaxation.
+        # These are simultaneous Jacobi updates, not Gauss-Seidel/SOR.
+        # Over-relaxation amplifies the checkerboard mode exponentially; the
+        # later speed normalisation hid that divergence as plausible speeds
+        # with arbitrary directions. Keep old saved values (formerly 1.20)
+        # inside the damped-Jacobi range too.
+        relaxation = np.clip(cfg.current_relaxation, 0.0, 0.95)
         for _ in range(cfg.current_iterations):
             e = g.roll_x(psi, -1); wst = g.roll_x(psi, 1)
             n = g.roll_y(psi, 1);  s = g.roll_y(psi, -1)
             upd = ((e + wst) * ax + (n + s) * ay - forcing) / denom
-            psi = np.where(wet, psi + cfg.current_relaxation * (upd - psi), 0.0)
+            psi = np.where(wet, psi + relaxation * (upd - psi), 0.0)
 
-        # Jacobi with over-relaxation leaves a grid-scale checkerboard; smooth
-        # it out before differentiating, or it shows up as hatching in the flow.
+        # Soften the stair-step coastline before differentiating.
         psi = g.smooth(psi * wet, passes=5, weight=0.5) * wet
         self.stream_function = psi
 
@@ -448,7 +446,10 @@ class Climate:
         # Direct wind drift. This is what drives the equatorial currents and,
         # where a latitude band circles the globe unobstructed, the circumpolar
         # current -- no special-casing required.
-        drift = cfg.wind_drift_gain
+        # Both terms must use the same stress/rho response units. Adding
+        # tau*5000 directly to a curl(tau)/rho solve overwhelmed the stable
+        # basin circulation by millions, erasing its meridional return flow.
+        drift = cfg.wind_drift_gain / (WIND_DRIFT_REFERENCE_GAIN * RHO_SW)
         cu = cu + tau_e * drift
         cv = cv + tau_n * drift
 
@@ -482,51 +483,61 @@ class Climate:
 
     def current_sst_anomaly(self, cu, cv, t_ref):
         """
-        Advect the zonal reference SST with the currents.
+        Advect reference SST and return the zonally centred transport anomaly.
 
         This is where poleward western boundary currents warm high-latitude
         coasts and equatorward eastern boundary currents chill subtropical
         west-facing coasts -- the mechanism behind cold coastal deserts.
         """
         g, cfg = self.g, self.cfg
+        wet = self.ocean
         t = t_ref.copy()
         dt = 2.4e5
-        wet_f = self.ocean.astype(float)
+        wet_f = wet.astype(float)
+        # Fixed wet-cell weights keep both transport and mixing from importing
+        # temperatures on land into coastal water.
+        mix_weight = np.maximum(g.smooth(wet_f, passes=1, weight=0.30), 1e-12)
         if cfg.sst_advect_iterations > 0:
             # Currents and the coast mask are fixed throughout this pass.
             advect = self._advection_sampler(cu, cv, dt)
-            from_sea = advect(wet_f) > 0.6
+            sea_weight = advect(wet_f)
+            from_sea = wet & (sea_weight > 0.6)
         for _ in range(cfg.sst_advect_iterations):
-            adv = advect(t)
+            adv = advect(np.where(wet, t, 0.0)) / np.maximum(sea_weight, 1e-12)
             # Land is a no-flux boundary. Letting a coastal cell trace back onto
             # land imports a land temperature into the sea and pins a spurious
             # hot or cold pixel against every shoreline.
             t = np.where(from_sea, adv, t)
-            t = np.where(self.ocean, t, t_ref)
+            t = np.where(wet, t, t_ref)
             # Relax back toward the local radiative balance. Too weak a
             # restoring term lets a fast zonal jet smear one latitude's water
             # right around the planet and leaves hard banded streaks.
             t += (t_ref - t) * 0.10
-            t = g.smooth(t, passes=2, weight=0.30)
+            # Mix the transported departure, not the reference climate. With
+            # no current there must be no current-induced warming or cooling.
+            departure = np.where(wet, t - t_ref, 0.0)
+            for _mix in range(2):
+                # Reapply the wet boundary on each pass, so heat cannot pass
+                # through a one-cell land barrier during the second sweep.
+                mixed = g.smooth(departure, passes=1, weight=0.30)
+                departure = np.where(wet, mixed / mix_weight, 0.0)
+            t = t_ref + departure
 
-        # Measure the anomaly against the zonal mean of the advected field, not
-        # against the reference. What matters climatically is the east-west
-        # contrast at a given latitude -- warm water carried poleward on one
-        # side of a basin, cold water carried equatorward on the other. Compared
-        # against a global reference instead, the anomaly is dominated by a
-        # meridional signal that swamps the coastal contrast and bands the poles.
-        wet = self.ocean
-        wsum = np.where(wet, 1.0, 0.0).sum(axis=1, keepdims=True)
-        zonal = np.where(wet, t, 0.0).sum(axis=1, keepdims=True) / np.maximum(wsum, 1.0)
+        # Isolate the current's contribution, then remove its ocean-only zonal
+        # mean AFTER all mixing. Land/ice structure in the reference is not an
+        # advective signal, and smoothing after centring reintroduces row bias.
+        t = np.where(wet, t - t_ref, 0.0)
+        wsum = wet_f.sum(axis=1, keepdims=True)
+        zonal = t.sum(axis=1, keepdims=True) / np.maximum(wsum, 1.0)
         anom = np.where(wet, t - zonal, 0.0)
-        anom = g.smooth(anom, passes=3, weight=0.35) * wet
-        # Scale against the open ocean, not the shoreline: residual coastal
-        # pixels would otherwise set the range and flatten the real signal.
-        open_sea = wet & (self._coast_distance() > 200.0)
-        ref_cells = anom[open_sea] if open_sea.any() else anom[wet]
-        m = np.percentile(np.abs(ref_cells), 97) if ref_cells.size else 1.0
-        return np.clip(anom / max(m, 1e-9) * cfg.current_sst_gain * 0.7,
-                       -cfg.current_sst_gain, cfg.current_sst_gain)
+        # Keep the transported degrees Celsius: percentile normalisation could
+        # turn tiny coastal/interpolation residuals into six-degree anomalies.
+        # A shared cap per latitude preserves the zero zonal mean, unlike
+        # clipping warm and cold cells independently.
+        peak = np.max(np.abs(anom), axis=1, keepdims=True)
+        scale = np.minimum(1.0, max(cfg.current_sst_gain, 0.0)
+                           / np.maximum(peak, 1e-12))
+        return anom * scale
 
     # ------------------------------------------------------------------
     # Transport helper
