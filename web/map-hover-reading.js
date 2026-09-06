@@ -143,7 +143,8 @@
       node.setAttribute('role', 'status');
       node.setAttribute('aria-live', 'off');
       node.hidden = true;
-      host.appendChild(node);
+      const readout = el('map-dock-readout');
+      if (readout) readout.prepend(node); else host.appendChild(node);
       return node;
     }
 
@@ -154,7 +155,7 @@
     function clearance() {
       const host = el('map-viewport');
       const key = el('map-layer-legend');
-      if (!host || !key || key.classList.contains('hidden')) return '';
+      if (!host || !key || key.closest('.map-dock-readout') || key.classList.contains('hidden')) return '';
       const keyBox = key.getBoundingClientRect();
       const hostBox = host.getBoundingClientRect();
       if (!keyBox.height || !hostBox.height) return '';

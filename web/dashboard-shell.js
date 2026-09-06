@@ -1235,7 +1235,7 @@
   let resolutionBadgeHome = null;
   function syncResolutionBadgeHome() {
     const badge = document.getElementById('map-resolution-badge');
-    if (!badge) return;
+    if (!badge || badge.closest('.map-dock')) return;
     const active = document.fullscreenElement || fallbackSurface;
     const surface = active?.id === 'map-viewport' ? active : null;
     if (surface) {
@@ -1373,7 +1373,7 @@
 
   function setupSingleMapInspector() {
     document.addEventListener('click', event => {
-      const control = event.target.closest('.map-hud-tools > button');
+      const control = event.target.closest('.map-hud-tools button');
       const targetId = control && MAP_TOOL_PANELS[control.id];
       if (!targetId) return;
       window.setTimeout(() => {

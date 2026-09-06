@@ -51,15 +51,19 @@ HOME = {
     # --- always on screen ------------------------------------------------
     "btn-toggle-world-panel": PERSISTENT,
     "btn-toggle-map-library": PERSISTENT,
-    "btn-focus-map": PERSISTENT,
+    "btn-focus-map": "MODE:tools",
     "btn-export-dropdown": PERSISTENT,
     "layer:relief": PERSISTENT,
     "map-resolution-toggle": PERSISTENT,
     "btn-zoom-in": PERSISTENT,
     "btn-zoom-out": PERSISTENT,
     "btn-zoom-reset": PERSISTENT,
-    "map-detail-select": PERSISTENT,
-    "map-projection-select": PERSISTENT,
+    "map-detail-select": "MODE:view",
+    "map-projection-select": "MODE:view",
+
+    "map-style-select": "MODE:view",
+    "map-view-menu": PERSISTENT,
+    "map-tools-menu": PERSISTENT,
 
     # --- the map library -------------------------------------------------
     "layer-scroll-prev": "MODE:library",
@@ -69,23 +73,23 @@ HOME = {
     "btn-download-map-provenance": "MODE:library",
 
     # --- map tools, each armed from the HUD ------------------------------
-    "btn-map-measure": PERSISTENT,
+    "btn-map-measure": "MODE:tools",
     "btn-measure-undo": "NESTED:btn-map-measure",
     "btn-measure-finish": "NESTED:btn-map-measure",
     "btn-measure-clear": "NESTED:btn-map-measure",
     "btn-measure-close": "NESTED:btn-map-measure",
-    "btn-lore-overlay": PERSISTENT,
+    "btn-lore-overlay": "MODE:tools",
     "btn-close-lore-overlay": "NESTED:btn-lore-overlay",
     "btn-close-lore-feature": "NESTED:btn-lore-overlay",
-    "btn-climate-explain": PERSISTENT,
-    "btn-region-lens": PERSISTENT,
+    "btn-climate-explain": "MODE:tools",
+    "btn-region-lens": "MODE:tools",
     "btn-close-region": "NESTED:btn-region-lens",
     "btn-promote-region-project": "NESTED:btn-region-lens",
     "btn-save-region-campaign": "NESTED:btn-region-lens",
     "region-preset": "NESTED:btn-region-lens",
     "region-radius": "NESTED:btn-region-lens",
     "region-view": "NESTED:btn-region-lens",
-    "btn-climate-lab": PERSISTENT,
+    "btn-climate-lab": "MODE:tools",
     "btn-close-climate-lab": "NESTED:btn-climate-lab",
     "climate-lab-season": "NESTED:btn-climate-lab",
     "climate-lab-value": "NESTED:btn-climate-lab",
@@ -93,19 +97,18 @@ HOME = {
     "climate-lab-parameter": "NESTED:btn-climate-lab",
     "btn-climate-compare": "NESTED:btn-climate-lab",
     "btn-climate-review": "NESTED:btn-climate-lab",
-    "btn-director-audit": PERSISTENT,
+    "btn-director-audit": "MODE:tools",
     "btn-close-director-audit": "NESTED:btn-director-audit",
-    "btn-erosion-lab": PERSISTENT,
+    "btn-erosion-lab": "MODE:tools",
     "btn-close-erosion-lab": "NESTED:btn-erosion-lab",
-    "btn-planet-advisor": PERSISTENT,
+    "btn-planet-advisor": "MODE:tools",
     "btn-close-planet-advisor": "NESTED:btn-planet-advisor",
     "btn-erosion-run": "NESTED:btn-erosion-lab",
     "btn-erosion-accept": "NESTED:btn-erosion-lab",
     "erosion-divisor": "NESTED:btn-erosion-lab",
-    "btn-report-map": PERSISTENT,
-    # Putting the planet away must not be a thing you cannot undo, so its
-    # switch lives in the bar and stays there whichever way it is set.
-    "btn-toggle-planet": PERSISTENT,
+    "btn-report-map": "MODE:tools",
+    # View stays reachable whether the planet is visible or hidden.
+    "btn-toggle-planet": "MODE:view",
     "btn-report-this-place": "NESTED:btn-report-map",
     "btn-close-cell-inspector": "NESTED:map-viewport",
 
@@ -183,6 +186,8 @@ HOME = {
 #: Controls whose trigger is a mode, so the mode itself must be summonable
 #: from something always on screen.
 MODE_TRIGGERS = {
+    "MODE:view": "map-view-menu",
+    "MODE:tools": "map-tools-menu",
     "MODE:library": "btn-toggle-map-library",
     "MODE:sculpt": "btn-open-sculptor",
     "MODE:render": "btn-open-render",
@@ -191,7 +196,9 @@ MODE_TRIGGERS = {
 
 
 def _identified_controls() -> set[str]:
-    found = set()
+    # These native details are composed around the original controls at boot.
+    dock = (ROOT / "web" / "map-dock.js").read_text(encoding="utf-8")
+    found = set(re.findall(r"menu\('[^']+', '(map-(?:view|tools)-menu)'\)", dock))
     for tag in ("button", "select", "input", "details", "a"):
         for match in re.finditer(rf"<{tag}\b[^>]*>", WORLD):
             element = match.group(0)
