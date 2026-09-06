@@ -168,11 +168,6 @@ class FitTests(unittest.TestCase):
 class DecompositionTests(unittest.TestCase):
     """The property that makes it a decomposition rather than a story."""
 
-    def _blocks(self, result):
-        return [result[key] for key in
-                ("temperature", "precipitation", "seasonality")
-                if key in result]
-
     def test_every_attribution_plus_the_residual_equals_the_departure(self):
         block = ce._departure_block(
             10.0, 4.0, [ce._term("a", 3.0, "C", ""),

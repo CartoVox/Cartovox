@@ -445,10 +445,6 @@ utumno rlyeh yuggoth kadath arkham innsmouth dunwich
 """.split())
 
 
-def _is_real_place(word):
-    return _letters(word) in _REAL_PLACES
-
-
 def _famous_name_warnings(stem, parts=()):
     """Author-review warnings for recognisable assembled names or roots."""
     matches = []

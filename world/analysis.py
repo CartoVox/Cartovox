@@ -22,8 +22,7 @@ def label_components(grid, mask, min_area_km2=0.0):
     That case is rare — a polar cap occupies the whole row and is already
     joined by the longitude wrap — and closing it would change measured
     continent counts on existing polar worlds, so it is recorded as a known
-    limit rather than quietly fixed. The docstring used to claim the poles
-    connected "the same way the grid's roll_y does", which they never did.
+    limit rather than quietly fixed.
 
     Returns (label_map, list of {id, area_km2, cells, centroid, bbox}).
     """

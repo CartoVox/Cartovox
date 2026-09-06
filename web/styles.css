@@ -2772,6 +2772,7 @@ input[type=range]::-moz-range-thumb {
 }
 .measure-point.is-start { fill: #f6f2dd; }
 .measure-point.is-hover { fill: rgba(255, 226, 157, .42); stroke-dasharray: 3 3; }
+/* Fixed px on purpose: SVG distance labels use map coordinates, not app text scale. */
 .measure-leg-label {
   fill: #f6f2dd;
   stroke: rgba(7, 9, 12, .9);

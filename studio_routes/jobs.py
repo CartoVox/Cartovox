@@ -28,7 +28,7 @@ from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
 from world import job_runners
 from world.jobs import LIGHT_MEMORY, JobLaunch
-from world.manager import create_world_identity
+from world.manager import create_world_identity, saved_world_seed
 from world.manifest import load_manifest, read_json
 
 
@@ -68,26 +68,6 @@ def _context(context: Context, name: str) -> Callable[..., Any]:
     if callback is None:
         raise RuntimeError(f"Job route lacks context {name}")
     return callback
-
-
-def saved_world_seed(world_dir: str) -> int | None:
-    """The seed a saved world was built with, or None if it cannot be known.
-
-    The manifest is authoritative, and ``world_config.json`` answers for a
-    world that has not been adopted yet.  A caller that cannot establish the
-    seed is expected to refuse rather than guess: re-deriving an existing
-    world under a different seed is exactly the silent change of geography
-    Atlas promises not to make.
-    """
-    manifest = load_manifest(world_dir) or {}
-    seed = manifest.get("seed")
-    if seed is None:
-        from world.manager import _saved_seed
-        seed = _saved_seed(world_dir)
-    try:
-        return None if seed is None else int(seed)
-    except (TypeError, ValueError):
-        return None
 
 
 def atlas_source_missing_response(world_dir: str) -> dict[str, Any] | None:

@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import studio
+from world.manager import saved_world_seed
 
 
 def _handler(path: str, body=None):
@@ -83,18 +84,18 @@ class LaterPlatePreconditionTests(unittest.TestCase):
     def test_the_seed_comes_from_the_world_and_never_from_the_default(self):
         from world.config import CONFIG
 
-        self.assertEqual(studio._saved_world_seed(str(self.world)), 991)
-        self.assertNotEqual(studio._saved_world_seed(str(self.world)),
+        self.assertEqual(saved_world_seed(str(self.world)), 991)
+        self.assertNotEqual(saved_world_seed(str(self.world)),
                             CONFIG.seed)
 
     def test_a_world_that_cannot_state_its_seed_reports_none(self):
         (self.world / "world_config.json").unlink()
-        self.assertIsNone(studio._saved_world_seed(str(self.world)))
+        self.assertIsNone(saved_world_seed(str(self.world)))
 
     def test_an_unreadable_seed_is_unknown_rather_than_the_default(self):
         (self.world / "world_config.json").write_text(
             json.dumps({"seed": "not a number"}), encoding="utf-8")
-        self.assertIsNone(studio._saved_world_seed(str(self.world)))
+        self.assertIsNone(saved_world_seed(str(self.world)))
 
     def test_no_route_still_substitutes_the_shipped_default_seed(self):
         """The pattern is gone from every re-derivation path.

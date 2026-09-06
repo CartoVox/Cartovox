@@ -41,7 +41,7 @@ from .plates import (choose_plates, normalise_label_output,
                      plate_output_paths, plate_progress_label,
                      plate_variant_records, reset_plate_dir,
                      simulated_plate_count)
-from .progress import Progress, RESIM_PIPELINE
+from .progress import Progress, RESIM_PIPELINE, build_reporters
 from .manifest import atomic_write_json, read_json
 from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
@@ -389,28 +389,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     prog = Progress(RESIM_PIPELINE, progress_callback,
                     cancel_check=cancel_callback)
 
-    step_log = []
-
-    def step(msg, phase=None):
-        if phase:
-            prog.enter(phase)
-        elapsed = time.time() - t_start
-        if not msg.startswith("  ") and not msg.startswith("["):
-            step_log.append({"label": msg.strip(), "at": round(elapsed, 1)})
-        formatted = f"[{elapsed:6.1f}s] {msg}"
-        print(formatted, flush=True)
-        if log_callback:
-            log_callback(formatted)
-
-    def build_timings():
-        from .build_history import step_durations
-        return {
-            "schema_version": 1,
-            "total_seconds": round(time.time() - t_start, 1),
-            "grid": {"width": int(cfg.width), "height": int(cfg.height)},
-            "phases": prog.timings(),
-            "steps": step_durations(step_log, time.time() - t_start),
-        }
+    step, build_timings = build_reporters(prog, t_start, log_callback)
 
     step(f"Re-simulating {world_id} with author edits & story seeds...")
 
@@ -1115,7 +1094,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     atomic_write_json(f"{o}/domestication.json", _domestication_report)
 
     # Save summary json
-    stats["build_timings"] = build_timings()
+    stats["build_timings"] = build_timings(cfg.width, cfg.height)
     atomic_write_json(f"{o}/world_summary.json", stats)
     atomic_write_json(
         f"{o}/world_config.json",

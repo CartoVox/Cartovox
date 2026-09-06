@@ -9,6 +9,7 @@ import zipfile
 import numpy as np
 import studio
 
+from world import jobs
 from world.biomes import BIOME_INDEX
 from world.campaign import update_campaigns
 from world.historical_maps import update_historical_map
@@ -60,7 +61,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
         world_id = "world_delete_race"
         handler = studio.StudioHandler.__new__(studio.StudioHandler)
         handler.path = f"/api/worlds/{world_id}"
-        studio.JOBS[world_id] = studio._new_job(
+        studio.JOBS[world_id] = jobs.new_job(
             world_id, 11, "balanced", "starting", "starting",
             cancellable=True)
         try:
@@ -98,7 +99,7 @@ class V020ReleaseBlockerTests(unittest.TestCase):
             ensure_manifest(
                 live_dir, world_id="world_live", seed=14,
                 project_status="generating")
-            studio.JOBS["world_live"] = studio._new_job(
+            studio.JOBS["world_live"] = jobs.new_job(
                 "world_live", 14, "balanced", "starting", "starting")
             try:
                 changed = studio._reconcile_interrupted_generations()

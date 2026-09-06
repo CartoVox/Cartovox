@@ -11,7 +11,7 @@ from tests.professionalization_world import build_professionalization_world
 from world import storage
 from world.build_history import step_durations
 from world.manifest import atomic_write_json, read_json
-from world.progress import Progress
+from world.progress import Progress, build_reporters
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -49,14 +49,58 @@ def test_step_durations_run_from_each_announcement_to_the_next():
     assert step_durations([], 5.0) == []
 
 
+def test_build_reporters_keep_log_details_out_of_step_timings(monkeypatch, capsys):
+    import world.progress as module
+
+    now = [100.0]
+    monkeypatch.setattr(module.time, "time", lambda: now[0])
+    progress = Progress(PIPELINE)
+    progress._clock = lambda: now[0]
+    messages = []
+    step, timings = build_reporters(progress, 100.0, messages.append)
+    step("first", phase="one")
+    now[0] = 102.0
+    step("  detail")
+    step("[diagnostic]")
+    now[0] = 105.0
+    step("second", phase="two")
+    now[0] = 109.0
+    # Resimulation logs its first step before resolving this configuration.
+    report = timings(48, 24)
+    assert report["schema_version"] == 1
+    assert report["grid"] == {"width": 48, "height": 24}
+    assert report["total_seconds"] == 9.0
+    assert report["steps"] == [
+        {"label": "first", "seconds": 5.0},
+        {"label": "second", "seconds": 4.0},
+    ]
+    assert [row["seconds"] for row in report["phases"]] == [5.0, 4.0]
+    assert messages == ["[   0.0s] first", "[   2.0s]   detail",
+                        "[   2.0s] [diagnostic]", "[   5.0s] second"]
+    assert capsys.readouterr().out.splitlines() == messages
+
+
+def test_build_reporters_stop_before_logging_a_cancelled_phase(capsys):
+    import pytest
+    from world.jobs import GenerationCancelled
+
+    def cancel():
+        raise GenerationCancelled()
+
+    step, _timings = build_reporters(Progress(PIPELINE, cancel_check=cancel), 0)
+    with pytest.raises(GenerationCancelled):
+        step("first", phase="one")
+    assert capsys.readouterr().out == ""
+
+
 def test_generation_records_timings_beside_the_summary():
     source = (ROOT / "generate.py").read_text(encoding="utf-8")
-    assert 'stats["build_timings"] = build_timings()' in source
-    assert source.index('stats["build_timings"] = build_timings()') < source.index(
+    assert 'stats["build_timings"] = build_timings(cfg.width, cfg.height)' in source
+    assert source.index('stats["build_timings"] = build_timings(cfg.width, cfg.height)') < source.index(
         'atomic_write_json(f"{o}/world_summary.json", stats)')
     assert "phases=" in source[source.index("record_build("):]
     resim = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
-    assert 'stats["build_timings"] = build_timings()' in resim
+    assert 'stats["build_timings"] = build_timings(cfg.width, cfg.height)' in resim
 
 
 def test_the_build_record_carries_timings_and_the_dashboard_draws_them(tmp_path):

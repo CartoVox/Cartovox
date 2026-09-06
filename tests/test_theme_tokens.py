@@ -131,7 +131,7 @@ SURFACE_TOKENS = ["--bg", "--bg-sunken", "--bg-raised", "--bg-panel",
 
 #: Fixed pixel type that belongs to rendered output, not to dashboard chrome,
 #: and must therefore not move with the reader's text-size preference.
-TYPE_EXEMPTIONS = ("director-map-label",)
+TYPE_EXEMPTIONS = ("director-map-label", "measure-leg-label")
 
 #: The one custom property that is legitimately allowed a literal fallback: it
 #: is not a theme token but an author-chosen pin colour, written as an inline
@@ -544,9 +544,9 @@ class TypeAndSpaceScaleTests(unittest.TestCase):
         for name in CHROME_SHEETS:
             source = (WEB / name).read_text(encoding="utf-8")
             body = re.sub(r":root[^{]*\{[^}]*\}", "", source)
+            for exempt in TYPE_EXEMPTIONS:
+                body = re.sub(rf"\.{re.escape(exempt)}\s*\{{[^}}]*\}}", "", body)
             for line in body.splitlines():
-                if any(exempt in line for exempt in TYPE_EXEMPTIONS):
-                    continue
                 if re.search(r"font-size:\s*[\d.]+px", line) or \
                         re.search(r"font:\s*(?:[\w-]+\s+)*?[\d.]+px", line):
                     offenders.append(f"{name}: {line.strip()[:70]}")

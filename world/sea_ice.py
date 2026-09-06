@@ -39,6 +39,7 @@ import os
 import numpy as np
 
 from .climate import ocean_freezing_onset_c
+from .manifest import saved_world_stamp
 
 
 REQUIRED_FIELDS = frozenset({
@@ -77,19 +78,6 @@ def classify_arrays(*, land: np.ndarray, ice_fraction: np.ndarray,
     return out
 
 
-def _dependency_stamp(world_dir: str) -> tuple:
-    rows = []
-    for filename in ("world_data.npz", "world_config.json"):
-        path = os.path.join(world_dir, filename)
-        try:
-            stat = os.stat(path)
-        except FileNotFoundError:
-            rows.append((filename, "missing"))
-        else:
-            rows.append((filename, int(stat.st_size), int(stat.st_mtime_ns)))
-    return tuple(rows)
-
-
 def _freezing_onset(world_dir: str) -> float:
     try:
         from .config import load_saved_config
@@ -122,7 +110,7 @@ def _classify_saved_cached(world_dir: str, stamp: tuple) -> np.ndarray:
 
 def classify_saved_world(world_dir: str) -> np.ndarray:
     real = os.path.realpath(world_dir)
-    return _classify_saved_cached(real, _dependency_stamp(real))
+    return _classify_saved_cached(real, saved_world_stamp(real))
 
 
 def class_row(value: int):

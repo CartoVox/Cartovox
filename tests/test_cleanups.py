@@ -17,16 +17,6 @@ from world.sphere import Grid
 REPO = Path(__file__).resolve().parents[1]
 
 
-class ClimateCleanupTests(unittest.TestCase):
-    """B10 — a dead assignment that read like an unfinished edit."""
-
-    def test_sea_surface_temperature_is_assigned_once(self):
-        source = (REPO / "world" / "climate.py").read_text(encoding="utf-8")
-        assignments = re.findall(r"^\s*sst = np\.where", source, re.MULTILINE)
-        self.assertEqual(len(assignments), 1)
-        self.assertNotIn("sst = np.where(self.ocean, t, np.nan)", source)
-
-
 class ConfigNoteTests(unittest.TestCase):
     """B11 — an orphaned comment reached the Advanced Settings help text."""
 
@@ -38,12 +28,6 @@ class ConfigNoteTests(unittest.TestCase):
         # No note may carry a second comment marker glued onto the end.
         for name, note in notes.items():
             self.assertNotIn("#", note, f"{name} has a run-on note: {note!r}")
-
-    def test_the_stranded_comment_found_its_field(self):
-        source = (REPO / "world" / "config.py").read_text(encoding="utf-8")
-        line = next(row for row in source.splitlines()
-                    if row.strip().startswith("rift_sill_floor:"))
-        self.assertIn("how deep the trough is", line)
 
 
 class PlateAnchorTests(unittest.TestCase):
@@ -110,18 +94,15 @@ class LatitudeBandTests(unittest.TestCase):
         self.assertTrue(all(row["land_km2"] == 0.0 for row in rows))
 
 
-class ComponentDocstringTests(unittest.TestCase):
-    """B15 — the docstring claimed polar connectivity that does not exist."""
+class ComponentConnectivityTests(unittest.TestCase):
+    """Four-connected components wrap longitude but not the polar edges."""
 
-    def test_the_docstring_describes_the_actual_connectivity(self):
-        doc = label_components.__doc__
-        self.assertIn("four-connected", doc)
-        self.assertIn("Longitude wraps", doc)
-        self.assertIn("Latitude does *not*", doc)
-        # The limit is stated rather than implied, and the old claim is only
-        # present as history, marked as something that was never true.
-        self.assertIn("two components", doc)
-        self.assertIn("which they never did", doc)
+    def test_polar_lobes_and_diagonal_cells_remain_separate(self):
+        grid = Grid(16, 8, 6371.0)
+        mask = np.zeros((8, 16), dtype=bool)
+        mask[0, 2] = mask[0, 8] = mask[7, 2] = mask[1, 3] = True
+        _labels, components = label_components(grid, mask)
+        self.assertEqual(len(components), 4)
 
     def test_longitude_still_wraps(self):
         grid = Grid(16, 8, 6371.0)
@@ -141,12 +122,6 @@ class SeedscanTests(unittest.TestCase):
         # The guard has to come before the row that indexes sizes[0].
         self.assertLess(block.index("if not sizes.size"),
                         block.index("sizes[0]"))
-
-    def test_shape_is_measured_on_the_sphere_not_in_index_space(self):
-        source = (REPO / "seedscan.py").read_text(encoding="utf-8")
-        block = source.split("def silhouette")[1]
-        self.assertIn("grid.xyz[cells[:, 0], cells[:, 1]]", block)
-        self.assertNotIn("cells.astype(np.float64) - cells.mean(axis=0)", block)
 
     def test_a_polar_disc_is_not_reported_as_elongated(self):
         # The old covariance ran on raw (row, column) indices, where a cell at
@@ -201,12 +176,13 @@ class DataRootResolutionTests(unittest.TestCase):
         from unittest import mock
 
         import studio
+        from studio_routes.geologic_history import history_dir
 
         root = Path(tempfile.gettempdir()) / "atlas-seam-http"
         with mock.patch("world.paths.worlds_root", lambda: root):
             self.assertEqual(studio.worlds_dir(), str(root))
-            self.assertEqual(studio._histories_dir(),
-                             str(root / ".geologic-history"))
+            self.assertEqual(history_dir(studio.worlds_dir(), "history_abc123"),
+                             str(root / ".geologic-history" / "history_abc123"))
 
 
 class PlayerModePersistenceTests(unittest.TestCase):

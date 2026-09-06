@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from world import jobs
 import studio
 
 
@@ -33,8 +34,8 @@ def clean_jobs():
 
 
 def _running(world_id="world_aaaa", **extra):
-    job = studio._new_job(world_id, 4242, "balanced", "[   0.0s] starting",
-                          "Tectonics", cancellable=True)
+    job = jobs.new_job(world_id, 4242, "balanced", "[   0.0s] starting",
+                       "Tectonics", cancellable=True)
     job.update(extra)
     return job
 

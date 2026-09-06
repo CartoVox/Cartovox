@@ -14,7 +14,6 @@ import argparse
 import hashlib
 import html
 import json
-import math
 import mimetypes
 import os
 import secrets
@@ -28,19 +27,8 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Dict, Any
 
 from studio_routes.actions import import_project_backup_upload
-from studio_routes.creation import studio_grid as creation_studio_grid
-from studio_routes.geologic_history import (
-    history_dir as _route_history_dir,
-    history_response as _route_history_response,
-    list_geologic_histories as _route_list_geologic_histories,
-)
-from studio_routes.jobs import (
-    atlas_source_missing_response as _route_atlas_source_missing_response,
-    saved_world_seed as _route_saved_world_seed,
-)
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse,
-    query_flag as parse_query_flag,
 )
 from studio_routes.registry import (
     dispatch_action_route, dispatch_exact_route, dispatch_history_route,
@@ -56,27 +44,20 @@ from studio_routes.request import (
     content_length as parse_content_length,
     decode_json_object,
     mutation_error,
-    request_origin,
     resolve_world_directory,
     trusted_host,
 )
-from world import jobs as job_registry
 from world.jobs import (
     GenerationCancelled, JobLaunch, REGISTRY, RENDER_REGISTRY,
     explain_interrupted_job,
 )
-from world.manager import (delete_world, get_world, worlds_dir)
+from world.manager import delete_world, get_world, worlds_dir
 from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
 
 
 BASE_DIR = str(resource_root())
 WEB_DIR = str(resource_path("web"))
-def _histories_dir() -> str:
-    """Resolved per call, like every other Atlas data path."""
-    return os.path.join(worlds_dir(), ".geologic-history")
-
-
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because Atlas
@@ -94,7 +75,6 @@ STATIC_CONTENT_TYPES = {
     ".webmanifest": "application/manifest+json; charset=utf-8",
 }
 
-# Every JSON request body except the .atlas upload, which streams to disk.
 CLIENT_DISCONNECTS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
 
 # In-memory generation jobs tracker.  ``world.jobs`` owns the registry; these
@@ -177,16 +157,6 @@ def static_content_type(file_path: str) -> str:
     return mime_type or "application/octet-stream"
 
 
-def _retire_finished_jobs(keep: int = job_registry.FINISHED_JOBS_TO_KEEP) -> None:
-    """Drop the oldest finished jobs.  Callers must already hold JOBS_LOCK."""
-    REGISTRY.retire_finished(keep)
-
-
-def _job_card(world_id, job):
-    """One job as the progress dock needs it — never its transcript."""
-    return job_registry.job_card(world_id, job)
-
-
 def active_jobs_snapshot():
     """Return a small, immutable view of work unsafe to interrupt on app close."""
     return REGISTRY.active_snapshot()
@@ -236,51 +206,6 @@ def _launch_render_job(world_id: str, name: str, statement: str, runner, *,
     return RENDER_REGISTRY.launch(
         world_id, name, statement, runner,
         memory_estimate_bytes=memory_estimate_bytes)
-
-
-def _query_flag(query, name: str, default: bool = False) -> bool:
-    """One reading of a boolean query parameter, for every endpoint."""
-    return parse_query_flag(query, name, default)
-
-
-def _saved_world_seed(world_dir: str):
-    """The seed a saved world was built with, or None if it cannot be known."""
-    return _route_saved_world_seed(world_dir)
-
-
-def _atlas_source_missing_response(world_dir: str):
-    """The later-plate precondition, answered before any job starts."""
-    return _route_atlas_source_missing_response(world_dir)
-
-
-def _studio_grid(cfg, quick: bool):
-    """The grid a committed Studio run would actually use."""
-    return creation_studio_grid(cfg, quick)
-
-
-def _history_dir(history_id: str) -> str:
-    """Resolve an opaque history id without permitting path traversal."""
-    return _route_history_dir(worlds_dir(), history_id)
-
-
-def _history_response(history_id: str, manifest: Dict[str, Any]):
-    """Add local HTTP frame URLs to a durable history manifest."""
-    return _route_history_response(history_id, manifest)
-
-
-def _list_geologic_histories():
-    return _route_list_geologic_histories(worlds_dir())
-
-
-def _new_job(world_id, seed, preset, first_line, first_step, *,
-             cancellable=False):
-    return job_registry.new_job(world_id, seed, preset, first_line,
-                                first_step, cancellable=cancellable)
-
-
-def _job_reporters(world_id):
-    """The log sink, the progress sink, and the cancel probe for one job."""
-    return REGISTRY.reporters(world_id)
 
 
 class StudioHandler(BaseHTTPRequestHandler):
@@ -403,9 +328,6 @@ class StudioHandler(BaseHTTPRequestHandler):
         except CLIENT_DISCONNECTS:
             return False
 
-    def _request_origin(self, value: str) -> tuple[str, int] | None:
-        return request_origin(value)
-
     @property
     def _server_port(self) -> int:
         return int(self.server.server_address[1])
@@ -438,28 +360,6 @@ class StudioHandler(BaseHTTPRequestHandler):
         if isinstance(exc, KeyError) and exc.args:
             return str(exc.args[0])
         return str(exc)
-
-    def _number_field(self, source: Dict[str, Any], name: str, default,
-                      *, cast=int):
-        """Coerce one request field, or None after answering with a 400.
-
-        Returns a ``(value, ok)`` pair. Several endpoints called ``int()``
-        straight on a request field, which raised out of the handler and left
-        the client with a dropped connection instead of a reason.
-        """
-        raw = source.get(name, default)
-        if raw is None:
-            raw = default
-        try:
-            value = cast(raw)
-        except (TypeError, ValueError):
-            self._send_json(
-                {"error": f"{name} must be a number"}, 400)
-            return None, False
-        if cast is float and not math.isfinite(value):
-            self._send_json({"error": f"{name} must be a finite number"}, 400)
-            return None, False
-        return value, True
 
     def _content_length(self) -> int | None:
         """Parse Content-Length, or None after answering with a 400.

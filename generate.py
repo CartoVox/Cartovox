@@ -46,7 +46,7 @@ from world.plates import (choose_plates, normalise_label_output,
 from world.fantasy import Fantasy
 from world.settlement import Settlements
 from world.names import NameForge
-from world.progress import Progress, FULL_PIPELINE
+from world.progress import Progress, FULL_PIPELINE, build_reporters
 from worldbook import write_worldbook
 
 
@@ -154,30 +154,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     prog = Progress(FULL_PIPELINE, progress_callback, skip=skip,
                     cancel_check=cancel_callback)
 
-    # Every top-level step is timed from its announcement to the next one,
-    # so the summary can say what the build cost rather than the log alone.
-    step_log = []
-
-    def step(msg, phase=None):
-        if phase:
-            prog.enter(phase)
-        elapsed = time.time() - t_start
-        if not msg.startswith("  ") and not msg.startswith("["):
-            step_log.append({"label": msg.strip(), "at": round(elapsed, 1)})
-        formatted = f"[{elapsed:6.1f}s] {msg}"
-        print(formatted, flush=True)
-        if log_callback:
-            log_callback(formatted)
-
-    def build_timings():
-        from world.build_history import step_durations
-        return {
-            "schema_version": 1,
-            "total_seconds": round(time.time() - t_start, 1),
-            "grid": {"width": int(cfg.width), "height": int(cfg.height)},
-            "phases": prog.timings(),
-            "steps": step_durations(step_log, time.time() - t_start),
-        }
+    step, build_timings = build_reporters(prog, t_start, log_callback)
 
     step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
          f"({cfg.width * cfg.height / 1e6:.2f}M cells)")
@@ -1040,7 +1017,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     atomic_write_json(f"{o}/world_config.json", saved_config)
 
     if cfg.save_json:
-        stats["build_timings"] = build_timings()
+        stats["build_timings"] = build_timings(cfg.width, cfg.height)
         atomic_write_json(f"{o}/world_summary.json", stats)
 
     # Snapshot for continuity diffing: the next sculpt can be explained.

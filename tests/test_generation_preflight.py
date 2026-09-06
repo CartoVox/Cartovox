@@ -7,6 +7,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from studio_routes.parsers import query_flag
+from studio_routes.creation import studio_grid
 from world.config import CONFIG
 from world.generation_preflight import (
     LONG_PUBLICATION_SECONDS,
@@ -215,36 +217,30 @@ def test_a_flag_is_read_the_same_way_however_the_caller_spells_it():
     got a confidently wrong preflight — full grid, no plates, no warnings —
     with no indication anything had been misread.
     """
-    import studio
-
     for spelling in ("true", "True", "TRUE", "1", "yes", "on", ""):
-        assert studio._query_flag({"quick": [spelling]}, "quick") is True, spelling
+        assert query_flag({"quick": [spelling]}, "quick") is True, spelling
     for spelling in ("false", "False", "0", "no", "off"):
-        assert studio._query_flag({"quick": [spelling]}, "quick") is False, spelling
+        assert query_flag({"quick": [spelling]}, "quick") is False, spelling
 
     # Absent and unparseable both fall back to the endpoint's own default
     # rather than silently reading as off.
-    assert studio._query_flag({}, "quick") is False
-    assert studio._query_flag({}, "quick", default=True) is True
-    assert studio._query_flag({"quick": ["banana"]}, "quick", default=True) is True
+    assert query_flag({}, "quick") is False
+    assert query_flag({}, "quick", default=True) is True
+    assert query_flag({"quick": ["banana"]}, "quick", default=True) is True
 
 
-def test_the_checklist_endpoint_resolves_the_run_the_caller_asked_for():
+def test_checklist_preflight_resolves_the_run_the_caller_asked_for():
     """The end-to-end symptom: three different shapes, three different costs."""
-    import studio
 
     def plan(**query):
-        captured = {}
-        handler = studio.StudioHandler.__new__(studio.StudioHandler)
-        handler._send_json = lambda body, status=200: captured.update(body=body)
         query = {key: [value] for key, value in query.items()}
         cfg = CONFIG
-        quick = studio._query_flag(query, "quick")
-        grid = studio._studio_grid(cfg, quick)
+        quick = query_flag(query, "quick")
+        grid = studio_grid(cfg, quick)
         from world.creation_checklist import plan as checklist_plan
         return checklist_plan(
             preset_config=cfg, quick=quick,
-            atlas=studio._query_flag(query, "atlas"),
+            atlas=query_flag(query, "atlas"),
             history=[], width=grid[0], height=grid[1])["preflight"]
 
     publication = plan(atlas="1", quick="0")

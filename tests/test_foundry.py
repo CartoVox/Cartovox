@@ -12,6 +12,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
+from world import jobs
 from world.audit import analyze_previews, render_contact_sheet
 from world.brief import compile_brief, starter_brief, validate_brief
 from world.climate import Climate
@@ -242,10 +243,10 @@ class ManifestTests(unittest.TestCase):
 
     def test_new_world_job_cancels_at_reported_boundary(self):
         job_id = "world_cancel_test"
-        studio.JOBS[job_id] = studio._new_job(
+        studio.JOBS[job_id] = jobs.new_job(
             job_id, 1, "balanced", "start", "start", cancellable=True)
         studio.JOBS[job_id]["cancel_requested"] = True
-        log, progress, cancel = studio._job_reporters(job_id)
+        log, progress, cancel = jobs.REGISTRY.reporters(job_id)
         try:
             with self.assertRaises(studio.GenerationCancelled):
                 progress(.2, "tectonics")

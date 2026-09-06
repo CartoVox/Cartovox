@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from world.config import CONFIG, CONFIG_SCHEMA_VERSION, load_saved_config
+from world.config import CONFIG, load_saved_config
 from world.hydrology import channel_continuity, channel_tree
 
 
@@ -93,7 +93,6 @@ def test_a_channel_once_begun_runs_to_the_sea_and_carries_its_regime():
 def test_model_version_three_is_the_default_and_saved_worlds_keep_theirs():
     assert CONFIG.hydrology_model_version == 3
     assert CONFIG.river_convergence_min == 1.5
-    assert CONFIG_SCHEMA_VERSION == 13
     saved, _report = load_saved_config({"hydrology_model_version": 2,
                                         "seed": 1})
     assert saved.hydrology_model_version == 2

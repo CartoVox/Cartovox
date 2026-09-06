@@ -2647,10 +2647,6 @@ function applyStyle(styleKey) {
   selectMapView(`style_${styleKey}`);
 }
 
-function applyLayer(layerName) {
-  selectMapView(layerName);
-}
-
 function mapScaleDisplay(scale) {
   return mapLegendDomain.scaleDisplay(scale);
 }
@@ -4373,11 +4369,6 @@ function renderErosionControls() {
   return erosionLabDomain.renderControls();
 }
 
-function erosionFigure(label, before, after, unit, invert, displayKind = null) {
-  return erosionLabDomain.figure(
-    label, before, after, unit, invert, displayKind);
-}
-
 async function runErosionBench() {
   return erosionLabDomain.run();
 }
@@ -4390,10 +4381,6 @@ function renderErosionPreview(data) {
 
 function renderErosionOverlayButtons() {
   return erosionLabDomain.renderOverlayButtons();
-}
-
-function erosionOverlayLayer() {
-  return erosionLabDomain.overlayLayer();
 }
 
 function clearErosionOverlay() {

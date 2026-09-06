@@ -73,6 +73,24 @@ def fixture(terrain, wander, iterations=7):
     return climate, (u, v, temp, np.where(land, 0, temp))
 
 
+def test_seasonal_rainfall_receives_finite_ocean_temperatures(monkeypatch):
+    climate, _args = fixture('mixed', 0.0, iterations=2)
+    original = climate.precipitation
+    samples = []
+
+    def observed(u, v, temperature, sst):
+        assert np.isfinite(sst).all()
+        assert not sst[climate.land].any()
+        np.testing.assert_array_equal(sst[climate.ocean], temperature[climate.ocean])
+        samples.append(1)
+        return original(u, v, temperature, sst)
+
+    monkeypatch.setattr(climate, 'precipitation', observed)
+    climate.run()
+    assert samples
+    assert np.isfinite(climate.precip_annual).all()
+
+
 @pytest.mark.parametrize('terrain', ['mixed', 'ocean', 'land'])
 @pytest.mark.parametrize('wander', [0.0, 3.2])
 def test_rainfall_and_source_budgets_remain_exact_with_one_sampler_per_step(

@@ -12,6 +12,7 @@ from typing import Any, Literal
 from studio_routes.parsers import JsonResponse, query_flag, query_value
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json
+from world.manager import saved_world_seed
 
 
 Query = Mapping[str, Sequence[str]]
@@ -71,18 +72,6 @@ def get_search(_world_id: str | None, _world_dir: str | None, query: Query,
         index, query_value(query, "q", "") or "", limit=limit,
         world_id=query_value(query, "world_id", "") or "",
         kinds=kinds or None))
-
-
-def _saved_world_seed(world_dir: str) -> int | None:
-    manifest = load_manifest(world_dir) or {}
-    seed = manifest.get("seed")
-    if seed is None:
-        from world.manager import _saved_seed
-        seed = _saved_seed(world_dir)
-    try:
-        return None if seed is None else int(seed)
-    except (TypeError, ValueError):
-        return None
 
 
 def get_build_record(world_id: str | None, world_dir: str | None,
@@ -155,7 +144,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
     return JsonResponse({
         "world_id": world_id,
         "recorded": True,
-        "seed": _saved_world_seed(world_dir),
+        "seed": saved_world_seed(world_dir),
         "preset": preset_key,
         "changed": changed,
         "from_preset": from_preset,

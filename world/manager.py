@@ -97,6 +97,25 @@ def _saved_seed(world_dir: str) -> Optional[int]:
         return None
 
 
+def saved_world_seed(world_dir: str) -> int | None:
+    """The seed a saved world was built with, or None if it cannot be known.
+
+    The manifest is authoritative, and ``world_config.json`` answers for a
+    world that has not been adopted yet.  A caller that cannot establish the
+    seed is expected to refuse rather than guess: re-deriving an existing
+    world under a different seed is exactly the silent change of geography
+    Atlas promises not to make.
+    """
+    manifest = load_manifest(world_dir) or {}
+    seed = manifest.get("seed")
+    if seed is None:
+        seed = _saved_seed(world_dir)
+    try:
+        return None if seed is None else int(seed)
+    except (TypeError, ValueError):
+        return None
+
+
 def _summary_facts(world_dir: str) -> Dict[str, Any]:
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     if not isinstance(summary, dict):

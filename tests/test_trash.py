@@ -16,6 +16,7 @@ from unittest import mock
 import numpy as np
 from PIL import Image
 
+from world import jobs
 from world import paths
 
 
@@ -300,7 +301,7 @@ class JobRetirementTests(unittest.TestCase):
             studio.JOBS["live"] = {
                 "status": "running", "started_at": 0.0, "logs": [],
             }
-            studio._retire_finished_jobs(keep=12)
+            jobs.REGISTRY.retire_finished(keep=12)
             remaining = dict(studio.JOBS)
             studio.JOBS.clear()
 

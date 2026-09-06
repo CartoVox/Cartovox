@@ -299,7 +299,7 @@ def test_studio_keeps_its_compatibility_aliases_on_the_shared_registry():
     assert studio.RENDER_JOBS is jobs.RENDER_REGISTRY.jobs
     assert studio.GenerationCancelled is GenerationCancelled
     with studio.JOBS_LOCK:
-        studio.JOBS["world_alias"] = studio._new_job(
+        studio.JOBS["world_alias"] = jobs.new_job(
             "world_alias", 1, "balanced", "start", "start", cancellable=True)
     try:
         assert studio.generation_jobs_snapshot()["busy"] is True

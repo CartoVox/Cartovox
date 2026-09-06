@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from world import creation_checklist as cc
 from world import setting_help as sh
+from studio_routes.creation import studio_grid
 from world.config import config_schema
 from world.presets import get_preset_config
 
@@ -518,10 +519,9 @@ def test_a_real_build_of_the_same_grid_is_used():
 def test_the_studio_grid_is_what_the_estimate_asks_about():
     """Studio floors a committed run at one of two grids; the endpoint has to
     ask about the grid the run would really use, not the config's raw value."""
-    import studio
     from world.config import CONFIG
-    assert studio._studio_grid(CONFIG, quick=False) == (1440, 720)
-    assert studio._studio_grid(CONFIG, quick=True) == (720, 360)
+    assert studio_grid(CONFIG, quick=False) == (1440, 720)
+    assert studio_grid(CONFIG, quick=True) == (720, 360)
 
 
 def test_the_assembled_plan_includes_the_visible_preflight(tmp_path):

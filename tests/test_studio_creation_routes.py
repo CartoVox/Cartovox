@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-import studio
 from studio_routes import creation
 from studio_routes.parsers import (
     JsonResponse,
@@ -54,7 +53,6 @@ def test_shared_query_parsers_keep_the_compatibility_spellings():
     assert query_flag(query, "flag") is True
     assert query_flag(query, "unknown", default=True) is True
     assert query_flag(query, "unknown", default=False) is False
-    assert studio._query_flag(query, "yes") is True
 
 
 def test_shared_body_validators_return_typed_values_and_stable_errors():
