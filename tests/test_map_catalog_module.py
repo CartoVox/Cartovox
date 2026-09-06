@@ -395,3 +395,61 @@ def test_the_atlas_card_lights_as_one_on_hover():
     assert ".atlas-map-entry:hover { background: var(--bg-hover); }" in styles
     assert ".atlas-map-entry:hover > .layer-btn { background: transparent" in styles
     assert ".atlas-map-entry { cursor: pointer; }" in styles
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners():
+    result = _run("""
+      nodes['map-style-select']=control('palette');
+      nodes['map-style-note']=control('note');
+      nodes['map-style-swatches']=control('swatches');
+      const options=[{id:'natural',label:'Natural',note:'Sage',swatches:['#123456']},
+        {id:'dusk',label:'Dusk',note:'Slate',swatches:['#654321']}];
+      const filter={selected:new Set(['forest']),overlays:{rivers:false}};
+      const state={...baseState,mapPresentation:{projection:'robinson',
+        map_style:'natural',style_options:options},dynamicMapFilters:{biomes:filter}};
+      const sent=[];
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        URL,origin:'http://localhost',requestAnimationFrame:()=>{},
+        mapWorkspace:{catalogueSelection:()=>({views:[{id:'relief',group:'terrain',
+          title:'Relief',url:'/relief.png',available:true}],
+          groups:[{id:'terrain',title:'Terrain'}],selected:null}),
+          catalogueEntries:()=>[]},
+        fetch:async(url,config)=>{
+          if(config.method==='PATCH'){sent.push(JSON.parse(config.body));return {ok:true};}
+          return {ok:true,text:async()=>JSON.stringify({presentation:{projection:'robinson',
+            map_style:'dusk',appearance_revision:'1-new',style_options:options}})};
+        }});
+      controller.init();controller.syncProjectionControl();
+      controller.changeMapStyle('dusk').then(ok=>{
+        controller.dispose();
+        process.stdout.write(JSON.stringify({ok,sent,style:nodes['map-style-select'].value,
+          disabled:nodes['map-style-select'].disabled,projection:state.mapPresentation.projection,
+          selected:[...filter.selected],rivers:filter.overlays.rivers,
+          listeners:nodes['map-style-select'].listeners.get('change').size,
+          note:nodes['map-style-note'].textContent}));
+      });
+    """)
+    assert result['ok'] is True and result['sent'] == [{'map_style': 'dusk'}]
+    assert result['style'] == 'dusk' and result['projection'] == 'robinson'
+    assert result['selected'] == ['forest'] and result['rivers'] is False
+    assert result['listeners'] == 0 and result['disabled'] is False
+    assert 'Slate' in result['note']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_failed_palette_save_restores_selection_and_reports_recoverable_error():
+    result = _run("""
+      nodes['map-style-select']=control('palette');nodes['map-style-note']=control('note');
+      const state={...baseState,mapPresentation:{projection:'robinson',map_style:'natural',
+        style_options:[{id:'natural',label:'Natural',swatches:[]}]}};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,
+        fetch:async()=>({ok:false,status:500})});
+      controller.init();
+      controller.changeMapStyle('dusk').then(ok=>process.stdout.write(JSON.stringify({
+        ok,style:nodes['map-style-select'].value,disabled:nodes['map-style-select'].disabled,
+        note:nodes['map-style-note'].textContent})));
+    """)
+    assert result['ok'] is False
+    assert result['style'] == 'natural' and result['disabled'] is False
+    assert 'Could not update' in result['note']

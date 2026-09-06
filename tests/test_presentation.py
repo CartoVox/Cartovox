@@ -46,7 +46,7 @@ class ChoiceTests(unittest.TestCase):
 
     def test_the_presentation_is_saved_beside_the_world_and_read_back(self):
         with tempfile.TemporaryDirectory() as world:
-            self.assertEqual(pr.load_presentation(world), {"projection": "equal-earth"})
+            self.assertEqual(pr.load_presentation(world), {"projection": "equal-earth", "map_style": "natural"})
             saved = pr.save_presentation(world, {"projection": "robinson"})
             self.assertEqual(saved["projection"], "robinson")
             with open(os.path.join(world, pr.PRESENTATION_FILE), encoding="utf-8") as handle:
@@ -180,7 +180,7 @@ class CatalogueAndRouteTests(unittest.TestCase):
             plain = build_map_catalog("world_p", world)
             self.assertEqual(plain["presentation"]["projection"], "equirectangular")
             views = {view["id"]: view for view in plain["views"]}
-            self.assertNotIn("projection=", views["relief"]["url"])
+            self.assertIn("projection=equirectangular", views["relief"]["url"])
             pr.save_presentation(world, {"projection": "equal-earth"})
             shown = build_map_catalog("world_p", world)
             self.assertEqual(shown["presentation"]["projection"], "equal-earth")

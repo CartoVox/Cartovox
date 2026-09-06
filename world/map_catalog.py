@@ -29,6 +29,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
                        scaled_view_required_files)
 
 
+# Schema 28 adds saved map palettes and coordinated legend colors.
 # Schema 27 adds inspectable coordinate targets for numbered map markers.
 # Schema 26 identifies the projection/frame of every map view. Schema 25 adds a reversible sea-level scenario view and its governed
 # parameter evidence. Schema 24 adds evidence classes, limitations, and
@@ -53,7 +54,7 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 27
+MAP_CATALOG_SCHEMA_VERSION = 28
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -1037,8 +1038,9 @@ def _relief_scale(world_dir: str) -> dict | None:
     if not high > low:
         return None
 
-    from .render import (LAND_RAMP, LAND_RAMP_STOPS, SEA_RAMP,
-                         SEA_RAMP_STOPS)
+    from .map_appearance import ramp, ramp_stops
+    from .presentation import load_presentation
+    land_stops, sea_stops = ramp_stops(load_presentation(world_dir)["map_style"])
 
     # At the ramps' own breakpoints, and positioned. Even sampling walks past
     # whole bands -- the green lowland tint spans 0 to 150 m and covers a
@@ -1047,14 +1049,14 @@ def _relief_scale(world_dir: str) -> dict | None:
     # of.
     breakpoints = sorted({
         float(value)
-        for value, _ in tuple(SEA_RAMP_STOPS) + tuple(LAND_RAMP_STOPS)
+        for value, _ in tuple(sea_stops) + tuple(land_stops)
         if low < float(value) < high
-    } | {low, high})
+    } | {low, high} | ({float(np.nextafter(0.0, -1.0))} if low < 0 < high else set()))
     stops = []
     for position in breakpoints:
         value = np.array([[float(position)]])
-        colour = (LAND_RAMP(np.maximum(value, 0.0)) if position >= 0
-                  else SEA_RAMP(np.minimum(value, 0.0)))
+        colour = (ramp(np.maximum(value, 0.0), land_stops) if position >= 0
+                  else ramp(np.minimum(value, 0.0), sea_stops))
         red, green, blue = np.asarray(colour, dtype=float).reshape(3)[:3]
         percent = (position - low) / (high - low) * 100.0
         stops.append("#%02x%02x%02x %.1f%%" % (
@@ -1928,12 +1930,12 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
     # plate is served in its projection, and the viewer projects its
     # overlays to match. Framed analytical figures, globes, atlas plates
     # and the vector sheet keep their own geometry.
-    from .presentation import describe as describe_projection, load_presentation
+    from .presentation import (describe as describe_projection, load_presentation,
+                               appearance_revision)
     presentation = load_presentation(world_dir)
+    presentation["appearance_revision"] = appearance_revision(world_dir)
     projection_id = presentation["projection"]
     for view in views:
-        if projection_id == "equirectangular":
-            break
         # A dynamic view is painted as a bare plate whatever the static
         # sheet behind it looked like, so only a static framed figure is left alone.
         framed = bool(view.get("_framed")) and not view.get("dynamic")
@@ -1943,6 +1945,11 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         for key in ("url", "original_url"):
             if view.get(key):
                 view[key] = _with_query(view[key], "projection", projection_id)
+        if view.get("dynamic"):
+            view["dynamic"]["endpoint"] = _with_query(view["dynamic"]["endpoint"], "projection", projection_id)
+        if view.get("url") and (view.get("id") in {"relief", "biomes"} or view.get("dynamic")):
+            view["url"] = _with_query(view["url"], "appearance", presentation["map_style"])
+            view["url"] = _with_query(view["url"], "appearance_revision", presentation["appearance_revision"])
         view["_projection_id"] = projection_id
 
     interaction_points = _domestication_interaction_points(world_dir)
@@ -1963,6 +1970,11 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 "&scale=1"
             )
             view["download_name"] = SCALED_SOURCE_FILES[view["id"]]
+            view["url"] = _with_query(view["url"], "projection", projection_id)
+            view["url"] = _with_query(view["url"], "appearance", presentation["map_style"])
+            view["url"] = _with_query(view["url"], "appearance_revision", presentation["appearance_revision"])
+            if view["id"] == "relief":
+                view["value_scale"] = _relief_scale(world_dir)
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
         view["resolution"] = capability
@@ -1973,11 +1985,16 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view.pop("_projection_id", None)
         view.pop("_framed", None)
 
+    from .map_appearance import style_options
+    can_style = any(view.get("id") == "relief"
+                    and view.get("resolution", {}).get("mode") == "saved_field_rerender"
+                    for view in views)
     available_count = sum(bool(view.get("available")) for view in views)
     return {
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
         "presentation": {**presentation,
-                         "projection_detail": describe_projection(projection_id)},
+                         "projection_detail": describe_projection(projection_id),
+                         "style_options": style_options() if can_style else []},
         "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "resolution_contract": dashboard_resolution_contract(),
         "evidence_classes": [dict(row) for row in MAP_EVIDENCE_CLASSES],

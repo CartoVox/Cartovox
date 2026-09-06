@@ -198,7 +198,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 27)
+            self.assertEqual(captured["data"]["schema_version"], 28)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -585,7 +585,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 27)
+            self.assertEqual(catalog["schema_version"], 28)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])
@@ -643,7 +643,8 @@ class MapCatalogTests(unittest.TestCase):
             self.assertTrue(relief["available"])
             self.assertEqual(relief["resolution"]["mode"],
                              "saved_field_rerender")
-            self.assertTrue(relief["url"].endswith("view=relief&scale=1"))
+            self.assertIn("view=relief&scale=1", relief["url"])
+            self.assertIn("appearance=natural", relief["url"])
 
     def test_every_view_declares_selector_support_and_product_kind(self):
         with tempfile.TemporaryDirectory() as world_dir:

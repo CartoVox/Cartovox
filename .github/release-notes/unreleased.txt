@@ -2,6 +2,13 @@ Upcoming — in development
 
 These changes are in development and have not been assigned to a published release yet. Details may change before release.
 
+## Map appearance
+
+- Physical relief now opens with a Natural palette: sage lowlands, sandstone uplands and deep teal water, with softer coastlines, light from two directions and subtle terrain-derived texture.
+- Choose Natural, Verdant, Parchment, Dusk or Classic from Map colors beside Projection. The choice stays with each world, and live map class swatches and continuous scales follow the selected colors without changing scientific values or classifications.
+- World cards, relief redraws, globe textures, projection PNG exports and new Render Studio compositions use the saved appearance. Existing illustrated styles and archived generation products keep their own drawing styles.
+- Existing worlds with saved numerical fields can use the new appearance immediately; no re-simulation is needed.
+
 ## Ocean currents and sea-surface temperatures
 
 - Fix an unstable circulation solve that amplified grid noise into tangled arrows, spurious small gyres and weak apparent wind response. Numerical relaxation and drift scaling are now internal solver constants; the two old settings are removed and reported as unused when loading older configurations.

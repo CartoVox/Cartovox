@@ -26,7 +26,6 @@ from .render import (
     PRECIPITATION_COLORS,
     PRECIPITATION_OCEAN_COLOR,
     PRECIPITATION_OVER_COLOR,
-    SEA_RAMP,
     hillshade,
 )
 from .resources import RESOURCES, RESOURCE_INDEX
@@ -45,7 +44,7 @@ from .upsample import (
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 6
+DYNAMIC_MAP_SCHEMA_VERSION = 7
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -437,7 +436,7 @@ def _scalar_scale(view_id: str, data) -> dict | None:
     }
 
 
-def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
+def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     """Return the dashboard control contract when a view can be rebuilt."""
     if view_id not in DYNAMIC_VIEW_IDS:
         return None
@@ -625,14 +624,33 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     }
 
 
+def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
+    """The palette and class controls share the renderer's color grading."""
+    spec = _base_dynamic_map_spec(world_dir, view_id)
+    if not spec:
+        return spec
+    from .presentation import load_presentation
+    from .map_appearance import grade_hex
+    style = load_presentation(world_dir)["map_style"]
+    spec["map_style"] = style
+    for row in spec.get("categories", []):
+        row["color"] = grade_hex(row["color"], style)
+    for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
+        if scale and scale.get("gradient"):
+            scale["gradient"] = [grade_hex(color, style) for color in scale["gradient"]]
+    return spec
+
+
 def _neutral_geography(grid: Grid, elevation: np.ndarray,
-                       land: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+                       land: np.ndarray, map_style="natural") -> tuple[np.ndarray, np.ndarray]:
+    from .map_appearance import ramp, ramp_stops
+    sea_stops = ramp_stops(map_style)[1]
     shade = hillshade(grid, elevation, vert_exag=2.8)
     land_color = np.array([151.0, 150.0, 139.0])
     rgb = np.where(
         land[..., None],
         land_color * (0.68 + 0.42 * shade[..., None]),
-        SEA_RAMP(np.minimum(elevation, 0.0)) * (0.88 + 0.16 * shade[..., None]),
+        ramp(np.minimum(elevation, 0.0), sea_stops) * (0.88 + 0.16 * shade[..., None]),
     )
     return rgb, shade
 
@@ -1107,7 +1125,7 @@ def _draw_maritime_ports(image: Image.Image, world_dir: str,
 
 def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
                   land: np.ndarray,
-                  variant_key: str | None = None) -> np.ndarray:
+                  variant_key: str | None = None, map_style="natural") -> np.ndarray:
     """Paint a clean field plate, rerendered rather than resizing a sheet."""
     from matplotlib import colormaps
     from matplotlib.colors import ListedColormap
@@ -1137,7 +1155,8 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
     colors = scalar.get("colors")
     colormap = (ListedColormap(list(colors)) if colors
                 else colormaps[str(scalar.get("cmap") or "viridis")])
-    painted = np.asarray(colormap(normalized)[..., :3]) * 255.0
+    from .map_appearance import grade_colors
+    painted = grade_colors(np.asarray(colormap(normalized)[..., :3]) * 255.0, map_style)
     valid = np.isfinite(values)
     if scalar.get("mask_ocean"):
         valid &= land
@@ -1384,7 +1403,7 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
 
 def _dynamic_dependency_stamps(world_dir: str,
                                view_id: str) -> tuple[tuple, ...]:
-    filenames = ["world_summary.json", "world_config.json"]
+    filenames = ["world_summary.json", "world_config.json", "presentation.json"]
     filenames.extend(sorted(scaled_view_required_files(view_id)))
     filenames.extend(
         SCALED_VIEW_REGISTRY[view_id].get("cache_dependencies") or ())
@@ -1436,11 +1455,11 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if elevation.ndim != 2 or land.shape != elevation.shape:
             raise ValueError("saved map fields do not share a two-dimensional grid")
         grid = Grid(elevation.shape[1], elevation.shape[0], 6371.0)
-        rgb, shade = _neutral_geography(grid, elevation, land)
+        rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"])
 
         if spec.get("mode") in {"scalar", "variants"}:
             rgb = _paint_scalar(
-                rgb, render_data, view_id, land, variant_key or None)
+                rgb, render_data, view_id, land, variant_key or None, spec["map_style"])
         elif view_id == "resources":
             rgb = _paint_resources(
                 rgb, shade, render_data, categories, selected, land)

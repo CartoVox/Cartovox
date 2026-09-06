@@ -50,6 +50,7 @@
           'change', handleEvidenceFilterChange);
         elements.mapProjectionSelect?.addEventListener?.(
           'change', handleProjectionChange);
+        node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         elements.layerScrollPrev?.addEventListener?.('click', handlePrevious);
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         elements.layerBar?.addEventListener?.(
@@ -70,6 +71,8 @@
         initialized = false;
         catalogVersion += 1;
         creationVersion += 1;
+        elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
+        node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
         elements.mapCategoryBar?.removeEventListener?.(
           'click', handleCategoryClick);
@@ -676,6 +679,8 @@
         if (!view?.dynamic?.endpoint) return view?.url || null;
         const filter = dynamicMapFilter(view);
         const url = new context.URL(view.dynamic.endpoint, context.origin);
+        if (state.mapPresentation?.map_style) url.searchParams.set('appearance', state.mapPresentation.map_style);
+        if (state.mapPresentation?.appearance_revision) url.searchParams.set('appearance_revision', state.mapPresentation.appearance_revision);
         const selected = Array.from(filter.selected).sort();
         url.searchParams.set(
           'include', selected.length ? selected.join(',') : '_none');
@@ -912,39 +917,96 @@
 
       /* The projection control shows the world's presentation and, when
          changed, saves it with the world and redraws the open map in it. */
+      let presentationSaving = false;
+
       function syncProjectionControl() {
-        const select = elements.mapProjectionSelect;
-        if (!select) return;
         const presentation = state.mapPresentation;
-        select.disabled = !presentation || !state.activeWorldId;
-        if (presentation?.projection) select.value = presentation.projection;
+        const disabled = presentationSaving || !presentation || !state.activeWorldId;
+        const select = elements.mapProjectionSelect;
+        if (select) {
+          select.disabled = disabled;
+          if (presentation?.projection) select.value = presentation.projection;
+        }
+        const styleSelect = node('map-style-select');
+        const options = presentation?.style_options || [];
+        if (styleSelect) {
+          styleSelect.disabled = disabled || !options.length;
+          styleSelect.innerHTML = options.map(option =>
+            `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`).join('');
+          styleSelect.value = presentation?.map_style || 'natural';
+        }
+        const active = options.find(option => option.id === presentation?.map_style);
+        const swatches = node('map-style-swatches');
+        if (swatches) swatches.innerHTML = (active?.swatches || [])
+          .filter(color => /^#[0-9a-f]{6}$/i.test(color))
+          .map(color => `<i style="--swatch:${color}"></i>`).join('');
+        const note = node('map-style-note');
+        if (note) note.textContent = presentationSaving ? 'Saving map appearance…'
+          : active ? `${active.note} Relief, live maps and legends update together.`
+          : presentation ? 'Saved numerical map fields are needed to change this world’s colors.'
+          : 'Open a world to choose its map colors.';
       }
 
-      async function changeProjection(projection) {
-        if (!state.activeWorldId) return false;
+      async function changePresentation(updates) {
+        if (!state.activeWorldId || presentationSaving) return false;
         const worldId = state.activeWorldId;
         const layer = state.activeLayer;
-        const select = elements.mapProjectionSelect;
-        if (select) select.disabled = true;
+        presentationSaving = true;
+        syncProjectionControl();
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/presentation`,
             { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ projection: String(projection || 'equirectangular') }) });
+              body: JSON.stringify(updates) });
           if (!response.ok) throw new Error(`presentation request failed (${response.status})`);
+          if (state.activeWorldId !== worldId || !initialized) return false;
+          const loaded = await loadMapCatalog();
+          if (!loaded) throw new Error('Appearance saved, but maps could not be refreshed. Reopen the world to retry.');
+          if (layer && state.activeWorldId === worldId) selectMapView(layer);
+          // Existing Library images must also refetch when returning to it.
+          for (const img of doc.querySelectorAll?.('#archive-grid img') || []) {
+            const url = new context.URL(img.src, context.origin);
+            if (url.pathname.includes(`/worlds/${encodeURIComponent(worldId)}/`)) {
+              url.searchParams.set('appearance', state.mapPresentation?.map_style || 'natural');
+              url.searchParams.set('appearance_revision', state.mapPresentation?.appearance_revision || '');
+              img.src = `${url.pathname}${url.search}`;
+            }
+          }
+          return loaded;
         } catch (error) {
-          context.logError?.('Failed to change the map projection:', error);
-          syncProjectionControl();
+          context.logError?.('Failed to change map appearance:', error);
+          if (state.activeWorldId === worldId) {
+            presentationSaving = false;
+            syncProjectionControl();
+            const note = node('map-style-note');
+            if (note) note.textContent = `Could not update map appearance. ${error.message}`;
+          }
           return false;
+        } finally {
+          presentationSaving = false;
+          const select = elements.mapProjectionSelect;
+          if (select) select.disabled = !state.mapPresentation || !state.activeWorldId;
+          const styleSelect = node('map-style-select');
+          if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
+          const note = node('map-style-note');
+          if (note?.textContent === 'Saving map appearance…') syncProjectionControl();
         }
-        if (state.activeWorldId !== worldId) return false;
-        const loaded = await loadMapCatalog();
-        if (loaded && layer && state.activeWorldId === worldId) selectMapView(layer);
-        return loaded;
+      }
+
+      function changeProjection(projection) {
+        return changePresentation({ projection: String(projection || 'equirectangular') });
+      }
+
+      function changeMapStyle(style) {
+        return changePresentation({ map_style: String(style || 'natural') });
       }
 
       function handleProjectionChange(event) {
         changeProjection(event.target?.value);
+      }
+
+      function handleMapStyleChange(event) {
+        changeMapStyle(event.target?.value);
       }
 
       async function loadMapCatalog() {
@@ -1055,7 +1117,7 @@
       }
 
       const controller = Object.freeze({
-        changeProjection, syncProjectionControl,
+        changeProjection, changeMapStyle, syncProjectionControl,
         init,
         dispose,
         setMapActionLink,

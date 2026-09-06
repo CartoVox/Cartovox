@@ -188,6 +188,7 @@
       }
     })();
   </script>
+  <link rel="stylesheet" href="/map-appearance.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -2594,6 +2595,16 @@
                       <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
                       <a href="#" id="btn-dl-project-backup">Complete project backup (.atlas)</a>
                     </div>
+                  </div>
+                  <div class="map-appearance-control">
+                    <label class="map-detail-control" for="map-style-select">
+                      <span>Map colors</span>
+                      <select id="map-style-select" aria-describedby="map-style-note" disabled>
+                        <option value="natural">Natural</option>
+                      </select>
+                      <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
+                    </label>
+                    <span id="map-style-note" class="map-style-note" role="status" aria-live="polite">Relief and map class colors, saved with this world.</span>
                   </div>
                   <label id="map-projection-control" class="map-detail-control map-projection-control"
                          title="How this world's whole-world sheets are drawn. The stretched grid is the simulation's own; the others keep land its natural shape.">

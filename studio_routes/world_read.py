@@ -753,9 +753,10 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
 def get_presentation(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.presentation import describe, load_presentation, projection_options
+    from world.map_appearance import style_options
     current = load_presentation(world_dir)
     return JsonResponse({**current, "projection_detail": describe(current["projection"]),
-                         "options": projection_options()})
+                         "options": projection_options(), "style_options": style_options()})
 
 
 def _manuscript_error(exc: Exception) -> JsonResponse:
@@ -913,7 +914,20 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
     file_path = os.path.realpath(os.path.join(world_dir, relative))
     if not file_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid path"}, 400)
-    return _projected(FileResponse(file_path), world_dir, query)
+    # Presentation requests use the current saved-field drawing, including
+    # library cards and globe textures. Raw durable downloads stay archival.
+    hero = {"01_relief.png": "relief", "02_biomes.png": "biomes"}.get(relative)
+    if hero and (query.get("projection") or query.get("appearance")) and os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        try:
+            from world.upsample import render_scaled_source, scaled_view_required_fields
+            import numpy as np
+            with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+                can_redraw = set(scaled_view_required_fields(hero)).issubset(data.files)
+            if can_redraw:
+                file_path = render_scaled_source(world_dir, hero, 1)
+        except (OSError, KeyError, ValueError) as exc:
+            return JsonResponse({"error": f"The map could not be redrawn: {exc}"}, 400)
+    return _projected(FileResponse(file_path, cache_control="private, no-cache"), world_dir, query)
 
 
 PREVIEW_DIR = "previews"

@@ -1,0 +1,130 @@
+"""Map appearance changes paint and legends, never scientific fields."""
+from __future__ import annotations
+
+import hashlib
+import io
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world.map_appearance import MAP_STYLES, grade_hex, ramp_stops
+from world.presentation import load_presentation, save_presentation
+from tests.test_dynamic_maps import _saved_world
+
+
+def test_style_patch_preserves_projection_and_rejects_unknown_style(tmp_path):
+    from studio_routes.world_mutations import patch_presentation
+    save_presentation(str(tmp_path), {"projection": "robinson"})
+    result = patch_presentation('w', str(tmp_path), {"map_style": "parchment"}, {})
+    assert result.status == 200
+    assert result.body["projection"] == "robinson"
+    assert result.body["map_style"] == "parchment"
+    assert len(result.body["style_options"]) == 5
+    before = (tmp_path / 'presentation.json').read_bytes()
+    result = patch_presentation('w', str(tmp_path), {"map_style": "../../oops", "projection": "mollweide"}, {})
+    assert result.status == 400
+    assert (tmp_path / 'presentation.json').read_bytes() == before
+    save_presentation(str(tmp_path), {"projection": "mollweide"})
+    assert load_presentation(str(tmp_path))["map_style"] == "parchment"
+
+
+@pytest.mark.parametrize('style', MAP_STYLES)
+def test_classes_and_painted_pixels_use_the_same_palette(tmp_path, style):
+    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    _saved_world(str(tmp_path))
+    archive = tmp_path / 'world_data.npz'
+    before = hashlib.sha256(archive.read_bytes()).digest()
+    original = dynamic_map_spec(str(tmp_path), 'precipitation')
+    save_presentation(str(tmp_path), {'map_style': style})
+    spec = dynamic_map_spec(str(tmp_path), 'precipitation')
+    assert [(row['key'], row['value']) for row in spec['categories']] == [
+        (row['key'], row['value']) for row in original['categories']]
+    body = render_dynamic_map(str(tmp_path), 'precipitation', rivers=False, lakes=False)
+    pixels = np.asarray(Image.open(io.BytesIO(body)))
+    # The fixture has 800 mm rain: the fixed 725–974 mm class, far from a coast.
+    row = next(row for row in spec['categories'] if row['value'] == 8)
+    assert tuple(pixels[5, 8, :3]) == tuple(bytes.fromhex(row['color'][1:]))
+    assert hashlib.sha256(archive.read_bytes()).digest() == before
+
+
+def test_switching_styles_invalidates_all_drawing_caches_and_preserves_data(tmp_path):
+    from world.upsample import render_scaled_source, scaled_source_cache_key
+    from world.dynamic_maps import render_dynamic_map
+    from world.map_catalog import _relief_scale
+    _saved_world(str(tmp_path))
+    numeric = (tmp_path / 'world_data.npz').read_bytes()
+    paths, keys, dynamic, gradients = [], [], [], []
+    for style in ('natural', 'dusk', 'natural'):
+        save_presentation(str(tmp_path), {'map_style': style})
+        keys.append(scaled_source_cache_key(str(tmp_path), 'relief', 1))
+        path = render_scaled_source(str(tmp_path), 'relief', 1)
+        paths.append(Path(path).read_bytes())
+        dynamic.append(render_dynamic_map(str(tmp_path), 'biomes', rivers=False, lakes=False))
+        gradients.append(_relief_scale(str(tmp_path))['gradient'])
+    assert keys[0] != keys[1]
+    assert paths[0] != paths[1] and paths[0] == paths[2]
+    assert dynamic[0] != dynamic[1] and dynamic[0] == dynamic[2]
+    assert gradients[0] != gradients[1] and gradients[0] == gradients[2]
+    assert (tmp_path / 'world_data.npz').read_bytes() == numeric
+
+
+def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
+    from studio_routes.world_read import get_world_file
+    from studio_routes.world_exports import get_projection
+    _saved_world(str(tmp_path))
+    Image.new('RGB', (24, 12), 'red').save(tmp_path / '01_relief.png')
+    save_presentation(str(tmp_path), {'map_style': 'verdant', 'projection': 'robinson'})
+    card = get_world_file('w', str(tmp_path), {'projection': ['world'], 'caption': ['0']}, {'path': '01_relief.png'})
+    globe = get_world_file('w', str(tmp_path), {'appearance': ['verdant']}, {'path': '01_relief.png'})
+    export = get_projection('w', str(tmp_path), {'source': ['relief'], 'projection': ['mollweide']}, {'kind': 'projection'})
+    for response in (card, globe, export):
+        assert hasattr(response, 'path'), response
+        pixels = np.asarray(Image.open(response.path).convert('RGB'))
+        assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 10
+    raw = get_world_file('w', str(tmp_path), {}, {'path': '01_relief.png'})
+    assert raw.path == str(tmp_path / '01_relief.png')
+
+
+def test_palette_breakpoints_and_class_identifiers_are_stable():
+    from world.biomes import BIOMES
+    baseline = ramp_stops('classic')
+    for style in MAP_STYLES:
+        land, sea = ramp_stops(style)
+        assert [v for v, _ in land] == [v for v, _ in baseline[0]]
+        assert [v for v, _ in sea] == [v for v, _ in baseline[1]]
+        colors = [grade_hex('#%02x%02x%02x' % rgb, style) for _, _, rgb in BIOMES]
+        assert len(set(colors)) == len(colors)
+
+
+def test_scalar_scale_grades_with_the_field_renderer(tmp_path):
+    from world.dynamic_maps import dynamic_map_spec, render_dynamic_map
+    _saved_world(str(tmp_path))
+    old = dynamic_map_spec(str(tmp_path), 'temperature')['value_scale']
+    before = render_dynamic_map(str(tmp_path), 'temperature')
+    save_presentation(str(tmp_path), {'map_style': 'dusk'})
+    new = dynamic_map_spec(str(tmp_path), 'temperature')['value_scale']
+    after = render_dynamic_map(str(tmp_path), 'temperature')
+    assert old['minimum'] == new['minimum'] and old['maximum'] == new['maximum']
+    assert new['gradient'] == [grade_hex(color, 'dusk') for color in old['gradient']]
+    assert before != after
+
+
+def test_returning_to_a_palette_has_a_new_browser_revision(tmp_path):
+    from world.map_catalog import build_map_catalog
+    _saved_world(str(tmp_path))
+    revisions, urls = [], []
+    for style in ('natural', 'dusk', 'natural'):
+        save_presentation(str(tmp_path), {'map_style': style})
+        catalog = build_map_catalog('w', str(tmp_path))
+        revisions.append(catalog['presentation']['appearance_revision'])
+        urls.append(next(view['url'] for view in catalog['views'] if view['id'] == 'relief'))
+    assert len(set(revisions)) == 3
+    assert len(set(urls)) == 3  # A browser cannot reuse a superseded in-flight draw.
+
+
+def test_png_only_world_does_not_offer_a_palette_it_cannot_draw(tmp_path):
+    from world.map_catalog import build_map_catalog
+    Image.new('RGB', (24, 12), 'blue').save(tmp_path / '01_relief.png')
+    assert build_map_catalog('old', str(tmp_path))['presentation']['style_options'] == []

@@ -659,6 +659,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     resolved_textures = _clean_textures(textures, texture_root)
 
     source = Source(world_dir)
+    from .presentation import load_presentation
+    map_style = load_presentation(world_dir)["map_style"]
     tiles = tile_grid(width, tile)
     single = width <= SINGLE_IMAGE_MAX_WIDTH
     have = availability(source, width)
@@ -673,6 +675,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     return {
         "world_dir": source.world_dir,
         "base": base,
+        "map_style": map_style,
         "resolution": {"width": width, "height": height},
         "layers": [
             dict(entry, textured=any(
@@ -847,8 +850,9 @@ def _layer_ocean(window: _Window) -> np.ndarray:
         rgb = np.broadcast_to(np.asarray(MONO_SEA, dtype=np.float64),
                               window.size[::-1] + (3,)).copy()
     else:
-        from .render import SEA_RAMP
-        rgb = SEA_RAMP(np.minimum(window.elevation, 0.0))
+        from .map_appearance import ramp, ramp_stops
+        stops = ramp_stops(window.plan.get("map_style"))[1]
+        rgb = ramp(np.minimum(window.elevation, 0.0), stops)
         shelf = window.elevation > -260.0
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
@@ -864,8 +868,9 @@ def _layer_land(window: _Window) -> np.ndarray:
         rgb = np.broadcast_to(np.asarray(MONO_LAND, dtype=np.float64),
                               window.size[::-1] + (3,)).copy()
     else:
-        from .render import LAND_RAMP
-        rgb = LAND_RAMP(np.maximum(window.elevation, 0.0))
+        from .map_appearance import ramp, ramp_stops
+        stops = ramp_stops(window.plan.get("map_style"))[0]
+        rgb = ramp(np.maximum(window.elevation, 0.0), stops)
         if window.noise is not None:
             grain = 1.0 + 0.16 * window.plan["detail"] * window.noise[..., None]
             rgb = rgb * grain
@@ -876,7 +881,9 @@ def _layer_land(window: _Window) -> np.ndarray:
 def _layer_biomes(window: _Window) -> np.ndarray:
     from .biomes import BIOME_COLORS
 
-    rgb = BIOME_COLORS[np.clip(window.biome, 0, len(BIOME_COLORS) - 1)]
+    from .map_appearance import grade_colors
+    palette = grade_colors(BIOME_COLORS, window.plan.get("map_style"))
+    rgb = palette[np.clip(window.biome, 0, len(palette) - 1)]
     rgb = np.asarray(rgb, dtype=np.float64)
     canopy = window.canopy[..., None]
     rgb = rgb * (1.0 - 0.35 * canopy) + rgb * 0.72 * (0.35 * canopy)
@@ -1539,7 +1546,8 @@ def honesty_png_metadata(report: Dict[str, Any], title: str, *,
 
 def _png_metadata(plan_data: Dict[str, Any], layer_id: str):
     return honesty_png_metadata(
-        plan_data["honesty"], f"{layer_id} layer", extra={"layer": layer_id})
+        plan_data["honesty"], f"{layer_id} layer",
+        extra={"layer": layer_id, "map_style": plan_data.get("map_style", "natural")})
 
 
 def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
@@ -1620,6 +1628,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "format": "atlas-render-bundle",
         "version": 1,
         "base": plan_data["base"],
+        "map_style": plan_data.get("map_style", "natural"),
         "resolution": plan_data["resolution"],
         "tile_size": plan_data["tile_size"],
         "tiled": not single,

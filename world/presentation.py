@@ -1,10 +1,10 @@
-"""How a world's maps are shown: the projection every sheet is drawn in.
+"""How a world's maps are shown: projection and coordinated map colors.
 
 The simulation grid is equirectangular and always will be: every cell is
 kept, the seam wraps cleanly, and every scientific export reads it straight.
 But a rectangle that stretches the poles across its full width is not how
-anyone wants to *look* at a world. This module carries one presentation
-choice per world -- the projection -- and the maths and warps that let the
+anyone wants to *look* at a world. This module carries presentation
+choices per world -- projection and map style -- and the maths and warps that let the
 data maps, the styles, the dynamic sheets and the illustrated world plate be
 served in it, while the interactive viewer projects its overlays the same
 way. Nothing here changes a saved field; a presentation is a lens.
@@ -89,16 +89,31 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     data = read_json(os.path.join(world_dir, PRESENTATION_FILE), {}) or {}
     if not isinstance(data, Mapping):
         data = {}
-    return {"projection": normalise_projection(data.get("projection"))}
+    from .map_appearance import normalise_map_style
+    return {"projection": normalise_projection(data.get("projection")),
+            "map_style": normalise_map_style(data.get("map_style"))}
+
+
+def appearance_revision(world_dir: str) -> str:
+    """Separate successive choices, including a return to an in-flight palette."""
+    from .map_appearance import APPEARANCE_VERSION
+    try:
+        stamp = os.stat(os.path.join(world_dir, PRESENTATION_FILE)).st_mtime_ns
+    except FileNotFoundError:
+        stamp = 0
+    return f"{APPEARANCE_VERSION}-{stamp}"
 
 
 def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
     current = load_presentation(world_dir)
     if "projection" in updates:
         current["projection"] = normalise_projection(updates.get("projection"))
+    if "map_style" in updates:
+        from .map_appearance import normalise_map_style
+        current["map_style"] = normalise_map_style(updates["map_style"])
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
-                      {"schema_version": 1, **current})
+                      {"schema_version": 2, **current})
     return current
 
 

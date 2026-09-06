@@ -201,19 +201,28 @@ def patch_manuscript(_world_id: str, world_dir: str, body: Body,
 
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
-    """The projection every sheet of this world is shown in, from now on."""
+    """Save independent projection and map-color choices for this world."""
     from world.presentation import (PROJECTIONS, describe, projection_options,
                                     save_presentation)
+    from world.map_appearance import MAP_STYLES, style_options
+    updates = {}
+    if "map_style" in body:
+        style = str(body["map_style"]).strip().lower()
+        if style not in MAP_STYLES:
+            return JsonResponse({"error": "Unknown map style"}, 400)
+        updates["map_style"] = style
     requested = str((body or {}).get("projection") or "").strip().lower().replace("_", "-")
     if requested and requested not in PROJECTIONS:
         return JsonResponse({"error": "Unknown projection",
                              "options": projection_options()}, 400)
+    if "projection" in body:
+        updates["projection"] = requested
     try:
-        current = save_presentation(world_dir, {"projection": requested})
+        current = save_presentation(world_dir, updates)
     except OSError as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse({**current, "projection_detail": describe(current["projection"]),
-                         "options": projection_options()})
+                         "options": projection_options(), "style_options": style_options()})
 
 
 def patch_world(world_id: str, _world_dir: str, body: Body,

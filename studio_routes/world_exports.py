@@ -87,10 +87,10 @@ def get_projection(world_id: str, world_dir: str, query: Query,
     source_path = os.path.realpath(os.path.join(world_dir, relative_source))
     if not source_path.startswith(world_dir + os.sep):
         return JsonResponse({"error": "Invalid source map"}, 400)
-    if not os.path.isfile(source_path) and source_key in {"relief", "biomes"}:
+    if source_key in {"relief", "biomes"} and os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         try:
-            from world.projection import render_saved_projection_source
-            source_path = render_saved_projection_source(world_dir, source_key)
+            from world.upsample import render_scaled_source
+            source_path = render_scaled_source(world_dir, source_key, 1)
         except (OSError, KeyError, ValueError, json.JSONDecodeError):
             source_path = ""
     elif source_key in {

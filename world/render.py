@@ -92,30 +92,10 @@ def _ramp(stops):
 
 #: The hypsometric breakpoints, named so a legend can be built from the
 #: same table the sheet is painted from rather than a copy of it.
-LAND_RAMP_STOPS = (
-    (0.0,    (128, 158, 106)),
-    (150.0,  (150, 172, 112)),
-    (400.0,  (176, 184, 122)),
-    (900.0,  (192, 176, 122)),
-    (1600.0, (186, 154, 112)),
-    (2400.0, (168, 132, 104)),
-    (3200.0, (150, 124, 112)),
-    (4200.0, (176, 168, 168)),
-    (5200.0, (238, 242, 246)),
-    (9000.0, (255, 255, 255)),
-)
-LAND_RAMP = _ramp(LAND_RAMP_STOPS)
+from .map_appearance import ramp_stops, ramp, grade_colors, normalise_map_style
 
-SEA_RAMP_STOPS = (
-    (-11000.0, (6, 18, 46)),
-    (-6000.0,  (12, 32, 70)),
-    (-4000.0,  (20, 50, 96)),
-    (-2000.0,  (30, 72, 124)),
-    (-600.0,   (44, 98, 152)),
-    (-200.0,   (66, 130, 176)),
-    (-60.0,    (108, 168, 200)),
-    (0.0,      (146, 196, 216)),
-)
+LAND_RAMP_STOPS, SEA_RAMP_STOPS = ramp_stops()
+LAND_RAMP = _ramp(LAND_RAMP_STOPS)
 SEA_RAMP = _ramp(SEA_RAMP_STOPS)
 
 
@@ -353,9 +333,9 @@ def _visible_river_reaches(reaches, grid_width):
     ]
 
 
-def _composite_rivers(img, grid, hydro, cfg):
+def _composite_rivers(img, grid, hydro, cfg, color=(70, 143, 204, 255)):
     base = img.convert("RGBA")
-    overlay = _river_overlay(grid, hydro, cfg, target=img.size)
+    overlay = _river_overlay(grid, hydro, cfg, target=img.size, color=color)
     return Image.alpha_composite(base, overlay).convert("RGB")
 
 
@@ -382,18 +362,36 @@ def _detail_sheet(rgb, land, grid, cfg, stream, coast_darkening=0.42):
 
 
 def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None,
-                  *, pnginfo=None):
+                  *, pnginfo=None, map_style="natural"):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
-    rgb = np.where(land[..., None], LAND_RAMP(np.maximum(elev, 0.0)),
-                   SEA_RAMP(np.minimum(elev, 0.0)))
-
-    # Light the land firmly, the seabed softly.
-    shade = np.where(land, 0.42 + 0.78 * sh, 0.80 + 0.30 * sh)[..., None]
-    rgb = rgb * shade
-
-    # Shelf glow: a pale rim that makes the continental shelf legible.
-    shelf = (~land) & (elev > -260.0)
-    rgb = np.where(shelf[..., None], rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
+    map_style = normalise_map_style(map_style)
+    land_stops, sea_stops = ramp_stops(map_style)
+    rgb = np.where(land[..., None], ramp(np.maximum(elev, 0.0), land_stops),
+                   ramp(np.minimum(elev, 0.0), sea_stops))
+    if map_style == "classic":
+        shade = np.where(land, 0.42 + 0.78 * sh, 0.80 + 0.30 * sh)[..., None]
+        rgb *= shade
+        shelf = (~land) & (elev > -260.0)
+        rgb = np.where(shelf[..., None], rgb * .85 + np.array([110, 168, 190]) * .15, rgb)
+    else:
+        # A broad fill light keeps ridges readable whichever way they run.
+        fill = hillshade(grid, elev, cfg.hillshade_exaggeration * .7,
+                         cfg.hillshade_azimuth_deg + 85, altitude_deg=55)
+        lighting = .72 * sh + .28 * fill
+        flat = .72 * np.sin(np.deg2rad(42)) + .28 * np.sin(np.deg2rad(55))
+        contrast = lighting - flat
+        shade = np.where(land, 1 + .72 * contrast, 1 + .22 * contrast)
+        rgb *= shade[..., None]
+        # Cool recesses and warm ridge light add depth without invented noise.
+        shadow = np.clip(-contrast, 0, .6)[..., None]
+        highlight = np.clip(contrast, 0, .4)[..., None]
+        rgb += shadow * np.array([-9, 1, 13]) + highlight * np.array([14, 9, 1])
+        # Local elevation curvature supplies subtle rock texture from the
+        # actual terrain. Longitude wraps; the grid handles the polar edges.
+        local = (np.roll(elev, 1, 1) + np.roll(elev, -1, 1)
+                 + grid.roll_y(elev, 1) + grid.roll_y(elev, -1)) * .25
+        texture = np.tanh((elev - local) / 250) * .035
+        rgb *= (1 + np.where(land, texture, texture * .3))[..., None]
 
     # General-purpose relief uses a cartographic selection. The raw masks stay
     # on ``hydro`` for river clipping, inspection and every scientific export.
@@ -401,17 +399,23 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
     displayed = select_lakes_for_display(
         grid, hydro, names=names,
         profile=getattr(cfg, "lake_display_profile", "balanced"))
-    rgb = np.where(displayed.lake[..., None], np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None]), rgb)
+    lake_color = (np.array([64, 118, 176]) * (0.7 + 0.5 * sh[..., None])
+                  if map_style == "classic" else
+                  ramp(np.array(-200.0), sea_stops) * (0.88 + 0.16 * sh[..., None]))
+    rgb = np.where(displayed.lake[..., None], lake_color, rgb)
     rgb = np.where(displayed.salt_pan[..., None], np.array([226, 222, 208]) * (0.7 + 0.5 * sh[..., None]), rgb)
 
     # Coastline
     nb = grid.neighbors8(land.astype(np.int8))
     coast = land & (nb.min(axis=0) == 0)
-    rgb = np.where(coast[..., None], rgb * 0.42, rgb)
+    coast_ink = .42 if map_style == "classic" else .76
+    rgb = np.where(coast[..., None], rgb * coast_ink, rgb)
 
-    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1)
+    rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
-    img = _composite_rivers(img, grid, hydro, cfg)
+    water = tuple(int(v) for v in ramp(np.array(-200.0), sea_stops)) + (255,)
+    img = _composite_rivers(img, grid, hydro, cfg,
+                            color=(70, 143, 204, 255) if map_style == "classic" else water)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     # Caption a copy, and hand back the clean sheet. The globe renderer
@@ -426,9 +430,9 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
 
 
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
-                  title=None, *, pnginfo=None):
+                  title=None, *, pnginfo=None, map_style="natural"):
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
-    rgb = BIOME_COLORS[biome_id].astype(np.float64)
+    rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
 
     # Modulate forest colour by how closed the canopy is.
     dark = rgb * 0.72

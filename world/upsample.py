@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 18
+SCALED_RENDER_VERSION = 19
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -768,6 +768,7 @@ SCALED_SOURCE_FILES = MappingProxyType({
     for view, spec in SCALED_VIEW_REGISTRY.items()
 })
 SCALED_SOURCE_DEPENDENCIES = (
+    "presentation.json",
     "world_data.npz",
     "world_config.json",
     "world_summary.json",
@@ -1556,6 +1557,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 )
 
             from .render import render_biomes, render_relief
+            from .presentation import load_presentation
+            map_style = load_presentation(world_dir)["map_style"]
             from .render_studio import honesty, honesty_png_metadata
 
             honesty_report = honesty(
@@ -1580,11 +1583,11 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 if renderer == "relief":
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
-                        names=hydro.names, pnginfo=png_metadata)
+                        names=hydro.names, pnginfo=png_metadata, map_style=map_style)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
-                        temporary_path, pnginfo=png_metadata)
+                        temporary_path, pnginfo=png_metadata, map_style=map_style)
                 else:
                     from .dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

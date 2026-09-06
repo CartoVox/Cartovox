@@ -567,7 +567,7 @@
         const thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
-        thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png`;
+        thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png?projection=world&caption=0`;
         const text = doc.createElement('span');
         const name = doc.createElement('strong');
         name.textContent = world.name || world.id;
@@ -617,7 +617,7 @@
       if (key === deskKey) return;
       deskKey = key;
       if (!world) { hero.style.removeProperty('--desk-map'); hero.classList.remove('has-desk-map'); return; }
-      hero.style.setProperty('--desk-map', `url("/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png")`);
+      hero.style.setProperty('--desk-map', `url("/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png?projection=world&caption=0")`);
       hero.classList.add('has-desk-map');
     }
 

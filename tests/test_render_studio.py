@@ -749,3 +749,18 @@ def test_the_grain_is_actually_at_the_scale_it_claims():
     assert abs(correlation) < 0.35, (
         f"the grain is still correlated at {far} px, so it is coarser than "
         "the wavelength the manifest declares")
+
+
+def test_render_studio_uses_and_records_the_world_palette(world):
+    from world.presentation import save_presentation
+    save_presentation(world, {'map_style': 'dusk'})
+    plan = rs.plan(world, resolution=1024, layers=['land', 'ocean', 'biomes'])
+    assert plan['map_style'] == 'dusk'
+    source = rs.Source(world)
+    tile = rs.tile_grid(1024, 256)[0]
+    dusk = rs.render_tile(source, plan, 'land', tile)
+    save_presentation(world, {'map_style': 'natural'})
+    natural_plan = rs.plan(world, resolution=1024, layers=['land', 'ocean', 'biomes'])
+    natural = rs.render_tile(source, natural_plan, 'land', tile)
+    assert not np.array_equal(dusk, natural)
+    assert np.array_equal(dusk[..., 3], natural[..., 3])
