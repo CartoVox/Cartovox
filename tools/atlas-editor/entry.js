@@ -106,7 +106,31 @@ const nodesWithEmbed = nodes.addBefore('image', 'embed', {
   },
 });
 
-export const schema = new Schema({ nodes: nodesWithEmbed, marks: markdownSchema.spec.marks });
+// Layout hints remain harmless Markdown comments outside Atlas.
+let layoutNodes = nodesWithEmbed;
+for (const name of ['paragraph', 'heading']) {
+  const original = layoutNodes.get(name);
+  layoutNodes = layoutNodes.update(name, {
+    ...original,
+    attrs: { ...original.attrs, align: { default: null }, indent: { default: 0 } },
+    toDOM(node) {
+      return [name === 'heading' ? 'h' + node.attrs.level : 'p', {
+        style: `text-align:${node.attrs.align || 'inherit'};margin-left:${node.attrs.indent * 2}em`,
+      }, 0];
+    },
+    parseDOM: original.parseDOM.map(rule => ({ ...rule, getAttrs(dom) {
+      const previous = typeof rule.getAttrs === 'function' ? rule.getAttrs(dom) : rule.attrs || {};
+      return { ...previous, align: ['left','center','right','justify'].includes(dom.style.textAlign) ? dom.style.textAlign : null,
+        indent: Math.min(4, Math.max(0, Math.round(parseFloat(dom.style.marginLeft) / 2) || 0)) };
+    } })),
+  });
+}
+layoutNodes = layoutNodes.addBefore('horizontal_rule', 'page_break', {
+  group: 'block', atom: true, selectable: true,
+  toDOM: () => ['div', { class: 'manuscript-page-break', 'data-page-break': '', contenteditable: 'false' }, 'Page break'],
+  parseDOM: [{ tag: '[data-page-break]' }],
+});
+export const schema = new Schema({ nodes: layoutNodes, marks: markdownSchema.spec.marks });
 
 // ---------------------------------------------------------------------
 // Markdown parsing: a markdown-it inline rule for [[...]]
@@ -141,6 +165,26 @@ function embedRule(state, silent) {
 }
 
 export const markdownIt = MarkdownIt('commonmark', { html: false, typographer: false });
+markdownIt.block.ruler.before('paragraph', 'atlas_layout', (state, start, end, silent) => {
+  const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
+  const match = /^<!-- atlas:(pagebreak|layout align=(left|center|right|justify|inherit) indent=([0-4])) -->$/.exec(line);
+  if (!match) return false;
+  if (!silent) {
+    const token = state.push(match[1] === 'pagebreak' ? 'atlas_pagebreak' : 'atlas_layout', '', 0);
+    token.meta = { align: match[2] === 'inherit' ? null : match[2], indent: Number(match[3] || 0) };
+    token.map = [start, start + 1];
+    state.line = start + 1;
+  }
+  return true;
+});
+markdownIt.core.ruler.after('block', 'atlas_layout_attrs', state => {
+  state.tokens = state.tokens.filter((token, index, tokens) => {
+    if (token.type !== 'atlas_layout') return true;
+    const next = tokens[index + 1];
+    if (next && ['paragraph_open', 'heading_open'].includes(next.type)) next.meta = token.meta;
+    return false;
+  });
+});
 markdownIt.inline.ruler.before('link', 'atlas_embed', embedRule);
 markdownIt.inline.ruler.before('link', 'wikilink', wikilinkRule);
 
@@ -153,12 +197,13 @@ function listIsTight(tokens, i) {
 
 export const parser = new MarkdownParser(schema, markdownIt, {
   blockquote: { block: 'blockquote' },
-  paragraph: { block: 'paragraph' },
+  paragraph: { block: 'paragraph', getAttrs: tok => tok.meta || {} },
+  atlas_pagebreak: { node: 'page_break' },
   list_item: { block: 'list_item' },
   bullet_list: { block: 'bullet_list', getAttrs: (_, tokens, i) => ({ tight: listIsTight(tokens, i) }) },
   ordered_list: { block: 'ordered_list', getAttrs: (tok, tokens, i) => ({
     order: +tok.attrGet('start') || 1, tight: listIsTight(tokens, i) }) },
-  heading: { block: 'heading', getAttrs: tok => ({ level: +tok.tag.slice(1) }) },
+  heading: { block: 'heading', getAttrs: tok => ({ level: +tok.tag.slice(1), ...tok.meta }) },
   code_block: { block: 'code_block', noCloseToken: true },
   fence: { block: 'code_block', getAttrs: tok => ({ params: tok.info || '' }), noCloseToken: true },
   hr: { node: 'horizontal_rule' },
@@ -178,8 +223,17 @@ export const parser = new MarkdownParser(schema, markdownIt, {
 // Markdown serialising
 // ---------------------------------------------------------------------
 
+function layoutHint(state, node) {
+  if (node.attrs.align || node.attrs.indent) {
+    state.write(`<!-- atlas:layout align=${node.attrs.align || 'inherit'} indent=${node.attrs.indent || 0} -->\n`);
+  }
+}
+
 export const serializer = new MarkdownSerializer({
   ...defaultMarkdownSerializer.nodes,
+  page_break(state, node) { state.write('<!-- atlas:pagebreak -->'); state.closeBlock(node); },
+  paragraph(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.paragraph(state, node); },
+  heading(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.heading(state, node); },
   wikilink(state, node) {
     state.write(`[[${node.attrs.target}${node.attrs.alias ? '|' + node.attrs.alias : ''}]]`);
   },
@@ -204,7 +258,7 @@ export function embedNode(target, alias = null) {
   return schema.nodes.embed.create({ target: String(target || ''), alias: alias || null });
 }
 
-export const VERSION = 2;
+export const VERSION = 3;
 
 export {
   MarkdownIt, Schema, Node, Fragment, Slice, DOMParser, DOMSerializer,

@@ -600,7 +600,7 @@ def test_typesetting_helpers_are_pure_and_bounded():
     assert result["figure"] == [True, True, True, False, False]
     assert result["src"] == "/api/worlds/w%201/file/plates/00-world.png"
     assert result["badSrc"] is None
-    assert result["embeds"]["figures"] == [{"path": "01_relief.png", "caption": "The land"}]
+    assert result["embeds"]["figures"] == [{"path": "01_relief.png", "caption": "The land", "width": 100, "align": "center"}]
     assert "%%ATLASFIG0%%" in result["embeds"]["text"]
     assert "![[secret/x.png]]" in result["embeds"]["text"]
 

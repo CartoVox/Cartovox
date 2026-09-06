@@ -9,10 +9,11 @@
   'use strict';
   const formatting = typeof module !== 'undefined' && module.exports
     ? require('./formatting.js') : root?.AtlasFormatting;
-  const api = Object.freeze(factory(formatting));
+  const design = typeof module !== 'undefined' && module.exports ? require('./manuscript-design.js') : root?.AtlasManuscriptDesign;
+  const api = Object.freeze(factory(formatting, design));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasLibrary = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting, design) {
   'use strict';
 
   function create(context = {}) {
@@ -69,7 +70,9 @@
         const worldId = escapeHtml(w.id);
         // The card shows the world as its own presentation shows it, without
         // the data sheet's title band: a silhouette, not a spreadsheet.
-        const thumbUrl = escapeHtml(
+        const showcase = w.showcase;
+        const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
+        const thumbUrl = escapeHtml(coverUrl ||
           `/api/worlds/${encodedWorldId}/file/01_relief.png?projection=world&caption=0`);
         const fallbackUrl = escapeHtml(
           `/api/worlds/${encodedWorldId}/file/02_biomes.png?projection=world&caption=0`);
@@ -90,12 +93,12 @@
           : (w.active_revision || w.revision_count || 0);
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
-            <div class="card-media">
+            <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
               ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'Atlas Studio closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">
-                     <img src="${thumbUrl}" alt="" data-thumb-fallback="${fallbackUrl}">
+                     ${showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : `<img src="${thumbUrl}" alt="" data-thumb-fallback="${fallbackUrl}">`}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                       title="${w.is_favorite ? 'Remove from favourites' : 'Add to favourites'}"
@@ -315,6 +318,7 @@
       el.refresh?.addEventListener('click', handlers.refresh);
       el.empty?.addEventListener('click', handlers.empty);
       el.list.addEventListener('click', handlers.list);
+      doc?.addEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = true;
       return controller;
     }
@@ -325,6 +329,7 @@
       el.refresh?.removeEventListener('click', handlers.refresh);
       el.empty?.removeEventListener('click', handlers.empty);
       el.list?.removeEventListener('click', handlers.list);
+      doc?.removeEventListener?.('atlas:manuscript-cover-changed', loadArchive);
       initialized = false;
     }
 

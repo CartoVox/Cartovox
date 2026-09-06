@@ -1,0 +1,67 @@
+/* Writing controls and the same cover in the reader and world Library. */
+.ms-cover { position: relative; width: 100%; height: 100%; overflow: hidden; box-sizing: border-box; background: var(--cover-bg); color: var(--cover-ink); container-type: inline-size; }
+.ms-cover-image, .ms-cover-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ms-cover-type { position: relative; z-index: 1; min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 10%; text-align: center; overflow-wrap: anywhere; }
+.ms-cover[data-position="top"] .ms-cover-type { justify-content: flex-start; }
+.ms-cover[data-position="bottom"] .ms-cover-type { justify-content: flex-end; }
+.ms-cover[data-align="left"] .ms-cover-type { text-align: left; }
+.ms-cover[data-align="right"] .ms-cover-type { text-align: right; }
+.ms-cover .ms-cover-type h1 { font: 600 var(--cover-title-size)/1.18 var(--ms-heading-font, Georgia, serif); font-size: var(--cover-title-ratio); color: inherit; margin: 0; letter-spacing: .01em; }
+.ms-cover-type p { color: inherit; margin: 1em 0 0; font-size: 2.4cqw; line-height: 1.5; }
+.ms-cover-type .ms-cover-author { margin-top: 3em; letter-spacing: .09em; text-transform: uppercase; font-size: 2cqw; }
+#manuscript-cover-preview { width: 180px; aspect-ratio: 2 / 3; margin: 10px auto; box-shadow: 0 8px 20px #0005; }
+#manuscript-read-pages .manuscript-page-title { display: block; padding: 0; min-height: 0; }
+.manuscript-page-title > .ms-cover { position: absolute; inset: 0; }
+.manuscript-page-body, .manuscript-prose { text-align: var(--ms-align, left); }
+.manuscript-page .manuscript-page-chapter { text-align: var(--ms-heading-align, center); }
+.ms-running-preview { font: 12px/1.4 Georgia, serif; color: #756b5d; overflow-wrap: anywhere; }
+.ms-running-header { border-bottom: 1px solid #d9d0c1; padding-bottom: 12px; margin-bottom: 24px; }
+.ms-running-footer { border-top: 1px solid #d9d0c1; padding-top: 12px; margin-top: 36px; }
+.manuscript-page-break { display: block; text-align: center; border-top: 1px dashed var(--line-strong, #aaa); margin: 2em 0; padding-top: .5em; color: var(--ink-3, #777); font: 12px/1.4 var(--sans, sans-serif); user-select: none; }
+.manuscript-embed-figure { position: relative; box-sizing: border-box; }
+.manuscript-embed-figure[data-align="left"], .manuscript-page-figure[data-align="left"] { margin-left: 0; margin-right: auto; }
+.manuscript-embed-figure[data-align="center"], .manuscript-page-figure[data-align="center"] { margin-left: auto; margin-right: auto; }
+.manuscript-embed-figure[data-align="right"], .manuscript-page-figure[data-align="right"] { margin-left: auto; margin-right: 0; }
+.manuscript-embed-figure figcaption, .manuscript-page-figure figcaption { white-space: normal; overflow-wrap: anywhere; }
+.ms-edit-figure { margin-top: 8px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--bg-panel); color: var(--ink-2); font: 12px/1.3 var(--sans); cursor: pointer; }
+#manuscript-format { position: relative; z-index: 3; height: auto; min-height: 44px; padding-block: 6px; flex-wrap: wrap; overflow: visible; }
+.ms-layout-menu { position: relative; font: 12px/1.4 var(--sans); }
+.ms-layout-menu summary { cursor: pointer; padding: 7px; }
+.ms-layout-menu > div { position: absolute; left: 0; top: 100%; z-index: 25; display: grid; min-width: 150px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.ms-layout-menu button { text-align: left; border: 0; padding: 8px; color: var(--ink); background: none; cursor: pointer; }
+.ms-layout-menu button:hover { background: var(--bg-hover); }
+.ms-insert-dialog { width: min(460px, calc(100vw - 24px)); max-height: 85vh; overflow: auto; box-sizing: border-box; padding: 24px; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-3); }
+.ms-insert-dialog::backdrop { background: #0008; }
+.ms-insert-dialog label { display: grid; gap: 6px; margin: 14px 0; font: 13px/1.4 var(--sans); }
+.ms-insert-dialog input, .ms-insert-dialog textarea, .ms-insert-dialog select { width: 100%; box-sizing: border-box; }
+.ms-insert-dialog img { display: block; width: 100%; max-height: 160px; object-fit: contain; }
+.ms-insert-dialog h2 { margin: 0 0 16px; }
+.ms-insert-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#manuscript-insert-error { color: var(--danger); font-size: 13px; }
+.manuscript-read-bar { flex-wrap: wrap; }
+.card-media.has-book-cover { container-type: size; background: radial-gradient(ellipse at center, var(--bg-hover), var(--bg-sunken)); }
+.card-media.has-book-cover .card-media-open { display: grid; place-items: center; padding: 18px; }
+.card-media.has-book-cover .ms-cover { width: auto; height: min(176px, calc(100cqh - 36px)); aspect-ratio: 2 / 3; transform: perspective(800px) rotateY(-12deg); border-radius: 2px 5px 5px 2px; box-shadow: -7px 4px 0 #26333b, 6px 9px 18px #0007; }
+.card-media.has-book-cover .ms-cover::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 7px; background: linear-gradient(90deg, #0005, transparent); z-index: 2; }
+.card-media.has-book-cover .ms-cover-image { width: 100%; height: 100%; object-fit: cover; }
+@media print {
+  #manuscript-print-content .ms-running-preview { display: none; }
+  #manuscript-print-content .manuscript-page-title { position: relative; padding: 0; height: calc(var(--ms-page-height) - 2 * var(--ms-page-margin) - 2px); min-height: 0; }
+  #manuscript-print-content .ms-cover { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  #manuscript-print-content .manuscript-page-break { break-before: page; border: 0; margin: 0; padding: 0; height: 0; font-size: 0; }
+  #manuscript-print-content .manuscript-page-body a { text-decoration: underline; }
+}
+
+/* Fit the whole cover on entry; chapters continue at readable text size. */
+#manuscript-read-pages { container-type: size; }
+#manuscript-read-pages .manuscript-page-title { width: min(100%, var(--ms-page-width), calc((100cqh - 12px) * var(--ms-page-ratio, .773))); }
+.manuscript-main.ms-reading .manuscript-toolbar { display: none; }
+@media (max-width: 760px) {
+  .manuscript-layout.ms-reading { grid-template-rows: minmax(0, 1fr); }
+  .manuscript-layout.ms-reading .manuscript-rail { display: none; }
+}
+
+#app .world-chip-cover { width: 36px; height: 48px; flex: none; margin: 0 8px; box-shadow: -3px 2px 0 #26333b; }
+#app .world-chip-cover .ms-cover-image { width: 100%; height: 100%; border-radius: 0; }
+
+.manuscript-page-body a { text-decoration: underline; text-underline-offset: .15em; }

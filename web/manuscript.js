@@ -14,10 +14,11 @@
    view flows through the whole book; the browser handles page breaks,
    running headers and page numbers when the author prints it. */
 (function attachAtlasManuscript(root, factory) {
-  const api = factory();
+  const design = typeof module === 'object' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const api = factory(design);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.AtlasManuscript = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule() {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptModule(Design) {
   'use strict';
 
   const DRAFT_PREFIX = 'atlasStudio.manuscriptDraft.v1:';
@@ -66,7 +67,7 @@
   const STYLE_DEFAULTS = Object.freeze({
     author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
     line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
-    footer: 'page', page_size: 'letter', chapter_numbers: true,
+    footer: 'page', page_size: 'letter', chapter_numbers: true, ...Design.defaults,
   });
   /* Pages at CSS pixels: the same sizes the docx export names. */
   const PAGE_SIZES = Object.freeze({
@@ -77,8 +78,9 @@
   const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
 
   function wordCount(text) {
-    const matches = String(text || '').match(WORD_RE);
-    return matches ? matches.length : 0;
+    const prose = String(text || '').replace(/<!-- atlas:(?:pagebreak|layout align=(?:left|center|right|justify|inherit) indent=[0-4]) -->/g, '')
+      .replace(EMBED_RE, (_, path, alias) => `![[${path}|${Design.figureOptions(alias).caption}]]`);
+    return (prose.match(WORD_RE) || []).length;
   }
 
   function chapterOutline(markdown) {
@@ -212,7 +214,7 @@
     const text = String(markdown || '').replace(EMBED_RE, (match, path, caption) => {
       const clean = String(path || '').trim();
       if (!isFigurePath(clean)) return match;
-      figures.push({ path: clean, caption: String(caption || '').trim() });
+      figures.push({ path: clean, ...Design.figureOptions(String(caption || '').trim()) });
       return `\n\n%%ATLASFIG${figures.length - 1}%%\n\n`;
     });
     return { text, figures };
@@ -226,30 +228,35 @@
   }
 
   function printStyles(book, style) {
+    style = { ...STYLE_DEFAULTS, ...style };
     const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
     const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
     const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
       ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';
-    const furniture = (position, content) => `@${position} {
-      content: ${content}; font-family: Georgia, serif; font-size: 9pt;
+    const content = value => String(value || '').split('{page}').map(quote).join(' counter(page) ');
+    const box = (position, text) => `@${position} { content: ${text}; font-family: Georgia, serif; font-size: 9pt; overflow: hidden; }`;
+    const page = (name, header, footer, extra = '') => `@page ${name} {
+      size: ${size.width}px ${size.height}px; margin: ${margin}px; ${extra}
+      ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}
     }`;
-    const page = (name, left, right, footer) => `@page ${name} {
-      size: ${size.width}px ${size.height}px; margin: ${margin}px;
-      ${furniture('top-left', left)} ${furniture('top-right', right)}
-      ${furniture('bottom-center', footer)}
-    }`;
-    const rules = [page('atlas-ms-title', 'none', 'none', 'none')];
+    const start = Math.max(1, Number(style.page_start) || 1);
+    const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`)];
     book.chapters.forEach((row, index) => {
-      let left = '', right = '';
-      if (style.header === 'author-title') { left = style.author; right = book.title; }
-      else if (style.header === 'author') left = style.author;
-      else if (style.header === 'title') right = book.title;
-      else if (style.header === 'chapter') { left = book.title; right = chapterHeading(row, index, style); }
-      const footer = style.footer === 'none' ? 'none'
-        : (style.footer === 'page-title' ? quote(book.title + ' · ') + ' ' : '') + 'counter(page)';
-      rules.push(page(`atlas-ms-${index}`, left ? quote(left) : 'none', right ? quote(right) : 'none', footer));
+      const chapter = chapterHeading(row, index, style);
+      const values = runningText(book, style, chapter);
+      rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
     });
+    if (!style.cover_enabled) rules.push(`@page atlas-ms-0:first { counter-increment: page ${start}; }`);
     return '@media print { ' + rules.join('\n') + ' }';
+  }
+
+  function runningText(book, style, chapter) {
+    const header = { 'author-title': [style.author, book.title].filter(Boolean).join(' · '),
+      author: style.author, title: book.title, chapter: [book.title, chapter].join(' · '),
+      custom: Design.furniture(style.header_text, { ...book, style }, chapter), none: '' }[style.header] || '';
+    const footer = { page: '{page}', 'page-title': book.title + ' · {page}',
+      custom: Design.furniture(style.footer_text, { ...book, style }, chapter), none: '' }[style.footer] || '';
+    return { header, footer };
   }
 
   function create(context = {}) {
@@ -862,7 +869,7 @@
       }
 
       /* A map embed is drawn as the map; any other embed stays a chip. */
-      function embedView(node) {
+      function embedView(node, getPos) {
         const target = String(node.attrs.target || '');
         const src = figureSrc(view.worldId, target);
         if (!src || typeof document.createElement !== 'function') {
@@ -878,20 +885,27 @@
         figure.contentEditable = 'false';
         const image = document.createElement('img');
         image.src = src;
-        image.alt = node.attrs.alias || target;
+        const settings = Design.figureOptions(node.attrs.alias);
+        image.alt = settings.caption || target;
+        figure.style.width = settings.width + '%';
+        figure.dataset.align = settings.align;
         image.draggable = false;
         figure.appendChild(image);
         const caption = document.createElement('figcaption');
-        caption.textContent = node.attrs.alias || kit.wikilinkLabel(node.attrs);
+        caption.textContent = settings.caption || 'Add a caption…';
+        const edit = document.createElement('button');
+        edit.type = 'button'; edit.className = 'ms-edit-figure'; edit.textContent = 'Edit map & caption';
+        edit.addEventListener('click', event => { event.preventDefault(); openInsertPanel('figure', { node, pos: getPos() }); });
+        figure.appendChild(edit);
         figure.appendChild(caption);
-        return { dom: figure };
+        return { dom: figure, stopEvent: event => event.target.closest?.('.ms-edit-figure') != null };
       }
 
       editorView = new kit.EditorView(mount, {
         state: stateFor(''),
         editable: () => !readOnly,
         attributes: { class: 'manuscript-prose', spellcheck: 'true', 'aria-label': 'Chapter text' },
-        nodeViews: { embed: node => embedView(node) },
+        nodeViews: { embed: (node, _editor, getPos) => embedView(node, getPos) },
         dispatchTransaction(tr) {
           const next = editorView.state.apply(tr);
           editorView.updateState(next);
@@ -1022,11 +1036,27 @@
               }
               return true;
             },
+            pagebreak: (editorState, dispatch) => {
+              if (dispatch) dispatch(editorState.tr.replaceSelectionWith(schema.nodes.page_break.create()).scrollIntoView());
+              return true;
+            },
             link: (editorState, dispatch) => {
               if (dispatch) dispatch(editorState.tr.insertText('[['));
               return true;
             },
           };
+          if (name.startsWith('align-') || name === 'indent' || name === 'outdent') {
+            const { from, to } = editorView.state.selection;
+            const tr = editorView.state.tr;
+            editorView.state.doc.nodesBetween(from, to, (node, pos) => {
+              if (!['paragraph', 'heading'].includes(node.type.name)) return;
+              const attrs = { ...node.attrs };
+              if (name.startsWith('align-')) attrs.align = name.slice(6);
+              else attrs.indent = Math.max(0, Math.min(4, (attrs.indent || 0) + (name === 'indent' ? 1 : -1)));
+              tr.setNodeMarkup(pos, undefined, attrs);
+            });
+            editorView.dispatch(tr.scrollIntoView()); editorView.focus(); return true;
+          }
           const run = commands[name];
           if (!run) return false;
           const applied = run(editorView.state, editorView.dispatch, editorView);
@@ -1149,6 +1179,12 @@
       select.innerHTML = '<option value="">Insert map…</option>' + rows.map(row =>
         `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
       select.disabled = rows.length === 0;
+      const cover = el('manuscript-cover-map');
+      if (cover) {
+        cover.innerHTML = '<option value="">No image · typography only</option>' + rows.map(row =>
+          `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
+        cover.value = currentStyle().cover_image;
+      }
     }
 
     function insertFigure(path, fallbackCaption = '') {
@@ -1157,6 +1193,87 @@
       const caption = row ? row.label : String(fallbackCaption || '');
       if (surface.kind === 'prosemirror') surface.insertFigure(path, caption);
       else surface.insertText(`![[${path}${caption ? '|' + caption : ''}]]`);
+    }
+
+    let insertTarget = null;
+    function openInsertPanel(kind, existing = null, path = '') {
+      if (!view.chapter || !surface || surface.kind !== 'prosemirror') return;
+      const dialog = el('manuscript-insert-dialog');
+      if (!dialog?.showModal) return;
+      const editor = surface.view;
+      const selection = editor.state.selection;
+      insertTarget = { kind, existing, path, world: view.worldId, chapter: view.chapter.chapter,
+        book: view.bookId, from: selection.from, to: selection.to };
+      el('manuscript-insert-title').textContent = kind === 'figure' ? 'Map and caption' : 'Insert or edit link';
+      el('manuscript-figure-fields').hidden = kind !== 'figure';
+      el('manuscript-link-fields').hidden = kind !== 'link';
+      el('manuscript-insert-error').textContent = '';
+      el('manuscript-insert-remove').hidden = !existing;
+      el('manuscript-insert-remove').textContent = kind === 'figure' ? 'Remove map' : 'Remove link';
+      if (kind === 'figure') {
+        const row = (view.figures || []).find(row => row.path === path);
+        const options = Design.figureOptions(existing?.node.attrs.alias || row?.label || '');
+        el('manuscript-caption').value = options.caption;
+        el('manuscript-figure-width').value = String(options.width);
+        el('manuscript-figure-align').value = options.align;
+        el('manuscript-figure-preview').src = figureSrc(view.worldId, existing?.node.attrs.target || path);
+      } else {
+        const selected = editor.state.doc.textBetween(selection.from, selection.to, ' ');
+        const node = selection.node;
+        const mark = selection.$from.marks().find(mark => mark.type.name === 'link');
+        if (node?.type.name === 'wikilink') {
+          insertTarget.existing = { node, pos: selection.from };
+          el('manuscript-link-kind').value = 'vault';
+          el('manuscript-link-address').value = node.attrs.target;
+          el('manuscript-link-label').value = node.attrs.alias || node.attrs.target;
+        } else {
+          el('manuscript-link-kind').value = 'web';
+          el('manuscript-link-address').value = mark?.attrs.href || '';
+          if (mark && selection.empty) {
+            const parent = selection.$from.parent;
+            let offset = selection.$from.start();
+            parent.forEach(child => {
+              if (child.marks.some(item => item.eq(mark))) {
+                if (offset <= selection.from && offset + child.nodeSize >= selection.from) {
+                  insertTarget.from = offset; insertTarget.to = offset + child.nodeSize;
+                }
+              }
+              offset += child.nodeSize;
+            });
+          }
+          el('manuscript-link-label').value = selected || editor.state.doc.textBetween(insertTarget.from, insertTarget.to, ' ');
+        }
+      }
+      dialog.showModal();
+      el(kind === 'figure' ? 'manuscript-caption' : 'manuscript-link-label')?.focus?.();
+    }
+
+    function applyInsertPanel(remove = false) {
+      const target = insertTarget;
+      if (!target || target.world !== view.worldId || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) {
+        el('manuscript-insert-error').textContent = 'The open chapter changed. Close this panel and try again.'; return;
+      }
+      const editor = surface.view, kit = editorKit;
+      let tr = editor.state.tr;
+      if (remove && target.existing) {
+        tr = tr.delete(target.existing.pos, target.existing.pos + target.existing.node.nodeSize);
+      } else if (target.kind === 'figure') {
+        const alias = Design.figureAlias(el('manuscript-caption').value, el('manuscript-figure-width').value, el('manuscript-figure-align').value);
+        if (target.existing) tr = tr.setNodeMarkup(target.existing.pos, undefined, { ...target.existing.node.attrs, alias });
+        else tr = tr.replaceSelectionWith(kit.embedNode(target.path, alias), false);
+      } else {
+        const label = el('manuscript-link-label').value.trim();
+        const address = el('manuscript-link-address').value.trim();
+        const vault = el('manuscript-link-kind').value === 'vault';
+        if (!address || (!vault && !/^(https?:\/\/|mailto:)[^\s<>]+$/i.test(address)) || (vault && /[\[\]\r\n|]/.test(address))) {
+          el('manuscript-insert-error').textContent = 'Enter a vault page name or a complete https://, http:// or mailto: link.'; return;
+        }
+        const node = vault ? kit.wikilinkNode(address, label || null)
+          : kit.schema.text(label || address, [kit.schema.marks.link.create({ href: address })]);
+        tr = tr.replaceWith(target.from, target.to, node);
+      }
+      editor.dispatch(tr.scrollIntoView());
+      el('manuscript-insert-dialog').close(); insertTarget = null; editor.focus();
     }
 
     // ------------------------------------------------------------------
@@ -1174,6 +1291,8 @@
         `${(Number.parseFloat(css.size) * view.zoom / 100).toFixed(2)}px`);
       main.style.setProperty('--ms-line', css.lineHeight);
       main.style.setProperty('--ms-measure', css.measure);
+      main.style.setProperty('--ms-align', currentStyle().text_align);
+      main.style.setProperty('--ms-heading-align', currentStyle().heading_align);
       main.classList?.toggle?.('ms-indent', css.indent);
       main.classList?.toggle?.('ms-gap', css.gap);
     }
@@ -1184,7 +1303,10 @@
       const result = await runCommand({ action: 'set_style', book: book.id, style: updates });
       applyStyle();
       renderStyleForm();
-      if (view.reading) buildReadView();
+      if (view.reading) await buildReadView();
+      if (result && view.manuscript?.showcase?.book === book.id) {
+        document.dispatchEvent?.(new CustomEvent('atlas:manuscript-cover-changed'));
+      }
       return result;
     }
 
@@ -1199,6 +1321,10 @@
         if (control.type === 'checkbox') control.checked = Boolean(style[key]);
         else if (String(control.value) !== String(style[key] ?? '')) control.value = style[key] ?? '';
       });
+      const preview = el('manuscript-cover-preview');
+      if (preview) preview.innerHTML = Design.coverHtml(view.worldId, currentBook() || {}, style);
+      const showcase = el('manuscript-showcase');
+      if (showcase) showcase.value = view.manuscript?.showcase?.book === view.bookId ? view.manuscript.showcase.kind : 'none';
       const sizeValue = el(ids.styleSizeValue);
       if (sizeValue) sizeValue.textContent = `${style.font_size}px`;
       const zoomValue = el(ids.zoomValue);
@@ -1215,10 +1341,15 @@
     // ------------------------------------------------------------------
 
     async function setReading(flag) {
+      if (flag && !await flush()) return false;
       view.reading = Boolean(flag);
       if (!view.reading) readSequence += 1;
       renderReadState();
-      if (view.reading) return buildReadView();
+      if (view.reading) {
+        const ready = await buildReadView();
+        if (ready && el(ids.readPages)) el(ids.readPages).scrollTop = 0;
+        return ready;
+      }
       return true;
     }
 
@@ -1228,6 +1359,8 @@
       const toggle = el(ids.readToggle);
       const format = el(ids.format);
       if (body) body.classList?.toggle?.('hidden', view.reading);
+      el(ids.main)?.classList?.toggle?.('ms-reading', view.reading);
+      el('manuscript-layout')?.classList?.toggle?.('ms-reading', view.reading);
       if (read) read.classList?.toggle?.('hidden', !view.reading);
       if (format && surface) format.classList?.toggle?.('hidden', view.reading || surface.kind !== 'prosemirror');
       if (toggle) {
@@ -1254,6 +1387,7 @@
     function blockElements(container, markdown, figures) {
       const blocks = [];
       const children = Array.from(container.childNodes || []);
+      let layout = null;
       for (const node of children) {
         if (node.nodeType === 3) {
           if (!String(node.textContent || '').trim()) continue;
@@ -1262,11 +1396,21 @@
           blocks.push(wrapper);
           continue;
         }
+        const raw = String(node.textContent || '').trim();
+        const hint = /^%%ATLASLAY:(left|center|right|justify|inherit):([0-4])%%$/.exec(raw);
+        if (hint) { layout = { align: hint[1], indent: Number(hint[2]) }; continue; }
+        if (raw === '%%ATLASPAGEBREAK%%') {
+          const divider = document.createElement('div'); divider.className = 'manuscript-page-break';
+          divider.textContent = 'Page break'; blocks.push(divider); continue;
+        }
+        if (layout && node.style) { node.style.textAlign = layout.align; node.style.marginLeft = `${layout.indent * 2}em`; layout = null; }
         const match = /^%%ATLASFIG(\d+)%%$/.exec(String(node.textContent || '').trim());
         if (match && figures[Number(match[1])]) {
           const figure = figures[Number(match[1])];
           const element = document.createElement('figure');
           element.className = 'manuscript-page-figure';
+          element.style.width = figure.width + '%';
+          element.dataset.align = figure.align;
           const image = document.createElement('img');
           image.src = figureSrc(view.worldId, figure.path);
           image.alt = figure.caption || figure.path;
@@ -1311,21 +1455,16 @@
       pagesHost.replaceChildren();
       pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
       pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
+      pagesHost.style.setProperty('--ms-page-ratio', String(size.width / size.height));
       pagesHost.style.setProperty('--ms-page-margin', `${css.pageMargin}px`);
-      const titlePage = document.createElement('article');
-      titlePage.className = 'manuscript-page manuscript-page-title';
-      titlePage.style.page = 'atlas-ms-title';
-      const title = document.createElement('h1');
-      title.textContent = book.title;
-      titlePage.appendChild(title);
-      for (const key of ['subtitle', 'author']) {
-        if (!style[key]) continue;
-        const line = document.createElement('p');
-        line.className = `manuscript-page-${key}`;
-        line.textContent = style[key];
-        titlePage.appendChild(line);
+      if (style.cover_enabled) {
+        const titlePage = document.createElement('article');
+        titlePage.className = 'manuscript-page manuscript-page-title';
+        titlePage.style.page = 'atlas-ms-title';
+        titlePage.style.aspectRatio = `${size.width} / ${size.height}`;
+        titlePage.innerHTML = Design.coverHtml(worldId, book, style);
+        pagesHost.appendChild(titlePage);
       }
-      pagesHost.appendChild(titlePage);
       book.chapters.forEach((row, index) => {
         const article = document.createElement('article');
         article.className = 'manuscript-page manuscript-read-chapter';
@@ -1334,8 +1473,20 @@
         const heading = document.createElement('h2');
         heading.className = 'manuscript-page-chapter';
         heading.textContent = chapterHeading(row, index, style);
+        const running = runningText(book, style, heading.textContent);
+        for (const where of ['header', 'footer']) {
+          if (!running[where]) continue;
+          const line = document.createElement('div');
+          line.className = `ms-running-preview ms-running-${where}`;
+          line.style.textAlign = style[where + '_align'];
+          line.textContent = running[where].replaceAll('{page}', 'Page number');
+          article.appendChild(line);
+        }
         article.appendChild(heading);
-        const { text, figures } = figureEmbeds(texts[index]);
+        const { text: embedded, figures } = figureEmbeds(texts[index]);
+        const text = embedded.replace(/^<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4]) -->$/gm,
+          (_, align, indent) => `\n\n%%ATLASLAY:${align}:${indent}%%\n\n`)
+          .replace(/^<!-- atlas:pagebreak -->$/gm, '\n\n%%ATLASPAGEBREAK%%\n\n');
         const container = document.createElement('div');
         if (typeof renderMarkdown === 'function') {
           try { renderMarkdown(container, text); } catch (error) { container.textContent = text; }
@@ -1351,6 +1502,7 @@
         body.className = 'manuscript-page-body';
         for (const node of blockElements(container, text, figures)) body.appendChild(node);
         article.appendChild(body);
+        article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
         pagesHost.appendChild(article);
       });
       if (printButton) printButton.disabled = false;
@@ -1385,7 +1537,7 @@
         printRoot.classList.toggle('ms-indent', css.indent);
         printRoot.classList.toggle('ms-gap', css.gap);
         for (const [key, value] of Object.entries({
-          font: css.font, 'heading-font': css.headingFont, size: css.size, line: css.lineHeight,
+          font: css.font, 'heading-font': css.headingFont, size: css.size, line: css.lineHeight, align: style.text_align, 'heading-align': style.heading_align,
         })) printRoot.style.setProperty(`--ms-${key}`, value);
         const content = el(ids.readPages).cloneNode(true);
         content.id = 'manuscript-print-content';
@@ -2149,6 +2301,7 @@
     }
 
     async function flush(options = {}) {
+      await mutationQueue;
       if (autosaveTimer) { cancel(autosaveTimer); autosaveTimer = null; }
       await flushChapterDetails();
       if (detailsRevision > detailsSavedRevision) return false;
@@ -2182,6 +2335,7 @@
     // ------------------------------------------------------------------
 
     async function runCommand(body, { announceError = true } = {}) {
+      const worldId = view.worldId;
       let result;
       try {
         result = await command(body);
@@ -2195,6 +2349,7 @@
         }
         return null;
       }
+      if (view.worldId !== worldId) return null;
       applyManuscript(result.body.manuscript);
       return result.body;
     }
@@ -2972,15 +3127,22 @@
         if (!button || !surface || surface.kind !== 'prosemirror') return;
         event.preventDefault?.();
         surface.command(button.dataset.format);
+        const menu = button.closest?.('.ms-layout-menu');
+        if (menu) menu.open = false;
       });
       listen(el(ids.format), 'mousedown', event => {
         // Keep the selection in the editor while a toolbar button is pressed.
         if (event?.target?.closest?.('[data-format]')) event.preventDefault?.();
       });
+      listen(el('manuscript-link-edit'), 'mousedown', event => event.preventDefault());
+      listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
+      listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
+      listen(el('manuscript-insert-remove'), 'click', () => applyInsertPanel(true));
+      listen(el('manuscript-insert-cancel'), 'click', () => { el('manuscript-insert-dialog').close(); surface?.focus?.(); });
       listen(el(ids.figure), 'change', event => {
         const path = event?.target?.value;
         if (event?.target) event.target.value = '';
-        if (path) insertFigure(path);
+        if (path) openInsertPanel('figure', null, path);
       });
       listen(el(ids.export), 'change', event => {
         const format = event?.target?.value;
@@ -2990,6 +3152,15 @@
       listen(el(ids.readToggle), 'click', () => { setReading(!view.reading); });
       listen(el(ids.readClose), 'click', () => { setReading(false); });
       listen(el(ids.readPrint), 'click', () => { printBook(); });
+      listen(el('manuscript-edit-cover'), 'click', async () => {
+        await setReading(false); setSideTab('style');
+        el('manuscript-cover-settings')?.scrollIntoView?.({ block: 'start' });
+      });
+      listen(el('manuscript-showcase'), 'change', async event => {
+        const result = await runCommand({ action: 'set_showcase', book: view.bookId, kind: event.target.value });
+        renderStyleForm();
+        if (result) document.dispatchEvent?.(new CustomEvent('atlas:manuscript-cover-changed'));
+      });
       listen(el(ids.linkMenu), 'mousedown', event => {
         const button = event?.target?.closest?.('[data-index]');
         if (!button) return;

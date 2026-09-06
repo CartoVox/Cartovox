@@ -190,6 +190,7 @@
   </script>
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/map-dock.css">
+  <link rel="stylesheet" href="/manuscript-design.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -3426,6 +3427,16 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-format="numbered" title="Numbered list">1.</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Scene break">* * *</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a vault page: type [[ and a name">[[ ]]</button>
+                <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm">Link…</button>
+                <details class="ms-layout-menu"><summary>Place text</summary><div>
+                  <button type="button" data-format="align-left">Align left</button>
+                  <button type="button" data-format="align-center">Center</button>
+                  <button type="button" data-format="align-right">Align right</button>
+                  <button type="button" data-format="align-justify">Justify</button>
+                  <button type="button" data-format="indent">Indent block</button>
+                  <button type="button" data-format="outdent">Outdent block</button>
+                  <button type="button" data-format="pagebreak">Page break</button>
+                </div></details>
                 <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled>
                   <option value="">Insert map…</option>
                 </select>
@@ -3591,6 +3602,12 @@
                       </select></label>
                     </fieldset>
                     <fieldset class="manuscript-style-group">
+                      <legend>Text placement</legend>
+                      <label><span>Default paragraph alignment</span><select data-style-key="text_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option><option value="justify">Justified</option></select></label>
+                      <label><span>Chapter headings</span><select data-style-key="heading_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+                      <p class="manuscript-side-lead">Use Place text above the draft for individual paragraphs, indentation and page breaks.</p>
+                    </fieldset>
+                    <fieldset class="manuscript-style-group">
                       <legend>Page and export</legend>
                       <label><span>Page size</span>
                         <select data-style-key="page_size">
@@ -3612,15 +3629,39 @@
                         <option value="author">Author only</option>
                         <option value="title">Title only</option>
                         <option value="chapter">Title · Chapter</option>
+                        <option value="custom">Custom text</option>
                         <option value="none">None</option>
                       </select></label>
                       <label><span>Footer</span>
                       <select data-style-key="footer">
                         <option value="page">Page number</option>
                         <option value="page-title">Title · page number</option>
+                        <option value="custom">Custom text</option>
                         <option value="none">None</option>
                       </select></label>
+                      <label><span>Custom header</span><input data-style-key="header_text" maxlength="200" placeholder="{author} · {chapter}"></label>
+                      <label><span>Header placement</span><select data-style-key="header_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+                      <label><span>Custom footer</span><input data-style-key="footer_text" maxlength="200" placeholder="{title} · {page}"></label>
+                      <label><span>Footer placement</span><select data-style-key="footer_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+                      <label><span>First chapter page number</span><input type="number" data-style-key="page_start" min="1" max="9999"></label>
+                      <p class="manuscript-side-lead">Custom text accepts {title}, {author}, {chapter} and {page}. The cover has no running header or footer. The reader flows continuously; page numbers are assigned when printing.</p>
                       <label class="manuscript-side-check"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
+                    </fieldset>
+                    <fieldset class="manuscript-style-group" id="manuscript-cover-settings">
+                      <legend>Cover design</legend>
+                      <label class="manuscript-side-check"><input type="checkbox" data-style-key="cover_enabled"> Include a cover page</label>
+                      <div id="manuscript-cover-preview" aria-label="Cover preview"></div>
+                      <label><span>Cover title</span><input data-style-key="cover_title" maxlength="200" placeholder="Use the book name"></label>
+                      <p class="manuscript-side-lead">Author and subtitle come from the fields above.</p>
+                      <label><span>Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="">No image · typography only</option></select></label>
+                      <label><span>Image fit</span><select data-style-key="cover_fit"><option value="cover">Fill cover (crop edges)</option><option value="contain">Show entire map</option></select></label>
+                      <label><span>Text position</span><select data-style-key="cover_position"><option value="top">Top</option><option value="center">Middle</option><option value="bottom">Bottom</option></select></label>
+                      <label><span>Text alignment</span><select data-style-key="cover_align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+                      <label><span>Title size</span><input type="range" data-style-key="cover_title_size" min="24" max="80"></label>
+                      <label><span>Background</span><input type="color" data-style-key="cover_background"></label>
+                      <label><span>Text color</span><input type="color" data-style-key="cover_color"></label>
+                      <label><span>Darken image for text contrast</span><input type="range" data-style-key="cover_shade" min="0" max="85"></label>
+                      <label><span>World card in Library</span><select id="manuscript-showcase"><option value="none">Default physical relief</option><option value="book">This book cover</option><option value="map">This cover map only</option></select></label>
                     </fieldset>
                   </form>
                   <div id="manuscript-side-checks" class="manuscript-side-checks hidden">
@@ -3638,6 +3679,7 @@
                 <div class="manuscript-read-bar">
                   <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm">Back to writing</button>
                   <span class="manuscript-read-info" id="manuscript-read-info" role="status" aria-live="polite"></span>
+                  <button type="button" id="manuscript-edit-cover" class="btn btn-ghost btn-sm">Edit cover</button>
                   <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" title="Print the whole book or save it as a PDF">Print / PDF</button>
                 </div>
                 <div class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The whole book"></div>
@@ -3646,6 +3688,23 @@
           </div>
         </div>
       </section>
+
+      <dialog id="manuscript-insert-dialog" class="ms-insert-dialog" aria-labelledby="manuscript-insert-title">
+        <h2 id="manuscript-insert-title">Map and caption</h2>
+        <div id="manuscript-figure-fields">
+          <img id="manuscript-figure-preview" alt="Selected map preview">
+          <label><span>Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Describe what this map shows…"></textarea></label>
+          <label><span>Width on the page</span><select id="manuscript-figure-width"><option value="25">Quarter width</option><option value="50">Half width</option><option value="75">Three-quarter width</option><option value="100">Full width</option></select></label>
+          <label><span>Placement</span><select id="manuscript-figure-align"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+        </div>
+        <div id="manuscript-link-fields" hidden>
+          <label><span>Link type</span><select id="manuscript-link-kind"><option value="web">Website or email</option><option value="vault">World / vault page</option></select></label>
+          <label><span>Visible text</span><input id="manuscript-link-label" maxlength="500" placeholder="Text readers will see"></label>
+          <label><span>Address or vault page</span><input id="manuscript-link-address" maxlength="2000" placeholder="https://example.com or a vault page name"></label>
+        </div>
+        <p id="manuscript-insert-error" role="alert"></p>
+        <div class="ms-insert-actions"><button type="button" id="manuscript-insert-remove" class="btn btn-ghost">Remove map</button><button type="button" id="manuscript-insert-cancel" class="btn btn-ghost">Cancel</button><button type="button" id="manuscript-insert-apply" class="btn btn-primary">Apply</button></div>
+      </dialog>
 
       <!-- ------------------------------------------------- Library ---- -->
       <section id="tab-archive" class="tab-view active">
@@ -4398,6 +4457,7 @@
        explanations away. DOM-only; it never reads a controller. -->
   <script src="ui-hints.js"></script>
   <script src="dialogs.js"></script>
+  <script src="manuscript-design.js"></script>
   <script src="library.js"></script>
   <script src="job-presentation.js"></script>
   <script src="generation-jobs.js"></script>

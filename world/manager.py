@@ -197,7 +197,9 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         project_status = "legacy"
     ready = project_status == "completed" and bool(
         (manifest or {}).get("active_revision"))
+    from .manuscript import book_showcase
     entry = {
+        "showcase": book_showcase(world_dir),
         "id": world_id,
         "seed": seed,
         "name": name,

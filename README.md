@@ -987,6 +987,12 @@ layer at `GET/PATCH /api/worlds/<id>/manuscript` and
 `GET /api/worlds/<id>/manuscript/search`. Manuscript writes never touch a
 world field.
 
+Use **Place text** for paragraph alignment, block indentation and page breaks;
+inserted maps have editable captions, width and placement. **Style** includes
+custom headers and footers, page numbering and cover design. A chosen book
+cover or cover map can also represent the world in Library and world menus.
+See the [manuscript layout and cover guide](docs/manuscript-design.md).
+
 The manuscript's **World** panel is a gazetteer of everything the world
 generated. Search any settlement, realm, culture, tongue, continent, natural
 region, mountain range, desert, biome, river, lake, sea or place of power, or

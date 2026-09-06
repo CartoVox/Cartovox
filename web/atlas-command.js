@@ -14,10 +14,11 @@
    DOM-only; nothing is read from storage except the palette's recent list. */
 (function (root, factory) {
   'use strict';
-  const api = factory();
+  const design = typeof module !== 'undefined' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const api = factory(design);
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.AtlasCommand = api;
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (design) {
   'use strict';
 
   const RECENT_KEY = 'atlasStudio.commandRecent.v1';
@@ -564,10 +565,18 @@
         row.className = 'world-chip-row';
         row.dataset.worldId = world.id;
         row.setAttribute('role', 'menuitem');
-        const thumb = doc.createElement('img');
+        let thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
         thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/01_relief.png?projection=world&caption=0`;
+        if (world.showcase && design) {
+          if (world.showcase.kind === 'book') {
+            thumb = doc.createElement('div'); thumb.className = 'world-chip-cover';
+            thumb.innerHTML = design.coverHtml(world.id, world.showcase, world.showcase.style);
+          } else {
+            thumb.src = design.imageUrl(world.id, world.showcase.style?.cover_image) || thumb.src;
+          }
+        }
         const text = doc.createElement('span');
         const name = doc.createElement('strong');
         name.textContent = world.name || world.id;

@@ -10,6 +10,7 @@ outputs/
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
+!/docs/manuscript-design.md
 !/docs/OCEAN-CURRENT-VALIDATION.md
 !/assets/fonts/README.md
 !/web/vendor/fonts/README.md

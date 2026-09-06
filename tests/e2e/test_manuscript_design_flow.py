@@ -1,0 +1,125 @@
+"""Caption editing, book cover selection and page furniture through the UI."""
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.e2e
+
+
+def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
+    from pypdf import PdfReader
+    page = atlas_page.page
+    book = 'Cover design ' + atlas_page.viewport['name']
+    base = '/api/worlds/world_professionalization'
+
+    def command(body):
+        return page.evaluate('''async ({url, body}) => {
+          const r = await fetch(url, {method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+          const value = await r.json(); if (!r.ok) throw Error(value.error); return value;
+        }''', {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'The Sea', 'markdown': 'A paragraph beside the sea.\n'})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    editor = page.locator('.manuscript-prose')
+    editor.wait_for(state='visible')
+    # Place one paragraph and preserve its Markdown layout hints.
+    editor.click()
+    page.locator('.ms-layout-menu > summary').click()
+    page.locator('[data-format="align-right"]').click()
+    assert editor.locator('p').first.evaluate('e => getComputedStyle(e).textAlign') == 'right'
+    figures = page.request.get(atlas_page.server.url + base + '/manuscript/figures').json()['figures']
+    figure = figures[0]['path']
+    page.locator('#manuscript-figure').select_option(figure)
+    page.locator('#manuscript-caption').fill('Crossing the jade sea')
+    page.locator('#manuscript-figure-width').select_option('50')
+    page.locator('#manuscript-figure-align').select_option('right')
+    page.locator('#manuscript-insert-apply').click()
+    page.locator('.ms-edit-figure').click()
+    assert page.locator('#manuscript-caption').input_value() == 'Crossing the jade sea'
+    page.locator('#manuscript-caption').fill('Our route across the jade sea')
+    page.locator('#manuscript-insert-apply').click()
+    # Label and URL are separate inputs, without typing Markdown syntax.
+    editor.press('ControlOrMeta+End')
+    editor.press('Enter')
+    page.locator('#manuscript-link-edit').click()
+    page.locator('#manuscript-link-label').fill('Field journal')
+    page.locator('#manuscript-link-address').fill('https://example.com/journal')
+    page.locator('#manuscript-insert-apply').click()
+    page.locator('#manuscript-status[data-state="saved"]').wait_for(timeout=15000)
+    saved = (atlas_page.server.world_dir / 'codex/novels' / book / 'The Sea.md').read_text()
+    assert 'align=right' in saved and '|width=50|align=right' in saved
+    assert '[Field journal](https://example.com/journal)' in saved
+
+    page.locator('#manuscript-style-toggle').click()
+    def style(key, value):
+        control = page.locator(f'[data-style-key="{key}"]')
+        with page.expect_response(lambda r: r.request.method == 'PATCH' and r.url.endswith('/manuscript')) as response:
+            if control.evaluate('e=>e.tagName') == 'SELECT': control.select_option(value)
+            else:
+                control.fill(str(value)); control.press('Tab')
+        assert response.value.ok
+    style('page_size', 'trade')
+    style('cover_title', 'The Jade Sea')
+    style('author', 'Mara Venn')
+    style('cover_image', figure)
+    style('cover_position', 'bottom')
+    style('cover_align', 'left')
+    style('cover_fit', 'contain')
+    style('header', 'custom')
+    style('header_text', '{chapter} · Voyages')
+    style('header_align', 'right')
+    style('footer', 'custom')
+    style('footer_text', 'Leaf {page}')
+    style('footer_align', 'left')
+    style('page_start', '7')
+    with page.expect_response(lambda r: r.request.method == 'PATCH' and r.url.endswith('/manuscript')):
+        page.locator('#manuscript-showcase').select_option('book')
+    listing = page.request.get(atlas_page.server.url + '/api/worlds').json()['worlds']
+    assert next(w for w in listing if w['id'] == 'world_professionalization')['showcase']['kind'] == 'book'
+    page.locator('#manuscript-read-toggle').click()
+    page.locator('#manuscript-read-info').filter(has_text='1 chapter').wait_for()
+    cover = page.locator('.manuscript-page-title')
+    rect = cover.bounding_box()
+    assert abs(rect['height'] / rect['width'] - 1.5) < .02
+    reader = page.locator('#manuscript-read-pages').bounding_box()
+    assert rect['y'] + rect['height'] <= reader['y'] + reader['height']
+    assert cover.locator('h1').inner_text() == 'The Jade Sea'
+    assert page.locator('.manuscript-page-figure figcaption').inner_text() == 'Our route across the jade sea'
+    assert page.locator('.manuscript-page-figure').get_attribute('data-align') == 'right'
+    page.screenshot(path=str(tmp_path / 'designed-cover.png'))
+    page.evaluate('window.print = () => { window.__designPrint = true; }')
+    page.locator('#manuscript-read-print').click()
+    page.wait_for_function('window.__designPrint === true')
+    pdf_path = tmp_path / 'designed-book.pdf'
+    page.pdf(path=str(pdf_path), prefer_css_page_size=True, print_background=True)
+    pages = [p.extract_text() for p in PdfReader(pdf_path).pages]
+    assert 'The Jade Sea' in pages[0] and 'Leaf ' not in pages[0]
+    assert 'Leaf 7' in pages[1] and 'Voyages' in pages[1]
+    assert any('Our route across the jade sea' in p for p in pages[1:])
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    # Reload reaches the saved cover in Library before returning to the book.
+    atlas_page.reload()
+    card = page.locator('.card-media-open[data-world-id="world_professionalization"] .ms-cover')
+    assert card.locator('h1').inner_text() == 'The Jade Sea'
+    card_box = card.bounding_box()
+    media_box = page.locator('.card-media').filter(has=card).bounding_box()
+    assert card_box['y'] >= media_box['y']
+    assert card_box['y'] + card_box['height'] <= media_box['y'] + media_box['height']
+    atlas_page.open_fixture_world()
+    page.locator('.world-chip-button').click()
+    assert page.locator('.world-chip-row[data-world-id="world_professionalization"] .ms-cover h1').inner_text() == 'The Jade Sea'
+    page.locator('.world-chip-button').click()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    page.locator('#manuscript-read-toggle').click()
+    page.locator('#manuscript-read-info').filter(has_text='1 chapter').wait_for()
+    page.locator('#manuscript-edit-cover').click()
+    assert page.locator('#manuscript-cover-map').input_value() == figure
+    assert page.locator('[data-style-key="cover_position"]').input_value() == 'bottom'
+    with page.expect_response(lambda r: r.request.method == 'PATCH' and r.url.endswith('/manuscript')):
+        page.locator('#manuscript-showcase').select_option('none')

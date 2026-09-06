@@ -37,6 +37,12 @@ These changes are in development and have not been assigned to a published relea
 
 ## Manuscript writing desk
 
+- Design a complete cover with any saved map, plate or city plan, a custom title, author, subtitle, colors, image fit, shading and text position. Read fits the whole cover on entry, including smaller screens. Edit cover returns directly to its settings.
+- Choose a book cover or its map to represent the world in Library cards and the world-switcher menu; the default relief remains available.
+- Place individual paragraphs left, center, right or justified, indent blocks and insert explicit page breaks. These choices survive Markdown editing, reader layout and Word export.
+- Insert maps with a caption, width and alignment; edit the caption directly from the map. Add web/email links or vault links with separate visible text and destination fields.
+- Customize header and footer text, placement and the first chapter page number. The reader previews the furniture; PDF and Word assign page numbers and leave the cover unnumbered. Word exports embed maps, retain captions and keep web links clickable.
+
 - Plan chapters beside the prose with a synopsis, point of view, setting, labels, private notes, word targets and a named-scene navigator. Chapter cards show status, progress and labels; an icon-only rail control hides the outline.
 - Search prose and planning notes across the whole book, replace exact text in the open chapter, duplicate a chapter and track words added in the current session.
 - Import a PDF, docx, RTF, OPML, Markdown or plain-text book directly into the current manuscript. Atlas creates the book when needed, detects common chapter, prologue, epilogue and heading boundaries, creates the ordered chapters together and preserves the original upload for recovery.
