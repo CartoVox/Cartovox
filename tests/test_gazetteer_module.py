@@ -1,0 +1,214 @@
+"""The shared gazetteer module: pure rendering and the Codex tab's view."""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+
+
+def _run(script):
+    module = (WEB / "gazetteer.js").as_posix()
+    source = textwrap.dedent(f"""
+        const gazetteer = require({json.dumps(module)});
+        const result = (async () => {{ {script} }})();
+        Promise.resolve(result).then(value => process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+DOSSIER = """
+    const dossier = {
+      id: 'cities:C1', kind: 'cities', kind_label: 'Settlement', name: 'Zhargundbar',
+      subtitle: 'Capital · Old Kingdom', pronunciation: { say: 'zhar-gund-BAR', gloss: 'home of the molten flow' },
+      location: { lat: 20.1, lon: -77.6 },
+      sections: [
+        { id: 'place', title: 'The place', facts: [{ label: 'Where', value: '20.1°N', status: 'measured' }], paragraphs: [], items: [] },
+        { id: 'story', title: 'Story material', facts: [], paragraphs: [], items: [{ kind: 'hook', title: 'The claim', text: 'Who?', status: 'suggestion' }] },
+      ],
+      seasons: [{ id: 'midwinter', label: 'Midwinter', local_label: 'high summer', temperature_c: 27, rain_mm: 196, daylight_hours: 15.4, wind_from: 'S', notes: ['dry'] }],
+      senses: { sight: ['tall grass'] },
+      neighbours: [{ id: 'cities:t1', name: 'Zharrond', tier: 'Town', distance_km: 212, bearing: 'SSW', route: null, travel: [{ mode: 'foot', label: 'on foot', days: 9.8 }] }],
+      landmarks: [], related: [{ id: 'realms:C1', name: 'Old Kingdom', kind: 'realms', relation: 'held by' }],
+      lexicon: [], figures: [{ path: 'city_plans/C1-z.png', label: 'Plan', kind: 'city plan' }, { path: '../evil.png', label: 'x', kind: 'x' }],
+      pages: [{ title: 'Zhargundbar', path: 'codex/_generated/cities/Zhargundbar.md', label: 'City' }],
+      caveats: ['One cell.'], statuses: { derived: 'Derived' }, brief_markdown: '## Zhargundbar',
+    };
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_renderers_escape_everything_and_honour_their_options():
+    result = _run(DOSSIER + """
+        const esc = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const closed = gazetteer.renderers({ escapeHtml: esc, figureSrc: path => gazetteer.figureUrl('w1', path) });
+        const open = gazetteer.renderers({ escapeHtml: esc, figureSrc: () => null, canInsertFigure: true, openAll: true });
+        dossier.name = 'Zhar <b>';
+        const html = closed.dossierHtml(dossier);
+        const all = open.dossierHtml(dossier);
+        return {
+          escaped: html.includes('Zhar &lt;b&gt;') === false && closed.headerHtml(dossier).includes('Zhar &lt;b&gt;'),
+          figure: html.includes('src="/api/worlds/w1/file/city_plans/C1-z.png"') && !html.includes('evil'),
+          insertDisabled: html.includes('data-insert-figure="city_plans/C1-z.png" data-caption="Plan" disabled'),
+          noFigureWhenUnmapped: !all.includes('<summary>Figures</summary>'),
+          storyClosed: html.includes('<details class="ms-section"><summary>Story material</summary>'),
+          storyOpen: all.includes('<details class="ms-section" open><summary>Story material</summary>'),
+          local: html.includes('<small>high summer</small>'),
+          chip: html.includes('data-gazetteer-id="realms:C1"'),
+          results: closed.resultsHtml([{ title: 'A', label: 'City', gazetteerId: 'cities:C1', path: '' }], {}),
+          empty: closed.resultsHtml([], { query: 'zz' }),
+          groups: closed.groupsHtml('lands').includes('data-gazetteer-group="lands" class="active"'),
+          url: gazetteer.figureUrl('w 1', '01_relief.png'),
+          badUrl: gazetteer.figureUrl('w1', 'codex/x.md'),
+        };
+    """)
+    assert result["escaped"] is True
+    assert result["figure"] is True and result["insertDisabled"] is True
+    assert result["noFigureWhenUnmapped"] is True
+    assert result["storyClosed"] is True and result["storyOpen"] is True
+    assert result["local"] is True and result["chip"] is True
+    assert 'data-gazetteer-id="cities:C1"' in result["results"]
+    assert "Nothing in the world or the vault answers to “zz”." in result["empty"]
+    assert result["groups"] is True
+    assert result["url"] == "/api/worlds/w%201/file/01_relief.png" and result["badUrl"] is None
+
+
+HARNESS = """
+    const nodes = new Map();
+    const listeners = [];
+    function control(id) {
+      if (!nodes.has(id)) {
+        nodes.set(id, { id, innerHTML: '', textContent: '', value: '', dataset: {},
+          addEventListener(type, handler) { listeners.push(['add', id, type]); this['on' + type] = handler; },
+          removeEventListener(type) { listeners.push(['remove', id, type]); },
+          contains() { return true; },
+          querySelector() { return null; },
+        });
+      }
+      return nodes.get(id);
+    }
+    const content = control('dossier-content');
+    const doc = { getElementById: id => ([...nodes.values()].some(node => String(node.innerHTML).includes(`id="${id}"`)) ? control(id) : null) };
+    const state = { activeWorldId: 'w1', activeCodexView: 'gazetteer', codexSearchQuery: '' };
+    const calls = [];
+    const switched = [];
+    const focused = [];
+    const copied = [];
+    const handed = [];
+    const announced = [];
+    const rendered = [];
+    const index = { world: 'Testland', entries: [
+      { id: 'world:world', kind: 'world', group: 'world', name: 'Testland', subtitle: 'the planet', kind_label: 'World', page: null, search: 'testland', rank: 0 },
+      { id: 'cities:C1', kind: 'cities', group: 'places', name: 'Zhargundbar', subtitle: 'Capital · Old Kingdom', kind_label: 'Settlement', page: 'codex/_generated/cities/Zhargundbar.md', search: 'zhargundbar capital', rank: 0 },
+      { id: 'cities:t1', kind: 'cities', group: 'places', name: 'Zharrond', subtitle: 'Town', kind_label: 'Settlement', page: null, search: 'zharrond town', rank: 2 },
+      { id: 'realms:C1', kind: 'realms', group: 'peoples', name: 'Old Kingdom', subtitle: 'Kingdom', kind_label: 'Realm', page: null, search: 'old kingdom', rank: 0 },
+    ] };
+    const fetch = async url => {
+      calls.push(url);
+      if (url.endsWith('/gazetteer')) return { ok: true, status: 200, json: async () => index };
+      if (url.includes('/gazetteer/entry?id=cities%3AC1')) return { ok: true, status: 200, json: async () => dossier };
+      if (url.includes('/gazetteer/entry')) return { ok: false, status: 404, json: async () => ({ error: 'No such thing' }) };
+      if (url.includes('/file/')) return { ok: true, status: 200, text: async () => '# Zhargundbar' };
+      return { ok: false, status: 500, json: async () => ({}) };
+    };
+    const controller = gazetteer.create({
+      document: doc, state, elements: { dossierContent: content }, fetch,
+      escapeHtml: value => String(value ?? '').replace(/</g, '&lt;'),
+      selectView: view => switched.push(['view', view]),
+      switchTab: tab => switched.push(['tab', tab]),
+      focusMap: (lat, lon) => focused.push([lat, lon]),
+      copyText: async text => { copied.push(text); },
+      announce: (...args) => announced.push(args[1]),
+      renderMarkdown: (target, markdown) => { rendered.push(markdown); target.textContent = 'rendered'; },
+      openInManuscript: id => handed.push(id),
+    });
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
+    result = _run(DOSSIER + HARNESS + """
+        controller.init(); controller.init();
+        controller.render();
+        const beforeIndex = control('gazetteer-results').innerHTML.includes('Reading the world');
+        await controller.loadIndex();
+        controller.render();
+        const start = content.innerHTML;
+        // Typing into the view's own search box updates only the result list.
+        control('gazetteer-search').value = 'zhar';
+        content.oninput({ target: { id: 'gazetteer-search', value: 'zhar' } });
+        const results = control('gazetteer-results').innerHTML;
+        // Picking a result shows the dossier and its vault page, and hides the browse list.
+        content.onclick({ target: { closest: selector => selector === '[data-gazetteer-id]' ? { dataset: { gazetteerId: 'cities:C1' } } : null } });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const article = content.innerHTML;
+        const listWhileOpen = control('gazetteer-results').innerHTML;
+        const pageBody = control('gazetteer-page-body').textContent;
+        // Actions.
+        content.onclick({ target: { closest: selector => selector === '[data-gazetteer-action]' ? { dataset: { gazetteerAction: 'map' } } : null } });
+        content.onclick({ target: { closest: selector => selector === '[data-gazetteer-action]' ? { dataset: { gazetteerAction: 'manuscript' } } : null } });
+        await controller.copyBrief();
+        // A chip opens the next entry; an unknown one reports its error.
+        content.onclick({ target: { closest: selector => selector === '[data-gazetteer-id]' ? { dataset: { gazetteerId: 'cities:t9' } } : null } });
+        await new Promise(resolve => setTimeout(resolve, 50));
+        const failed = content.innerHTML;
+        // The Codex search box searches the gazetteer too.
+        state.codexSearchQuery = 'old';
+        controller.render();
+        const sideRows = control('gazetteer-results').innerHTML;
+        // show() switches to the Codex tab and view; resolveName reads the index.
+        await controller.show('cities:C1');
+        const resolved = [controller.resolveName('zhargundbar'), controller.resolveName('Nowhere')];
+        // A different world empties the view.
+        state.activeWorldId = 'w2';
+        controller.render();
+        controller.dispose();
+        return { beforeIndex, start: { chips: (start.match(/data-gazetteer-id=/g) || []).length, lead: start.includes('Gazetteer · Testland') },
+                 results, listWhileOpen, article: { name: article.includes('<h3>Zhargundbar</h3>'), kind: article.includes('>Settlement<'),
+                   subtitle: article.includes('said zhar-gund-BAR, “home of the molten flow”'), sections: (article.match(/<details class="ms-section" open>/g) || []).length,
+                   write: article.includes('data-gazetteer-action="manuscript"') },
+                 pageBody, rendered, focused, handed, copied, announced, failed: failed.includes('No such thing'),
+                 sideRows, resolved, worldChanged: controller.view.worldId, listeners,
+                 calls: calls.filter(url => url.includes('/gazetteer/entry') || url.includes('/file/')), switched };
+    """)
+    assert result["beforeIndex"] is True
+    assert result["start"] == {"chips": 2, "lead": True}  # the world and its one capital
+    assert 'data-gazetteer-id="cities:C1"' in result["results"] and 'cities:t1' in result["results"]
+    assert "realms:C1" not in result["results"]
+    assert result["listWhileOpen"] == ""
+    assert result["article"] == {"name": True, "kind": True, "subtitle": True, "sections": 7, "write": True}
+    assert result["pageBody"] == "rendered" and result["rendered"] == ["# Zhargundbar", "# Zhargundbar"]  # open, then show
+    assert result["focused"] == [[20.1, -77.6]] and result["handed"] == ["cities:C1"]
+    assert result["copied"] == ["## Zhargundbar"] and "Brief copied" in result["announced"]
+    assert result["failed"] is True
+    assert 'data-gazetteer-id="realms:C1"' in result["sideRows"] and "cities:C1" not in result["sideRows"]
+    assert result["resolved"] == ["cities:C1", None]
+    assert result["switched"][-2:] == [["tab", "dossier"], ["view", "gazetteer"]]
+    assert result["worldChanged"] == "w2"
+    assert result["listeners"] == [
+        ["add", "dossier-content", "click"], ["add", "dossier-content", "input"],
+        ["remove", "dossier-content", "input"], ["remove", "dossier-content", "click"],
+    ]
+    assert result["calls"] == [
+        "/api/worlds/w1/gazetteer/entry?id=cities%3AC1", "/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md",
+        "/api/worlds/w1/gazetteer/entry?id=cities%3At9",
+        "/api/worlds/w1/gazetteer/entry?id=cities%3AC1", "/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md",
+    ]
+
+
+def test_markup_loads_the_module_before_its_consumers_and_lists_the_view():
+    assert '<script src="gazetteer.js"></script>' in INDEX
+    assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="manuscript.js"')
+    assert INDEX.index('src="gazetteer.js"') < INDEX.index('src="codex-browser.js"')
+    assert 'class="codex-nav-link" data-view="gazetteer">Gazetteer</a>' in INDEX

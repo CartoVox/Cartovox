@@ -245,3 +245,43 @@ def test_writing_transfers_export_and_import_through_owned_controls():
     assert result["requests"][0][1]["source"] == "ellipsus"
     assert result["status"].startswith("Imported as codex/Author imports/")
     assert result["announced"] == "Writing imported"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_gazetteer_view_and_names_without_a_lore_page_route_to_the_gazetteer():
+    result = _run("""
+      const events = [];
+      const content = { innerHTML: '', textContent: '', replaceChildren() {}, addEventListener() {}, contains() { return true; } };
+      const search = { value: '', addEventListener() {} };
+      const state = { activeCodexView: 'overview', activeWorldData: { lore: {
+        realms: [{ name: 'Old Kingdom', capital: 'Zhargundbar' }],
+        cultures: [{ name: 'The Zhari', primary_hearth: 'Zhargundbar' }],
+        places_of_power: [{ name: 'Phlagulhu' }],
+      } } };
+      const known = { zhargundbar: 'cities:C1', 'the long water': 'rivers:R1' };
+      const controller = codex.create({
+        document: { querySelectorAll() { return []; } }, state,
+        elements: { dossierContent: content, codexSearchInput: search },
+        renderers: { overview: () => '# Overview' },
+        renderGazetteer: () => events.push(['render-gazetteer']),
+        primeGazetteer: () => events.push(['prime']),
+        resolveGazetteer: title => known[String(title).toLowerCase()] || null,
+        openGazetteer: id => events.push(['open', id]),
+      });
+      controller.openArticle('Old Kingdom');
+      const realmView = state.activeCodexView;
+      controller.openArticle('Zhargundbar');
+      controller.openArticle('The Long Water');
+      controller.openArticle('Phlagulhu');
+      const powerView = state.activeCodexView;
+      controller.openArticle('Nowhere Named');
+      state.activeCodexView = 'gazetteer';
+      controller.render();
+      return { realmView, powerView, events, searched: state.codexSearchQuery, content: content.innerHTML };
+    """)
+    assert result["realmView"] == "realms" and result["powerView"] == "places_of_power"
+    assert result["events"] == [
+        ["prime"], ["open", "cities:C1"], ["open", "rivers:R1"], ["prime"], ["prime"], ["prime"], ["render-gazetteer"],
+    ]
+    assert result["searched"] == "nowhere named"
+    assert result["content"] == ""

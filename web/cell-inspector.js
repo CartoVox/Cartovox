@@ -101,6 +101,11 @@
           if (target) context.openCanon?.({ ...activeCoordinates, subject: target.subject });
           return;
         }
+        const gazetteer = event.target?.closest?.('[data-cell-gazetteer]');
+        if (gazetteer && activeCoordinates?.worldId === state.activeWorldId) {
+          context.openGazetteer?.(gazetteer.dataset.cellGazetteer);
+          return;
+        }
         const rename = event.target?.closest?.('[data-cell-name-entity]');
         if (rename && activeCoordinates
             && state.activeWorldId === activeCoordinates.worldId
@@ -413,6 +418,15 @@
           ? cellMeasurement('length-m', h.tidal_range_m, 2)
           : h.tidal_scope === 'lake_unresolved' ? 'Not modelled for lakes'
           : h.tidal_scope === 'inland' ? 'Not applicable inland' : cellValue(null);
+        // Everything the world knows about the names at this cell lives in
+        // the gazetteer; one button per name, only when a host can open it.
+        const gazetteerLinks = typeof context.openGazetteer === 'function' ? [
+          [civ.settlement?.name_entity_id, civ.settlement?.name],
+          [civ.realm_entity_id, civ.realm],
+          [nr.id ? `lands:${nr.id}` : null, nr.name],
+          [e.biome_id != null && !isWater ? `biomes:${e.biome_id}` : null, e.biome],
+        ].filter(([id, name]) => id && name).map(([id, name]) =>
+          `<button type="button" class="cell-name-button" data-cell-gazetteer="${escapeHtml(id)}">${escapeHtml(name)}</button>`) : [];
         const renameControl = (name, entityId) => {
           if (!name || !entityId) return cellValue(name);
           return `<button type="button" class="cell-name-button"
@@ -535,7 +549,8 @@
               ['Founder crops', cellValue((d.local_cradle || d.first_origin)?.founder_crops?.join(', '))],
             ] : []),
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
-          ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}</section>
+            ...(gazetteerLinks.length ? [['Read the dossier', gazetteerLinks.join(' ')]] : []),
+          ])}${d ? '<p class="cell-grid-note">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>
           <section id="cell-why" class="cell-why" tabindex="-1">
             <h4>Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm">Explain this cell</button>

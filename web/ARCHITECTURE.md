@@ -177,6 +177,44 @@ Manuscript checks validate explicit links and available figure files. Word
 targets remain progress information; prose capitalization does not imply a
 continuity issue.
 
+The World panel is backed by `world/gazetteer.py`, a read-only service that
+indexes every named thing in a saved world (`build_gazetteer_index`, cached
+on the saved files' stamps) and assembles one dossier per id
+(`build_gazetteer_entry`). Ids are `kind:feature` and follow the name
+registry (`cities:C1`, `realms:C3`, `ranges:M1`, `lands:phys_0035`,
+`biomes:12`, `tongues:khorash`, `world:world`). A dossier is a list of
+sections whose facts carry a status (`measured`, `derived`, `suggestion`,
+`authored`, `prompt`) plus typed blocks the panel renders itself: seasons,
+senses, neighbours with travel estimates, landmarks, related entries, lexicon,
+figures, pages, caveats and a `brief_markdown` for pinning or copying. Point
+readings reuse `world/cell_inspector.py`; seasonal fields are read at their
+own resolution. `manuscript.js` searches the index beside the vault link
+targets (`searchWorld`, folding vault pages that name a gazetteer entry),
+resolves a `[[link]]` to its dossier first (`gazetteerIdFor`) and otherwise
+shows the page alone, and renders dossiers with the escaped-HTML helpers only.
+The routes are `GET /api/worlds/{id}/gazetteer` (index, `q`/`kind`/`group`
+search, `resolve`) and `GET /api/worlds/{id}/gazetteer/entry?id=`; both are
+governed as `world.gazetteer` and `tests/test_gazetteer.py` hashes the world
+folder around every read.
+
+`web/gazetteer.js` (`AtlasGazetteer`) is the shared front of that service
+and loads before `manuscript.js` and `codex-browser.js`. Its pure part
+(`searchWorld`, `gazetteerIdFor`, `renderers`, `figureUrl`) takes every
+dependency as an argument; the manuscript panel calls it with its own escaper
+and figure policy. Its `create` owns the Codex tab's Gazetteer view under the
+domain lifecycle contract: it renders into the codex content area only while
+`state.activeCodexView === 'gazetteer'`, delegates one click and one input
+listener, honours the Codex search box, and hands a dossier to the manuscript
+panel ("Write with it"). `codex-browser.js` asks it to prime the index when a
+world renders and routes a `[[link]]` to the gazetteer when no realm, culture
+or place-of-power page owns that name; capitals therefore open their own
+dossier rather than the realm page. `cell-inspector.js` lists a "Read the
+dossier" button per name at the cell (settlement, realm, natural region,
+biome) when a host supplies `openGazetteer`; app.js routes all of these
+through `gazetteerDomain.show(id)`, which opens the Codex tab on that entry.
+The manuscript panel can also show the world reference with no chapter open,
+the same way it shows the trash.
+
 
 ## Voxel terrain
 

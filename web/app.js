@@ -390,9 +390,12 @@ const manuscriptDomain = window.AtlasManuscript.create({
   editorKit: window.AtlasEditorKit || null,
   renderMarkdown: (target, markdown) => codexBrowserDomain.renderMarkdown(target, markdown),
   openCodexArticle: title => codexBrowserDomain.openArticle(title),
+  openGazetteerInCodex: id => gazetteerDomain.show(id),
   openExternal: (url, target) => window.open(url, target),
   print: () => window.print(),
   switchTab,
+  focusMap: (latitude, longitude) => focusWorldMapCoordinate(latitude, longitude, 'relief', true),
+  copyText: text => navigator.clipboard.writeText(text),
   FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
@@ -515,6 +518,10 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
     names: (_lore, world) => codexContentDomain.namesDocument(world),
   },
   renderLands: renderLandsView,
+  renderGazetteer: () => gazetteerDomain.render(),
+  primeGazetteer: () => gazetteerDomain.prime(),
+  resolveGazetteer: title => gazetteerDomain.resolveName(title),
+  openGazetteer: id => gazetteerDomain.show(id),
   showAuthorQuestionOnMap: codexContentDomain.showQuestionOnMap,
   openAuthorQuestionEditor: codexContentDomain.openQuestionEditor,
   handleInlineAnswer: (action, id) => codexContentDomain.handleInlineAnswer(action, id),
@@ -528,6 +535,27 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   openExternal: (url, target) => window.open(url, target),
   switchTab,
 });
+
+const gazetteerDomain = window.AtlasGazetteer.create({
+  document,
+  state,
+  elements: { dossierContent: elements.dossierContent },
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  selectView: view => codexBrowserDomain.openView(view),
+  focusMap: (latitude, longitude) => focusWorldMapCoordinate(latitude, longitude, 'relief', true),
+  copyText: text => navigator.clipboard.writeText(text),
+  announce: announceInteraction,
+  renderMarkdown: (target, markdown) => codexBrowserDomain.renderMarkdown(target, markdown),
+  openInManuscript: id => {
+    switchTab('manuscript');
+    return manuscriptDomain.openGazetteerEntry(id, { reveal: true });
+  },
+});
+
+function openGazetteerEntry(id) {
+  return gazetteerDomain.show(id);
+}
 
 const geologicHistoryDomain = window.AtlasGeologicHistory.create({
   document,
@@ -1168,6 +1196,7 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   },
   claimWorldPanel,
   showLandRegionPage,
+  openGazetteer: id => gazetteerDomain.show(id),
   renameCanonicalName: renameCanonicalNameFromMap,
   selectMapView,
   requestTextInput,
@@ -1459,6 +1488,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupLandsBrowser();
   setupCodexContent();
   setupCodexBrowser();
+  gazetteerDomain.init();
   setupTrash();
   setupCreatePresets();
   setupCelestialSettings();

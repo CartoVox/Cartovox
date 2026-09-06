@@ -815,6 +815,48 @@ def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def get_gazetteer(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """Every named thing in the world, searchable; or the id a bare name means."""
+    from world.gazetteer import (
+        build_gazetteer_index, find_gazetteer_id, search_gazetteer,
+    )
+
+    try:
+        resolve = query_value(query, "resolve", "")
+        if resolve:
+            return JsonResponse({
+                "name": resolve, "id": find_gazetteer_id(world_dir, resolve)})
+        index = build_gazetteer_index(world_dir)
+        needle = query_value(query, "q", "")
+        kind = query_value(query, "kind", "")
+        group = query_value(query, "group", "")
+        if needle or kind or group or query_value(query, "limit", ""):
+            limit = query_value(query, "limit", "40")
+            return JsonResponse(search_gazetteer(
+                index, needle, kind, group,
+                int(limit) if str(limit).isdigit() else 40))
+        return JsonResponse(index)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """The writer's dossier for one gazetteer id."""
+    from world.gazetteer import build_gazetteer_entry
+
+    entry_id = query_value(query, "id", "")
+    if not entry_id:
+        return JsonResponse({"error": "A gazetteer id is required"}, 400)
+    try:
+        return JsonResponse(build_gazetteer_entry(world_dir, entry_id))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     """Vault pages a wiki link can target, for the editor's autocomplete."""
@@ -1139,6 +1181,9 @@ WORLD_READ_ROUTES = (
                  "climate-plausibility", get_climate_plausibility),
     _world_route("/api/worlds/{world_id}/feature-selection",
                  "feature-selection", get_feature_selection),
+    _world_route("/api/worlds/{world_id}/gazetteer/entry", "gazetteer/entry",
+                 get_gazetteer_entry),
+    _world_route("/api/worlds/{world_id}/gazetteer", "gazetteer", get_gazetteer),
     _world_route("/api/worlds/{world_id}/manuscript/chapter",
                  "manuscript/chapter", get_manuscript_chapter),
     _world_route("/api/worlds/{world_id}/manuscript/history",

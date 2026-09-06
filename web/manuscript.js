@@ -169,6 +169,11 @@
     return (targets || []).find(row => String(row.title || '').toLowerCase() === stem) || null;
   }
 
+  const gazetteerKit = (typeof globalThis !== 'undefined' && globalThis.AtlasGazetteer)
+    || (typeof require === 'function' ? require('./gazetteer.js') : null);
+  const searchWorld = gazetteerKit ? gazetteerKit.searchWorld : () => [];
+  const gazetteerIdFor = gazetteerKit ? gazetteerKit.gazetteerIdFor : () => null;
+
   function encodePath(path) {
     return String(path || '').split('/').map(encodeURIComponent).join('/');
   }
@@ -258,8 +263,11 @@
     const announceInteraction = context.announceInteraction || (() => {});
     const renderMarkdown = context.renderMarkdown || null;
     const openCodexArticle = context.openCodexArticle || null;
+    const openGazetteerInCodex = context.openGazetteerInCodex || null;
     const openExternal = context.openExternal || (() => {});
     const switchTab = context.switchTab || (() => {});
+    const focusMap = context.focusMap || null;
+    const copyText = context.copyText || null;
     const FileReaderClass = context.FileReader
       || (typeof globalThis !== 'undefined' ? globalThis.FileReader : null);
     const printPage = context.print || (() => {});
@@ -284,6 +292,7 @@
     let searchTimer = null;
     let loadSequence = 0;
     let sideSequence = 0;
+    let gazetteerPromise = null;
     let readSequence = 0;
     let printRoot = null;
     let printing = false;
@@ -312,6 +321,10 @@
       sideTab: 'world',
       sidePage: null,
       sideQuery: '',
+      sideGroup: '',
+      sideDossier: null,
+      gazetteer: null,
+      gazetteerWorld: null,
       checks: null,
       checksBusy: false,
       reading: false,
@@ -425,6 +438,12 @@
       sideInsert: 'manuscript-side-insert',
       sideBody: 'manuscript-side-body',
       sideEmpty: 'manuscript-side-empty',
+      sideGroups: 'manuscript-side-groups',
+      sideSubtitle: 'manuscript-side-subtitle',
+      sideDossier: 'manuscript-side-dossier',
+      sideBrief: 'manuscript-side-brief',
+      sidePin: 'manuscript-side-pin',
+      sideMap: 'manuscript-side-map',
       styleSizeValue: 'manuscript-style-size-value',
       zoomOut: 'manuscript-zoom-out',
       zoomValue: 'manuscript-zoom-value',
@@ -1132,10 +1151,10 @@
       select.disabled = rows.length === 0;
     }
 
-    function insertFigure(path) {
+    function insertFigure(path, fallbackCaption = '') {
       if (!view.chapter || !surface || !isFigurePath(path)) return;
       const row = (view.figures || []).find(item => item.path === path);
-      const caption = row ? row.label : '';
+      const caption = row ? row.label : String(fallbackCaption || '');
       if (surface.kind === 'prosemirror') surface.insertFigure(path, caption);
       else surface.insertText(`![[${path}${caption ? '|' + caption : ''}]]`);
     }
@@ -1429,9 +1448,15 @@
         rememberSide();
         renderSide();
       }
-      const targets = await loadLinkTargets();
+      const [targets, gazetteer] = await Promise.all([loadLinkTargets(), loadGazetteer()]);
       if (sequence !== sideSequence) return null;
       const row = resolveLinkTarget(targets, target);
+      const entryId = gazetteerIdFor(gazetteer, row ? row.title : target);
+      if (entryId) {
+        await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence });
+        return view.sidePage;
+      }
+      view.sideDossier = null;
       if (!row) {
         view.sidePage = { title: String(target || ''), missing: true, markdown: '', kind: '', label: '' };
         renderSide();
@@ -1453,6 +1478,165 @@
       view.sidePage = { ...row, markdown, failed };
       renderSide();
       return view.sidePage;
+    }
+
+    // ------------------------------------------------------------------
+    // Gazetteer: the world's own dossier for any named thing
+    // ------------------------------------------------------------------
+
+    function gazetteerUrl(worldId, suffix = '', params = null) {
+      const base = `/api/worlds/${encodeURIComponent(worldId)}/gazetteer${suffix}`;
+      if (!params) return base;
+      const query = Object.entries(params)
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+        .join('&');
+      return `${base}?${query}`;
+    }
+
+    async function loadGazetteer({ force = false } = {}) {
+      const worldId = view.worldId;
+      if (!worldId) return null;
+      if (!force && view.gazetteer && view.gazetteerWorld === worldId) return view.gazetteer;
+      if (gazetteerPromise && !force) return gazetteerPromise;
+      gazetteerPromise = (async () => {
+        let result;
+        try {
+          result = await api(gazetteerUrl(worldId));
+        } catch (error) {
+          result = { ok: false, status: 0, body: null };
+        }
+        if (!result.ok || view.worldId !== worldId || !Array.isArray(result.body?.entries)) {
+          return view.gazetteer;
+        }
+        view.gazetteer = result.body;
+        view.gazetteerWorld = worldId;
+        return view.gazetteer;
+      })();
+      try {
+        return await gazetteerPromise;
+      } finally {
+        gazetteerPromise = null;
+      }
+    }
+
+    /* Open the dossier for one gazetteer id, and the vault page behind it
+       when there is one. `sequence` lets a caller that already claimed the
+       panel hand its turn over instead of taking a new one. */
+    async function openGazetteerEntry(entryId, { reveal = false, pagePath = '', sequence = null } = {}) {
+      if (!view.worldId || !entryId) return null;
+      const turn = sequence ?? ++sideSequence;
+      if (reveal) {
+        view.sideTab = 'world';
+        if (!view.sideOpen) view.sideOpen = true;
+        rememberSide();
+      }
+      view.sideDossier = null;
+      view.sidePage = { title: '', path: pagePath || '', kind: 'gazetteer', label: 'Reading the world…', loading: true, markdown: '' };
+      renderSide();
+      let result;
+      try {
+        result = await api(gazetteerUrl(view.worldId, '/entry', { id: entryId }));
+      } catch (error) {
+        result = { ok: false, status: 0, body: { error: error.message } };
+      }
+      if (turn !== sideSequence) return null;
+      if (!result.ok || !Array.isArray(result.body?.sections)) {
+        view.sidePage = { title: String(entryId), path: '', kind: '', label: '', missing: true, failed: true, markdown: '' };
+        announceInteraction('failed', 'The world could not answer', result.body?.error || 'The dossier could not be read.');
+        renderSide();
+        return null;
+      }
+      const dossier = result.body;
+      const page = (dossier.pages || []).find(row => /^codex\//.test(String(row.path || '')))
+        || (pagePath ? { path: pagePath, title: dossier.name } : null);
+      view.sideDossier = dossier;
+      view.sidePage = {
+        title: dossier.name, path: page ? page.path : '', kind: dossier.kind, label: dossier.kind_label,
+        missing: !page, loading: Boolean(page), failed: false, markdown: '',
+      };
+      renderSide();
+      if (page) {
+        let markdown = '';
+        let failed = false;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(view.worldId)}/file/${encodePath(page.path)}`);
+          if (!response.ok) failed = true;
+          else markdown = await response.text();
+        } catch (error) {
+          failed = true;
+        }
+        if (turn !== sideSequence) return null;
+        view.sidePage = { ...view.sidePage, markdown, failed, loading: false };
+        renderSide();
+      }
+      return dossier;
+    }
+
+    function openWorldRow(row) {
+      if (!row) return null;
+      view.sideQuery = '';
+      const search = el(ids.sideSearch);
+      if (search) search.value = '';
+      if (row.gazetteerId) return openGazetteerEntry(row.gazetteerId, { pagePath: row.path || '' });
+      return openLinkTarget(row.path || row.title);
+    }
+
+    async function copyBrief() {
+      const dossier = view.sideDossier;
+      if (!dossier?.brief_markdown) return false;
+      try {
+        if (typeof copyText !== 'function') throw new Error('No clipboard');
+        await copyText(dossier.brief_markdown);
+        announceInteraction('completed', 'Brief copied', `${dossier.name} is on the clipboard as Markdown.`);
+        return true;
+      } catch (error) {
+        announceInteraction('failed', 'Brief not copied', error.message || 'The clipboard is not available.');
+        return false;
+      }
+    }
+
+    /* Keep the dossier with the chapter: appended to its private notes, which
+       stay in the manifest and never reach an export. */
+    function pinBriefToNotes() {
+      const dossier = view.sideDossier;
+      const notes = el(ids.planNotes);
+      if (!dossier?.brief_markdown || !view.chapter || !notes) return false;
+      const existing = String(notes.value || '');
+      if (existing.includes(dossier.brief_markdown.trim())) {
+        announceInteraction('completed', 'Already pinned', `${dossier.name} is in this chapter's notes.`);
+        return true;
+      }
+      notes.value = (existing.trim() ? `${existing.replace(/\s+$/, '')}\n\n` : '') + dossier.brief_markdown;
+      scheduleDetailsSave();
+      announceInteraction('completed', 'Pinned to chapter notes', `${dossier.name} now travels with this chapter's plan.`);
+      return true;
+    }
+
+    function showDossierOnMap() {
+      const location = view.sideDossier?.location;
+      if (!location || typeof focusMap !== 'function') return false;
+      focusMap(location.lat, location.lon);
+      return true;
+    }
+
+    function dossierRenderers() {
+      if (!gazetteerKit) return null;
+      return gazetteerKit.renderers({
+        escapeHtml,
+        figureSrc: path => figureSrc(view.worldId, path),
+        canInsertFigure: Boolean(view.chapter),
+      });
+    }
+
+    function dossierHtml(dossier) {
+      const draw = dossierRenderers();
+      return draw && dossier ? draw.dossierHtml(dossier) : '';
+    }
+
+    function quickStartHtml() {
+      const draw = dossierRenderers();
+      return draw ? draw.quickStartHtml(view.gazetteer) : '';
     }
 
     async function runChecks() {
@@ -1641,22 +1825,30 @@
       renderTrash();
       renderStyleForm();
       renderChecks();
+      const groups = el(ids.sideGroups);
+      if (groups && typeof groups.querySelectorAll === 'function') {
+        groups.querySelectorAll('[data-group]').forEach(button => {
+          const active = String(button.dataset.group || '') === view.sideGroup;
+          button.classList.toggle('active', active);
+          button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      }
       const results = el(ids.sideResults);
       if (results) {
         const query = view.sideQuery.trim();
-        if (!query) {
+        if (!query && !view.sideGroup) {
           results.innerHTML = '';
-        } else if (!view.linkTargets) {
-          results.innerHTML = '<li class="manuscript-link-empty">Looking up vault pages…</li>';
-          loadLinkTargets().then(() => renderSide());
+        } else if (!view.linkTargets || (!view.gazetteer && view.gazetteerWorld !== view.worldId)) {
+          results.innerHTML = '<li class="manuscript-link-empty">Reading the world…</li>';
+          Promise.all([loadLinkTargets(), loadGazetteer()]).then(() => {
+            if (!view.gazetteer) view.gazetteerWorld = view.worldId;
+            renderSide();
+          });
         } else {
-          const rows = filterLinkTargets(view.linkTargets, query, 12);
-          results.innerHTML = rows.length ? rows.map(row =>
-            `<li><button type="button" class="manuscript-link-item" data-path="${escapeHtml(row.path)}" data-title="${escapeHtml(row.title)}">
-              <span class="manuscript-link-title">${escapeHtml(row.title)}</span>
-              <span class="manuscript-link-kind">${escapeHtml(row.label || '')}</span>
-            </button></li>`).join('')
-            : `<li class="manuscript-link-empty">No vault page matches “${escapeHtml(query)}”.</li>`;
+          const rows = searchWorld(view.gazetteer, view.linkTargets, query, view.sideGroup, query ? 14 : 30);
+          const draw = dossierRenderers();
+          results.innerHTML = draw ? draw.resultsHtml(rows, { query })
+            : `<li class="manuscript-link-empty">Nothing in the world or the vault answers to “${escapeHtml(query)}”.</li>`;
         }
       }
       const article = el(ids.sideArticle);
@@ -1667,29 +1859,56 @@
         empty.classList?.toggle?.('hidden', Boolean(page));
         if (!page) {
           const mentions = chapterLinks(view.text);
-          empty.innerHTML = mentions.length
+          empty.innerHTML = (mentions.length
             ? `<p>World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
-            : '<p>Search above, type <span class="manuscript-wikilink">[[</span> in the chapter, or click a linked name to bring the world beside the draft.</p>';
+            : '<p>Search any city, realm, river, range, sea, desert, region, biome, culture or tongue above; type <span class="manuscript-wikilink">[[</span> in the chapter; or click a linked name. The world answers with its climate, seasons, people, roads and story material beside the draft.</p>')
+            + quickStartHtml();
+          if (!view.gazetteer && view.worldId && view.gazetteerWorld !== view.worldId) {
+            loadGazetteer().then(() => {
+              if (!view.gazetteer) view.gazetteerWorld = view.worldId;
+              else if (!view.sidePage && view.sideOpen && view.sideTab === 'world') renderSide();
+            });
+          }
         }
       }
       if (!page) return;
+      const dossier = view.sideDossier;
       const title = el(ids.sideTitle);
       if (title) title.textContent = page.title;
       const kind = el(ids.sideKind);
       if (kind) {
-        kind.textContent = page.missing ? 'No page in the vault yet'
-          : page.loading ? 'Loading…'
-            : page.failed ? 'The page could not be read'
-              : (page.label || 'Page');
+        kind.textContent = dossier ? (dossier.kind_label || 'Entry')
+          : page.missing ? 'No page in the vault yet'
+            : page.loading ? 'Loading…'
+              : page.failed ? 'The page could not be read'
+                : (page.label || 'Page');
+      }
+      const subtitle = el(ids.sideSubtitle);
+      if (subtitle) {
+        const say = dossier?.pronunciation || {};
+        const bits = [];
+        if (dossier?.subtitle) bits.push(dossier.subtitle);
+        if (say.say) bits.push(`said ${say.say}${say.gloss ? `, “${say.gloss}”` : ''}`);
+        subtitle.textContent = bits.join(' · ');
+        subtitle.classList?.toggle?.('hidden', !bits.length);
       }
       const open = el(ids.sideOpen);
-      if (open) open.disabled = Boolean(page.missing || page.loading || page.failed);
+      if (open) open.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed);
       const insert = el(ids.sideInsert);
-      if (insert) insert.disabled = Boolean(page.missing || page.loading || page.failed || !view.chapter);
+      if (insert) insert.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed || !view.chapter);
+      const brief = el(ids.sideBrief);
+      if (brief) brief.disabled = !dossier?.brief_markdown;
+      const pin = el(ids.sidePin);
+      if (pin) pin.disabled = !dossier?.brief_markdown || !view.chapter;
+      const map = el(ids.sideMap);
+      if (map) map.disabled = !dossier?.location || typeof focusMap !== 'function';
+      const dossierBox = el(ids.sideDossier);
+      if (dossierBox) dossierBox.innerHTML = dossier ? dossierHtml(dossier) : '';
       const body = el(ids.sideBody);
       if (!body) return;
       if (page.missing) {
-        body.textContent = 'Nothing in the codex answers to this name. The link still saves as written; a page with this name in the vault will resolve it.';
+        body.textContent = dossier ? ''
+          : 'Nothing in the codex answers to this name. The link still saves as written; a page with this name in the vault will resolve it.';
         return;
       }
       if (page.loading || page.failed) {
@@ -1715,6 +1934,9 @@
       if (view.chapter && (view.worldId !== worldId || options.force) && !await flush()) return null;
       if (view.worldId !== worldId) {
         forgetLinkTargets();
+        view.gazetteer = null;
+        view.gazetteerWorld = null;
+        view.sideDossier = null;
         view.figures = null;
         view.figuresWorld = null;
         view.sidePage = null;
@@ -2569,7 +2791,10 @@
       const empty = el(ids.empty);
       const workspace = el(ids.workspace);
       const open = Boolean(view.chapter);
-      const panelOnly = !open && view.sideOpen && view.sideTab === 'trash';
+      // Trash and the world reference are useful before any chapter is open
+      // (the Codex hands a dossier over with "Write with it"); the side panel
+      // then is the workspace.
+      const panelOnly = !open && view.sideOpen && ['trash', 'world'].includes(view.sideTab);
       const workspaceVisible = open || panelOnly;
       el(ids.main)?.classList?.toggle?.('manuscript-panel-only', panelOnly);
       if (empty) {
@@ -2587,7 +2812,7 @@
       applyStyle();
       if (!open) {
         const title = el(ids.title);
-        if (title) title.textContent = panelOnly ? 'Manuscript trash' : '';
+        if (title) title.textContent = panelOnly ? (view.sideTab === 'world' ? 'World reference' : 'Manuscript trash') : '';
         return;
       }
       mountSurface();
@@ -2824,12 +3049,32 @@
       listen(el(ids.sideResults), 'click', event => {
         const button = event?.target?.closest?.('[data-title]');
         if (!button) return;
-        openLinkTarget(button.dataset.path || button.dataset.title);
+        openWorldRow({ title: button.dataset.title, path: button.dataset.path || '',
+                       gazetteerId: button.dataset.gazetteerId || null });
+      });
+      listen(el(ids.sideGroups), 'click', event => {
+        const button = event?.target?.closest?.('[data-group]');
+        if (!button) return;
+        view.sideGroup = String(button.dataset.group || '');
+        renderSide();
       });
       listen(el(ids.sideEmpty), 'click', event => {
+        const entry = event?.target?.closest?.('[data-gazetteer-id]');
+        if (entry) { openGazetteerEntry(entry.dataset.gazetteerId); return; }
         const button = event?.target?.closest?.('[data-world-link]');
         if (button) openLinkTarget(button.dataset.worldLink);
       });
+      listen(el(ids.sideDossier), 'click', event => {
+        const entry = event?.target?.closest?.('[data-gazetteer-id]');
+        if (entry) { openGazetteerEntry(entry.dataset.gazetteerId); return; }
+        const page = event?.target?.closest?.('[data-open-page]');
+        if (page) { openLinkTarget(page.dataset.openPage); return; }
+        const figure = event?.target?.closest?.('[data-insert-figure]');
+        if (figure && !figure.disabled) insertFigure(figure.dataset.insertFigure, figure.dataset.caption || '');
+      });
+      listen(el(ids.sideBrief), 'click', () => { copyBrief(); });
+      listen(el(ids.sidePin), 'click', () => { pinBriefToNotes(); });
+      listen(el(ids.sideMap), 'click', () => { showDossierOnMap(); });
       listen(el(ids.sideBody), 'click', event => {
         const link = event?.target?.closest?.('[data-wikilink]');
         if (!link) return;
@@ -2838,7 +3083,11 @@
       });
       listen(el(ids.sideOpen), 'click', () => {
         const page = view.sidePage;
-        if (!page || page.missing) return;
+        if (!page || (page.missing && !view.sideDossier)) return;
+        if (view.sideDossier && typeof openGazetteerInCodex === 'function') {
+          openGazetteerInCodex(view.sideDossier.id);
+          return;
+        }
         if (typeof openCodexArticle === 'function') openCodexArticle(page.title);
         switchTab('dossier');
       });
@@ -2885,6 +3134,11 @@
       takeTheirs,
       onInput,
       openLinkTarget,
+      openGazetteerEntry,
+      loadGazetteer,
+      copyBrief,
+      pinBriefToNotes,
+      showDossierOnMap,
       setSideOpen,
       setSideTab,
       setBookStyle,
@@ -2923,6 +3177,8 @@
     linkQueryBefore,
     filterLinkTargets,
     resolveLinkTarget,
+    searchWorld,
+    gazetteerIdFor,
     encodePath,
     isFigurePath,
     figureSrc,

@@ -3199,6 +3199,7 @@
                 <li><a href="#" class="codex-nav-link" data-view="questions">Questions this world raises</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="notes">Your canon</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="lands">Lands</a></li>
+                <li><a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="realms">Realms &amp; geopolitics</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="cultures">Cultures</a></li>
                 <li><a href="#" class="codex-nav-link" data-view="timeline">History</a></li>
@@ -3484,21 +3485,34 @@
                   <div id="manuscript-side-world">
                   <div class="manuscript-side-head">
                     <span class="eyebrow">The world beside the text</span>
-                    <input id="manuscript-side-search" type="search" placeholder="Find a realm, city, region, page…" aria-label="Search vault pages" autocomplete="off">
+                    <input id="manuscript-side-search" type="search" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the world and the vault" autocomplete="off">
+                    <div class="manuscript-side-groups" id="manuscript-side-groups" role="group" aria-label="Narrow the search">
+                      <button type="button" data-group="" class="active" aria-pressed="true">All</button>
+                      <button type="button" data-group="places" aria-pressed="false">Places</button>
+                      <button type="button" data-group="peoples" aria-pressed="false">Peoples</button>
+                      <button type="button" data-group="lands" aria-pressed="false">Lands</button>
+                      <button type="button" data-group="waters" aria-pressed="false">Waters</button>
+                      <button type="button" data-group="pages" aria-pressed="false">Pages</button>
+                    </div>
                     <ul id="manuscript-side-results" class="manuscript-side-results"></ul>
                   </div>
                   <div class="manuscript-side-empty" id="manuscript-side-empty">
-                    <p>Click a <span class="manuscript-wikilink">[[link]]</span> in the chapter, or search above, to read that codex page here without leaving the manuscript.</p>
+                    <p>Search any named thing in the world, type <span class="manuscript-wikilink">[[</span> in the chapter, or click a linked name. The world answers with its climate, seasons, people, roads and story material beside the draft.</p>
                   </div>
                   <article class="manuscript-side-article hidden" id="manuscript-side-article">
                     <header>
                       <span class="manuscript-side-kind" id="manuscript-side-kind"></span>
                       <h3 id="manuscript-side-title"></h3>
+                      <p class="manuscript-side-subtitle hidden" id="manuscript-side-subtitle"></p>
                       <div class="manuscript-side-page-actions">
-                        <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm">Insert link</button>
+                        <button type="button" id="manuscript-side-insert" class="btn btn-primary btn-sm" title="Insert a [[link]] to this name at the cursor">Insert link</button>
+                        <button type="button" id="manuscript-side-pin" class="btn btn-ghost btn-sm" title="Append this brief to the chapter's private notes">Pin to notes</button>
+                        <button type="button" id="manuscript-side-brief" class="btn btn-ghost btn-sm" title="Copy the brief as Markdown">Copy brief</button>
+                        <button type="button" id="manuscript-side-map" class="btn btn-ghost btn-sm" title="Show this place on the world map">Show on map</button>
                         <button type="button" id="manuscript-side-open" class="btn btn-ghost btn-sm">Open in Codex</button>
                       </div>
                     </header>
+                    <div class="manuscript-dossier" id="manuscript-side-dossier"></div>
                     <div class="manuscript-side-body dossier-content" id="manuscript-side-body"></div>
                   </article>
                   </div>
@@ -4380,6 +4394,7 @@
   <script src="travel.js"></script>
   <script src="campaign.js"></script>
   <script src="chronicle.js"></script>
+  <script src="gazetteer.js"></script>
   <script src="manuscript.js"></script>
   <script src="regional-projects.js"></script>
   <script src="lore-editor.js"></script>

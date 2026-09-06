@@ -427,3 +427,32 @@ def test_failed_canon_save_reopens_the_authors_draft_for_retry():
     assert result['writes'] == 2
     assert 'Your draft is kept' in result['failure']
     assert result['body'].index('cell-section-why-here') < result['body'].index('cell-section-ground')
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_story_layer_offers_the_gazetteer_for_every_name_at_the_cell():
+    result = _run("""
+        const opened = [];
+        const cell = %s;
+        cell.civilization = { realm: 'Old Kingdom', realm_entity_id: 'realms:C1',
+                              settlement: { name: 'Zhargundbar', tier: 'Capital', name_entity_id: 'cities:C1' } };
+        cell.ecology = { biome: 'Woodland', biome_id: 12 };
+        const fetch = async () => ({ ok: true, json: async () => cell });
+        const withHost = cellInspector.create({ ...baseContext, fetch, openGazetteer: id => opened.push(id) });
+        withHost.init();
+        await withHost.inspect(4.5, -6.5);
+        const html = body.innerHTML;
+        const buttons = [...html.matchAll(/data-cell-gazetteer="([^"]+)">([^<]+)</g)].map(m => [m[1], m[2]]);
+        await document.listeners.get('click').values().next().value({
+          target: { closest: selector => selector === '[data-cell-gazetteer]' ? { dataset: { cellGazetteer: 'lands:phys_2' } } : null } });
+        const without = cellInspector.create({ ...baseContext, fetch });
+        without.init();
+        await without.inspect(4.5, -6.5);
+        process.stdout.write(JSON.stringify({ buttons, opened, plain: body.innerHTML.includes('data-cell-gazetteer') }));
+    """ % json.dumps(_cell()))
+    assert result["buttons"] == [
+        ["cities:C1", "Zhargundbar"], ["realms:C1", "Old Kingdom"],
+        ["lands:phys_2", "Second Vale"], ["biomes:12", "Woodland"],
+    ]
+    assert result["opened"] == ["lands:phys_2"]
+    assert result["plain"] is False

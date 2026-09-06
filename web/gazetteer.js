@@ -1,0 +1,630 @@
+/*
+ * Atlas Studio gazetteer.
+ *
+ * The world's own dossier for any named thing: how the manuscript panel and
+ * the Codex tab search the gazetteer index, resolve a bare name to an entry,
+ * and render a dossier. The pure helpers take every dependency as an
+ * argument; `create` owns the Codex tab's Gazetteer view.
+ */
+(function attachAtlasGazetteer(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasGazetteer = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function gazetteerModule() {
+  'use strict';
+
+  const GROUPS = Object.freeze([
+    ['', 'All'], ['places', 'Places'], ['peoples', 'Peoples'], ['lands', 'Lands'],
+    ['waters', 'Waters'], ['pages', 'Pages'],
+  ]);
+  const PAGE_KIND_PRIORITY = Object.freeze({
+    realms: 0, cities: 1, places_of_power: 2, cultures: 3, religions: 4,
+    novels: 5, '': 6, geography: 7, lands: 8,
+  });
+  const STATUS_BADGES = Object.freeze({
+    derived: 'derived', suggestion: 'suggested', authored: 'canon', prompt: 'prompt',
+  });
+  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+)\.png$/;
+
+  function pageKindRank(kind) {
+    const rank = PAGE_KIND_PRIORITY[String(kind || '')];
+    return Number.isFinite(rank) ? rank : 6;
+  }
+
+  function encodePath(path) {
+    return String(path || '').split('/').map(encodeURIComponent).join('/');
+  }
+
+  function figureUrl(worldId, path) {
+    if (!worldId || !FIGURE_RE.test(String(path || '').trim())) return null;
+    return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
+  }
+
+  const GAZETTEER_RANK = Object.freeze({
+    cities: 0, realms: 1, continents: 2, ranges: 2, rivers: 2, powers: 2,
+    cultures: 3, tongues: 3, deserts: 3, lakes: 3, oceans: 3, waters: 3,
+    biomes: 4, lands: 5, world: 1,
+  });
+
+  /* Named things in the world, then vault pages that are not one of them.
+     `group` narrows to a gazetteer group; 'pages' keeps only vault pages. */
+  function searchWorld(gazetteer, targets, query, group = '', limit = 14) {
+    const needle = String(query || '').trim().toLowerCase();
+    const scoreOf = (name, extra) => {
+      if (!needle) return 3;
+      if (name.startsWith(needle)) return 0;
+      if (name.includes(needle)) return 1;
+      if (extra && extra.includes(needle)) return 2;
+      return -1;
+    };
+    const rows = [];
+    const seen = new Set();
+    const fold = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    for (const entry of gazetteer?.entries || []) {
+      seen.add(fold(entry.name));
+      if (entry.kind === 'lands') seen.add(String(entry.id).slice('lands:'.length));
+    }
+    if (group !== 'pages') {
+      for (const entry of gazetteer?.entries || []) {
+        if (group && entry.group !== group) continue;
+        const name = String(entry.name || '').toLowerCase();
+        const score = scoreOf(name, String(entry.search || ''));
+        if (score < 0) continue;
+        rows.push({ score, rank: (GAZETTEER_RANK[entry.kind] ?? 5) * 10 + (entry.rank || 0), row: {
+          title: entry.name, subtitle: entry.subtitle || '', label: entry.kind_label || '',
+          gazetteerId: entry.id, path: entry.page || '',
+        } });
+      }
+    }
+    if (!group || group === 'pages') {
+      for (const target of targets || []) {
+        const title = String(target.title || '').toLowerCase();
+        const phys = /\((phys_[0-9]+)\)$/.exec(title);
+        if (seen.has(fold(title.replace(/\s*\(phys_[0-9]+\)$/, ''))) || (phys && seen.has(phys[1]))) continue;
+        const score = scoreOf(title, '');
+        if (score < 0) continue;
+        rows.push({ score, rank: 60 + pageKindRank(target.kind), row: {
+          title: target.title, subtitle: '', label: target.label || 'Page',
+          gazetteerId: null, path: target.path,
+        } });
+      }
+    }
+    rows.sort((a, b) => a.score - b.score || a.rank - b.rank
+      || a.row.title.localeCompare(b.row.title));
+    return rows.slice(0, limit).map(item => item.row);
+  }
+
+  /* The gazetteer id a page title answers to, from a loaded index. */
+  function gazetteerIdFor(gazetteer, title) {
+    const wanted = String(title || '').split('|')[0].split('#')[0].trim().toLowerCase()
+      .replace(/\.md$/, '').replace(/^.*\//, '');
+    if (!wanted) return null;
+    const phys = /\((phys_[0-9]+)\)$/.exec(wanted);
+    const bare = wanted.replace(/\s*\(phys_[0-9]+\)$/, '');
+    let best = null;
+    for (const entry of gazetteer?.entries || []) {
+      if (phys && entry.id === `lands:${phys[1]}`) return entry.id;
+      if (String(entry.name || '').toLowerCase() !== bare) continue;
+      const rank = GAZETTEER_RANK[entry.kind] ?? 5;
+      if (!best || rank < best.rank) best = { rank, id: entry.id };
+    }
+    return best ? best.id : null;
+  }
+
+
+  /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
+     escaper; `figureSrc` maps a figure path to a URL or null. */
+  function renderers({ escapeHtml, figureSrc = () => null, canInsertFigure = false, openAll = false } = {}) {
+    const esc = escapeHtml || (value => String(value ?? ''));
+
+    function badgeHtml(status, statuses) {
+      const word = STATUS_BADGES[status];
+      if (!word) return '';
+      const title = statuses?.[status] || '';
+      return ` <span class="ms-badge ms-badge-${esc(status)}" title="${esc(title)}">${esc(word)}</span>`;
+    }
+
+    function factsHtml(facts, statuses) {
+      if (!facts?.length) return '';
+      return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(fact.value)}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+    }
+
+    function itemsHtml(items, statuses) {
+      if (!items?.length) return '';
+      return `<ul class="ms-items">${items.map(item => {
+        if (typeof item === 'string') return `<li>${esc(item)}</li>`;
+        return `<li class="ms-item ms-item-${esc(item.kind || 'note')}"><strong>${esc(item.title || '')}</strong>${badgeHtml(item.status, statuses)}${item.text ? `<span>${esc(item.text)}</span>` : ''}${item.question ? `<em>${esc(item.question)}</em>` : ''}${item.evidence ? `<small>${esc(item.evidence)}</small>` : ''}</li>`;
+      }).join('')}</ul>`;
+    }
+
+    function sectionHtml(section, statuses, open) {
+      if (!section) return '';
+      const paragraphs = (section.paragraphs || []).map(text => `<p>${esc(text)}</p>`).join('');
+      return `<details class="ms-section"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses)}${itemsHtml(section.items, statuses)}</details>`;
+    }
+
+    function seasonsHtml(seasons) {
+      if (!seasons?.length) return '';
+      const rows = seasons.map(row => {
+        const local = row.local_label && row.local_label !== String(row.label || '').toLowerCase()
+          ? ` <small>${esc(row.local_label)}</small>` : '';
+        const notes = (row.notes || []).length
+          ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
+        return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
+      }).join('');
+      return `<details class="ms-section" open><summary>A year here</summary><table class="ms-seasons"><thead><tr><th>Season</th><th>Temp</th><th>Rain</th><th>Daylight</th><th>Wind</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note">Season names follow the northern calendar; the small label is the local season. Daylight is the longest day of that quarter.</p></details>`;
+    }
+
+    function sensesHtml(senses) {
+      const keys = ['sight', 'sound', 'smell', 'touch', 'living'].filter(key => senses?.[key]?.length);
+      if (!keys.length) return '';
+      return `<details class="ms-section" open><summary>On the page <span class="ms-badge ms-badge-prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(key)}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
+    }
+
+    function chipHtml(row, note) {
+      return `<button type="button" class="ms-chip" data-gazetteer-id="${esc(row.id)}">${esc(row.name || row.id)}${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+    }
+
+    function neighboursHtml(neighbours) {
+      if (!neighbours?.length) return '';
+      const rows = neighbours.map(row => {
+        const travel = (row.travel || []).map(t => `${t.days} d ${t.label}`).join(', ');
+        const via = row.route ? ` · by ${row.route.kind}${row.route.length_km ? ` (${Math.round(row.route.length_km)} km)` : ''}` : '';
+        return `<li>${chipHtml(row, '')}<span>${esc(row.tier || '')}${row.realm ? `, ${esc(row.realm)}` : ''} · ${row.distance_km} km ${esc(row.bearing || '')}${via}</span>${travel ? `<small>${esc(travel)}</small>` : ''}</li>`;
+      }).join('');
+      return `<details class="ms-section" open><summary>Roads out</summary><ul class="ms-neigh">${rows}</ul><p class="ms-note">Days are straight estimates from distance and pace; the Journey Laboratory routes over the real ground.</p></details>`;
+    }
+
+    function chipsSectionHtml(title, rows, noteOf, open) {
+      if (!rows?.length) return '';
+      return `<details class="ms-section"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="ms-chips">${rows.map(row => chipHtml(row, noteOf(row))).join('')}</div></details>`;
+    }
+
+    function lexiconHtml(lexicon) {
+      if (!lexicon?.length) return '';
+      return `<details class="ms-section"><summary>Lexicon <small>${lexicon.length} roots</small></summary><p class="ms-lexicon">${lexicon.map(row => `<span><b>${esc(row.form)}</b> ${esc(row.meaning)}</span>`).join('')}</p><p class="ms-note">Roots seen in this tongue's place names; join two for a new name.</p></details>`;
+    }
+
+    function figuresHtml(figures) {
+      const rows = (figures || []).map(row => ({ ...row, src: figureSrc(row.path) })).filter(row => row.src);
+      if (!rows.length) return '';
+      return `<details class="ms-section" open><summary>Figures</summary>${rows.map(row => `<figure class="ms-figure"><img src="${esc(row.src)}" alt="${esc(row.label)}" loading="lazy"><figcaption>${esc(row.label)} <button type="button" class="btn btn-ghost btn-sm" data-insert-figure="${esc(row.path)}" data-caption="${esc(row.label)}"${canInsertFigure ? '' : ' disabled'}>Insert figure</button></figcaption></figure>`).join('')}</details>`;
+    }
+
+    function pagesHtml(pages) {
+      if (!pages?.length) return '';
+      return `<details class="ms-section"><summary>Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(row.label || 'Page')}</small></button>`).join('')}</div></details>`;
+    }
+
+    /* The dossier as HTML. Sections come in the server's order; the year and
+       the sensory prompts sit after the name, where a writer reaches first. */
+    function dossierHtml(dossier) {
+      if (!dossier) return '';
+      const statuses = dossier.statuses || {};
+      const sections = dossier.sections || [];
+      const openIds = openAll ? new Set(sections.map(row => row.id)) : new Set(['name', 'climate', sections[0]?.id]);
+      const parts = [];
+      let placed = false;
+      const place = () => {
+        if (placed) return;
+        placed = true;
+        parts.push(seasonsHtml(dossier.seasons));
+        parts.push(sensesHtml(dossier.senses));
+      };
+      for (const section of sections) {
+        if (section.id === 'name') {
+          parts.push(sectionHtml(section, statuses, true));
+          place();
+          continue;
+        }
+        if (section.id !== sections[0]?.id && !placed) place();
+        parts.push(sectionHtml(section, statuses, openIds.has(section.id)));
+      }
+      place();
+      parts.push(neighboursHtml(dossier.neighbours));
+      parts.push(chipsSectionHtml('Within reach', dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
+      parts.push(chipsSectionHtml('Connected', dossier.related, row => row.relation || '', true));
+      parts.push(lexiconHtml(dossier.lexicon));
+      parts.push(figuresHtml(dossier.figures));
+      parts.push(pagesHtml(dossier.pages));
+      for (const text of dossier.caveats || []) parts.push(`<p class="ms-caveat">${esc(text)}</p>`);
+      return parts.join('');
+    }
+
+    function quickStartHtml(gazetteer) {
+      const entries = gazetteer?.entries || [];
+      if (!entries.length) return '';
+      const rows = entries.filter(row => row.kind === 'world'
+        || (row.kind === 'cities' && /^Capital/.test(String(row.subtitle || '')))).slice(0, 8);
+      if (!rows.length) return '';
+      return `<p>Start with</p><div class="ms-chips">${rows.map(row => chipHtml(row, row.kind === 'world' ? 'the planet' : 'capital')).join('')}</div>`;
+    }
+
+
+    function resultsHtml(rows, { query = '', emptyText = '' } = {}) {
+      if (!rows.length) {
+        return `<li class="manuscript-link-empty">${esc(emptyText || (query ? `Nothing in the world or the vault answers to “${query}”.` : 'Nothing to show.'))}</li>`;
+      }
+      return rows.map(row =>
+        `<li><button type="button" class="manuscript-link-item" data-path="${esc(row.path || '')}" data-title="${esc(row.title)}"${row.gazetteerId ? ` data-gazetteer-id="${esc(row.gazetteerId)}"` : ''}>
+          <span class="manuscript-link-title">${esc(row.title)}</span>
+          <span class="manuscript-link-kind">${esc(row.label || '')}</span>${row.subtitle ? `<span class="manuscript-link-sub">${esc(row.subtitle)}</span>` : ''}
+        </button></li>`).join('');
+    }
+
+    function groupsHtml(active) {
+      return GROUPS.map(([id, label]) =>
+        `<button type="button" data-gazetteer-group="${esc(id)}" class="${id === active ? 'active' : ''}" aria-pressed="${id === active ? 'true' : 'false'}">${esc(label)}</button>`).join('');
+    }
+
+    function headerHtml(dossier) {
+      const say = dossier.pronunciation || {};
+      const bits = [];
+      if (dossier.subtitle) bits.push(dossier.subtitle);
+      if (say.say) bits.push(`said ${say.say}${say.gloss ? `, “${say.gloss}”` : ''}`);
+      return `<span class="manuscript-side-kind">${esc(dossier.kind_label || 'Entry')}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+    }
+
+    return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml };
+  }
+
+  /* The Codex tab's Gazetteer view: a search over every named thing, and one
+     dossier at a time, rendered into the codex content area. */
+  function create(context = {}) {
+    const doc = context.document || {};
+    const state = context.state || {};
+    const elements = context.elements || {};
+    const request = context.fetch;
+    const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+    const switchTab = context.switchTab || (() => {});
+    const selectView = context.selectView || (() => {});
+    const focusMap = context.focusMap || null;
+    const copyText = context.copyText || null;
+    const announce = context.announce || (() => {});
+    const renderMarkdown = context.renderMarkdown || null;
+    const openInManuscript = context.openInManuscript || null;
+    const ownedListeners = [];
+    let initialized = false;
+    let sequence = 0;
+    let indexPromise = null;
+
+    const view = {
+      worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
+      entryId: null, dossier: null, page: null, loading: false, error: '',
+    };
+
+    function listen(target, type, handler, options) {
+      if (!target || typeof target.addEventListener !== 'function') return;
+      target.addEventListener(type, handler, options);
+      ownedListeners.push({ target, type, handler, options });
+    }
+
+    function host() {
+      return elements.dossierContent || null;
+    }
+
+    function active() {
+      return state.activeCodexView === 'gazetteer';
+    }
+
+    function forWorld() {
+      const worldId = state.activeWorldId || null;
+      if (view.worldId !== worldId) {
+        Object.assign(view, { worldId, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
+                              entryId: null, dossier: null, page: null, loading: false, error: '' });
+      }
+      return worldId;
+    }
+
+    async function json(url) {
+      const response = await request(url);
+      let body = null;
+      try { body = await response.json(); } catch (error) { body = null; }
+      return { ok: Boolean(response.ok), status: Number(response.status || 0), body };
+    }
+
+    async function loadIndex({ force = false } = {}) {
+      const worldId = forWorld();
+      if (!worldId || typeof request !== 'function') return null;
+      if (!force && view.index && view.indexWorld === worldId) return view.index;
+      if (indexPromise && !force) return indexPromise;
+      indexPromise = (async () => {
+        let result;
+        try {
+          result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer`);
+        } catch (error) {
+          result = { ok: false, status: 0, body: null };
+        }
+        if (!result.ok || state.activeWorldId !== worldId || !Array.isArray(result.body?.entries)) {
+          return view.index;
+        }
+        view.index = result.body;
+        view.indexWorld = worldId;
+        return view.index;
+      })();
+      try {
+        return await indexPromise;
+      } finally {
+        indexPromise = null;
+      }
+    }
+
+    /* The id a bare name answers to, from the loaded index; null until the
+       index is in (callers may `prime()` it when a world opens). */
+    function resolveName(title) {
+      forWorld();
+      return gazetteerIdFor(view.index, title);
+    }
+
+    function prime() {
+      const worldId = forWorld();
+      if (worldId && !(view.index && view.indexWorld === worldId)) loadIndex();
+    }
+
+    async function open(entryId) {
+      const worldId = forWorld();
+      if (!worldId || !entryId || typeof request !== 'function') return null;
+      const turn = ++sequence;
+      view.entryId = String(entryId);
+      view.dossier = null;
+      view.page = null;
+      view.loading = true;
+      view.error = '';
+      render();
+      let result;
+      try {
+        result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(entryId)}`);
+      } catch (error) {
+        result = { ok: false, status: 0, body: { error: error.message } };
+      }
+      if (turn !== sequence) return null;
+      view.loading = false;
+      if (!result.ok || !Array.isArray(result.body?.sections)) {
+        view.error = result.body?.error || 'The dossier could not be read.';
+        render();
+        return null;
+      }
+      view.dossier = result.body;
+      render();
+      const page = (view.dossier.pages || []).find(row => /^codex\//.test(String(row.path || '')));
+      if (page) await loadPage(page, turn);
+      return view.dossier;
+    }
+
+    async function loadPage(page, turn = sequence) {
+      const worldId = view.worldId;
+      view.page = { ...page, loading: true, markdown: '', failed: false };
+      renderPage();
+      let markdown = '';
+      let failed = false;
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(page.path)}`);
+        if (!response.ok) failed = true;
+        else markdown = await response.text();
+      } catch (error) {
+        failed = true;
+      }
+      if (turn !== sequence) return;
+      view.page = { ...page, loading: false, markdown, failed };
+      renderPage();
+    }
+
+    function show(entryId) {
+      switchTab('dossier');
+      selectView('gazetteer');
+      return open(entryId);
+    }
+
+    function showName(title) {
+      const id = resolveName(title);
+      if (id) return show(id);
+      switchTab('dossier');
+      selectView('gazetteer');
+      view.query = String(title || '');
+      view.entryId = null;
+      view.dossier = null;
+      render();
+      return loadIndex().then(() => { render(); return null; });
+    }
+
+    function back() {
+      view.entryId = null;
+      view.dossier = null;
+      view.page = null;
+      view.error = '';
+      render();
+    }
+
+    async function copyBrief() {
+      const dossier = view.dossier;
+      if (!dossier?.brief_markdown) return false;
+      try {
+        if (typeof copyText !== 'function') throw new Error('No clipboard');
+        await copyText(dossier.brief_markdown);
+        announce('completed', 'Brief copied', `${dossier.name} is on the clipboard as Markdown.`);
+        return true;
+      } catch (error) {
+        announce('failed', 'Brief not copied', error.message || 'The clipboard is not available.');
+        return false;
+      }
+    }
+
+    function resultsRows() {
+      const query = view.query.trim();
+      return searchWorld(view.index, [], query, view.group === 'pages' ? '' : view.group, query ? 20 : 40);
+    }
+
+    function paint() {
+      return renderers({
+        escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
+      });
+    }
+
+    function renderResults() {
+      const target = doc.getElementById?.('gazetteer-results');
+      if (!target) return;
+      const draw = paint();
+      if (!view.index) {
+        target.innerHTML = '<li class="manuscript-link-empty">Reading the world…</li>';
+        return;
+      }
+      // With a dossier open the index only returns when the author types.
+      const query = view.query.trim();
+      target.innerHTML = (view.dossier || view.loading) && !query && !view.group
+        ? '' : draw.resultsHtml(resultsRows(), { query });
+      const groups = doc.getElementById?.('gazetteer-groups');
+      if (groups) groups.innerHTML = draw.groupsHtml(view.group);
+    }
+
+    function renderPage() {
+      const target = doc.getElementById?.('gazetteer-page');
+      if (!target) return;
+      const page = view.page;
+      if (!page) { target.innerHTML = ''; return; }
+      if (page.loading) { target.innerHTML = '<p class="ms-note">Loading the vault page…</p>'; return; }
+      if (page.failed) { target.innerHTML = '<p class="ms-note">The vault page could not be read.</p>'; return; }
+      target.innerHTML = `<h4 class="gazetteer-page-title">${escapeHtml(page.title || 'From the vault')}</h4><div class="manuscript-side-body dossier-content" id="gazetteer-page-body"></div>`;
+      const body = doc.getElementById?.('gazetteer-page-body');
+      if (!body) return;
+      if (typeof renderMarkdown === 'function') {
+        try { renderMarkdown(body, page.markdown); return; } catch (error) { /* plain text below */ }
+      }
+      body.textContent = page.markdown;
+    }
+
+    function render() {
+      if (!active()) return;
+      const target = host();
+      if (!target) return;
+      const worldId = forWorld();
+      if (!worldId) {
+        target.innerHTML = '<div class="empty-state"><p>Open a world from Home, or build one in Create, to read its gazetteer.</p></div>';
+        return;
+      }
+      // The Codex side search box searches the gazetteer too while this
+      // view is showing; a fresh query there replaces the open dossier.
+      const sideQuery = String(state.codexSearchQuery || '');
+      if (sideQuery !== view.sideQuery) {
+        view.sideQuery = sideQuery;
+        view.query = sideQuery;
+        if (sideQuery) { view.dossier = null; view.entryId = null; view.page = null; view.error = ''; }
+      }
+      const draw = paint();
+      const dossier = view.dossier;
+      const worldName = view.index?.world || '';
+      const parts = [`<div class="gazetteer-view">
+        <div class="gazetteer-head">
+          <span class="eyebrow">Gazetteer${worldName ? ` · ${escapeHtml(worldName)}` : ''}</span>
+          <p class="gazetteer-lead">Every named thing the world generated, with what the simulation knows about it. Search, or pick a place; click any chip to follow the world from one entry to the next.</p>
+          <input id="gazetteer-search" type="search" value="${escapeHtml(view.query)}" placeholder="Find a city, realm, river, range, sea, biome, tongue…" aria-label="Search the gazetteer" autocomplete="off">
+          <div class="manuscript-side-groups" id="gazetteer-groups" role="group" aria-label="Narrow the search">${draw.groupsHtml(view.group)}</div>
+          <ul id="gazetteer-results" class="manuscript-side-results"></ul>
+        </div>`];
+      if (view.loading) {
+        parts.push('<p class="ms-note">Reading the world…</p>');
+      } else if (view.error) {
+        parts.push(`<p class="ms-note">${escapeHtml(view.error)}</p>`);
+      } else if (dossier) {
+        parts.push(`<article class="gazetteer-article">
+          <header>
+            ${draw.headerHtml(dossier)}
+            <div class="manuscript-side-page-actions">
+              ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing">Write with it</button>' : ''}
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the brief as Markdown">Copy brief</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
+            </div>
+          </header>
+          <div class="manuscript-dossier">${draw.dossierHtml(dossier)}</div>
+          <div id="gazetteer-page"></div>
+        </article>`);
+      } else if (!view.query.trim() && !view.group) {
+        parts.push(`<div class="gazetteer-start">${draw.quickStartHtml(view.index)}</div>`);
+      }
+      parts.push('</div>');
+      target.innerHTML = parts.join('');
+      renderResults();
+      renderPage();
+      if (!view.index) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) render(); });
+    }
+
+    function onClick(event) {
+      const target = host();
+      const entry = event.target?.closest?.('[data-gazetteer-id]');
+      if (entry && target?.contains?.(entry)) {
+        view.query = '';
+        open(entry.dataset.gazetteerId);
+        return true;
+      }
+      const group = event.target?.closest?.('[data-gazetteer-group]');
+      if (group && target?.contains?.(group)) {
+        view.group = String(group.dataset.gazetteerGroup || '');
+        if (view.dossier) { view.dossier = null; view.entryId = null; view.page = null; render(); }
+        else renderResults();
+        return true;
+      }
+      const page = event.target?.closest?.('[data-open-page]');
+      if (page && target?.contains?.(page)) {
+        loadPage({ title: page.textContent || '', path: page.dataset.openPage, label: '' });
+        return true;
+      }
+      const action = event.target?.closest?.('[data-gazetteer-action]');
+      if (action && target?.contains?.(action)) {
+        const kind = action.dataset.gazetteerAction;
+        if (kind === 'copy') copyBrief();
+        else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
+          focusMap(view.dossier.location.lat, view.dossier.location.lon);
+        } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
+          openInManuscript(view.dossier.id);
+        } else if (kind === 'back') back();
+        return true;
+      }
+      return false;
+    }
+
+    function onInput(event) {
+      const input = event.target;
+      if (!input || input.id !== 'gazetteer-search') return;
+      view.query = String(input.value || '');
+      if (view.dossier || view.error) {
+        // Typing again means looking for the next thing: keep the input and
+        // its focus, and only swap the article for the results.
+        const stale = view.dossier;
+        view.dossier = null;
+        view.entryId = null;
+        view.page = null;
+        view.error = '';
+        if (stale) {
+          const target = host();
+          const article = target?.querySelector?.('.gazetteer-article');
+          if (article) article.remove();
+        }
+      }
+      renderResults();
+    }
+
+    function init() {
+      if (initialized) return controller;
+      initialized = true;
+      listen(elements.dossierContent, 'click', onClick);
+      listen(elements.dossierContent, 'input', onInput);
+      return controller;
+    }
+
+    function dispose() {
+      while (ownedListeners.length) {
+        const listener = ownedListeners.pop();
+        listener.target.removeEventListener?.(listener.type, listener.handler, listener.options);
+      }
+      initialized = false;
+    }
+
+    const controller = Object.freeze({
+      init, dispose, render, open, show, showName, resolveName, prime, loadIndex, back, copyBrief, view,
+    });
+    return controller;
+  }
+
+  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, encodePath, GROUPS, STATUS_BADGES };
+}));

@@ -987,6 +987,34 @@ layer at `GET/PATCH /api/worlds/<id>/manuscript` and
 `GET /api/worlds/<id>/manuscript/search`. Manuscript writes never touch a
 world field.
 
+The manuscript's **World** panel is a gazetteer of everything the world
+generated. Search any settlement, realm, culture, tongue, continent, natural
+region, mountain range, desert, biome, river, lake, sea or place of power, or
+click a `[[link]]` in the chapter, and the panel assembles a writer's dossier
+from the saved simulation: where it is and what it is like, the name's roots,
+meaning, pronunciation and the names it nearly had, the climate and a
+season-by-season table of temperature, rain, daylight and wind (with the local
+season named south of the equator), the river at its door and how it floods,
+soils, crops, ore and groundwater, the people who hold it and their government,
+the sky and calendar (day, year, month, moon, tides), nearby settlements with
+distances, roads, sea lanes and travel days by foot, horse, caravan or ship,
+the landmarks within reach, and the story hooks, open author questions, faiths,
+trade and timeline events the lore attaches to that name. A sensory palette
+("on the page") turns the measurements into prompts for what a character would
+see, hear, smell and feel. Every fact carries its status: measured by the
+simulation, derived from measured fields, a generated suggestion, author
+canon, or a writing prompt. The dossier can be inserted as a link, pinned to
+the chapter's private notes as Markdown, copied, or shown on the map; the vault
+page and realm handbook render beneath it. The same data is served at
+`GET /api/worlds/<id>/gazetteer` (index and `?q=` search, `?resolve=<name>`)
+and `GET /api/worlds/<id>/gazetteer/entry?id=<kind:feature>`; both are
+read-only and never touch a world file. The same gazetteer is a section of
+the **Codex** tab, where a `[[link]]` to any settlement, river, range or sea
+opens its dossier, and the map's cell inspector offers a "Read the dossier"
+button for the settlement, realm, natural region and biome at the clicked
+cell. From the Codex, "Write with it" carries a dossier over to the
+manuscript panel.
+
 The editor itself is ProseMirror, vendored as one file
 (`web/vendor/atlas-editor.min.js`, rebuilt from `tools/atlas-editor/`), with a
 Markdown schema that keeps `[[wiki links]]` intact. Type `[[` and a name to

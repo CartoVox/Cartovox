@@ -744,3 +744,155 @@ def test_read_failure_disables_print_instead_of_omitting_a_chapter():
     """)
     assert result == {"ready": False, "cleared": True, "disabled": True,
                       "message": "Book not ready · Unreadable chapter Reopen Read to retry."}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_world_search_ranks_gazetteer_entries_and_folds_duplicate_pages():
+    result = _run("""
+        const gazetteer = { entries: [
+          { id: 'cities:C1', kind: 'cities', group: 'places', name: 'Zhargundbar', subtitle: 'Capital', kind_label: 'Settlement', page: 'codex/_generated/cities/Zhargundbar.md', search: 'zhargundbar capital', rank: 0 },
+          { id: 'cities:t1', kind: 'cities', group: 'places', name: 'Zharrond', subtitle: 'Town', kind_label: 'Settlement', page: null, search: 'zharrond town', rank: 2 },
+          { id: 'lands:phys_0606', kind: 'lands', group: 'lands', name: "Zhar'Nyxil", subtitle: 'hills', kind_label: 'Natural region', page: null, search: "zhar'nyxil hills", rank: 0 },
+          { id: 'realms:C1', kind: 'realms', group: 'peoples', name: 'Old Kingdom', subtitle: 'Kingdom', kind_label: 'Realm', page: null, search: 'old kingdom zhari', rank: 0 },
+        ] };
+        const targets = [
+          { title: 'Zhargundbar', path: 'codex/_generated/cities/Zhargundbar.md', kind: 'cities', label: 'City' },
+          { title: 'ZharNyxil (phys_0606)', path: 'codex/_generated/lands/ZharNyxil (phys_0606).md', kind: 'lands', label: 'Natural region' },
+          { title: 'Zhar Timeline', path: 'codex/Zhar Timeline.md', kind: '', label: 'Page' },
+        ];
+        return {
+          all: manuscript.searchWorld(gazetteer, targets, 'zhar').map(r => [r.title, r.gazetteerId, r.path]),
+          lands: manuscript.searchWorld(gazetteer, targets, '', 'lands').map(r => r.title),
+          pages: manuscript.searchWorld(gazetteer, targets, 'zhar', 'pages').map(r => r.title),
+          alias: manuscript.searchWorld(gazetteer, targets, 'zhari').map(r => r.title),
+          id: manuscript.gazetteerIdFor(gazetteer, 'zhargundbar'),
+          phys: manuscript.gazetteerIdFor(gazetteer, 'ZharNyxil (phys_0606)'),
+          none: manuscript.gazetteerIdFor(gazetteer, 'Nowhere'),
+        };
+    """)
+    assert result["all"] == [
+        ["Zhargundbar", "cities:C1", "codex/_generated/cities/Zhargundbar.md"],
+        ["Zharrond", "cities:t1", ""],
+        ["Zhar'Nyxil", "lands:phys_0606", ""],
+        ["Zhar Timeline", None, "codex/Zhar Timeline.md"],
+        ["Old Kingdom", "realms:C1", ""],
+    ]
+    assert result["lands"] == ["Zhar'Nyxil"]
+    assert result["pages"] == ["Zhar Timeline"]
+    assert result["alias"] == ["Old Kingdom"]
+    assert result["id"] == "cities:C1" and result["phys"] == "lands:phys_0606"
+    assert result["none"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_world_panel_opens_a_dossier_beside_the_vault_page_and_pins_it():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        const rendered = [];
+        const focused = [];
+        const copied = [];
+        const dossier = {
+          id: 'cities:C1', kind: 'cities', kind_label: 'Settlement', name: 'Zhargundbar',
+          subtitle: 'Capital · Old Kingdom', pronunciation: { say: 'zhar-gund-BAR', gloss: 'home of the molten flow' },
+          location: { lat: 20.1, lon: -77.6 },
+          sections: [
+            { id: 'place', title: 'The place', facts: [{ label: 'Where', value: '20.1°N 77.6°W', status: 'measured' }], paragraphs: [], items: [] },
+            { id: 'name', title: 'The name', facts: [{ label: 'Said', value: 'zhar-gund-BAR', status: 'derived' }], paragraphs: [], items: [] },
+            { id: 'story', title: 'Story material', facts: [], paragraphs: [], items: [{ kind: 'hook', title: 'The claim', text: 'Who holds it?', status: 'suggestion' }] },
+          ],
+          seasons: [{ id: 'midwinter', label: 'Midwinter', local_label: 'midwinter', temperature_c: 19, rain_mm: 122, daylight_hours: 11.6, wind_from: 'S', notes: ['dry'] }],
+          senses: { sight: ['tall grass <b>'] },
+          neighbours: [{ id: 'cities:t1', name: 'Zharrond', tier: 'Town', distance_km: 212, bearing: 'SSW', route: { kind: 'road', length_km: 250 }, travel: [{ mode: 'foot', label: 'on foot', days: 9.8 }] }],
+          landmarks: [], related: [{ id: 'realms:C1', name: 'Old Kingdom', kind: 'realms', relation: 'held by' }],
+          lexicon: [{ form: 'Zhar', meaning: 'molten flow' }],
+          figures: [{ path: 'city_plans/C1-zhargundbar.png', label: 'Plan of Zhargundbar', kind: 'city plan' }],
+          pages: [{ title: 'Zhargundbar', path: 'codex/_generated/cities/Zhargundbar.md', label: 'City' }],
+          caveats: ['One cell of many kilometres.'], statuses: { derived: 'Derived from measured fields' },
+          brief_markdown: '## Zhargundbar — settlement\\n- **Where**: 20.1°N 77.6°W\\n',
+        };
+        const panelController = manuscript.create({
+          document: doc, state, storage,
+          fetch: async (url, options = {}) => {
+            calls.push({ url });
+            if (url.endsWith('/manuscript/links')) {
+              return { ok: true, status: 200, json: async () => ({ targets: [
+                { title: 'Zhargundbar', path: 'codex/_generated/cities/Zhargundbar.md', kind: 'cities', label: 'City' } ] }) };
+            }
+            if (url.endsWith('/gazetteer')) {
+              return { ok: true, status: 200, json: async () => ({ entries: [
+                { id: 'cities:C1', kind: 'cities', group: 'places', name: 'Zhargundbar', subtitle: 'Capital', kind_label: 'Settlement', page: 'codex/_generated/cities/Zhargundbar.md', search: 'zhargundbar', rank: 0 } ] }) };
+            }
+            if (url.includes('/gazetteer/entry?id=cities%3AC1')) {
+              return { ok: true, status: 200, json: async () => dossier };
+            }
+            if (url.includes('/gazetteer/entry')) {
+              return { ok: false, status: 404, json: async () => ({ error: 'No settlement' }) };
+            }
+            if (url.includes('/file/')) {
+              return { ok: true, status: 200, text: async () => '# Zhargundbar\\n\\nA capital.' };
+            }
+            return fetch(url, options);
+          },
+          renderMarkdown: (target, markdown) => { rendered.push(markdown); target.textContent = 'rendered'; },
+          escapeHtml: value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+          focusMap: (lat, lon) => focused.push([lat, lon]),
+          copyText: async text => { copied.push(text); },
+          announceInteraction: (...args) => announcements.push(args),
+          setTimeout: (callback, delay) => { timers.push({ callback, delay }); return timers.length; },
+          clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cleared = true; },
+          editorKit: null,
+        });
+        panelController.view.worldId = 'w1';
+        panelController.init();
+        const page = await panelController.openLinkTarget('Zhargundbar', { reveal: true });
+        const html = control('manuscript-side-dossier').innerHTML;
+        const shown = {
+          title: control('manuscript-side-title').textContent,
+          kind: control('manuscript-side-kind').textContent,
+          subtitle: control('manuscript-side-subtitle').textContent,
+          body: control('manuscript-side-body').textContent,
+          hasPlace: html.includes('<summary>The place</summary>'),
+          hasYear: html.includes('A year here') && html.includes('122 mm'),
+          hasSenses: html.includes('tall grass &lt;b&gt;'),
+          hasRoad: html.includes('data-gazetteer-id="cities:t1"') && html.includes('by road (250 km)'),
+          hasRelated: html.includes('data-gazetteer-id="realms:C1"'),
+          hasFigure: html.includes('src="/api/worlds/w1/file/city_plans/C1-zhargundbar.png"'),
+          hasBadge: html.includes('class="ms-badge ms-badge-derived"'),
+          hasCaveat: html.includes('One cell of many kilometres.'),
+          entryUrl: calls.find(row => row.url.includes('/gazetteer/entry')).url,
+          fileUrl: calls.find(row => row.url.includes('/file/')).url,
+          disabled: ['insert', 'pin', 'brief', 'map', 'open'].map(k => control('manuscript-side-' + k).disabled),
+        };
+        const mapped = panelController.showDossierOnMap();
+        const copiedOk = await panelController.copyBrief();
+        // Pin needs an open chapter; the notes field then carries the brief.
+        panelController.view.chapter = { chapter: 'One', notes: '' };
+        panelController.view.bookId = 'Book';
+        control('manuscript-plan-notes').value = 'Keep the rain.';
+        const pinned = panelController.pinBriefToNotes();
+        const pinnedTwice = panelController.pinBriefToNotes();
+        const failed = await panelController.openGazetteerEntry('cities:C9');
+        return { page: page.title, dossier: panelController.view.sideDossier === null, shown, rendered,
+                 mapped, focused, copiedOk, copied, pinned, pinnedTwice,
+                 notes: control('manuscript-plan-notes').value, status: panelController.view.detailsStatus,
+                 failed, failedKind: control('manuscript-side-kind').textContent,
+                 announced: announcements.map(row => row[1]) };
+    """)
+    assert result["page"] == "Zhargundbar"
+    assert result["shown"] == {
+        "title": "Zhargundbar", "kind": "Settlement",
+        "subtitle": "Capital · Old Kingdom · said zhar-gund-BAR, “home of the molten flow”",
+        "body": "rendered", "hasPlace": True, "hasYear": True, "hasSenses": True, "hasRoad": True,
+        "hasRelated": True, "hasFigure": True, "hasBadge": True, "hasCaveat": True,
+        "entryUrl": "/api/worlds/w1/gazetteer/entry?id=cities%3AC1",
+        "fileUrl": "/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md",
+        "disabled": [True, True, False, False, False],
+    }
+    assert result["rendered"] == ["# Zhargundbar\n\nA capital."]
+    assert result["mapped"] is True and result["focused"] == [[20.1, -77.6]]
+    assert result["copiedOk"] is True and result["copied"] == ["## Zhargundbar — settlement\n- **Where**: 20.1°N 77.6°W\n"]
+    assert result["pinned"] is True and result["pinnedTwice"] is True
+    assert result["notes"] == "Keep the rain.\n\n## Zhargundbar — settlement\n- **Where**: 20.1°N 77.6°W\n"
+    assert result["status"] == "Unsaved plan changes"
+    assert result["failed"] is None and result["failedKind"] == "No page in the vault yet"
+    assert "Brief copied" in result["announced"] and "Pinned to chapter notes" in result["announced"]
+    assert "The world could not answer" in result["announced"]

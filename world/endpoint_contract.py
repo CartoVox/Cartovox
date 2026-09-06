@@ -210,6 +210,7 @@ SERVICE_OWNER_RULES = (
     ("/edits", "world.feature_edits"),
     ("/lore_overrides", "world.lore_override"),
     ("/manuscript", "world.manuscript"),
+    ("/gazetteer", "world.gazetteer"),
     ("/lore-map", "world.lore_map"),
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),

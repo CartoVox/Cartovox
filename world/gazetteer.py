@@ -1,0 +1,2495 @@
+"""The writer's gazetteer: every named thing in a saved world, and a dossier for each.
+
+A generated world already knows a great deal about any city, realm, range,
+river, desert, lake, sea, natural region, biome, culture, tongue or place of
+power: its climate season by season, the river at its door, the soil and the
+crops, the ore under it, the tide on its shore, the meaning and sound of its
+name, the people who hold it, the roads out of it, and the questions the lore
+left open. That knowledge is scattered across ``world_summary.json``,
+``world_lore.json``, ``physiography.json``, ``city_plans.json``, the saved
+fields and the codex vault. This module gathers it into one place so a writer
+can open any name beside the manuscript and read the world's answer.
+
+Everything here is read-only. Facts carry a status so the reader can tell a
+simulation measurement from a derived estimate, a lore suggestion, or a
+writing prompt that merely follows from the measurements.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+from functools import cached_property
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+from .manifest import read_json
+
+SCHEMA_VERSION = 1
+
+MEASURED = "measured"
+DERIVED = "derived"
+SUGGESTION = "suggestion"
+AUTHORED = "authored"
+PROMPT = "prompt"
+
+STATUS_LABELS = {
+    MEASURED: "Measured by the simulation",
+    DERIVED: "Derived from measured fields",
+    SUGGESTION: "Generated suggestion; yours to accept or change",
+    AUTHORED: "Author canon",
+    PROMPT: "Writing prompt that follows from the measurements",
+}
+
+# kind, singular label, group shown as a filter chip
+KINDS: Tuple[Tuple[str, str, str], ...] = (
+    ("world", "World", "world"),
+    ("cities", "Settlement", "places"),
+    ("realms", "Realm", "peoples"),
+    ("cultures", "Culture", "peoples"),
+    ("tongues", "Tongue", "peoples"),
+    ("continents", "Continent", "lands"),
+    ("lands", "Natural region", "lands"),
+    ("ranges", "Mountain range", "lands"),
+    ("deserts", "Desert", "lands"),
+    ("biomes", "Biome", "lands"),
+    ("rivers", "River", "waters"),
+    ("lakes", "Lake", "waters"),
+    ("oceans", "Ocean", "waters"),
+    ("waters", "Sea or bay", "waters"),
+    ("powers", "Place of power", "places"),
+)
+KIND_LABELS = {kind: label for kind, label, _group in KINDS}
+# Search order when scores tie: the things a writer names most often first.
+KIND_RANK = {
+    "cities": 0, "world": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
+    "powers": 2, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
+    "waters": 3, "biomes": 4, "lands": 5,
+}
+KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
+GROUP_LABELS = {
+    "world": "World", "places": "Places", "peoples": "Peoples",
+    "lands": "Lands", "waters": "Waters",
+}
+
+SEASONS = ("midwinter", "spring", "midsummer", "autumn")
+SEASON_LABELS = {
+    "midwinter": "Midwinter", "spring": "Spring",
+    "midsummer": "Midsummer", "autumn": "Autumn",
+}
+# The saved seasons follow the northern calendar; south of the equator the
+# same field is the other half of the year.
+SOUTHERN_LABELS = {
+    "midwinter": "high summer", "spring": "autumn",
+    "midsummer": "deep winter", "autumn": "spring",
+}
+SEASON_DECLINATION = {
+    "midwinter": -1.0, "spring": 0.0, "midsummer": 1.0, "autumn": 0.0,
+}
+
+TRAVEL_MODES = (
+    ("foot", "on foot", 27.0),
+    ("horse", "on horseback", 46.0),
+    ("caravan", "by caravan", 24.0),
+    ("ship", "by ship", 175.0),
+)
+OVERLAND_DETOUR = 1.25
+MAX_NEIGHBOURS = 8
+MAX_LIST = 12
+
+COMPASS = ("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+           "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+
+# What a reader would notice first. Prompts, not canon: the writer decides
+# what to keep. Keyed by the Terran biome names the summary uses.
+BIOME_SENSES: Dict[str, Dict[str, str]] = {
+    "Open ocean": {"sight": "a horizon with nothing on it; swell in long ranks", "sound": "wind in rigging, water against the hull", "smell": "salt and tar", "touch": "spray, sun, cold nights on deck"},
+    "Shelf sea": {"sight": "green water, sails on the horizon, gulls working the shallows", "sound": "gulls, breaking water on bars", "smell": "salt, weed at low tide", "touch": "damp wind, cool water"},
+    "Warm reef shallows": {"sight": "water that shows the bottom; coral heads and white sand", "sound": "surf on the reef edge", "smell": "warm brine, drying weed", "touch": "warm shallows, sharp coral"},
+    "Freshwater lake": {"sight": "flat water reflecting the sky, reeds at the margin", "sound": "wavelets, waterfowl, frogs at dusk", "smell": "wet reed, mud", "touch": "cold water, soft shoreline"},
+    "Salt pan": {"sight": "white crust to the horizon, mirages by noon", "sound": "wind, nothing else", "smell": "brine and dust", "touch": "crust that cracks underfoot; glare"},
+    "Ice cap": {"sight": "white to the horizon, blue in the crevasses", "sound": "wind, the groan of moving ice", "smell": "nothing; the cold takes scent", "touch": "cold that finds every gap in clothing"},
+    "Polar desert": {"sight": "bare frozen ground, patterned stone, thin snow", "sound": "wind over gravel", "smell": "cold, clean air", "touch": "frozen ground that never softens"},
+    "Tundra": {"sight": "low mats of moss and lichen, ponds in every hollow, no trees", "sound": "wind, waders, mosquitoes in the thaw", "smell": "peat and wet moss", "touch": "spongy ground over frozen soil"},
+    "Alpine zone": {"sight": "rock and scree above the treeline, snow in the gullies", "sound": "wind, rockfall, meltwater", "smell": "thin cold air, wet stone", "touch": "thin air, sun that burns and shade that freezes"},
+    "Boreal forest": {"sight": "dark conifers, bog openings, long shadows", "sound": "wind in needles, silence under snow", "smell": "resin, woodsmoke, cold damp", "touch": "needle litter, biting insects in summer"},
+    "Cold steppe": {"sight": "short grass to the horizon, big sky, distant herds", "sound": "wind in grass, hooves", "smell": "dust, dung fires, dry grass", "touch": "wind with nothing to break it"},
+    "Cold desert": {"sight": "gravel plains, salt-scarred basins, bare hills", "sound": "wind, grit against stone", "smell": "dust, dry sage-scent", "touch": "hot days, hard frosts"},
+    "Temperate broadleaf forest": {"sight": "oak and beech, dappled light, leaf-fall in autumn", "sound": "birdsong, wind in leaves, rain on canopy", "smell": "leaf mould, wet bark", "touch": "soft leaf litter, cool shade"},
+    "Temperate rainforest": {"sight": "moss on every trunk, ferns, mist in the canopy", "sound": "constant drip, streams everywhere", "smell": "wet moss, rot, cedar", "touch": "everything damp, spongy ground"},
+    "Temperate grassland": {"sight": "tall grass, hedged fields where farmed, wide horizons", "sound": "wind in grass, larks, cattle", "smell": "hay, turned earth", "touch": "sun and open wind"},
+    "Mediterranean woodland": {"sight": "olive-grey scrub, terraced hills, pale stone", "sound": "cicadas, goat bells", "smell": "thyme, resin, hot dust", "touch": "dry heat, cool stone in the shade"},
+    "Subtropical desert": {"sight": "dunes or hammada, heat shimmer, deep shade under any wall", "sound": "silence, wind at night", "smell": "hot rock, dry dust", "touch": "burning sand by day, chill by dawn"},
+    "Semi-arid scrub": {"sight": "thorn scrub, red earth, dry watercourses", "sound": "insects, wind, dogs", "smell": "dust and goat", "touch": "grit, thorns, thin shade"},
+    "Tropical savanna": {"sight": "tall grass, scattered flat-topped trees, grass fires in the dry season", "sound": "insects, distant thunder before the rains", "smell": "dust, then rain on hot ground", "touch": "heat, red dust, sudden downpours"},
+    "Monsoon forest": {"sight": "trees that drop leaves in the dry months, flooded fields in the wet", "sound": "monsoon rain on roofs, frogs", "smell": "wet earth, rot, blossom", "touch": "humid heat, warm rain"},
+    "Tropical rainforest": {"sight": "green walls, canopy shutting out the sky, orchids and vines", "sound": "insects, frogs, rain, birds never seen", "smell": "rot and blossom, wet leaves", "touch": "heat and damp that never lifts"},
+    "Wetland / marsh": {"sight": "reed beds, channels, standing water, birds in clouds", "sound": "frogs, bitterns, insects", "smell": "mud, stagnant water, reed smoke", "touch": "soft ground, biting insects, damp"},
+    "Mangrove coast": {"sight": "roots in brown water, mudflats at low tide, crabs", "sound": "tidal water in roots, birds", "smell": "salt mud, rot", "touch": "sticky mud, humid air"},
+}
+
+BIOME_LIVING: Dict[str, str] = {
+    "Tundra": "reindeer or their like, migrating birds, foxes; berries and lichen for those who know them",
+    "Boreal forest": "moose-scale browsers, wolves, fur-bearers; fish in the lakes",
+    "Cold steppe": "herds of grazers and the riders who follow them; hardy grain where it is farmed",
+    "Temperate broadleaf forest": "deer, boar, songbirds; mast years feed pigs and people",
+    "Temperate rainforest": "salmon-scale river runs, elk-scale browsers, giant conifers",
+    "Temperate grassland": "grazing herds, hares, hawks; the world's easiest cereal ground",
+    "Mediterranean woodland": "goats, vines, olives, sheep on the hills",
+    "Subtropical desert": "camels or their equivalent, lizards, nothing without water",
+    "Semi-arid scrub": "goats, thorn-browsing antelope, snakes; drought-hardy grain",
+    "Tropical savanna": "great herds and the cats that follow them; cattle where people keep them",
+    "Monsoon forest": "rice on the floodplain, water buffalo, elephants in the forest",
+    "Tropical rainforest": "everything lives in the canopy; monkeys, hornbills, snakes",
+    "Wetland / marsh": "waterfowl, eels, reeds for thatch and boats",
+    "Mangrove coast": "crabs, mudskippers, oysters on the roots; fish nurseries",
+}
+
+_LOCAL_SUMMARY_KINDS = {"cities", "realms"}
+
+
+# --------------------------------------------------------------------------
+# Small helpers
+# --------------------------------------------------------------------------
+
+def _num(value: Any) -> Optional[float]:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if math.isfinite(out) else None
+
+
+def _fmt(value: Any, digits: int = 0) -> str:
+    number = _num(value)
+    if number is None:
+        return "—"
+    if digits == 0:
+        return f"{number:,.0f}"
+    return f"{number:,.{digits}f}"
+
+
+def _km2(value: Any) -> str:
+    number = _num(value)
+    if number is None:
+        return "—"
+    if number >= 1.0e6:
+        return f"{number / 1.0e6:.1f}M km²"
+    if number >= 1.0e4:
+        return f"{number / 1.0e3:.0f}k km²"
+    return f"{number:,.0f} km²"
+
+
+def _km(value: Any) -> str:
+    number = _num(value)
+    return "—" if number is None else f"{number:,.0f} km"
+
+
+def _m(value: Any) -> str:
+    number = _num(value)
+    return "—" if number is None else f"{number:,.0f} m"
+
+
+def _c(value: Any) -> str:
+    number = _num(value)
+    return "—" if number is None else f"{number:.1f} °C"
+
+
+def _mm(value: Any) -> str:
+    number = _num(value)
+    return "—" if number is None else f"{number:,.0f} mm"
+
+
+def _pct(value: Any, digits: int = 0) -> str:
+    number = _num(value)
+    return "—" if number is None else f"{number * 100:.{digits}f}%"
+
+
+def _coord(lat: Any, lon: Any) -> str:
+    la, lo = _num(lat), _num(lon)
+    if la is None or lo is None:
+        return "—"
+    return (f"{abs(la):.1f}°{'N' if la >= 0 else 'S'} "
+            f"{abs(lo):.1f}°{'E' if lo >= 0 else 'W'}")
+
+
+_CENTROID_RE = re.compile(
+    r"(-?[0-9.]+)\s*°\s*([NS])[,\s]+(-?[0-9.]+)\s*°\s*([EW])")
+
+
+def _parse_coord(text: Any) -> Tuple[Optional[float], Optional[float]]:
+    """``"42.9°S 92.4°W"`` → (-42.9, -92.4)."""
+    if isinstance(text, Mapping):
+        return _num(text.get("lat", text.get("latitude_deg"))), \
+            _num(text.get("lon", text.get("longitude_deg")))
+    match = _CENTROID_RE.search(str(text or ""))
+    if not match:
+        return None, None
+    lat = float(match.group(1)) * (-1.0 if match.group(2) == "S" else 1.0)
+    lon = float(match.group(3)) * (-1.0 if match.group(4) == "W" else 1.0)
+    return lat, lon
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float,
+                  radius_km: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = p2 - p1
+    dlam = math.radians(lon2 - lon1)
+    a = (math.sin(dphi / 2) ** 2
+         + math.cos(p1) * math.cos(p2) * math.sin(dlam / 2) ** 2)
+    return 2.0 * radius_km * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> str:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dlam = math.radians(lon2 - lon1)
+    x = math.sin(dlam) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dlam)
+    deg = (math.degrees(math.atan2(x, y)) + 360.0) % 360.0
+    return COMPASS[int((deg + 11.25) // 22.5) % 16]
+
+
+def _compass_from(u: Any, v: Any) -> Optional[str]:
+    """The direction a wind or current comes *from*, given east/north parts."""
+    ue, vn = _num(u), _num(v)
+    if ue is None or vn is None or (abs(ue) < 1e-6 and abs(vn) < 1e-6):
+        return None
+    deg = (math.degrees(math.atan2(-ue, -vn)) + 360.0) % 360.0
+    return COMPASS[int((deg + 11.25) // 22.5) % 16]
+
+
+def _daylight_hours(latitude: float, declination_deg: float,
+                    day_hours: float) -> float:
+    lat = math.radians(latitude)
+    dec = math.radians(declination_deg)
+    x = -math.tan(lat) * math.tan(dec)
+    if x <= -1.0:
+        return day_hours
+    if x >= 1.0:
+        return 0.0
+    return day_hours * math.acos(x) / math.pi
+
+
+def _fact(label: str, value: Any, status: str = MEASURED,
+          note: str = "") -> Dict[str, Any]:
+    row: Dict[str, Any] = {"label": label, "value": str(value), "status": status}
+    if note:
+        row["note"] = note
+    return row
+
+
+def _section(section_id: str, title: str, facts: Iterable[Dict[str, Any]] = (),
+             paragraphs: Iterable[str] = (), items: Iterable[Any] = (),
+             status: str = "") -> Optional[Dict[str, Any]]:
+    facts = [row for row in facts if row and row.get("value") not in ("", "—", "None")]
+    paragraphs = [text for text in paragraphs if text]
+    items = [item for item in items if item]
+    if not facts and not paragraphs and not items:
+        return None
+    row: Dict[str, Any] = {"id": section_id, "title": title, "facts": facts,
+                           "paragraphs": paragraphs, "items": items}
+    if status:
+        row["status"] = status
+    return row
+
+
+def _mentions(text: Any, name: str) -> bool:
+    return bool(name) and name.casefold() in str(text or "").casefold()
+
+
+def _clean_markdown_links(text: Any) -> str:
+    return re.sub(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]",
+                  lambda m: m.group(2) or m.group(1), str(text or ""))
+
+
+def _uniq(rows: Iterable[Any]) -> List[Any]:
+    seen = set()
+    out = []
+    for row in rows:
+        key = (row.get("id") or row.get("path") or row.get("name") or repr(sorted(row.items()))
+               if isinstance(row, Mapping) else row)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+# --------------------------------------------------------------------------
+# A saved world, read lazily
+# --------------------------------------------------------------------------
+
+class _World:
+    def __init__(self, world_dir: str):
+        self.dir = os.path.realpath(world_dir)
+
+    def _json(self, name: str, default: Any = None) -> Any:
+        return read_json(os.path.join(self.dir, name), default) or default
+
+    @cached_property
+    def summary(self) -> dict:
+        return self._json("world_summary.json", {}) or {}
+
+    @cached_property
+    def names(self) -> dict:
+        return self.summary.get("names") or {}
+
+    @cached_property
+    def lore(self) -> dict:
+        return self._json("world_lore.json", {}) or {}
+
+    @cached_property
+    def physiography(self) -> dict:
+        return self._json("physiography.json", {}) or {}
+
+    @cached_property
+    def regions(self) -> List[dict]:
+        return [row for row in (self.physiography.get("regions") or [])
+                if isinstance(row, Mapping) and row.get("id") is not None]
+
+    @cached_property
+    def regions_by_id(self) -> Dict[str, dict]:
+        return {str(row["id"]): row for row in self.regions}
+
+    @cached_property
+    def city_plans(self) -> Dict[str, dict]:
+        report = self._json(os.path.join("city_plans", "city_plans.json"), {}) or {}
+        return {str(row.get("key")): row for row in (report.get("plans") or [])
+                if isinstance(row, Mapping) and row.get("key")}
+
+    @cached_property
+    def aquifers(self) -> List[dict]:
+        return [row for row in ((self._json("aquifers.json", {}) or {}).get("aquifers") or [])
+                if isinstance(row, Mapping)]
+
+    @cached_property
+    def domestication(self) -> dict:
+        return self._json("domestication.json", {}) or {}
+
+    @cached_property
+    def config(self) -> dict:
+        return self._json("world_config.json", {}) or {}
+
+    @cached_property
+    def manifest(self) -> dict:
+        return self._json("world.json", {}) or {}
+
+    @cached_property
+    def world_name(self) -> str:
+        return str(self.names.get("world") or self.summary.get("world_name")
+                   or self.manifest.get("name") or "This world")
+
+    @cached_property
+    def radius_km(self) -> float:
+        return _num((self.summary.get("planet") or {}).get("radius_km")) \
+            or _num(self.config.get("radius_km")) or 6371.0
+
+    @cached_property
+    def etymology(self) -> dict:
+        return self.names.get("etymology") or {}
+
+    @cached_property
+    def registry(self) -> Dict[str, dict]:
+        report = self.summary.get("name_registry") or self._json("name_registry.json", {}) or {}
+        return {str(row.get("id")): row for row in (report.get("records") or [])
+                if isinstance(row, Mapping) and row.get("id")}
+
+    @cached_property
+    def features(self) -> List[dict]:
+        report = self._json("world_features.geojson", {}) or {}
+        return [row for row in (report.get("features") or []) if isinstance(row, Mapping)]
+
+    @cached_property
+    def routes_by_endpoint(self) -> Dict[str, List[dict]]:
+        out: Dict[str, List[dict]] = {}
+        for feature in self.features:
+            props = feature.get("properties") or {}
+            if props.get("type") not in ("Road", "Sea Lane"):
+                continue
+            ends = props.get("endpoints") or []
+            if len(ends) != 2:
+                continue
+            for here, there in ((ends[0], ends[1]), (ends[1], ends[0])):
+                out.setdefault(str(here), []).append({
+                    "to": str(there), "name": props.get("name"),
+                    "kind": "sea lane" if props.get("type") == "Sea Lane" else "road",
+                    "route_class": props.get("route_class"),
+                    "length_km": _num(props.get("length_km")),
+                })
+        return out
+
+    @cached_property
+    def settlements(self) -> List[dict]:
+        """Every settlement with its id, tier and the fields the summary saved."""
+        city_names = self.names.get("cities") or {}
+        groups = (
+            ("C", "Capital", self.summary.get("cradles") or []),
+            ("s", "Regional centre", self.summary.get("secondary_centres") or []),
+            ("t", "Town", self.summary.get("towns") or []),
+        )
+        rows = []
+        for prefix, tier, entries in groups:
+            for index, row in enumerate(entries, 1):
+                if not isinstance(row, Mapping):
+                    continue
+                fid = f"{prefix}{index}"
+                rows.append({
+                    "id": fid, "tier": tier,
+                    "name": str(city_names.get(fid) or row.get("name") or fid),
+                    "lat": _num(row.get("lat")), "lon": _num(row.get("lon")),
+                    "row": row.get("row"), "col": row.get("col"),
+                    "data": dict(row),
+                })
+        return rows
+
+    @cached_property
+    def settlements_by_id(self) -> Dict[str, dict]:
+        return {row["id"]: row for row in self.settlements}
+
+    @cached_property
+    def settlements_by_name(self) -> Dict[str, dict]:
+        return {row["name"].casefold(): row for row in self.settlements}
+
+    @cached_property
+    def settlement_realms(self) -> Dict[str, str]:
+        """Settlement id → realm feature id (``C3``) from the saved realm field."""
+        out: Dict[str, str] = {}
+        for row in self.settlements:
+            realm_id = row["data"].get("realm_id")
+            if isinstance(realm_id, (int, float)) and not isinstance(realm_id, bool):
+                out[row["id"]] = f"C{int(realm_id) + 1}"
+        path = os.path.join(self.dir, "world_data.npz")
+        if len(out) == len(self.settlements) or not os.path.isfile(path):
+            return out
+        try:
+            import numpy as np
+            with np.load(path, allow_pickle=False) as data:
+                if "realm" not in data.files:
+                    return out
+                realm = data["realm"]
+        except (OSError, ValueError):
+            return out
+        if realm.ndim != 2:
+            return out
+        height, width = realm.shape
+        for row in self.settlements:
+            if row["id"] in out or row["lat"] is None or row["lon"] is None:
+                continue
+            r = min(height - 1, max(0, int((90.0 - row["lat"]) / 180.0 * height)))
+            c = min(width - 1, max(0, int((row["lon"] + 180.0) / 360.0 * width)))
+            value = int(realm[r, c])
+            if value >= 0:
+                out[row["id"]] = f"C{value + 1}"
+        return out
+
+    @cached_property
+    def lore_realms(self) -> List[dict]:
+        return [row for row in (self.lore.get("realms") or []) if isinstance(row, Mapping)]
+
+    @cached_property
+    def lore_realm_by_fid(self) -> Dict[str, dict]:
+        """``C1`` → the lore realm record, by owner id first, then by name."""
+        out: Dict[str, dict] = {}
+        realm_names = self.names.get("realms") or {}
+        by_name = {str(row.get("name")).casefold(): row for row in self.lore_realms}
+        for fid, name in realm_names.items():
+            row = by_name.get(str(name).casefold())
+            if row:
+                out[str(fid)] = row
+        for row in self.lore_realms:
+            owner = (row.get("provenance") or {}).get("realm_owner_id")
+            if isinstance(owner, (int, float)) and not isinstance(owner, bool):
+                out.setdefault(f"C{int(owner) + 1}", row)
+        return out
+
+    @cached_property
+    def lore_cultures(self) -> List[dict]:
+        return [row for row in (self.lore.get("cultures") or []) if isinstance(row, Mapping)]
+
+    @cached_property
+    def culture_by_id(self) -> Dict[str, dict]:
+        return {str(row.get("id")): row for row in self.lore_cultures if row.get("id")}
+
+    @cached_property
+    def vault_pages(self) -> Dict[str, Dict[str, str]]:
+        """Generated vault pages by kind and lower-cased stem."""
+        root = os.path.join(self.dir, "codex", "_generated")
+        out: Dict[str, Dict[str, str]] = {}
+        if not os.path.isdir(root):
+            return out
+        for kind in ("cities", "realms", "cultures", "lands", "places_of_power", ""):
+            folder = os.path.join(root, kind) if kind else root
+            if not os.path.isdir(folder):
+                continue
+            bucket = out.setdefault(kind or "root", {})
+            try:
+                names = sorted(os.listdir(folder))
+            except OSError:
+                continue
+            for name in names:
+                if not name.lower().endswith(".md"):
+                    continue
+                stem = name[:-3]
+                rel = "/".join(part for part in ("codex/_generated", kind, name) if part)
+                bucket[stem.casefold()] = rel
+                match = re.search(r"\((phys_[0-9]+)\)$", stem)
+                if match:
+                    bucket[match.group(1)] = rel
+        return out
+
+    def page_for(self, kind: str, *stems: str) -> Optional[Dict[str, str]]:
+        bucket = self.vault_pages.get(kind) or {}
+        for stem in stems:
+            if not stem:
+                continue
+            rel = bucket.get(str(stem).casefold())
+            if rel:
+                title = os.path.basename(rel)[:-3]
+                return {"title": title, "path": rel,
+                        "label": KIND_LABELS.get(kind, "Page") if kind != "root" else "Page"}
+        return None
+
+    def handbook_for(self, realm_name: str) -> Optional[Dict[str, str]]:
+        if not realm_name:
+            return None
+        path = os.path.join(self.dir, "handbooks", f"{realm_name}.md")
+        if os.path.isfile(path):
+            return {"title": f"{realm_name} handbook", "path": f"handbooks/{realm_name}.md",
+                    "label": "Realm handbook"}
+        return None
+
+    @cached_property
+    def grid_shape(self) -> Tuple[int, int]:
+        """Rows and columns of the saved grid, from the fields themselves."""
+        path = os.path.join(self.dir, "world_data.npz")
+        if os.path.isfile(path):
+            try:
+                import numpy as np
+                with np.load(path, allow_pickle=False) as data:
+                    for name in ("elevation", "land", "realm"):
+                        if name in data.files and data[name].ndim == 2:
+                            return tuple(int(x) for x in data[name].shape)
+            except (OSError, ValueError):
+                pass
+        h = int(_num(self.config.get("height")) or 0)
+        w = int(_num(self.config.get("width")) or 0)
+        return (h, w) if h > 0 and w > 0 else (720, 1440)
+
+    @cached_property
+    def calendar(self) -> dict:
+        try:
+            from .calendar import build_calendar
+            from .config import load_saved_config
+            cfg, _report = load_saved_config(self.config)
+            return build_calendar(cfg)
+        except Exception:  # noqa: BLE001 - a fixture world may lack the orbit
+            return {}
+
+    def cell(self, lat: Any, lon: Any) -> Optional[dict]:
+        la, lo = _num(lat), _num(lon)
+        if la is None or lo is None:
+            return None
+        try:
+            from .cell_inspector import inspect_world_cell
+            return inspect_world_cell(self.dir, la, lo)
+        except (OSError, ValueError, KeyError, TypeError, ImportError):
+            return None
+
+    def seasonal(self, lat: Any, lon: Any) -> Dict[str, Dict[str, Optional[float]]]:
+        """Saved seasonal temperature, rain share and wind at one point."""
+        la, lo = _num(lat), _num(lon)
+        path = os.path.join(self.dir, "world_data.npz")
+        if la is None or lo is None or not os.path.isfile(path):
+            return {}
+        out: Dict[str, Dict[str, Optional[float]]] = {}
+        try:
+            import numpy as np
+            with np.load(path, allow_pickle=False) as data:
+                files = set(data.files)
+
+                def at(name: str) -> Optional[float]:
+                    if name not in files:
+                        return None
+                    field = data[name]
+                    if field.ndim != 2:
+                        return None
+                    h, w = field.shape
+                    r = min(h - 1, max(0, int((90.0 - la) / 180.0 * h)))
+                    c = min(w - 1, max(0, int((lo + 180.0) / 360.0 * w)))
+                    return _num(field[r, c])
+
+                raw = {season: at(f"season_{season}_precip_raw") for season in SEASONS}
+                total = sum(value for value in raw.values() if value)
+                for season in SEASONS:
+                    share = (raw[season] / total) if raw[season] and total else None
+                    out[season] = {
+                        "temperature_c": at(f"season_{season}_temperature"),
+                        "rain_share": share,
+                        "wind_u": at(f"season_{season}_wind_u"),
+                        "wind_v": at(f"season_{season}_wind_v"),
+                    }
+        except (OSError, ValueError):
+            return {}
+        return out
+
+
+# --------------------------------------------------------------------------
+# Index
+# --------------------------------------------------------------------------
+
+_INDEX_CACHE: Dict[str, Tuple[tuple, dict]] = {}
+
+
+def _stamp(world_dir: str) -> tuple:
+    parts = []
+    for name in ("world_summary.json", "world_lore.json", "physiography.json",
+                 os.path.join("codex", "_generated"), os.path.join("city_plans", "city_plans.json")):
+        try:
+            parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
+        except OSError:
+            parts.append(None)
+    return tuple(parts)
+
+
+def _entry(kind: str, fid: str, name: str, subtitle: str = "",
+           lat: Any = None, lon: Any = None, page: Optional[dict] = None,
+           aliases: Iterable[str] = ()) -> Dict[str, Any]:
+    search = " ".join(part for part in (name, subtitle, *aliases) if part).casefold()
+    row: Dict[str, Any] = {
+        "id": f"{kind}:{fid}", "kind": kind, "kind_label": KIND_LABELS.get(kind, kind),
+        "group": KIND_GROUPS.get(kind, "places"), "name": str(name),
+        "subtitle": subtitle, "lat": _num(lat), "lon": _num(lon),
+        "page": page["path"] if page else None, "search": search, "rank": 0,
+    }
+    return row
+
+
+def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
+    """Every named thing a writer can open, with enough to search and sort."""
+    root = os.path.realpath(world_dir)
+    stamp = _stamp(root)
+    cached = _INDEX_CACHE.get(root)
+    if cached and cached[0] == stamp:
+        return cached[1]
+    world = _World(root)
+    entries: List[Dict[str, Any]] = []
+    names = world.names
+    summary = world.summary
+    realm_names = names.get("realms") or {}
+    demonyms = names.get("demonyms") or {}
+
+    entries.append(_entry("world", "world", world.world_name,
+                          "the planet, its sky and its calendar"))
+
+    for row in world.settlements:
+        data = row["data"]
+        realm_fid = world.settlement_realms.get(row["id"])
+        realm = realm_names.get(realm_fid) if realm_fid else None
+        bits = [row["tier"]]
+        if realm:
+            bits.append(str(realm))
+        if data.get("biome"):
+            bits.append(str(data["biome"]))
+        etym = (world.etymology.get("cities") or {}).get(row["id"]) or {}
+        entry = _entry(
+            "cities", row["id"], row["name"], " · ".join(bits), row["lat"], row["lon"],
+            world.page_for("cities", row["name"]),
+            aliases=[etym.get("exonym") or "", str(data.get("kind") or "")])
+        entry["rank"] = 0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2
+        entries.append(entry)
+
+    for fid, name in realm_names.items():
+        lore = world.lore_realm_by_fid.get(str(fid)) or {}
+        bits = [str(lore.get("government_type") or "Realm")]
+        if lore.get("capital"):
+            bits.append(f"capital {lore['capital']}")
+        seat = (lore.get("provenance") or {}).get("seat") or {}
+        entries.append(_entry(
+            "realms", str(fid), str(name), " · ".join(bits), seat.get("lat"), seat.get("lon"),
+            world.page_for("realms", str(name)),
+            aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")]))
+
+    for culture in world.lore_cultures:
+        hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
+        entries.append(_entry(
+            "cultures", str(culture.get("id")), str(culture.get("name") or culture.get("id")),
+            str(culture.get("archetype") or culture.get("environment") or "culture"),
+            hearth["lat"] if hearth else None, hearth["lon"] if hearth else None,
+            world.page_for("cultures", str(culture.get("name") or "")),
+            aliases=[str(culture.get("demonym") or "")]))
+
+    for key, tongue in (names.get("tongues") or {}).items():
+        if not isinstance(tongue, Mapping):
+            continue
+        entries.append(_entry(
+            "tongues", str(key), str(key).title(), str(tongue.get("blurb") or "tongue"),
+            page=world.page_for("root", "Tongues"),
+            aliases=list(tongue.get("hearth_names") or [])))
+
+    for index, row in enumerate(summary.get("landmasses") or [], 1):
+        name = (names.get("continents") or {}).get(f"L{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry("continents", f"L{index}", str(name),
+                              f"landmass of {_km2(row.get('area_km2'))}", lat, lon))
+
+    for region in world.regions:
+        name = region.get("name")
+        if not name:
+            continue
+        centroid = region.get("centroid") or {}
+        entries.append(_entry(
+            "lands", str(region["id"]), str(name),
+            f"{region.get('label') or 'natural region'} · {_km2(region.get('area_km2'))}",
+            centroid.get("latitude_deg"), centroid.get("longitude_deg"),
+            world.page_for("lands", str(region["id"]), str(name))))
+
+    for index, row in enumerate(summary.get("mountain_ranges") or [], 1):
+        name = (names.get("ranges") or {}).get(f"M{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry(
+            "ranges", f"M{index}", str(name),
+            f"{_km(row.get('length_km'))} long · summit {_m(row.get('max_elev_m'))} · {row.get('origin') or 'range'}",
+            lat, lon))
+
+    for index, row in enumerate(summary.get("deserts") or [], 1):
+        name = (names.get("deserts") or {}).get(f"D{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("centroid"))
+        entries.append(_entry(
+            "deserts", f"D{index}", str(name),
+            f"{_km2(row.get('area_km2'))} · {str(row.get('cause') or 'desert').split(' — ')[0]}",
+            lat, lon))
+
+    biome_areas = {str(row.get("biome")): _num(row.get("area_km2"))
+                   for row in (summary.get("biome_areas") or []) if isinstance(row, Mapping)}
+    try:
+        from .biomes import BIOME_NAMES
+    except ImportError:  # pragma: no cover
+        BIOME_NAMES = []
+    for index, biome in enumerate(BIOME_NAMES):
+        area = biome_areas.get(biome)
+        if area is None:
+            continue
+        entries.append(_entry("biomes", str(index), biome, _km2(area)))
+
+    for index, row in enumerate(summary.get("rivers") or [], 1):
+        name = (names.get("rivers") or {}).get(f"R{index}")
+        if not name or not isinstance(row, Mapping):
+            continue
+        lat, lon = _parse_coord(row.get("mouth"))
+        entries.append(_entry(
+            "rivers", f"R{index}", str(name),
+            f"{_km(row.get('length_km'))} · basin {_km2(row.get('basin_km2'))}", lat, lon))
+
+    grid_h, grid_w = _grid_shape(world)
+    for index, site in enumerate(names.get("lake_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry("lakes", f"K{index}", str(site["name"]),
+                              f"lake of {_km2(site.get('area_km2'))}", lat, lon))
+
+    for index, site in enumerate(names.get("ocean_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry("oceans", f"O{index}", str(site["name"]), "ocean", lat, lon))
+
+    for index, site in enumerate(names.get("water_sites") or [], 1):
+        if not isinstance(site, Mapping) or not site.get("name"):
+            continue
+        lat, lon = site.get("lat"), site.get("lon")
+        if lat is None:
+            lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), grid_h, grid_w)
+        entries.append(_entry(
+            "waters", f"W{index}", str(site["name"]),
+            f"{site.get('kind') or 'sea'} · {_km2(site.get('area_km2'))}", lat, lon))
+
+    for index, row in enumerate(summary.get("places_of_power") or [], 1):
+        if not isinstance(row, Mapping):
+            continue
+        name = (names.get("powers") or {}).get(f"P{index}") or row.get("name") or f"Site {index}"
+        entries.append(_entry(
+            "powers", f"P{index}", str(name), str(row.get("kind") or "place of power"),
+            row.get("lat"), row.get("lon"),
+            world.page_for("places_of_power", str(name))))
+
+    kinds = []
+    counts: Dict[str, int] = {}
+    for row in entries:
+        counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+    for kind, label, group in KINDS:
+        if counts.get(kind):
+            kinds.append({"id": kind, "label": label, "group": group,
+                          "group_label": GROUP_LABELS[group], "count": counts[kind]})
+    index = {
+        "schema_version": SCHEMA_VERSION,
+        "world": world.world_name,
+        "entries": entries,
+        "kinds": kinds,
+        "groups": [{"id": key, "label": label} for key, label in GROUP_LABELS.items()
+                   if any(row["group"] == key for row in entries)],
+        "statuses": STATUS_LABELS,
+    }
+    _INDEX_CACHE[root] = (stamp, index)
+    return index
+
+
+def _grid_shape(world: _World) -> Tuple[int, int]:
+    return world.grid_shape
+
+
+def _rowcol_latlon(row: Any, col: Any, height: int, width: int
+                   ) -> Tuple[Optional[float], Optional[float]]:
+    r, c = _num(row), _num(col)
+    if r is None or c is None or not height or not width:
+        return None, None
+    return 90.0 - (r + 0.5) * 180.0 / height, -180.0 + (c + 0.5) * 360.0 / width
+
+
+def search_gazetteer(index: Mapping[str, Any], query: str = "", kind: str = "",
+                     group: str = "", limit: int = 40) -> Dict[str, Any]:
+    """Prefix matches first, then anywhere in the name, then in the subtitle."""
+    needle = str(query or "").strip().casefold()
+    rows = []
+    for row in index.get("entries") or []:
+        if kind and row.get("kind") != kind:
+            continue
+        if group and row.get("group") != group:
+            continue
+        name = str(row.get("name") or "").casefold()
+        if not needle:
+            score = 3
+        elif name.startswith(needle):
+            score = 0
+        elif needle in name:
+            score = 1
+        elif needle in str(row.get("search") or ""):
+            score = 2
+        else:
+            continue
+        rows.append((score, row))
+    rows.sort(key=lambda item: (item[0], KIND_RANK.get(item[1].get("kind"), 5),
+                                item[1].get("rank", 0), item[1]["name"].casefold()))
+    limit = max(1, min(int(limit or 40), 400))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "query": query, "kind": kind, "group": group,
+        "total": len(rows),
+        "entries": [row for _score, row in rows[:limit]],
+        "truncated": len(rows) > limit,
+    }
+
+
+# --------------------------------------------------------------------------
+# Shared dossier pieces
+# --------------------------------------------------------------------------
+
+def _resolve_entry(world: _World, entry_id: str) -> Tuple[str, str]:
+    text = str(entry_id or "").strip()
+    if ":" not in text:
+        raise KeyError("A gazetteer id looks like kind:feature, for example cities:C1")
+    kind, fid = text.split(":", 1)
+    if kind not in KIND_LABELS:
+        raise KeyError(f"Unknown gazetteer kind {kind!r}")
+    if not fid or "/" in fid or ".." in fid:
+        raise KeyError("Invalid gazetteer feature id")
+    return kind, fid
+
+
+def _name_section(world: _World, bucket: str, fid: str, name: str) -> Tuple[Optional[dict], dict]:
+    """The etymology, sound and registry record behind one name."""
+    record = (world.etymology.get(bucket) or {}).get(fid) or {}
+    registry = world.registry.get(f"{bucket}:{fid}") or {}
+    facts = []
+    pronunciation = {
+        "say": record.get("say") or registry.get("pronunciation"),
+        "ipa": record.get("ipa"),
+        "gloss": record.get("gloss") or registry.get("gloss"),
+        "language": record.get("lang") or registry.get("language"),
+        "roots": [dict(form=r.get("form"), meaning=r.get("meaning"))
+                  for r in (record.get("roots") or []) if isinstance(r, Mapping) and r.get("form")],
+        "exonym": record.get("exonym"),
+        "status": registry.get("status"),
+    }
+    if pronunciation["say"]:
+        facts.append(_fact("Said", " · ".join(x for x in (pronunciation["say"], pronunciation["ipa"]) if x), DERIVED))
+    if pronunciation["gloss"]:
+        facts.append(_fact("The name means", pronunciation["gloss"], DERIVED))
+    if pronunciation["roots"]:
+        facts.append(_fact("Roots", " + ".join(f"{r['form']} “{r['meaning']}”" for r in pronunciation["roots"]), DERIVED))
+    if pronunciation["language"]:
+        facts.append(_fact("Tongue", str(pronunciation["language"]).title(), DERIVED))
+    if pronunciation["exonym"] and str(pronunciation["exonym"]).casefold() != name.casefold():
+        facts.append(_fact("Outsiders call it", pronunciation["exonym"], DERIVED))
+    if registry.get("status") == "authored" or registry.get("canonical") not in (None, registry.get("generated")):
+        if registry.get("generated") and registry.get("canonical") != registry.get("generated"):
+            facts.append(_fact("Generated as", registry["generated"], DERIVED,
+                               "renamed by the author; the canonical name is the one shown"))
+    alternatives = [alt.get("name") for alt in (registry.get("alternatives") or [])
+                    if isinstance(alt, Mapping) and alt.get("name")]
+    if alternatives:
+        facts.append(_fact("Names it nearly had", ", ".join(alternatives[:6]), DERIVED,
+                           "spare names in the same tongue, handy for streets, ships, or families"))
+    conflicts = [f"{c.get('name')} ({c.get('severity')})" for c in (registry.get("conflicts") or [])
+                 if isinstance(c, Mapping) and c.get("name")]
+    if conflicts:
+        facts.append(_fact("Sounds like", ", ".join(conflicts[:5]), DERIVED,
+                           "names a reader could confuse with this one"))
+    return _section("name", "The name", facts), pronunciation
+
+
+def _lexicon(world: _World, language: str, limit: int = 48) -> List[dict]:
+    """Roots seen in this tongue's place names, with their meanings."""
+    if not language:
+        return []
+    seen: Dict[str, str] = {}
+    for bucket in world.etymology.values():
+        if not isinstance(bucket, Mapping):
+            continue
+        for record in bucket.values():
+            if not isinstance(record, Mapping) or record.get("lang") != language:
+                continue
+            for root in record.get("roots") or []:
+                if isinstance(root, Mapping) and root.get("form") and root.get("meaning"):
+                    seen.setdefault(str(root["form"]), str(root["meaning"]))
+    rows = sorted(seen.items(), key=lambda item: item[0].casefold())
+    return [{"form": form, "meaning": meaning} for form, meaning in rows[:limit]]
+
+
+def _climate_sections(world: _World, cell: Optional[dict], lat: Any, lon: Any,
+                      fallback: Optional[Mapping[str, Any]] = None) -> List[dict]:
+    """Climate, seasons, water and ground at one point, from the saved cell."""
+    out: List[dict] = []
+    climate = (cell or {}).get("climate") or {}
+    hydrology = (cell or {}).get("hydrology") or {}
+    surface = (cell or {}).get("surface") or {}
+    geology = (cell or {}).get("surface_geology") or {}
+    ecology = (cell or {}).get("ecology") or {}
+    fallback = fallback or {}
+
+    temp = climate.get("temperature_annual_c", fallback.get("temp_annual_c"))
+    cold = climate.get("temperature_coldest_c", fallback.get("temp_coldest_c"))
+    warm = climate.get("temperature_warmest_c", fallback.get("temp_warmest_c"))
+    rain = climate.get("precipitation_annual_mm", fallback.get("precip_mm"))
+    koppen = climate.get("koppen") or {}
+    facts = []
+    if koppen.get("name"):
+        facts.append(_fact("Climate", f"{koppen['name']} ({koppen.get('code')})", DERIVED))
+    if temp is not None:
+        facts.append(_fact("Mean temperature", _c(temp)))
+    if cold is not None and warm is not None:
+        facts.append(_fact("Coldest and warmest months", f"{_c(cold)} to {_c(warm)}"))
+    if rain is not None:
+        facts.append(_fact("Rain a year", _mm(rain)))
+    ocean_mm = climate.get("precipitation_ocean_source_mm")
+    recycled_mm = climate.get("precipitation_recycled_source_mm")
+    if ocean_mm is not None and recycled_mm is not None and _num(rain):
+        facts.append(_fact("Where the rain comes from",
+                           f"{_pct(_num(ocean_mm) / _num(rain))} off the sea, {_pct(_num(recycled_mm) / _num(rain))} breathed out by the land", DERIVED))
+    wind_from = _compass_from(climate.get("wind_east"), climate.get("wind_north"))
+    if wind_from:
+        facts.append(_fact("Prevailing wind", f"from the {wind_from} at {_fmt(climate.get('wind_speed'), 1)} m/s"))
+    aridity = ecology.get("aridity_index", fallback.get("aridity"))
+    if aridity is not None:
+        number = _num(aridity)
+        word = ("arid" if number < 0.5 else "dry" if number < 1.0 else "humid" if number < 2.0 else "wet") if number is not None else ""
+        facts.append(_fact("Aridity index", f"{_fmt(aridity, 2)} ({word})", DERIVED))
+    if _num(climate.get("ice_fraction")):
+        facts.append(_fact("Ice cover", _pct(climate.get("ice_fraction"))))
+    if climate.get("sst_anomaly_c") is not None:
+        facts.append(_fact("Sea surface anomaly", f"{_fmt(climate.get('sst_anomaly_c'), 1)} °C against the latitude norm", DERIVED))
+    current_from = _compass_from(climate.get("current_east"), climate.get("current_north"))
+    if current_from:
+        facts.append(_fact("Current", f"setting from the {current_from} at {_fmt(climate.get('current_speed'), 2)} m/s"))
+    section = _section("climate", "Climate", facts)
+    if section:
+        out.append(section)
+
+    # Water
+    facts = []
+    if hydrology.get("river"):
+        width = hydrology.get("bankfull_width_m")
+        depth = hydrology.get("bankfull_depth_m")
+        facts.append(_fact("River here", f"{hydrology.get('river_regime') or 'river'}, {hydrology.get('channel_morphology') or ''} channel {_m(width)} wide and {_fmt(depth, 1)} m deep at bankfull".replace(",  channel", " channel")))
+        seasonal = hydrology.get("seasonal_discharge_m3s") or {}
+        if seasonal:
+            peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
+            low = min(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
+            facts.append(_fact("Flow", f"{_fmt(hydrology.get('mean_discharge_m3s'))} m³/s on average; highest in {SEASON_LABELS.get(peak, peak).lower()} ({_fmt(seasonal[peak])} m³/s), lowest in {SEASON_LABELS.get(low, low).lower()} ({_fmt(seasonal[low])} m³/s)"))
+        if _num(hydrology.get("floodplain_width_km")):
+            facts.append(_fact("Floodplain", f"{_fmt(hydrology.get('floodplain_width_km'), 1)} km wide", DERIVED))
+    elif _num(hydrology.get("drainage_km2")):
+        facts.append(_fact("Catchment above this point", _km2(hydrology.get("drainage_km2"))))
+    if hydrology.get("lake"):
+        facts.append(_fact("Lake", f"{hydrology.get('lake_regime') or 'lake'}, {_m(hydrology.get('lake_depth_m'))} deep"))
+    if hydrology.get("salt_pan"):
+        facts.append(_fact("Ground", "a salt pan: water arrives, and leaves as vapour"))
+    scope = hydrology.get("tidal_scope")
+    tide = hydrology.get("tidal_range_m")
+    if scope in ("ocean", "coastal") and tide is not None:
+        word = "macrotidal" if _num(tide) >= 4 else "mesotidal" if _num(tide) >= 2 else "microtidal"
+        facts.append(_fact("Tide", f"{_fmt(tide, 1)} m range ({word})"))
+        if _num(hydrology.get("intertidal_fraction")):
+            facts.append(_fact("Shore that dries at low water", _pct(hydrology.get("intertidal_fraction")), DERIVED))
+    if _num(hydrology.get("snowpack_mm")):
+        facts.append(_fact("Winter snowpack", f"{_mm(hydrology.get('snowpack_mm'))} of water held as snow"))
+    if _num(hydrology.get("permafrost_fraction")):
+        facts.append(_fact("Permafrost", _pct(hydrology.get("permafrost_fraction"))))
+    aquifer = hydrology.get("aquifer") or {}
+    if aquifer:
+        depth = hydrology.get("depth_to_water_m")
+        yield_m3 = aquifer.get("estimated_well_yield_m3_day")
+        text = f"{'renewable' if aquifer.get('renewable') else 'fossil'} water"
+        if depth is not None:
+            text += (", standing at the surface in wet ground" if (_num(depth) or 0.0) < 1.0
+                     else f", wells reach it at {_m(depth)}")
+        if yield_m3 is not None:
+            text += f"; a good well gives about {_fmt(yield_m3)} m³ a day"
+        facts.append(_fact("Groundwater", text, DERIVED))
+    elif hydrology.get("depth_to_water_m") is not None and cell:
+        facts.append(_fact("Groundwater", "no mapped aquifer; wells depend on local seeps", DERIVED))
+    if _num(hydrology.get("runoff_annual_mm")) is not None and cell:
+        facts.append(_fact("Runoff", f"{_mm(hydrology.get('runoff_annual_mm'))} a year leaves as streams", DERIVED))
+    section = _section("water", "Water", facts)
+    if section:
+        out.append(section)
+
+    # Ground
+    facts = []
+    if surface.get("elevation_m") is not None:
+        facts.append(_fact("Elevation", _m(surface.get("elevation_m"))))
+    elif fallback.get("elevation_m") is not None:
+        facts.append(_fact("Elevation", _m(fallback.get("elevation_m"))))
+    if ecology.get("biome"):
+        facts.append(_fact("Biome", ecology["biome"]))
+    elif fallback.get("biome"):
+        facts.append(_fact("Biome", fallback["biome"]))
+    if ecology.get("canopy_fraction") is not None:
+        canopy = _num(ecology["canopy_fraction"]) or 0.0
+        facts.append(_fact("Tree cover", f"{_pct(canopy)} — {'closed canopy' if canopy > 0.6 else 'open woodland' if canopy > 0.3 else 'scattered trees' if canopy > 0.1 else 'open ground'}", DERIVED))
+    natural = (cell or {}).get("natural_region") or {}
+    if natural.get("name"):
+        facts.append(_fact("Natural region", f"{natural['name']} ({natural.get('label')})", DERIVED))
+    if geology.get("soil"):
+        fert = _num(geology.get("fertility"))
+        word = "rich" if fert is not None and fert > 0.7 else "fair" if fert is not None and fert > 0.4 else "poor"
+        facts.append(_fact("Soil", f"{geology['soil']}, {word} ({_pct(fert)} fertility), {_fmt(geology.get('soil_depth_m'), 1)} m deep"))
+        if _num(geology.get("rockiness")) and _num(geology.get("rockiness")) > 0.2:
+            facts.append(_fact("Stones", f"{_pct(geology.get('rockiness'))} rocky ground; walls and clearance cairns", DERIVED))
+    elif fallback.get("soil_fertility") is not None:
+        facts.append(_fact("Soil fertility", _pct(fallback.get("soil_fertility"))))
+    if geology.get("bedrock"):
+        facts.append(_fact("Bedrock", geology["bedrock"]))
+    boundary = surface.get("boundary") or {}
+    if boundary.get("name") and boundary.get("name") != "plate interior" and _num(boundary.get("intensity")):
+        facts.append(_fact("Tectonic setting", f"{boundary['name']} — earthquakes and, where the rock is volcanic, eruptions belong here", DERIVED))
+    glacial = (cell or {}).get("glacial_history") or {}
+    if _num(glacial.get("legacy_intensity")) and _num(glacial.get("legacy_intensity")) > 0.15:
+        facts.append(_fact("Ice age legacy", f"ice once lay {_m(glacial.get('maximum_ice_thickness_m'))} thick here; scoured rock, erratics and about {_fmt(glacial.get('subgrid_lakes_per_10000_km2'))} ponds per 10,000 km²", DERIVED))
+    resources = (cell or {}).get("geological_resources") or {}
+    if resources.get("primary") and _num(resources.get("prospectivity")):
+        facts.append(_fact("Under the ground", f"{resources['primary']} ({_pct(resources.get('prospectivity'))} prospectivity; {resources.get('interpretation') or 'not proven reserves'})"))
+        potentials = resources.get("potentials") or {}
+        others = sorted(((k, _num(v) or 0.0) for k, v in potentials.items()), key=lambda kv: -kv[1])
+        others = [f"{k.replace('_', ' ')} {_pct(v)}" for k, v in others[1:4] if v >= 0.25]
+        if others:
+            facts.append(_fact("Also possible", ", ".join(others), DERIVED))
+    fantasy = (cell or {}).get("fantasy") or {}
+    if fantasy.get("classification") and _num(fantasy.get("intensity")):
+        facts.append(_fact("Magical region", f"{fantasy['classification']} at {_pct(fantasy.get('intensity'))} intensity"))
+    section = _section("ground", "Ground", facts)
+    if section:
+        out.append(section)
+    return out
+
+
+def _seasons(world: _World, lat: Any, lon: Any, cell: Optional[dict]) -> List[dict]:
+    la = _num(lat)
+    if la is None:
+        return []
+    seasonal = world.seasonal(lat, lon)
+    if not seasonal:
+        return []
+    planet = world.summary.get("planet") or {}
+    tilt = _num(planet.get("axial_tilt_deg")) or _num(world.config.get("axial_tilt_deg")) or 23.4
+    day_hours = _num(planet.get("day_length_hours")) or _num(world.config.get("day_length_hours")) or 24.0
+    rain_total = _num(((cell or {}).get("climate") or {}).get("precipitation_annual_mm"))
+    hydrology = (cell or {}).get("hydrology") or {}
+    discharge = hydrology.get("seasonal_discharge_m3s") or {}
+    runoff = hydrology.get("seasonal_runoff_mm") or {}
+    rows = []
+    for season in SEASONS:
+        values = seasonal.get(season) or {}
+        temp = values.get("temperature_c")
+        share = values.get("rain_share")
+        daylight = _daylight_hours(la, SEASON_DECLINATION[season] * tilt, day_hours)
+        wind_from = _compass_from(values.get("wind_u"), values.get("wind_v"))
+        speed = None
+        if values.get("wind_u") is not None and values.get("wind_v") is not None:
+            speed = math.hypot(values["wind_u"], values["wind_v"])
+        row = {
+            "id": season,
+            "label": SEASON_LABELS[season],
+            "local_label": SOUTHERN_LABELS[season] if la < 0 else SEASON_LABELS[season].lower(),
+            "temperature_c": round(temp, 1) if temp is not None else None,
+            "rain_share": round(share, 3) if share is not None else None,
+            "rain_mm": round(rain_total * share) if (rain_total is not None and share is not None) else None,
+            "daylight_hours": round(daylight, 1),
+            "wind_from": wind_from,
+            "wind_speed": round(speed, 1) if speed is not None else None,
+            "river_m3s": _num(discharge.get(season)),
+            "runoff_mm": _num(runoff.get(season)),
+        }
+        notes = []
+        if temp is not None:
+            if temp <= -10:
+                notes.append("deep cold; rivers and lakes frozen")
+            elif temp <= 0:
+                notes.append("frost most nights; standing water freezes")
+            elif temp >= 30:
+                notes.append("heat that stops work at midday")
+        if share is not None:
+            if share >= 0.45:
+                notes.append("the rainy season")
+            elif share <= 0.1:
+                notes.append("the dry season")
+        if daylight >= day_hours - 0.5:
+            notes.append("the sun does not set")
+        elif daylight <= 0.5:
+            notes.append("the sun does not rise")
+        elif daylight >= day_hours * 0.7:
+            notes.append("long light evenings")
+        elif daylight <= day_hours * 0.3:
+            notes.append("short days, long nights")
+        if discharge and _num(discharge.get(season)) is not None:
+            peak = max(discharge, key=lambda key: _num(discharge[key]) or 0.0)
+            if peak == season and len(set(_num(v) for v in discharge.values())) > 1:
+                notes.append("the river runs highest")
+        row["notes"] = notes
+        rows.append(row)
+    return rows
+
+
+def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
+    planet = world.summary.get("planet") or {}
+    cfg = world.config
+    calendar = world.calendar
+    day_hours = _num(planet.get("day_length_hours")) or _num(cfg.get("day_length_hours"))
+    year_days = _num(planet.get("year_length_local_days")) or _num(cfg.get("year_length_days"))
+    facts = []
+    if day_hours:
+        facts.append(_fact("A day", f"{_fmt(day_hours, 1)} hours", MEASURED))
+    if year_days:
+        facts.append(_fact("A year", f"{_fmt(year_days)} local days", MEASURED))
+    month = (calendar.get("month") or {})
+    if _num(month.get("synodic_days")):
+        facts.append(_fact("A month", f"{_fmt(month.get('synodic_days'), 1)} days from full moon to full moon; {month.get('whole_months_in_a_year')} in a year", DERIVED))
+    week = calendar.get("week") or {}
+    if week.get("whole_days"):
+        facts.append(_fact("A week", f"{week['whole_days']} days, the moon quartered", DERIVED))
+    intercalation = calendar.get("intercalation") or {}
+    if intercalation.get("note"):
+        facts.append(_fact("Calendar drift", intercalation["note"], DERIVED))
+    moon_mass = _num(cfg.get("moon_mass_lunar"))
+    moon_distance = _num(cfg.get("moon_distance_km"))
+    if moon_mass and moon_distance:
+        apparent = (moon_mass ** (1.0 / 3.0)) * 384400.0 / moon_distance
+        size = ("enormous" if apparent >= 2.0 else "large" if apparent >= 1.3
+                else "much like Earth's" if apparent >= 0.8 else "small")
+        facts.append(_fact("The moon", f"looks {size} in the sky, {_fmt(apparent, 1)}× the width of Earth's moon", DERIVED,
+                           "same density as our moon assumed"))
+        if _num(cfg.get("moon_inclination_deg")) is not None:
+            facts.append(_fact("Eclipses", "several a year" if _num(cfg.get("moon_inclination_deg")) < 2 else "a few a year, never in the same place twice running", DERIVED))
+    tides = planet.get("tides") or {}
+    if tides.get("enabled") and _num(tides.get("semidiurnal_period_hours")):
+        facts.append(_fact("Tides turn", f"twice in {_fmt(tides.get('semidiurnal_period_hours'), 1)} hours; spring tides {_fmt(tides.get('spring_to_neap_range_ratio'), 2)}× the neaps", DERIVED))
+    tilt = _num(planet.get("axial_tilt_deg")) or _num(cfg.get("axial_tilt_deg"))
+    la = _num(lat)
+    if tilt is not None and la is not None and abs(la) + tilt >= 90.0:
+        facts.append(_fact("Midnight sun", "this far poleward the sun neither sets in high summer nor rises in deep winter", DERIVED))
+    elif tilt is not None and la is not None:
+        summer = 90.0 - abs(abs(la) - tilt)
+        winter = max(0.0, 90.0 - (abs(la) + tilt))
+        overhead = " — it passes straight overhead in between" if abs(la) <= tilt else ""
+        facts.append(_fact("Sun at noon", f"{_fmt(summer, 0)}° high in local high summer, {_fmt(winter, 0)}° in deep winter{overhead}", DERIVED))
+    gravity = _num(planet.get("gravity_ms2"))
+    if gravity and abs(gravity - 9.81) > 0.3:
+        facts.append(_fact("Weight", f"gravity {_fmt(gravity, 1)} m/s², {'heavier' if gravity > 9.81 else 'lighter'} than Earth by {_pct(abs(gravity - 9.81) / 9.81)}"))
+    return _section("sky", "Sky and calendar", facts)
+
+
+def _senses(world: _World, cell: Optional[dict], fallback: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """What a character would notice. Rules over measurements; never canon."""
+    climate = (cell or {}).get("climate") or {}
+    hydrology = (cell or {}).get("hydrology") or {}
+    ecology = (cell or {}).get("ecology") or {}
+    surface = (cell or {}).get("surface") or {}
+    geology = (cell or {}).get("surface_geology") or {}
+    out: Dict[str, List[str]] = {"sight": [], "sound": [], "smell": [], "touch": [], "living": []}
+    biome = ecology.get("biome") or fallback.get("biome")
+    base = BIOME_SENSES.get(str(biome)) if biome else None
+    if base:
+        for key in ("sight", "sound", "smell", "touch"):
+            out[key].append(base[key])
+    if biome and BIOME_LIVING.get(str(biome)):
+        out["living"].append(BIOME_LIVING[str(biome)])
+    cold = _num(climate.get("temperature_coldest_c", fallback.get("temp_coldest_c")))
+    warm = _num(climate.get("temperature_warmest_c", fallback.get("temp_warmest_c")))
+    rain = _num(climate.get("precipitation_annual_mm", fallback.get("precip_mm")))
+    if cold is not None and cold < -5:
+        out["touch"].append("winters that kill the unprepared; ice on every bucket by morning")
+    elif cold is not None and cold < 5:
+        out["touch"].append("frosts in the cold months; breath visible at dawn")
+    if warm is not None and warm > 30:
+        out["touch"].append("summer heat that empties the streets after noon")
+    if rain is not None and rain > 2000:
+        out["sound"].append("rain on roofs most days; gutters always running")
+    elif rain is not None and rain < 250:
+        out["sight"].append("dust on everything; water carried, guarded, paid for")
+    wind_from = _compass_from(climate.get("wind_east"), climate.get("wind_north"))
+    speed = _num(climate.get("wind_speed"))
+    if wind_from and speed:
+        strength = "a gale" if speed > 14 else "a steady wind" if speed > 7 else "a light air"
+        out["touch"].append(f"{strength} from the {wind_from}; smoke, washing and weathercocks all point away from it")
+    coast = _num(fallback.get("coast_distance_km"))
+    tide = _num(hydrology.get("tidal_range_m"))
+    if coast is not None and coast <= 15:
+        out["smell"].append("salt, weed and fish on the wind")
+        out["sound"].append("gulls, surf, halyards")
+        if tide is not None and tide >= 4:
+            out["sight"].append(f"a {_fmt(tide, 0)} m tide that leaves boats sitting on mud twice a day and sends the sea back at a walking pace")
+        elif tide is not None and tide < 1:
+            out["sight"].append("a sea that barely rises or falls; quays that never dry")
+    elif coast is not None and coast <= 80:
+        out["sight"].append("sea weather arriving before the sea is seen; a day's walk to the shore")
+    if hydrology.get("river"):
+        width = _num(hydrology.get("bankfull_width_m")) or 0.0
+        if width >= 300:
+            out["sight"].append("a river too wide to shout across; ferries, not bridges")
+        elif width >= 60:
+            out["sight"].append("a river bridged with effort: a few crossings, each of them a toll or a fort")
+        else:
+            out["sight"].append("a stream a horse can ford in most seasons")
+        morph = str(hydrology.get("channel_morphology") or "")
+        if morph == "braided":
+            out["sight"].append("gravel bars and shifting channels; last year's ford is this year's island")
+        seasonal = hydrology.get("seasonal_discharge_m3s") or {}
+        if seasonal:
+            values = [v for v in (_num(x) for x in seasonal.values()) if v is not None]
+            if values and min(values) > 0 and max(values) / min(values) >= 2.5:
+                peak = max(seasonal, key=lambda key: _num(seasonal[key]) or 0.0)
+                out["sound"].append(f"a river that roars in {SEASON_LABELS[peak].lower()} and whispers the rest of the year")
+    elev = _num(surface.get("elevation_m", fallback.get("elevation_m")))
+    if elev is not None and elev >= 2500:
+        out["touch"].append("thin air that shortens breath and sleep; sun that burns in cold weather")
+    elif elev is not None and elev >= 1200:
+        out["touch"].append("upland air: cool nights even in summer")
+    soil = str(geology.get("soil") or "")
+    if "floodplain" in soil.lower() or "alluvial" in soil.lower():
+        out["smell"].append("river mud and standing water after the floods")
+    if _num(geology.get("rockiness")) and _num(geology.get("rockiness")) > 0.3:
+        out["sight"].append("field walls built from the stones the plough turned up")
+    resources = (cell or {}).get("geological_resources") or {}
+    primary = str(resources.get("primary") or "")
+    if primary and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.5:
+        if "Coal" in primary:
+            out["smell"].append("coal smoke, sulphur in the fog")
+        elif "Copper" in primary or "Iron" in primary:
+            out["sound"].append("hammers; the smell of charcoal and slag from the smelting yards")
+        elif "Precious" in primary:
+            out["sight"].append("assay houses, strongrooms, more guards than a town this size should need")
+        elif "Salt" in primary:
+            out["sight"].append("salt pans, brine wells, carts leaving white on the road")
+        elif "Geothermal" in primary:
+            out["smell"].append("sulphur; steam from the ground on cold mornings")
+    glacial = (cell or {}).get("glacial_history") or {}
+    if _num(glacial.get("legacy_intensity")) and _num(glacial.get("legacy_intensity")) > 0.3:
+        out["sight"].append("boulders the size of houses dropped where no cliff could have shed them")
+    if _num(hydrology.get("permafrost_fraction")):
+        out["touch"].append("ground that stays frozen a spade's depth down all summer")
+    fantasy = (cell or {}).get("fantasy") or {}
+    if fantasy.get("classification") and _num(fantasy.get("intensity")):
+        out["sight"].append(f"the marks of a {fantasy['classification']} region on the land and its people")
+    canopy = _num(ecology.get("canopy_fraction"))
+    if canopy is not None and canopy > 0.7 and biome and "forest" in str(biome).lower():
+        out["sight"].append("a canopy closed enough that noon is dusk on the forest floor")
+    return {key: _uniq(values) for key, values in out.items() if values}
+
+
+def _nearest_settlements(world: _World, lat: Any, lon: Any, *, exclude: str = "",
+                         limit: int = MAX_NEIGHBOURS, radius_km: Optional[float] = None
+                         ) -> List[dict]:
+    la, lo = _num(lat), _num(lon)
+    if la is None or lo is None:
+        return []
+    rows = []
+    for row in world.settlements:
+        if row["id"] == exclude or row["lat"] is None or row["lon"] is None:
+            continue
+        distance = _haversine_km(la, lo, row["lat"], row["lon"], world.radius_km)
+        if radius_km is not None and distance > radius_km:
+            continue
+        rows.append((distance, row))
+    rows.sort(key=lambda item: item[0])
+    realm_names = world.names.get("realms") or {}
+    out = []
+    for distance, row in rows[:limit]:
+        realm_fid = world.settlement_realms.get(row["id"])
+        out.append({
+            "id": f"cities:{row['id']}", "name": row["name"], "kind": "cities",
+            "tier": row["tier"], "distance_km": round(distance),
+            "bearing": _bearing(la, lo, row["lat"], row["lon"]),
+            "realm": realm_names.get(realm_fid) if realm_fid else None,
+            "port": bool(row["data"].get("port")),
+        })
+    return out
+
+
+def _travel_estimates(distance_km: float, route: Optional[dict], port_to_port: bool) -> List[dict]:
+    rows = []
+    for mode, label, speed in TRAVEL_MODES:
+        if mode == "ship":
+            if not (route and route.get("kind") == "sea lane") and not port_to_port:
+                continue
+            length = route["length_km"] if route and route.get("length_km") else distance_km * 1.15
+        else:
+            if route and route.get("kind") == "road" and route.get("length_km"):
+                length = route["length_km"]
+            else:
+                length = distance_km * OVERLAND_DETOUR
+        days = length / speed
+        rows.append({"mode": mode, "label": label, "days": round(days, 1) if days < 10 else round(days),
+                     "distance_km": round(length)})
+    return rows
+
+
+def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
+    rows = _nearest_settlements(world, settlement["lat"], settlement["lon"],
+                                exclude=settlement["id"], limit=MAX_NEIGHBOURS)
+    routes = {row["to"]: row for row in world.routes_by_endpoint.get(settlement["id"], [])}
+    ids = {row["id"].split(":", 1)[1] for row in rows}
+    # Roads reach further than the nearest handful; a road's far end belongs here.
+    for other_id, route in routes.items():
+        if other_id in ids or other_id not in world.settlements_by_id:
+            continue
+        other = world.settlements_by_id[other_id]
+        if other["lat"] is None:
+            continue
+        distance = _haversine_km(settlement["lat"], settlement["lon"], other["lat"], other["lon"], world.radius_km)
+        realm_fid = world.settlement_realms.get(other_id)
+        rows.append({
+            "id": f"cities:{other_id}", "name": other["name"], "kind": "cities",
+            "tier": other["tier"], "distance_km": round(distance),
+            "bearing": _bearing(settlement["lat"], settlement["lon"], other["lat"], other["lon"]),
+            "realm": (world.names.get("realms") or {}).get(realm_fid) if realm_fid else None,
+            "port": bool(other["data"].get("port")),
+        })
+    here_port = bool(settlement["data"].get("port"))
+    for row in rows:
+        other_id = row["id"].split(":", 1)[1]
+        route = routes.get(other_id)
+        row["route"] = ({"kind": route["kind"], "name": route.get("name"),
+                         "route_class": route.get("route_class"), "length_km": route.get("length_km")}
+                        if route else None)
+        row["travel"] = _travel_estimates(row["distance_km"], route, here_port and row.get("port", False))
+    rows.sort(key=lambda row: (row["route"] is None, row["distance_km"]))
+    return rows
+
+
+def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = "",
+                      limit: int = 6) -> List[dict]:
+    """The named ranges, rivers, lakes, deserts, seas and powers within reach."""
+    la, lo = _num(lat), _num(lon)
+    if la is None or lo is None:
+        return []
+    index = build_gazetteer_index(world.dir)
+    rows = []
+    for entry in index["entries"]:
+        if entry["kind"] not in ("ranges", "rivers", "lakes", "deserts", "waters", "oceans", "powers", "lands", "continents"):
+            continue
+        if entry["id"] == exclude_id or entry["lat"] is None or entry["lon"] is None:
+            continue
+        distance = _haversine_km(la, lo, entry["lat"], entry["lon"], world.radius_km)
+        rows.append((distance, entry))
+    rows.sort(key=lambda item: item[0])
+    out = []
+    seen_kinds: Dict[str, int] = {}
+    for distance, entry in rows:
+        if seen_kinds.get(entry["kind"], 0) >= 2:
+            continue
+        seen_kinds[entry["kind"]] = seen_kinds.get(entry["kind"], 0) + 1
+        out.append({
+            "id": entry["id"], "name": entry["name"], "kind": entry["kind"],
+            "kind_label": entry["kind_label"], "distance_km": round(distance),
+            "bearing": _bearing(la, lo, entry["lat"], entry["lon"]),
+            "note": "measured to the mouth" if entry["kind"] == "rivers" else "measured to the centre",
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[dict], List[dict], Optional[str]]:
+    """Realm, culture and tongue, and the related entries they link to."""
+    if not realm_fid:
+        return None, [], None
+    names = world.names
+    realm_name = (names.get("realms") or {}).get(realm_fid)
+    if not realm_name:
+        return None, [], None
+    lore = world.lore_realm_by_fid.get(realm_fid) or {}
+    culture = world.culture_by_id.get(str(lore.get("culture_id"))) or {}
+    language = (names.get("languages") or {}).get(realm_fid)
+    tongue = (names.get("tongues") or {}).get(language) if language else None
+    facts = [_fact("Realm", realm_name, DERIVED)]
+    related = [{"id": f"realms:{realm_fid}", "name": realm_name, "kind": "realms", "relation": "held by"}]
+    if lore.get("government_type"):
+        facts.append(_fact("Government", f"{lore['government_type']} — {lore.get('government_desc') or ''}".rstrip(" —"), SUGGESTION))
+    ruler = lore.get("ruler") or {}
+    if ruler.get("name"):
+        facts.append(_fact("Ruler", f"{ruler['name']}" + (f" ({ruler['title']})" if ruler.get("title") else ""), SUGGESTION))
+    people = (names.get("peoples") or {}).get(realm_fid)
+    demonym = (names.get("demonyms") or {}).get(realm_fid)
+    if people:
+        text = str(people)
+        if demonym:
+            article = "an" if str(demonym)[:1].lower() in "aeiou" else "a"
+            text += f"; one of them is {article} {demonym}"
+        facts.append(_fact("The people", text, DERIVED))
+    if culture:
+        facts.append(_fact("Culture", f"{culture.get('name')} — {culture.get('archetype') or culture.get('environment') or ''}".rstrip(" —"), SUGGESTION))
+        related.append({"id": f"cultures:{culture.get('id')}", "name": culture.get("name"), "kind": "cultures", "relation": "culture"})
+        for key in ("architecture", "attire", "diet", "taboos", "military", "burial"):
+            if culture.get(key):
+                facts.append(_fact(key.title(), culture[key], AUTHORED))
+    if language:
+        text = str(language).title()
+        if isinstance(tongue, Mapping) and tongue.get("blurb"):
+            text += f" — {tongue['blurb']}"
+        facts.append(_fact("Tongue", text, DERIVED))
+        related.append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues", "relation": "tongue"})
+    if lore.get("allies"):
+        facts.append(_fact("Allies", ", ".join(map(str, lore["allies"])), SUGGESTION))
+    if lore.get("rivals"):
+        facts.append(_fact("Rivals", ", ".join(map(str, lore["rivals"])), SUGGESTION))
+    for dispute in lore.get("disputes") or []:
+        facts.append(_fact("Dispute", str(dispute), SUGGESTION))
+    return _section("people", "People and power", facts), related, language
+
+
+def _story_material(world: _World, name: str, *, realm_name: str = "",
+                    realm_fid: str = "") -> Optional[dict]:
+    """Hooks, questions, events, faiths and trade the lore attaches to this name."""
+    lore = world.lore
+    items: List[dict] = []
+    for hook in lore.get("story_hooks") or []:
+        if not isinstance(hook, Mapping):
+            continue
+        if _mentions(hook.get("key_location"), name) or _mentions(hook.get("synopsis"), name) \
+                or (realm_name and _mentions(hook.get("synopsis"), realm_name) and not name):
+            items.append({"kind": "hook", "title": hook.get("title"),
+                          "text": _clean_markdown_links(hook.get("synopsis")),
+                          "question": hook.get("author_question"),
+                          "status": SUGGESTION if hook.get("canon_status") != "author_canon" else AUTHORED})
+    for question in lore.get("author_questions") or []:
+        if not isinstance(question, Mapping):
+            continue
+        focus = question.get("map_focus") or {}
+        related = [str(x) for x in (question.get("related_entities") or [])]
+        if (_mentions(focus.get("name"), name) or _mentions(question.get("question"), name)
+                or (realm_name and question.get("realm_name") == realm_name and name == realm_name)
+                or name in related):
+            evidence = "; ".join(f"{row.get('label')}: {row.get('value')}" for row in (question.get("measured_evidence") or [])
+                                 if isinstance(row, Mapping))
+            items.append({"kind": "question", "title": question.get("question"),
+                          "text": question.get("why_now"), "evidence": evidence, "status": SUGGESTION})
+    for era in lore.get("timeline") or []:
+        for event in (era.get("events") or []) if isinstance(era, Mapping) else []:
+            if not isinstance(event, Mapping):
+                continue
+            participants = [str(x) for x in (event.get("participants") or [])]
+            if _mentions(event.get("location"), name) or name in participants:
+                items.append({"kind": "event", "title": f"{event.get('year')}: {_clean_markdown_links(event.get('event'))}",
+                              "text": event.get("persistent_consequence") or event.get("result"),
+                              "status": AUTHORED if event.get("canon_status") == "author_canon"
+                              else MEASURED if event.get("canon_status") == "measured_foundation" else SUGGESTION})
+    for religion in lore.get("religions") or []:
+        if not isinstance(religion, Mapping):
+            continue
+        if _mentions(religion.get("sacred_site"), name) or (realm_name and _mentions(religion.get("name"), realm_name)):
+            items.append({"kind": "faith", "title": religion.get("name"),
+                          "text": religion.get("primary_doctrine") or religion.get("focus_suggestion"),
+                          "question": religion.get("author_question"),
+                          "status": AUTHORED if religion.get("primary_doctrine") else SUGGESTION})
+    trade = lore.get("trade") or {}
+    for bundle in trade.get("resources") or []:
+        if isinstance(bundle, Mapping) and _mentions(bundle.get("location"), name):
+            items.append({"kind": "produce", "title": f"Produces {bundle.get('name')}",
+                          "text": f"{bundle.get('category') or ''} — {bundle.get('use') or ''}".strip(" —"), "status": DERIVED})
+    for route in trade.get("routes") or []:
+        if not isinstance(route, Mapping):
+            continue
+        if _mentions(route.get("origin"), name) or _mentions(route.get("destination"), name):
+            items.append({"kind": "trade", "title": f"{route.get('name')}: {route.get('origin')} ⇄ {route.get('destination')}",
+                          "text": f"{route.get('goods_traded') or ''}" + (f"; hazard: {route['major_hazard']}" if route.get("major_hazard") else ""),
+                          "status": SUGGESTION})
+    for alt in lore.get("interpretation_alternatives") or []:
+        if isinstance(alt, Mapping) and name and _mentions(alt.get("subject"), name) and alt.get("subject") == name:
+            options = ", ".join(str(row.get("type")) for row in (alt.get("alternatives") or []) if isinstance(row, Mapping) and row.get("type"))
+            if options:
+                items.append({"kind": "alternative", "title": f"Could instead be: {options}",
+                              "text": _clean_markdown_links(alt.get("measured_pressure")), "status": SUGGESTION})
+    return _section("story", "Story material", items=items[:MAX_LIST * 2])
+
+
+def _figures_for(world: _World, fid: str, name: str) -> List[dict]:
+    rows = []
+    plan = world.city_plans.get(fid)
+    if plan and plan.get("path"):
+        rows.append({"path": plan["path"], "label": f"Plan of {name}", "kind": "city plan"})
+    return rows
+
+
+def _related_from_links(world: _World, region_ids: Iterable[str]) -> Tuple[List[dict], List[dict]]:
+    """Realms and settlements the saved natural-region links attach to regions."""
+    links = world.summary.get("natural_region_links") or {}
+    realm_names = world.names.get("realms") or {}
+    realms: Dict[str, float] = {}
+    settlements: List[dict] = []
+    seen = set()
+    for region_id in region_ids:
+        row = links.get(region_id) or {}
+        for realm in row.get("realms") or []:
+            if isinstance(realm, Mapping) and realm.get("realm_id"):
+                realms[str(realm["realm_id"])] = realms.get(str(realm["realm_id"]), 0.0) + (_num(realm.get("overlap_km2")) or 0.0)
+        for settlement in row.get("settlements") or []:
+            sid = settlement.get("id") if isinstance(settlement, Mapping) else settlement
+            sid = str(sid or "")
+            if sid and sid not in seen and sid in world.settlements_by_id:
+                seen.add(sid)
+                record = world.settlements_by_id[sid]
+                settlements.append({"id": f"cities:{sid}", "name": record["name"], "kind": "cities", "relation": record["tier"]})
+    realm_rows = [{"id": f"realms:{fid}", "name": realm_names.get(fid, fid), "kind": "realms",
+                   "relation": f"holds {_km2(area)}"}
+                  for fid, area in sorted(realms.items(), key=lambda kv: -kv[1]) if realm_names.get(fid)]
+    return realm_rows, settlements
+
+
+def _settlements_within(world: _World, lat: Any, lon: Any, radius_km: float, limit: int = MAX_LIST) -> List[dict]:
+    rows = _nearest_settlements(world, lat, lon, limit=limit, radius_km=radius_km)
+    return [{"id": row["id"], "name": row["name"], "kind": "cities",
+             "relation": f"{row['tier'].lower()}, {row['distance_km']} km {row['bearing']}"} for row in rows]
+
+
+def _realms_listing(world: _World, key: str, name: str) -> List[dict]:
+    """Realms whose measured geography names this river, range, desert or power."""
+    realm_names = world.names.get("realms") or {}
+    out = []
+    for fid, geo in (world.summary.get("realm_geography") or {}).items():
+        if not isinstance(geo, Mapping):
+            continue
+        values = geo.get(key) or []
+        if any(str(value).casefold() == name.casefold() for value in values) and realm_names.get(fid):
+            out.append({"id": f"realms:{fid}", "name": realm_names[fid], "kind": "realms", "relation": "claims it"})
+    return out
+
+
+def _brief(dossier: Mapping[str, Any]) -> str:
+    """A markdown brief a writer can paste into chapter notes."""
+    lines = [f"## {dossier['name']} — {dossier['kind_label'].lower()}"]
+    if dossier.get("subtitle"):
+        lines.append(f"*{dossier['subtitle']}*")
+    say = (dossier.get("pronunciation") or {})
+    if say.get("say"):
+        lines.append(f"Said *{say['say']}*" + (f"; means “{say['gloss']}”" if say.get("gloss") else ""))
+    for section in dossier.get("sections") or []:
+        rows = [f"- **{row['label']}**: {row['value']}" for row in section.get("facts") or []]
+        for item in section.get("items") or []:
+            if isinstance(item, Mapping) and item.get("title"):
+                rows.append(f"- {item['title']}" + (f" — {item['text']}" if item.get("text") else ""))
+            elif isinstance(item, str):
+                rows.append(f"- {item}")
+        if rows:
+            lines.append("")
+            lines.append(f"### {section['title']}")
+            lines.extend(rows[:MAX_LIST])
+    seasons = dossier.get("seasons") or []
+    if seasons:
+        lines.append("")
+        lines.append("### A year here")
+        for row in seasons:
+            bits = [row["label"]]
+            if row.get("local_label") and row["local_label"] != row["label"].lower():
+                bits[0] += f" (local {row['local_label']})"
+            if row.get("temperature_c") is not None:
+                bits.append(f"{row['temperature_c']:.0f} °C")
+            if row.get("rain_mm") is not None:
+                bits.append(f"{row['rain_mm']} mm")
+            if row.get("daylight_hours") is not None:
+                bits.append(f"{row['daylight_hours']} h daylight")
+            if row.get("wind_from"):
+                bits.append(f"wind {row['wind_from']}")
+            if row.get("notes"):
+                bits.append("; ".join(row["notes"]))
+            lines.append("- " + " · ".join(bits))
+    senses = dossier.get("senses") or {}
+    if senses:
+        lines.append("")
+        lines.append("### On the page")
+        for key in ("sight", "sound", "smell", "touch", "living"):
+            for text in senses.get(key) or []:
+                lines.append(f"- *{key}*: {text}")
+    neighbours = dossier.get("neighbours") or []
+    if neighbours:
+        lines.append("")
+        lines.append("### Roads out")
+        for row in neighbours[:6]:
+            travel = ", ".join(f"{t['days']} d {t['label']}" for t in (row.get("travel") or [])[:3])
+            route = f" by {row['route']['kind']}" if row.get("route") else ""
+            lines.append(f"- {row['name']} ({row.get('tier', '').lower()}), {row['distance_km']} km {row['bearing']}{route}" + (f": {travel}" if travel else ""))
+    lines.append("")
+    lines.append("*Measured facts from the simulation; suggestions and prompts are yours to keep or discard.*")
+    return "\n".join(lines).strip() + "\n"
+
+
+def _base(kind: str, fid: str, name: str, subtitle: str = "", lat: Any = None,
+          lon: Any = None) -> Dict[str, Any]:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "id": f"{kind}:{fid}", "kind": kind, "kind_label": KIND_LABELS.get(kind, kind),
+        "group": KIND_GROUPS.get(kind, "places"),
+        "name": name, "subtitle": subtitle,
+        "location": ({"lat": round(_num(lat), 3), "lon": round(_num(lon), 3)}
+                     if _num(lat) is not None and _num(lon) is not None else None),
+        "pronunciation": None,
+        "sections": [], "seasons": [], "senses": {}, "neighbours": [], "landmarks": [],
+        "related": [], "pages": [], "figures": [], "lexicon": [],
+        "caveats": [],
+        "statuses": STATUS_LABELS,
+    }
+
+
+def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
+    dossier["sections"] = [row for row in dossier["sections"] if row]
+    dossier["related"] = _uniq(dossier["related"])
+    dossier["pages"] = _uniq(dossier["pages"])
+    if not dossier["caveats"]:
+        dossier["caveats"].append(
+            "Measurements come from the saved simulation at map resolution; a city is one cell of "
+            "many kilometres. Suggestions and prompts are derived from those measurements and are "
+            "not canon until you write them.")
+    dossier["brief_markdown"] = _brief(dossier)
+    return dossier
+
+
+# --------------------------------------------------------------------------
+# Kind builders
+# --------------------------------------------------------------------------
+
+def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    settlement = world.settlements_by_id.get(fid)
+    if not settlement:
+        raise KeyError(f"No settlement {fid!r} in this world")
+    data = settlement["data"]
+    name = settlement["name"]
+    realm_fid = world.settlement_realms.get(fid)
+    realm_name = (world.names.get("realms") or {}).get(realm_fid) if realm_fid else None
+    subtitle = " · ".join(bit for bit in (settlement["tier"], realm_name, data.get("kind")) if bit)
+    dossier = _base("cities", fid, name, subtitle, settlement["lat"], settlement["lon"])
+    cell = world.cell(settlement["lat"], settlement["lon"])
+
+    facts = [_fact("Where", _coord(settlement["lat"], settlement["lon"]))]
+    facts.append(_fact("Character", str(data.get("kind") or settlement["tier"]), DERIVED))
+    if data.get("port"):
+        facts.append(_fact("Harbour", "a working port; ships call here", DERIVED))
+    if _num(data.get("coast_distance_km")) is not None:
+        facts.append(_fact("To the sea", _km(data.get("coast_distance_km"))))
+    if _num(data.get("river_distance_to_ocean_km")) is not None and _num(data.get("drainage_km2")):
+        facts.append(_fact("By river to the sea", f"{_km(data.get('river_distance_to_ocean_km'))} downstream", DERIVED))
+    if _num(data.get("suitability")) is not None:
+        facts.append(_fact("Why people settled here", f"{_pct(data.get('suitability'))} of the best ground the model scores", DERIVED))
+    plan = world.city_plans.get(fid)
+    if plan:
+        facts.append(_fact("Plan", f"{plan.get('style') or 'streets'} within about {_fmt(plan.get('radius_km'), 1)} km; {plan.get('why') or ''}".rstrip("; "), DERIVED))
+        if plan.get("quarters"):
+            facts.append(_fact("Quarters", ", ".join(map(str, plan["quarters"])), SUGGESTION))
+    dossier["sections"].append(_section("place", "The place", facts))
+    name_section, pronunciation = _name_section(world, "cities", fid, name)
+    dossier["pronunciation"] = pronunciation
+    dossier["sections"].append(name_section)
+    dossier["sections"].extend(_climate_sections(world, cell, settlement["lat"], settlement["lon"], data))
+
+    # Livelihood
+    facts = []
+    domestication = (cell or {}).get("domestication") or {}
+    origin = domestication.get("first_origin") or domestication.get("local_cradle") or {}
+    if origin.get("founder_crops"):
+        facts.append(_fact("Crops", ", ".join(map(str, origin["founder_crops"])).lower(), DERIVED,
+                           "the founder package of the nearest farming cradle"))
+    if _num(domestication.get("farming_potential")) is not None:
+        potential = _num(domestication.get("farming_potential"))
+        facts.append(_fact("Farming", f"{_pct(potential)} potential — {'granary country' if potential > 0.6 else 'fields where the ground allows' if potential > 0.25 else 'herding and gathering more than ploughing'}", DERIVED))
+    biome = ((cell or {}).get("ecology") or {}).get("biome") or data.get("biome")
+    try:
+        from .biome_traits import TERRAN_TRADE_GOODS
+        from .biomes import BIOME_INDEX, BIOME_NAMES
+        key = None
+        if biome in BIOME_NAMES:
+            index = BIOME_NAMES.index(biome)
+            key = next((k for k, v in BIOME_INDEX.items() if v == index), None)
+        if key and TERRAN_TRADE_GOODS.get(key):
+            facts.append(_fact("The land gives", TERRAN_TRADE_GOODS[key], DERIVED))
+    except ImportError:  # pragma: no cover
+        pass
+    resources = (cell or {}).get("geological_resources") or {}
+    try:
+        from .travel import RESOURCE_TRADE_GOODS
+        goods = RESOURCE_TRADE_GOODS.get(str(resources.get("primary") or ""))
+        if goods and _num(resources.get("prospectivity")) and _num(resources.get("prospectivity")) > 0.3:
+            facts.append(_fact("The ground gives", goods, DERIVED))
+    except ImportError:  # pragma: no cover
+        pass
+    dossier["sections"].append(_section("livelihood", "Livelihood", facts))
+
+    people, related, language = _people_section(world, realm_fid)
+    dossier["sections"].append(people)
+    dossier["related"].extend(related)
+    dossier["lexicon"] = _lexicon(world, language or (pronunciation or {}).get("language") or "")
+    dossier["sections"].append(_sky(world, settlement["lat"], cell))
+    dossier["seasons"] = _seasons(world, settlement["lat"], settlement["lon"], cell)
+    dossier["senses"] = _senses(world, cell, data)
+    dossier["neighbours"] = _neighbours_for_settlement(world, settlement)
+    dossier["landmarks"] = _nearby_landmarks(world, settlement["lat"], settlement["lon"])
+    natural = (cell or {}).get("natural_region") or {}
+    if natural.get("id"):
+        dossier["related"].append({"id": f"lands:{natural['id']}", "name": natural.get("name"), "kind": "lands", "relation": "lies in"})
+    if biome:
+        try:
+            from .biomes import BIOME_NAMES
+            if biome in BIOME_NAMES:
+                dossier["related"].append({"id": f"biomes:{BIOME_NAMES.index(biome)}", "name": biome, "kind": "biomes", "relation": "biome"})
+        except ImportError:  # pragma: no cover
+            pass
+    dossier["sections"].append(_story_material(world, name, realm_name=realm_name or "", realm_fid=realm_fid or ""))
+    why = ((cell or {}).get("why_here") or {}).get("targets") or []
+    for target in why:
+        if isinstance(target, Mapping) and target.get("id") == "settlement" and target.get("summary"):
+            dossier["caveats"].append(str(target["summary"]))
+            break
+    page = world.page_for("cities", name)
+    if page:
+        dossier["pages"].append(page)
+    if realm_name:
+        handbook = world.handbook_for(realm_name)
+        if handbook:
+            dossier["pages"].append(handbook)
+    dossier["figures"] = _figures_for(world, fid, name)
+    return _finish(world, dossier)
+
+
+def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    realm_names = world.names.get("realms") or {}
+    name = realm_names.get(fid)
+    if not name:
+        raise KeyError(f"No realm {fid!r} in this world")
+    lore = world.lore_realm_by_fid.get(fid) or {}
+    seat = (lore.get("provenance") or {}).get("seat") or {}
+    capital = world.settlements_by_name.get(str(lore.get("capital") or "").casefold())
+    lat = seat.get("lat") if seat else (capital["lat"] if capital else None)
+    lon = seat.get("lon") if seat else (capital["lon"] if capital else None)
+    subtitle = " · ".join(bit for bit in (lore.get("government_type"), f"capital {lore['capital']}" if lore.get("capital") else "") if bit)
+    dossier = _base("realms", fid, str(name), subtitle, lat, lon)
+    people, related, language = _people_section(world, fid)
+    dossier["sections"].append(people)
+    dossier["related"].extend(row for row in related if row["kind"] != "realms")
+    name_section, pronunciation = _name_section(world, "realms", fid, str(name))
+    dossier["pronunciation"] = pronunciation
+    dossier["sections"].append(name_section)
+    facts = []
+    if _num(lore.get("territory_share_pct")) is not None:
+        facts.append(_fact("Territory", f"{_fmt(lore.get('territory_share_pct'), 1)}% of the world's land", DERIVED))
+    if lore.get("strategic_strength"):
+        facts.append(_fact("Strength", _clean_markdown_links(lore["strategic_strength"]), DERIVED))
+    if lore.get("strategic_vulnerability"):
+        facts.append(_fact("Weakness", _clean_markdown_links(lore["strategic_vulnerability"]), DERIVED))
+    pressures = lore.get("pressures") or {}
+    if pressures.get("settlement_pattern"):
+        facts.append(_fact("Heartland", f"{pressures['settlement_pattern']}, {_mm(pressures.get('annual_rainfall_mm'))} of rain, {_km(pressures.get('coast_distance_km'))} from the coast", DERIVED))
+    for alt in lore.get("government_alternatives") or []:
+        if isinstance(alt, Mapping) and alt.get("type"):
+            facts.append(_fact(f"Could be a {alt['type']}", f"{alt.get('description') or ''}" + (f" (ruler: {alt['ruler_title']})" if alt.get("ruler_title") else ""), SUGGESTION))
+    dossier["sections"].append(_section("realm", "The realm", facts))
+
+    geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
+    facts = []
+    biomes = [f"{row.get('biome')} {_fmt(row.get('share_pct'), 0)}%" for row in (geo.get("biomes") or []) if isinstance(row, Mapping)]
+    if biomes:
+        facts.append(_fact("Land", ", ".join(biomes[:6])))
+    for key, label in (("ranges", "Mountains"), ("rivers", "Rivers"), ("deserts", "Deserts"), ("powers", "Places of power")):
+        values = [str(v) for v in (geo.get(key) or [])]
+        if values:
+            facts.append(_fact(label, ", ".join(values)))
+    if _num(geo.get("lakes")):
+        facts.append(_fact("Lakes", f"{_fmt(geo.get('lakes'))} cells of standing water"))
+    regions = [row for row in (geo.get("natural_regions") or []) if isinstance(row, Mapping)]
+    if regions:
+        facts.append(_fact("Natural regions", ", ".join(f"{row.get('name')} ({row.get('label')}, {_fmt(row.get('share_of_realm_pct'))}% of the realm)" for row in regions[:6])))
+        for row in regions[:8]:
+            dossier["related"].append({"id": f"lands:{row.get('id')}", "name": row.get("name"), "kind": "lands", "relation": f"{_fmt(row.get('share_of_realm_pct'))}% of the realm"})
+    dossier["sections"].append(_section("geography", "Geography", facts))
+
+    inside = [row for row in world.settlements if world.settlement_realms.get(row["id"]) == fid]
+    inside.sort(key=lambda row: (0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2, -(_num(row["data"].get("suitability")) or 0.0)))
+    for row in inside[:MAX_LIST * 2]:
+        dossier["related"].append({"id": f"cities:{row['id']}", "name": row["name"], "kind": "cities",
+                                   "relation": row["tier"].lower() + (" · port" if row["data"].get("port") else "")})
+    if inside:
+        ports = sum(1 for row in inside if row["data"].get("port"))
+        dossier["sections"].append(_section("settlements", "Settlements", [
+            _fact("Recorded", f"{len(inside)} settlements, {ports} of them ports", DERIVED),
+            _fact("Capital", lore.get("capital") or (inside[0]["name"] if inside else "—"), DERIVED),
+        ]))
+    index = build_gazetteer_index(world.dir)
+    for entry in index["entries"]:
+        if entry["kind"] in ("ranges", "rivers", "deserts", "powers") and entry["name"] in {str(v) for key in ("ranges", "rivers", "deserts", "powers") for v in (geo.get(key) or [])}:
+            dossier["related"].append({"id": entry["id"], "name": entry["name"], "kind": entry["kind"], "relation": "within reach"})
+    if lat is not None:
+        cell = world.cell(lat, lon)
+        dossier["seasons"] = _seasons(world, lat, lon, cell)
+        dossier["sections"].append(_sky(world, lat, cell))
+        dossier["senses"] = _senses(world, cell, capital["data"] if capital else {})
+        dossier["neighbours"] = _neighbours_for_settlement(world, capital) if capital else []
+    dossier["lexicon"] = _lexicon(world, language or "")
+    dossier["sections"].append(_story_material(world, str(name), realm_name=str(name), realm_fid=fid))
+    if lore.get("capital"):
+        capital_story = _story_material(world, str(lore["capital"]))
+        if capital_story:
+            capital_story["id"] = "story-capital"
+            capital_story["title"] = f"At the capital, {lore['capital']}"
+            dossier["sections"].append(capital_story)
+    page = world.page_for("realms", str(name))
+    if page:
+        dossier["pages"].append(page)
+    handbook = world.handbook_for(str(name))
+    if handbook:
+        dossier["pages"].append(handbook)
+    if capital:
+        dossier["figures"] = _figures_for(world, capital["id"], capital["name"])
+    return _finish(world, dossier)
+
+
+def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    culture = world.culture_by_id.get(fid)
+    if not culture:
+        raise KeyError(f"No culture {fid!r} in this world")
+    name = str(culture.get("name") or fid)
+    hearth = world.settlements_by_name.get(str(culture.get("primary_hearth") or "").casefold())
+    dossier = _base("cultures", fid, name, str(culture.get("archetype") or ""),
+                    hearth["lat"] if hearth else None, hearth["lon"] if hearth else None)
+    status = culture.get("field_status") or {}
+
+    def st(key: str) -> str:
+        value = str(status.get(key) or "")
+        return AUTHORED if value == "author_canon" else MEASURED if value == "measured" else SUGGESTION
+
+    facts = []
+    for key, label in (("demonym", "One of them"), ("environment", "Environment"), ("archetype", "Archetype"),
+                       ("philosophy", "Outlook"), ("architecture", "Architecture"), ("attire", "Attire"),
+                       ("diet", "Diet"), ("taboos", "Taboos"), ("military", "Arms"), ("burial", "Burial")):
+        if culture.get(key):
+            facts.append(_fact(label, _clean_markdown_links(culture[key]), st(key)))
+    unset = [key for key in ("architecture", "attire", "diet", "taboos", "military", "burial") if not culture.get(key)]
+    if unset:
+        facts.append(_fact("Unwritten", ", ".join(unset) + " — yours to decide", PROMPT))
+    dossier["sections"].append(_section("culture", "The culture", facts))
+    realm_names = world.names.get("realms") or {}
+    languages = world.names.get("languages") or {}
+    language = None
+    for realm_fid, lore in world.lore_realm_by_fid.items():
+        if str(lore.get("culture_id")) == fid and realm_names.get(realm_fid):
+            dossier["related"].append({"id": f"realms:{realm_fid}", "name": realm_names[realm_fid], "kind": "realms", "relation": "realm of this culture"})
+            language = language or languages.get(realm_fid)
+    if hearth:
+        dossier["related"].append({"id": f"cities:{hearth['id']}", "name": hearth["name"], "kind": "cities", "relation": "hearth"})
+        cell = world.cell(hearth["lat"], hearth["lon"])
+        dossier["sections"].extend(_climate_sections(world, cell, hearth["lat"], hearth["lon"], hearth["data"]))
+        dossier["seasons"] = _seasons(world, hearth["lat"], hearth["lon"], cell)
+        dossier["senses"] = _senses(world, cell, hearth["data"])
+        dossier["figures"] = _figures_for(world, hearth["id"], hearth["name"])
+    if language:
+        dossier["related"].append({"id": f"tongues:{language}", "name": str(language).title(), "kind": "tongues", "relation": "tongue"})
+        dossier["lexicon"] = _lexicon(world, language)
+    dossier["sections"].append(_story_material(world, name))
+    page = world.page_for("cultures", name)
+    if page:
+        dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    tongues = world.names.get("tongues") or {}
+    tongue = tongues.get(fid)
+    if not isinstance(tongue, Mapping):
+        raise KeyError(f"No tongue {fid!r} in this world")
+    name = fid.title()
+    dossier = _base("tongues", fid, name, str(tongue.get("blurb") or ""))
+    facts = []
+    if tongue.get("blurb"):
+        facts.append(_fact("Sound", tongue["blurb"], DERIVED))
+    if tongue.get("stress"):
+        facts.append(_fact("Stress", f"{tongue['stress']} syllable", DERIVED))
+    if tongue.get("hearth_names"):
+        facts.append(_fact("Spoken from", ", ".join(map(str, tongue["hearth_names"])), DERIVED))
+    if tongue.get("loans"):
+        facts.append(_fact("Borrows from", ", ".join(str(x).title() for x in tongue["loans"]), DERIVED))
+    intent = (world.names.get("language_intent") or {}).get(fid)
+    if isinstance(intent, Mapping):
+        for key, value in intent.items():
+            if value and key not in ("id",):
+                facts.append(_fact(str(key).replace("_", " ").title(), str(value), AUTHORED))
+    realm_names = world.names.get("realms") or {}
+    speakers = [realm_fid for realm_fid, lang in (world.names.get("languages") or {}).items() if lang == fid]
+    if speakers:
+        facts.append(_fact("Realms that speak it", ", ".join(str(realm_names.get(r, r)) for r in speakers), DERIVED))
+        for realm_fid in speakers:
+            if realm_names.get(realm_fid):
+                dossier["related"].append({"id": f"realms:{realm_fid}", "name": realm_names[realm_fid], "kind": "realms", "relation": "speaks it"})
+    for hearth in tongue.get("hearth_ids") or []:
+        record = world.settlements_by_id.get(str(hearth))
+        if record:
+            dossier["related"].append({"id": f"cities:{record['id']}", "name": record["name"], "kind": "cities", "relation": "hearth"})
+    dossier["sections"].append(_section("tongue", "The tongue", facts))
+    dossier["lexicon"] = _lexicon(world, fid, limit=120)
+    samples: List[str] = []
+    for bucket, label in (("cities", "settlements"), ("rivers", "rivers"), ("ranges", "mountains"), ("lakes", "lakes"), ("waters", "seas"), ("deserts", "deserts"), ("physiography", "regions")):
+        names = [rec.get("name") for rec in (world.etymology.get(bucket) or {}).values()
+                 if isinstance(rec, Mapping) and rec.get("lang") == fid and rec.get("name")]
+        if names:
+            samples.append(f"{label}: {', '.join(map(str, names[:6]))}")
+    if samples:
+        dossier["sections"].append(_section("names", "Names in this tongue", items=samples, status=DERIVED))
+    dossier["sections"].append(_section("naming", "Naming a character", paragraphs=[
+        "Build a name from two roots in the lexicon below, keep the stress where the tongue puts it, "
+        "and check it against the sound-alike list of any place it will share a page with."], status=PROMPT))
+    page = world.page_for("root", "Tongues")
+    if page:
+        dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _landmark_common(world: _World, dossier: Dict[str, Any], lat: Any, lon: Any,
+                     *, name: str, radius_km: Optional[float] = None,
+                     bucket: str = "", fid: str = "") -> Optional[dict]:
+    cell = world.cell(lat, lon) if _num(lat) is not None else None
+    if bucket and fid:
+        name_section, pronunciation = _name_section(world, bucket, fid, name)
+        dossier["pronunciation"] = pronunciation
+        dossier["sections"].append(name_section)
+    dossier["sections"].extend(_climate_sections(world, cell, lat, lon))
+    dossier["seasons"] = _seasons(world, lat, lon, cell)
+    dossier["senses"] = _senses(world, cell, {})
+    if radius_km:
+        dossier["related"].extend(_settlements_within(world, lat, lon, radius_km))
+    dossier["neighbours"] = [dict(row, travel=_travel_estimates(row["distance_km"], None, False))
+                             for row in _nearest_settlements(world, lat, lon, limit=6)]
+    dossier["landmarks"] = _nearby_landmarks(world, lat, lon, exclude_id=dossier["id"])
+    civilization = (cell or {}).get("civilization") or {}
+    if civilization.get("realm_entity_id"):
+        realm_fid = str(civilization["realm_entity_id"]).split(":", 1)[-1]
+        if (world.names.get("realms") or {}).get(realm_fid):
+            dossier["related"].append({"id": f"realms:{realm_fid}", "name": civilization.get("realm"), "kind": "realms", "relation": "held by"})
+    natural = (cell or {}).get("natural_region") or {}
+    if natural.get("id") and dossier["kind"] != "lands":
+        dossier["related"].append({"id": f"lands:{natural['id']}", "name": natural.get("name"), "kind": "lands", "relation": "natural region"})
+    dossier["sections"].append(_story_material(world, name))
+    return cell
+
+
+def _continent_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    name = (world.names.get("continents") or {}).get(fid)
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    rows = world.summary.get("landmasses") or []
+    if not name or index < 1 or index > len(rows):
+        raise KeyError(f"No continent {fid!r} in this world")
+    row = rows[index - 1]
+    lat, lon = _parse_coord(row.get("centroid"))
+    dossier = _base("continents", fid, str(name), f"landmass of {_km2(row.get('area_km2'))}", lat, lon)
+    facts = [
+        _fact("Area", _km2(row.get("area_km2"))),
+        _fact("Reach", f"{_km(row.get('extent_km'))} across; from {_fmt(abs(_num((row.get('lat_range') or [0, 0])[0]) or 0))}°{'S' if (_num((row.get('lat_range') or [0])[0]) or 0) < 0 else 'N'} to {_fmt(abs(_num((row.get('lat_range') or [0, 0])[1]) or 0))}°{'S' if (_num((row.get('lat_range') or [0, 0])[1]) or 0) < 0 else 'N'}", DERIVED),
+        _fact("Highest point", _m(row.get("max_elev_m"))),
+        _fact("Typical height", _m(row.get("mean_elev_m"))),
+        _fact("Mean climate", f"{_c(row.get('mean_temp_c'))}, {_mm(row.get('mean_precip_mm'))} of rain a year"),
+    ]
+    area = _num(row.get("area_km2")) or 0.0
+    regions = [r for r in world.regions if _num(r.get("landmass_km2")) and abs(_num(r["landmass_km2"]) - area) <= max(1.0, area * 0.01)]
+    if regions:
+        regions.sort(key=lambda r: -(_num(r.get("area_km2")) or 0.0))
+        facts.append(_fact("Natural regions", f"{len(regions)}: " + ", ".join(f"{r.get('name')} ({r.get('label')})" for r in regions[:8]), DERIVED))
+        try:
+            from .biomes import BIOME_NAMES
+            mix: Dict[str, float] = {}
+            for r in regions:
+                biome_id = r.get("dominant_biome_id")
+                if isinstance(biome_id, int) and 0 <= biome_id < len(BIOME_NAMES):
+                    mix[BIOME_NAMES[biome_id]] = mix.get(BIOME_NAMES[biome_id], 0.0) + (_num(r.get("area_km2")) or 0.0)
+            total = sum(mix.values()) or 1.0
+            if mix:
+                facts.append(_fact("Land cover", ", ".join(f"{b} {_pct(a / total)}" for b, a in sorted(mix.items(), key=lambda kv: -kv[1])[:6]), DERIVED))
+        except ImportError:  # pragma: no cover
+            pass
+        for r in regions[:MAX_LIST]:
+            dossier["related"].append({"id": f"lands:{r['id']}", "name": r.get("name"), "kind": "lands", "relation": str(r.get("label") or "region")})
+        realms, settlements = _related_from_links(world, [str(r["id"]) for r in regions])
+        dossier["related"].extend(realms)
+        dossier["related"].extend(settlements[:MAX_LIST])
+        if realms:
+            facts.append(_fact("Realms", ", ".join(r["name"] for r in realms), DERIVED))
+    dossier["sections"].append(_section("landmass", "The landmass", facts))
+    _landmark_common(world, dossier, lat, lon, name=str(name), bucket="continents", fid=fid)
+    return _finish(world, dossier)
+
+
+def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    name = (world.names.get("ranges") or {}).get(fid)
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    rows = world.summary.get("mountain_ranges") or []
+    if not name or index < 1 or index > len(rows):
+        raise KeyError(f"No range {fid!r} in this world")
+    row = rows[index - 1]
+    lat, lon = _parse_coord(row.get("centroid"))
+    dossier = _base("ranges", fid, str(name), f"{_km(row.get('length_km'))} · summit {_m(row.get('max_elev_m'))}", lat, lon)
+    origin = str(row.get("origin") or "")
+    how = {
+        "continental collision": "two continents driven together; folded, faulted, still rising",
+        "oceanic subduction": "an ocean plate diving under the coast; volcanoes in a line, earthquakes without warning",
+        "intra-oceanic arc": "a volcanic island arc; steep cones and black sand",
+        "continental rift": "a continent tearing; block mountains with a valley between",
+        "spreading ridge": "new crust rising along a seam",
+        "transform fault": "plates grinding past each other; long straight valleys",
+    }.get(origin, "")
+    facts = [
+        _fact("Length", _km(row.get("length_km"))),
+        _fact("Area", _km2(row.get("area_km2"))),
+        _fact("Summit", _m(row.get("max_elev_m"))),
+        _fact("Typical height", _m(row.get("mean_elev_m"))),
+        _fact("Origin", f"{origin}" + (f" — {how}" if how else ""), DERIVED),
+    ]
+    radius = max(400.0, (_num(row.get("length_km")) or 0.0) * 0.5,
+                 math.sqrt((_num(row.get("area_km2")) or 0.0) / math.pi) * 1.5)
+    passes = []
+    for pas in world.summary.get("passes") or []:
+        if not isinstance(pas, Mapping):
+            continue
+        h, w = _grid_shape(world)
+        plat, plon = _rowcol_latlon(pas.get("row"), pas.get("col"), h, w)
+        if plat is None or lat is None:
+            continue
+        distance = _haversine_km(lat, lon, plat, plon, world.radius_km)
+        if distance <= radius:
+            passes.append((distance, pas, plat, plon))
+    passes.sort(key=lambda item: item[0])
+    if passes:
+        facts.append(_fact("Passes", "; ".join(f"{_m(pas.get('elev_m'))} pass ({_m(pas.get('climb_m'))} climb) at {_coord(plat, plon)}" for _d, pas, plat, plon in passes[:5]), DERIVED))
+    else:
+        facts.append(_fact("Passes", "none recorded near the centre; crossings are the writer's to place", PROMPT))
+    snowline = None
+    if lat is not None:
+        snowline = max(0.0, 4800.0 - abs(lat) * 55.0)
+        facts.append(_fact("Snowline", f"about {_m(snowline)} at this latitude — {'the summits carry snow all year' if (_num(row.get('max_elev_m')) or 0) > snowline else 'the peaks clear of snow in summer'}", DERIVED, "a latitude rule of thumb, not a measured field"))
+    dossier["sections"].append(_section("range", "The range", facts))
+    dossier["related"].extend(_realms_listing(world, "ranges", str(name)))
+    cell = _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=radius, bucket="ranges", fid=fid)
+    if cell:
+        dossier["caveats"].append("Climate and ground are read at the range's centre; valleys and flanks differ.")
+    return _finish(world, dossier)
+
+
+def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    name = (world.names.get("deserts") or {}).get(fid)
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    rows = world.summary.get("deserts") or []
+    if not name or index < 1 or index > len(rows):
+        raise KeyError(f"No desert {fid!r} in this world")
+    row = rows[index - 1]
+    lat, lon = _parse_coord(row.get("centroid"))
+    dossier = _base("deserts", fid, str(name), _km2(row.get("area_km2")), lat, lon)
+    facts = [
+        _fact("Area", _km2(row.get("area_km2"))),
+        _fact("Rain", f"{_mm(row.get('precip_mm'))} a year"),
+        _fact("Why it is dry", str(row.get("cause") or ""), DERIVED),
+    ]
+    radius = max(200.0, math.sqrt((_num(row.get("area_km2")) or 0.0) / math.pi))
+    aquifers = []
+    for aquifer in world.aquifers:
+        centroid = aquifer.get("centroid") or {}
+        alat, alon = _num(centroid.get("latitude_deg")), _num(centroid.get("longitude_deg"))
+        if alat is None or lat is None:
+            continue
+        if _haversine_km(lat, lon, alat, alon, world.radius_km) <= radius + math.sqrt((_num(aquifer.get("area_km2")) or 0.0) / math.pi):
+            aquifers.append(aquifer)
+    if aquifers:
+        fossil = [a for a in aquifers if not a.get("renewable")]
+        facts.append(_fact("Water under it", f"{len(aquifers)} aquifers, {len(fossil)} of them fossil water that rain no longer refills; "
+                           f"wells at {_m(min((_num((a.get('depth_to_water_m') or {}).get('median')) or 0.0) for a in aquifers))} at best", DERIVED))
+        if any(a.get("supports_arid_settlement") for a in aquifers):
+            facts.append(_fact("Oases", "groundwater here can carry a town", DERIVED))
+    dossier["sections"].append(_section("desert", "The desert", facts))
+    dossier["related"].extend(_realms_listing(world, "deserts", str(name)))
+    _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=radius, bucket="deserts", fid=fid)
+    return _finish(world, dossier)
+
+
+def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    name = (world.names.get("rivers") or {}).get(fid)
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    rows = world.summary.get("rivers") or []
+    if not name or index < 1 or index > len(rows):
+        raise KeyError(f"No river {fid!r} in this world")
+    row = rows[index - 1]
+    lat, lon = _parse_coord(row.get("mouth"))
+    dossier = _base("rivers", fid, str(name), f"{_km(row.get('length_km'))} · basin {_km2(row.get('basin_km2'))}", lat, lon)
+    discharge = _num(row.get("discharge_m3s")) or 0.0
+    scale = ("one of the great rivers of the world" if discharge > 15000 else "a major river" if discharge > 3000
+             else "a substantial river" if discharge > 500 else "a modest river")
+    facts = [
+        _fact("Length", _km(row.get("length_km"))),
+        _fact("Basin", _km2(row.get("basin_km2"))),
+        _fact("Flow at the mouth", f"{_fmt(discharge)} m³/s — {scale}", DERIVED),
+        _fact("Mouth", _coord(lat, lon)),
+    ]
+    far = (world.names.get("rivers_far") or {}).get(fid)
+    if far:
+        facts.append(_fact("Called upstream", str(far), DERIVED))
+    dossier["sections"].append(_section("river", "The river", facts))
+    dossier["related"].extend(_realms_listing(world, "rivers", str(name)))
+    cell = _landmark_common(world, dossier, lat, lon, name=str(name), radius_km=400.0, bucket="rivers", fid=fid)
+    hydrology = (cell or {}).get("hydrology") or {}
+    if hydrology.get("river"):
+        dossier["caveats"].append("Channel, flow and flood figures are read at the mouth; upstream reaches are narrower and quicker.")
+    return _finish(world, dossier)
+
+
+def _lake_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    sites = world.names.get("lake_sites") or []
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    if index < 1 or index > len(sites):
+        raise KeyError(f"No lake {fid!r} in this world")
+    site = sites[index - 1]
+    h, w = _grid_shape(world)
+    lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), h, w)
+    name = str(site.get("name") or (world.names.get("lakes") or {}).get(fid) or fid)
+    dossier = _base("lakes", fid, name, f"lake of {_km2(site.get('area_km2'))}", lat, lon)
+    facts = [_fact("Area", _km2(site.get("area_km2")))]
+    area = _num(site.get("area_km2")) or 0.0
+    nodes = [n for n in ((world.summary.get("standing_water") or {}).get("nodes") or []) if isinstance(n, Mapping)]
+    node = min(nodes, key=lambda n: abs((_num(n.get("area_km2")) or 0.0) - area), default=None)
+    if node and area and abs((_num(node.get("area_km2")) or 0.0) - area) <= area * 0.05:
+        regime = str(node.get("regime") or "").replace("_", " ")
+        facts.append(_fact("Kind", f"{regime}; {'drains to the sea' if node.get('hydrologically_open') else 'a closed basin — salt gathers, and the shoreline moves with the years'}", DERIVED))
+        facts.append(_fact("Depth", f"{_m(node.get('maximum_depth_m'))} at most; {_fmt(node.get('volume_km3'))} km³ of water"))
+        if _num(node.get("residence_time_years")):
+            facts.append(_fact("Water turns over", f"every {_fmt(node.get('residence_time_years'), 1)} years", DERIVED))
+    dossier["sections"].append(_section("lake", "The lake", facts))
+    _landmark_common(world, dossier, lat, lon, name=name, radius_km=max(150.0, math.sqrt(area / math.pi) * 2.0), bucket="lakes", fid=fid)
+    return _finish(world, dossier)
+
+
+def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
+    sites = world.names.get("ocean_sites" if kind == "oceans" else "water_sites") or []
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    if index < 1 or index > len(sites):
+        raise KeyError(f"No {KIND_LABELS[kind].lower()} {fid!r} in this world")
+    site = sites[index - 1]
+    h, w = _grid_shape(world)
+    lat, lon = site.get("lat"), site.get("lon")
+    if lat is None:
+        lat, lon = _rowcol_latlon(site.get("row"), site.get("col"), h, w)
+    name = str(site.get("name") or fid)
+    body = None
+    if kind == "waters":
+        bodies = world.summary.get("water_bodies") or []
+        body = bodies[index - 1] if index <= len(bodies) and isinstance(bodies[index - 1], Mapping) else None
+    dossier = _base(kind, fid, name, f"{(body or {}).get('kind') or KIND_LABELS[kind].lower()} · {_km2(site.get('area_km2'))}", lat, lon)
+    facts = [_fact("Area", _km2(site.get("area_km2")))]
+    if body:
+        facts.append(_fact("Shoreline", _km(body.get("length_km")), DERIVED))
+    radius = max(300.0, math.sqrt((_num(site.get("area_km2")) or 0.0) / math.pi) * 1.3)
+    ports = [row for row in _nearest_settlements(world, lat, lon, limit=200, radius_km=radius) if row.get("port")]
+    if ports:
+        facts.append(_fact("Harbours on it", ", ".join(row["name"] for row in ports[:8]), DERIVED))
+        dossier["related"].extend({"id": row["id"], "name": row["name"], "kind": "cities", "relation": f"port, {row['distance_km']} km {row['bearing']}"} for row in ports[:MAX_LIST])
+    lanes = [f for f in world.features if (f.get("properties") or {}).get("type") == "Sea Lane"]
+    if lanes and lat is not None:
+        near = []
+        for lane in lanes:
+            coords = (lane.get("geometry") or {}).get("coordinates") or []
+            if not coords:
+                continue
+            mid = coords[len(coords) // 2]
+            if _haversine_km(lat, lon, mid[1], mid[0], world.radius_km) <= radius:
+                near.append(lane["properties"].get("name"))
+        if near:
+            facts.append(_fact("Sea lanes", ", ".join(str(n) for n in near[:6]), DERIVED))
+    powers = [row for row in (world.summary.get("places_of_power") or []) if isinstance(row, Mapping) and row.get("theme") == "ocean"]
+    for power in powers:
+        if lat is not None and _num(power.get("lat")) is not None and _haversine_km(lat, lon, power["lat"], power["lon"], world.radius_km) <= radius:
+            facts.append(_fact("Something in the water", f"{power.get('name')}: {power.get('why')}", MEASURED))
+    dossier["sections"].append(_section("sea", "The water", facts))
+    _landmark_common(world, dossier, lat, lon, name=name, bucket=kind, fid=fid)
+    dossier["caveats"].append("Readings are taken at the open-water centre; coasts and shelves differ.")
+    return _finish(world, dossier)
+
+
+def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    rows = world.summary.get("places_of_power") or []
+    index = int(fid[1:]) if fid[1:].isdigit() else 0
+    if index < 1 or index > len(rows):
+        raise KeyError(f"No place of power {fid!r} in this world")
+    row = rows[index - 1]
+    name = str((world.names.get("powers") or {}).get(fid) or row.get("name") or fid)
+    lat, lon = row.get("lat"), row.get("lon")
+    dossier = _base("powers", fid, name, str(row.get("kind") or "place of power"), lat, lon)
+    lore = next((p for p in (world.lore.get("places_of_power") or []) if isinstance(p, Mapping) and str(p.get("name")).casefold() == name.casefold()), {})
+    system = lore.get("system") or {}
+    facts = [
+        _fact("Kind", f"{row.get('kind')} ({row.get('theme')} theme)"),
+        _fact("Footprint", f"{_km2(row.get('area_km2'))}, about {_km(row.get('radius_km'))} across", DERIVED),
+        _fact("Why here", str(row.get("why") or ""), DERIVED),
+    ]
+    for key, label in (("origin_legend", "Origin"), ("supernatural_phenomenon", "What happens"), ("rumored_relic", "Relic")):
+        if lore.get(key):
+            facts.append(_fact(label, lore[key], SUGGESTION))
+    for key, label in (("source", "Source of power"), ("cost", "Cost"), ("constraint", "Limit"), ("failure_mode", "When it fails"), ("physical_consequence", "Physical trace")):
+        if system.get(key):
+            facts.append(_fact(label, system[key], SUGGESTION))
+    intent = world.summary.get("generation_intent") or {}
+    if intent.get("magic_source") or intent.get("magic_cost"):
+        facts.append(_fact("Magic in this world", f"sourced from the {intent.get('magic_source')}; cost {intent.get('magic_cost')}", AUTHORED))
+    dossier["sections"].append(_section("power", "The place of power", facts))
+    dossier["related"].extend(_realms_listing(world, "powers", name))
+    _landmark_common(world, dossier, lat, lon, name=name, radius_km=max(150.0, (_num(row.get("radius_km")) or 0.0) * 3), bucket="powers", fid=fid)
+    page = world.page_for("places_of_power", name)
+    if page:
+        dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    region = world.regions_by_id.get(fid)
+    if not region:
+        raise KeyError(f"No natural region {fid!r} in this world")
+    try:
+        from .physiography import region_detail
+        detail = region_detail(world.physiography, fid) or dict(region)
+    except ImportError:  # pragma: no cover
+        detail = dict(region)
+    name = str(region.get("name") or fid)
+    centroid = region.get("centroid") or {}
+    lat, lon = centroid.get("latitude_deg"), centroid.get("longitude_deg")
+    dossier = _base("lands", fid, name, f"{region.get('label') or 'natural region'} · {_km2(region.get('area_km2'))}", lat, lon)
+    elev = region.get("elevation_m") or {}
+    facts = [
+        _fact("Character", f"{region.get('label')} ({region.get('landform')}, {region.get('character')})", DERIVED),
+        _fact("Area", f"{_km2(region.get('area_km2'))}, {_pct(region.get('area_share'), 1)} of the world's land"),
+        _fact("Height", f"{_m(elev.get('median'))} typical, from {_m(elev.get('min'))} to {_m(elev.get('max'))}; relief {_m(region.get('relief_m'))}"),
+        _fact("Mean climate", f"{_c(region.get('temperature_c'))}, moisture index {_fmt(region.get('moisture_index'), 2)}"),
+        _fact("To the coast", _km(region.get("coast_distance_km"))),
+    ]
+    if (detail.get("dominant_biome") or {}).get("name"):
+        facts.append(_fact("Dominant biome", detail["dominant_biome"]["name"], DERIVED))
+    if (detail.get("dominant_bedrock") or {}).get("name"):
+        facts.append(_fact("Bedrock", detail["dominant_bedrock"]["name"], DERIVED))
+    if region.get("isolated"):
+        facts.append(_fact("Isolation", "an island region with no land neighbour", DERIVED))
+    neighbours = [n for n in (detail.get("neighbours") or []) if isinstance(n, Mapping) and n.get("name")]
+    if neighbours:
+        facts.append(_fact("Borders", ", ".join(f"{n['name']} ({n.get('label')})" for n in neighbours[:8]), DERIVED))
+        dossier["related"].extend({"id": f"lands:{n['id']}", "name": n["name"], "kind": "lands", "relation": "borders"} for n in neighbours[:8])
+    dossier["sections"].append(_section("region", "The land", facts))
+    realms, settlements = _related_from_links(world, [fid])
+    dossier["related"].extend(realms)
+    dossier["related"].extend(settlements[:MAX_LIST])
+    _landmark_common(world, dossier, lat, lon, name=name, bucket="physiography", fid=fid)
+    page = world.page_for("lands", fid, name)
+    if page:
+        dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    try:
+        from .biome_traits import TERRAN_TRADE_GOODS, TERRAN_TRAITS
+        from .biomes import BIOME_INDEX, BIOME_NAMES
+    except ImportError as exc:  # pragma: no cover
+        raise KeyError("Biome vocabulary unavailable") from exc
+    index = int(fid) if fid.isdigit() else -1
+    if not 0 <= index < len(BIOME_NAMES):
+        raise KeyError(f"No biome {fid!r}")
+    name = BIOME_NAMES[index]
+    key = next((k for k, v in BIOME_INDEX.items() if v == index), None)
+    areas = {str(row.get("biome")): _num(row.get("area_km2")) for row in (world.summary.get("biome_areas") or []) if isinstance(row, Mapping)}
+    area = areas.get(name)
+    dossier = _base("biomes", fid, name, _km2(area) if area else "")
+    planet = world.summary.get("planet") or {}
+    land_area = _num(planet.get("land_area_km2"))
+    facts = []
+    if area is not None:
+        facts.append(_fact("Extent", f"{_km2(area)}" + (f", {_pct(area / land_area)} of the land" if land_area and key and not TERRAN_TRAITS.get(key, {}).get('aquatic') else "")))
+    traits = [t for t, v in (TERRAN_TRAITS.get(key or "", {}) or {}).items() if v >= 0.5]
+    if traits:
+        words = {"waterlogged": "waterlogged, slow going", "fevered": "unhealthy to settle in — fevers",
+                 "impassable_cold": "cold enough to close travel", "forested": "forested enough to hide an army",
+                 "parched": "parched; water decides everything", "aquatic": "open water"}
+        facts.append(_fact("For travellers", "; ".join(words.get(t, t) for t in traits), DERIVED))
+    if key and TERRAN_TRADE_GOODS.get(key):
+        facts.append(_fact("Trade goods", TERRAN_TRADE_GOODS[key], DERIVED))
+    if BIOME_LIVING.get(name):
+        facts.append(_fact("Living things", BIOME_LIVING[name], PROMPT))
+    towns = [row for row in world.settlements if str(row["data"].get("biome")) == name]
+    if towns:
+        temps = [_num(row["data"].get("temp_annual_c")) for row in towns]
+        temps = [t for t in temps if t is not None]
+        rains = [_num(row["data"].get("precip_mm")) for row in towns]
+        rains = [r for r in rains if r is not None]
+        if temps and rains:
+            facts.append(_fact("Where people live in it", f"{len(towns)} settlements; {_c(min(temps))} to {_c(max(temps))} mean, {_mm(min(rains))} to {_mm(max(rains))} of rain", DERIVED))
+        towns.sort(key=lambda row: (0 if row["tier"] == "Capital" else 1 if row["tier"] == "Regional centre" else 2, row["name"]))
+        dossier["related"].extend({"id": f"cities:{row['id']}", "name": row["name"], "kind": "cities", "relation": row["tier"].lower()} for row in towns[:MAX_LIST])
+    regions = [r for r in world.regions if r.get("dominant_biome_id") == index]
+    regions.sort(key=lambda r: -(_num(r.get("area_km2")) or 0.0))
+    if regions:
+        facts.append(_fact("Natural regions of it", ", ".join(f"{r.get('name')}" for r in regions[:8]), DERIVED))
+        dossier["related"].extend({"id": f"lands:{r['id']}", "name": r.get("name"), "kind": "lands", "relation": str(r.get("label") or "")} for r in regions[:MAX_LIST])
+    realm_names = world.names.get("realms") or {}
+    holders = []
+    for rfid, geo in (world.summary.get("realm_geography") or {}).items():
+        for row in (geo.get("biomes") or []) if isinstance(geo, Mapping) else []:
+            if isinstance(row, Mapping) and row.get("biome") == name and realm_names.get(rfid):
+                holders.append((_num(row.get("share_pct")) or 0.0, rfid))
+    holders.sort(reverse=True)
+    if holders:
+        facts.append(_fact("Realms built on it", ", ".join(f"{realm_names[r]} ({_fmt(s)}%)" for s, r in holders[:6]), DERIVED))
+        dossier["related"].extend({"id": f"realms:{r}", "name": realm_names[r], "kind": "realms", "relation": f"{_fmt(s)}% of its land"} for s, r in holders[:8])
+    dossier["sections"].append(_section("biome", "The biome", facts))
+    senses = BIOME_SENSES.get(name)
+    if senses:
+        dossier["senses"] = {k: [v] for k, v in senses.items()}
+        if BIOME_LIVING.get(name):
+            dossier["senses"]["living"] = [BIOME_LIVING[name]]
+    return _finish(world, dossier)
+
+
+def _world_dossier(world: _World) -> Dict[str, Any]:
+    summary = world.summary
+    planet = summary.get("planet") or {}
+    classification = summary.get("classification") or {}
+    dossier = _base("world", "world", world.world_name, str(classification.get("name") or "the planet"))
+    facts = [
+        _fact("Kind of world", f"{classification.get('name')} — {classification.get('summary')}".strip(" —"), DERIVED),
+        _fact("Size", f"radius {_km(planet.get('radius_km'))}, {_km(planet.get('circumference_km'))} around", MEASURED),
+        _fact("Land", f"{_pct(planet.get('land_fraction'))} of the surface, {_km2(planet.get('land_area_km2'))}; {_pct(planet.get('northern_land_fraction'))} of it north of the equator", MEASURED),
+        _fact("Highest and deepest", f"{_m(planet.get('highest_point_m'))} above the sea, {_m(abs(_num(planet.get('deepest_point_m')) or 0))} below", MEASURED),
+        _fact("Ice", f"{_pct(planet.get('realized_ice_fraction'))} of the surface", MEASURED),
+        _fact("Gravity", f"{_fmt(planet.get('gravity_ms2'), 1)} m/s²", MEASURED),
+        _fact("Tilt", f"{_fmt(planet.get('axial_tilt_deg'), 1)}° — {'strong' if (_num(planet.get('axial_tilt_deg')) or 0) > 28 else 'mild' if (_num(planet.get('axial_tilt_deg')) or 0) < 18 else 'earthlike'} seasons", DERIVED),
+    ]
+    dossier["sections"].append(_section("planet", "The planet", facts))
+    dossier["sections"].append(_sky(world, 0.0, None))
+    counts = [
+        _fact("Continents", str(len([r for r in (summary.get('landmasses') or []) if (_num(r.get('area_km2')) or 0) >= 2.0e6])), DERIVED),
+        _fact("Realms", str(len(world.names.get("realms") or {})), DERIVED),
+        _fact("Settlements", f"{len(world.settlements)} recorded, {sum(1 for r in world.settlements if r['data'].get('port'))} ports", DERIVED),
+        _fact("Named rivers", str(len(world.names.get("rivers") or {})), DERIVED),
+        _fact("Named ranges", str(len(world.names.get("ranges") or {})), DERIVED),
+        _fact("Natural regions", str(len(world.regions)), DERIVED),
+        _fact("Tongues", ", ".join(str(k).title() for k in (world.names.get("tongues") or {})), DERIVED),
+    ]
+    dossier["sections"].append(_section("counts", "What is in it", counts))
+    biomes = [f"{row.get('biome')} {_km2(row.get('area_km2'))}" for row in (summary.get("biome_areas") or [])
+              if isinstance(row, Mapping) and row.get("biome") not in ("Open ocean", "Shelf sea")][:8]
+    if biomes:
+        dossier["sections"].append(_section("cover", "Land cover", items=biomes, status=MEASURED))
+    intent = summary.get("generation_intent") or {}
+    if intent.get("magic_source"):
+        dossier["sections"].append(_section("magic", "Magic", [
+            _fact("Source", str(intent.get("magic_source")), AUTHORED),
+            _fact("Cost", str(intent.get("magic_cost")), AUTHORED),
+        ]))
+    hooks = [{"kind": "hook", "title": h.get("title"), "text": _clean_markdown_links(h.get("synopsis")), "status": SUGGESTION}
+             for h in (world.lore.get("story_hooks") or []) if isinstance(h, Mapping)]
+    questions = len(world.lore.get("author_questions") or [])
+    if questions:
+        hooks.append({"kind": "question", "title": f"{questions} open author questions", "text": "Each realm page lists the ones that touch it.", "status": SUGGESTION})
+    dossier["sections"].append(_section("story", "Story material", items=hooks[:MAX_LIST]))
+    for stem in ("Overview", "Timeline", "Story_Hooks", "Author_Questions", "Trade_and_Economy", "Tongues", "Geography"):
+        page = world.page_for("root", stem)
+        if page:
+            dossier["pages"].append(page)
+    return _finish(world, dossier)
+
+
+def build_gazetteer_entry(world_dir: str, entry_id: str) -> Dict[str, Any]:
+    """The dossier for one gazetteer id, or KeyError when nothing answers to it."""
+    world = _World(world_dir)
+    kind, fid = _resolve_entry(world, entry_id)
+    if kind == "world":
+        return _world_dossier(world)
+    if kind == "cities":
+        return _settlement_dossier(world, fid)
+    if kind == "realms":
+        return _realm_dossier(world, fid)
+    if kind == "cultures":
+        return _culture_dossier(world, fid)
+    if kind == "tongues":
+        return _tongue_dossier(world, fid)
+    if kind == "continents":
+        return _continent_dossier(world, fid)
+    if kind == "lands":
+        return _land_dossier(world, fid)
+    if kind == "ranges":
+        return _range_dossier(world, fid)
+    if kind == "deserts":
+        return _desert_dossier(world, fid)
+    if kind == "biomes":
+        return _biome_dossier(world, fid)
+    if kind == "rivers":
+        return _river_dossier(world, fid)
+    if kind == "lakes":
+        return _lake_dossier(world, fid)
+    if kind in ("oceans", "waters"):
+        return _sea_dossier(world, kind, fid)
+    if kind == "powers":
+        return _power_dossier(world, fid)
+    raise KeyError(f"Unknown gazetteer kind {kind!r}")
+
+
+def find_gazetteer_id(world_dir: str, name: str) -> Optional[str]:
+    """The gazetteer id a bare name (a vault page title, say) resolves to."""
+    wanted = str(name or "").strip().casefold()
+    if not wanted:
+        return None
+    wanted = re.sub(r"\s*\((phys_[0-9]+)\)$", "", wanted)
+    index = build_gazetteer_index(world_dir)
+    ranked = sorted(index["entries"], key=lambda row: (
+        0 if row["kind"] == "cities" else 1 if row["kind"] == "realms" else 2))
+    for row in ranked:
+        if row["name"].casefold() == wanted:
+            return row["id"]
+    match = re.search(r"\((phys_[0-9]+)\)", str(name or ""))
+    if match:
+        return f"lands:{match.group(1)}"
+    return None
+
+
+__all__ = [
+    "SCHEMA_VERSION", "KINDS", "KIND_LABELS", "STATUS_LABELS",
+    "build_gazetteer_index", "build_gazetteer_entry", "search_gazetteer",
+    "find_gazetteer_id",
+]

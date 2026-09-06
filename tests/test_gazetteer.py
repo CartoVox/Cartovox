@@ -1,0 +1,566 @@
+"""The writer's gazetteer answers for every named thing and never writes."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from professionalization_world import build_professionalization_world
+from studio_routes.world_read import dispatch_world_read_route
+from world.endpoint_contract import endpoint_contracts
+from world.gazetteer import (
+    KIND_LABELS, STATUS_LABELS, build_gazetteer_entry, build_gazetteer_index,
+    find_gazetteer_id, search_gazetteer,
+)
+
+
+WORLD_ID = "world_gazetteer"
+H, W = 36, 72
+
+
+def _lat(row: int) -> float:
+    return 90.0 - (row + 0.5) * 180.0 / H
+
+
+def _lon(col: int) -> float:
+    return -180.0 + (col + 0.5) * 360.0 / W
+
+
+def _write(path: Path, payload) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def _hashes(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in root.rglob("*") if path.is_file()
+    }
+
+
+def _settlement(row: int, col: int, **extra) -> dict:
+    base = {
+        "row": row, "col": col, "lat": _lat(row), "lon": _lon(col), "port": False,
+        "kind": "rain-fed agrarian heartland", "suitability": 0.9, "elevation_m": 120.0,
+        "biome": "Temperate broadleaf forest", "temp_annual_c": 12.0, "temp_coldest_c": -2.0,
+        "temp_warmest_c": 24.0, "precip_mm": 800.0, "aridity": 1.2, "drainage_km2": 5000.0,
+        "coast_distance_km": 40.0, "soil_fertility": 0.8, "primary_resource_id": 5,
+    }
+    base.update(extra)
+    return base
+
+
+def build_world(root: Path) -> Path:
+    """A small world with one of everything the gazetteer reads."""
+    world = root / WORLD_ID
+    world.mkdir(parents=True)
+    land = np.zeros((H, W), dtype=bool)
+    land[6:30, 10:60] = True
+    elevation = np.where(land, 300.0, -3000.0).astype(np.float32)
+    elevation[12:16, 30:34] = 3200.0
+    realm = np.full((H, W), -1, dtype=np.int32)
+    realm[6:30, 10:35] = 0
+    realm[6:30, 35:60] = 1
+    fields = {
+        "land": land, "elevation": elevation, "realm": realm,
+        "biome_id": np.where(land, 12, 0).astype(np.int32),
+        "temp_annual": np.full((H, W), 12.0, np.float32),
+        "temp_coldest": np.full((H, W), -2.0, np.float32),
+        "temp_warmest": np.full((H, W), 24.0, np.float32),
+        "precip_annual": np.full((H, W), 800.0, np.float32),
+        "aridity": np.full((H, W), 1.2, np.float32),
+        "drainage_km2": np.full((H, W), 5000.0, np.float32),
+        "suitability": np.where(land, 0.9, 0.0).astype(np.float32),
+        "is_river": np.zeros((H, W), dtype=bool),
+        "lake": np.zeros((H, W), dtype=bool),
+        "wind_u": np.full((H, W), -4.0, np.float32),
+        "wind_v": np.full((H, W), 1.0, np.float32),
+        "tidal_range_m": np.full((H, W), 2.5, np.float32),
+        "coastal_tidal_range_m": np.full((H, W), 2.5, np.float32),
+        "physiographic_region": np.where(land, 0, -1).astype(np.int32),
+    }
+    half = (H // 2, W // 2)
+    for season, temp, rain in (("midwinter", 1.0, 3.0), ("spring", 11.0, 2.0),
+                               ("midsummer", 23.0, 1.0), ("autumn", 12.0, 2.0)):
+        fields[f"season_{season}_temperature"] = np.full(half, temp, np.float32)
+        fields[f"season_{season}_precip_raw"] = np.full(half, rain, np.float32)
+        fields[f"season_{season}_wind_u"] = np.full(half, -4.0, np.float32)
+        fields[f"season_{season}_wind_v"] = np.full(half, 1.0, np.float32)
+    np.savez_compressed(world / "world_data.npz", **fields)
+    _write(world / "world_config.json", {
+        "config_schema_version": 12, "seed": 7, "width": W, "height": H,
+        "radius_km": 6371.0, "axial_tilt_deg": 23.4, "day_length_hours": 24.0,
+        "year_length_days": 365.0, "moon_mass_lunar": 1.0, "moon_distance_km": 384400.0,
+        "moon_orbital_period_days": 27.3, "moon_inclination_deg": 5.1,
+        "biome_vocabulary": "terran", "seasons": ["midwinter", "spring", "midsummer", "autumn"],
+    })
+    capital = _settlement(10, 20, port=True, coast_distance_km=12.0, primary=True)
+    second = _settlement(10, 45, port=True, coast_distance_km=20.0)
+    town = _settlement(20, 22)
+    summary = {
+        "world_name": "Testland",
+        "planet": {"radius_km": 6371.0, "axial_tilt_deg": 23.4, "day_length_hours": 24.0,
+                   "year_length_local_days": 365.0, "land_fraction": 0.3, "land_area_km2": 1.5e8,
+                   "gravity_ms2": 9.8, "tides": {"enabled": True, "semidiurnal_period_hours": 12.4,
+                                                 "spring_to_neap_range_ratio": 1.3}},
+        "classification": {"name": "Habitable terrestrial", "summary": "Rocky, wet, breathable."},
+        "landmasses": [{"rank": 1, "area_km2": 4.0e7, "centroid": "0.0°N 5.0°W",
+                        "lat_range": [-60.0, 60.0], "extent_km": 9000.0, "max_elev_m": 3200.0,
+                        "mean_elev_m": 400.0, "mean_temp_c": 12.0, "mean_precip_mm": 800.0}],
+        "mountain_ranges": [{"rank": 1, "length_km": 900.0, "area_km2": 200000.0,
+                             "max_elev_m": 3200.0, "mean_elev_m": 2100.0,
+                             "centroid": "20.0°N 20.0°W", "origin": "continental collision"}],
+        "rivers": [{"rank": 1, "length_km": 1200.0, "basin_km2": 300000.0,
+                    "discharge_m3s": 4200.0, "mouth": "37.5°N 77.5°W"}],
+        "deserts": [{"rank": 1, "area_km2": 500000.0, "centroid": "10.0°S 60.0°E",
+                     "cause": "rain shadow — 2,000 m of upwind relief", "precip_mm": 90.0}],
+        "water_bodies": [{"row": 4, "col": 20, "kind": "sea", "area_km2": 2.5e7,
+                          "length_km": 4000.0, "lat": _lat(4), "lon": _lon(20)}],
+        "biome_areas": [{"biome": "Open ocean", "area_km2": 3.0e8},
+                        {"biome": "Temperate broadleaf forest", "area_km2": 1.2e8}],
+        "cradles": [capital], "secondary_centres": [second], "towns": [town],
+        "passes": [{"row": 13, "col": 31, "elev_m": 2400.0, "climb_m": 1900.0, "realm": 0}],
+        "places_of_power": [{"kind": "feywood", "fantasy_id": 3, "name": "The Hollow",
+                             "lat": _lat(22), "lon": _lon(40), "area_km2": 8000.0,
+                             "radius_km": 50.0, "why": "old forest on old rock", "theme": "fey"}],
+        "standing_water": {"nodes": [{"id": 0, "regime": "open_freshwater", "area_km2": 900.0,
+                                      "hydrologically_open": True, "volume_km3": 40.0,
+                                      "maximum_depth_m": 120.0, "residence_time_years": 3.5}]},
+        "realm_geography": {
+            "C1": {"rivers": ["The Long Water"], "ranges": ["The Teeth"], "deserts": [],
+                   "lakes": 12, "powers": [], "biomes": [{"biome": "Temperate broadleaf forest", "share_pct": 70.0}],
+                   "natural_regions": [{"id": "phys_0000", "name": "The Green Vale", "label": "temperate hills",
+                                        "share_of_realm_pct": 80.0}]},
+            "C2": {"rivers": [], "ranges": [], "deserts": ["The Dry"], "lakes": 0, "powers": ["The Hollow"],
+                   "biomes": [], "natural_regions": []},
+        },
+        "natural_region_links": {"phys_0000": {"realms": [{"realm_id": "C1", "overlap_km2": 1.0e6}],
+                                               "settlements": ["C1", "t1"]}},
+        "generation_intent": {"magic_source": "geological", "magic_cost": "high"},
+        "names": {
+            "world": "Testland",
+            "languages": {"C1": "oldtongue", "C2": "seatongue"},
+            "continents": {"L1": "Greatland"},
+            "waters": {"W1": "The Grey Sea"},
+            "ranges": {"M1": "The Teeth"},
+            "rivers": {"R1": "The Long Water"},
+            "lakes": {"K1": "Stillmere"},
+            "deserts": {"D1": "The Dry"},
+            "cities": {"C1": "Highport", "s1": "Eastwatch", "t1": "Vale's End"},
+            "realms": {"C1": "Kingdom of the Vale", "C2": "The Sea Compact"},
+            "powers": {"P1": "The Hollow"},
+            "demonyms": {"C1": "Valer", "C2": "Compactman"},
+            "peoples": {"C1": "the Valers", "C2": "the Compact"},
+            "cultures": {"C1": "The Valers", "C2": "The Compact"},
+            "tongues": {"oldtongue": {"blurb": "Hard consonants.", "stress": "initial",
+                                      "hearth_ids": ["C1"], "hearth_names": ["Highport"], "loans": []},
+                        "seatongue": {"blurb": "Long vowels.", "stress": "final",
+                                      "hearth_ids": ["s1"], "hearth_names": ["Eastwatch"], "loans": ["oldtongue"]}},
+            "lake_sites": [{"row": 18, "col": 40, "name": "Stillmere", "area_km2": 900.0}],
+            "water_sites": [{"row": 4, "col": 20, "name": "The Grey Sea", "kind": "sea",
+                             "area_km2": 2.5e7, "lat": _lat(4), "lon": _lon(20)}],
+            "ocean_sites": [],
+            "etymology": {
+                "cities": {"C1": {"name": "Highport", "kind": "city", "lang": "oldtongue",
+                                  "roots": [{"form": "High", "meaning": "above"}, {"form": "Port", "meaning": "harbour"}],
+                                  "gloss": "harbour above", "say": "HIGH-port", "ipa": "/haɪpɔːt/", "exonym": "Hyport"}},
+                "ranges": {"M1": {"name": "The Teeth", "kind": "range", "lang": "oldtongue",
+                                  "roots": [{"form": "Teeth", "meaning": "sharp stones"}], "gloss": "sharp stones"}},
+                "physiography": {"phys_0000": {"name": "The Green Vale", "lang": "oldtongue",
+                                               "roots": [{"form": "Vale", "meaning": "valley"}], "gloss": "green valley"}},
+            },
+        },
+        "name_registry": {"records": [
+            {"id": "cities:C1", "canonical": "Highport", "generated": "Highport", "status": "generated",
+             "alternatives": [{"name": "Highwater"}, {"name": "Portmark"}],
+             "conflicts": [{"name": "Hyport", "severity": "high"}]},
+        ]},
+    }
+    _write(world / "world_summary.json", summary)
+    _write(world / "world.json", {"id": WORLD_ID, "name": "Testland", "schema_version": 1})
+    _write(world / "physiography.json", {"schema_version": 1, "regions": [
+        {"id": "phys_0000", "name": "The Green Vale", "label": "temperate hills", "landform": "hills",
+         "character": "temperate", "area_km2": 2.0e6, "area_share": 0.05, "landmass_km2": 4.0e7,
+         "centroid": {"latitude_deg": _lat(15), "longitude_deg": _lon(22)}, "coast_distance_km": 120.0,
+         "elevation_m": {"median": 300.0, "min": 10.0, "max": 900.0}, "relief_m": 600.0,
+         "moisture_index": 1.1, "temperature_c": 12.0, "dominant_biome_id": 12, "dominant_bedrock_id": 1,
+         "neighbours": ["phys_0001"], "isolated": False},
+        {"id": "phys_0001", "name": "The Teeth Foot", "label": "temperate mountains", "landform": "mountains",
+         "character": "temperate", "area_km2": 3.0e5, "area_share": 0.01, "landmass_km2": 4.0e7,
+         "centroid": {"latitude_deg": _lat(14), "longitude_deg": _lon(32)}, "coast_distance_km": 300.0,
+         "elevation_m": {"median": 2100.0, "min": 500.0, "max": 3200.0}, "relief_m": 2500.0,
+         "moisture_index": 0.9, "temperature_c": 4.0, "dominant_biome_id": 8, "dominant_bedrock_id": 2,
+         "neighbours": ["phys_0000"], "isolated": False},
+    ]})
+    _write(world / "aquifers.json", {"schema_version": 1, "aquifers": [
+        {"id": "aq_0000", "area_km2": 400000.0, "centroid": {"latitude_deg": -10.0, "longitude_deg": 60.0},
+         "depth_to_water_m": {"median": 40.0}, "renewable": False, "supports_arid_settlement": True},
+    ]})
+    _write(world / "domestication.json", {"schema_version": 1, "crops": [], "centres": []})
+    _write(world / "city_plans" / "city_plans.json", {"schema_version": 1, "plans": [
+        {"key": "C1", "name": "Highport", "file": "C1-highport.png", "path": "city_plans/C1-highport.png",
+         "style": "rings", "radius_km": 2.5, "quarters": ["The Quay", "The Hill"], "why": "a harbour on a hill"},
+    ]})
+    (world / "city_plans" / "C1-highport.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    _write(world / "world_features.geojson", {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"id": "road_1", "name": "The Vale Road", "type": "Road",
+                                           "route_class": "trunk", "endpoints": ["C1", "t1"], "length_km": 640.0},
+         "geometry": {"type": "LineString", "coordinates": [[_lon(20), _lat(10)], [_lon(22), _lat(20)]]}},
+        {"type": "Feature", "properties": {"id": "sea_lane_1", "name": "The Grey Passage", "type": "Sea Lane",
+                                           "route_class": "sea_lane", "endpoints": ["C1", "s1"], "length_km": 2600.0},
+         "geometry": {"type": "LineString", "coordinates": [[_lon(20), _lat(10)], [_lon(20), _lat(6)], [_lon(45), _lat(10)]]}},
+    ]})
+    lore = {
+        "schema_version": 3, "world_name": "Testland",
+        "realms": [
+            {"id": "realm_1", "name": "Kingdom of the Vale", "capital": "Highport", "culture_id": "culture_1",
+             "culture_name": "The Valers", "government_type": "Kingdom", "government_desc": "Old law.",
+             "ruler": {"name": "Queen Ash", "title": "Queen"}, "territory_share_pct": 4.0,
+             "strategic_strength": "Holds [[Highport]].", "strategic_vulnerability": "One road.",
+             "allies": [], "rivals": ["The Sea Compact"], "disputes": ["The Sea Compact: the strait"],
+             "pressures": {"settlement_pattern": "rain-fed agrarian heartland", "annual_rainfall_mm": 800,
+                           "coast_distance_km": 12},
+             "government_alternatives": [{"type": "Harbour Compact", "description": "The quay rules.",
+                                          "ruler_title": "First Harbourer"}],
+             "provenance": {"realm_owner_id": 0, "seat": {"lat": _lat(10), "lon": _lon(20)}}},
+            {"id": "realm_2", "name": "The Sea Compact", "capital": "Eastwatch", "culture_id": "culture_2",
+             "culture_name": "The Compact", "government_type": "Compact", "government_desc": "Ships vote.",
+             "allies": [], "rivals": ["Kingdom of the Vale"], "disputes": [],
+             "provenance": {"realm_owner_id": 1, "seat": {"lat": _lat(10), "lon": _lon(45)}}},
+        ],
+        "cultures": [
+            {"id": "culture_1", "name": "The Valers", "demonym": "Valer", "environment": "rain-fed agrarian heartland",
+             "archetype": "hill farmers", "philosophy": "Keep the terraces.", "architecture": None,
+             "attire": "wool", "diet": None, "taboos": None, "military": None, "burial": None,
+             "primary_hearth": "Highport",
+             "field_status": {"attire": "author_canon", "philosophy": "generated_suggestion"}},
+            {"id": "culture_2", "name": "The Compact", "demonym": "Compactman", "environment": "trade port",
+             "archetype": "sailors", "philosophy": "The sea decides.", "primary_hearth": "Eastwatch"},
+        ],
+        "religions": [{"id": "religion_1", "name": "Faith question for Kingdom of the Vale",
+                       "sacred_site": "The Hollow", "author_question": "Who keeps the Hollow?"}],
+        "trade": {"resources": [{"id": "r1", "name": "grain and wool", "category": "Staples", "location": "Highport"}],
+                  "routes": [{"id": "tr1", "name": "The Vale Road", "origin": "Highport", "destination": "Vale's End",
+                              "goods_traded": "grain for timber", "major_hazard": "spring floods"}]},
+        "timeline": [{"era": "Founding", "events": [
+            {"year": "Year 1", "id": "e1", "event": "[[Highport]] is founded.", "participants": ["Highport"],
+             "location": "Highport", "persistent_consequence": "The quay is older than the crown.",
+             "canon_status": "author_canon"}]}],
+        "story_hooks": [{"title": "The claim on Highport", "category": "Hearth", "synopsis": "Who holds [[Highport]]?",
+                         "key_location": "Highport", "author_question": "Who?", "canon_status": "generated_suggestion"}],
+        "places_of_power": [{"id": "poi_1", "name": "The Hollow", "kind": "feywood", "origin_legend": "old forest",
+                             "system": {"source": "geological: fey", "cost": "a memory"}}],
+        "author_questions": [{"id": "q1", "realm_id": "realm_1", "realm_name": "Kingdom of the Vale",
+                              "question": "Who shares the water at Highport?", "why_now": "Rain is 800 mm.",
+                              "measured_evidence": [{"label": "Rain", "value": "800 mm"}],
+                              "map_focus": {"name": "Highport"}, "related_entities": []}],
+        "interpretation_alternatives": [],
+    }
+    _write(world / "world_lore.json", lore)
+    codex = world / "codex" / "_generated"
+    (codex / "cities").mkdir(parents=True)
+    (codex / "cities" / "Highport.md").write_text("# Highport\n\nA quay on a hill.\n", encoding="utf-8")
+    (codex / "realms").mkdir()
+    (codex / "realms" / "Kingdom of the Vale.md").write_text("# Kingdom of the Vale\n", encoding="utf-8")
+    (codex / "lands").mkdir()
+    (codex / "lands" / "The Green Vale (phys_0000).md").write_text("# The Green Vale\n", encoding="utf-8")
+    (codex / "Tongues.md").write_text("# Tongues\n", encoding="utf-8")
+    (world / "handbooks").mkdir()
+    (world / "handbooks" / "Kingdom of the Vale.md").write_text("# Handbook\n", encoding="utf-8")
+    return world
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> Path:
+    return build_world(tmp_path)
+
+
+def _dispatch(root: Path, suffix: str, query=None):
+    return dispatch_world_read_route(
+        f"/api/worlds/{WORLD_ID}/{suffix}", query=query or {}, worlds_root=str(root))
+
+
+# --------------------------------------------------------------------------
+# Index and search
+# --------------------------------------------------------------------------
+
+def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path):
+    index = build_gazetteer_index(str(world))
+    by_id = {row["id"]: row for row in index["entries"]}
+    assert index["world"] == "Testland"
+    assert {row["id"] for row in index["kinds"]} == {
+        "world", "cities", "realms", "cultures", "tongues", "continents", "lands",
+        "ranges", "deserts", "biomes", "rivers", "lakes", "waters", "powers",
+    }
+    assert by_id["cities:C1"]["subtitle"] == "Capital · Kingdom of the Vale · Temperate broadleaf forest"
+    assert by_id["cities:C1"]["page"] == "codex/_generated/cities/Highport.md"
+    assert by_id["cities:C1"]["rank"] == 0 and by_id["cities:t1"]["rank"] == 2
+    # The town's realm comes from the saved realm field, not the summary.
+    assert by_id["cities:t1"]["subtitle"].startswith("Town · Kingdom of the Vale")
+    assert by_id["cities:s1"]["subtitle"].startswith("Regional centre · The Sea Compact")
+    assert by_id["lands:phys_0000"]["page"] == "codex/_generated/lands/The Green Vale (phys_0000).md"
+    assert by_id["realms:C1"]["lat"] == pytest.approx(_lat(10))
+    assert by_id["ranges:M1"]["lat"] == pytest.approx(20.0) and by_id["ranges:M1"]["lon"] == pytest.approx(-20.0)
+    assert by_id["biomes:12"]["name"] == "Temperate broadleaf forest"
+    assert "hyport" in by_id["cities:C1"]["search"]
+    assert index["statuses"] == STATUS_LABELS
+    assert all(row["kind_label"] == KIND_LABELS[row["kind"]] for row in index["entries"])
+
+
+def test_search_puts_prefix_matches_capitals_and_familiar_kinds_first(world: Path):
+    index = build_gazetteer_index(str(world))
+    names = [row["name"] for row in search_gazetteer(index, "the")["entries"]]
+    assert names[:4] == ["The Sea Compact", "The Hollow", "The Long Water", "The Teeth"]
+    assert names.index("The Teeth Foot") > names.index("The Teeth")  # natural regions come last among ties
+    ports = search_gazetteer(index, "", kind="cities")
+    assert [row["name"] for row in ports["entries"]] == ["Highport", "Eastwatch", "Vale's End"]
+    assert search_gazetteer(index, "hyport")["entries"][0]["id"] == "cities:C1"
+    waters = [row["id"] for row in search_gazetteer(index, "", group="waters")["entries"]]
+    assert waters[0] == "rivers:R1" and {"waters:W1", "lakes:K1"} <= set(waters)
+    limited = search_gazetteer(index, "", limit=2)
+    assert limited["truncated"] is True and limited["total"] > 2
+
+
+def test_bare_names_resolve_to_ids_and_phys_pages_to_lands(world: Path):
+    assert find_gazetteer_id(str(world), "Highport") == "cities:C1"
+    assert find_gazetteer_id(str(world), "kingdom of the vale") == "realms:C1"
+    assert find_gazetteer_id(str(world), "The Green Vale (phys_0000)") == "lands:phys_0000"
+    assert find_gazetteer_id(str(world), "Nowhere") is None
+    assert find_gazetteer_id(str(world), "") is None
+
+
+def test_index_cache_follows_the_saved_files(world: Path):
+    first = build_gazetteer_index(str(world))
+    assert build_gazetteer_index(str(world)) is first
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    summary["names"]["cities"]["C1"] = "Renamed"
+    (world / "world_summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    os.utime(world / "world_summary.json", ns=(1, 1))
+    second = build_gazetteer_index(str(world))
+    assert second is not first
+    assert next(row for row in second["entries"] if row["id"] == "cities:C1")["name"] == "Renamed"
+
+
+# --------------------------------------------------------------------------
+# Dossiers
+# --------------------------------------------------------------------------
+
+def _facts(dossier: dict, section_id: str) -> dict[str, dict]:
+    section = next(row for row in dossier["sections"] if row["id"] == section_id)
+    return {row["label"]: row for row in section["facts"]}
+
+
+def test_settlement_dossier_gathers_place_name_people_roads_and_story(world: Path):
+    before = _hashes(world)
+    dossier = build_gazetteer_entry(str(world), "cities:C1")
+    assert _hashes(world) == before
+    assert dossier["name"] == "Highport" and dossier["kind_label"] == "Settlement"
+    assert dossier["location"] == {"lat": round(_lat(10), 3), "lon": round(_lon(20), 3)}
+    assert [row["id"] for row in dossier["sections"]][:2] == ["place", "name"]
+    place = _facts(dossier, "place")
+    assert place["Harbour"]["status"] == "derived"
+    assert place["Quarters"]["value"] == "The Quay, The Hill" and place["Quarters"]["status"] == "suggestion"
+    name = _facts(dossier, "name")
+    assert name["Said"]["value"] == "HIGH-port · /haɪpɔːt/"
+    assert name["Roots"]["value"] == "High “above” + Port “harbour”"
+    assert name["Names it nearly had"]["value"] == "Highwater, Portmark"
+    assert name["Sounds like"]["value"] == "Hyport (high)"
+    assert dossier["pronunciation"]["gloss"] == "harbour above"
+    people = _facts(dossier, "people")
+    assert people["Realm"]["value"] == "Kingdom of the Vale"
+    assert people["Ruler"]["value"] == "Queen Ash (Queen)" and people["Ruler"]["status"] == "suggestion"
+    assert people["The people"]["value"] == "the Valers; one of them is a Valer"
+    assert people["Tongue"]["value"].startswith("Oldtongue — Hard consonants.")
+    assert people["Rivals"]["value"] == "The Sea Compact"
+    # Roads first, then nearest; a road carries its measured length and pace.
+    road = dossier["neighbours"][0]
+    assert road["name"] == "Vale's End" and road["route"]["kind"] == "road"
+    assert road["travel"][0] == {"mode": "foot", "label": "on foot", "days": 24, "distance_km": 640}
+    lane = dossier["neighbours"][1]
+    assert lane["name"] == "Eastwatch" and lane["route"]["kind"] == "sea lane"
+    assert any(row["mode"] == "ship" and row["distance_km"] == 2600 for row in lane["travel"])
+    assert all(row["mode"] != "ship" for row in road["travel"])
+    kinds = {row["kind"]: row for row in dossier["landmarks"]}
+    assert "ranges" in kinds and kinds["ranges"]["name"] == "The Teeth"
+    story = next(row for row in dossier["sections"] if row["id"] == "story")
+    by_kind = {}
+    for item in story["items"]:
+        by_kind.setdefault(item["kind"], []).append(item)
+    assert by_kind["hook"][0]["title"] == "The claim on Highport"
+    assert by_kind["question"][0]["evidence"] == "Rain: 800 mm"
+    assert by_kind["event"][0]["status"] == "authored" and "Highport is founded." in by_kind["event"][0]["title"]
+    assert by_kind["trade"][0]["text"] == "grain for timber; hazard: spring floods"
+    assert by_kind["produce"][0]["title"] == "Produces grain and wool"
+    assert {row["form"] for row in dossier["lexicon"]} == {"High", "Port", "Teeth", "Vale"}
+    assert [row["path"] for row in dossier["pages"]] == [
+        "codex/_generated/cities/Highport.md", "handbooks/Kingdom of the Vale.md"]
+    assert dossier["figures"] == [{"path": "city_plans/C1-highport.png", "label": "Plan of Highport", "kind": "city plan"}]
+    related = {row["id"]: row["relation"] for row in dossier["related"]}
+    assert related["realms:C1"] == "held by" and related["tongues:oldtongue"] == "tongue"
+    assert related["biomes:12"] == "biome"
+    assert dossier["brief_markdown"].startswith("## Highport — settlement")
+    assert "### Roads out" in dossier["brief_markdown"]
+    assert dossier["caveats"]
+
+
+def test_seasons_follow_the_saved_fields_and_the_local_hemisphere(world: Path):
+    north = build_gazetteer_entry(str(world), "cities:C1")["seasons"]
+    assert [row["id"] for row in north] == ["midwinter", "spring", "midsummer", "autumn"]
+    assert north[0]["temperature_c"] == 1.0 and north[2]["temperature_c"] == 23.0
+    assert north[0]["rain_mm"] == 300 and north[2]["rain_mm"] == 100  # 800 mm split 3:2:1:2
+    assert north[2]["daylight_hours"] > north[0]["daylight_hours"]
+    assert north[0]["local_label"] == "midwinter" and north[0]["wind_from"] == "ESE"
+    assert "the rainy season" not in north[2]["notes"]
+    south = build_gazetteer_entry(str(world), "deserts:D1")["seasons"]
+    assert south[0]["local_label"] == "high summer" and south[2]["local_label"] == "deep winter"
+
+
+def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: Path):
+    dossier = build_gazetteer_entry(str(world), "realms:C1")
+    realm = _facts(dossier, "realm")
+    assert realm["Territory"]["value"] == "4.0% of the world's land"
+    assert realm["Strength"]["value"] == "Holds Highport."
+    assert realm["Could be a Harbour Compact"]["status"] == "suggestion"
+    geography = _facts(dossier, "geography")
+    assert geography["Mountains"]["value"] == "The Teeth" and geography["Rivers"]["value"] == "The Long Water"
+    settlements = _facts(dossier, "settlements")
+    assert settlements["Recorded"]["value"] == "2 settlements, 1 of them ports"
+    related = {row["id"]: row["relation"] for row in dossier["related"]}
+    assert related["cities:C1"] == "capital · port" and related["cities:t1"] == "town"
+    assert "cities:s1" not in related
+    assert related["ranges:M1"] == "within reach" and related["lands:phys_0000"] == "80% of the realm"
+    assert [row["path"] for row in dossier["pages"]] == [
+        "codex/_generated/realms/Kingdom of the Vale.md", "handbooks/Kingdom of the Vale.md"]
+    assert dossier["neighbours"][0]["name"] == "Vale's End"
+    assert any(row["id"] == "story-capital" for row in dossier["sections"])
+
+
+def test_every_other_kind_answers_with_its_own_first_section(world: Path):
+    expected = {
+        "cultures:culture_1": ("culture", "The Valers"),
+        "tongues:oldtongue": ("tongue", "Oldtongue"),
+        "continents:L1": ("landmass", "Greatland"),
+        "lands:phys_0000": ("region", "The Green Vale"),
+        "ranges:M1": ("range", "The Teeth"),
+        "deserts:D1": ("desert", "The Dry"),
+        "biomes:12": ("biome", "Temperate broadleaf forest"),
+        "rivers:R1": ("river", "The Long Water"),
+        "lakes:K1": ("lake", "Stillmere"),
+        "waters:W1": ("sea", "The Grey Sea"),
+        "powers:P1": ("power", "The Hollow"),
+        "world:world": ("planet", "Testland"),
+    }
+    for entry_id, (first, name) in expected.items():
+        dossier = build_gazetteer_entry(str(world), entry_id)
+        assert dossier["id"] == entry_id and dossier["name"] == name, entry_id
+        assert dossier["sections"][0]["id"] == first, entry_id
+        assert dossier["brief_markdown"].startswith(f"## {name} — "), entry_id
+        assert set(dossier) >= {"seasons", "senses", "neighbours", "landmarks", "related", "pages", "caveats"}
+
+    culture = _facts(build_gazetteer_entry(str(world), "cultures:culture_1"), "culture")
+    assert culture["Attire"]["status"] == "authored" and culture["Outlook"]["status"] == "suggestion"
+    assert culture["Unwritten"]["status"] == "prompt" and "architecture" in culture["Unwritten"]["value"]
+
+    tongue = build_gazetteer_entry(str(world), "tongues:seatongue")
+    assert _facts(tongue, "tongue")["Borrows from"]["value"] == "Oldtongue"
+    assert _facts(tongue, "tongue")["Realms that speak it"]["value"] == "The Sea Compact"
+
+    rng = build_gazetteer_entry(str(world), "ranges:M1")
+    facts = _facts(rng, "range")
+    assert facts["Origin"]["value"].startswith("continental collision — two continents")
+    assert facts["Passes"]["value"].startswith("2,400 m pass (1,900 m climb)")
+    assert facts["Snowline"]["status"] == "derived"
+    assert {row["id"] for row in rng["related"]} >= {"realms:C1"}
+
+    desert = _facts(build_gazetteer_entry(str(world), "deserts:D1"), "desert")
+    assert desert["Water under it"]["value"].startswith("1 aquifers, 1 of them fossil water")
+    assert desert["Oases"]["value"] == "groundwater here can carry a town"
+
+    lake = _facts(build_gazetteer_entry(str(world), "lakes:K1"), "lake")
+    assert lake["Kind"]["value"] == "open freshwater; drains to the sea"
+    assert lake["Water turns over"]["value"] == "every 3.5 years"
+
+    sea = build_gazetteer_entry(str(world), "waters:W1")
+    assert _facts(sea, "sea")["Harbours on it"]["value"] == "Highport"
+    assert _facts(sea, "sea")["Sea lanes"]["value"] == "The Grey Passage"
+
+    power = _facts(build_gazetteer_entry(str(world), "powers:P1"), "power")
+    assert power["Origin"]["value"] == "old forest" and power["Cost"]["value"] == "a memory"
+    assert power["Magic in this world"]["status"] == "authored"
+
+    continent = _facts(build_gazetteer_entry(str(world), "continents:L1"), "landmass")
+    assert continent["Natural regions"]["value"].startswith("2: The Green Vale (temperate hills)")
+    assert continent["Realms"]["value"] == "Kingdom of the Vale"
+
+    biome = build_gazetteer_entry(str(world), "biomes:12")
+    assert _facts(biome, "biome")["Trade goods"]["value"] == "timber, charcoal and woodland herbs"
+    assert _facts(biome, "biome")["Realms built on it"]["value"] == "Kingdom of the Vale (70%)"
+    assert biome["senses"]["sight"]
+
+    planet = build_gazetteer_entry(str(world), "world:world")
+    assert _facts(planet, "counts")["Tongues"]["value"] == "Oldtongue, Seatongue"
+    assert _facts(planet, "sky")["A month"]["status"] == "derived"
+
+
+def test_senses_are_prompts_that_follow_the_measurements(world: Path):
+    senses = build_gazetteer_entry(str(world), "cities:C1")["senses"]
+    assert "salt, weed and fish on the wind" in senses["smell"]
+    assert any("frosts in the cold months" in text for text in senses["touch"])
+    assert any("from the E" in text for text in senses["touch"])
+    assert senses["living"]
+
+
+def test_unknown_ids_are_refused_without_guessing(world: Path):
+    for bad in ("", "cities", "cities:C9", "ranges:M2", "moons:1", "lands:../x", "biomes:99"):
+        with pytest.raises(KeyError):
+            build_gazetteer_entry(str(world), bad)
+
+
+def test_the_compact_fixture_world_still_answers(tmp_path: Path):
+    world = build_professionalization_world(tmp_path)
+    index = build_gazetteer_index(str(world))
+    assert {row["id"] for row in index["entries"]} >= {"world:world", "cities:C1", "realms:C1", "lands:land_0"}
+    for row in index["entries"]:
+        dossier = build_gazetteer_entry(str(world), row["id"])
+        assert dossier["name"] and dossier["sections"], row["id"]
+
+
+# --------------------------------------------------------------------------
+# Routes
+# --------------------------------------------------------------------------
+
+def test_routes_serve_the_index_search_resolution_and_dossiers(tmp_path: Path):
+    world = build_world(tmp_path)
+    before = _hashes(world)
+    index = _dispatch(tmp_path, "gazetteer")
+    assert index.status == 200 and index.body["schema_version"] == 1
+    assert any(row["id"] == "cities:C1" for row in index.body["entries"])
+    search = _dispatch(tmp_path, "gazetteer", {"q": ["high"], "limit": ["5"]})
+    assert search.status == 200 and search.body["entries"][0]["id"] == "cities:C1"
+    group = _dispatch(tmp_path, "gazetteer", {"group": ["peoples"]})
+    assert {row["group"] for row in group.body["entries"]} == {"peoples"}
+    resolve = _dispatch(tmp_path, "gazetteer", {"resolve": ["Highport"]})
+    assert resolve.body == {"name": "Highport", "id": "cities:C1"}
+    entry = _dispatch(tmp_path, "gazetteer/entry", {"id": ["cities:C1"]})
+    assert entry.status == 200 and entry.body["name"] == "Highport"
+    assert entry.body["statuses"] == STATUS_LABELS
+    missing = _dispatch(tmp_path, "gazetteer/entry", {"id": ["cities:C9"]})
+    assert missing.status == 404 and "C9" in missing.body["error"]
+    malformed = _dispatch(tmp_path, "gazetteer/entry", {"id": ["nope"]})
+    assert malformed.status == 404
+    empty = _dispatch(tmp_path, "gazetteer/entry")
+    assert empty.status == 400
+    assert _hashes(world) == before
+
+
+def test_gazetteer_routes_are_governed_read_only_contracts():
+    rows = {row["id"]: row for row in endpoint_contracts()}
+    for identity in ("GET /api/worlds/{world_id}/gazetteer",
+                     "GET /api/worlds/{world_id}/gazetteer/entry"):
+        assert rows[identity]["owner"]["service"] == "world.gazetteer"
+        assert rows[identity]["side_effect"] in ("none", "read-only", "local-read")

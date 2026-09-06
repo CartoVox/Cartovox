@@ -278,8 +278,13 @@
       const lore = world?.lore || null;
       const dossier = world?.dossier_markdown || null;
 
+      if (world) context.primeGazetteer?.();
       if (view === 'lands') {
         renderLands();
+        return;
+      }
+      if (view === 'gazetteer') {
+        context.renderGazetteer?.();
         return;
       }
       if (!lore && !dossier) {
@@ -323,26 +328,37 @@
       const lore = state.activeWorldData?.lore;
       if (!lore) return;
       const normalized = String(title || '').toLowerCase();
-      const realm = (lore.realms || []).find(row =>
-        String(row.name || '').toLowerCase() === normalized
-        || String(row.capital || '').toLowerCase() === normalized);
-      if (realm) {
+      const byName = (rows, key = 'name') => (rows || []).find(row =>
+        String(row?.[key] || '').toLowerCase() === normalized);
+      if (byName(lore.realms)) {
         selectView('realms');
         renderActiveCodexView();
         return;
       }
-      const culture = (lore.cultures || []).find(row =>
-        String(row.name || '').toLowerCase() === normalized
-        || String(row.primary_hearth || '').toLowerCase() === normalized);
-      if (culture) {
+      if (byName(lore.cultures)) {
         selectView('cultures');
         renderActiveCodexView();
         return;
       }
-      const place = (lore.places_of_power || []).find(row =>
-        String(row.name || '').toLowerCase() === normalized);
-      if (place) {
+      if (byName(lore.places_of_power)) {
         selectView('places_of_power');
+        renderActiveCodexView();
+        return;
+      }
+      // Settlements, rivers, ranges, seas and the rest have no lore page of
+      // their own; the gazetteer answers for them, capitals included.
+      const gazetteerId = context.resolveGazetteer?.(title);
+      if (gazetteerId) {
+        context.openGazetteer?.(gazetteerId);
+        return;
+      }
+      if (byName(lore.realms, 'capital')) {
+        selectView('realms');
+        renderActiveCodexView();
+        return;
+      }
+      if (byName(lore.cultures, 'primary_hearth')) {
+        selectView('cultures');
         renderActiveCodexView();
         return;
       }
