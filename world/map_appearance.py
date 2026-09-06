@@ -80,6 +80,21 @@ MAP_STYLES = {
         "land": [color for _, color in LAND_RAMP_STOPS],
         "sea": [color for _, color in SEA_RAMP_STOPS],
     },
+    "fantasy": {
+        "label": "Pastel fantasy", "note": "Mint plains, lemon uplands and peach peaks above soft blue seas.",
+        "land": ["#69bba5", "#88c8aa", "#b7dfa0", "#e6efa0", "#fff2a6", "#fbd18b", "#eeac79", "#df9376", "#f1ded0", "#fffaf0"],
+        "sea": ["#536f9a", "#617fa9", "#7292ba", "#86a4c8", "#9ab6d3", "#aec7de", "#c3d7e5", "#d7e5ee"],
+    },
+    "paper": {
+        "label": "Old paper", "note": "Cream and sepia terrain with quiet parchment seas.",
+        "land": ["#e8d9b6", "#e4d2a9", "#dfc99b", "#d8bc89", "#caaa77", "#b99768", "#a88861", "#b49b7c", "#e4d6bc", "#fff5df"],
+        "sea": ["#b8b7a4", "#c1c1ab", "#cccbb2", "#d3d1b9", "#dcd8bf", "#e4dec6", "#eae3ce", "#f2ead7"],
+    },
+    "blueprint": {
+        "label": "Blueprint", "note": "Deep navy water and cool blue terrain for pale survey linework.",
+        "land": ["#234b65", "#29546e", "#315e78", "#3b6a83", "#46768d", "#528098", "#608da1", "#769caf", "#9db9c7", "#d8e8ed"],
+        "sea": ["#0d223b", "#112a44", "#15314b", "#193752", "#1d3d58", "#22435d", "#2a4c65", "#32566c"],
+    },
 }
 
 
@@ -118,6 +133,9 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         "tropical": ((222, 255, 232), 1.24, (-3, 4, 1)),
         "ember": ((255, 224, 177), 1.22, (8, 1, -4)),
         "aurora": ((220, 230, 255), 1.26, (1, -2, 9)),
+        "fantasy": ((246, 244, 223), .82, (2, 4, 4)),
+        "paper": ((239, 224, 185), .48, (9, 2, -9)),
+        "blueprint": ((124, 167, 192), .6, (-10, 0, 12)),
     }[style]
     luminance = np.sum(colors * [0.2126, 0.7152, 0.0722], axis=-1, keepdims=True)
     return np.clip((colors * saturation + luminance * (1 - saturation)) * (1 - paper_mix)

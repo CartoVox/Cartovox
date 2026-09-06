@@ -211,6 +211,8 @@ def render_studio_options(body: Body) -> dict[str, Any]:
         "layers": body.get("layers"),
         "textures": body.get("textures") or {},
         "detail": float(body.get("detail") or 0.0),
+        "appearance": body.get("appearance"),
+        "layer_order": body.get("layer_order"),
     }
 
 

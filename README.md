@@ -115,6 +115,11 @@ editable atlas, naming system, history, and writing workspace.
 - Exports layered, georeferenced Render Studio bundles from 1K through 16K,
   with optional local textures and explicit simulation-versus-drawing
   resolution metadata.
+- Offers eight cartographic recipes, editable layer order, opacity, colors,
+  line weights and label halos, plus contours, realm fills, settlement symbols,
+  compass, scale and vignette. Save styles locally or share recipe JSON files;
+  see [the Azgaar workflow comparison](docs/AZGAAR-COMPARISON.md) for the current
+  feature mapping and remaining migration gaps.
 - Classifies planetary regimes separately from continental geography and states
   which physical stages Atlas supports, approximates, or does not yet model.
 - Scores a finished world's simulation health, explains unusual tectonic,

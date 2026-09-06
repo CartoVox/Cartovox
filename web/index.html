@@ -2278,6 +2278,20 @@
                   Open a world to see what a render would know.
                 </p>
 
+                <section class="render-recipes" aria-label="Cartographic recipes">
+                  <div class="render-row">
+                    <label>Map recipe <select id="render-recipe"></select></label>
+                    <label>Recipe name <input id="render-recipe-name" maxlength="80" placeholder="My map style"></label>
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" id="btn-render-save-recipe" class="btn btn-ghost btn-sm">Save recipe</button>
+                    <button type="button" id="btn-render-delete-recipe" class="btn btn-ghost btn-sm">Remove saved recipe</button>
+                    <button type="button" id="btn-render-export-recipe" class="btn btn-ghost btn-sm">Export recipe</button>
+                    <label class="render-import-label">Import recipe <input id="render-import-recipe" type="file" accept=".json,application/json"></label>
+                  </div>
+                  <p id="render-recipe-status" class="side-note" role="status">Choose a recipe, then customize its layers. Recipes change the drawing of your saved world.</p>
+                </section>
+
                 <div class="render-row">
                   <label>Output size
                     <select id="render-resolution"></select>
@@ -2292,9 +2306,23 @@
                 </div>
                 <p id="render-base-note" class="side-note"></p>
 
+                <details class="render-appearance" open>
+                  <summary>Map appearance</summary>
+                  <div class="render-row">
+                    <label>Palette <select id="render-palette"></select></label>
+                    <label>Global filter <select id="render-filter"><option value="none">None</option><option value="grayscale">Grayscale</option><option value="sepia">Sepia</option></select></label>
+                    <label>Ocean depth bands (0 = smooth) <input id="render-ocean-bands" type="number" min="0" max="24" step="1" value="0"></label>
+                    <label>Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
+                    <label>Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
+                    <label>Scale bar units <select id="render-scale-unit"><option value="km">Kilometres</option><option value="mi">Miles</option><option value="nmi">Nautical miles</option></select></label>
+                    <label>Settlement density <input id="render-settlement-density" type="number" min="0.25" max="2" step="0.25" value="1"></label>
+                  </div>
+                </details>
+
                 <h5>Included export layers</h5>
                 <p class="side-note render-layer-help">Layers are ingredients in this one composition, not Map Library maps. For example, selecting Biomes at 4K creates a 4096 × 2048 biome PNG layer; it does not reproduce the framed Biomes library sheet.</p>
-                <div id="render-layers" class="render-layers"></div>
+                <p class="side-note">Top layer first. Use the arrows to change stacking order; open Style for opacity, colors, line widths and sizes. Preview composition to see your changes.</p>
+                <div id="render-layers" class="render-layers render-layer-stack"></div>
 
                 <h5>Textures</h5>
                 <div id="render-textures" class="render-textures"></div>
@@ -4440,6 +4468,7 @@
   <script src="climate-lab.js"></script>
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
+  <script src="render-recipes.js"></script>
   <script src="render-studio.js"></script>
   <script src="tester-reports.js"></script>
   <script src="tectonic-director.js"></script>

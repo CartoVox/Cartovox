@@ -86,3 +86,4 @@ node_modules/
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png
+!docs/AZGAAR-COMPARISON.md

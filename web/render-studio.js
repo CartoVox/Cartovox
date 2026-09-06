@@ -29,7 +29,13 @@
         polling: null,
         previewUrl: null,
         renders: new Map(),
+        appearance: null,
+        layerOrder: null,
       };
+      const recipes = globalThis.AtlasRenderRecipes?.create({
+        document: doc, studio, state, changed: () => { renderTextures(); refreshPlan(); },
+        storage: context.storage, URL: objectUrl, Blob: context.Blob || globalThis.Blob,
+      });
       const ownedListeners = [];
       let initialized = false;
       let catalogPromise = null;
@@ -59,6 +65,8 @@
           detail: studio.detail,
           textures: Object.fromEntries(Object.entries(studio.textures).map(
             ([slot, value]) => [slot, { ...value }])),
+          ...(studio.appearance ? {appearance: JSON.parse(JSON.stringify(studio.appearance))} : {}),
+          ...(studio.layerOrder ? {layer_order: [...studio.layerOrder]} : {}),
         };
       }
 
@@ -135,6 +143,7 @@
           });
         }
         renderTextures();
+        recipes?.render();
       }
 
       function handleLayerChange(event) {
@@ -145,7 +154,7 @@
         else selected.delete(box.dataset.renderLayer);
         studio.layers = studio.catalog.layers.map(entry => entry.id)
           .filter(id => selected.has(id));
-        refreshPlan();
+        if (!recipes) refreshPlan();
       }
 
       function renderTextures() {
@@ -248,6 +257,8 @@
       }
 
       async function refreshPlan() {
+        recipes?.persist();
+        if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
         const honesty = doc.getElementById?.('render-honesty');
         const warnings = doc.getElementById?.('render-warnings');
         const estimate = doc.getElementById?.('render-estimate');
@@ -342,6 +353,7 @@
         const worldId = state.activeWorldId;
         if (!worldId || !image || !button) return;
         const version = ++previewVersion;
+        const requestedSettings = JSON.stringify(payload());
         button.disabled = true;
         const previous = button.textContent;
         button.textContent = 'Drawing…';
@@ -355,7 +367,8 @@
             throw new Error(data.error || 'the preview could not be drawn');
           }
           const blob = await response.blob();
-          if (!currentWorld(version, previewVersion, worldId)) return;
+          if (!currentWorld(version, previewVersion, worldId)
+              || JSON.stringify(payload()) !== requestedSettings) return;
           revokePreview();
           const url = objectUrl.createObjectURL(blob);
           studio.previewUrl = url;
@@ -594,7 +607,8 @@
           studio.base = event.target.value;
           studio.layers = baseDefaults(studio.base);
           renderControls();
-          refreshPlan();
+          if (recipes) recipes.update();
+          else refreshPlan();
         });
         const detail = doc.getElementById?.('render-detail');
         listen(detail, 'input', () => {
@@ -618,6 +632,7 @@
         listen(textures, 'input', handleTextureInput);
         listen(textures, 'change', handleTextureChange);
         listen(doc.getElementById?.('render-list'), 'click', handleListClick);
+        recipes?.init();
         return controller;
       }
 
@@ -631,6 +646,7 @@
         openVersion += 1;
         stopPolling();
         revokePreview();
+        recipes?.dispose();
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(

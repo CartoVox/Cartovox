@@ -1,0 +1,286 @@
+"""Cartographic recipes and presentation controls for Render Studio.
+
+Recipes describe a drawing, never mutate world fields, and travel with exports.
+All coordinates in the drawing helpers are absolute sheet pixels before tiling.
+"""
+from __future__ import annotations
+
+import math
+import re
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageColor
+
+FILTERS = ("none", "grayscale", "sepia")
+DEFAULTS = {
+    "map_style": "world", "filter": "none", "ocean_bands": 0,
+    "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
+    "settlement_density": 1,
+    "layer_styles": {},
+}
+
+
+def _recipe(identifier, label, note, layers, **appearance):
+    return {"id": identifier, "label": label, "note": note,
+            "base": "full", "layers": layers.split(), "appearance": appearance}
+
+
+RECIPES = (
+    _recipe("physical", "Physical atlas", "Shaded terrain with names and measured map furniture.",
+            "ocean land relief lakes rivers coastline settlements labels scale_bar compass"),
+    _recipe("political", "Pastel kingdoms", "Realm territories over pale land and banded blue seas.",
+            "ocean land realms lakes rivers coastline borders settlements labels scale_bar",
+            map_style="fantasy", ocean_bands=7,
+            layer_styles={"realms": {"opacity": .72}, "land": {"color": "#f2eddb"},
+                          "coastline": {"opacity": .65, "width": .75}}),
+    _recipe("heightmap", "Banded heightmap", "Bright elevation tints, sea-depth bands and contours.",
+            "ocean land lakes rivers contours coastline scale_bar",
+            map_style="fantasy", ocean_bands=8),
+    _recipe("biomes", "Biome atlas", "Land-cover colors with hydrology and settlement symbols.",
+            "ocean land biomes lakes rivers coastline settlements labels scale_bar"),
+    _recipe("antique", "Antique parchment", "Warm paper, brown contours, muted water and a compass rose.",
+            "ocean land contours lakes rivers coastline settlements labels compass scale_bar vignette",
+            map_style="paper", ocean_bands=5,
+            layer_styles={"land": {"color": "#eee0bb"}, "contours": {"color": "#8c714e", "opacity": .45},
+                          "coastline": {"color": "#604c35", "width": .75}, "labels": {"color": "#463923", "halo_color": "#eee0bb"},
+                          "rivers": {"color": "#687f82"}}),
+    _recipe("blueprint", "Survey blueprint", "Midnight paper with pale contours, coordinates and names.",
+            "ocean land contours coastline graticule settlements labels scale_bar compass",
+            map_style="blueprint",
+            layer_styles={"coastline": {"color": "#d3e9f0"}, "contours": {"color": "#8ebacb"},
+                          "graticule": {"color": "#9bbdcc"}, "labels": {"color": "#dbeef5", "halo_color": "#193752"},
+                          "settlements": {"color": "#dbeef5"}, "scale_bar": {"color": "#dbeef5", "halo_color": "#193752"},
+                          "compass": {"color": "#dbeef5", "halo_color": "#193752"}}),
+    _recipe("print", "Print outline", "White paper and crisp black coast, river and contour strokes.",
+            "ocean land contours rivers coastline labels scale_bar",
+            filter="grayscale", layer_styles={"ocean": {"color": "#ffffff"},
+                "land": {"color": "#ffffff"}, "contours": {"opacity": .3}}),
+    _recipe("landmass", "Pure landmass", "A clean silhouette to trace or paint over.",
+            "ocean land coastline", layer_styles={"land": {"color": "#f7f4e8"},
+                                                     "ocean": {"color": "#a8c7d6"}}),
+)
+
+
+def _number(value, low, high, label):
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} must be a number") from None
+    if not math.isfinite(result) or not low <= result <= high:
+        raise ValueError(f"{label} must be between {low} and {high}")
+    return result
+
+
+def clean_appearance(value, layer_ids):
+    from .map_appearance import MAP_STYLES
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise ValueError("appearance must be an object")
+    unknown = set(value) - set(DEFAULTS)
+    if unknown:
+        raise ValueError(f"unknown appearance options: {', '.join(sorted(unknown))}")
+    result = {**DEFAULTS, **value}
+    if result["map_style"] not in ("world", *MAP_STYLES):
+        raise ValueError("unknown map style")
+    if result["filter"] not in FILTERS:
+        raise ValueError("unknown map filter")
+    if result["scale_unit"] not in ("km", "mi", "nmi"):
+        raise ValueError("unknown scale unit")
+    for key, low, high in (("ocean_bands", 0, 24), ("contour_interval", 100, 5000),
+                           ("graticule_step", 5, 90), ("settlement_density", .25, 2)):
+        result[key] = _number(result[key], low, high, key)
+    if result["ocean_bands"] != int(result["ocean_bands"]):
+        raise ValueError("ocean_bands must be a whole number")
+    styles = result["layer_styles"]
+    if not isinstance(styles, dict) or set(styles) - set(layer_ids):
+        raise ValueError("layer_styles must name known layers")
+    result["layer_styles"] = {}
+    for layer, spec in styles.items():
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "halo_color", "halo_width"}:
+            raise ValueError(f"invalid style for {layer}")
+        clean = {}
+        for key in ("opacity", "width", "size", "halo_width"):
+            if key in spec:
+                low, high = (0, 1) if key == "opacity" else (0, 4) if key == "halo_width" else (.25, 4)
+                clean[key] = _number(spec[key], low, high, f"{layer} {key}")
+        for key in ("color", "halo_color"):
+            if key in spec:
+                if not isinstance(spec[key], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", spec[key]):
+                    raise ValueError(f"{layer} {key} must be a six-digit hex color")
+                clean[key] = spec[key].lower()
+        result["layer_styles"][layer] = clean
+    return result
+
+
+def ordered_layers(chosen, order, layer_ids):
+    if order is None:
+        return chosen
+    if not isinstance(order, list) or any(not isinstance(x, str) for x in order):
+        raise ValueError("layer_order must be a list of layer IDs")
+    if len(set(order)) != len(order) or set(order) - set(layer_ids):
+        raise ValueError("layer_order contains duplicate or unknown layers")
+    return [x for x in order if x in chosen] + [x for x in chosen if x not in order]
+
+
+def style(plan, layer):
+    return plan.get("appearance", {}).get("layer_styles", {}).get(layer, {})
+
+
+def color(plan, layer, fallback):
+    value = style(plan, layer).get("color")
+    return ImageColor.getrgb(value) + (fallback[3],) if value else fallback
+
+
+def halo_color(plan, layer):
+    return ImageColor.getrgb(style(plan, layer).get("halo_color", "#ffffff")) + (210,)
+
+
+def finish_layer(pixels, plan, layer):
+    pixels = np.array(pixels, copy=True)
+    spec = style(plan, layer)
+    # Labels and map furniture choose their ink before drawing to retain halos.
+    if spec.get("color") and layer not in {"labels", "scale_bar", "compass", "settlements"}:
+        pixels[..., :3] = ImageColor.getrgb(spec["color"])
+    pixels[..., 3] = np.rint(pixels[..., 3] * spec.get("opacity", 1)).astype(np.uint8)
+    return pixels
+
+
+def filter_image(image, name):
+    if name == "none":
+        return image
+    pixels = np.asarray(image, dtype=np.float32).copy()
+    gray = np.sum(pixels[..., :3] * [.2126, .7152, .0722], axis=-1)
+    if name == "grayscale":
+        pixels[..., :3] = gray[..., None]
+    elif name == "sepia":
+        pixels[..., :3] = gray[..., None] * [1.08, .94, .74]
+    return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), "RGBA")
+
+
+def realm_pixels(window):
+    from .map_appearance import grade_colors
+    from .render_studio import _rgba
+    import colorsys
+    ids = np.unique(window.source.realm)
+    rgb = np.zeros(window.size[::-1] + (3,), dtype=float)
+    # Stable ID colors: adding a realm cannot recolor every existing realm.
+    for identifier in ids:
+        if identifier < 0:
+            continue
+        tint = np.array(colorsys.hsv_to_rgb((int(identifier) * .61803398875) % 1, .3, .94)) * 255
+        rgb[window.realm == identifier] = grade_colors(tint, window.plan["map_style"])
+    alpha = window.land & (window.realm >= 0)
+    return _rgba(rgb, alpha.astype(float))
+
+
+def contours(window, cache):
+    from .render_studio import contour_polylines, _draw_polylines, stroke_weight
+    interval = window.plan["appearance"]["contour_interval"]
+    key = ("contours", interval)
+    if key not in cache:
+        ceiling = min(float(np.max(window.source.elevation)), 20000)
+        cache[key] = [points for level in np.arange(interval, ceiling + 1, interval)
+                      for points in contour_polylines(window.source.elevation, level)]
+    weight = stroke_weight(window.plan["resolution"]["width"]) * style(window.plan, "contours").get("width", 1)
+    return np.asarray(_draw_polylines(window, cache[key], (105, 80, 49, 150), weight))
+
+
+def settlement_records(source, width, density=1, size=1):
+    """Select legible symbols once per sheet, with a seam-aware spacing guard."""
+    from .render_studio import _label_records
+    records, _ = _label_records(source)
+    candidates = [row for row in records if not row.get("water")]
+    candidates.sort(key=lambda row: (row["rank"], -row.get("suitability", 0), row["name"]))
+    kept = []
+    limit = max(1, int(width / 10 * density))
+    gap = max(7, width / 180) * size
+    positions = []
+    for record in candidates:
+        x = record["column"] / source.columns * width
+        y = record["row"] / source.rows * width / 2
+        if any(min(abs(x-px), width-abs(x-px)) ** 2 + (y-py) ** 2 < gap ** 2 for px, py in positions):
+            continue
+        positions.append((x, y))
+        kept.append(record)
+        if len(kept) >= limit:
+            break
+    return kept, len(candidates) - len(kept)
+
+
+def settlements(window, cache):
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ox, oy = window.origin
+    image = Image.new("RGBA", window.size)
+    draw = ImageDraw.Draw(image)
+    ink = color(window.plan, "settlements", (35, 31, 29, 255))
+    factor = style(window.plan, "settlements").get("size", 1)
+    if "settlement_symbols" not in cache:
+        cache["settlement_symbols"] = settlement_records(window.source, width,
+            window.plan["appearance"]["settlement_density"], factor)[0]
+    records = cache["settlement_symbols"]
+    for record in records:
+        if record.get("water"):
+            continue
+        radius = max(2, width / 700) * factor * (1.5 if record["rank"] == 0 else 1)
+        x = record["column"] / window.source.columns * width - ox
+        y = record["row"] / window.source.rows * height - oy
+        for shift in (-width, 0, width):
+            box = (x + shift - radius, y - radius, x + shift + radius, y + radius)
+            if record["rank"] == 0:
+                draw.rectangle(box, fill=ink, outline=(255, 255, 255, 255))
+            else:
+                draw.ellipse(box, fill=ink, outline=(255, 255, 255, 255))
+    return np.asarray(image)
+
+
+def furniture(window, layer):
+    from .render_studio import _font_for
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    ox, oy = window.origin
+    ink = color(window.plan, layer, (40, 38, 33, 255))
+    image = Image.new("RGBA", window.size)
+    draw = ImageDraw.Draw(image)
+    scale = style(window.plan, layer).get("size", 1)
+    font = _font_for({}, max(9, int(width / 100 * scale)))
+    if layer == "compass":
+        x, y = width * .92 - ox, height * .14 - oy
+        radius = width * .023 * scale
+        for angle in range(0, 360, 45):
+            a = math.radians(angle)
+            length = radius * (1 if angle % 90 == 0 else .65)
+            tip = (x + math.sin(a) * length, y - math.cos(a) * length)
+            p = (math.cos(a) * radius * .14, math.sin(a) * radius * .14)
+            draw.polygon([tip, (x + p[0], y + p[1]), (x, y)], fill=ink)
+            draw.polygon([tip, (x - p[0], y - p[1]), (x, y)], fill=(245, 242, 230, 255), outline=ink)
+        draw.text((x, y - radius * 1.15), "N", font=font, anchor="mb", fill=ink,
+                  stroke_width=round(style(window.plan, layer).get("halo_width", 1)), stroke_fill=halo_color(window.plan, layer))
+    else:
+        # Horizontal distances vary with latitude on this projection. Explicitly
+        # label this an equatorial reference, even though it sits in the margin.
+        unit = window.plan["appearance"]["scale_unit"]
+        km_per_unit = {"km": 1, "mi": 1.609344, "nmi": 1.852}[unit]
+        circumference = 2 * math.pi * window.source.radius_km / km_per_unit
+        target = circumference * .14 * scale
+        power = 10 ** math.floor(math.log10(target))
+        distance = max(v * power for v in (1, 2, 5, 10) if v * power <= target)
+        length = distance / circumference * width
+        x, y = width * .05 - ox, height * .92 - oy
+        weight = max(2, int(width / 700 * scale))
+        draw.line([(x, y), (x + length, y)], fill=ink, width=weight)
+        for part in range(5):
+            xx = x + length * part / 4
+            draw.line([(xx, y - weight * 2), (xx, y + weight * 2)], fill=ink, width=weight)
+        draw.text((x, y - weight * 3), f"0    {distance:g} {unit} at equator", font=font,
+                  anchor="lb", fill=ink, stroke_width=round(style(window.plan, layer).get("halo_width", 1)), stroke_fill=halo_color(window.plan, layer))
+    return np.asarray(image)
+
+
+def vignette(window):
+    from .render_studio import _rgba
+    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
+    x = (np.arange(window.size[0]) + window.origin[0] + .5) / width
+    y = (np.arange(window.size[1]) + window.origin[1] + .5) / height
+    edge = np.maximum(abs(x[None, :] * 2 - 1), abs(y[:, None] * 2 - 1))
+    alpha = np.clip((edge - .7) / .3, 0, 1) ** 2 * .32
+    return _rgba(np.broadcast_to([59, 43, 31], alpha.shape + (3,)), alpha)

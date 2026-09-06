@@ -229,7 +229,7 @@ def test_the_plan_reports_layers_that_will_come_out_empty(world, tmp_path):
     empty = str(tmp_path / "bare")
     os.makedirs(empty)
     fields = _synthetic_fields()
-    fields["realm"] = np.zeros_like(fields["realm"])
+    fields["realm"] = np.full_like(fields["realm"], -1)
     np.savez_compressed(os.path.join(empty, "world_data.npz"), **fields)
     with open(os.path.join(empty, "world_config.json"), "w", encoding="utf-8") as h:
         json.dump({"seed": 1, "radius_km": 6100.0}, h)

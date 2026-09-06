@@ -4,6 +4,11 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Render Studio adds eight map recipes: Physical atlas, Pastel kingdoms, Banded heightmap, Biome atlas, Antique parchment, Survey blueprint, Print outline and Pure landmass. Save named recipes on this device or share them as Atlas recipe JSON files.
+- Reorder composition layers and adjust their opacity, color, line width and size. Labels, compass and scale text support adjustable halos. New export layers add realm colors, land-elevation contours, settlement symbols, a compass rose, an equatorial scale bar and vignette.
+- Choose ocean depth bands, contour and coordinate spacing, settlement density, scale units, and grayscale or sepia output. Pastel fantasy, Old paper and Blueprint are also available as shared Map Library palettes. These controls change presentation without re-simulating the saved world.
+- Transparent composition exports now retain alpha, and overlapping translucent layers composite correctly. Render manifests retain the selected appearance and resolved palette for reproducibility. Atlas recipe files do not import Azgaar .map worlds or Azgaar style JSON.
+
 - A compact map dock groups appearance settings under View and secondary actions under Tools. The reading key, hover reading and coordinates stack without covering each other; narrow screens place the dock below the map.
 
 - Physical relief now opens with a Natural palette: sage lowlands, sandstone uplands and deep teal water, with softer coastlines, light from two directions and subtle terrain-derived texture.

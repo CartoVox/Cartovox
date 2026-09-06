@@ -51,6 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .paths import data_root
+from . import cartography
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +110,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
     {"id": "biomes", "label": "Biomes", "kind": "fill",
      "note": "Categorical land cover, transparent over water. "
              "Nearest-neighbour: a class index is never interpolated."},
+    {"id": "realms", "label": "Realm colors", "kind": "fill",
+     "note": "Stable colors for saved realm IDs; unclaimed land remains transparent."},
     {"id": "relief", "label": "Relief shading", "kind": "shade",
      "blend": "multiply",
      "note": "Grey hillshade with alpha. Multiply it over the fills."},
@@ -116,6 +119,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Inland water, transparent elsewhere."},
     {"id": "rivers", "label": "Rivers", "kind": "ink",
      "note": "Traced from the saved hydrology graph, width by stream order."},
+    {"id": "contours", "label": "Elevation contours", "kind": "ink",
+     "note": "Measured land-elevation isolines at the chosen interval in metres."},
     {"id": "coastline", "label": "Coastline", "kind": "ink",
      "note": "Marching-squares contour of elevation at the datum."},
     {"id": "borders", "label": "Realm borders", "kind": "ink",
@@ -124,6 +129,14 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Parallels and meridians."},
     {"id": "labels", "label": "Labels", "kind": "ink",
      "note": "Place names from the world's own registry."},
+    {"id": "settlements", "label": "Settlement symbols", "kind": "symbol",
+     "note": "Squares for hearths and circles for towns at their saved positions."},
+    {"id": "scale_bar", "label": "Scale bar", "kind": "furniture",
+     "note": "An equatorial distance reference using this world's radius."},
+    {"id": "compass", "label": "Compass rose", "kind": "furniture",
+     "note": "North-up compass rose."},
+    {"id": "vignette", "label": "Vignette", "kind": "shade",
+     "note": "Soft darkening at the sheet edge."},
 )
 
 LAYER_IDS = tuple(entry["id"] for entry in LAYERS)
@@ -465,7 +478,7 @@ class Source:
         if self.biome_id is None:
             self.biome_id = np.zeros(shape, dtype=np.int16)
         if self.realm is None:
-            self.realm = np.zeros(shape, dtype=np.int16)
+            self.realm = np.full(shape, -1, dtype=np.int16)
         if self.lake is None:
             self.lake = np.zeros(shape, dtype=bool)
         if self.salt_pan is None:
@@ -531,7 +544,7 @@ def _clean_layers(requested: Optional[Iterable[str]], base_id: str) -> List[str]
         # Silently rendering a hypsometric fill under it would make the option
         # a lie, so the fills are refused rather than quietly dropped.
         forbidden = [layer for layer in chosen
-                     if layer in {"ocean", "land", "biomes", "relief", "lakes"}]
+                     if layer in {"ocean", "land", "biomes", "realms", "relief", "lakes"}]
         if forbidden:
             raise ValueError(
                 "the coastline base carries no fills; remove "
@@ -569,7 +582,7 @@ def _clean_textures(textures: Optional[Dict[str, Any]],
     return cleaned
 
 
-def availability(source: Source, width: int = 4096) -> Dict[str, Dict[str, Any]]:
+def availability(source: Source, width: int = 4096, label_scale: float = 1) -> Dict[str, Dict[str, Any]]:
     """What each layer will actually find in this world.
 
     A bundle that promises a Rivers layer and delivers a blank transparent
@@ -602,7 +615,10 @@ def availability(source: Source, width: int = 4096) -> Dict[str, Dict[str, Any]]
             available=False, reason="this world has no saved hydrology")
 
     realms = np.unique(np.asarray(source.realm)[source.elevation > 0.0])
-    realm_count = int((realms > 0).sum())
+    realm_count = int((realms >= 0).sum())
+    report["realms"].update(available=realm_count > 0,
+        reason="" if realm_count else "no realm territories were saved",
+        source=f"{realm_count} saved realms" if realm_count else "")
     if realm_count >= 2:
         report["borders"]["source"] = f"{realm_count} realms"
     else:
@@ -616,7 +632,7 @@ def availability(source: Source, width: int = 4096) -> Dict[str, Dict[str, Any]]
     if labels:
         placed, collided = place_labels(
             labels, {}, columns=source.columns, rows=source.rows,
-            sheet_width=int(width), sheet_height=int(width) // 2)
+            sheet_width=int(width), sheet_height=int(width) // 2, label_scale=label_scale)
         report["labels"]["source"] = f"{len(placed)} named places"
         left_off = dropped + collided
         if left_off:
@@ -636,6 +652,10 @@ def availability(source: Source, width: int = 4096) -> Dict[str, Dict[str, Any]]
     if not bool(np.any(source.lake)) and not bool(np.any(source.salt_pan)):
         report["lakes"].update(
             available=False, reason="this world has no lakes or salt pans")
+    settlements = [entry for entry in labels if not entry.get("water")]
+    report["settlements"].update(available=bool(settlements),
+        reason="" if settlements else "no named settlements with saved positions",
+        source="saved settlement positions" if settlements else "")
     return report
 
 
@@ -643,7 +663,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
          layers: Optional[Iterable[str]] = None,
          textures: Optional[Dict[str, Any]] = None,
          detail: float = 0.0, tile: int = TILE_SIZE,
-         texture_root: Optional[str] = None) -> Dict[str, Any]:
+         texture_root: Optional[str] = None, appearance: Optional[dict] = None,
+         layer_order: Optional[list] = None) -> Dict[str, Any]:
     """Everything about a render except the pixels.
 
     Separated from `render` so the UI can show the honesty statement, the tile
@@ -655,15 +676,27 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     width = resolution_width(resolution)
     height = width // 2
     chosen = _clean_layers(layers, base)
+    chosen = cartography.ordered_layers(chosen, layer_order, LAYER_IDS)
+    appearance = cartography.clean_appearance(appearance, LAYER_IDS)
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root)
 
     source = Source(world_dir)
     from .presentation import load_presentation
     map_style = load_presentation(world_dir)["map_style"]
+    if appearance["map_style"] != "world":
+        map_style = appearance["map_style"]
     tiles = tile_grid(width, tile)
     single = width <= SINGLE_IMAGE_MAX_WIDTH
-    have = availability(source, width)
+    have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1))
+    symbols, omitted = cartography.settlement_records(source, width,
+        appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
+    if symbols:
+        have["settlements"]["source"] = f"{len(symbols)} saved settlement positions; {omitted} omitted for spacing or density"
+    have["contours"].update(
+        available=float(np.max(source.elevation)) >= appearance["contour_interval"],
+        reason="no land reaches the selected contour interval",
+        source=f"saved elevation, {appearance['contour_interval']:g} m interval")
     empty = [entry["label"] for entry in LAYERS
              if entry["id"] in chosen and not have[entry["id"]]["available"]]
 
@@ -676,12 +709,13 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "world_dir": source.world_dir,
         "base": base,
         "map_style": map_style,
+        "appearance": appearance,
         "resolution": {"width": width, "height": height},
         "layers": [
             dict(entry, textured=any(
                 key == entry["id"] or key.startswith(entry["id"] + ":")
                 for key in resolved_textures), **have[entry["id"]])
-            for entry in LAYERS if entry["id"] in chosen
+            for layer_id in chosen for entry in LAYERS if entry["id"] == layer_id
         ],
         "empty_layers": empty,
         "layer_ids": chosen,
@@ -852,7 +886,12 @@ def _layer_ocean(window: _Window) -> np.ndarray:
     else:
         from .map_appearance import ramp, ramp_stops
         stops = ramp_stops(window.plan.get("map_style"))[1]
-        rgb = ramp(np.minimum(window.elevation, 0.0), stops)
+        depths = np.minimum(window.elevation, 0.0)
+        bands = window.plan.get("appearance", {}).get("ocean_bands", 0)
+        if bands:
+            # Fixed physical breakpoints keep adjacent tiles identical.
+            depths = np.floor(np.clip(depths, -11000, 0) / (11000 / bands)) * (11000 / bands)
+        rgb = ramp(depths, stops)
         shelf = window.elevation > -260.0
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
@@ -925,13 +964,13 @@ def _layer_lakes(window: _Window) -> np.ndarray:
 
 
 def _layer_graticule(window: _Window) -> np.ndarray:
-    step = float(getattr(window.source.cfg, "graticule_step_deg", 30) or 30)
+    step = window.plan.get("appearance", {}).get("graticule_step", 30)
     width = window.plan["resolution"]["width"]
     height = window.plan["resolution"]["height"]
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
     ox, oy = window.origin
-    weight = max(1, int(round(stroke_weight(width))))
+    weight = max(1, int(round(stroke_weight(width) * cartography.style(window.plan, "graticule").get("width", 1))))
     longitude = -180.0
     while longitude <= 180.0 + 1e-6:
         x = (longitude + 180.0) / 360.0 * width - ox
@@ -1041,7 +1080,7 @@ def _layer_coastline(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
         cache["coast"] = polylines
     weight = stroke_weight(window.plan["resolution"]["width"])
     colour = INK + (255,) if window.plan["base"] != "mono" else (0, 0, 0, 255)
-    image = _draw_polylines(window, polylines, colour, weight * 1.4)
+    image = _draw_polylines(window, polylines, colour, weight * 1.4 * cartography.style(window.plan, "coastline").get("width", 1))
     return np.asarray(image)
 
 
@@ -1080,7 +1119,7 @@ def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
             interior &= np.roll(land, shift, axis=axis)
         polylines = []
         for identifier in np.unique(realm[land]):
-            if identifier <= 0:
+            if identifier < 0:
                 continue
             mask = (realm == identifier) & land
             if mask.sum() < 4:
@@ -1096,7 +1135,7 @@ def _layer_borders(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                     polylines.append(_chaikin(piece, rounds=2))
         cache["borders"] = polylines
     weight = stroke_weight(window.plan["resolution"]["width"])
-    image = _draw_polylines(window, polylines, (168, 74, 62, 220), weight * 1.2)
+    image = _draw_polylines(window, polylines, (168, 74, 62, 220), weight * 1.2 * cartography.style(window.plan, "borders").get("width", 1))
     return np.asarray(image)
 
 
@@ -1123,6 +1162,14 @@ def _river_raster(window: _Window) -> np.ndarray:
     rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
     rgb[...] = np.array([70, 143, 204], dtype=np.float64)
     alpha = np.where(wet, np.clip(0.55 + 0.45 * strength, 0.0, 1.0), 0.0)
+    factor = cartography.style(window.plan, "rivers").get("width", 1)
+    radius = int(round(abs(factor - 1) * stroke_weight(window.plan["resolution"]["width"])))
+    if radius:
+        from PIL import ImageFilter
+        mask = Image.fromarray(np.rint(alpha * 255).astype(np.uint8))
+        operation = ImageFilter.MaxFilter if factor > 1 else ImageFilter.MinFilter
+        alpha = np.asarray(mask.filter(operation(radius * 2 + 1)), dtype=float) / 255
+        alpha *= window.land
     return _rgba(rgb, alpha)
 
 
@@ -1256,7 +1303,7 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
         chains, _dropped = visible_channels(
             trace_channels(window.source),
             window.plan["resolution"]["width"] / float(window.source.columns))
-        weight = stroke_weight(window.plan["resolution"]["width"])
+        weight = stroke_weight(window.plan["resolution"]["width"]) * cartography.style(window.plan, "rivers").get("width", 1)
         threshold = float(getattr(
             window.source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
         buckets = {}
@@ -1330,6 +1377,7 @@ def _label_records(source: Source, town_limit: Optional[int] = None
                 "name": str(name), "row": float(entry["row"]),
                 "column": float(entry["col"]), "rank": rank,
                 "port": bool(entry.get("port")),
+                "suitability": float(entry.get("suitability") or 0),
             })
 
     for key, rank in (("ocean_sites", 1), ("water_sites", 1), ("lake_sites", 2)):
@@ -1371,7 +1419,7 @@ def _font_for(cache: Dict[str, Any], size: int):
 
 
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
-                 *, columns: int, rows: int, sheet_width: int, sheet_height: int
+                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay the labels out once, in sheet pixels, dropping any that collide.
 
@@ -1383,7 +1431,7 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     """
     fx = sheet_width / float(columns)
     fy = sheet_height / float(rows)
-    base_size = max(9.0, sheet_width / 150.0)
+    base_size = max(9.0, sheet_width / 150.0) * label_scale
     measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
 
     ordered = sorted(records, key=lambda item: (
@@ -1432,13 +1480,13 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
         placed, _collided = place_labels(
             records, cache, columns=window.source.columns,
             rows=window.source.rows, sheet_width=sheet_width,
-            sheet_height=sheet_height)
+            sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1))
         cache["placed_labels"] = placed
 
     ox, oy = window.origin
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
-    base_size = max(9.0, sheet_width / 150.0)
+    base_size = max(9.0, sheet_width / 150.0) * cartography.style(window.plan, "labels").get("size", 1)
 
     for record in placed:
         left, top, right, bottom = record["box"]
@@ -1450,11 +1498,12 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
             py = record["y"] - oy
             font = _font_for(cache, record["size"])
             colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
+            colour = cartography.color(window.plan, "labels", colour)
             draw.text((px + base_size * 0.35, py - record["size"] * 0.6),
                       record["name"], font=font, fill=colour,
-                      stroke_width=max(1, int(record["size"] / 9)),
-                      stroke_fill=(255, 255, 255, 190))
-            if not record.get("water"):
+                      stroke_width=round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1)),
+                      stroke_fill=cartography.halo_color(window.plan, "labels"))
+            if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
                 radius = max(1.5, base_size * 0.14)
                 draw.ellipse([px - radius, py - radius, px + radius, py + radius],
                              fill=INK + (255,),
@@ -1469,6 +1518,10 @@ _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
     "relief": _layer_relief,
     "lakes": _layer_lakes,
     "graticule": _layer_graticule,
+    "realms": cartography.realm_pixels,
+    "scale_bar": lambda window: cartography.furniture(window, "scale_bar"),
+    "compass": lambda window: cartography.furniture(window, "compass"),
+    "vignette": cartography.vignette,
 }
 
 _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
@@ -1476,6 +1529,8 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "borders": _layer_borders,
     "rivers": _layer_rivers,
     "labels": _layer_labels,
+    "contours": cartography.contours,
+    "settlements": cartography.settlements,
 }
 
 
@@ -1500,7 +1555,7 @@ def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
     if halo:
         pixels = pixels[halo:halo + int(tile["height"]),
                         halo:halo + int(tile["width"])]
-    return np.ascontiguousarray(pixels)
+    return np.ascontiguousarray(cartography.finish_layer(pixels, plan_data, layer_id))
 
 
 # ---------------------------------------------------------------------------
@@ -1629,6 +1684,8 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "version": 1,
         "base": plan_data["base"],
         "map_style": plan_data.get("map_style", "natural"),
+        "appearance": {**plan_data.get("appearance", {}),
+                       "map_style": plan_data.get("map_style", "natural")},
         "resolution": plan_data["resolution"],
         "tile_size": plan_data["tile_size"],
         "tiled": not single,
@@ -1666,7 +1723,9 @@ def readme(manifest: Dict[str, Any]) -> str:
         manifest["honesty"]["statement"],
         "",
         "Compositing order, bottom first. Import in this order, leave every",
-        "layer at Normal blending, and the result is the flattened sheet.",
+        "layer at Normal except Relief shading (Multiply). Layer opacity and",
+        "ink colors are already baked into each PNG. Do not apply them twice.",
+        "Apply the global filter after compositing: " + manifest.get("appearance", {}).get("filter", "none"),
         "",
     ]
     for index, layer in enumerate(manifest["layers"], start=1):
@@ -1675,8 +1734,7 @@ def readme(manifest: Dict[str, Any]) -> str:
         lines.append(f"    {layer['note']}")
     lines += [
         "",
-        "Relief shading is a neutral grey with alpha: set it to Multiply if",
-        "your editor supports it, or leave it at Normal for a flatter sheet.",
+        "The manifest stores the complete appearance recipe and layer order.",
         "",
         "How each field was resampled",
         "-" * 28,
@@ -1718,15 +1776,20 @@ def flatten(manifest: Dict[str, Any], bundle_dir: str) -> Image.Image:
             composite = pixels.copy()
             continue
         alpha = pixels[..., 3:4] / 255.0
+        backdrop_alpha = composite[..., 3:4] / 255.0
         if layer.get("blend") == "multiply":
-            tinted = composite[..., :3] * (pixels[..., :3] / 255.0)
+            blend = composite[..., :3] * (pixels[..., :3] / 255.0)
+            tinted = pixels[..., :3] * (1 - backdrop_alpha) + blend * backdrop_alpha
         else:
             tinted = pixels[..., :3]
-        composite[..., :3] = composite[..., :3] * (1.0 - alpha) + tinted * alpha
-        composite[..., 3:4] = np.maximum(composite[..., 3:4], pixels[..., 3:4])
+        out_alpha = alpha + backdrop_alpha * (1 - alpha)
+        numerator = composite[..., :3] * backdrop_alpha * (1 - alpha) + tinted * alpha
+        composite[..., :3] = np.divide(numerator, out_alpha, out=np.zeros_like(numerator), where=out_alpha > 0)
+        composite[..., 3:4] = out_alpha * 255
     if composite is None:
         raise ValueError("this bundle has no layers")
-    return Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8), "RGBA")
+    return cartography.filter_image(Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8), "RGBA"),
+                                    manifest.get("appearance", {}).get("filter", "none"))
 
 
 COMPOSITE_FILENAME = "composite.png"
@@ -1777,7 +1840,7 @@ def ensure_composite(bundle_dir: str) -> str:
         metadata = honesty_png_metadata(
             manifest.get("honesty") or {}, "Render Studio composite",
             extra={"render_bundle": os.path.basename(root)})
-        sheet.convert("RGB").save(temporary, pnginfo=metadata)
+        sheet.save(temporary, pnginfo=metadata)
         os.replace(temporary, target)
     finally:
         if temporary and os.path.exists(temporary):
@@ -1806,7 +1869,7 @@ def preview(world_dir: str, out_path: str, *, width: int = 1024,
         manifest = render(world_dir, scratch, plan=preview_plan)
         sheet = flatten(manifest, scratch)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
-    sheet.convert("RGB").save(out_path)
+    sheet.save(out_path)
     return {"path": out_path, "width": preview_plan["resolution"]["width"],
             "height": preview_plan["resolution"]["height"],
             "honesty": preview_plan["honesty"],
@@ -1896,6 +1959,7 @@ def list_renders(world_dir: str) -> List[Dict[str, Any]]:
 
 def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
     """Everything the UI needs to offer a render, with nothing world-specific."""
+    from .map_appearance import style_options
     return {
         "resolutions": [dict(entry) for entry in RESOLUTIONS],
         "bases": [dict(entry) for entry in BASES],
@@ -1905,4 +1969,8 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "textures_dir": textures_root(texture_root),
         "tile_size": TILE_SIZE,
         "single_image_max_width": SINGLE_IMAGE_MAX_WIDTH,
+        "recipes": list(cartography.RECIPES),
+        "appearance_defaults": cartography.DEFAULTS,
+        "map_styles": style_options(),
+        "filters": list(cartography.FILTERS),
     }

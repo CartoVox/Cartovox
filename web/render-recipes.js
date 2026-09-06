@@ -1,0 +1,285 @@
+/* Reusable cartographic recipes. Storage is local; exported recipes are portable. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasRenderRecipes = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const STORAGE_KEY = 'atlas.renderRecipes.v1';
+  const FORMAT = 'atlas-cartography-recipe';
+  const clone = value => JSON.parse(JSON.stringify(value));
+
+  function validate(raw, catalog) {
+    if (!raw || raw.format !== FORMAT || raw.version !== 1 || !raw.settings) {
+      throw new Error('Choose an Atlas cartography recipe JSON file (version 1).');
+    }
+    const input = raw.settings;
+    const ids = catalog.layers.map(x => x.id);
+    if (!catalog.bases.some(x => x.id === input.base)) throw new Error('Unknown starting style.');
+    if (!Array.isArray(input.layers) || !input.layers.length || input.layers.some(x => !ids.includes(x))) {
+      throw new Error('The recipe must contain known map layers.');
+    }
+    const order = input.layer_order || ids;
+    if (!Array.isArray(order) || new Set(order).size !== order.length || order.some(x => !ids.includes(x))) {
+      throw new Error('The recipe has invalid layer ordering.');
+    }
+    if (input.appearance != null && (typeof input.appearance !== 'object' || Array.isArray(input.appearance))) throw new Error('Appearance must be an object.');
+    const appearance = {...clone(catalog.appearance_defaults), ...(input.appearance || {})};
+    if (Object.keys(appearance).some(x => !Object.hasOwn(catalog.appearance_defaults, x))) throw new Error('Unknown appearance option.');
+    if (!['world', ...catalog.map_styles.map(x => x.id)].includes(appearance.map_style)
+      || !catalog.filters.includes(appearance.filter) || !['km', 'mi', 'nmi'].includes(appearance.scale_unit)) {
+      throw new Error('The recipe contains an unknown palette, filter, or unit.');
+    }
+    function number(value, min, max) {
+      if (value === null || !['number', 'string'].includes(typeof value) || String(value).trim() === '') throw new Error('A recipe value must be a number.');
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < min || n > max) throw new Error('A recipe value is outside its supported range.');
+      return n;
+    }
+    appearance.ocean_bands = number(appearance.ocean_bands, 0, 24);
+    if (!Number.isInteger(appearance.ocean_bands)) throw new Error('Ocean bands must be a whole number.');
+    appearance.contour_interval = number(appearance.contour_interval, 100, 5000);
+    appearance.graticule_step = number(appearance.graticule_step, 5, 90);
+    appearance.settlement_density = number(appearance.settlement_density, .25, 2);
+    const styles = appearance.layer_styles;
+    if (!styles || Array.isArray(styles) || typeof styles !== 'object') throw new Error('Invalid layer styles.');
+    appearance.layer_styles = {};
+    for (const [id, spec] of Object.entries(styles)) {
+      if (!ids.includes(id) || !spec || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('Unknown layer style.');
+      const clean = {};
+      for (const [key, value] of Object.entries(spec)) {
+        if (key === 'color' || key === 'halo_color') {
+          if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error('Invalid ink color.');
+          clean[key] = value;
+        } else if (['opacity', 'width', 'size', 'halo_width'].includes(key)) {
+          clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
+        } else throw new Error('Unknown layer style option.');
+      }
+      appearance.layer_styles[id] = clean;
+    }
+    if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
+      throw new Error('Coastline-only recipes cannot include filled layers.');
+    }
+    if (input.base === 'mono' && input.layers.includes('relief')) throw new Error('Monochrome recipes cannot include relief shading.');
+    return {format: FORMAT, version: 1, name: String(raw.name || 'My map style').slice(0, 80),
+      settings: {base: input.base, layers: [...new Set(input.layers)], layer_order: [...order, ...ids.filter(x => !order.includes(x))], appearance,
+        detail: number(input.detail || 0, 0, 1), textures: {}}};
+  }
+
+  function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType}) {
+    const node = id => doc.getElementById(id);
+    const listeners = [];
+    let recipes = [];
+    let current = 'custom';
+    let loadedWorld = null;
+    let alive = true;
+    function listen(el, event, fn) {
+      if (!el) return;
+      el.addEventListener(event, fn); listeners.push([el, event, fn]);
+    }
+    function message(text) { if (node('render-recipe-status')) node('render-recipe-status').textContent = text; }
+    function readStore() {
+      try {
+        const raw = JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
+        return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      } catch (_) { message('Saved recipes could not be read. You can still import a recipe file.'); return {}; }
+    }
+    function saveStore(data) {
+      try {
+        if (!storage) throw new Error();
+        storage.setItem(STORAGE_KEY, JSON.stringify(data)); return true;
+      } catch (_) { message('Local storage is unavailable or full. Export a recipe file to keep these settings.'); return false; }
+    }
+    function record(name) {
+      if (!studio.catalog || !studio.layers) throw new Error('Open a saved world and wait for its map controls to load.');
+      return {format: FORMAT, version: 1, name, settings: {
+        base: studio.base, layers: studio.layers, appearance: studio.appearance,
+        layer_order: studio.layerOrder || studio.catalog.layers.map(x => x.id), detail: studio.detail}};
+    }
+    function persist() {
+      if (!state.activeWorldId || !studio.catalog || !studio.appearance) return;
+      const stored = readStore();
+      // One current recipe per world, bounded to the 30 most recently edited worlds.
+      const recent = (Array.isArray(stored.recent) ? stored.recent : [])
+        .filter(x => x && typeof x.world === 'string' && x.world !== state.activeWorldId).slice(-29);
+      recent.push({world: state.activeWorldId, recipe: record('Last composition')});
+      saveStore({...stored, recent});
+    }
+    function update() {
+      current = 'custom';
+      if (node('render-recipe')) node('render-recipe').value = current;
+      changed();
+    }
+    function apply(recipe) {
+      const safe = validate(recipe, studio.catalog);
+      Object.assign(studio, {base: safe.settings.base, layers: safe.settings.layers,
+        layerOrder: safe.settings.layer_order, appearance: safe.settings.appearance,
+        detail: safe.settings.detail, textures: {}});
+      current = 'custom';
+      render(); changed();
+    }
+    function option(select, value, label) {
+      const opt = doc.createElement('option'); opt.value = value; opt.textContent = label; select.appendChild(opt);
+    }
+    function render() {
+      const catalog = studio.catalog;
+      if (!catalog || !node('render-recipe')) return;
+      studio.appearance ||= clone(catalog.appearance_defaults);
+      studio.layerOrder ||= catalog.layers.map(x => x.id);
+      if (loadedWorld !== state.activeWorldId) {
+        loadedWorld = state.activeWorldId;
+        const saved = readStore();
+        recipes = [];
+        for (const value of (Array.isArray(saved.recipes) ? saved.recipes : []).slice(0, 50)) {
+          try { recipes.push(validate(value, catalog)); } catch (_) { message('An incompatible saved recipe was skipped.'); }
+        }
+        const recent = (Array.isArray(saved.recent) ? saved.recent : []).find(x => x && x.world === loadedWorld);
+        // Every world starts with its own last composition, or the full-color defaults.
+        let settings = {base: 'full', layers: catalog.bases.find(x => x.id === 'full').layers,
+          appearance: clone(catalog.appearance_defaults), layer_order: catalog.layers.map(x => x.id), detail: 0};
+        if (recent) {
+          try { settings = validate(recent.recipe, catalog).settings; } catch (_) { message('The last composition could not be restored; using defaults.'); }
+        }
+        Object.assign(studio, {base: settings.base, layers: [...settings.layers], appearance: settings.appearance,
+          layerOrder: settings.layer_order, detail: settings.detail, textures: {}});
+        current = 'custom';
+      }
+      const select = node('render-recipe'); select.replaceChildren();
+      option(select, 'custom', 'Custom composition');
+      catalog.recipes.forEach(x => option(select, x.id, x.label));
+      recipes.forEach((x, i) => option(select, `saved:${i}`, x.name)); select.value = current;
+      const palette = node('render-palette'); palette.replaceChildren();
+      option(palette, 'world', "Use world's palette");
+      catalog.map_styles.forEach(x => option(palette, x.id, x.label));
+      for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
+        ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
+        ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
+        ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
+      node('render-base').value = studio.base;
+      node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
+      node('render-detail').value = studio.detail;
+      node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
+      renderLayers();
+    }
+    function renderLayers() {
+      const host = node('render-layers'); host.replaceChildren();
+      const order = studio.layerOrder;
+      [...order].reverse().forEach((id, position) => {
+        const layer = studio.catalog.layers.find(x => x.id === id);
+        if (!layer) return;
+        const row = doc.createElement('div'); row.className = 'render-layer-row'; row.dataset.layerId = id;
+        const label = doc.createElement('label'); label.className = 'render-layer'; label.title = layer.note;
+        const box = doc.createElement('input'); box.type = 'checkbox'; box.dataset.renderLayer = id;
+        box.checked = studio.layers.includes(id); label.append(box, doc.createTextNode(` ${layer.label}`)); row.append(label);
+        for (const [direction, text, delta] of [['up', '↑', 1], ['down', '↓', -1]]) {
+          const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
+          button.className = 'btn btn-ghost btn-sm'; button.dataset.moveLayer = id; button.dataset.delta = delta;
+          button.setAttribute('aria-label', `Move ${layer.label} ${direction}`);
+          button.disabled = direction === 'up' ? position === 0 : position === order.length - 1;
+          if (button.disabled) button.dataset.disabledReason = `${layer.label} is already the ${direction === 'up' ? 'top' : 'bottom'} layer.`;
+          row.append(button);
+        }
+        const details = doc.createElement('details'); details.className = 'render-layer-style';
+        const summary = doc.createElement('summary'); summary.textContent = 'Style'; details.append(summary);
+        const spec = studio.appearance.layer_styles[id] || {};
+        const controls = doc.createElement('div'); controls.className = 'render-style-fields';
+        const keys = ['opacity', 'color'];
+        if (['coastline', 'borders', 'contours', 'graticule', 'rivers'].includes(id)) keys.push('width');
+        if (['labels', 'settlements', 'compass', 'scale_bar'].includes(id)) keys.push('size');
+        if (['labels', 'compass', 'scale_bar'].includes(id)) keys.push('halo_color', 'halo_width');
+        keys.forEach(key => {
+          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', halo_color: 'Halo color', halo_width: 'Halo width'}[key];
+          const input = doc.createElement('input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
+          input.setAttribute('aria-label', `${layer.label} ${field.textContent.toLowerCase()}`);
+          input.type = key.includes('color') ? 'color' : 'number';
+          input.value = spec[key] ?? (key === 'color' ? '#333333' : key === 'halo_color' ? '#ffffff' : 1);
+          if (input.type !== 'color') { input.min = ['opacity', 'halo_width'].includes(key) ? 0 : .25; input.max = key === 'opacity' ? 1 : 4; input.step = .05; }
+          field.append(input); controls.append(field);
+        });
+        const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
+        reset.dataset.resetLayer = id; reset.textContent = 'Reset style'; controls.append(reset);
+        const hint = doc.createElement('small'); hint.textContent = spec.color ? `Custom color ${spec.color}` : 'Original colors; choose a color to override.';
+        controls.append(hint); details.append(controls); row.append(details); host.append(row);
+      });
+    }
+    function init() {
+      alive = true;
+      listen(node('render-recipe'), 'change', e => {
+        const id = e.target.value;
+        if (id === 'custom') { current = id; return; }
+        const definition = studio.catalog.recipes.find(x => x.id === id);
+        const recipe = id.startsWith('saved:') ? recipes[Number(id.split(':')[1])]
+          : {format: FORMAT, version: 1, name: definition.label, settings: definition};
+        try { apply(recipe); current = id; render(); message(definition?.note || `Loaded ${recipe.name}.`); }
+        catch (error) { message(error.message); }
+      });
+      for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
+        ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
+        ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
+        ['render-settlement-density', 'settlement_density']]) {
+        listen(node(id), 'change', e => {
+          if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+          studio.appearance[key] = e.target.type === 'number' ? Number(e.target.value) : e.target.value; update();
+        });
+      }
+      listen(node('render-layers'), 'click', e => {
+        const move = e.target.closest('[data-move-layer]');
+        const reset = e.target.closest('[data-reset-layer]');
+        if (move) {
+          const from = studio.layerOrder.indexOf(move.dataset.moveLayer), to = from + Number(move.dataset.delta);
+          if (to < 0 || to >= studio.layerOrder.length) return;
+          [studio.layerOrder[from], studio.layerOrder[to]] = [studio.layerOrder[to], studio.layerOrder[from]];
+          renderLayers(); update();
+          node('render-layers').querySelector(`[data-move-layer="${move.dataset.moveLayer}"][data-delta="${move.dataset.delta}"]`)?.focus();
+        } else if (reset) { delete studio.appearance.layer_styles[reset.dataset.resetLayer]; renderLayers(); update(); }
+      });
+      listen(node('render-layers'), 'change', e => {
+        const input = e.target.closest('[data-layer-style]');
+        if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }
+        if (!input.checkValidity()) { input.reportValidity(); return; }
+        const spec = studio.appearance.layer_styles[input.dataset.layerStyle] ||= {};
+        spec[input.dataset.styleKey] = input.type === 'color' ? input.value : Number(input.value); update();
+      });
+      listen(node('btn-render-save-recipe'), 'click', () => {
+        const name = node('render-recipe-name').value.trim();
+        if (!name) { message('Give your recipe a name first.'); node('render-recipe-name').focus(); return; }
+        try {
+          const recipe = validate(record(name), studio.catalog);
+          const next = [...recipes.filter(x => x.name !== name), recipe].slice(-50);
+          if (!saveStore({...readStore(), recipes: next})) return;
+          recipes = next; current = `saved:${recipes.length - 1}`; render(); message(`Saved ${name} on this device. Texture files are not included in recipes.`);
+        } catch (error) { message(error.message); }
+      });
+      listen(node('btn-render-delete-recipe'), 'click', () => {
+        if (!current.startsWith('saved:')) { message('Select a saved recipe to remove it.'); return; }
+        const next = recipes.filter((_, i) => i !== Number(current.split(':')[1]));
+        if (!saveStore({...readStore(), recipes: next})) return;
+        recipes = next; current = 'custom'; render(); message('Recipe removed; the current composition is still available to save or export.');
+      });
+      listen(node('btn-render-export-recipe'), 'click', () => {
+        try {
+          const recipe = validate(record(node('render-recipe-name').value.trim() || 'My map style'), studio.catalog);
+          const url = urls.createObjectURL(new BlobType([JSON.stringify(recipe, null, 2)], {type: 'application/json'}));
+          const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
+          doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
+          message('Recipe exported. Texture image files remain in your local texture library.');
+        } catch (error) { message(error.message); }
+      });
+      listen(node('render-import-recipe'), 'change', async e => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const worldId = state.activeWorldId;
+        try {
+          if (file.size > 131072) throw new Error('Recipe files must be smaller than 128 KiB.');
+          const raw = JSON.parse(await file.text());
+          if (!alive) return;
+          if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
+          apply(raw); node('render-recipe-name').value = String(raw.name || '').slice(0, 80);
+          message('Recipe loaded. Save it to keep a named copy on this device.');
+        } catch (error) { message(`Recipe was not loaded: ${error.message}`); }
+        finally { e.target.value = ''; }
+      });
+    }
+    return {init, render, persist, update, dispose() { alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+  }
+  return {create, validate, FORMAT, STORAGE_KEY};
+}));

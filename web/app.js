@@ -792,6 +792,7 @@ const erosionLabDomain = window.AtlasErosionLab.create({
 });
 
 const renderStudioDomain = window.AtlasRenderStudio.create({
+  storage: localStorage,
   document,
   state,
   fetch: (...args) => window.fetch(...args),
