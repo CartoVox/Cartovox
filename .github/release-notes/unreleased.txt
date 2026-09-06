@@ -19,6 +19,12 @@ These changes are in development and have not been assigned to a published relea
 - Save the current rendered scene as a PNG. Terrain loading and meshing are bounded, meshing runs in a local background worker, and closing the viewer releases its scene resources and cancels pending work.
 - This is a read-only, vertically exaggerated view of saved simulation cells. Lower detail can omit small features; regional views reveal existing saved detail rather than inventing finer terrain. Requires WebGL and a completed world with the current terrain fields.
 
+## Map measurement
+
+- Finish path locks a route at its current points, so two or more points can be measured without closing a shape. Enter also finishes; Undo reopens the route.
+- Every leg shows its distance on the map beside the route.
+- The reading key and hover reading step aside while measuring, so the measurement readout no longer overlaps them.
+
 ## Manuscript writing desk
 
 - Plan chapters beside the prose with a synopsis, point of view, setting, labels, private notes, word targets and a named-scene navigator. Chapter cards show status, progress and labels; an icon-only rail control hides the outline.

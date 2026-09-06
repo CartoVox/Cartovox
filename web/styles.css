@@ -2772,6 +2772,14 @@ input[type=range]::-moz-range-thumb {
 }
 .measure-point.is-start { fill: #f6f2dd; }
 .measure-point.is-hover { fill: rgba(255, 226, 157, .42); stroke-dasharray: 3 3; }
+.measure-leg-label {
+  fill: #f6f2dd;
+  stroke: rgba(7, 9, 12, .9);
+  stroke-width: 3;
+  paint-order: stroke fill;
+  font: 600 11px var(--mono);
+  vector-effect: non-scaling-stroke;
+}
 .lore-marker { pointer-events: auto; cursor: pointer; outline: none; }
 .lore-route {
   fill: none;
@@ -2833,7 +2841,9 @@ input[type=range]::-moz-range-thumb {
   position: absolute;
   z-index: 6;
   left: 14px;
-  bottom: 57px;
+  /* Take the reading key's slot above the map bar: the key steps aside while
+     measuring, and the bar underneath is two rows tall in the wide layout. */
+  bottom: var(--world-bar-clearance, 57px);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -8231,6 +8241,12 @@ body.world-map-focused #tab-studio #world-planet,
 body.world-map-focused #tab-studio #map-measure-panel,
 body.world-map-focused #tab-studio #measure-map-overlay,
 body.world-map-focused #tab-studio #map-layer-legend { display: none; }
+
+/* Measuring is a mode. The reading key and the hover reading share the
+   bottom-left corner with the measurement readout, so they step aside until
+   the tool is closed rather than being painted underneath it. */
+#tab-studio:has(#map-measure-panel:not(.hidden)) #map-layer-legend,
+#tab-studio:has(#map-measure-panel:not(.hidden)) .map-reading-chip { display: none; }
 
 /* ---- blank canvas: raise a world out of an empty ocean ------------------- */
 #world-canvas { z-index: 400; }

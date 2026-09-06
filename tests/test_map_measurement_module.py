@@ -200,3 +200,95 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "localStorage" not in source
     assert "fetch(" not in source
     assert "removeEventListener?." in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_finish_path_locks_the_route_labels_each_leg_and_undo_reopens():
+    result = _run("""
+      const state={...baseState,mapMeasureEnabled:true};
+      const geometry={geoRectInLayout:()=>({left:0,top:0,width:360,height:180}),
+        latLonToPoint:(_plate,lat,lon)=>({x:lon+180,y:90-lat}),
+        greatCircleSegments:points=>points.length>1?[points]:[],
+        sampleGreatCircle:(from,to)=>[from,
+          {lat:(from.lat+to.lat)/2,lon:(from.lon+to.lon)/2},to],
+        pathDistanceKm:points=>(points.length-1)*100,
+        greatCircleDistanceKm:(from,to)=>Math.abs(to.lon-from.lon)*10};
+      const finish=control('btn-measure-finish');
+      document.getElementById=id=>id==='btn-measure-finish'?finish
+        :id==='map-viewport'?viewport:null;
+      const controller=mapMeasurement.create({document,state,elements,
+        mapGeometry:geometry,currentMapView:()=>({layout:'world-map'}),
+        currentGeoFrame:()=>null,
+        displayUnit:(_kind,value,digits)=>`${Number(value).toFixed(digits)} km`});
+      controller.init();
+      const click=id=>[...document.listeners.get('click')][0](
+        {target:{closest:()=>({id})}});
+      controller.addPoint({lat:0,lon:0});
+      const early=finish.disabled;
+      controller.addPoint({lat:0,lon:10});
+      controller.setHover({lat:0,lon:20});
+      const open={disabled:finish.disabled,hover:state.mapMeasureHover!==null,
+        preview:elements.measureMapOverlay.innerHTML.includes('measure-route-preview')};
+      click('btn-measure-finish');
+      controller.setHover({lat:0,lon:30});
+      controller.addPoint({lat:0,lon:40});
+      const finished={finished:state.mapMeasureFinished,
+        points:state.mapMeasurePoints.length,hover:state.mapMeasureHover,
+        total:elements.mapMeasureTotal.textContent,
+        detail:elements.mapMeasureDetail.textContent,label:finish.textContent,
+        html:elements.measureMapOverlay.innerHTML};
+      click('btn-measure-undo');
+      const reopened={finished:state.mapMeasureFinished,
+        points:state.mapMeasurePoints.length,label:finish.textContent};
+      [...document.listeners.get('keydown')][0]({key:'Enter',target:{closest:()=>null}});
+      const viaEnter=state.mapMeasureFinished;
+      [...document.listeners.get('keydown')][0]({key:'Escape'});
+      process.stdout.write(JSON.stringify({early,open,finished,reopened,viaEnter,
+        exited:{enabled:state.mapMeasureEnabled,finished:state.mapMeasureFinished}}));
+    """)
+    assert result["early"] is True
+    assert result["open"] == {"disabled": False, "hover": True, "preview": True}
+    finished = result["finished"]
+    assert finished["finished"] is True
+    assert finished["points"] == 2
+    assert finished["hover"] is None
+    assert finished["total"] == "100 km total"
+    assert finished["detail"].startswith("2 points · 1 leg · Undo reopens")
+    assert finished["label"] == "Path finished"
+    assert '<text class="measure-leg-label"' in finished["html"]
+    assert 'x="185.000"' in finished["html"] and ">100 km</text>" in finished["html"]
+    assert "measure-route-preview" not in finished["html"]
+    assert result["reopened"] == {"finished": False, "points": 2, "label": "Finish path"}
+    assert result["viaEnter"] is True
+    assert result["exited"] == {"enabled": False, "finished": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_closed_shape_labels_every_edge_including_the_closing_one():
+    result = _run("""
+      const state={...baseState,mapMeasureEnabled:true,
+        mapMeasurePoints:[{lat:0,lon:0},{lat:0,lon:10},{lat:10,lon:10}]};
+      const geometry={geoRectInLayout:()=>({left:0,top:0,width:360,height:180}),
+        latLonToPoint:(_plate,lat,lon)=>({x:lon+180,y:90-lat}),
+        greatCircleSegments:points=>points.length>1?[points]:[],
+        sampleGreatCircle:(from,to)=>[from,
+          {lat:(from.lat+to.lat)/2,lon:(from.lon+to.lon)/2},to],
+        pathDistanceKm:points=>(points.length-1)*100,
+        sphericalPolygonAreaKm2:()=>5000,
+        greatCircleDistanceKm:(from,to)=>Math.hypot(to.lon-from.lon,to.lat-from.lat)*10};
+      const controller=mapMeasurement.create({document,state,elements,
+        mapGeometry:geometry,currentMapView:()=>({layout:'world-map'}),
+        currentGeoFrame:()=>null,
+        displayUnit:(_kind,value,digits)=>`${Number(value).toFixed(digits)} km`});
+      controller.syncOverlay();
+      const open=[...elements.measureMapOverlay.innerHTML.matchAll(
+        /measure-leg-label[^>]*>([^<]*)</g)].map(m=>m[1]);
+      controller.closeShape();
+      const closed=[...elements.measureMapOverlay.innerHTML.matchAll(
+        /measure-leg-label[^>]*>([^<]*)</g)].map(m=>m[1]);
+      process.stdout.write(JSON.stringify({open,closed,
+        total:elements.mapMeasureTotal.textContent}));
+    """)
+    assert result["open"] == ["100 km", "100 km"]
+    assert result["closed"] == ["100 km", "100 km", "141 km"]
+    assert result["total"] == "5000 km inside the shape"

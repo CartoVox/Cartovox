@@ -71,6 +71,7 @@ HOME = {
     # --- map tools, each armed from the HUD ------------------------------
     "btn-map-measure": PERSISTENT,
     "btn-measure-undo": "NESTED:btn-map-measure",
+    "btn-measure-finish": "NESTED:btn-map-measure",
     "btn-measure-clear": "NESTED:btn-map-measure",
     "btn-measure-close": "NESTED:btn-map-measure",
     "btn-lore-overlay": PERSISTENT,
