@@ -2325,6 +2325,30 @@
                 <div id="render-layers" class="render-layers render-layer-stack"></div>
 
                 <details class="render-appearance">
+                  <summary>Place label editing</summary>
+                  <p class="side-note">Choose a saved place to change its lettering. Settlement positions and canonical names stay in the world. Manual positions set the text center as a percentage from the sheet's top left.</p>
+                  <label>Find a place <input id="render-place-search" type="search" placeholder="Search saved names"></label>
+                  <label>Saved place <select id="render-place-select"></select></label>
+                  <fieldset id="render-place-fields" disabled>
+                    <div class="render-row">
+                      <label>Display text <input id="render-place-text" type="text" maxlength="160" required></label>
+                      <label>Typeface <select id="render-place-font"><option value="">Use layer typeface</option><option value="serif">Serif</option><option value="italic">Italic serif</option><option value="display">Display capitals</option></select></label>
+                      <label>Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.05" value="1" required></label>
+                      <label>Placement <select id="render-place-position"><option value="auto">Automatic</option><option value="manual">Manual text center</option></select></label>
+                      <label>Horizontal (%) <input id="render-place-x" type="number" min="0" max="100" step="0.1" required></label>
+                      <label>Vertical (%) <input id="render-place-y" type="number" min="0" max="100" step="0.1" required></label>
+                    </div>
+                    <label><input id="render-place-hidden" type="checkbox"> Hide this place name</label>
+                    <div class="btn-row">
+                      <button id="btn-render-place-apply" type="button" class="btn btn-ghost btn-sm">Apply label edit</button>
+                      <button id="btn-render-place-reset" type="button" class="text-btn">Reset this label</button>
+                    </div>
+                  </fieldset>
+                  <button id="btn-render-place-clear" type="button" class="text-btn">Reset all place labels</button>
+                  <p id="render-place-status" class="side-note" role="status"></p>
+                </details>
+
+                <details class="render-appearance">
                   <summary>Titles and captions</summary>
                   <p class="side-note">Centered page text at percentage positions. Captions travel with saved and exported recipes. Place names remain in the Labels layer.</p>
                   <div id="render-captions"></div>
@@ -4479,6 +4503,7 @@
   <script src="climate-lab.js"></script>
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
+  <script src="render-place-labels.js"></script>
   <script src="render-recipes.js"></script>
   <script src="render-studio.js"></script>
   <script src="tester-reports.js"></script>

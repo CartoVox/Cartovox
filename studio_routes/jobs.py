@@ -18,6 +18,7 @@ import io
 import os
 import re
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 from PIL import Image
@@ -232,8 +233,10 @@ def post_render_studio_render(world_id: str, world_dir: str, body: Body,
     render_plan, error = render_studio_plan(world_dir, body)
     if error is not None:
         return error
+    # Each launch is a new composition, even with identical style/resolution.
+    # Allocate the identity before queueing so queued jobs cannot share outputs.
     name = render_studio_mod.render_dirname(
-        render_plan["base"], render_plan["resolution"]["width"])
+        render_plan["base"], render_plan["resolution"]["width"], suffix=uuid4().hex)
     try:
         out_dir = render_studio_mod.resolve_render(world_dir, name)
     except ValueError as exc:

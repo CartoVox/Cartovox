@@ -286,6 +286,7 @@
               || 'this render is not possible'}.`);
           }
           if (!currentWorld(version, planVersion, worldId)) return;
+          recipes?.setLabelCatalog?.(plan.label_editor);
           if (honesty) honesty.textContent = plan.honesty.statement;
           if (estimate) {
             const megabytes = plan.uncompressed_bytes / 1e6;

@@ -311,3 +311,31 @@ def test_city_plans_need_saved_fields_and_a_seed_then_launch_lightly(tmp_path):
     assert launch.memory_class == "light"
     assert launch.world_dir == str(world) and launch.seed == 991
 
+
+
+def test_repeated_render_launches_get_distinct_outputs_before_queueing(tmp_path):
+    _world(tmp_path)
+    launches = []
+    specs = []
+
+    def launch(world_id, name, statement, runner, **kwargs):
+        launches.append(name)
+        return {'status': 'queued', 'name': name}, 200
+
+    plan = {'base': 'full', 'resolution': {'width': 4096},
+            'honesty': {'statement': 'honest'}, 'tiles': 1, 'empty_layers': []}
+    old = tmp_path / WORLD_ID / 'renders' / 'full-4096px'
+    old.mkdir(parents=True)
+    old.joinpath('sentinel').write_text('existing render')
+    with patch('world.render_studio.plan', return_value=plan), \
+            patch('world.job_runners.render_studio_runner', side_effect=lambda spec: specs.append(spec)):
+        for _ in range(3):
+            response, _ = _dispatch(tmp_path, f'/api/worlds/{WORLD_ID}/render-studio/render',
+                                    {'resolution': '4k'}, launch_render=launch)
+            assert response.status == 200
+            assert response.body['name'] == launches[-1]
+    assert len(set(launches)) == 3
+    assert all(name.startswith('full-4096px-') for name in launches)
+    assert len({spec.out_dir for spec in specs}) == 3
+    assert all(Path(spec.out_dir).name == name for spec, name in zip(specs, launches))
+    assert old.joinpath('sentinel').read_text() == 'existing render'

@@ -4,6 +4,10 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Render Studio now supports individual place-label editing: search saved names, change display text, choose typography and size, hide a name, or position its text using percentages or a preview click. Reset restores automatic lettering. Edits travel with recipes and render manifests without changing settlement positions or canonical names, and mismatched world/place identities are reported and ignored.
+
+- Creating another Render Studio bundle now keeps every composition as a separate saved render, including repeated renders at the same style and resolution. Existing bundles remain viewable and downloadable.
+
 - Add positioned map titles and captions in Render Studio. Edit text, size and percentage positions, or click a preview to place a caption, compass or scale bar. Captions are included in saved recipes and render manifests.
 - Choose serif, italic or display lettering and circle, square, diamond, triangle or star markers. Add saved roads, sea lanes and landmark symbols as separate export layers, with missing-data warnings. Line coordinates are quantized before tiling to prevent join shifts.
 

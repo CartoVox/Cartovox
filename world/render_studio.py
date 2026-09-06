@@ -713,6 +713,13 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                source=f"{len(records)} saved features")
     have["captions"].update(available=bool(appearance["page_labels"]),
         reason="add a title or caption to this composition", source="composition recipe")
+    edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
+    placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
+        sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
+        font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
+        halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1))
+    have["labels"].update(available=bool(placed), reason="no visible place labels in this composition",
+        source=f"{len(placed)} names; {label_editor['hidden']} hidden; {collisions + label_dropped} omitted for spacing or density")
     empty = [entry["label"] for entry in LAYERS
              if entry["id"] in chosen and not have[entry["id"]]["available"]]
 
@@ -726,6 +733,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "base": base,
         "map_style": map_style,
         "appearance": appearance,
+        "label_editor": label_editor,
         "resolution": {"width": width, "height": height},
         "layers": [
             dict(entry, textured=any(
@@ -1392,21 +1400,21 @@ def _label_records(source: Source, town_limit: Optional[int] = None
             if not name:
                 continue
             records.append({
-                "name": str(name), "row": float(entry["row"]),
+                "id": feature_id, "name": str(name), "row": float(entry["row"]),
                 "column": float(entry["col"]), "rank": rank,
                 "port": bool(entry.get("port")),
                 "suitability": float(entry.get("suitability") or 0),
             })
 
     for key, rank in (("ocean_sites", 1), ("water_sites", 1), ("lake_sites", 2)):
-        for entry in names.get(key) or []:
+        for index, entry in enumerate(names.get(key) or [], start=1):
             if "row" not in entry or "col" not in entry:
                 continue
             name = entry.get("name")
             if not name:
                 continue
             records.append({
-                "name": str(name), "row": float(entry["row"]),
+                "id": f"{key}:{index}", "name": str(name), "row": float(entry["row"]),
                 "column": float(entry["col"]), "rank": rank, "water": True,
             })
     return records, dropped
@@ -1427,7 +1435,7 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
 
 
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
-                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1, font_face: str = "serif"
+                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1, font_face: str = "serif", halo_width: float = 1
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay the labels out once, in sheet pixels, dropping any that collide.
 
@@ -1443,7 +1451,7 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
 
     ordered = sorted(records, key=lambda item: (
-        int(item.get("rank", 2)), 0 if item.get("water") else 1,
+        0 if item.get("label_edit") else 1, int(item.get("rank", 2)), 0 if item.get("water") else 1,
         str(item.get("name", ""))))
 
     placed: List[Dict[str, Any]] = []
@@ -1451,13 +1459,17 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     dropped = 0
     for record in ordered:
         rank = int(record.get("rank", 2))
-        size = int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62))
-        font = _font_for(cache, size, font_face)
+        edit = record.get("label_edit", {})
+        size = int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62) * edit.get("size", 1))
+        face = edit.get("font", font_face)
+        font = _font_for(cache, size, face)
         x = record["column"] * fx
         y = record["row"] * fy
-        left, top, right, bottom = measure.textbbox(
-            (x + base_size * 0.35, y - size * 0.6), str(record["name"]), font=font)
-        pad = size * 0.18
+        tx, ty, anchor = x + base_size * .35, y - size * .6, "la"
+        if "x" in edit:
+            tx, ty, anchor = edit["x"] / 100 * sheet_width, edit["y"] / 100 * sheet_height, "mm"
+        left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor=anchor)
+        pad = max(size * 0.18, round(max(1, size / 9) * halo_width) + 1)
         box = (left - pad, top - pad, right + pad, bottom + pad)
         clash = False
         for other in boxes:
@@ -1470,11 +1482,11 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                     break
             if clash:
                 break
-        if clash:
+        if clash and not edit:
             dropped += 1
             continue
         boxes.append(box)
-        placed.append({**record, "x": x, "y": y, "size": size, "box": box})
+        placed.append({**record, "x": x, "y": y, "text_x": tx, "text_y": ty, "anchor": anchor, "font": face, "size": size, "box": box})
     return placed, dropped
 
 
@@ -1483,13 +1495,13 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     sheet_width = window.plan["resolution"]["width"]
     sheet_height = window.plan["resolution"]["height"]
     if placed is None:
-        records, _dropped = _label_records(
-            window.source, label_town_limit(sheet_width))
+        records, _dropped, _editor = cartography.label_context(window.source, window.plan["appearance"], sheet_width)
         placed, _collided = place_labels(
             records, cache, columns=window.source.columns,
             rows=window.source.rows, sheet_width=sheet_width,
             sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
-            font_face=cartography.style(window.plan, "labels").get("font", "serif"))
+            font_face=cartography.style(window.plan, "labels").get("font", "serif"),
+            halo_width=cartography.style(window.plan, "labels").get("halo_width", 1))
         cache["placed_labels"] = placed
 
     ox, oy = window.origin
@@ -1505,17 +1517,18 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 continue
             px = record["x"] + shift - ox
             py = record["y"] - oy
-            font = _font_for(cache, record["size"], cartography.style(window.plan, "labels").get("font", "serif"))
+            font = _font_for(cache, record["size"], record["font"])
             colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
             colour = cartography.color(window.plan, "labels", colour)
-            draw.text((px + base_size * 0.35, py - record["size"] * 0.6),
-                      record["name"], font=font, fill=colour,
+            draw.text((record["text_x"] + shift - ox, record["text_y"] - oy),
+                      record["name"], font=font, fill=colour, anchor=record["anchor"],
                       stroke_width=round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1)),
                       stroke_fill=cartography.halo_color(window.plan, "labels"))
-            if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
-                radius = max(1.5, base_size * 0.14)
-                draw.ellipse([px - radius, py - radius, px + radius, py + radius],
-                             fill=INK + (255,),
+        if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
+            radius = max(1.5, base_size * .14)
+            for shift in (-sheet_width, 0, sheet_width):
+                px, py = record["x"] + shift - ox, record["y"] - oy
+                draw.ellipse([px-radius, py-radius, px+radius, py+radius], fill=INK+(255,),
                              outline=(255, 255, 255, 210), width=1)
     return np.asarray(image)
 

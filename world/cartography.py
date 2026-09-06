@@ -18,7 +18,7 @@ DEFAULTS = {
     "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
-    "layer_styles": {}, "page_labels": [],
+    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
 }
 
 
@@ -134,6 +134,7 @@ def clean_appearance(value, layer_ids):
             "x": _number(item.get("x", 50), 0, 100, "caption x"),
             "y": _number(item.get("y", 10), 0, 100, "caption y"),
             "size": _number(item.get("size", 1), .25, 4, "caption size")})
+    result["label_edits"] = clean_label_edits(result["label_edits"])
     return result
 
 
@@ -415,3 +416,88 @@ def captions(window, cache):
                   stroke_width=round(max(1, size / 12) * spec.get("halo_width", 1)),
                   stroke_fill=halo_color(window.plan, "captions"))
     return np.asarray(image)
+
+
+def clean_label_edits(value):
+    if not isinstance(value, dict) or set(value) != {"world", "items"}:
+        raise ValueError("label_edits must contain world and items")
+    world = value["world"]
+    if not isinstance(world, str) or len(world) > 128 or (world and not re.fullmatch(r"[\w.-]+", world)):
+        raise ValueError("invalid label edit world")
+    items = value["items"]
+    if not isinstance(items, list) or len(items) > 200 or (items and not world):
+        raise ValueError("use at most 200 place label edits for a named world")
+    result, seen = [], set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) - {"id", "token", "text", "hidden", "font", "size", "x", "y"}:
+            raise ValueError("unknown place label edit option")
+        identifier, token = item.get("id"), item.get("token")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[a-zA-Z0-9_:-]{1,80}", identifier) or identifier in seen:
+            raise ValueError("invalid or duplicate place label ID")
+        if not isinstance(token, str) or not re.fullmatch(r"[a-f0-9]{16}", token):
+            raise ValueError("invalid place label identity")
+        seen.add(identifier)
+        clean = {"id": identifier, "token": token}
+        if "text" in item:
+            text = item["text"]
+            if not isinstance(text, str) or not text.strip() or len(text) > 160 or any(ord(c) < 32 for c in text):
+                raise ValueError("place label text must contain 1–160 printable characters")
+            clean["text"] = text.strip()
+        if "hidden" in item:
+            if not isinstance(item["hidden"], bool):
+                raise ValueError("hidden must be true or false")
+            clean["hidden"] = item["hidden"]
+        if "font" in item:
+            if item["font"] not in FONTS:
+                raise ValueError("invalid place label typeface")
+            clean["font"] = item["font"]
+        if ("x" in item) != ("y" in item):
+            raise ValueError("place label position requires both x and y")
+        for key in ("x", "y", "size"):
+            if key in item:
+                clean[key] = _number(item[key], .25 if key == "size" else 0, 4 if key == "size" else 100, key)
+        result.append(clean)
+    return {"world": world, "items": result}
+
+
+def label_identity(record):
+    import hashlib
+    import json
+    key = [record["id"], record["name"], record["row"], record["column"]]
+    return hashlib.sha256(json.dumps(key, ensure_ascii=True).encode()).hexdigest()[:16]
+
+
+def label_context(source, appearance, width):
+    """Bind edits to both a world and an unchanged saved place identity."""
+    import os
+    from .render_studio import _label_records, label_town_limit
+    all_records, _ = _label_records(source)
+    default, dropped = _label_records(source, label_town_limit(width))
+    saved = appearance.get("label_edits", {"world": "", "items": []})
+    same_world = saved["world"] == os.path.basename(os.path.normpath(source.world_dir))
+    edits = {item["id"]: item for item in saved["items"]} if same_world else {}
+    selected = {record["id"]: record for record in default}
+    applied = 0
+    hidden = 0
+    catalog = []
+    for record in all_records:
+        token = label_identity(record)
+        item = edits.get(record["id"])
+        if item and item["token"] == token:
+            applied += 1
+            if item.get("hidden"):
+                hidden += 1
+                selected.pop(record["id"], None)
+            else:
+                if record["id"] not in selected:
+                    dropped = max(0, dropped-1)
+                selected[record["id"]] = {**record, "name": item.get("text", record["name"]), "label_edit": item}
+        if len(catalog) < 2000:
+            catalog.append({"id": record["id"], "token": token, "name": record["name"],
+                "x": record["column"] / source.columns * 100,
+                "y": record["row"] / source.rows * 100})
+    ignored = len(saved["items"])-applied
+    return list(selected.values()), dropped, {
+        "world": os.path.basename(os.path.normpath(source.world_dir)), "places": catalog,
+        "total": len(all_records), "ignored": ignored, "hidden": hidden,
+        "note": f"{ignored} place label edits were ignored because their world or saved place changed." if ignored else ""}

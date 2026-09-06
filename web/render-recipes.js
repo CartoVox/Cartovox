@@ -5,6 +5,7 @@
   if (root) root.AtlasRenderRecipes = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   const FORMAT = 'atlas-cartography-recipe';
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -69,6 +70,7 @@
         || typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error('Captions need 1–160 printable characters.');
       return {text: item.text.trim(), x: number(item.x ?? 50, 0, 100), y: number(item.y ?? 10, 0, 100), size: number(item.size ?? 1, .25, 4)};
     });
+    appearance.label_edits = placeLabels.validate(appearance.label_edits);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');
     }
@@ -81,6 +83,7 @@
   function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
+    const placeEditor = placeLabels.create({document: doc, studio, state, changed: update, message, renderLayers});
     let recipes = [];
     let current = 'custom';
     let loadedWorld = null;
@@ -171,7 +174,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      renderLayers(); renderCaptions();
+      renderLayers(); renderCaptions(); placeEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -233,6 +236,7 @@
       host.replaceChildren();
       const target = node('render-position-target'); const previous = target.value;
       target.replaceChildren(); option(target, '', 'Preview only');
+      option(target, 'place', 'Place selected place label');
       option(target, 'compass', 'Place compass center'); option(target, 'scale_bar', 'Place scale bar start');
       studio.appearance.page_labels.forEach((caption, index) => {
         option(target, `caption:${index}`, `Place caption: ${caption.text}`);
@@ -253,7 +257,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true;
+      alive = true; placeEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -285,6 +289,7 @@
         if (!rect.width || !rect.height) return;
         const x = Math.round(Math.max(0, Math.min(100, (e.clientX-rect.left)/rect.width*100))*10)/10;
         const y = Math.round(Math.max(0, Math.min(100, (e.clientY-rect.top)/rect.height*100))*10)/10;
+        if (target === 'place') { placeEditor.position(x, y); return; }
         if (target.startsWith('caption:')) {
           const caption = studio.appearance.page_labels[Number(target.split(':')[1])];
           if (!caption) return;
@@ -362,7 +367,7 @@
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > 131072) throw new Error('Recipe files must be smaller than 128 KiB.');
+          if (file.size > 524288) throw new Error('Recipe files must be smaller than 512 KiB.');
           const raw = JSON.parse(await file.text());
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
@@ -372,7 +377,7 @@
         finally { e.target.value = ''; }
       });
     }
-    return {init, render, persist, update, dispose() { alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+    return {init, render, persist, update, setLabelCatalog: placeEditor.setCatalog, dispose() { placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY};
 }));

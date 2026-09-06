@@ -143,3 +143,122 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     manifest = json.loads(max(manifests, key=lambda p: p.stat().st_mtime).read_text())
     assert manifest['appearance']['page_labels'] == appearance['page_labels']
     assert manifest['appearance']['layer_styles']['compass'] == appearance['layer_styles']['compass']
+
+
+def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
+    import hashlib
+    from io import BytesIO
+    from urllib.parse import urljoin
+    from PIL import Image
+
+    def pixel_hash(response):
+        return hashlib.sha256(Image.open(BytesIO(response.body())).tobytes()).digest()
+
+    page = _open_render(atlas_page)
+    saved = {}
+    for recipe in ('landmass', 'blueprint', 'blueprint'):
+        if not page.locator('#render-studio').evaluate('element => element.open'):
+            page.locator('#btn-open-render').click()
+        page.locator('#render-recipe').select_option(recipe)
+        page.locator('#render-resolution').select_option('1k')
+        page.locator('#btn-render-bundle').click()
+        page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+        page.wait_for_function('(count) => document.querySelectorAll("#render-list [data-render-view]").length === count', arg=len(saved)+1)
+        names = page.locator('#render-list [data-render-view]').evaluate_all('nodes => nodes.map(n => n.dataset.renderView)')
+        new = set(names) - set(saved)
+        assert len(new) == 1
+        name = new.pop()
+        assert name.startswith('full-1024px-')
+        # Capture the delivered image, not just the manifest. Later jobs must
+        # neither overwrite its pixels nor redirect the View URL to a new run.
+        response = page.request.get(urljoin(page.url, f'/api/worlds/{atlas_page.server.world_dir.name}/render-studio/view?name={name}'))
+        assert response.ok
+        saved[name] = pixel_hash(response)
+    assert len(set(saved.values())) == 2  # two styles, one repeated unchanged
+
+    atlas_page.reload()
+    page = _open_render(atlas_page)
+    page.wait_for_function('() => document.querySelectorAll("#render-list [data-render-view]").length === 3')
+    assert set(page.locator('#render-list [data-render-view]').evaluate_all('nodes => nodes.map(n => n.dataset.renderView)')) == set(saved)
+    for name, pixels in saved.items():
+        row = page.locator('#render-list .render-list-row').filter(has=page.locator(f'[data-render-view="{name}"]'))
+        response = page.request.get(urljoin(page.url, f'/api/worlds/{atlas_page.server.world_dir.name}/render-studio/view?name={name}'))
+        assert response.ok
+        assert pixel_hash(response) == pixels
+        download = page.request.get(urljoin(page.url, row.get_by_role('link', name='Download .zip').get_attribute('href')))
+        assert download.ok
+        assert download.body().startswith(b'PK')
+        row.get_by_role('button', name='View', exact=True).click()
+        # Each saved render opens its own image on the map stage.
+        page.wait_for_function('(name) => [...document.images].some(image => image.src.includes("render-studio/view?name=" + name) && image.naturalWidth === 1024)', arg=name)
+        page.locator('#btn-open-render').click()
+
+
+def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
+    page = _open_render(atlas_page)
+    page.locator('#render-recipe').select_option('physical')
+    page.locator('summary').filter(has_text='Place label editing').click()
+    page.locator('#render-place-select option').first.wait_for(state='attached')
+    original = page.locator('#render-place-text').input_value()
+    selected = page.locator('#render-place-select').input_value()
+    page.locator('#render-place-text').fill('The <Silver> Capital')
+    page.locator('#render-place-font').select_option('italic')
+    page.locator('#render-place-size').fill('1.5')
+    page.locator('#render-place-position').select_option('manual')
+    page.locator('#render-place-x').fill('40')
+    page.locator('#render-place-y').fill('30')
+    page.locator('#btn-render-place-apply').click()
+    page.locator('#btn-render-preview').click()
+    preview = page.locator('#render-preview-img')
+    preview.wait_for(state='visible')
+    page.locator('#render-position-target').select_option('place')
+    box = preview.bounding_box()
+    preview.click(position={'x': box['width']*.6, 'y': box['height']*.4})
+    assert abs(float(page.locator('#render-place-x').input_value()) - 60) < 1
+    page.locator('#render-recipe-name').fill('Silver capital lettering')
+    page.locator('#btn-render-save-recipe').click()
+    with page.expect_download() as download:
+        page.locator('#btn-render-export-recipe').click()
+    path = tmp_path/'place-labels.json'
+    download.value.save_as(path)
+    recipe = json.loads(path.read_text())
+    edits = recipe['settings']['appearance']['label_edits']
+    assert edits['world'] == atlas_page.server.world_dir.name
+    assert edits['items'][0]['id'] == selected
+    assert edits['items'][0]['text'] == 'The <Silver> Capital'
+    atlas_page.reload()
+    page = _open_render(atlas_page)
+    page.locator('#render-place-select option').first.wait_for(state='attached')
+    if not page.locator('#render-place-select').is_visible():
+        page.locator('summary').filter(has_text='Place label editing').click()
+    page.locator('#render-place-select').select_option(selected)
+    assert page.locator('#render-place-text').input_value() == 'The <Silver> Capital'
+    # Hidden state is recoverable, and reset recovers the canonical name.
+    if not page.locator('#render-place-select').is_visible():
+        page.locator('summary').filter(has_text='Place label editing').click()
+    page.locator('#render-place-hidden').check()
+    page.locator('#btn-render-place-apply').click()
+    page.locator('#render-warnings').get_by_text('1 hidden', exact=False).wait_for()
+    page.locator('#btn-render-place-reset').click()
+    assert page.locator('#render-place-text').input_value() == original
+    assert not page.locator('#render-place-hidden').is_checked()
+    page.locator('#render-import-recipe').set_input_files(path)
+    page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.', exact=True).wait_for()
+    assert page.locator('#render-place-text').input_value() == 'The <Silver> Capital'
+    page.locator('#render-resolution').select_option('1k')
+    page.locator('#btn-render-bundle').click()
+    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')", timeout=60000)
+    manifests = list((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'))
+    manifest = json.loads(max(manifests, key=lambda p:p.stat().st_mtime).read_text())
+    assert manifest['appearance']['label_edits'] == edits
+    # Sharing a style with another world must not rename an unrelated C1.
+    foreign = json.loads(path.read_text())
+    foreign['settings']['appearance']['label_edits']['world'] = 'different-world'
+    if not page.locator('#render-studio').evaluate('element => element.open'):
+        page.locator('#btn-open-render').click()
+    page.locator('#render-import-recipe').set_input_files({'name':'foreign.json','mimeType':'application/json','buffer':json.dumps(foreign).encode()})
+    page.locator('#render-place-status').get_by_text('1 place label edits were ignored', exact=False).wait_for()
+    assert page.locator('#render-place-text').input_value() == original
+    page.locator('#btn-render-place-clear').click()
+    page.wait_for_function("!document.querySelector('#render-place-status').textContent.includes('ignored')")
+    assert page.locator('#render-place-text').input_value() == original
