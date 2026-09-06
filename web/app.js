@@ -290,6 +290,11 @@ const dialogsDomain = window.AtlasDialogs.create({
 // Library owns its rendering, recoverable deletion commands, and listeners.
 // Cross-domain transitions stay injected here so the extracted controller
 // cannot reach back into app.js through an expanding set of globals.
+const voxelViewer = window.AtlasVoxels.create({
+  getWorld: () => state.activeWorldData,
+  fetch: (...args) => window.fetch(...args),
+});
+
 const libraryDomain = window.AtlasLibrary.create({
   document,
   state,
@@ -1370,7 +1375,10 @@ function setWorldUIState(mode) {
   const next = ['empty', 'preview', 'saved'].includes(mode) ? mode : 'empty';
   document.body.dataset.worldState = next;
   const hasSavedWorld = next === 'saved';
-  if (!hasSavedWorld) setMapMeasureEnabled(false);
+  if (!hasSavedWorld) {
+    setMapMeasureEnabled(false);
+    voxelViewer.close();
+  }
   if (elements.btnMapMeasure) {
     elements.btnMapMeasure.disabled = !hasSavedWorld;
     elements.btnMapMeasure.setAttribute('aria-disabled', String(!hasSavedWorld));
@@ -1378,6 +1386,7 @@ function setWorldUIState(mode) {
   [
     document.getElementById('btn-focus-map'),
     document.getElementById('btn-open-sculptor'),
+    document.getElementById('btn-open-voxels'),
     document.getElementById('btn-open-render'),
     elements.btnExportMarkdown,
     elements.btnExportObsidianZip,
@@ -3047,6 +3056,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     setWorldUIState('saved');
     state.activeSeed = world.seed;
     state.activeWorldData = world;
+    voxelViewer.syncWorld();
     refreshNationBriefVocabulary(world.id);
     if (changedWorld) setMapMeasureEnabled(false);
     else refreshMapMeasurementVisibility();
@@ -3111,6 +3121,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
 };
 
 function updateActiveWorldBadge(world) {
+  voxelViewer.syncWorld(world);
   if (!world || !elements.activeWorldBadge) return;
   elements.activeWorldBadge.textContent = world.active_revision
     ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`

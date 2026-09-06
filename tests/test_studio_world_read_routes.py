@@ -24,7 +24,7 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 51
+    assert len(patterns) == len(set(patterns)) == 52
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

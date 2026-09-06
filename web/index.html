@@ -169,6 +169,7 @@
        control tiers, and hover hints. Loads last so it speaks over every
        feature sheet without any of them having to know it exists. -->
   <link rel="stylesheet" href="redesign.css">
+  <link rel="stylesheet" href="voxels.css">
   <!-- No remote stylesheet or webfont request. Cinzel, Inter and Newsreader
        are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -1829,6 +1830,9 @@
                 <span id="active-world-badge" class="badge">No world</span>
               </div>
               <div class="btn-row">
+                <button id="btn-open-voxels" class="btn btn-ghost btn-sm" type="button"
+                        aria-haspopup="dialog" aria-controls="voxel-dialog" disabled
+                        title="Explore saved terrain as a 3D voxel landscape">3D voxels</button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"
                         type="button" aria-expanded="false"
@@ -4292,6 +4296,53 @@
 
   <!-- One shared answer to "where is the world on screen", used by the lore
        overlay, the cell inspector and the terrain editor alike. -->
+  <dialog id="voxel-dialog" class="voxel-dialog" aria-labelledby="voxel-title">
+    <header class="voxel-header">
+      <div><span class="eyebrow">Terrain explorer</span><h2 id="voxel-title">3D voxels</h2><p id="voxel-world-name"></p></div>
+      <button type="button" id="voxel-close" class="btn btn-ghost" autofocus>Close</button>
+    </header>
+    <div class="voxel-layout">
+      <div class="voxel-stage" id="voxel-stage">
+        <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive voxel terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the center." aria-describedby="voxel-controls-help"></canvas>
+        <div class="voxel-status" id="voxel-status" role="status" aria-live="polite">Loading saved terrain…</div>
+        <div class="voxel-stage-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-reset">Reset camera</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-top">Top view</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-whole" disabled>Whole world</button>
+        </div>
+        <div class="voxel-compass" aria-hidden="true"><span id="voxel-north-arrow">↑</span><span>N</span></div>
+      </div>
+      <aside class="voxel-settings" aria-label="Voxel display settings">
+        <label>Color layer<select id="voxel-mode"><option value="biomes">Biomes</option><option value="elevation">Elevation</option><option value="realms">Realm territories</option><option value="temperature">Annual temperature</option><option value="rainfall">Annual rainfall</option></select></label>
+        <p id="voxel-legend" class="voxel-note"></p>
+        <div class="voxel-setting-pair">
+          <label>Detail<select id="voxel-detail"><option value="96">Low · 96</option><option value="160" selected>Balanced · 160</option><option value="256">High · 256</option></select></label>
+          <label>Height step<select id="voxel-step"><option value="100">100 m</option><option value="250" selected>250 m</option><option value="500">500 m</option><option value="1000">1,000 m</option></select></label>
+        </div>
+        <label>Vertical relief <output id="voxel-relief-value">1×</output><input id="voxel-relief" type="range" min="0.25" max="4" step="0.25" value="1"></label>
+        <label>Water opacity <output id="voxel-opacity-value">65%</output><input id="voxel-opacity" type="range" min="0" max="100" step="5" value="65"></label>
+        <div class="voxel-checks">
+          <label><input id="voxel-seafloor" type="checkbox" checked> Seafloor relief</label>
+          <label><input id="voxel-inland" type="checkbox" checked> Rivers &amp; lakes</label>
+          <label><input id="voxel-grid" type="checkbox" checked> Block edges</label>
+          <label><input id="voxel-rotate" type="checkbox"> Auto orbit</label>
+        </div>
+        <label>Lighting<select id="voxel-light"><option value="day">Daylight</option><option value="sunset">Warm evening</option><option value="studio">Soft studio</option></select></label>
+        <label>Camera<select id="voxel-camera"><option value="perspective">Perspective</option><option value="orthographic">Orthographic</option></select></label>
+        <section class="voxel-inspector" aria-labelledby="voxel-inspector-title">
+          <h3 id="voxel-inspector-title">Inspect a column</h3>
+          <p id="voxel-inspection" aria-live="polite">Click or tap terrain to read its saved cell.</p>
+          <label>Region span<select id="voxel-span"><option value="90">90° · continent</option><option value="45" selected>45° · region</option><option value="15">15° · local</option><option value="5">5° · close detail</option></select></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="voxel-region" disabled>Explore selected region</button>
+        </section>
+        <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled>Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm">Reload terrain</button></div>
+        <p id="voxel-stats" class="voxel-note"></p>
+        <p class="voxel-note">Stepped display of saved terrain. Relief is exaggerated; this flat latitude–longitude view is not a distance scale. Low detail may omit small features.</p>
+      </aside>
+    </div>
+    <footer id="voxel-controls-help" class="voxel-footer">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · two fingers pan &amp; pinch · arrow keys orbit · +/− zoom · Enter inspects center · Home resets</footer>
+  </dialog>
+
   <script src="diagnostics.js"></script>
   <script src="release-notes.js"></script>
   <script src="app-settings.js"></script>
@@ -4365,6 +4416,8 @@
   <script src="storage-manager.js"></script>
   <script src="layout-presets.js"></script>
   <script src="interaction-state.js"></script>
+  <script src="voxel-geometry.js"></script>
+  <script src="voxels.js"></script>
   <script src="globe.js"></script>
   <script src="editor.js"></script>
   <script src="dashboard-shell.js"></script>

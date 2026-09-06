@@ -1,0 +1,106 @@
+"""Bounded, read-only voxel samples from a committed simulation.
+
+Samples are source-cell values, never interpolated categorical fields or
+invented terrain detail. Regional windows wrap longitude across the dateline.
+The browser quantizes elevation and meshes only exposed column faces.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import numpy as np
+
+from .biomes import BIOME_COLORS, BIOME_NAMES
+from .manifest import load_manifest
+
+
+MAX_DETAIL = 256
+FIELDS = ("elevation", "biome_id", "is_river", "lake", "realm",
+          "temp_annual", "precip_annual")
+
+
+def _stamp(path: Path):
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
+def voxel_data(world_dir: str, *, detail: int = 160,
+               lat: float = 0, lon: float = 0,
+               span: float | None = None) -> dict:
+    """Return at most 256² columns, aligned to a saved equirectangular grid."""
+    if isinstance(detail, bool) or int(detail) != detail or not 32 <= detail <= MAX_DETAIL:
+        raise ValueError("detail must be an integer between 32 and 256")
+    if not math.isfinite(lat) or not -90 <= lat <= 90:
+        raise ValueError("lat must be between -90 and 90")
+    if not math.isfinite(lon) or not -180 <= lon <= 180:
+        raise ValueError("lon must be between -180 and 180")
+    if span is not None and (not math.isfinite(span) or not 5 <= span <= 180):
+        raise ValueError("span must be between 5 and 180 degrees")
+    path = Path(world_dir) / "world_data.npz"
+    if not path.is_file():
+        raise FileNotFoundError("Generate a full world to view its saved terrain as voxels.")
+    before = _stamp(path)
+    revision = (load_manifest(world_dir) or {}).get("active_revision")
+    with np.load(path, allow_pickle=False) as saved:
+        missing = set(FIELDS) - set(saved.files)
+        if missing:
+            raise ValueError("This world lacks voxel source fields. Generate or re-simulate a full world.")
+        elevation = saved["elevation"]
+        if elevation.ndim != 2 or min(elevation.shape) < 2:
+            raise ValueError("The saved elevation grid must be two-dimensional.")
+        height, width = elevation.shape
+        if span is None:
+            r0, r1, c0, c1 = 0, height, 0, width
+        else:
+            north, south = min(90, lat + span / 2), max(-90, lat - span / 2)
+            r0 = max(0, int(math.floor((90 - north) / 180 * height)))
+            r1 = min(height, max(r0 + 1, int(math.ceil((90 - south) / 180 * height))))
+            c0 = int(math.floor((lon - span / 2 + 180) / 360 * width))
+            c1 = max(c0 + 1, int(math.ceil((lon + span / 2 + 180) / 360 * width)))
+        rows, columns = r1 - r0, c1 - c0
+        ratio = min(1.0, detail / max(rows, columns))
+        out_h, out_w = max(1, round(rows * ratio)), max(1, round(columns * ratio))
+        ri = r0 + np.floor((np.arange(out_h) + .5) * rows / out_h).astype(int)
+        ci = (c0 + np.floor((np.arange(out_w) + .5) * columns / out_w).astype(int)) % width
+        fields = {}
+        for name in FIELDS:
+            field = elevation if name == "elevation" else saved[name]
+            if field.shape != (height, width) or field.dtype.kind not in "biuf":
+                raise ValueError(f"Invalid saved voxel field: {name}")
+            sample = field[np.ix_(ri, ci)]
+            if not np.isfinite(sample).all():
+                raise ValueError(f"Non-finite saved voxel field: {name}")
+            if name in ("biome_id", "realm"):
+                if not np.equal(sample, np.floor(sample)).all():
+                    raise ValueError(f"Invalid categorical voxel field: {name}")
+                lower, upper = (0, len(BIOME_NAMES) - 1) if name == "biome_id" else (-1, 2**31 - 1)
+                if np.any(sample < lower) or np.any(sample > upper):
+                    raise ValueError(f"Invalid saved {name} identifiers")
+                sample = sample.astype(np.int32)
+            elif name in ("lake", "is_river"):
+                if not np.isin(sample, [0, 1]).all():
+                    raise ValueError(f"Invalid saved water mask: {name}")
+                sample = sample.astype(np.uint8)
+            else:
+                sample = sample.astype(np.float64)
+            fields[name] = sample.ravel().tolist()
+    if _stamp(path) != before or (load_manifest(world_dir) or {}).get("active_revision") != revision:
+        raise RuntimeError("The world changed while loading terrain. Try again.")
+    return {
+        "schema_version": 1,
+        "world_id": Path(world_dir).name,
+        "active_revision": revision,
+        "width": out_w, "height": out_h,
+        "source_width": width, "source_height": height,
+        "source_rows": ri.tolist(), "source_columns": ci.tolist(),
+        "bounds": {"north": 90 - r0 / height * 180,
+                   "south": 90 - r1 / height * 180,
+                   "west": c0 / width * 360 - 180,
+                   "east": c1 / width * 360 - 180},
+        "fields": fields,
+        "biomes": [{"id": i, "name": name, "color": BIOME_COLORS[i].tolist()}
+                   for i, name in enumerate(BIOME_NAMES)],
+        "sampling": "Source-cell samples; small features can be omitted at lower detail. Regional views reveal available saved detail.",
+    }

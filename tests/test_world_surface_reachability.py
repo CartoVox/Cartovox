@@ -115,6 +115,7 @@ HOME = {
     # The summary stopped being the handle when these became panels; the
     # head buttons are the way in now.
     "btn-open-sculptor": PERSISTENT,
+    "btn-open-voxels": PERSISTENT,
     "btn-open-render": PERSISTENT,
     "editor-toolbar": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",

@@ -9,6 +9,7 @@ outputs/
 !/README.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
+!/docs/voxel-viewer.md
 !/assets/fonts/README.md
 !/web/vendor/fonts/README.md
 

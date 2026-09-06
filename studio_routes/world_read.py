@@ -1053,7 +1053,27 @@ def get_style(_world_id: str, world_dir: str, query: Query,
     return JsonResponse({"error": "Style map not found"}, 404)
 
 
+def get_voxels(_world_id: str, world_dir: str, query: Query,
+               _params: Mapping[str, str]) -> JsonResponse:
+    from world.voxels import voxel_data
+
+    try:
+        return JsonResponse(voxel_data(
+            world_dir, detail=_integer_query(query, "detail", "160"),
+            lat=_finite_query(query, "lat", "0"),
+            lon=_finite_query(query, "lon", "0"),
+            span=_finite_query(query, "span", "45") if "span" in query else None,
+        ), body_etag=True, cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 WORLD_READ_ROUTES = (
+    _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",
                  get_domestication),

@@ -500,6 +500,25 @@ fields, including seasonal flow, snowmelt, groundwater, lake depth/outlet,
 channel form and bankfull dimensions. Worlds created before those fields were
 saved continue to show their static maps until they are re-simulated.
 
+Use **World → 3D voxels** to explore the saved terrain as a stepped 3D landscape.
+The viewer offers biome, elevation, realm, temperature and rainfall colors;
+water opacity, rivers and lakes, seafloor relief, block edges, height steps,
+vertical relief, lighting and perspective/orthographic cameras. Drag to orbit,
+right-drag or Shift-drag to pan, and scroll to zoom. Touch supports one-finger
+orbit and two-finger pan/pinch; keyboard users can focus the canvas and use
+arrow keys, Shift+arrows, +/−, Home and Enter to inspect the center. Click a column to inspect its saved
+cell, then **Explore selected region** for a closer view, including across the
+date line. **Save PNG** exports the current camera view.
+
+Voxel detail is capped at 256 columns along the longest edge (at most 65,536
+columns). Sampling never exceeds the saved simulation resolution; low detail
+can omit small islands or rivers. Height steps and exaggerated relief are
+presentation choices, and the flat latitude–longitude model is not a physical
+distance scale. The viewer runs locally using bundled Three.js and a background
+meshing worker. It requires WebGL and the current saved terrain fields and
+does not edit or re-simulate the world. See [voxel architecture](docs/voxel-viewer.md)
+for the data and rendering contracts.
+
 Or open **Deep Time** first to generate or draw an initial supercontinent,
 simulate its breakup and reassembly, scrub through the recorded eras, and
 choose one era as the tectonic foundation for the normal finished-world build.

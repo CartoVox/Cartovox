@@ -159,6 +159,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
         "POST /api/worlds/{world_id}/resimulate": "world.override",
         "POST /api/worlds/{world_id}/erosion-lab/accept": "world.erosion_lab",
         "GET /api/worlds/{world_id}/maps": "world.map_catalog",
+        "GET /api/worlds/{world_id}/voxels": "world.voxels",
         "GET /api/worlds/{world_id}/physiography/{path}": "world.physiography",
         "GET /api/geologic-history/{history_id}/frame/{path}": (
             "world.geologic_history"),
@@ -169,7 +170,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 120
+    assert len(actions) == 121
     for action in actions:
         assert action["schema_version"] == ENDPOINT_CONTRACT_SCHEMA_VERSION
         assert action["method"] in {"GET", "POST", "PATCH", "DELETE"}

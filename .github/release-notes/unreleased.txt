@@ -10,6 +10,14 @@ These changes are in development and have not been assigned to a published relea
 - Current streamlines now account for longitude spacing with latitude and stop at land.
 - Existing worlds need regeneration or re-simulation to update their saved currents, temperatures and dependent climate fields. Re-rendering a saved map alone only updates arrow presentation.
 
+## 3D voxel terrain explorer
+
+- Open a completed world and choose 3D voxels in the World map toolbar to explore its saved elevation as a stepped landscape.
+- Orbit, pan, zoom, switch perspective or orthographic cameras, and inspect columns for coordinates, elevation, biome, climate and water readings. Mouse, keyboard and touch gestures are supported.
+- Explore selected regions at four spans, including regions crossing the date line, then return to the whole world. Choose three detail levels, four height steps, vertical relief, biome/elevation/realm/climate colors, lighting, block edges, seafloor relief and water opacity.
+- Save the current rendered scene as a PNG. Terrain loading and meshing are bounded, meshing runs in a local background worker, and closing the viewer releases its scene resources and cancels pending work.
+- This is a read-only, vertically exaggerated view of saved simulation cells. Lower detail can omit small features; regional views reveal existing saved detail rather than inventing finer terrain. Requires WebGL and a completed world with the current terrain fields.
+
 ## Manuscript writing desk
 
 - Plan chapters beside the prose with a synopsis, point of view, setting, labels, private notes, word targets and a named-scene navigator. Chapter cards show status, progress and labels; an icon-only rail control hides the outline.

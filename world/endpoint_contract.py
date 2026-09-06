@@ -202,6 +202,7 @@ SERVICE_OWNER_RULES = (
     ("/feature-civilization", "world.feature_civilization"),
     ("/feature-selection", "world.feature_selection"),
     ("/sculpt-preview", "world.sculpt_preview"),
+    ("/voxels", "world.voxels"),
     ("/resimulate", "world.override"),
     ("/revisions/", "world.manifest"),
     ("/upgrade-resolution", "world.resolution_upgrade"),

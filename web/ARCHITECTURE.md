@@ -176,3 +176,13 @@ file route for a path that matches the same pattern the server enforces.
 Manuscript checks validate explicit links and available figure files. Word
 targets remain progress information; prose capitalization does not imply a
 continuity issue.
+
+
+## Voxel terrain
+
+`voxels.js` owns the modal saved-world terrain viewer; `app.js` supplies the
+active world and closes it when the world changes. `voxel-geometry.js` exports
+pure CommonJS-compatible meshing and coordinate functions, shared with the
+local `voxel-worker.js`. GPU resources and pending work belong to the viewer
+and are released on close; the worker receives only a bounded saved-cell
+sample. See [the voxel contracts](../docs/voxel-viewer.md).
