@@ -84,6 +84,18 @@
       "robust_high": 7.0,
       "robust_low": 7.0
     },
+    "current_neighbor_opposition_share": {
+      "material_tolerance": 0.000893,
+      "median": 0.017716,
+      "robust_high": 0.019285,
+      "robust_low": 0.016734
+    },
+    "current_speed_p98": {
+      "material_tolerance": 0.028592,
+      "median": 0.953069,
+      "robust_high": 0.956655,
+      "robust_low": 0.949018
+    },
     "deferred_plate_count": {
       "material_tolerance": 0.0,
       "median": 0.0,
@@ -306,6 +318,12 @@
       "robust_high": 1.0,
       "robust_low": 0.95655
     },
+    "ocean_temperature_mean_c": {
+      "material_tolerance": 0.499086,
+      "median": 16.158462,
+      "robust_high": 16.990548,
+      "robust_low": 15.564587
+    },
     "output_bytes": {
       "material_tolerance": 1792657.11,
       "median": 59755237.0,
@@ -384,6 +402,18 @@
       "robust_high": 0.359678,
       "robust_low": 0.298527
     },
+    "sst_anomaly_abs_p97_c": {
+      "material_tolerance": 0.04025,
+      "median": 0.835917,
+      "robust_high": 0.889709,
+      "robust_low": 0.774708
+    },
+    "sst_anomaly_zonal_mean_max_c": {
+      "material_tolerance": 1e-05,
+      "median": 0.0,
+      "robust_high": 0.0,
+      "robust_low": 0.0
+    },
     "town_count": {
       "material_tolerance": 12.6,
       "median": 420.0,
@@ -416,6 +446,18 @@
       },
       "reason": "Illustrated vaults include 23 media files in each measured world, both as loose vault assets and ZIP payloads. Median total is 59,755,237 bytes; excluding these media copies gives 31,816,923.5 bytes, within the prior accepted band. Other metric baselines are unchanged.",
       "source_commit": "2475d2f85a2ddbcb8b8cdcc0ade3c32831dd9a5e"
+    },
+    {
+      "after_climate_sha256": "6475023677016534bad601480f4d2bb7deef4c8469b9bac4cf6b0cfb086dbd11",
+      "date": "2026-09-06",
+      "metrics_added": [
+        "ocean_temperature_mean_c",
+        "current_speed_p98",
+        "current_neighbor_opposition_share",
+        "sst_anomaly_abs_p97_c",
+        "sst_anomaly_zonal_mean_max_c"
+      ],
+      "reason": "Matched pre-fix and corrected six-seed cohort; retain all previous baselines. Ocean metrics detect the unstable-current and SST-amplification regressions. See docs/OCEAN-CURRENT-VALIDATION.md."
     }
   ],
   "schema_version": 1,

@@ -82,6 +82,31 @@ def test_component_labelling_wraps_longitude_and_gini_balance():
     assert cw._gini([]) is None
 
 
+def test_ocean_metrics_measure_saved_fields_and_exclude_land(tmp_path):
+    land = np.zeros((4, 8), dtype=bool)
+    land[:, 0] = True
+    u = np.tile([999., 3., -3., 3., -3., 3., -3., 3.], (4, 1))
+    v = u * (4. / 3.)
+    anomaly = np.tile([999., 1., -1., 1., -1., 1., -1., 0.], (4, 1))
+    np.savez(tmp_path / "world_data.npz", land=land, current_u=u, current_v=v,
+             sst_anomaly=anomaly, temp_annual=np.where(land, 999., 20.))
+    metrics = cw.collect_world_metrics(tmp_path)["metrics"]
+    assert metrics["current_speed_p98"] == pytest.approx(5.)
+    assert metrics["current_neighbor_opposition_share"] == pytest.approx(24 / 45)
+    assert metrics["ocean_temperature_mean_c"] == pytest.approx(20.)
+    assert metrics["sst_anomaly_abs_p97_c"] == pytest.approx(1.)
+    assert metrics["sst_anomaly_zonal_mean_max_c"] == pytest.approx(0.)
+
+
+def test_missing_currents_are_unavailable_rather_than_calm(tmp_path):
+    np.savez(tmp_path / "world_data.npz", land=np.zeros((4, 8), dtype=bool))
+    collected = cw.collect_world_metrics(tmp_path)
+    for key in ("current_speed_p98", "current_neighbor_opposition_share",
+                "sst_anomaly_abs_p97_c", "sst_anomaly_zonal_mean_max_c"):
+        assert collected["metrics"][key] is None
+        assert key in collected["missing"]
+
+
 def test_full_world_cohort_records_every_seed_with_a_fake_builder(tmp_path):
     fixture = build_professionalization_world(tmp_path / "fixture")
 

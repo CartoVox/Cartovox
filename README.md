@@ -382,7 +382,7 @@ Use `--write-baseline PATH` only for an explicitly reviewed model change; a
 baseline records robust P10–P90 ranges and material tolerances, never exact
 stochastic outputs.
 
-Scientific changes also use nine small analytical worlds and reusable array,
+Scientific changes also use ten small analytical worlds and reusable array,
 seasonal-temperature, budget, downstream-graph, downhill-flow, route-
 connectivity, and render-invariance checks. Inspect their documented exact,
 qualitative, and numerical expectations—or validate a saved field archive—with:
@@ -397,6 +397,10 @@ for every model-changing commit; it requires equations and units, references
 or derivation, synthetic and ensemble evidence, performance/memory impact,
 schema compatibility, UI/provenance wording, model-version reasoning, and a
 rollback plan.
+
+The [ocean-current validation packet](docs/OCEAN-CURRENT-VALIDATION.md) records
+the matched cohort and native saved-world evidence for the circulation and SST
+correction, including downstream biome changes and retained baseline drift.
 
 To start a release, change `APP_VERSION` in `desktop/version.py`, add matching
 notes at `.github/release-notes/vX.Y.Z.txt`, commit, create an annotated tag on

@@ -84,6 +84,18 @@
       "robust_high": 7.0,
       "robust_low": 7.0
     },
+    "current_neighbor_opposition_share": {
+      "material_tolerance": 0.001225,
+      "median": 0.006348,
+      "robust_high": 0.008468,
+      "robust_low": 0.004967
+    },
+    "current_speed_p98": {
+      "material_tolerance": 0.029381,
+      "median": 0.979383,
+      "robust_high": 0.983916,
+      "robust_low": 0.969813
+    },
     "deferred_plate_count": {
       "material_tolerance": 0.0,
       "median": 0.0,
@@ -306,6 +318,12 @@
       "robust_high": 0.99293,
       "robust_low": 0.90113
     },
+    "ocean_temperature_mean_c": {
+      "material_tolerance": 0.54893,
+      "median": 16.75863,
+      "robust_high": 17.34382,
+      "robust_low": 15.775448
+    },
     "output_bytes": {
       "material_tolerance": 956803.05,
       "median": 28053702.5,
@@ -384,6 +402,18 @@
       "robust_high": 0.346283,
       "robust_low": 0.291014
     },
+    "sst_anomaly_abs_p97_c": {
+      "material_tolerance": 0.034617,
+      "median": 0.691503,
+      "robust_high": 0.748463,
+      "robust_low": 0.649558
+    },
+    "sst_anomaly_zonal_mean_max_c": {
+      "material_tolerance": 1e-05,
+      "median": 0.0,
+      "robust_high": 0.0,
+      "robust_low": 0.0
+    },
     "town_count": {
       "material_tolerance": 12.6,
       "median": 420.0,
@@ -404,6 +434,20 @@
     }
   },
   "preset": "balanced",
+  "review_notes": [
+    {
+      "after_climate_sha256": "6475023677016534bad601480f4d2bb7deef4c8469b9bac4cf6b0cfb086dbd11",
+      "date": "2026-09-06",
+      "metrics_added": [
+        "ocean_temperature_mean_c",
+        "current_speed_p98",
+        "current_neighbor_opposition_share",
+        "sst_anomaly_abs_p97_c",
+        "sst_anomaly_zonal_mean_max_c"
+      ],
+      "reason": "Matched pre-fix and corrected eighteen-seed cohort; retain every previous baseline. See docs/OCEAN-CURRENT-VALIDATION.md for downstream biome changes and pre-existing storage drift."
+    }
+  ],
   "schema_version": 1,
   "seeds": [
     60613,

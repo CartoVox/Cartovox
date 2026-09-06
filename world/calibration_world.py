@@ -60,6 +60,11 @@ WORLD_METRICS: dict[str, str] = {
     "land_precipitation_mean_mm": "mean land precipitation (mm/yr)",
     "land_aridity_mean": "mean land aridity index",
     "land_seasonality_mean_c": "mean land seasonal range (°C)",
+    "ocean_temperature_mean_c": "area-weighted ocean temperature (°C)",
+    "current_speed_p98": "ocean current speed P98 (relative vector units)",
+    "current_neighbor_opposition_share": "opposing adjacent ocean-current vectors (share)",
+    "sst_anomaly_abs_p97_c": "absolute current-induced SST anomaly P97 (°C)",
+    "sst_anomaly_zonal_mean_max_c": "maximum absolute ocean zonal-mean SST anomaly (°C)",
     "moisture_closure_relative": "moisture budget closure (relative)",
     "moisture_ocean_share": "ocean-sourced share of precipitation",
     "moisture_recycled_share": "terrestrially recycled share of precipitation",
@@ -220,7 +225,8 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
                          "soil_fertility", "resource_prospectivity",
                          "glacial_intensity", "wild_crop_count", "realm",
                          "precip_ocean_source_mm", "precip_recycled_source_mm",
-                         "precip_unresolved_source_mm"):
+                         "precip_unresolved_source_mm", "current_u", "current_v",
+                         "sst_anomaly"):
                 if name in archive:
                     fields[name] = np.asarray(archive[name])
     else:
@@ -297,6 +303,32 @@ def collect_world_metrics(world_dir: str | Path) -> dict[str, Any]:
         if "temp_warmest" in fields and "temp_coldest" in fields:
             metrics["land_seasonality_mean_c"] = _mean(
                 (fields["temp_warmest"] - fields["temp_coldest"])[land].astype(float))
+        ocean = ~land
+        if ocean.any():
+            if "temp_annual" in fields:
+                metrics["ocean_temperature_mean_c"] = float(np.average(
+                    fields["temp_annual"][ocean], weights=weights[ocean]))
+            if "current_u" in fields and "current_v" in fields:
+                u, v = fields["current_u"], fields["current_v"]
+                speed = np.hypot(u, v)
+                metrics["current_speed_p98"] = float(np.percentile(speed[ocean], 98))
+                moving = ocean & (speed > 1e-6)
+                east = moving & np.roll(moving, -1, axis=1)
+                south = moving[:-1] & moving[1:]
+                east_dot = u * np.roll(u, -1, axis=1) + v * np.roll(v, -1, axis=1)
+                south_dot = u[:-1] * u[1:] + v[:-1] * v[1:]
+                pairs = int(east.sum() + south.sum())
+                metrics["current_neighbor_opposition_share"] = (
+                    float(np.count_nonzero(east_dot[east] < 0)
+                          + np.count_nonzero(south_dot[south] < 0)) / pairs
+                    if pairs else 0.0)
+            if "sst_anomaly" in fields:
+                anomaly = fields["sst_anomaly"]
+                metrics["sst_anomaly_abs_p97_c"] = float(
+                    np.percentile(np.abs(anomaly[ocean]), 97))
+                row_mean = np.where(ocean, anomaly, 0.0).sum(axis=1) / np.maximum(
+                    ocean.sum(axis=1), 1)
+                metrics["sst_anomaly_zonal_mean_max_c"] = float(np.max(np.abs(row_mean)))
         if "glacial_intensity" in fields:
             metrics["glacial_land_share"] = float(
                 np.mean(fields["glacial_intensity"][land] > 0.5))

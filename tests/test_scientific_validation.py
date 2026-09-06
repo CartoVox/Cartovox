@@ -11,11 +11,11 @@ from world.scientific_validation import (
 from world.tectonics import COLLIDE, RIDGE
 
 
-def test_reference_catalog_contains_all_nine_documented_analytical_worlds():
+def test_reference_catalog_contains_all_documented_analytical_worlds():
     expected = {
         "tilted-plane", "cone", "two-sided-ridge", "closed-bowl",
         "saddle-pass", "island-chain", "rain-shadow-transect",
-        "zonal-strips", "signed-plate-boundaries",
+        "zonal-strips", "signed-plate-boundaries", "wind-driven-basin",
     }
     report = catalog()
     assert set(BUILDERS) == expected

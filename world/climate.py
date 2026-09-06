@@ -35,10 +35,7 @@ from .sphere import Grid, smoothstep
 RHO_AIR = 1.22
 RHO_SW = 1027.0
 CD = 1.5e-3
-# The historical wind-drift control is expressed on a 5000-unit scale. Match
-# its default response to the stress/rho units used by the basin solve before
-# the combined flow is normalised to the model's surface-current speed scale.
-WIND_DRIFT_REFERENCE_GAIN = 5.0e3
+CURRENT_RELAXATION = 0.80  # Damped Jacobi solver constant, independent of the planet.
 
 
 def magnus_qsat(t_c):
@@ -425,14 +422,12 @@ class Climate:
         # These are simultaneous Jacobi updates, not Gauss-Seidel/SOR.
         # Over-relaxation amplifies the checkerboard mode exponentially; the
         # later speed normalisation hid that divergence as plausible speeds
-        # with arbitrary directions. Keep old saved values (formerly 1.20)
-        # inside the damped-Jacobi range too.
-        relaxation = np.clip(cfg.current_relaxation, 0.0, 0.95)
+        # with arbitrary directions.
         for _ in range(cfg.current_iterations):
             e = g.roll_x(psi, -1); wst = g.roll_x(psi, 1)
             n = g.roll_y(psi, 1);  s = g.roll_y(psi, -1)
             upd = ((e + wst) * ax + (n + s) * ay - forcing) / denom
-            psi = np.where(wet, psi + relaxation * (upd - psi), 0.0)
+            psi = np.where(wet, psi + CURRENT_RELAXATION * (upd - psi), 0.0)
 
         # Soften the stair-step coastline before differentiating.
         psi = g.smooth(psi * wet, passes=5, weight=0.5) * wet
@@ -449,9 +444,8 @@ class Climate:
         # Both terms must use the same stress/rho response units. Adding
         # tau*5000 directly to a curl(tau)/rho solve overwhelmed the stable
         # basin circulation by millions, erasing its meridional return flow.
-        drift = cfg.wind_drift_gain / (WIND_DRIFT_REFERENCE_GAIN * RHO_SW)
-        cu = cu + tau_e * drift
-        cv = cv + tau_n * drift
+        cu = cu + tau_e / RHO_SW
+        cv = cv + tau_n / RHO_SW
 
         cu, cv = cu * wet, cv * wet
         mag = np.hypot(cu, cv)

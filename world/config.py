@@ -309,8 +309,6 @@ class PlanetConfig:
     # CLIMATE — ocean
     # ================================================================
     current_iterations: int = 900              # elliptic solver sweeps
-    current_relaxation: float = 0.80           # damped Jacobi; legacy values capped at 0.95
-    wind_drift_gain: float = 5.0e3             # direct drift weight; 5000 matches basin response
     current_sst_gain: float = 6.0              # max SST anomaly from advection, C
     sst_advect_iterations: int = 90
 
@@ -1060,7 +1058,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    draws a channel where flow has converged (more contributing cells than
 #:    cells of upstream path) so a smooth mountain front no longer reads as a
 #:    fan of parallel rivers. Saved worlds keep the version they were built with.
-CONFIG_SCHEMA_VERSION = 13
+#: 14 removes current_relaxation and wind_drift_gain: numerical relaxation
+#:    and the relative stress response are internal ocean-solver constants.
+CONFIG_SCHEMA_VERSION = 14
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

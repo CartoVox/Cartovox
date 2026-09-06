@@ -155,6 +155,24 @@ def signed_plate_boundaries(width: int = 65,
         tolerances={"minimum_signal_m": 1.0})
 
 
+def wind_driven_basin(width: int = 144, height: int = 72) -> ReferenceWorld:
+    lat = np.broadcast_to((90.0 - (np.arange(height) + .5) * 180.0 / height)[:, None],
+                          (height, width))
+    lon = np.broadcast_to((-180.0 + (np.arange(width) + .5) * 360.0 / width)[None, :],
+                          (height, width))
+    land = ~((np.abs(lon) < 70) & (lat > 10) & (lat < 50))
+    wind = 8 * np.sin((lat - 30) * np.pi / 40)
+    return _world(
+        "wind-driven-basin", "Northern subtropical basin with zonal wind shear.",
+        {"land": land, "elevation": np.where(land, 500., -3000.),
+         "wind_u": wind, "wind_v": np.zeros_like(wind),
+         "reference_sst": 28 - np.abs(lat) * .4},
+        exact=("wind has no meridional component", "land encloses the basin"),
+        qualitative=("clockwise gyre with poleward western and equatorward eastern flow",
+                     "advection warms the west and cools the east"),
+        tolerances={"minimum_return_flow": .05, "minimum_coastal_anomaly_c": .2})
+
+
 BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "tilted-plane": tilted_plane,
     "cone": cone,
@@ -165,6 +183,7 @@ BUILDERS: dict[str, Callable[[int, int], ReferenceWorld]] = {
     "rain-shadow-transect": rain_shadow_transect,
     "zonal-strips": zonal_ocean_continent_strips,
     "signed-plate-boundaries": signed_plate_boundaries,
+    "wind-driven-basin": wind_driven_basin,
 }
 
 

@@ -9,13 +9,14 @@ import pytest
 from world.climate import Climate
 from world.config import CONFIG
 from world.sphere import Grid
+from world.reference_worlds import wind_driven_basin
 
 
 def make_climate(width=144, height=72, *, terrain="basin", **overrides):
     grid = Grid(width, height, CONFIG.radius_km)
     lat, lon = grid.lat2d_deg, grid.lon2d_deg
     if terrain == "basin":
-        land = ~((abs(lon) < 70) & (lat > 10) & (lat < 50))
+        land = wind_driven_basin(width, height).fields["land"]
     elif terrain == "channel":
         land = ~((lat < -45) & (lat > -65))
     else:
@@ -25,9 +26,8 @@ def make_climate(width=144, height=72, *, terrain="basin", **overrides):
 
 
 @pytest.mark.parametrize("shape", [(64, 32), (65, 33), (144, 72)])
-@pytest.mark.parametrize("relaxation", [0.8, 1.2, 1.9])
-def test_production_sweeps_do_not_amplify_coastline_checkerboards(shape, relaxation):
-    c = make_climate(*shape, current_relaxation=relaxation)
+def test_production_sweeps_do_not_amplify_coastline_checkerboards(shape):
+    c = make_climate(*shape)
     u = 8 * np.sin((c.g.lat2d_deg - 30) * np.pi / 40)
     cu, cv = c.ocean_currents(u, np.zeros_like(u))
     # The former 1.20 Jacobi update reached ~1e123 with only 900 sweeps,
@@ -42,9 +42,9 @@ def test_production_sweeps_do_not_amplify_coastline_checkerboards(shape, relaxat
 @pytest.mark.parametrize("shape", [(144, 72), (288, 144)])
 def test_subtropical_basin_closes_gyre_and_carries_heat(shape):
     c = make_climate(*shape)
+    reference = wind_driven_basin(*shape)
     lat, lon = c.g.lat2d_deg, c.g.lon2d_deg
-    u = 8 * np.sin((lat - 30) * np.pi / 40)
-    v = np.zeros_like(u)
+    u, v = reference.fields["wind_u"], reference.fields["wind_v"]
     cu, cv = c.ocean_currents(u, v)
     west = (lon < -40) & (lon > -65) & (lat > 20) & (lat < 40)
     east = (lon > 40) & (lon < 65) & (lat > 20) & (lat < 40)
@@ -56,7 +56,7 @@ def test_subtropical_basin_closes_gyre_and_carries_heat(shape):
     assert cv[east].mean() < -0.05
     assert cu[north].mean() > 0.1
     assert cu[south].mean() < -0.1
-    a = c.current_sst_anomaly(cu, cv, 28 - abs(lat) * 0.4)
+    a = c.current_sst_anomaly(cu, cv, reference.fields["reference_sst"])
     assert a[west].mean() > 0.2
     assert a[east].mean() < -0.2
     reverse_u, reverse_v = c.ocean_currents(-u, -v)
@@ -66,7 +66,7 @@ def test_subtropical_basin_closes_gyre_and_carries_heat(shape):
 
 @pytest.mark.parametrize("terrain", ["ocean", "channel"])
 def test_unobstructed_zonal_wind_drives_continuous_current(terrain):
-    c = make_climate(terrain=terrain, current_relaxation=1.2)
+    c = make_climate(terrain=terrain)
     u = np.full(c.land.shape, 8.)
     cu, cv = c.ocean_currents(u, np.zeros_like(u))
     assert np.min(cu[c.ocean]) > 0.0
@@ -75,7 +75,7 @@ def test_unobstructed_zonal_wind_drives_continuous_current(terrain):
 
 
 def test_maximum_saved_iteration_count_remains_finite():
-    c = make_climate(64, 32, current_iterations=8000, current_relaxation=1.2)
+    c = make_climate(64, 32, current_iterations=8000)
     u = 8 * np.sin(c.g.lat2d)
     cu, cv = c.ocean_currents(u, np.zeros_like(u))
     assert abs(c.stream_function).max() < 1e5

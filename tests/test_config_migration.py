@@ -76,6 +76,15 @@ class LoadSavedConfigTests(unittest.TestCase):
         self.assertEqual(report["unknown_fields"], ["an_ancient_removed_knob"])
         self.assertFalse(hasattr(cfg, "an_ancient_removed_knob"))
 
+    def test_retired_ocean_solver_controls_cannot_override_the_solver(self):
+        saved = full_config()
+        saved.update(current_relaxation=1.2, wind_drift_gain=5000.0)
+        cfg, report = load_saved_config(saved)
+        self.assertEqual(report["unknown_fields"],
+                         ["current_relaxation", "wind_drift_gain"])
+        self.assertFalse(hasattr(cfg, "current_relaxation"))
+        self.assertFalse(hasattr(cfg, "wind_drift_gain"))
+
     def test_the_schema_version_field_is_not_mistaken_for_a_setting(self):
         _cfg, report = load_saved_config(full_config())
         self.assertNotIn(SCHEMA_VERSION_FIELD, report["unknown_fields"])

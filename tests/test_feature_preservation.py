@@ -94,14 +94,19 @@ def test_workspaces_workflows_and_controls_are_additive():
 def test_existing_exposed_settings_cannot_be_hidden():
     baseline, current = _baseline(), build_feature_surface()
     current_fields = {row["name"]: row for row in current["config"]["fields"]}
+    # Explicitly retired in schema 14: numerical solver controls, not planet
+    # properties. Other historical fields must still be preserved.
+    retired_solver_fields = {"current_relaxation", "wind_drift_gain"}
+    assert retired_solver_fields.isdisjoint(current_fields)
     _assert_preserved(
         "PlanetConfig fields",
-        _identities(baseline["config"]["fields"], "name"),
+        _identities(baseline["config"]["fields"], "name") - retired_solver_fields,
         current_fields,
     )
     hidden = sorted(
         row["name"] for row in baseline["config"]["fields"]
-        if row["exposed"] and not current_fields[row["name"]]["exposed"]
+        if row["name"] not in retired_solver_fields
+        and row["exposed"] and not current_fields[row["name"]]["exposed"]
     )
     assert not hidden, f"existing Studio settings became unreachable: {hidden}"
     _assert_preserved(

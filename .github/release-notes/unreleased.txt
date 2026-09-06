@@ -4,10 +4,11 @@ These changes are in development and have not been assigned to a published relea
 
 ## Ocean currents and sea-surface temperatures
 
-- Fix an unstable circulation solve that amplified grid noise into tangled arrows, spurious small gyres and weak apparent wind response. Saved settings using the old relaxation value are handled safely.
+- Fix an unstable circulation solve that amplified grid noise into tangled arrows, spurious small gyres and weak apparent wind response. Numerical relaxation and drift scaling are now internal solver constants; the two old settings are removed and reported as unused when loading older configurations.
 - Balance the basin-circulation and direct wind-drift terms so gyres retain their return flow and unobstructed circumpolar channels carry wind-driven currents. Currents represent the annual wind response.
 - Keep SST transport and mixing over water, preserve the reference climate when currents are absent, and stop stretching tiny temperature residuals into multi-degree anomalies. The final current-induced anomaly retains a zero ocean mean at each latitude.
 - Current streamlines now account for longitude spacing with latitude and stop at land.
+- Full-world calibration now measures ocean temperature, current speed, adjacent opposing currents, SST anomaly magnitude and zonal bias alongside the existing climate and biome metrics.
 - Existing worlds need regeneration or re-simulation to update their saved currents, temperatures and dependent climate fields. Re-rendering a saved map alone only updates arrow presentation.
 
 ## 3D voxel terrain explorer

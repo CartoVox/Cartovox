@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="saved world folder: archive, moisture budget, "
                              "hydrology graph, and settlement routes")
     parser.add_argument("--references", action="store_true",
-                        help="include the nine analytical reference contracts")
+                        help="include the analytical reference contracts")
     parser.add_argument("--output", type=Path,
                         help="optional JSON report destination")
     args = parser.parse_args(argv)

@@ -10,6 +10,7 @@ outputs/
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
+!/docs/OCEAN-CURRENT-VALIDATION.md
 !/assets/fonts/README.md
 !/web/vendor/fonts/README.md
 
@@ -24,6 +25,8 @@ outputs/
 *.pdf
 !docs/screenshots/*.png
 !docs/screenshots/*.jpg
+!docs/scientific-evidence/ocean-currents-2026-09-06/*.png
+!docs/scientific-evidence/ocean-currents-2026-09-06/*.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
