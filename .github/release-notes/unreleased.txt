@@ -12,6 +12,14 @@ These changes are in development and have not been assigned to a published relea
 - Concurrent editing-background and composition previews return independent images instead of sharing a preview file.
 - Named recipes and each world's last composition keep every embedded stamp once, shared by content, within a stated browser-storage budget. Older last-compositions are dropped first when the budget is exceeded, and a save that cannot fit is refused with the reason instead of failing silently. A layer color override on Stamps and shapes now says that it flattens imported art into silhouettes.
 
+## Render Studio: illustrated terrain art
+
+- A new Illustrated realm recipe paints the saved world like a storybook map: watercolour land cover with dark forest floors, olive uplands, snow above each biome's snowline, wet banks and a luminous shoreline; original hand-drawn mountain and hill glyphs placed by saved relief with snow caps, ink creases and hatching; conifer, broadleaf and tropical tree stamps placed by saved canopy and biome; and soft mist over the highest ground. Terrain, canopy and biomes are read, never changed.
+- Volcanoes with glowing craters, lava streaks and smoke plumes stand on saved arc and subduction seams, hotspot provinces and the Firelands and Ashlands; dead trees stand on ash, blight, dry country and the treeline; reed tufts fill open wetlands. Ice caps and sea ice crack into floes, salt pans crack, deserts ripple with dunes, grasslands streak, reef shallows show pale turquoise and volcanic ground is dusted with ash.
+- Painted land cover, Mountains, hills and volcanoes, Forests and Mountain mist are separate export layers that can be added to any composition and reordered like the others. Mountain and forest layers have Size and Density style controls, saved with recipes.
+- The new Illustrated palette pairs sapphire deeps with luminous cyan shallows and gives Render Studio lakes and rivers the same cyan; it is also available in Map colors. Decorative detail now grains the ocean as well as the land.
+- Glyphs are placed at sheet fractions from the world's own seed, so a 1K preview carries the same forests and ranges as the 16K export and every tile agrees with its neighbours. Sea ice is painted where the saved annual ice cover is dense.
+
 ## Render Studio: titles, captions and place labels
 
 - Add positioned map titles and captions in Render Studio. Edit text, size and percentage positions, or click a preview to place a caption, compass or scale bar. Captions are included in saved recipes and render manifests.

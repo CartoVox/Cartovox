@@ -29,7 +29,7 @@ def test_recipes_render_distinct_drawings_without_changing_world(world, tmp_path
     assert hashlib.sha256(source.read_bytes()).digest() == before
 
 
-@pytest.mark.parametrize("layer", ["realms", "contours", "settlements", "compass", "scale_bar", "vignette"])
+@pytest.mark.parametrize("layer", ["realms", "contours", "settlements", "compass", "scale_bar", "vignette", "paint", "mountains", "forests", "clouds"])
 def test_new_layers_have_identical_pixels_across_tile_boundaries(world, layer):
     appearance = {"layer_styles": {layer: {"opacity": .6, "size": 2, "width": 2}}, "scale_unit": "mi"}
     plan = rs.plan(world, resolution=512, layers=[layer], appearance=appearance)

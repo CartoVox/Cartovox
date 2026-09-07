@@ -57,6 +57,12 @@ RECIPES = (
             "ocean land contours rivers coastline labels scale_bar",
             filter="grayscale", layer_styles={"ocean": {"color": "#ffffff"},
                 "land": {"color": "#ffffff"}, "contours": {"opacity": .3}}),
+    _recipe("illustrated", "Illustrated realm", "Painted land, hand-drawn mountains, forests and mist over luminous water.",
+            "ocean paint relief lakes rivers coastline mountains forests clouds settlements labels scale_bar compass vignette",
+            map_style="illustrated",
+            layer_styles={"relief": {"opacity": .28}, "coastline": {"color": "#2a6f7a", "opacity": .35, "width": .75},
+                          "labels": {"color": "#2b2a24", "halo_color": "#f1ecd6"},
+                          "settlements": {"color": "#4a2f24", "size": .7}, "vignette": {"opacity": .7}}),
     _recipe("landmass", "Pure landmass", "A clean silhouette to trace or paint over.",
             "ocean land coastline", layer_styles={"land": {"color": "#f7f4e8"},
                                                      "ocean": {"color": "#a8c7d6"}}),
@@ -99,10 +105,10 @@ def clean_appearance(value, layer_ids):
         raise ValueError("layer_styles must name known layers")
     result["layer_styles"] = {}
     for layer, spec in styles.items():
-        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "halo_color", "halo_width", "font", "symbol", "x", "y"}:
+        if not isinstance(spec, dict) or set(spec) - {"opacity", "color", "width", "size", "density", "halo_color", "halo_width", "font", "symbol", "x", "y"}:
             raise ValueError(f"invalid style for {layer}")
         clean = {}
-        for key in ("opacity", "width", "size", "halo_width"):
+        for key in ("opacity", "width", "size", "density", "halo_width"):
             if key in spec:
                 low, high = (0, 1) if key == "opacity" else (0, 4) if key == "halo_width" else (.25, 4)
                 clean[key] = _number(spec[key], low, high, f"{layer} {key}")
