@@ -1,6 +1,7 @@
 /* Caption settings and copied drawing paths shared by recipes and controls. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderLettering=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const curves=typeof module!=='undefined'&&module.exports?require('./render-curves.js'):globalThis.AtlasRenderCurves;
   const DEFAULT={text:'New caption',x:50,y:10,size:1,angle:0,curve:0,spacing:0,font:'layer',path:[],path_offset:50};
   function number(value,low,high,label){
     if(!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<low||Number(value)>high)throw Error(`Caption ${label} must be between ${low} and ${high}.`);
@@ -25,7 +26,7 @@
   function copyPath(object,catalog){
     if(!object||!['path','polygon','line','ellipse'].includes(object.kind))throw Error('Choose a drawn path, polygon, line or ellipse.');
     const closed=['polygon','ellipse'].includes(object.kind);
-    const points=(object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);
+    const points=(object.handles?.length?curves.sample(object):object.points?.length?object.points:catalog.object_symbols[object.kind].paths[0].points).map(p=>[...p]);
     if(closed&&points[0].some((v,i)=>v!==points.at(-1)[i]))points.push([...points[0]]);
     const angle=object.angle*Math.PI/180,scale=object.size/2;
     const transformed=points.map(([x,y])=>{x*=scale*object.aspect*(object.flip?-1:1);y*=scale;return [x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)];});

@@ -2330,7 +2330,7 @@
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork</option><option value="mask-erase">Erase selected object mask</option><option value="mask-restore">Restore selected object mask</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork</option><option value="mask-erase">Erase selected object mask</option><option value="mask-restore">Restore selected object mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
                   <details class="render-scene-controls">
@@ -2390,6 +2390,17 @@
                     </div>
                     <p id="render-mask-status" class="side-note" role="status"></p>
                     <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm">Clear selected object mask</button>
+                  </details>
+                  <details><summary>Curve and point editing</summary>
+                    <p class="side-note">Choose Edit drawing points to move anchors and their curve handles. Smoothing replaces handles; straightening keeps anchors. Split adds an anchor without changing a curve's shape. Removing an anchor reconnects its neighbors.</p>
+                    <label>Active anchor <select id="render-curve-anchor"></select></label>
+                    <div class="btn-row">
+                      <button id="btn-curve-smooth" type="button" class="btn btn-ghost btn-sm">Smooth drawing</button>
+                      <button id="btn-curve-straight" type="button" class="btn btn-ghost btn-sm">Straighten drawing</button>
+                      <button id="btn-curve-split" type="button" class="btn btn-ghost btn-sm">Split after anchor</button>
+                      <button id="btn-curve-remove" type="button" class="text-btn">Remove anchor</button>
+                    </div>
+                    <p id="render-curve-status" class="side-note" role="status"></p>
                   </details>
                   <div class="btn-row">
                     <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm">Finish drawing</button>
@@ -4651,6 +4662,7 @@
   <script src="render-scenes.js"></script>
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
+  <script src="render-curves.js"></script>
   <script src="render-objects.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>

@@ -34,7 +34,7 @@ def clean_masks(value):
 
 def mask_geometry(item,stroke,width,height):
     from .map_objects import geometry
-    points=geometry({**item,'kind':'path','points':stroke['points']},width,height)[0][0]
+    points=geometry({**item,'kind':'path','points':stroke['points'],'handles':[]},width,height)[0][0]
     scale=width*item['size']/200
     return points,max(1,stroke['width']*scale),stroke['feather']*scale
 

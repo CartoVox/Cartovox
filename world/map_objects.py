@@ -39,12 +39,13 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "",
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
-           "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": []}
+           "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
 
 
 def clean_objects(value, assets=None):
     from .map_paint import clean_masks, BLENDS, MAX_MASK_POINTS
     from .cartography import _number
+    from .map_curves import clean_handles
     if not isinstance(value, list) or len(value) > 200:
         raise ValueError("use at most 200 map objects")
     result, seen = [], set()
@@ -90,6 +91,7 @@ def clean_objects(value, assets=None):
             item["points"].append([_number(v, -1, 1, "drawing point") for v in point])
         if item["kind"] in ("path", "polygon") and points and len(points) < (3 if item["kind"] == "polygon" else 2):
             raise ValueError("a drawing needs at least two points (three for polygons)")
+        item["handles"]=clean_handles(item["handles"],item["kind"],item["points"])
         if assets is not None:
             ids = {asset["id"] for asset in assets}
             if (item["kind"] == "art" and item["asset"] not in ids) or (item["texture"] and item["texture"] not in ids):
@@ -148,14 +150,22 @@ def art_transform(item, art, size, origin, width, height, repeat=False):
     return art.transform(size, Image.Transform.AFFINE, (*matrix[0],offset[0],*matrix[1],offset[1]), Image.Resampling.BICUBIC)
 
 
-def geometry(item, width, height):
+def transform_points(item, points, width, height):
     angle = math.radians(item["angle"])
     rotate = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
     scale = width * item["size"] / 200
     factors = [scale * item["aspect"] * (-1 if item["flip"] else 1), scale]
-    origin = [width * item["x"] / 100, height * item["y"] / 100]
-    return [(np.asarray(p["points"]) * factors @ rotate.T + origin, p)
-            for p in object_paths(item)]
+    return np.asarray(points)*factors @ rotate.T + [width*item["x"]/100,height*item["y"]/100]
+
+
+def geometry(item, width, height):
+    if item.get('handles'):
+        from .map_curves import flatten
+        points=transform_points(item,item['points'],width,height)
+        handles=transform_points(item,item['handles'],width,height)
+        closed=item['kind']=='polygon'
+        return [(flatten(points,handles,closed),path([],closed,closed))]
+    return [(transform_points(item,p['points'],width,height),p) for p in object_paths(item)]
 
 
 def render_objects(window, cache):
@@ -263,6 +273,12 @@ def svg_document(appearance, width, height):
                     "stroke-width":str(weight),"stroke-linejoin":"round","stroke-linecap":"round" if item["kind"]=="path" and item["dash"]=="solid" else "butt"}
                 if item["dash"] != "solid":
                     attrs["stroke-dasharray"] = f"{weight*5} {weight*3}" if item["dash"] == "dashed" else f"{weight} {weight*2}"
-                ET.SubElement(drawing,"polygon" if spec["closed"] else "polyline",attrs)
+                if item.get('handles'):
+                    from .map_curves import svg_path
+                    attrs.pop('points')
+                    attrs['d']=svg_path(transform_points(item,item['points'],width,height),transform_points(item,item['handles'],width,height),item['kind']=='polygon')
+                    ET.SubElement(drawing,'path',attrs)
+                else:
+                    ET.SubElement(drawing,"polygon" if spec["closed"] else "polyline",attrs)
         map_paint.svg_erase(parent,group,defs,item,width,height)
     return ET.tostring(root, encoding="unicode")

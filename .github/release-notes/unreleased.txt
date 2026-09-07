@@ -4,6 +4,9 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Draw smooth Bézier paths and polygons, or smooth an existing drawing. Edit anchors and independent curve handles, split segments without changing their shape, remove anchors, or straighten a drawing, with undo/redo and lock protection.
+- Curved artwork retains textures, masks, shadows, transforms and line styles. Recipes preserve handles, objects.svg exports native cubic paths, and tiled PNG rendering preserves joins. Captions can follow a sampled copy of the curve.
+
 - Paint soft colored strokes and round dabs in Render Studio. Artwork supports soft edges and Normal, Multiply or Screen blending, including imported stamps and textured drawings.
 - Erase earlier artwork with editable eraser objects, or paint erase/restore masks on a selected stamp. Masks follow transforms and preserve source transparency. Clear, undo, duplicate, hide or reorder edits without changing the underlying map.
 - Painting effects persist in compositions, recipes, render manifests and editable objects.svg. PNG masks preserve tiled joins; SVG feathering uses vector bands. Blending and erasing stay within the Stamps and shapes layer.
