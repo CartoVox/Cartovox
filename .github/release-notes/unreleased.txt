@@ -4,6 +4,9 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Render Studio adds an interactive Stamps and shapes canvas with twelve original vector symbols. Place and drag artwork, adjust rotation, size, stretch, colors and opacity, then duplicate, hide, lock or reorder objects. Undo/redo covers the last 40 object edits.
+- Saved recipes now preserve up to 200 decoration objects. Render bundles include an editable objects.svg decoration layer as well as the composited PNG layer. This artwork does not modify simulated terrain or settlement data.
+
 - Render Studio now supports individual place-label editing: search saved names, change display text, choose typography and size, hide a name, or position its text using percentages or a preview click. Reset restores automatic lettering. Edits travel with recipes and render manifests without changing settlement positions or canonical names, and mismatched world/place identities are reported and ignored.
 
 - Creating another Render Studio bundle now keeps every composition as a separate saved render, including repeated renders at the same style and resolution. Existing bundles remain viewable and downloadable.

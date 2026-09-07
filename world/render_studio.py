@@ -51,7 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
-from . import cartography
+from . import cartography, map_objects
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +143,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "North-up compass rose."},
     {"id": "captions", "label": "Titles and captions", "kind": "ink",
      "note": "Positioned text saved with this composition recipe."},
+    {"id": "objects", "label": "Stamps and shapes", "kind": "ink",
+     "note": "Author-placed vector decorations; not terrain or settlement data."},
     {"id": "vignette", "label": "Vignette", "kind": "shade",
      "note": "Soft darkening at the sheet edge."},
 )
@@ -713,6 +715,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                source=f"{len(records)} saved features")
     have["captions"].update(available=bool(appearance["page_labels"]),
         reason="add a title or caption to this composition", source="composition recipe")
+    have["objects"].update(available=any(item["visible"] for item in appearance["objects"]),
+        reason="add a stamp or shape in the decoration editor", source="author composition artwork")
     edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
     placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
         sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
@@ -1554,6 +1558,7 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "contours": cartography.contours,
     "settlements": cartography.settlements,
     "captions": cartography.captions,
+    "objects": map_objects.render_objects,
     "landmarks": cartography.landmarks,
     "roads": lambda window, cache: cartography.routes(window, cache, "roads"),
     "sea_lanes": lambda window, cache: cartography.routes(window, cache, "sea_lanes"),
@@ -1733,6 +1738,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         },
     }
 
+    if "objects" in layer_ids:
+        with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
+            handle.write(map_objects.svg_document(manifest["appearance"], width, height))
+        manifest["object_svg"] = "objects.svg"
     from .manifest import atomic_write_json
     atomic_write_json(os.path.join(out_dir, "render_manifest.json"), manifest)
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as handle:
@@ -1761,6 +1770,7 @@ def readme(manifest: Dict[str, Any]) -> str:
     lines += [
         "",
         "The manifest stores the complete appearance recipe and layer order.",
+        "When included, objects.svg is the editable Stamps and shapes layer only.",
         "",
         "How each field was resampled",
         "-" * 28,
@@ -1997,6 +2007,8 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "single_image_max_width": SINGLE_IMAGE_MAX_WIDTH,
         "recipes": list(cartography.RECIPES),
         "appearance_defaults": cartography.DEFAULTS,
+        "object_symbols": map_objects.SYMBOLS,
+        "object_defaults": map_objects.DEFAULT,
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }

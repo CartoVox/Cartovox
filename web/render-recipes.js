@@ -6,6 +6,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
+  const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   const FORMAT = 'atlas-cartography-recipe';
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -70,6 +71,7 @@
         || typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error('Captions need 1–160 printable characters.');
       return {text: item.text.trim(), x: number(item.x ?? 50, 0, 100), y: number(item.y ?? 10, 0, 100), size: number(item.size ?? 1, .25, 4)};
     });
+    appearance.objects = objectTools.validate(appearance.objects, catalog);
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');
@@ -80,10 +82,11 @@
         detail: number(input.detail || 0, 0, 1), textures: {}}};
   }
 
-  function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType}) {
+  function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType, request, settings}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     const placeEditor = placeLabels.create({document: doc, studio, state, changed: update, message, renderLayers});
+    const objectEditor = objectTools.create({document: doc, studio, state, changed: update, message, renderLayers, request, settings, URL: urls});
     let recipes = [];
     let current = 'custom';
     let loadedWorld = null;
@@ -123,7 +126,7 @@
     function update() {
       current = 'custom';
       if (node('render-recipe')) node('render-recipe').value = current;
-      changed();
+      objectEditor.refresh(); changed();
     }
     function apply(recipe) {
       const safe = validate(recipe, studio.catalog);
@@ -174,7 +177,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      renderLayers(); renderCaptions(); placeEditor.render();
+      renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -257,7 +260,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true; placeEditor.init();
+      alive = true; placeEditor.init(); objectEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -377,7 +380,7 @@
         finally { e.target.value = ''; }
       });
     }
-    return {init, render, persist, update, setLabelCatalog: placeEditor.setCatalog, dispose() { placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+    return {init, render, persist, update, setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY};
 }));

@@ -2324,6 +2324,52 @@
                 <p class="side-note">Top layer first. Use the arrows to change stacking order; open Style for opacity, colors, line widths and sizes. Preview composition to see your changes.</p>
                 <div id="render-layers" class="render-layers render-layer-stack"></div>
 
+                <details class="render-appearance render-object-editor">
+                  <summary>Stamps and shapes</summary>
+                  <p class="side-note">Add artwork to this composition. These objects do not change terrain, settlements or world lore.</p>
+                  <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
+                  <p id="render-object-bg-status" class="side-note" role="status"></p>
+                  <div class="render-row">
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option></select></label>
+                    <label>Stamp or shape <select id="render-object-kind"></select></label>
+                  </div>
+                  <svg id="render-object-canvas" viewBox="0 0 1000 500" role="img" aria-label="Map decoration canvas"></svg>
+                  <p class="side-note">Place or drag objects here. Use Preview composition for final layer order and color filters. Exact positions and transforms are available below.</p>
+                  <div class="btn-row">
+                    <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>
+                    <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm">Undo object edit</button>
+                    <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm">Redo object edit</button>
+                  </div>
+                  <p id="render-object-count" class="side-note"></p>
+                  <label>Selected object <select id="render-object-list" size="4"></select></label>
+                  <label><input id="render-object-lock" type="checkbox"> Lock selected object</label>
+                  <fieldset id="render-object-fields" disabled>
+                    <div class="render-row">
+                      <label>Object name <input id="render-object-name" maxlength="80" required></label>
+                      <label>Horizontal (%) <input id="render-object-x" type="number" min="0" max="100" step="0.1" required></label>
+                      <label>Vertical (%) <input id="render-object-y" type="number" min="0" max="100" step="0.1" required></label>
+                      <label>Size (% of sheet width) <input id="render-object-size" type="number" min="0.25" max="10" step="0.05" required></label>
+                      <label>Width stretch <input id="render-object-aspect" type="number" min="0.25" max="4" step="0.05" required></label>
+                      <label>Rotation (°) <input id="render-object-angle" type="number" min="-180" max="180" step="1" required></label>
+                      <label>Opacity <input id="render-object-opacity" type="number" min="0" max="1" step="0.05" required></label>
+                      <label>Stroke width <input id="render-object-width" type="number" min="0.25" max="8" step="0.25" required></label>
+                      <label>Ink <input id="render-object-stroke" type="color"></label>
+                      <label>Fill <input id="render-object-fill" type="color"></label>
+                    </div>
+                    <label><input id="render-object-no-fill" type="checkbox"> No fill</label>
+                    <label><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
+                    <label><input id="render-object-visible" type="checkbox"> Visible</label>
+                    <button id="btn-object-apply" type="button" class="btn btn-ghost btn-sm">Apply object changes</button>
+                  </fieldset>
+                  <div class="btn-row">
+                    <button id="btn-object-copy" type="button" class="btn btn-ghost btn-sm">Duplicate object</button>
+                    <button id="btn-object-up" type="button" class="btn btn-ghost btn-sm">Raise object</button>
+                    <button id="btn-object-down" type="button" class="btn btn-ghost btn-sm">Lower object</button>
+                    <button id="btn-object-delete" type="button" class="text-btn">Delete object</button>
+                  </div>
+                  <p class="side-note">Objects are saved with recipes. Render bundles include this decoration layer as editable objects.svg as well as PNG artwork.</p>
+                </details>
+
                 <details class="render-appearance">
                   <summary>Place label editing</summary>
                   <p class="side-note">Choose a saved place to change its lettering. Settlement positions and canonical names stay in the world. Manual positions set the text center as a percentage from the sheet's top left.</p>
@@ -4503,6 +4549,7 @@
   <script src="climate-lab.js"></script>
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
+  <script src="render-objects.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-recipes.js"></script>
   <script src="render-studio.js"></script>
