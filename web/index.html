@@ -2705,6 +2705,97 @@
                 </div>
               </section>
 
+              <section id="weather-year-panel" class="weather-year-panel hidden"
+                       aria-label="Weather year">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow">Weather</span>
+                    <strong>A year in motion</strong></div>
+                  <button id="btn-close-weather-year" class="icon-btn" type="button"
+                          aria-label="Close the weather year">×</button>
+                </div>
+                <div class="weather-year-body" data-no-hints>
+                  <div class="weather-year-row">
+                    <label class="weather-year-field"><span>Layer</span>
+                      <select id="weather-year-layer" aria-label="Weather layer"></select></label>
+                    <label class="weather-year-field"><span>Steps</span>
+                      <select id="weather-year-steps" aria-label="Steps through the year">
+                        <option value="12" selected>12 a year</option>
+                        <option value="24">24 a year</option>
+                        <option value="48">48 a year</option>
+                      </select></label>
+                    <label class="weather-year-toggle"><input id="weather-year-wind"
+                        type="checkbox" checked> Wind</label>
+                    <label class="weather-year-toggle"><input id="weather-year-currents"
+                        type="checkbox"> Currents</label>
+                    <label class="weather-year-toggle"><input id="weather-year-ice"
+                        type="checkbox" checked> Ice edge</label>
+                  </div>
+                  <div id="weather-year-stage" class="weather-year-stage">
+                    <canvas id="weather-year-canvas" width="720" height="360"
+                            aria-label="Weather map of the whole world"></canvas>
+                    <canvas id="weather-year-particles" width="720" height="360"
+                            aria-hidden="true"></canvas>
+                    <canvas id="weather-year-storms" width="720" height="360"
+                            aria-hidden="true"></canvas>
+                    <div id="weather-year-reading" class="weather-year-reading hidden"
+                         aria-hidden="true"></div>
+                  </div>
+                  <div class="weather-year-row weather-year-transport">
+                    <button id="btn-weather-year-play" class="btn btn-ghost btn-sm"
+                            type="button" aria-pressed="false">Play</button>
+                    <input id="weather-year-step" type="range" min="0" max="11"
+                           step="1" value="0" aria-label="Step through the year">
+                    <select id="weather-year-speed" aria-label="Playback speed">
+                      <option value="1400">Slow</option>
+                      <option value="800" selected>Normal</option>
+                      <option value="400">Fast</option>
+                    </select>
+                  </div>
+                  <div id="weather-year-date" class="weather-year-date" role="status"
+                       aria-live="polite"></div>
+                  <div id="weather-year-legend" class="weather-year-legend"></div>
+                  <h5>This year's storms</h5>
+                  <div class="weather-year-row weather-year-sheet">
+                    <label class="weather-year-field"><span>Weather seed</span>
+                      <input id="weather-year-seed" type="number" min="0" max="2147483647"
+                             step="1" aria-label="Weather seed"></label>
+                    <button id="btn-weather-year-randomize" class="btn btn-ghost btn-sm"
+                            type="button" title="Draw a new year with a random weather seed; the world itself is untouched">Randomize</button>
+                    <label class="weather-year-field"><span>Storms</span>
+                      <select id="weather-year-frequency" aria-label="Storm frequency">
+                        <option value="0.5">Rare</option>
+                        <option value="1" selected>Normal</option>
+                        <option value="1.5">Busy</option>
+                        <option value="2">Relentless</option>
+                      </select></label>
+                    <label class="weather-year-field"><span>Strength</span>
+                      <select id="weather-year-intensity" aria-label="Storm strength">
+                        <option value="0.5">Mild</option>
+                        <option value="1" selected>Normal</option>
+                        <option value="1.5">Fierce</option>
+                      </select></label>
+                    <label class="weather-year-field"><span>Year</span>
+                      <select id="weather-year-variability" aria-label="Year to year variability">
+                        <option value="0">Steady</option>
+                        <option value="0.5" selected>Normal</option>
+                        <option value="1">Wild</option>
+                      </select></label>
+                    <label class="weather-year-toggle"><input id="weather-year-storms-toggle"
+                        type="checkbox" checked> Show storms</label>
+                    <button id="btn-weather-year-save" class="btn btn-ghost btn-sm" type="button"
+                            title="Keep this seed and these dials beside the world, so the same year greets you next time and the Travel tab plans by it">Save sheet</button>
+                    <button id="btn-weather-year-forget" class="btn btn-ghost btn-sm" type="button"
+                            title="Forget the saved sheet; the world returns to its own seed and the normal dials">Forget</button>
+                    <span id="weather-year-sheet-status" class="side-note weather-year-sheet-status"
+                          role="status" aria-live="polite"></span>
+                  </div>
+                  <div id="weather-year-summary" class="weather-year-summary" role="status"
+                       aria-live="polite"></div>
+                  <ol id="weather-year-log" class="weather-year-log"></ol>
+                  <p id="weather-year-note" class="side-note"></p>
+                </div>
+              </section>
+
               <section id="lore-overlay-panel" class="lore-overlay-panel hidden"
                        aria-label="Landmarks and routes overlay filters">
                 <div class="explorer-panel-head">
@@ -2845,7 +2936,7 @@
                 <div class="map-hud-tools">
                   <button id="btn-focus-map" class="hud-action map-focus-action"
                           type="button" aria-pressed="false"
-                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
+                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
                           title="Temporarily put panels away without losing their state">
                     Focus map
                   </button>
@@ -2863,6 +2954,9 @@
                   <button id="btn-climate-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="climate-lab-panel"
                           title="Test how this world's climate answers a changed season, tilt or ocean">Climate Lab</button>
+                  <button id="btn-weather-year" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="weather-year-panel"
+                          title="Play a year of this world's weather: rain, wind, pressure, storms, ice and tides as a world-wide radar loop">Weather</button>
                   <button id="btn-director-audit" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="director-audit-panel"
                           title="Which tectonic constraints this world met">Tectonics</button>
@@ -3092,6 +3186,30 @@
             <div id="travel-results" class="travel-results">
               <div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>
             </div>
+            <section id="travel-weather" class="travel-weather hidden" data-no-hints
+                     aria-label="Weather for this journey">
+              <div class="travel-weather-head">
+                <span class="eyebrow">Weather for this journey</span>
+                <strong id="travel-weather-title">When should it leave?</strong>
+              </div>
+              <div class="travel-weather-controls">
+                <label class="travel-field travel-weather-departure"><span>Departure day</span>
+                  <input id="travel-departure-day" disabled type="range" min="0" max="364" step="1"
+                         value="0" aria-label="Departure day of the year"></label>
+                <span id="travel-departure-date" class="travel-weather-date" role="status"
+                      aria-live="polite"></span>
+                <label class="travel-field"><span>Weather seed</span>
+                  <input id="travel-weather-seed" disabled type="number" min="0" max="2147483647"
+                         step="1" aria-label="Weather seed"></label>
+                <button type="button" id="btn-travel-weather-randomize" disabled class="btn btn-ghost btn-sm"
+                        title="Draw another year of storms; the route and the world are untouched">Randomize</button>
+              </div>
+              <div id="travel-weather-summary" class="travel-weather-summary"></div>
+              <div id="travel-weather-sweep" class="travel-weather-sweep"></div>
+              <div id="travel-weather-tides" class="travel-weather-tides"></div>
+              <ol id="travel-weather-timeline" class="travel-weather-timeline"></ol>
+              <p id="travel-weather-note" class="side-note"></p>
+            </section>
           </div>
         </div>
       </section>
@@ -4678,6 +4796,7 @@
   <script src="workspace-navigation.js"></script>
   <script src="planet-classification.js"></script>
   <script src="climate-lab.js"></script>
+  <script src="weather-year.js"></script>
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
   <script src="render-scenes.js"></script>

@@ -1,0 +1,290 @@
+"""The weather year: a radar loop read from the saved climate, not solved anew.
+
+What has to hold:
+
+* a step lands on the calendar day its solar longitude implies, so the four
+  solved seasons sit on the solstices and equinoxes of the world's own year;
+* a step exactly on a solved season is that season's frame, and a step
+  between two seasons is a blend of those two and nothing else;
+* storm-prone sea needs warm water and latitude, and never paints land;
+* the ice edge is the sea colder than its own freezing point;
+* frames are half-resolution PNGs and vectors are thinned, rounded fields;
+* a world without seasonal frames says so instead of inventing a year.
+"""
+
+import io
+import json
+import os
+import tempfile
+import unittest
+
+import numpy as np
+
+from world import weather_year as wy
+from world.calendar import day_for_solar_longitude, season_boundaries
+
+SEASONS = ("midwinter", "spring", "midsummer", "autumn")
+
+
+def build_world(directory, height=60, width=120, seasonal=True,
+                currents=True, tides=True, year_days=402.0,
+                eccentricity=0.0, periapsis=0.0):
+    elevation = np.full((height, width), -2000.0)
+    elevation[20:45, 30:100] = 200.0
+    elevation[26:38, 55:80] = 2400.0
+    land = elevation > 0.0
+    latitude = np.linspace(90, -90, height)[:, None]
+    temperature = (28.0 - 0.6 * np.abs(latitude) + np.zeros((1, width))
+                   - np.maximum(elevation, 0.0) / 1000.0 * 6.2)
+    fields = {
+        "elevation": elevation,
+        "land": land,
+        "temp_annual": temperature,
+        "precip_annual": np.full((height, width), 700.0),
+    }
+    half = (height // 2, width // 2)
+    if currents:
+        fields["current_u"] = np.where(land, 0.0, 0.3)
+        fields["current_v"] = np.where(land, 0.0, -0.1)
+    if tides:
+        tide = np.zeros((height, width))
+        tide[19, 30:100] = 3.0
+        tide[45, 30:100] = 9.0
+        fields["coastal_tidal_range_m"] = tide
+    if seasonal:
+        for index, name in enumerate(SEASONS):
+            swing = [-8.0, 0.0, 8.0, 0.0][index]
+            small = temperature[:half[0] * 2:2, :half[1] * 2:2] + swing
+            fields[f"season_{name}_temperature"] = small.astype(np.float16)
+            fields[f"season_{name}_pressure"] = np.full(
+                half, float(index) - 1.5, dtype=np.float16)
+            fields[f"season_{name}_wind_u"] = np.full(
+                half, 4.0 + 2.0 * index, dtype=np.float16)
+            fields[f"season_{name}_wind_v"] = np.full(
+                half, -1.0, dtype=np.float16)
+            fields[f"season_{name}_precip_raw"] = np.full(
+                half, 1.0 + index, dtype=np.float16)
+    np.savez_compressed(os.path.join(directory, "world_data.npz"), **fields)
+    with open(os.path.join(directory, "world_config.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"seed": 4242, "radius_km": 6100.0,
+                   "axial_tilt_deg": 23.4, "width": width, "height": height,
+                   "year_length_days": year_days, "day_length_hours": 24.0,
+                   "moon_orbital_period_days": 27.0,
+                   "orbital_eccentricity": eccentricity,
+                   "periapsis_phase_deg": periapsis,
+                   "ocean_salinity_ppt": 35.0,
+                   "seasons": list(SEASONS)}, handle)
+    with open(os.path.join(directory, "world.json"), "w",
+              encoding="utf-8") as handle:
+        json.dump({"id": "w1", "name": "Test World"}, handle)
+    return directory
+
+
+class Fixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.world = build_world(cls.tmp.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+
+class CalendarPlacement(Fixture):
+    def test_solved_seasons_fall_on_the_solstices_and_equinoxes(self):
+        index = wy.year_index(self.world, steps=12)
+        marks = {row["id"]: row["day_of_year"]
+                 for row in season_boundaries(402.0)}
+        by_step = {row["index"]: row for row in index["dates"]}
+        self.assertEqual(by_step[0]["day_of_year"], marks["winter_solstice"])
+        self.assertEqual(by_step[3]["day_of_year"], marks["spring_equinox"])
+        self.assertEqual(by_step[6]["day_of_year"], marks["summer_solstice"])
+        self.assertEqual(by_step[9]["day_of_year"], marks["autumn_equinox"])
+        self.assertEqual(by_step[0]["northern_season"], "winter")
+        self.assertEqual(by_step[6]["northern_season"], "summer")
+        self.assertEqual(by_step[6]["southern_season"], "winter")
+        self.assertTrue(by_step[6]["solved"])
+        self.assertEqual(by_step[6]["solved_seasons"][0], "midsummer")
+
+    def test_a_step_between_seasons_names_both_and_its_blend(self):
+        index = wy.year_index(self.world, steps=12)
+        step = index["dates"][4]
+        self.assertFalse(step["solved"])
+        self.assertEqual(step["solved_seasons"], ["spring", "midsummer"])
+        self.assertAlmostEqual(step["blend"], 1.0 / 3.0, places=3)
+        self.assertIn("month", step["label"])
+
+    def test_solar_longitude_helper_agrees_with_the_season_marks(self):
+        for eccentricity, periapsis in ((0.0, 0.0), (0.25, 80.0)):
+            marks = season_boundaries(365.25, eccentricity, periapsis)
+            for mark in marks:
+                self.assertAlmostEqual(
+                    day_for_solar_longitude(
+                        mark["solar_longitude_deg"], 365.25,
+                        eccentricity, periapsis),
+                    mark["day_of_year"], places=3)
+
+    def test_an_eccentric_orbit_spaces_the_steps_unevenly_in_days(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory, eccentricity=0.3, periapsis=120.0)
+            index = wy.year_index(directory, steps=12)
+        days = [row["day_of_year"] for row in index["dates"]]
+        gaps = {round((days[(i + 1) % 12] - days[i]) % 402.0, 1)
+                for i in range(12)}
+        self.assertGreater(len(gaps), 1, "Kepler spacing should differ")
+
+
+class Blending(Fixture):
+    def test_a_step_on_a_solved_season_is_that_frame(self):
+        year = wy.load_year(self.world)
+        for index, name in enumerate(SEASONS):
+            field = wy.blended_field(year, "precip_raw", index / 4.0)
+            self.assertTrue(np.allclose(field, 1.0 + index))
+
+    def test_a_step_between_seasons_blends_only_its_two_neighbours(self):
+        year = wy.load_year(self.world)
+        field = wy.blended_field(year, "precip_raw", 0.75 + 0.125)
+        # Half way from autumn (4.0) round to midwinter (1.0).
+        self.assertTrue(np.allclose(field, 2.5))
+        low, high, weight = wy.season_blend(4, 0.875)
+        self.assertEqual((low, high), (3, 0))
+        self.assertAlmostEqual(weight, 0.5)
+
+    def test_wind_speed_layer_is_the_magnitude_of_the_blend(self):
+        year = wy.load_year(self.world)
+        speed = wy.scalar_field(year, "wind", 0, 12)
+        self.assertTrue(np.allclose(speed, np.hypot(4.0, -1.0), atol=0.05))
+
+
+class DerivedFields(Fixture):
+    def test_storm_prone_sea_needs_warmth_and_latitude_and_never_land(self):
+        year = wy.load_year(self.world)
+        storm = wy.scalar_field(year, "storm", 6, 12)
+        self.assertEqual(storm.shape, year.shape)
+        self.assertTrue(np.all(storm[year.land] == 0.0))
+        equator = np.argmin(np.abs(year.latitude_deg))
+        self.assertEqual(float(storm[equator].max()), 0.0,
+                         "no spin on the equator")
+        warm_band = (np.abs(year.latitude_deg) > 12) & (np.abs(year.latitude_deg) < 20)
+        self.assertGreater(float(storm[warm_band].max()), 0.5)
+        polar = np.abs(year.latitude_deg) > 60
+        self.assertEqual(float(storm[polar].max()), 0.0)
+
+    def test_ice_edge_is_sea_below_its_freezing_point(self):
+        year = wy.load_year(self.world)
+        temperature = wy.blended_field(year, "temperature", 0.0)
+        frozen = wy.ice_mask(year, temperature)
+        self.assertTrue(np.any(frozen))
+        self.assertFalse(np.any(frozen & year.land))
+        self.assertTrue(np.all(temperature[frozen] < year.freezing_onset_c))
+
+    def test_bounds_are_stable_across_the_year(self):
+        index = wy.year_index(self.world)
+        layers = {row["id"]: row for row in index["layers"]}
+        self.assertEqual(layers["rain"]["min"], 0.0)
+        self.assertGreaterEqual(layers["rain"]["max"], 3.9)
+        self.assertEqual(layers["pressure"]["min"], -layers["pressure"]["max"])
+        self.assertEqual(layers["temperature"]["min"],
+                         -layers["temperature"]["max"])
+        self.assertEqual(layers["storm"]["max"], 1.0)
+        self.assertTrue(layers["tide"]["available"])
+        self.assertFalse(layers["tide"]["moves"])
+
+
+class Frames(Fixture):
+    def test_a_frame_is_a_half_resolution_png(self):
+        from PIL import Image
+        png = wy.frame_png(self.world, "rain", 3, 12)
+        image = Image.open(io.BytesIO(png))
+        self.assertEqual(image.size, (60, 30))
+        self.assertEqual(image.mode, "RGB")
+
+    def test_ice_can_be_left_off_a_frame(self):
+        with_ice = wy.frame_png(self.world, "temperature", 0, 12, ice=True)
+        without = wy.frame_png(self.world, "temperature", 0, 12, ice=False)
+        self.assertNotEqual(with_ice, without)
+
+    def test_tide_paints_the_saved_range_over_sea_only(self):
+        year = wy.load_year(self.world)
+        rgb = wy.paint_frame(year, "tide", 0, 12, ice=False)
+        base = wy._base_image(year)
+        inked = np.all(rgb == np.array(wy.COAST_RGB, dtype=np.uint8), axis=-1)
+        painted = np.any(np.abs(rgb.astype(float) - base) > 2, axis=-1) & ~inked
+        # Nothing on land is painted, and nothing where no range was saved.
+        self.assertFalse(np.any(painted & year.land))
+        self.assertTrue(np.all(year.coastal_tide_m[painted] > 0))
+        # And the coasts with a tide carry the ramp, not the coastline ink.
+        ink = np.array(wy.COAST_RGB)
+        tidal = year.coast & (year.coastal_tide_m > 0)
+        self.assertTrue(np.any(tidal))
+        self.assertTrue(np.all(np.any(rgb[tidal] != ink, axis=-1)))
+
+    def test_bad_arguments_are_refused_by_name(self):
+        with self.assertRaises(ValueError):
+            wy.frame_png(self.world, "humidity", 0, 12)
+        with self.assertRaises(ValueError):
+            wy.frame_png(self.world, "rain", 12, 12)
+        with self.assertRaises(ValueError):
+            wy.frame_png(self.world, "rain", 0, 3)
+        with self.assertRaises(ValueError):
+            wy.frame_png(self.world, "rain", "three", 12)
+
+
+class Vectors(Fixture):
+    def test_wind_vectors_are_thinned_and_rounded(self):
+        data = wy.vectors(self.world, "wind", 0, 12, columns=36)
+        self.assertLessEqual(data["cols"], 36)
+        self.assertLessEqual(data["rows"], 18)
+        self.assertGreater(data["cols"], data["rows"])
+        self.assertEqual(len(data["u"]), data["rows"])
+        self.assertEqual(len(data["u"][0]), data["cols"])
+        self.assertAlmostEqual(data["u"][0][0], 4.0, places=1)
+        self.assertNotIn("sea", data)
+
+    def test_current_vectors_carry_a_sea_mask(self):
+        data = wy.vectors(self.world, "current", 0, 12, columns=60)
+        self.assertIn("sea", data)
+        self.assertEqual(len(data["sea"]), data["rows"])
+        self.assertGreater(data["speed_reference"], 0.0)
+        flat = [cell for row in data["sea"] for cell in row]
+        self.assertIn(0, flat)
+        self.assertIn(1, flat)
+
+    def test_unknown_kinds_and_sizes_are_refused(self):
+        with self.assertRaises(ValueError):
+            wy.vectors(self.world, "tide", 0, 12)
+        with self.assertRaises(ValueError):
+            wy.vectors(self.world, "wind", 0, 12, columns=10)
+
+
+class Degradation(unittest.TestCase):
+    def test_a_world_without_seasonal_frames_says_so(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory, seasonal=False)
+            index = wy.year_index(directory)
+            self.assertFalse(index["available"])
+            self.assertIn("Re-simulate", index["note"])
+            with self.assertRaises(LookupError):
+                wy.frame_png(directory, "rain", 0, 12)
+
+    def test_a_world_without_currents_or_tides_marks_them_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory, currents=False, tides=False)
+            index = wy.year_index(directory)
+            overlays = {row["id"]: row for row in index["overlays"]}
+            layers = {row["id"]: row for row in index["layers"]}
+            self.assertFalse(overlays["current"]["available"])
+            self.assertFalse(layers["tide"]["available"])
+            with self.assertRaises(LookupError):
+                wy.vectors(directory, "current", 0, 12)
+
+    def test_a_missing_world_is_a_file_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(FileNotFoundError):
+                wy.year_index(directory)
+
+
+if __name__ == "__main__":
+    unittest.main()

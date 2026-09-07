@@ -132,6 +132,7 @@ class FeedbackImprovementTests(unittest.TestCase):
             ".lore-feature-card",
             ".region-explorer",
             ".climate-lab-panel",
+            ".weather-year-panel",
             ".director-audit-panel",
             ".erosion-lab-panel",
             ".map-hud",

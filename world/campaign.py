@@ -86,6 +86,98 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
     return campaign
 
 
+WEATHER_VERDICTS = ("fair", "unsettled", "dangerous")
+WEATHER_TIMELINE_LIMIT = 420
+WEATHER_ENCOUNTER_LIMIT = 60
+WEATHER_TIDE_LIMIT = 4
+WEATHER_FLAG_LIMIT = 8
+
+
+def _number(value: Any, low: float, high: float, default: float = 0.0) -> float:
+    """A bounded number for a weather record; anything odd becomes the default."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if number != number or number in (float("inf"), float("-inf")):
+        return default
+    return round(min(high, max(low, number)), 2)
+
+
+def _texts(values: Any, limit: int, each: int) -> list[str]:
+    if not isinstance(values, (list, tuple)):
+        return []
+    out = [_text(item, each) for item in values[:limit]]
+    return [item for item in out if item]
+
+
+def _normalise_weather(value: Any) -> Dict[str, Any] | None:
+    """The weather a journey was planned by, kept compact enough to store.
+
+    The Travel tab's day-by-day reading is copied here so the table can see
+    what the party sailed into; it is a record of one plan, never re-read
+    by the simulation.
+    """
+    if not isinstance(value, Mapping):
+        return None
+    timeline = []
+    for row in (value.get("timeline") or [])[:WEATHER_TIMELINE_LIMIT]:
+        if not isinstance(row, Mapping):
+            continue
+        timeline.append({
+            "day": int(_number(row.get("day"), 0, 100000)),
+            "date": _text(row.get("date"), 80),
+            "at_sea": bool(row.get("at_sea", False)),
+            "wind_ms": _number(row.get("wind_ms"), 0, 200),
+            "wind_toward": _text(row.get("wind_toward"), 3),
+            "temperature_c": _number(row.get("temperature_c"), -150, 150),
+            "flags": _texts(row.get("flags"), WEATHER_FLAG_LIMIT, 60),
+        })
+    encounters = []
+    for row in (value.get("encounters") or [])[:WEATHER_ENCOUNTER_LIMIT]:
+        if not isinstance(row, Mapping):
+            continue
+        encounters.append({
+            "name": _text(row.get("name"), 80),
+            "kind": _text(row.get("kind"), 20) or "cyclone",
+            "category": _text(row.get("category"), 40),
+            "day": int(_number(row.get("day"), 0, 100000)),
+            "distance_km": int(_number(row.get("distance_km"), 0, 100000)),
+        })
+    tides = []
+    for row in (value.get("tides") or [])[:WEATHER_TIDE_LIMIT]:
+        if not isinstance(row, Mapping):
+            continue
+        tides.append({
+            "name": _text(row.get("name"), 80),
+            "state": _text(row.get("state"), 40),
+            "typical_range_m": _number(row.get("typical_range_m"), 0, 100),
+            "expected_range_m": _number(row.get("expected_range_m"), 0, 100),
+            "days_to_next_spring_tide": _number(
+                row.get("days_to_next_spring_tide"), 0, 1000),
+        })
+    verdict = _text(value.get("verdict"), 20).lower()
+    return {
+        "seed": int(_number(value.get("seed"), 0, 2**31 - 1)),
+        "mode": _text(value.get("mode"), 20) or "ship",
+        "departure_day": _number(value.get("departure_day"), 0, 100000),
+        "departure_date": _text(value.get("departure_date"), 80),
+        "arrival_date": _text(value.get("arrival_date"), 80),
+        "adjusted_days": _number(value.get("adjusted_days"), 0, 100000),
+        "wind_effect_pct": _number(value.get("wind_effect_pct"), -100, 100),
+        "risk": _number(value.get("risk"), 0, 1),
+        "verdict": verdict if verdict in WEATHER_VERDICTS else "unsettled",
+        "cyclones": int(_number(value.get("cyclones"), 0, 10000)),
+        "fronts": int(_number(value.get("fronts"), 0, 10000)),
+        "ice_days": int(_number(value.get("ice_days"), 0, 100000)),
+        "sheet_saved": bool(value.get("sheet_saved", False)),
+        "timeline": timeline,
+        "encounters": encounters,
+        "tides": tides,
+        "note": _text(value.get("note"), 400),
+    }
+
+
 def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
     return {
         "id": _text(value.get("id"), 80) or _identifier("track"),
@@ -96,6 +188,7 @@ def _normalise_track(value: Mapping[str, Any]) -> Dict[str, Any]:
         "colour": anno.colour(value.get("colour")),
         "player_visible": bool(value.get("player_visible", True)),
         "source": _text(value.get("source"), 40) or "authored",
+        "weather": _normalise_weather(value.get("weather")),
         "updated_at": anno.timestamp(value.get("updated_at")),
     }
 

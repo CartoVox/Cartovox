@@ -17,6 +17,7 @@
       '.lore-feature-card',
       '.region-explorer',
       '.climate-lab-panel',
+      '.weather-year-panel',
       '.director-audit-panel',
       '.erosion-lab-panel',
       '.map-measure-panel',

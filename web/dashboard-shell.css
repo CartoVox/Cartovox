@@ -936,7 +936,7 @@ body.has-map-surface-fallback { overflow: hidden; }
 
 /* One predictable inspector dock; tool switching replaces instead of stacks. */
 #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
-  .region-explorer, .climate-lab-panel, .director-audit-panel, .erosion-lab-panel) {
+  .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel) {
   top: 10px;
   right: 10px;
   left: auto;
@@ -945,6 +945,11 @@ body.has-map-surface-fallback { overflow: hidden; }
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+/* The weather year is a map, not a column of readings: it takes the width a
+   radar loop needs and leaves the rest of the dock rule alone. */
+#map-viewport .weather-year-panel {
+  width: min(820px, calc(100% - 20px));
 }
 #map-viewport :is(.cell-inspector-head, .explorer-panel-head) {
   position: sticky;
@@ -1147,7 +1152,7 @@ body.has-map-surface-fallback { overflow: hidden; }
   .shortlist-tray .btn { width: 100%; }
   .compare-page > .page-head { flex-direction: column; }
   #map-viewport :is(.cell-inspector, .lore-overlay-panel, .lore-feature-card,
-    .region-explorer, .climate-lab-panel, .director-audit-panel, .erosion-lab-panel) {
+    .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel) {
     top: auto;
     right: 8px;
     bottom: 48px;

@@ -5,6 +5,79 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignModule() {
   'use strict';
 
+  /* --- a journey's weather, as the campaign keeps it -----------------------
+     The Travel tab reads the weather day by day; the campaign keeps a
+     compact copy so the table can see what the party sailed into. */
+  function trackWeatherFromRoute(data) {
+    if (!data?.available || !data.chosen?.summary) return null;
+    const summary = data.chosen.summary;
+    const ship = data.mode === 'ship';
+    const timeline = (data.chosen.timeline || []).map(row => {
+      const flags = [];
+      (row.storms || []).forEach(storm => flags.push(
+        `${storm.name || 'winter front'} · ${storm.category} · ${storm.distance_km} km`));
+      if (row.ice) flags.push('sea ice');
+      if (Number(row.rain) >= 0.45) flags.push('rain');
+      if (ship && Number(row.alignment) < -0.2) flags.push('headwind');
+      return {
+        day: row.day, date: row.date, at_sea: Boolean(row.at_sea),
+        wind_ms: row.wind_ms, wind_toward: row.wind_toward,
+        temperature_c: row.temperature_c, flags,
+      };
+    });
+    return {
+      seed: data.seed, mode: data.mode,
+      departure_day: summary.departure_day, departure_date: summary.departure_date,
+      arrival_date: summary.arrival_date, adjusted_days: summary.adjusted_days,
+      wind_effect_pct: summary.wind_effect_pct, risk: summary.risk, verdict: summary.verdict,
+      cyclones: summary.cyclones, fronts: summary.fronts, ice_days: summary.ice_days,
+      sheet_saved: Boolean(data.sheet_saved),
+      timeline,
+      encounters: (data.chosen.encounters || []).map(row => ({
+        name: row.name, kind: row.kind, category: row.category, day: row.day,
+        distance_km: row.distance_km })),
+      tides: (data.tides || []).map(row => ({
+        name: row.name, state: row.state, typical_range_m: row.typical_range_m,
+        expected_range_m: row.expected_range_m,
+        days_to_next_spring_tide: row.days_to_next_spring_tide })),
+      note: data.note || '',
+    };
+  }
+
+  function weatherTimelineMarkdown(track, worldName = '') {
+    const weather = track?.weather;
+    if (!weather) return '';
+    const lines = [`# ${track.title || 'Journey'} — weather timeline`, ''];
+    if (worldName) lines.push(`World: ${worldName}  `);
+    lines.push(`Leaves ${weather.departure_date} · arrives ${weather.arrival_date}  `);
+    lines.push(`Verdict: ${weather.verdict} (risk ${Math.round(Number(weather.risk || 0) * 100)} of 100) · `
+      + `${weather.adjusted_days} days`
+      + (weather.mode === 'ship' ? ` · wind ${weather.wind_effect_pct > 0 ? '+' : ''}${weather.wind_effect_pct}% along the course` : '')
+      + ` · ${weather.cyclones} cyclones and ${weather.fronts} fronts within reach · ${weather.ice_days} ice days  `);
+    lines.push(`Weather seed ${weather.seed}${weather.sheet_saved ? ' (saved sheet)' : ''}`, '');
+    if (weather.tides?.length) {
+      lines.push('## Tides at the ports', '');
+      weather.tides.forEach(row => lines.push(
+        `- ${row.name}: ${row.state}, ${row.expected_range_m} m range (typical ${row.typical_range_m} m)`
+        + (row.days_to_next_spring_tide !== null && row.days_to_next_spring_tide !== undefined
+          ? `, next spring tide in ${row.days_to_next_spring_tide} days` : '')));
+      lines.push('');
+    }
+    if (weather.encounters?.length) {
+      lines.push('## Storms within reach', '');
+      weather.encounters.forEach(row => lines.push(
+        `- Day ${row.day}: ${row.name || 'winter front'} (${row.category}), ${row.distance_km} km off`));
+      lines.push('');
+    }
+    lines.push('## Day by day', '', '| Day | Date | Where | Wind | Temperature | Notes |', '| --- | --- | --- | --- | --- | --- |');
+    (weather.timeline || []).forEach(row => lines.push(
+      `| ${row.day} | ${row.date} | ${row.at_sea ? 'at sea' : 'ashore'} | ${row.wind_ms} m/s toward ${row.wind_toward} `
+      + `| ${row.temperature_c} °C | ${(row.flags || []).join('; ')} |`));
+    lines.push('');
+    if (weather.note) lines.push(`_${weather.note}_`, '');
+    return lines.join('\n');
+  }
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -516,8 +589,41 @@ function renderCampaignLinks(campaign) {
     !state.campaignPlayerMode || row.player_visible);
   el.tracks.innerHTML = tracks.length ? tracks.map(track => `
     <div class="campaign-link-row"><div><strong>${escapeHtml(track.title)}</strong><span>${Math.max(0, (track.coordinates?.length || 0) - 1)} route legs · ${escapeHtml(displayUnit('distance-km', annotations.lengthKm(track.coordinates, planetRadiusKm()), 0))}</span></div>
-      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>`
+      ${state.campaignPlayerMode ? '' : `<label class="campaign-visible-toggle"><input type="checkbox" data-campaign-track-visible="${escapeHtml(track.id)}" ${track.player_visible ? 'checked' : ''}>Players</label><button type="button" class="icon-btn" data-campaign-delete-track="${escapeHtml(track.id)}" aria-label="Remove ${escapeHtml(track.title)}">×</button>`}</div>
+    ${trackWeatherMarkup(track)}`
   ).join('') : '<p class="side-note">No known journeys yet.</p>';
+}
+
+function trackWeatherMarkup(track) {
+  const weather = track?.weather;
+  if (!weather) return '';
+  const storms = weather.cyclones || weather.fronts
+    ? `${weather.cyclones} cyclone${weather.cyclones === 1 ? '' : 's'}, ${weather.fronts} front${weather.fronts === 1 ? '' : 's'} within reach`
+    : 'no storm within reach';
+  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
+  const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</span></li>`).join('');
+  return `<details class="campaign-track-weather">
+    <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> leaves ${escapeHtml(weather.departure_date)} · ${escapeHtml(weather.adjusted_days)} days · ${escapeHtml(storms)}</summary>
+    ${tides ? `<ul class="campaign-track-tides">${tides}</ul>` : ''}
+    <ol class="campaign-track-timeline">${rows}</ol>
+    <button type="button" class="btn btn-ghost btn-sm" data-campaign-download-weather="${escapeHtml(track.id)}">Download timeline (Markdown)</button>
+  </details>`;
+}
+
+function downloadTrackWeather(track) {
+  const worldName = state.activeWorldData?.name || state.activeWorldId || '';
+  const text = weatherTimelineMarkdown(track, worldName);
+  if (!text) return false;
+  const BlobConstructor = context.Blob || (typeof Blob !== 'undefined' ? Blob : null);
+  const urlApi = context.URL || (typeof URL !== 'undefined' ? URL : null);
+  const link = document.createElement?.('a');
+  if (!BlobConstructor || !urlApi?.createObjectURL || !link) return false;
+  const href = urlApi.createObjectURL(new BlobConstructor([text], { type: 'text/markdown' }));
+  link.href = href;
+  link.download = `${String(track.title || 'journey').replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'journey'}-weather.md`;
+  link.click?.();
+  urlApi.revokeObjectURL?.(href);
+  return true;
 }
 
 function renderCampaignStudio() {
@@ -701,6 +807,7 @@ async function saveTravelRouteToCampaign() {
       initial: suggested, confirmLabel: 'Save journey',
     });
     if (!title) return;
+    const weather = trackWeatherFromRoute(state.travelWeather);
     await campaignCommand({
       action: 'save_track', campaign_id: campaign.id,
       track: {
@@ -709,12 +816,16 @@ async function saveTravelRouteToCampaign() {
         coordinates: result.route.coordinates,
         player_visible: true,
         source: 'travel_lab',
-        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`,
+        notes: `${result.mode_label}, ${result.season_label}, ${result.profile_label || 'balanced'} objective; ${Math.round(result.distance_km).toLocaleString()} km; about ${result.travel_days} days.`
+          + (weather ? ` Leaves ${weather.departure_date}; ${weather.verdict} weather, about ${weather.adjusted_days} days.` : ''),
+        weather,
       },
     });
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     switchTab('campaign');
-    setCampaignStatus('Journey saved. Drag its gold handles to revise the presented path.');
+    setCampaignStatus(weather
+      ? 'Journey saved with its weather timeline. Drag its gold handles to revise the presented path.'
+      : 'Journey saved. Drag its gold handles to revise the presented path.');
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
@@ -925,8 +1036,14 @@ function setupCampaignStudio() {
       track: { ...track, player_visible: input.checked } });
   });
   listen(el.tracks, 'click', async event => {
-    const remove = event.target.closest('[data-campaign-delete-track]');
     const campaign = activeCampaign();
+    const download = event.target.closest('[data-campaign-download-weather]');
+    if (download && campaign) {
+      const track = campaign.tracks?.find(row => row.id === download.dataset.campaignDownloadWeather);
+      if (track && downloadTrackWeather(track)) setCampaignStatus(`Weather timeline for “${track.title}” downloaded.`);
+      return;
+    }
+    const remove = event.target.closest('[data-campaign-delete-track]');
     if (!remove || !campaign) return;
     const track = campaign.tracks?.find(row => row.id === remove.dataset.campaignDeleteTrack);
     if (!await requestConfirmation({
@@ -974,9 +1091,11 @@ function setupCampaignStudio() {
       clearDraft: clearCampaignDraft,
       featureIsVisible: campaignFeatureIsVisible,
       pointerCoordinate: campaignPointerCoordinate,
+      trackWeatherMarkup,
+      downloadTrackWeather,
     });
     return controller;
   }
 
-  return { create };
+  return { create, trackWeatherFromRoute, weatherTimelineMarkdown };
 }));

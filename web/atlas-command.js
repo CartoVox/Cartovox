@@ -48,6 +48,7 @@
     ['btn-climate-explain', 'Explain climate here', 'c'],
     ['btn-region-lens', 'Regional lens', 'r'],
     ['btn-climate-lab', 'Climate Lab', 'k'],
+    ['btn-weather-year', 'Weather year', 'y'],
     ['btn-director-audit', 'Tectonics audit', 't'],
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
     ['btn-report-map', 'Report this map', null],

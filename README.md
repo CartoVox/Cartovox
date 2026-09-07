@@ -1537,8 +1537,9 @@ This was measured rather than assumed: a generated world's 121 files hash
 byte-for-byte identical across theme, text-size and density changes.
 
 Panels that float over a map — the cell inspector, Regional Lens, Climate Lab,
-Erosion Lab, the map HUD — keep a dark backing in every theme, because the
-thing they must stay readable against is the map, not the interface.
+the Weather year, Erosion Lab, the map HUD — keep a dark backing in every
+theme, because the thing they must stay readable against is the map, not the
+interface.
 
 ### Built-in themes
 

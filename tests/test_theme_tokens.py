@@ -329,8 +329,8 @@ class ParchmentLightTests(unittest.TestCase):
 #: The panels that dock over the rendered map. Their surfaces are scrims, so
 #: they stay dark in every theme — and so must their text.
 DOCK_PANELS = (".cell-inspector", ".lore-overlay-panel", ".lore-feature-card",
-               ".region-explorer", ".climate-lab-panel", ".director-audit-panel",
-               ".erosion-lab-panel")
+               ".region-explorer", ".climate-lab-panel", ".weather-year-panel",
+               ".director-audit-panel", ".erosion-lab-panel")
 
 #: The World workspace's own chrome. It lies on the map only in the redesign
 #: layout, so its exemption is scoped to that layout rather than global: below

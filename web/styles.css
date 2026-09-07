@@ -2935,7 +2935,7 @@ input[type=range]::-moz-range-thumb {
 #tab-studio > .studio-layout .sculptor,
 #tab-studio > .studio-layout #render-studio,
 .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
-.climate-lab-panel, .director-audit-panel, .erosion-lab-panel {
+.climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel {
   --ink:    var(--dock-ink);
   --ink-2:  var(--dock-ink-2);
   --ink-3:  var(--dock-ink-3);
@@ -5033,6 +5033,64 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .travel-analysis li.travel-warning span,
 .travel-warning-copy { color: var(--danger) !important; }
 
+/* ---- Weather for this journey ---------------------------------------------
+   The route is solved once; only the day it leaves changes here. */
+.travel-weather {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+  display: grid; gap: 10px;
+}
+.travel-weather-head { display: grid; gap: 2px; }
+.travel-weather-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.travel-weather-departure { flex: 1 1 240px; }
+.travel-weather-departure input[type="range"] { width: 100%; }
+.travel-weather-controls input[type="number"] { width: 14ch; }
+.travel-weather-date { font-size: 0.8rem; color: var(--ink-2); flex: 1 1 100%; }
+.travel-weather-summary .travel-metrics { margin-top: 0; }
+.travel-weather-verdict { text-transform: capitalize; }
+.travel-weather-verdict.is-fair { color: var(--ok); }
+.travel-weather-verdict.is-unsettled { color: var(--warning); }
+.travel-weather-verdict.is-dangerous { color: var(--danger); }
+.travel-weather-sweep { display: grid; gap: 4px; }
+.travel-weather-sweep svg { width: 100%; height: 96px; display: block; }
+.travel-weather-sweep .travel-weather-bar { cursor: pointer; }
+.travel-weather-sweep .travel-weather-bar.is-chosen { stroke: var(--ink); stroke-width: 1.5; }
+.travel-weather-sweep .travel-weather-bar.is-fair { fill: var(--ok); }
+.travel-weather-sweep .travel-weather-bar.is-unsettled { fill: var(--warning); }
+.travel-weather-sweep .travel-weather-bar.is-dangerous { fill: var(--danger); }
+.travel-weather-sweep .travel-weather-best { font-size: 0.8rem; color: var(--ink-2); }
+.travel-weather-tides { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.travel-weather-tides article { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 0.8rem; }
+.travel-weather-tides article strong { display: block; }
+.travel-weather-timeline {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 2px;
+  max-height: 260px; overflow-y: auto; font-size: 0.78rem;
+}
+.travel-weather-timeline li { display: grid; grid-template-columns: 5ch 1fr; gap: 8px; align-items: baseline; }
+.travel-weather-timeline li.is-storm { color: var(--danger); }
+.travel-weather-timeline li.is-ice { color: var(--info); }
+.travel-weather-timeline .travel-weather-flag {
+  display: inline-block; padding: 0 6px; margin-left: 4px; border-radius: var(--r-pill);
+  font-size: 0.68rem; background: var(--accent-dim); color: var(--accent-hi);
+}
+.travel-weather-mark { fill: var(--danger); stroke: var(--ink-inverse); stroke-width: 0.8; }
+.travel-weather-mark.is-frontal { fill: var(--info); }
+
+/* ---- a journey's weather, kept with the campaign ------------------------- */
+.campaign-track-weather { margin: 2px 0 8px; font-size: 0.78rem; }
+.campaign-track-weather summary { cursor: pointer; color: var(--ink-2); }
+.campaign-track-verdict { text-transform: capitalize; font-weight: 600; }
+.campaign-track-verdict.is-fair { color: var(--ok); }
+.campaign-track-verdict.is-unsettled { color: var(--warning); }
+.campaign-track-verdict.is-dangerous { color: var(--danger); }
+.campaign-track-tides, .campaign-track-timeline {
+  list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 2px;
+}
+.campaign-track-timeline { max-height: 220px; overflow-y: auto; }
+.campaign-track-timeline li, .campaign-track-tides li {
+  display: grid; grid-template-columns: 5ch 1fr; gap: 8px; align-items: baseline;
+}
+.campaign-track-tides li { grid-template-columns: auto 1fr; }
+
 /* ===================================================== campaign studio == */
 
 .campaign-layout {
@@ -6591,6 +6649,62 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .climate-lab-compare { margin-top: 6px; }
 .climate-lab-compare .cell-reading { padding: 2px 0; font-size: 0.82rem; }
 
+/* ---- Weather year ----------------------------------------------------------
+   A radar loop for a planet. Wider than the other docked tools because the
+   map is the content; everything else is a strip above or below it. */
+.weather-year-panel {
+  position: absolute; right: 14px; top: 60px; width: 760px; max-width: 64vw;
+  max-height: 80%; overflow-y: auto; z-index: 6;
+  background: var(--map-scrim);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.weather-year-body { display: grid; gap: 8px; }
+.weather-year-row {
+  display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap;
+}
+.weather-year-field { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--ink-2); }
+.weather-year-field select { min-width: 0; }
+.weather-year-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; color: var(--ink-2); }
+.weather-year-stage {
+  position: relative; width: 100%; aspect-ratio: 2 / 1;
+  border-radius: 8px; overflow: hidden; background: var(--bg-sunken);
+  border: 1px solid var(--line);
+}
+.weather-year-stage canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+}
+.weather-year-stage #weather-year-particles { pointer-events: none; }
+.weather-year-reading {
+  position: absolute; left: 8px; bottom: 8px; padding: 3px 8px;
+  border-radius: 6px; background: var(--bg-panel); color: var(--ink);
+  font-size: 0.76rem; pointer-events: none; border: 1px solid var(--line);
+}
+.weather-year-transport input[type="range"] { flex: 1 1 200px; min-width: 0; }
+.weather-year-date { font-size: 0.86rem; color: var(--ink); }
+.weather-year-date em { color: var(--ink-2); font-style: normal; }
+.weather-year-legend { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 0.78rem; color: var(--ink-2); }
+.weather-year-legend .weather-year-ramp { height: 10px; border-radius: 5px; border: 1px solid var(--line); }
+.weather-year-body h5 { margin: 6px 0 0; font-size: 0.86rem; }
+.weather-year-sheet input[type="number"] { width: 14ch; min-width: 0; }
+.weather-year-sheet-status { flex: 1 1 100%; margin: 0; }
+.weather-year-summary { font-size: 0.82rem; color: var(--ink); }
+.weather-year-log {
+  margin: 0; padding: 0; list-style: none; display: grid; gap: 2px;
+  max-height: 180px; overflow-y: auto; font-size: 0.8rem;
+}
+.weather-year-log li { display: flex; gap: 8px; align-items: baseline; }
+.weather-year-log button {
+  all: unset; cursor: pointer; color: var(--ink); text-decoration: underline;
+  text-decoration-color: var(--line-strong); text-underline-offset: 2px;
+}
+.weather-year-log button:hover, .weather-year-log button:focus-visible { color: var(--accent-hi); }
+.weather-year-log .weather-year-swatch {
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none;
+  border: 1px solid var(--line-strong);
+}
+.weather-year-log .side-note { margin: 0; }
+
 /* ---- Render Studio -------------------------------------------------------
    A composition surface, so it reads as a panel of controls rather than as a
    map. The honesty line is first and full width because it is the one thing
@@ -7604,7 +7718,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      its own title bar. */
   #tab-studio #map-viewport > :is(.cell-inspector, .lore-overlay-panel,
     .lore-feature-card, .region-explorer, .climate-lab-panel,
-    .director-audit-panel, .erosion-lab-panel, .sculpt-preview-panel) {
+    .weather-year-panel, .director-audit-panel, .erosion-lab-panel,
+    .sculpt-preview-panel) {
     top: 62px;
     max-height: calc(100% - 128px);
   }

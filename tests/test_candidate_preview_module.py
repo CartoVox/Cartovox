@@ -31,7 +31,7 @@ def _run(script):
         }}
         const ids=['map-viewport','candidate-preview-context',
           'candidate-preview-title','candidate-preview-status',
-          'candidate-preview-generate','climate-lab-panel',
+          'candidate-preview-generate','climate-lab-panel','weather-year-panel',
           'director-audit-panel','erosion-lab-panel'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const elements={{headerSeedInput:node('seed'),mapLoadingState:node('loading'),

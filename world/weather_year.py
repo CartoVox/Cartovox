@@ -1,0 +1,706 @@
+"""A year of weather, read from the saved climate rather than re-simulated.
+
+The climate solver already keeps the year: four solved seasons of temperature,
+surface pressure, wind and rainfall at half resolution, an annual ocean
+circulation, and a typical tidal range for every coast. What an author could
+not do was watch them move. This module turns those saved fields into the
+frames of a world-wide weather map — a radar loop for a planet — without
+touching ``world_data.npz`` or solving anything new.
+
+What is derived, and how honestly:
+
+* **Steps through the year** interpolate between the solved seasons in solar
+  longitude, then land on a calendar day through the world's own orbit. A
+  step between two seasons is a blend of two real solved moments, not a
+  fifth solved one, and the index says so.
+* **Wind and currents** are the saved vector fields, thinned for drawing.
+* **The ice edge** is where the sea is colder than its own freezing point in
+  that step. It is a temperature contour, not sea-ice dynamics.
+* **Storm-prone sea** is a climatology, not a storm: sea warm enough to feed
+  a cyclone, far enough from the equator for one to spin, scored 0 to 1.
+  Where such storms would go is phase two's job.
+* **Tidal range** does not change through the year here, because the saved
+  field is a typical range, not a tide table.
+
+Everything here is a read-only view of a saved world, like ``dynamic_maps``.
+"""
+
+from __future__ import annotations
+
+import functools
+import io
+import math
+import os
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+
+WEATHER_YEAR_SCHEMA_VERSION = 1
+
+DEFAULT_STEPS = 12
+MAX_STEPS = 48
+MIN_STEPS = 4
+
+DEFAULT_VECTOR_COLUMNS = 144
+MAX_VECTOR_COLUMNS = 360
+
+#: Solar longitude of the climate solver's phase zero. The solver counts the
+#: year from northern midwinter; the calendar counts it from the northern
+#: spring equinox.
+PHASE_ZERO_SOLAR_LONGITUDE_DEG = 270.0
+
+#: Sea surface warm enough to sustain a tropical cyclone, and the latitudes
+#: between which one can both spin up and stay over warm water.
+STORM_SEA_TEMPERATURE_C = 26.0
+STORM_SEA_TEMPERATURE_FULL_C = 29.0
+STORM_MIN_LATITUDE_DEG = 5.0
+STORM_FULL_LATITUDE_DEG = 12.0
+STORM_FADE_LATITUDE_DEG = 30.0
+STORM_MAX_LATITUDE_DEG = 40.0
+
+SEASON_FIELDS = ("temperature", "pressure", "wind_u", "wind_v", "precip_raw")
+
+#: The scalar layers a frame can show. ``covers`` says where the colour is
+#: painted: everywhere, over sea only, or over the shelf seas where the tide
+#: model found a range.
+LAYERS: Dict[str, Dict[str, Any]] = {
+    "rain": {"label": "Rainfall", "unit": "rel", "covers": "all",
+             "moves": True,
+             "note": "Season-relative rainfall, brightest where the most "
+                     "falls in that part of the year."},
+    "temperature": {"label": "Temperature", "unit": "C", "covers": "all",
+                    "moves": True,
+                    "note": "Surface air temperature for that step of the "
+                            "year."},
+    "pressure": {"label": "Surface pressure", "unit": "hPa", "covers": "all",
+                 "moves": True,
+                 "note": "Pressure anomaly: lows pull weather in, highs push "
+                         "it out."},
+    "wind": {"label": "Wind speed", "unit": "m/s", "covers": "all",
+             "moves": True,
+             "note": "Near-surface wind speed. Turn on the wind particles to "
+                     "see direction."},
+    "storm": {"label": "Storm-prone sea", "unit": "index", "covers": "sea",
+              "moves": True,
+              "note": "Sea warm enough to feed a cyclone and far enough "
+                      "from the equator for one to spin. A climatology, "
+                      "not a storm."},
+    "tide": {"label": "Tidal range", "unit": "m", "covers": "shelf",
+             "moves": False,
+             "note": "Typical range between low and high tide along each "
+                     "coast. It does not change with the step."},
+}
+
+OVERLAYS: Dict[str, Dict[str, Any]] = {
+    "wind": {"label": "Wind", "kind": "vectors",
+             "note": "Particles ride the solved near-surface wind."},
+    "current": {"label": "Ocean currents", "kind": "vectors",
+                "note": "Particles ride the annual surface circulation."},
+    "ice": {"label": "Sea ice edge", "kind": "mask",
+            "note": "Sea colder than its own freezing point in that step. "
+                    "A temperature contour, not ice dynamics."},
+}
+
+#: Colour ramps as (position, hex) stops. Hand-written on purpose: these are
+#: weather-map conventions (radar rainfall, blue-to-red heat), not the
+#: publication colormaps the plates use.
+RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
+    "rain": ((0.0, "#1b2432"), (0.12, "#1d4e89"), (0.32, "#2a9d8f"),
+             (0.52, "#8ac926"), (0.72, "#ffca3a"), (0.88, "#ff595e"),
+             (1.0, "#b5179e")),
+    "temperature": ((0.0, "#2c1e6b"), (0.2, "#3b6fd8"), (0.4, "#8fd3f4"),
+                    (0.5, "#f2f2e6"), (0.62, "#7fc48a"), (0.74, "#ffd23f"),
+                    (0.86, "#ff7f11"), (1.0, "#9d0208")),
+    "pressure": ((0.0, "#5e3c99"), (0.5, "#e6e6e6"), (1.0, "#e66101")),
+    "wind": ((0.0, "#1b2432"), (0.3, "#3a86ff"), (0.6, "#8338ec"),
+             (0.85, "#ff006e"), (1.0, "#ffbe0b")),
+    "storm": ((0.0, "#1b2432"), (0.4, "#ff9e00"), (0.7, "#ff5400"),
+              (1.0, "#9d0208")),
+    "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
+}
+
+SEA_BASE_RGB = (24, 32, 44)
+LAND_LOW_RGB = (64, 68, 66)
+LAND_HIGH_RGB = (150, 146, 136)
+COAST_RGB = (8, 10, 14)
+ICE_RGB = (232, 240, 248)
+ICE_ALPHA = 0.82
+LAYER_ALPHA = 0.86
+RAIN_GAMMA = 0.6
+
+
+# ---------------------------------------------------------------------------
+# Saved fields, thinned once per world revision
+# ---------------------------------------------------------------------------
+
+def _block_mean(values: np.ndarray, divisor: int = 2) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float32)
+    height, width = values.shape
+    rows, columns = height // divisor, width // divisor
+    if rows < 2 or columns < 2:
+        return values
+    return values[:rows * divisor, :columns * divisor].reshape(
+        rows, divisor, columns, divisor).mean(axis=(1, 3))
+
+
+def _block_max(values: np.ndarray, divisor: int = 2) -> np.ndarray:
+    values = np.asarray(values, dtype=np.float32)
+    height, width = values.shape
+    rows, columns = height // divisor, width // divisor
+    if rows < 2 or columns < 2:
+        return values
+    return values[:rows * divisor, :columns * divisor].reshape(
+        rows, divisor, columns, divisor).max(axis=(1, 3))
+
+
+def _thin_to(values: np.ndarray, rows: int, columns: int) -> np.ndarray:
+    """Block-average a field down to at most ``rows`` x ``columns``."""
+    values = np.asarray(values, dtype=np.float32)
+    height, width = values.shape
+    row_step = max(1, -(-height // max(1, rows)))
+    column_step = max(1, -(-width // max(1, columns)))
+    if row_step == 1 and column_step == 1:
+        return values
+    out_rows, out_columns = height // row_step, width // column_step
+    return values[:out_rows * row_step, :out_columns * column_step].reshape(
+        out_rows, row_step, out_columns, column_step).mean(axis=(1, 3))
+
+
+@dataclass
+class YearData:
+    """Everything a year of frames needs, thinned to half resolution."""
+
+    seasons: List[str]
+    frames: Dict[str, Dict[str, np.ndarray]]
+    land: np.ndarray
+    coast: np.ndarray
+    elevation_shade: np.ndarray
+    latitude_deg: np.ndarray
+    current_u: Optional[np.ndarray]
+    current_v: Optional[np.ndarray]
+    coastal_tide_m: Optional[np.ndarray]
+    freezing_onset_c: float
+    calendar: Dict[str, Any]
+    orbit: Dict[str, float]
+    bounds: Dict[str, Tuple[float, float]]
+    speed_reference: Dict[str, float]
+
+    @property
+    def shape(self) -> Tuple[int, int]:
+        return self.land.shape
+
+
+def _load_config(world_dir: str):
+    from .config import load_saved_config
+    from .manifest import read_json
+    cfg, _report = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}))
+    return cfg
+
+
+def _percentile_bounds(stack: np.ndarray, low: float, high: float
+                       ) -> Tuple[float, float]:
+    finite = stack[np.isfinite(stack)]
+    if finite.size == 0:
+        return (0.0, 1.0)
+    lo = float(np.percentile(finite, low))
+    hi = float(np.percentile(finite, high))
+    if hi <= lo:
+        hi = lo + 1.0
+    return (lo, hi)
+
+
+def _layer_bounds(frames: Dict[str, Dict[str, np.ndarray]],
+                  coastal_tide: Optional[np.ndarray]
+                  ) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
+    seasons = list(frames.values())
+    bounds: Dict[str, Tuple[float, float]] = {}
+
+    rain = np.stack([s["precip_raw"] for s in seasons])
+    bounds["rain"] = (0.0, _percentile_bounds(rain, 0.0, 99.0)[1])
+
+    # Symmetric about freezing, so the pale midpoint of the ramp means 0 C
+    # everywhere and the ice edge sits where the colour turns.
+    temperature = np.stack([s["temperature"] for s in seasons])
+    lo, hi = _percentile_bounds(temperature, 1.0, 99.0)
+    span = max(abs(lo), abs(hi), 10.0)
+    bounds["temperature"] = (-span, span)
+
+    pressure = np.stack([s["pressure"] for s in seasons])
+    lo, hi = _percentile_bounds(pressure, 1.0, 99.0)
+    span = max(abs(lo), abs(hi), 1.0)
+    bounds["pressure"] = (-span, span)
+
+    speed = np.hypot(np.stack([s["wind_u"] for s in seasons]),
+                     np.stack([s["wind_v"] for s in seasons]))
+    wind_p99 = _percentile_bounds(speed, 0.0, 99.0)[1]
+    bounds["wind"] = (0.0, wind_p99)
+
+    bounds["storm"] = (0.0, 1.0)
+
+    if coastal_tide is not None and np.any(coastal_tide > 0):
+        tide_hi = float(np.percentile(coastal_tide[coastal_tide > 0], 99.0))
+        bounds["tide"] = (0.0, max(4.0, tide_hi))
+    else:
+        bounds["tide"] = (0.0, 4.0)
+
+    reference = {"wind": max(1.0, wind_p99)}
+    return bounds, reference
+
+
+@functools.lru_cache(maxsize=4)
+def _year_data(path: str, mtime_ns: int) -> YearData:
+    del mtime_ns  # cache-busting input
+    world_dir = os.path.dirname(path)
+    cfg = _load_config(world_dir)
+    season_names = list(getattr(cfg, "seasons", ()) or
+                        ("midwinter", "spring", "midsummer", "autumn"))
+
+    from .calendar import build_calendar
+    from .climate import ocean_freezing_onset_c
+
+    frames: Dict[str, Dict[str, np.ndarray]] = {}
+    with np.load(path, allow_pickle=False) as data:
+        available = set(data.files)
+        for name in season_names:
+            keys = {field: f"season_{name}_{field}" for field in SEASON_FIELDS}
+            if not all(key in available for key in keys.values()):
+                continue
+            frames[name] = {
+                field: np.asarray(data[key], dtype=np.float32)
+                for field, key in keys.items()
+            }
+        if not frames:
+            raise LookupError(
+                "This world was generated before seasonal frames were kept. "
+                "Re-simulate it to watch its year; the annual maps are "
+                "unaffected.")
+        shape = next(iter(frames.values()))["temperature"].shape
+        land_full = np.asarray(data["land"], dtype=bool)
+        land = _block_mean(land_full.astype(np.float32)) > 0.5
+        if land.shape != shape:
+            raise ValueError("Seasonal frames do not match the land mask")
+        elevation = _block_mean(data["elevation"])
+        current_u = current_v = None
+        if "current_u" in available and "current_v" in available:
+            current_u = _block_mean(data["current_u"])
+            current_v = _block_mean(data["current_v"])
+        coastal_tide = None
+        if "coastal_tidal_range_m" in available:
+            coastal_tide = _block_max(data["coastal_tidal_range_m"])
+
+    seasons_in_order = [name for name in season_names if name in frames]
+
+    height, width = shape
+    latitude = np.linspace(90.0, -90.0, height, endpoint=False)
+    latitude = latitude - 90.0 / height  # cell centres
+
+    coast = _coast_mask(land)
+    land_elevation = np.where(land, np.maximum(elevation, 0.0), 0.0)
+    top = float(np.percentile(land_elevation[land], 98.0)) if land.any() else 1.0
+    shade = np.clip(land_elevation / max(top, 1.0), 0.0, 1.0)
+
+    calendar = build_calendar(cfg)
+    orbit = {
+        "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
+        "orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
+        "periapsis_phase_deg": float(getattr(cfg, "periapsis_phase_deg", 0.0)),
+    }
+    bounds, reference = _layer_bounds(frames, coastal_tide)
+    if current_u is not None:
+        current_speed = np.hypot(current_u, current_v)
+        sea_speed = current_speed[~land]
+        p99 = float(np.percentile(sea_speed, 99.0)) if sea_speed.size else 1.0
+        reference["current"] = max(0.05, p99)
+
+    return YearData(
+        seasons=seasons_in_order,
+        frames=frames,
+        land=land,
+        coast=coast,
+        elevation_shade=shade.astype(np.float32),
+        latitude_deg=latitude.astype(np.float32),
+        current_u=current_u,
+        current_v=current_v,
+        coastal_tide_m=coastal_tide,
+        freezing_onset_c=float(ocean_freezing_onset_c(
+            getattr(cfg, "ocean_salinity_ppt", 35.0))),
+        calendar=calendar,
+        orbit=orbit,
+        bounds=bounds,
+        speed_reference=reference,
+    )
+
+
+def _coast_mask(land: np.ndarray) -> np.ndarray:
+    """Sea cells that touch land, wrapping east to west."""
+    west = np.roll(land, 1, axis=1)
+    east = np.roll(land, -1, axis=1)
+    north = np.vstack([land[:1], land[:-1]])
+    south = np.vstack([land[1:], land[-1:]])
+    touches = west | east | north | south
+    return (~land) & touches
+
+
+def load_year(world_dir: str) -> YearData:
+    path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(path):
+        raise FileNotFoundError("This world has no saved cell data")
+    return _year_data(path, os.stat(path).st_mtime_ns)
+
+
+# ---------------------------------------------------------------------------
+# Steps through the year
+# ---------------------------------------------------------------------------
+
+def normalise_steps(steps: Any) -> int:
+    try:
+        count = int(steps)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("steps must be a whole number") from exc
+    if count < MIN_STEPS or count > MAX_STEPS:
+        raise ValueError(f"steps must be between {MIN_STEPS} and {MAX_STEPS}")
+    return count
+
+
+def normalise_step(step: Any, steps: int) -> int:
+    try:
+        index = int(step)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("step must be a whole number") from exc
+    if index < 0 or index >= steps:
+        raise ValueError(f"step must be between 0 and {steps - 1}")
+    return index
+
+
+def season_blend(season_count: int, phase: float
+                 ) -> Tuple[int, int, float]:
+    """Which two solved seasons a phase lies between, and how far along.
+
+    Season ``i`` is centred at phase ``i / season_count``; the climate
+    solver centres each season's samples on its own phase.
+    """
+    position = (float(phase) % 1.0) * season_count
+    low = int(math.floor(position)) % season_count
+    high = (low + 1) % season_count
+    weight = position - math.floor(position)
+    return low, high, weight
+
+
+def blended_field(year: YearData, field: str, phase: float) -> np.ndarray:
+    low, high, weight = season_blend(len(year.seasons), phase)
+    a = year.frames[year.seasons[low]][field]
+    b = year.frames[year.seasons[high]][field]
+    if weight <= 1e-9:
+        return a.copy()
+    return (1.0 - weight) * a + weight * b
+
+
+def step_phase(step: int, steps: int) -> float:
+    return float(step) / float(steps)
+
+
+def step_date(year: YearData, step: int, steps: int) -> Dict[str, Any]:
+    """Where a step lands in the world's own calendar."""
+    from .calendar import date_for_day, day_for_solar_longitude
+
+    phase = step_phase(step, steps)
+    longitude = (PHASE_ZERO_SOLAR_LONGITUDE_DEG + 360.0 * phase) % 360.0
+    day = day_for_solar_longitude(
+        longitude, year.orbit["year_length_days"],
+        year.orbit["orbital_eccentricity"], year.orbit["periapsis_phase_deg"])
+    day = round(day, 3)
+    date = date_for_day(year.calendar, day)
+    low, high, weight = season_blend(len(year.seasons), phase)
+    northern = date.get("season")
+    southern = {"spring": "autumn", "summer": "winter",
+                "autumn": "spring", "winter": "summer"}.get(northern)
+    month = year.calendar.get("month") or {}
+    label = f"Day {int(math.floor(day)) + 1}"
+    if "month_index" in date:
+        label += (f" · month {int(date['month_index']) + 1}, "
+                  f"day {int(math.floor(date['day_of_month'])) + 1}")
+    if northern:
+        label += f" · northern {northern}"
+    return {
+        "index": step,
+        "phase": round(phase, 4),
+        "solar_longitude_deg": round(longitude, 2),
+        "day_of_year": round(day, 2),
+        "label": label,
+        "northern_season": northern,
+        "southern_season": southern,
+        "month_index": date.get("month_index"),
+        "day_of_month": date.get("day_of_month"),
+        "moon_phase": date.get("moon_phase"),
+        "month_length_days": month.get("synodic_days"),
+        "solved_seasons": [year.seasons[low], year.seasons[high]],
+        "blend": round(weight, 3),
+        "solved": weight <= 1e-9,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Derived fields
+# ---------------------------------------------------------------------------
+
+def storm_index(year: YearData, temperature: np.ndarray) -> np.ndarray:
+    """Sea warm enough and far enough from the equator to feed a cyclone."""
+    warmth = np.clip(
+        (temperature - STORM_SEA_TEMPERATURE_C)
+        / (STORM_SEA_TEMPERATURE_FULL_C - STORM_SEA_TEMPERATURE_C),
+        0.0, 1.0)
+    latitude = np.abs(year.latitude_deg)[:, None]
+    spin = np.clip((latitude - STORM_MIN_LATITUDE_DEG)
+                   / (STORM_FULL_LATITUDE_DEG - STORM_MIN_LATITUDE_DEG),
+                   0.0, 1.0)
+    reach = np.clip((STORM_MAX_LATITUDE_DEG - latitude)
+                    / (STORM_MAX_LATITUDE_DEG - STORM_FADE_LATITUDE_DEG),
+                    0.0, 1.0)
+    index = warmth * spin * reach
+    return np.where(year.land, 0.0, index).astype(np.float32)
+
+
+def ice_mask(year: YearData, temperature: np.ndarray) -> np.ndarray:
+    return (~year.land) & (temperature < year.freezing_onset_c)
+
+
+def scalar_field(year: YearData, layer: str, step: int, steps: int
+                 ) -> np.ndarray:
+    if layer not in LAYERS:
+        raise ValueError(f"Unknown weather layer {layer!r}")
+    phase = step_phase(step, steps)
+    if layer == "rain":
+        return blended_field(year, "precip_raw", phase)
+    if layer == "temperature":
+        return blended_field(year, "temperature", phase)
+    if layer == "pressure":
+        return blended_field(year, "pressure", phase)
+    if layer == "wind":
+        return np.hypot(blended_field(year, "wind_u", phase),
+                        blended_field(year, "wind_v", phase))
+    if layer == "storm":
+        return storm_index(year, blended_field(year, "temperature", phase))
+    if layer == "tide":
+        if year.coastal_tide_m is None:
+            return np.zeros(year.shape, dtype=np.float32)
+        # The saved range already reaches across shelf seas, so it is
+        # painted as saved: over sea, wherever a range was found.
+        return np.where(year.land, 0.0, year.coastal_tide_m).astype(np.float32)
+    raise ValueError(f"Unknown weather layer {layer!r}")
+
+
+# ---------------------------------------------------------------------------
+# Painting
+# ---------------------------------------------------------------------------
+
+def _hex_rgb(value: str) -> Tuple[int, int, int]:
+    value = value.lstrip("#")
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def ramp_rgb(name: str, unit: np.ndarray) -> np.ndarray:
+    """Colour a 0..1 field with a named ramp; returns float RGB 0..255."""
+    stops = RAMPS[name]
+    positions = np.array([p for p, _ in stops], dtype=np.float32)
+    colours = np.array([_hex_rgb(c) for _, c in stops], dtype=np.float32)
+    flat = np.clip(np.asarray(unit, dtype=np.float32), 0.0, 1.0).ravel()
+    out = np.empty((flat.size, 3), dtype=np.float32)
+    for channel in range(3):
+        out[:, channel] = np.interp(flat, positions, colours[:, channel])
+    return out.reshape(unit.shape + (3,))
+
+
+def ramp_stops(name: str) -> List[str]:
+    return [colour for _, colour in RAMPS[name]]
+
+
+def _base_image(year: YearData) -> np.ndarray:
+    height, width = year.shape
+    rgb = np.empty((height, width, 3), dtype=np.float32)
+    rgb[:] = SEA_BASE_RGB
+    low = np.array(LAND_LOW_RGB, dtype=np.float32)
+    high = np.array(LAND_HIGH_RGB, dtype=np.float32)
+    shade = year.elevation_shade[..., None]
+    land_rgb = low + (high - low) * shade
+    rgb[year.land] = land_rgb[year.land]
+    return rgb
+
+
+def paint_frame(year: YearData, layer: str, step: int, steps: int,
+                ice: bool = True) -> np.ndarray:
+    """RGB bytes for one frame of one layer."""
+    spec = LAYERS[layer]
+    values = scalar_field(year, layer, step, steps)
+    lo, hi = year.bounds[layer]
+    unit = np.clip((values - lo) / max(hi - lo, 1e-9), 0.0, 1.0)
+    if layer == "rain":
+        # Radar convention: the light rain most of a map gets should read,
+        # not only the band where the most falls.
+        unit = np.power(unit, RAIN_GAMMA)
+    colour = ramp_rgb(layer, unit)
+    rgb = _base_image(year)
+
+    covers = spec["covers"]
+    if covers == "all":
+        mask = np.ones(year.shape, dtype=bool)
+    elif covers == "sea":
+        mask = ~year.land
+    else:
+        mask = (~year.land) & (values > 0)
+    alpha = np.where(mask, LAYER_ALPHA, 0.0)[..., None].astype(np.float32)
+    rgb = rgb * (1.0 - alpha) + colour * alpha
+
+    if ice and layer != "tide":
+        frozen = ice_mask(year, blended_field(
+            year, "temperature", step_phase(step, steps)))
+        ice_alpha = np.where(frozen, ICE_ALPHA, 0.0)[..., None]
+        rgb = rgb * (1.0 - ice_alpha) + np.array(ICE_RGB, dtype=np.float32) * ice_alpha
+
+    # The coastline is inked last so it reads through every layer, except
+    # where a coast-only layer has just painted those very cells.
+    ink = year.coast & ~mask if covers == "shelf" else year.coast
+    rgb[ink] = COAST_RGB
+    return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
+
+
+@functools.lru_cache(maxsize=192)
+def _frame_png_cached(path: str, mtime_ns: int, layer: str, step: int,
+                      steps: int, ice: bool) -> bytes:
+    year = _year_data(path, mtime_ns)
+    from PIL import Image
+    rgb = paint_frame(year, layer, step, steps, ice=ice)
+    buffer = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").save(buffer, format="PNG",
+                                          optimize=False, compress_level=6)
+    return buffer.getvalue()
+
+
+def frame_png(world_dir: str, layer: str, step: Any = 0,
+              steps: Any = DEFAULT_STEPS, ice: bool = True) -> bytes:
+    """One frame of the year as PNG bytes at half resolution."""
+    if layer not in LAYERS:
+        raise ValueError(f"Unknown weather layer {layer!r}")
+    count = normalise_steps(steps)
+    index = normalise_step(step, count)
+    path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(path):
+        raise FileNotFoundError("This world has no saved cell data")
+    return _frame_png_cached(path, os.stat(path).st_mtime_ns, layer, index,
+                             count, bool(ice))
+
+
+# ---------------------------------------------------------------------------
+# Vectors for particles
+# ---------------------------------------------------------------------------
+
+def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
+            steps: Any = DEFAULT_STEPS,
+            columns: Any = DEFAULT_VECTOR_COLUMNS) -> Dict[str, Any]:
+    """A thinned vector field for drawing particles."""
+    if kind not in ("wind", "current"):
+        raise ValueError("kind must be wind or current")
+    count = normalise_steps(steps)
+    index = normalise_step(step, count)
+    try:
+        width = int(columns)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("columns must be a whole number") from exc
+    if width < 36 or width > MAX_VECTOR_COLUMNS:
+        raise ValueError(f"columns must be between 36 and {MAX_VECTOR_COLUMNS}")
+    year = load_year(world_dir)
+    phase = step_phase(index, count)
+    if kind == "wind":
+        u = blended_field(year, "wind_u", phase)
+        v = blended_field(year, "wind_v", phase)
+        sea_only = False
+    else:
+        if year.current_u is None:
+            raise LookupError("This world has no saved ocean currents")
+        u, v = year.current_u, year.current_v
+        sea_only = True
+    rows = width // 2
+    # Winds run to tens of metres a second; currents to tenths.
+    decimals = 1 if kind == "wind" else 2
+    u_thin = _thin_to(u, rows, width)
+    v_thin = _thin_to(v, rows, width)
+    payload = {
+        "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
+        "kind": kind,
+        "step": index,
+        "steps": count,
+        "rows": int(u_thin.shape[0]),
+        "cols": int(u_thin.shape[1]),
+        "speed_reference": round(float(year.speed_reference.get(kind, 1.0)), 3),
+        "u": np.round(u_thin, decimals).tolist(),
+        "v": np.round(v_thin, decimals).tolist(),
+    }
+    if sea_only:
+        sea = _thin_to((~year.land).astype(np.float32), rows, width) > 0.5
+        payload["sea"] = sea.astype(int).tolist()
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# The index
+# ---------------------------------------------------------------------------
+
+def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
+    """Everything the player needs to scrub and play the year."""
+    count = normalise_steps(steps)
+    try:
+        year = load_year(world_dir)
+    except LookupError as exc:
+        return {
+            "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
+            "available": False,
+            "note": str(exc),
+        }
+    calendar = year.calendar
+    layers = []
+    for key, spec in LAYERS.items():
+        lo, hi = year.bounds[key]
+        layers.append({
+            "id": key,
+            "label": spec["label"],
+            "unit": spec["unit"],
+            "covers": spec["covers"],
+            "moves": spec["moves"],
+            "note": spec["note"],
+            "min": round(lo, 2),
+            "max": round(hi, 2),
+            "stops": ramp_stops(key),
+            "available": key != "tide" or year.coastal_tide_m is not None,
+        })
+    overlays = []
+    for key, spec in OVERLAYS.items():
+        overlays.append({
+            "id": key, "label": spec["label"], "kind": spec["kind"],
+            "note": spec["note"],
+            "available": key != "current" or year.current_u is not None,
+        })
+    height, width = year.shape
+    return {
+        "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
+        "available": True,
+        "steps": count,
+        "shape": [int(height), int(width)],
+        "solved_seasons": list(year.seasons),
+        "dates": [step_date(year, step, count) for step in range(count)],
+        "layers": layers,
+        "overlays": overlays,
+        "speed_reference": {k: round(float(v), 3)
+                            for k, v in year.speed_reference.items()},
+        "freezing_onset_c": round(year.freezing_onset_c, 2),
+        "calendar": {
+            "year_days": calendar.get("year", {}).get("days"),
+            "day_hours": calendar.get("day", {}).get("hours"),
+            "month_days": (calendar.get("month") or {}).get("synodic_days"),
+            "seasons": calendar.get("seasons"),
+        },
+        "note": ("A year read from this world's solved climate. Steps "
+                 "between the solved seasons blend two real moments; "
+                 "nothing here was simulated anew, and nothing here is "
+                 "a forecast."),
+    }

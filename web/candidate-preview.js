@@ -120,6 +120,7 @@
           elements.regionExplorer?.classList?.add('hidden');
           elements.loreOverlayPanel?.classList?.add('hidden');
           previewNode('climate-lab-panel')?.classList?.add('hidden');
+          previewNode('weather-year-panel')?.classList?.add('hidden');
           previewNode('director-audit-panel')?.classList?.add('hidden');
           previewNode('erosion-lab-panel')?.classList?.add('hidden');
           if (elements.activeWorldTitle) {

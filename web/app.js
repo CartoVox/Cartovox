@@ -784,6 +784,13 @@ const climateLabDomain = window.AtlasClimateLab.create({
   displayMetricUnit,
 });
 
+const weatherYearDomain = window.AtlasWeatherYear.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+});
+
 const erosionLabDomain = window.AtlasErosionLab.create({
   document,
   state,
@@ -1456,6 +1463,7 @@ function setWorldUIState(mode) {
   elements.regionExplorer?.classList.add('hidden');
   elements.loreOverlayPanel?.classList.add('hidden');
   document.getElementById('climate-lab-panel')?.classList.add('hidden');
+  weatherYearDomain.close();
   document.getElementById('director-audit-panel')?.classList.add('hidden');
   document.getElementById('erosion-lab-panel')?.classList.add('hidden');
 }
@@ -1472,6 +1480,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupWorkspaceNavigation();
   setupPlanetClassification();
   setupClimateLab();
+  weatherYearDomain.init();
   setupErosionLab();
   setupRenderStudio();
   setupTesterReports();

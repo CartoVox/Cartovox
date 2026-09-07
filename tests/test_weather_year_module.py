@@ -1,0 +1,431 @@
+"""Behavior contracts for the weather year frontend domain."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "weather-year.js").as_posix()
+    source = textwrap.dedent(f"""
+        const weatherYear = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+FAKE_DOM = """
+  const listeners = [];
+  const nodes = new Map();
+  const control = (id, extra = {}) => ({
+    id, value: extra.value ?? '', innerHTML: '', textContent: '', checked: extra.checked ?? false,
+    disabled: false, max: '11', width: 720, height: 360,
+    classList: {
+      hidden: extra.hidden ?? true,
+      contains(name) { return name === 'hidden' ? this.hidden : false; },
+      add(name) { if (name === 'hidden') this.hidden = true; },
+      remove(name) { if (name === 'hidden') this.hidden = false; },
+      toggle(name, force) { if (name === 'hidden') this.hidden = force ?? !this.hidden; },
+    },
+    attributes: {},
+    setAttribute(name, value) { this.attributes[name] = String(value); },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    getContext() { return { clearRect() {}, drawImage() { this.drawn = (this.drawn || 0) + 1; },
+      fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {} }; },
+    addEventListener(type, handler) { listeners.push({ id, type, handler }); },
+    removeEventListener(type, handler) {
+      const at = listeners.findIndex(row => row.id === id && row.type === type && row.handler === handler);
+      if (at >= 0) listeners.splice(at, 1);
+    },
+  });
+  const ids = ['weather-year-panel', 'btn-weather-year', 'btn-close-weather-year',
+    'weather-year-layer', 'weather-year-steps', 'weather-year-wind', 'weather-year-currents',
+    'weather-year-ice', 'weather-year-canvas', 'weather-year-particles', 'weather-year-reading',
+    'btn-weather-year-play', 'weather-year-step', 'weather-year-speed', 'weather-year-date',
+    'weather-year-legend', 'weather-year-note', 'weather-year-storms', 'weather-year-seed',
+    'btn-weather-year-randomize', 'weather-year-frequency', 'weather-year-intensity',
+    'weather-year-variability', 'weather-year-storms-toggle', 'weather-year-summary', 'weather-year-log',
+    'btn-weather-year-save', 'btn-weather-year-forget', 'weather-year-sheet-status'];
+  ids.forEach(id => nodes.set(id, control(id, {
+    value: ({ 'weather-year-steps': '12', 'weather-year-speed': '800', 'weather-year-step': '0',
+      'weather-year-frequency': '1', 'weather-year-intensity': '1', 'weather-year-variability': '0.5' })[id] ?? '',
+    checked: id === 'weather-year-wind' || id === 'weather-year-ice' || id === 'weather-year-storms-toggle',
+  })));
+  const doc = { getElementById: id => nodes.get(id) || null };
+  const requests = [];
+  const index = {
+    available: true, steps: 12, shape: [30, 60], solved_seasons: ['midwinter', 'spring', 'midsummer', 'autumn'],
+    dates: Array.from({ length: 12 }, (_, i) => ({ index: i, label: `Day ${i * 33 + 1}`, moon_phase: i / 12,
+      northern_season: 'spring', southern_season: 'autumn', solved: i % 3 === 0,
+      solved_seasons: ['spring', 'midsummer'] })),
+    layers: [
+      { id: 'rain', label: 'Rainfall', unit: 'rel', min: 0, max: 9.5, stops: ['#000', '#fff'], moves: true, note: 'rain note' },
+      { id: 'tide', label: 'Tidal range', unit: 'm', min: 0, max: 12, stops: ['#000', '#fff'], moves: false, note: 'tide note', available: true },
+    ],
+    overlays: [{ id: 'wind', available: true }, { id: 'current', available: false }, { id: 'ice', available: true }],
+    note: 'nothing here is a forecast',
+    calendar: { year_days: 396 },
+  };
+  index.dates = index.dates.map((row, i) => ({ ...row, day_of_year: i * 33 }));
+  const events = {
+    available: true, seed: 4242, world_seed: 4242, steps: 12,
+    summary: { cyclones: 2, frontal: 1, landfalls: 1, strongest: { id: 'cyclone-1', name: 'Aster', peak_wind: 60, category: 'category 4' } },
+    character: { sea_offset_c: 0.7 },
+    events: [
+      { id: 'cyclone-1', kind: 'cyclone', name: 'Aster', category: 'category 4', date: 'Day 40', start_day: 40, days: 10, peak_wind: 60,
+        steps: [1, 2], genesis: { lat: 12, lon: 30 }, landfalls: [{ day: 47, lat: 20, lon: 25, wind: 50, tide_range_m: 3.5 }],
+        track: Array.from({ length: 10 }, (_, i) => ({ day: 40 + i, lat: 12 + i, lon: 30 - i, wind: 18 + i * 5, land: i >= 7 })) },
+      { id: 'cyclone-2', kind: 'cyclone', name: 'Brine', category: 'tropical storm', date: 'Day 390', start_day: 390, days: 9, peak_wind: 25,
+        steps: [11, 0], genesis: { lat: -12, lon: 100 }, landfalls: [],
+        track: Array.from({ length: 9 }, (_, i) => ({ day: (390 + i) % 396, lat: -12 - i, lon: 100 + i, wind: 20, land: false })) },
+      { id: 'frontal-3', kind: 'frontal', name: null, category: 'gale', date: 'Day 41', start_day: 41, days: 4, peak_wind: 28,
+        steps: [1], genesis: { lat: 50, lon: -150 }, landfalls: [],
+        track: Array.from({ length: 4 }, (_, i) => ({ day: 41 + i, lat: 50, lon: -150 + 5 * i, wind: 28, land: false })) },
+    ],
+    note: 'seed 4242, never a forecast',
+  };
+  const vectors = { rows: 2, cols: 4, speed_reference: 10,
+    u: [[1, 1, 1, 1], [1, 1, 1, 1]], v: [[0, 0, 0, 0], [0, 0, 0, 0]] };
+  let sheet = { saved: false, seed: 4242, world_seed: 4242, frequency: 1, intensity: 1, variability: 0.5, steps: 12, label: '' };
+  const patches = [];
+  const fetchImpl = async (url, options) => {
+    requests.push(url);
+    if (url.includes('/sheet') && options?.method === 'PATCH') {
+      const body = JSON.parse(options.body);
+      patches.push(body);
+      sheet = body.clear
+        ? { ...sheet, saved: false, seed: 4242, frequency: 1, intensity: 1, variability: 0.5, label: '' }
+        : { ...sheet, saved: true, seed: Number(body.seed || 4242), frequency: Number(body.frequency),
+            intensity: Number(body.intensity), variability: Number(body.variability), steps: Number(body.steps), label: body.label || '' };
+      return { ok: true, json: async () => sheet };
+    }
+    const body = url.includes('/vectors') ? vectors : (url.includes('/events') ? events : (url.includes('/sheet') ? sheet : index));
+    return { ok: true, json: async () => body };
+  };
+  const images = [];
+  const createImage = () => { const image = { set src(value) { this.url = value; images.push(this); } }; return image; };
+  const state = { activeWorldId: 'w1' };
+  const fire = (id, type, event = {}) => listeners.filter(row => row.id === id && row.type === type)
+    .forEach(row => row.handler(event));
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_opening_loads_the_year_fills_the_layers_and_preloads_every_frame():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      fire('btn-weather-year', 'click');
+      return new Promise(resolve => setTimeout(() => resolve({
+        panelHidden: nodes.get('weather-year-panel').classList.hidden,
+        pressed: nodes.get('btn-weather-year').getAttribute('aria-pressed'),
+        layerOptions: (nodes.get('weather-year-layer').innerHTML.match(/<option/g) || []).length,
+        currentsDisabled: nodes.get('weather-year-currents').disabled,
+        sliderMax: nodes.get('weather-year-step').max,
+        date: nodes.get('weather-year-date').innerHTML,
+        legend: nodes.get('weather-year-legend').innerHTML,
+        note: nodes.get('weather-year-note').textContent,
+        frames: images.length,
+        frameUrls: images.slice(0, 2).map(image => image.url),
+        requests,
+      }), 20));
+    """)
+    assert result["panelHidden"] is False
+    assert result["pressed"] == "true"
+    assert result["layerOptions"] == 2
+    assert result["currentsDisabled"] is True, "no saved currents means no toggle"
+    assert result["sliderMax"] == "11"
+    assert "Day 1" in result["date"] and "southern autumn" in result["date"]
+    assert "new moon" in result["date"]
+    assert "linear-gradient" in result["legend"] and "rain note" in result["legend"]
+    assert result["note"] == "seed 4242, never a forecast", "the storms note replaces the year note"
+    assert result["frames"] == 12, "every step of a moving layer is preloaded"
+    assert "/api/worlds/w1/weather-year/frame?layer=rain&step=0&steps=12&ice=1" in result["frameUrls"][0]
+    assert any(url.endswith("/weather-year?steps=12") for url in result["requests"])
+    assert any("/vectors?kind=wind&step=0" in url for url in result["requests"])
+    assert not any("kind=current" in url for url in result["requests"])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_scrubbing_and_playing_step_through_the_year_and_wrap():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: { setTimeout, clearTimeout } });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(async () => {
+        nodes.get('weather-year-step').value = '11';
+        fire('weather-year-step', 'input', { target: { value: '11' } });
+        const scrubbed = domain.step();
+        nodes.get('weather-year-speed').value = '5';
+        fire('btn-weather-year-play', 'click');
+        const playingLabel = nodes.get('btn-weather-year-play').textContent;
+        await new Promise(done => setTimeout(done, 40));
+        const advanced = domain.step();
+        const wrapped = advanced < 11;
+        fire('btn-weather-year-play', 'click');
+        const stopped = !domain.isPlaying();
+        resolve({ scrubbed, playingLabel, wrapped, stopped,
+          pressed: nodes.get('btn-weather-year-play').getAttribute('aria-pressed'),
+          date: nodes.get('weather-year-date').innerHTML });
+      }, 20));
+    """)
+    assert result["scrubbed"] == 11
+    assert result["playingLabel"] == "Pause"
+    assert result["wrapped"] is True, "playback wraps from the last step to the first"
+    assert result["stopped"] is True
+    assert result["pressed"] == "false"
+    assert "Day" in result["date"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_still_layer_preloads_one_frame_and_closing_stops_playback():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: { setTimeout, clearTimeout } });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(() => {
+        const before = images.length;
+        nodes.get('weather-year-layer').value = 'tide';
+        fire('weather-year-layer', 'change');
+        const tideFrames = images.length - before;
+        domain.play();
+        fire('btn-close-weather-year', 'click');
+        resolve({ tideFrames, playing: domain.isPlaying(),
+          hidden: nodes.get('weather-year-panel').classList.hidden,
+          pressed: nodes.get('btn-weather-year').getAttribute('aria-pressed'),
+          layer: domain.layer() });
+      }, 20));
+    """)
+    assert result["tideFrames"] == 1
+    assert result["playing"] is False
+    assert result["hidden"] is True
+    assert result["pressed"] == "false"
+    assert result["layer"] == "tide"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_world_without_a_year_disables_the_transport_and_says_why():
+    result = _run(FAKE_DOM + """
+      const unavailable = async url => ({ ok: true, json: async () => ({ available: false, note: 'Re-simulate it to watch its year.' }) });
+      const domain = weatherYear.create({ document: doc, state, fetch: unavailable, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(() => resolve({
+        date: nodes.get('weather-year-date').textContent,
+        playDisabled: nodes.get('btn-weather-year-play').disabled,
+        sliderDisabled: nodes.get('weather-year-step').disabled,
+        hasYear: domain.hasYear(),
+      }), 20));
+    """)
+    assert result["date"] == "Re-simulate it to watch its year."
+    assert result["playDisabled"] is True and result["sliderDisabled"] is True
+    assert result["hasYear"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dispose_releases_every_listener_and_helpers_are_pure():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      const bound = listeners.length;
+      domain.dispose();
+      return {
+        bound, remaining: listeners.length,
+        sample: weatherYear.sampleField([[0, 10], [20, 30]], 2, 2, 0.5, 0.5),
+        wrap: weatherYear.sampleField([[0, 10], [20, 30]], 2, 2, 1.5, 0),
+        moon: [0, 0.25, 0.5, 0.75].map(weatherYear.moonPhaseName),
+        compass: [weatherYear.compassFrom(0, 1), weatherYear.compassFrom(1, 0), weatherYear.compassFrom(0, -1)],
+        next: [weatherYear.nextStep(11, 12), weatherYear.nextStep(3, 12)],
+      };
+    """)
+    assert result["bound"] >= 11
+    assert result["remaining"] == 0
+    assert result["sample"] == 15
+    assert result["wrap"] == 5, "longitude wraps round the seam"
+    assert result["moon"] == ["new moon", "first quarter", "full moon", "last quarter"]
+    assert result["compass"] == ["N", "E", "S"]
+    assert result["next"] == [0, 4]
+
+
+def test_the_module_loads_before_the_app_and_is_registered_everywhere():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert index.index('src="weather-year.js"') < index.index('src="app.js"')
+    assert 'id="btn-weather-year"' in index
+    assert 'id="weather-year-panel"' in index
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "window.AtlasWeatherYear.create({" in app
+    assert "weatherYearDomain.init();" in app
+    assert "weatherYearDomain.close();" in app
+    manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
+    assert "'weather-year-panel': 'btn-weather-year'" in manager
+    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
+    assert "'btn-weather-year': 'weather-year-panel'" in shell
+    palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
+    assert "['btn-weather-year', 'Weather year', 'y']" in palette
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_opening_draws_this_years_storms_and_the_log_follows_the_step():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(() => {
+        const eventsUrl = requests.find(url => url.includes('/events'));
+        const summary = nodes.get('weather-year-summary').innerHTML;
+        const seed = nodes.get('weather-year-seed').value;
+        const step0 = nodes.get('weather-year-log').innerHTML;
+        domain.setStep(1);
+        const step1 = nodes.get('weather-year-log').innerHTML;
+        domain.setStep(5);
+        const quiet = nodes.get('weather-year-log').innerHTML;
+        const active = domain.activeEvents().map(e => e.id);
+        domain.jumpToEvent('cyclone-1');
+        resolve({ eventsUrl, summary, seed, step0, step1, quiet, active, jumped: domain.step(),
+          note: nodes.get('weather-year-note').textContent });
+      }, 20));
+    """)
+    assert "/weather-year/events?steps=12&seed=&frequency=1&intensity=1&variability=0.5" in result["eventsUrl"]
+    assert "Seed 4242" in result["summary"] and "2 cyclones" in result["summary"]
+    assert "Aster" in result["summary"] and "+0.7" in result["summary"]
+    assert result["seed"] == "4242", "the world seed is shown once the server answers"
+    assert "Brine" in result["step0"] and "Aster" not in result["step0"], "a storm that wraps the year end lives in step 0"
+    assert "Aster" in result["step1"] and "1 landfall on a 3.5 m tide" in result["step1"]
+    assert "winter front" in result["step1"]
+    assert "quiet stretch" in result["quiet"]
+    assert result["active"] == []
+    assert result["jumped"] == 1
+    assert result["note"] == "seed 4242, never a forecast"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_randomize_and_the_dials_redraw_with_their_own_query():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(async () => {
+        const before = requests.length;
+        fire('btn-weather-year-randomize', 'click');
+        const seed = nodes.get('weather-year-seed').value;
+        nodes.get('weather-year-frequency').value = '2';
+        nodes.get('weather-year-intensity').value = '1.5';
+        nodes.get('weather-year-variability').value = '0';
+        fire('weather-year-frequency', 'change');
+        await new Promise(done => setTimeout(done, 10));
+        const urls = requests.slice(before).filter(url => url.includes('/events'));
+        resolve({ seed, urls });
+      }, 20));
+    """)
+    assert result["seed"] != "" and result["seed"] != "4242"
+    assert len(result["urls"]) == 2
+    assert f"seed={result['seed']}" in result["urls"][0]
+    assert "frequency=2&intensity=1.5&variability=0" in result["urls"][1]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_storm_helpers_are_pure():
+    result = _run("""
+      const event = { start_day: 390, days: 9, track: new Array(9) };
+      return {
+        wrapped: weatherYear.elapsedInWindow(event, 0, 33, 396),
+        before: weatherYear.elapsedInWindow(event, 330, 363, 396),
+        born: weatherYear.elapsedInWindow(event, 363, 0, 396),
+        colours: [weatherYear.stormColour({ category: 'category 5' }), weatherYear.stormColour({ category: 'gale' }),
+          weatherYear.stormColour({ category: 'unknown' })],
+        active: weatherYear.activeEvents([event], 0, [{ day_of_year: 0 }, { day_of_year: 33 }], 396).length,
+      };
+    """)
+    assert result["wrapped"] == 9, "a storm born before the window has run its full course by day 33"
+    assert result["before"] is None
+    assert result["born"] == 6, "six of nine days elapsed by the end of the year"
+    assert result["colours"][0] == "#e0409a" and result["colours"][1].startswith("rgba")
+    assert result["colours"][2] == "#9ad0ff"
+    assert result["active"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_saved_sheet_prefills_the_controls_and_forget_returns_them():
+    result = _run(FAKE_DOM + """
+      sheet = { saved: true, seed: 9001, world_seed: 4242, frequency: 1.5, intensity: 0.5, variability: 0, steps: 24, label: 'Year of gales' };
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(async () => {
+        const prefilled = {
+          seed: nodes.get('weather-year-seed').value,
+          frequency: nodes.get('weather-year-frequency').value,
+          intensity: nodes.get('weather-year-intensity').value,
+          variability: nodes.get('weather-year-variability').value,
+          steps: nodes.get('weather-year-steps').value,
+          status: nodes.get('weather-year-sheet-status').textContent,
+          forgetDisabled: nodes.get('btn-weather-year-forget').disabled,
+          indexUrl: requests.find(url => url.includes('/weather-year?')),
+          eventsUrl: requests.find(url => url.includes('/events')),
+        };
+        fire('btn-weather-year-forget', 'click');
+        await new Promise(done => setTimeout(done, 10));
+        resolve({ prefilled, patch: patches[0],
+          after: { seed: nodes.get('weather-year-seed').value, status: nodes.get('weather-year-sheet-status').textContent,
+            forgetDisabled: nodes.get('btn-weather-year-forget').disabled,
+            eventCalls: requests.filter(url => url.includes('/events')).length } });
+      }, 20));
+    """)
+    assert result["prefilled"]["seed"] == "9001"
+    assert result["prefilled"]["frequency"] == "1.5" and result["prefilled"]["intensity"] == "0.5"
+    assert result["prefilled"]["variability"] == "0" and result["prefilled"]["steps"] == "24"
+    assert "Saved sheet: seed 9001" in result["prefilled"]["status"] and "Year of gales" in result["prefilled"]["status"]
+    assert result["prefilled"]["forgetDisabled"] is False
+    assert "steps=24" in result["prefilled"]["indexUrl"], "the saved step count drives the year"
+    assert "seed=9001" in result["prefilled"]["eventsUrl"] and "frequency=1.5" in result["prefilled"]["eventsUrl"]
+    assert result["patch"] == {"clear": True}
+    assert result["after"]["seed"] == "4242", "after forgetting, the box shows the world's own seed"
+    assert "Not saved" in result["after"]["status"] and result["after"]["forgetDisabled"] is True
+    assert result["after"]["eventCalls"] == 2, "forgetting redraws the storms from the world's own seed"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saving_patches_the_current_seed_and_dials():
+    result = _run(FAKE_DOM + """
+      const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      domain.init();
+      domain.open();
+      return new Promise(resolve => setTimeout(async () => {
+        const unsaved = nodes.get('weather-year-sheet-status').textContent;
+        nodes.get('weather-year-seed').value = '77';
+        nodes.get('weather-year-frequency').value = '2';
+        fire('btn-weather-year-save', 'click');
+        await new Promise(done => setTimeout(done, 10));
+        resolve({ unsaved, patch: patches[0], status: nodes.get('weather-year-sheet-status').textContent,
+          sheet: domain.sheet(), forgetDisabled: nodes.get('btn-weather-year-forget').disabled });
+      }, 20));
+    """)
+    assert "Not saved" in result["unsaved"]
+    assert result["patch"] == {"seed": "77", "frequency": "2", "intensity": "1", "variability": "0.5", "steps": "12"}
+    assert "Saved sheet: seed 77" in result["status"]
+    assert result["sheet"]["saved"] is True and result["forgetDisabled"] is False

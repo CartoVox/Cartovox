@@ -144,6 +144,30 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def post_weather_route(_world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    """Weather along a solved route for a chosen departure day."""
+    from world.weather_route import route_weather
+
+    try:
+        route = body.get("route") or {}
+        coordinates = route.get("coordinates") if isinstance(route, dict) else route
+        return JsonResponse(route_weather(
+            world_dir, coordinates, body.get("travel_days"),
+            mode=str(body.get("mode") or "ship"),
+            departure_day=body.get("departure_day"),
+            seed=body.get("seed"), steps=body.get("steps") or 12,
+            frequency=body.get("frequency"), intensity=body.get("intensity"),
+            variability=body.get("variability"),
+            sweep=body.get("sweep") or 24,
+            start_name=str(body.get("start_name") or ""),
+            end_name=str(body.get("end_name") or "")))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
                             _context: Context) -> JsonResponse:
     from world.names import installed_tongues
@@ -511,6 +535,8 @@ WORLD_ACTION_ROUTES = (
                  post_writing_import),
     _world_route("/api/worlds/{world_id}/travel/route", "travel/route",
                  post_travel_route),
+    _world_route("/api/worlds/{world_id}/weather-year/route",
+                 "weather-year/route", post_weather_route),
     _world_route("/api/worlds/{world_id}/nation-brief/check",
                  "nation-brief/check", post_nation_brief_check),
     _world_route("/api/worlds/{world_id}/nation-brief", "nation-brief",

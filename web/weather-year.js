@@ -1,0 +1,1033 @@
+/* Atlas Studio weather year: a radar loop for a planet, read from the saved
+   climate. Frames come from the server as painted half-resolution PNGs; wind
+   and current particles ride thinned vector fields drawn here. */
+(function attachAtlasWeatherYear(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWeatherYear = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function weatherYearModule() {
+    'use strict';
+
+    const CANVAS_WIDTH = 720;
+    const CANVAS_HEIGHT = 360;
+
+    /* Particle recipes. Speed is in grid cells per animation tick at the
+       field's reference speed, so a gale and a strong current both read as
+       "fast" on their own scale. */
+    const PARTICLES = Object.freeze({
+      wind: Object.freeze({
+        count: 1800, maxAge: 70, speed: 0.32, width: 1.1,
+        colour: 'rgba(255, 255, 255, 0.82)', fade: 0.10, seaOnly: false,
+      }),
+      current: Object.freeze({
+        count: 1100, maxAge: 110, speed: 0.22, width: 1.4,
+        colour: 'rgba(120, 232, 255, 0.9)', fade: 0.07, seaOnly: true,
+      }),
+    });
+
+    function moonPhaseName(phase) {
+      if (phase === null || phase === undefined || Number.isNaN(Number(phase))) return '';
+      const value = ((Number(phase) % 1) + 1) % 1;
+      if (value < 0.04 || value > 0.96) return 'new moon';
+      if (value < 0.21) return 'waxing crescent';
+      if (value < 0.29) return 'first quarter';
+      if (value < 0.46) return 'waxing gibbous';
+      if (value < 0.54) return 'full moon';
+      if (value < 0.71) return 'waning gibbous';
+      if (value < 0.79) return 'last quarter';
+      return 'waning crescent';
+    }
+
+    /* Bilinear sample of a rows x cols field at fractional grid coordinates.
+       Longitude wraps; latitude clamps. Row 0 is the north edge. */
+    function sampleField(field, rows, cols, x, y) {
+      const fx = ((x % cols) + cols) % cols;
+      const fy = Math.min(Math.max(y, 0), rows - 1);
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const x1 = (x0 + 1) % cols;
+      const y1 = Math.min(y0 + 1, rows - 1);
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const top = field[y0][x0] * (1 - tx) + field[y0][x1] * tx;
+      const bottom = field[y1][x0] * (1 - tx) + field[y1][x1] * tx;
+      return top * (1 - ty) + bottom * ty;
+    }
+
+    function gridToLatLon(x, y, rows, cols) {
+      const lon = (x / cols) * 360 - 180;
+      const lat = 90 - (y / rows) * 180;
+      return { lat, lon };
+    }
+
+    function compassFrom(u, v) {
+      // Direction the air or water moves toward, as a compass point.
+      const angle = (Math.atan2(u, v) * 180) / Math.PI; // 0 = north, 90 = east
+      const points = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      return points[Math.round((((angle % 360) + 360) % 360) / 45) % 8];
+    }
+
+    function legendGradient(stops) {
+      return `linear-gradient(90deg, ${(stops || []).join(', ')})`;
+    }
+
+    function nextStep(step, steps) {
+      if (!steps) return 0;
+      return (Number(step) + 1) % Number(steps);
+    }
+
+    /* Storm colours by category: tropical storm through category five, and
+       the pale blue of a winter front. */
+    const STORM_COLOURS = Object.freeze({
+      'tropical storm': '#9ad0ff',
+      'category 1': '#ffe066',
+      'category 2': '#ffb347',
+      'category 3': '#ff7f11',
+      'category 4': '#ff3d3d',
+      'category 5': '#e0409a',
+      gale: 'rgba(190, 225, 255, 0.85)',
+    });
+
+    function stormColour(event) {
+      return STORM_COLOURS[event?.category] || STORM_COLOURS['tropical storm'];
+    }
+
+    /* How many days of a storm have passed by the end of a scrubber window.
+       Returns null when the storm is not alive in that window. */
+    function elapsedInWindow(event, windowStart, windowEnd, yearDays) {
+      const days = Number(event.days) || (event.track || []).length;
+      if (!days || !yearDays) return null;
+      const window = ((windowEnd - windowStart) % yearDays + yearDays) % yearDays || yearDays;
+      const offset = ((event.start_day - windowStart) % yearDays + yearDays) % yearDays;
+      const alive = offset < window || offset + days > yearDays;
+      if (!alive) return null;
+      const elapsed = ((windowEnd - event.start_day) % yearDays + yearDays) % yearDays;
+      return Math.min(days, elapsed);
+    }
+
+    function activeEvents(events, step, dates, yearDays) {
+      const count = (dates || []).length;
+      if (!count) return [];
+      const start = dates[step]?.day_of_year;
+      const end = dates[(step + 1) % count]?.day_of_year;
+      return (events || []).filter(event =>
+        elapsedInWindow(event, start, end, yearDays) !== null);
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const request = context.fetch;
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const win = context.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
+      const createImage = context.createImage || (() => {
+        const Ctor = win?.Image || (typeof Image !== 'undefined' ? Image : null);
+        return Ctor ? new Ctor() : null;
+      });
+
+      const year = {
+        worldId: null,
+        index: null,
+        steps: 12,
+        step: 0,
+        layer: 'rain',
+        frames: new Map(),
+        vectors: new Map(),
+        particles: { wind: [], current: [] },
+        events: null,
+        sheet: null,
+        playing: false,
+        playTimer: null,
+        animation: null,
+      };
+      const ownedListeners = [];
+      let initialized = false;
+      let loadVersion = 0;
+      let eventsVersion = 0;
+
+      function node(id) {
+        return doc.getElementById?.(id) || null;
+      }
+
+      function listen(target, type, handler, options) {
+        if (!target || typeof target.addEventListener !== 'function') return;
+        target.addEventListener(type, handler, options);
+        ownedListeners.push({ target, type, handler, options });
+      }
+
+      function isOpen() {
+        const panel = node('weather-year-panel');
+        return Boolean(panel && !panel.classList?.contains('hidden'));
+      }
+
+      function currentWorld(version, worldId) {
+        return initialized && version === loadVersion
+          && state.activeWorldId === worldId;
+      }
+
+      function worldPath(suffix) {
+        return `/api/worlds/${encodeURIComponent(year.worldId)}/weather-year${suffix}`;
+      }
+
+      // ---- loading -------------------------------------------------------
+
+      async function load() {
+        const worldId = state.activeWorldId;
+        const dateHost = node('weather-year-date');
+        if (!worldId || !dateHost) return;
+        const version = ++loadVersion;
+        if (year.worldId !== worldId) {
+          // A fresh world must not inherit the last world's weather seed.
+          const seedInput = node('weather-year-seed');
+          if (seedInput) seedInput.value = '';
+        }
+        year.worldId = worldId;
+        year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
+        year.frames.clear();
+        year.vectors.clear();
+        year.index = null;
+        year.events = null;
+        dateHost.textContent = 'Reading the year…';
+        try {
+          await loadSheet(version, worldId);
+          if (!currentWorld(version, worldId)) return;
+          year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
+          const response = await request(worldPath(`?steps=${year.steps}`));
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'could not read the year');
+          if (!currentWorld(version, worldId)) return;
+          if (!data.available) {
+            dateHost.textContent = data.note || 'This world has no year to play.';
+            setControlsEnabled(false);
+            return;
+          }
+          year.index = data;
+          setControlsEnabled(true);
+          fillLayerSelect(data.layers || []);
+          fillOverlayAvailability(data.overlays || []);
+          const slider = node('weather-year-step');
+          if (slider) {
+            slider.max = String(Math.max(0, data.steps - 1));
+            if (Number(slider.value) >= data.steps) slider.value = '0';
+            year.step = Number(slider.value || 0);
+          }
+          const note = node('weather-year-note');
+          if (note) note.textContent = data.note || '';
+          renderLegend();
+          renderDate();
+          preloadFrames();
+          showFrame();
+          ensureVectors();
+          startAnimation();
+          loadEvents();
+        } catch (error) {
+          if (currentWorld(version, worldId)) {
+            dateHost.textContent = error.message;
+          }
+        }
+      }
+
+      // ---- the saved weather sheet ----------------------------------------
+
+      function setSelect(id, value) {
+        const select = node(id);
+        if (!select || value === null || value === undefined) return;
+        const wanted = String(value);
+        const options = Array.from(select.options || []);
+        const match = options.find(option => Number(option.value) === Number(wanted));
+        if (match) select.value = match.value;
+        else if (options.length) {
+          // A saved value the menu does not offer still has to be honoured.
+          select.innerHTML += `<option value="${escapeHtml(wanted)}">${escapeHtml(wanted)}</option>`;
+          select.value = wanted;
+        } else select.value = wanted;
+      }
+
+      /* A saved sheet sets the controls; an unsaved one leaves whatever the
+         player has chosen this session alone, unless they just asked to
+         forget the sheet, when the world's own defaults come back. */
+      function applySheet(sheet, force = false) {
+        year.sheet = sheet || null;
+        if (sheet && (sheet.saved || force)) {
+          const seedInput = node('weather-year-seed');
+          if (seedInput) seedInput.value = sheet.saved ? String(sheet.seed) : '';
+          setSelect('weather-year-frequency', sheet.frequency);
+          setSelect('weather-year-intensity', sheet.intensity);
+          setSelect('weather-year-variability', sheet.variability);
+          setSelect('weather-year-steps', sheet.steps);
+        }
+        renderSheetStatus();
+      }
+
+      function renderSheetStatus(message) {
+        const host = node('weather-year-sheet-status');
+        if (!host) return;
+        if (message) { host.textContent = message; return; }
+        const sheet = year.sheet;
+        host.textContent = sheet?.saved
+          ? `Saved sheet: seed ${sheet.seed}${sheet.label ? ` · ${sheet.label}` : ''} · the Travel tab plans by it`
+          : 'Not saved: this year lives only in this session';
+        const forget = node('btn-weather-year-forget');
+        if (forget) forget.disabled = !sheet?.saved;
+      }
+
+      async function loadSheet(version, worldId) {
+        try {
+          const response = await request(worldPath('/sheet'));
+          const sheet = await response.json();
+          if (!response.ok) throw new Error(sheet.error || 'could not read the weather sheet');
+          if (!currentWorld(version, worldId)) return;
+          applySheet(sheet);
+        } catch (error) {
+          if (currentWorld(version, worldId)) {
+            applySheet(null);
+            renderSheetStatus(error.message);
+          }
+        }
+      }
+
+      async function saveSheet(clear = false) {
+        if (!year.worldId) return;
+        const worldId = year.worldId;
+        const version = loadVersion;
+        const options = eventOptions();
+        const body = clear ? { clear: true } : {
+          seed: options.seed, frequency: options.frequency,
+          intensity: options.intensity, variability: options.variability,
+          steps: String(year.steps),
+        };
+        renderSheetStatus(clear ? 'Forgetting the sheet…' : 'Saving the sheet beside the world…');
+        try {
+          const response = await request(worldPath('/sheet'), {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const sheet = await response.json();
+          if (!response.ok) throw new Error(sheet.error || 'could not save the weather sheet');
+          if (!currentWorld(version, worldId)) return;
+          applySheet(sheet, clear);
+          if (clear) {
+            year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
+            load();
+          }
+        } catch (error) {
+          if (currentWorld(version, worldId)) renderSheetStatus(error.message);
+        }
+      }
+
+      // ---- this year's storms ---------------------------------------------
+
+      function eventOptions() {
+        const seed = node('weather-year-seed')?.value ?? '';
+        return {
+          seed: seed === '' ? '' : String(Math.max(0, Math.floor(Number(seed) || 0))),
+          frequency: node('weather-year-frequency')?.value || '1',
+          intensity: node('weather-year-intensity')?.value || '1',
+          variability: node('weather-year-variability')?.value ?? '0.5',
+        };
+      }
+
+      async function loadEvents() {
+        const summary = node('weather-year-summary');
+        if (!year.index || !summary) return;
+        const worldId = year.worldId;
+        const version = ++eventsVersion;
+        const options = eventOptions();
+        summary.textContent = 'Drawing this year\u2019s storms\u2026';
+        try {
+          const query = new URLSearchParams({ steps: String(year.steps), ...options });
+          const response = await request(worldPath(`/events?${query.toString()}`));
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'could not draw the storms');
+          if (!initialized || version !== eventsVersion || state.activeWorldId !== worldId) return;
+          year.events = data.available ? data : null;
+          const seedInput = node('weather-year-seed');
+          if (seedInput && data.available && seedInput.value === '') {
+            seedInput.value = String(data.seed);
+          }
+          const note = node('weather-year-note');
+          if (note && data.note) note.textContent = data.note;
+        } catch (error) {
+          if (initialized && version === eventsVersion) {
+            year.events = null;
+            summary.textContent = error.message;
+          }
+        }
+        // Drawing sits outside the fetch guard: a painting fault must not
+        // read as "could not draw the storms" and throw the data away.
+        if (initialized && version === eventsVersion) {
+          renderSummary();
+          renderLog();
+          drawStorms();
+        }
+      }
+
+      function randomize() {
+        const seedInput = node('weather-year-seed');
+        if (seedInput) seedInput.value = String(Math.floor(Math.random() * 2147483647));
+        loadEvents();
+      }
+
+      function stormsShown() {
+        return Boolean(node('weather-year-storms-toggle')?.checked);
+      }
+
+      function stepWindow(step) {
+        const dates = year.index?.dates || [];
+        const count = dates.length;
+        if (!count) return null;
+        return {
+          start: dates[step]?.day_of_year,
+          end: dates[(step + 1) % count]?.day_of_year,
+          yearDays: Number(year.index?.calendar?.year_days) || 0,
+        };
+      }
+
+      function currentEvents() {
+        if (!year.events || !year.index) return [];
+        return activeEvents(year.events.events, year.step, year.index.dates,
+          Number(year.index.calendar?.year_days) || 0);
+      }
+
+      function toCanvas(canvas, lat, lon) {
+        return [((lon + 180) / 360) * canvas.width, ((90 - lat) / 180) * canvas.height];
+      }
+
+      function drawStorms() {
+        const canvas = node('weather-year-storms');
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!stormsShown() || !year.events) return;
+        const window = stepWindow(year.step);
+        if (!window) return;
+        currentEvents().forEach(event => {
+          const elapsed = elapsedInWindow(event, window.start, window.end, window.yearDays);
+          if (elapsed === null) return;
+          const track = event.track || [];
+          const shown = Math.max(1, Math.min(track.length, Math.floor(elapsed) + 1));
+          const colour = stormColour(event);
+          const cyclone = event.kind === 'cyclone';
+          // The path so far, broken at the seam.
+          ctx.lineWidth = cyclone ? 1.6 : 1.1;
+          ctx.strokeStyle = colour;
+          ctx.globalAlpha = cyclone ? 0.9 : 0.6;
+          ctx.beginPath();
+          let previous = null;
+          for (let index = 0; index < shown; index += 1) {
+            const point = track[index];
+            const [x, y] = toCanvas(canvas, point.lat, point.lon);
+            if (!previous || Math.abs(point.lon - previous.lon) > 180) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+            previous = point;
+          }
+          ctx.stroke();
+          // Where it is now, sized by its wind.
+          const head = track[shown - 1];
+          if (!head) return;
+          const [hx, hy] = toCanvas(canvas, head.lat, head.lon);
+          const radius = cyclone ? 3 + Math.max(0, head.wind - 15) / 6 : 2.5;
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          ctx.arc(hx, hy, radius, 0, Math.PI * 2);
+          ctx.fill();
+          if (cyclone) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(hx, hy, radius + 2, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // Landfalls already made, as rings on the coast.
+          (event.landfalls || []).forEach(landfall => {
+            const at = ((landfall.day - event.start_day) % window.yearDays + window.yearDays) % window.yearDays;
+            if (at > elapsed) return;
+            const [lx, ly] = toCanvas(canvas, landfall.lat, landfall.lon);
+            ctx.strokeStyle = colour;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 5, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+        });
+        ctx.globalAlpha = 1;
+      }
+
+      function renderSummary() {
+        const host = node('weather-year-summary');
+        if (!host) return;
+        const data = year.events;
+        if (!data) { host.textContent = ''; return; }
+        const total = data.summary || {};
+        const character = data.character || {};
+        const parts = [
+          `<strong>Seed ${escapeHtml(data.seed)}</strong>`,
+          `${escapeHtml(total.cyclones)} cyclones`,
+          `${escapeHtml(total.frontal)} fronts`,
+          `${escapeHtml(total.landfalls)} landfalls`,
+        ];
+        if (total.strongest) {
+          parts.push(`strongest ${escapeHtml(total.strongest.name)} `
+            + `(${escapeHtml(total.strongest.category)}, ${escapeHtml(total.strongest.peak_wind)} m/s)`);
+        }
+        const offset = Number(character.sea_offset_c || 0);
+        if (offset) {
+          parts.push(`sea ${offset > 0 ? '+' : ''}${escapeHtml(offset.toFixed(1))} °C against the climatology`);
+        }
+        host.innerHTML = parts.join(' · ');
+      }
+
+      function renderLog() {
+        const host = node('weather-year-log');
+        if (!host) return;
+        if (!year.events) { host.innerHTML = ''; return; }
+        const active = currentEvents();
+        const cyclones = active.filter(event => event.kind === 'cyclone');
+        const fronts = active.filter(event => event.kind === 'frontal');
+        const rows = cyclones.slice(0, 24).map(event => {
+          const landfalls = (event.landfalls || []).length;
+          const where = landfalls
+            ? `, ${landfalls} landfall${landfalls === 1 ? '' : 's'}`
+            + (event.landfalls[0].tide_range_m ? ` on a ${escapeHtml(event.landfalls[0].tide_range_m)} m tide` : '')
+            : ', stays at sea';
+          return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
+            + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
+            + `<span class="side-note">${escapeHtml(event.category)} · ${escapeHtml(event.date)} · `
+            + `${escapeHtml(event.days)} days, peak ${escapeHtml(event.peak_wind)} m/s${where}</span></li>`;
+        });
+        if (fronts.length) {
+          rows.push(`<li><span class="weather-year-swatch" style="background:${escapeHtml(STORM_COLOURS.gale)}"></span>`
+            + `<span class="side-note">${escapeHtml(fronts.length)} winter front${fronts.length === 1 ? '' : 's'} `
+            + `crossing the mid-latitude seas</span></li>`);
+        }
+        if (!rows.length) rows.push('<li><span class="side-note">A quiet stretch of the year.</span></li>');
+        host.innerHTML = rows.join('');
+      }
+
+      function jumpToEvent(eventId) {
+        const event = (year.events?.events || []).find(row => row.id === eventId);
+        if (!event || !event.steps?.length) return;
+        pause();
+        setStep(event.steps[0]);
+      }
+
+      function setControlsEnabled(enabled) {
+        ['weather-year-layer', 'weather-year-step', 'btn-weather-year-play',
+          'weather-year-speed', 'weather-year-wind', 'weather-year-currents',
+          'weather-year-ice', 'weather-year-seed', 'btn-weather-year-randomize',
+          'weather-year-frequency', 'weather-year-intensity',
+          'weather-year-variability', 'weather-year-storms-toggle',
+          'btn-weather-year-save'].forEach(id => {
+          const control = node(id);
+          if (control) control.disabled = !enabled;
+        });
+      }
+
+      function fillLayerSelect(layers) {
+        const select = node('weather-year-layer');
+        if (!select) return;
+        const previous = select.value || year.layer;
+        select.innerHTML = layers.filter(row => row.available !== false).map(row =>
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+        ).join('');
+        const ids = layers.map(row => row.id);
+        year.layer = ids.includes(previous) ? previous : (ids[0] || 'rain');
+        select.value = year.layer;
+      }
+
+      function fillOverlayAvailability(overlays) {
+        const currents = node('weather-year-currents');
+        const available = overlays.find(row => row.id === 'current')?.available !== false;
+        if (currents) {
+          currents.disabled = !available;
+          if (!available) currents.checked = false;
+        }
+      }
+
+      function frameKey(layer, step) {
+        return `${layer}:${year.steps}:${step}:${iceEnabled() ? 1 : 0}`;
+      }
+
+      function iceEnabled() {
+        return Boolean(node('weather-year-ice')?.checked);
+      }
+
+      function frameUrl(layer, step) {
+        return worldPath(`/frame?layer=${encodeURIComponent(layer)}`
+          + `&step=${step}&steps=${year.steps}&ice=${iceEnabled() ? 1 : 0}`);
+      }
+
+      function frameImage(layer, step) {
+        const key = frameKey(layer, step);
+        let entry = year.frames.get(key);
+        if (entry) return entry;
+        const image = createImage();
+        if (!image) return null;
+        entry = { image, ready: false, layer, step };
+        year.frames.set(key, entry);
+        image.onload = () => {
+          entry.ready = true;
+          if (entry.layer === year.layer && entry.step === displayStep()) drawFrame(entry);
+        };
+        image.src = frameUrl(layer, step);
+        return entry;
+      }
+
+      function layerMoves() {
+        const spec = (year.index?.layers || []).find(row => row.id === year.layer);
+        return !(spec && spec.moves === false);
+      }
+
+      /* A still layer (tidal range) has one frame, whatever the slider says. */
+      function displayStep() {
+        return layerMoves() ? year.step : 0;
+      }
+
+      function preloadFrames() {
+        if (!year.index) return;
+        const count = layerMoves() ? year.steps : 1;
+        for (let step = 0; step < count; step += 1) frameImage(year.layer, step);
+      }
+
+      function showFrame() {
+        if (!year.index) return;
+        const entry = frameImage(year.layer, displayStep());
+        if (entry?.ready) drawFrame(entry);
+        else clearFrame();
+      }
+
+      function clearFrame() {
+        const canvas = node('weather-year-canvas');
+        const ctx = canvas?.getContext?.('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+
+      function drawFrame(entry) {
+        const canvas = node('weather-year-canvas');
+        const ctx = canvas?.getContext?.('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(entry.image, 0, 0, canvas.width, canvas.height);
+      }
+
+      // ---- vectors and particles ----------------------------------------
+
+      function vectorKey(kind, step) {
+        return kind === 'current' ? 'current' : `wind:${year.steps}:${step}`;
+      }
+
+      async function fetchVectors(kind, step) {
+        const key = vectorKey(kind, step);
+        if (year.vectors.has(key)) return year.vectors.get(key);
+        const worldId = year.worldId;
+        const version = loadVersion;
+        const pending = (async () => {
+          const response = await request(worldPath(
+            `/vectors?kind=${kind}&step=${step}&steps=${year.steps}`));
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || `could not read ${kind}`);
+          return data;
+        })();
+        year.vectors.set(key, pending);
+        try {
+          const data = await pending;
+          if (currentWorld(version, worldId)) year.vectors.set(key, data);
+          return data;
+        } catch (error) {
+          year.vectors.delete(key);
+          throw error;
+        }
+      }
+
+      function loadedVectors(kind, step) {
+        const value = year.vectors.get(vectorKey(kind, step));
+        return value && typeof value.then !== 'function' ? value : null;
+      }
+
+      function ensureVectors() {
+        if (!year.index) return;
+        if (node('weather-year-wind')?.checked) {
+          fetchVectors('wind', year.step).catch(() => {});
+          fetchVectors('wind', nextStep(year.step, year.steps)).catch(() => {});
+        }
+        if (node('weather-year-currents')?.checked) {
+          fetchVectors('current', 0).catch(() => {});
+        }
+      }
+
+      function seedParticle(kind, field) {
+        const recipe = PARTICLES[kind];
+        for (let attempt = 0; attempt < 12; attempt += 1) {
+          const x = Math.random() * field.cols;
+          const y = Math.random() * field.rows;
+          if (recipe.seaOnly && field.sea) {
+            const row = Math.min(field.rows - 1, Math.floor(y));
+            const col = Math.min(field.cols - 1, Math.floor(x));
+            if (!field.sea[row][col]) continue;
+          }
+          return { x, y, px: x, py: y, age: Math.floor(Math.random() * recipe.maxAge) };
+        }
+        return { x: 0, y: 0, px: 0, py: 0, age: recipe.maxAge };
+      }
+
+      function particlesFor(kind, field) {
+        const recipe = PARTICLES[kind];
+        let list = year.particles[kind];
+        if (list.length !== recipe.count) {
+          list = Array.from({ length: recipe.count }, () => seedParticle(kind, field));
+          year.particles[kind] = list;
+        }
+        return list;
+      }
+
+      function advanceParticle(particle, kind, field) {
+        const recipe = PARTICLES[kind];
+        const reference = field.speed_reference || 1;
+        const u = sampleField(field.u, field.rows, field.cols, particle.x, particle.y);
+        const v = sampleField(field.v, field.rows, field.cols, particle.x, particle.y);
+        const scale = (recipe.speed * field.cols) / 144;
+        particle.px = particle.x;
+        particle.py = particle.y;
+        particle.x += (u / reference) * scale;
+        particle.y -= (v / reference) * scale;
+        particle.age += 1;
+        const offGrid = particle.y < 0 || particle.y >= field.rows;
+        let onLand = false;
+        if (recipe.seaOnly && field.sea) {
+          const row = Math.min(field.rows - 1, Math.max(0, Math.floor(particle.y)));
+          const col = ((Math.floor(particle.x) % field.cols) + field.cols) % field.cols;
+          onLand = !field.sea[row][col];
+        }
+        if (particle.age >= recipe.maxAge || offGrid || onLand) {
+          Object.assign(particle, seedParticle(kind, field), { age: 0 });
+          particle.px = particle.x;
+          particle.py = particle.y;
+          return false;
+        }
+        if (particle.x < 0) { particle.x += field.cols; particle.px += field.cols; }
+        if (particle.x >= field.cols) { particle.x -= field.cols; particle.px -= field.cols; }
+        return true;
+      }
+
+      function drawParticles(ctx, kind, field, canvas) {
+        const recipe = PARTICLES[kind];
+        const list = particlesFor(kind, field);
+        const sx = canvas.width / field.cols;
+        const sy = canvas.height / field.rows;
+        ctx.strokeStyle = recipe.colour;
+        ctx.lineWidth = recipe.width;
+        ctx.beginPath();
+        list.forEach(particle => {
+          if (!advanceParticle(particle, kind, field)) return;
+          if (Math.abs(particle.x - particle.px) > field.cols / 2) return; // wrapped
+          ctx.moveTo(particle.px * sx, particle.py * sy);
+          ctx.lineTo(particle.x * sx, particle.y * sy);
+        });
+        ctx.stroke();
+      }
+
+      function activeOverlays() {
+        const kinds = [];
+        if (node('weather-year-wind')?.checked) kinds.push('wind');
+        if (node('weather-year-currents')?.checked) kinds.push('current');
+        return kinds;
+      }
+
+      function tick() {
+        year.animation = null;
+        if (!initialized || !isOpen()) return;
+        const canvas = node('weather-year-particles');
+        const ctx = canvas?.getContext?.('2d');
+        const kinds = activeOverlays();
+        if (!ctx || !kinds.length) {
+          if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+          return;
+        }
+        ctx.globalCompositeOperation = 'destination-out';
+        const fade = Math.max(...kinds.map(kind => PARTICLES[kind].fade));
+        ctx.fillStyle = `rgba(0, 0, 0, ${fade})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.globalCompositeOperation = 'source-over';
+        kinds.forEach(kind => {
+          const field = loadedVectors(kind, year.step);
+          if (field) drawParticles(ctx, kind, field, canvas);
+        });
+        startAnimation();
+      }
+
+      function startAnimation() {
+        if (year.animation !== null || !isOpen()) return;
+        const raf = win?.requestAnimationFrame;
+        if (typeof raf !== 'function') return;
+        year.animation = raf.call(win, tick);
+      }
+
+      function stopAnimation() {
+        if (year.animation !== null && typeof win?.cancelAnimationFrame === 'function') {
+          win.cancelAnimationFrame(year.animation);
+        }
+        year.animation = null;
+        const canvas = node('weather-year-particles');
+        canvas?.getContext?.('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // ---- readouts --------------------------------------------------------
+
+      function renderDate() {
+        const host = node('weather-year-date');
+        const date = year.index?.dates?.[year.step];
+        if (!host || !date) return;
+        const parts = [`<strong>${escapeHtml(date.label)}</strong>`];
+        if (date.southern_season) parts.push(`southern ${escapeHtml(date.southern_season)}`);
+        const moon = moonPhaseName(date.moon_phase);
+        if (moon) parts.push(escapeHtml(moon));
+        parts.push(date.solved
+          ? `<em>solved season: ${escapeHtml(date.solved_seasons?.[0] || '')}</em>`
+          : `<em>between ${escapeHtml(date.solved_seasons?.[0] || '')} and `
+            + `${escapeHtml(date.solved_seasons?.[1] || '')}</em>`);
+        host.innerHTML = parts.join(' · ');
+      }
+
+      function renderLegend() {
+        const host = node('weather-year-legend');
+        const spec = (year.index?.layers || []).find(row => row.id === year.layer);
+        if (!host || !spec) return;
+        const unit = spec.unit === 'C' ? '°C' : (spec.unit === 'rel' || spec.unit === 'index' ? '' : ` ${spec.unit}`);
+        host.innerHTML = `<span>${escapeHtml(spec.min)}${escapeHtml(unit)}</span>`
+          + `<span class="weather-year-ramp" style="background:${escapeHtml(legendGradient(spec.stops))}"></span>`
+          + `<span>${escapeHtml(spec.max)}${escapeHtml(unit)}</span>`
+          + `<span class="side-note" style="grid-column: 1 / -1">${escapeHtml(spec.note || '')}</span>`;
+      }
+
+      function renderReading(event) {
+        const host = node('weather-year-reading');
+        const canvas = node('weather-year-canvas');
+        if (!host || !canvas || !year.index) return;
+        const rect = canvas.getBoundingClientRect?.();
+        if (!rect || !rect.width || !rect.height) return;
+        const fx = (event.clientX - rect.left) / rect.width;
+        const fy = (event.clientY - rect.top) / rect.height;
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) { host.classList.add('hidden'); return; }
+        const lat = 90 - fy * 180;
+        const lon = fx * 360 - 180;
+        const parts = [`${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} `
+          + `${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`];
+        const wind = loadedVectors('wind', year.step);
+        if (wind && node('weather-year-wind')?.checked) {
+          const x = fx * wind.cols;
+          const y = fy * wind.rows;
+          const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
+          const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
+          parts.push(`wind ${Math.hypot(u, v).toFixed(1)} m/s toward ${compassFrom(u, v)}`);
+        }
+        const current = loadedVectors('current', 0);
+        if (current && node('weather-year-currents')?.checked) {
+          const x = fx * current.cols;
+          const y = fy * current.rows;
+          const row = Math.min(current.rows - 1, Math.floor(y));
+          const col = Math.min(current.cols - 1, Math.floor(x));
+          if (!current.sea || current.sea[row][col]) {
+            const u = sampleField(current.u, current.rows, current.cols, x, y);
+            const v = sampleField(current.v, current.rows, current.cols, x, y);
+            parts.push(`current ${Math.hypot(u, v).toFixed(2)} m/s toward ${compassFrom(u, v)}`);
+          }
+        }
+        host.textContent = parts.join(' · ');
+        host.classList.remove('hidden');
+      }
+
+      // ---- transport -------------------------------------------------------
+
+      function setStep(step) {
+        if (!year.index) return;
+        year.step = ((Number(step) % year.steps) + year.steps) % year.steps;
+        const slider = node('weather-year-step');
+        if (slider && Number(slider.value) !== year.step) slider.value = String(year.step);
+        renderDate();
+        showFrame();
+        ensureVectors();
+        drawStorms();
+        renderLog();
+      }
+
+      function play() {
+        if (!year.index || year.playing) return;
+        year.playing = true;
+        node('btn-weather-year-play')?.setAttribute('aria-pressed', 'true');
+        const button = node('btn-weather-year-play');
+        if (button) button.textContent = 'Pause';
+        schedulePlay();
+      }
+
+      function schedulePlay() {
+        const delay = Number(node('weather-year-speed')?.value || 800) || 800;
+        const timer = win?.setTimeout || (typeof setTimeout === 'function' ? setTimeout : null);
+        if (!timer) return;
+        year.playTimer = timer(() => {
+          year.playTimer = null;
+          if (!year.playing || !isOpen()) { pause(); return; }
+          setStep(nextStep(year.step, year.steps));
+          schedulePlay();
+        }, delay);
+      }
+
+      function pause() {
+        year.playing = false;
+        if (year.playTimer !== null) {
+          const clear = win?.clearTimeout || (typeof clearTimeout === 'function' ? clearTimeout : null);
+          if (clear) clear(year.playTimer);
+          year.playTimer = null;
+        }
+        const button = node('btn-weather-year-play');
+        button?.setAttribute('aria-pressed', 'false');
+        if (button) button.textContent = 'Play';
+      }
+
+      function togglePlay() {
+        if (year.playing) pause(); else play();
+      }
+
+      function changeLayer() {
+        year.layer = node('weather-year-layer')?.value || year.layer;
+        renderLegend();
+        preloadFrames();
+        showFrame();
+      }
+
+      function changeIce() {
+        preloadFrames();
+        showFrame();
+      }
+
+      function changeOverlays() {
+        year.particles.wind = [];
+        year.particles.current = [];
+        ensureVectors();
+        startAnimation();
+      }
+
+      // ---- lifecycle ---------------------------------------------------------
+
+      function open() {
+        const panel = node('weather-year-panel');
+        const toggle = node('btn-weather-year');
+        panel?.classList.remove('hidden');
+        toggle?.setAttribute('aria-pressed', 'true');
+        if (!year.index || year.worldId !== state.activeWorldId) load();
+        else { showFrame(); startAnimation(); }
+      }
+
+      function close() {
+        const panel = node('weather-year-panel');
+        const toggle = node('btn-weather-year');
+        pause();
+        stopAnimation();
+        panel?.classList.add('hidden');
+        toggle?.setAttribute('aria-pressed', 'false');
+      }
+
+      function init() {
+        if (initialized) return controller;
+        const panel = node('weather-year-panel');
+        const toggle = node('btn-weather-year');
+        if (!panel || !toggle) return controller;
+        initialized = true;
+        listen(toggle, 'click', () => {
+          if (panel.classList.contains('hidden')) open(); else close();
+        });
+        listen(node('btn-close-weather-year'), 'click', close);
+        listen(node('weather-year-layer'), 'change', changeLayer);
+        listen(node('weather-year-steps'), 'change', () => { pause(); load(); });
+        listen(node('weather-year-step'), 'input', event => {
+          pause();
+          setStep(event.target?.value ?? node('weather-year-step')?.value);
+        });
+        listen(node('btn-weather-year-play'), 'click', togglePlay);
+        listen(node('weather-year-wind'), 'change', changeOverlays);
+        listen(node('weather-year-currents'), 'change', changeOverlays);
+        listen(node('weather-year-ice'), 'change', changeIce);
+        listen(node('btn-weather-year-randomize'), 'click', randomize);
+        listen(node('btn-weather-year-save'), 'click', () => saveSheet(false));
+        listen(node('btn-weather-year-forget'), 'click', () => saveSheet(true));
+        listen(node('weather-year-seed'), 'change', loadEvents);
+        listen(node('weather-year-frequency'), 'change', loadEvents);
+        listen(node('weather-year-intensity'), 'change', loadEvents);
+        listen(node('weather-year-variability'), 'change', loadEvents);
+        listen(node('weather-year-storms-toggle'), 'change', () => { drawStorms(); renderLog(); });
+        listen(node('weather-year-log'), 'click', event => {
+          const button = event.target?.closest?.('button[data-event-id]');
+          if (button) jumpToEvent(button.getAttribute('data-event-id'));
+        });
+        listen(node('weather-year-canvas'), 'mousemove', renderReading);
+        listen(node('weather-year-canvas'), 'mouseleave', () => {
+          node('weather-year-reading')?.classList.add('hidden');
+        });
+        return controller;
+      }
+
+      function dispose() {
+        if (!initialized) return;
+        pause();
+        stopAnimation();
+        initialized = false;
+        loadVersion += 1;
+        year.index = null;
+        year.events = null;
+        year.sheet = null;
+        eventsVersion += 1;
+        year.frames.clear();
+        year.vectors.clear();
+        while (ownedListeners.length) {
+          const listener = ownedListeners.pop();
+          listener.target.removeEventListener?.(
+            listener.type, listener.handler, listener.options);
+        }
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        load,
+        open,
+        close,
+        play,
+        pause,
+        setStep,
+        loadEvents,
+        randomize,
+        jumpToEvent,
+        saveSheet: () => saveSheet(false),
+        forgetSheet: () => saveSheet(true),
+        sheet: () => year.sheet,
+        activeEvents: currentEvents,
+        events: () => year.events,
+        step: () => year.step,
+        steps: () => year.steps,
+        layer: () => year.layer,
+        isPlaying: () => year.playing,
+        isInitialized: () => initialized,
+        hasYear: () => Boolean(year.index),
+      });
+      return controller;
+    }
+
+    return {
+      create,
+      sampleField,
+      moonPhaseName,
+      compassFrom,
+      nextStep,
+      gridToLatLon,
+      legendGradient,
+      stormColour,
+      elapsedInWindow,
+      activeEvents,
+      STORM_COLOURS,
+      CANVAS_WIDTH,
+      CANVAS_HEIGHT,
+      PARTICLES,
+    };
+  }));

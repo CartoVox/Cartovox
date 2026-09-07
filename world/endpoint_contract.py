@@ -193,6 +193,9 @@ SERVICE_OWNER_RULES = (
     ("/regional-projects", "world.regional_projects"),
     ("/historical-map", "world.historical_maps"),
     ("/climate-", "world.climate_lab"),
+    ("/weather-year/route", "world.weather_route"),
+    ("/weather-year/sheet", "world.weather_sheet"),
+    ("/weather-year", "world.weather_year"),
     ("/health", "world.health"),
     ("/feature-terrain", "world.feature_terrain"),
     ("/feature-class", "world.feature_classification"),
@@ -330,7 +333,7 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
     "/nation-brief/check", "/render-studio/plan", "/sculpt-preview",
-    "/tester-report/preview", "/travel/route",
+    "/tester-report/preview", "/travel/route", "/weather-year/route",
 )
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",

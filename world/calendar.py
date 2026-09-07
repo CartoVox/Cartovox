@@ -85,6 +85,27 @@ def _true_anomaly_to_mean(true_anomaly: float, eccentricity: float) -> float:
     return eccentric - e * math.sin(eccentric)
 
 
+def day_for_solar_longitude(longitude_deg: float, year_length_days: float,
+                            eccentricity: float = 0.0,
+                            periapsis_phase_deg: float = 0.0) -> float:
+    """Day of the year at which the sun reaches a given solar longitude.
+
+    Solar longitude is measured from the northern spring equinox, which is
+    day zero of the calendar. The climate solver samples the year at equal
+    steps of solar longitude, so this is what places one of its samples on a
+    calendar day; on an eccentric orbit the steps are not equal in days.
+    """
+    year = float(year_length_days)
+    e = float(max(0.0, min(eccentricity, 0.999)))
+    periapsis = math.radians(float(periapsis_phase_deg))
+
+    def fraction(longitude):
+        mean = _true_anomaly_to_mean(math.radians(longitude) - periapsis, e)
+        return (mean / (2.0 * math.pi)) % 1.0
+
+    return ((fraction(float(longitude_deg)) - fraction(0.0)) % 1.0) * year
+
+
 def season_boundaries(year_length_days: float, eccentricity: float = 0.0,
                       periapsis_phase_deg: float = 0.0) -> List[Dict[str, Any]]:
     """Day of the year on which each solstice and equinox falls.

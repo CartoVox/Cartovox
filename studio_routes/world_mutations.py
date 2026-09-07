@@ -199,6 +199,18 @@ def patch_manuscript(_world_id: str, world_dir: str, body: Body,
     return JsonResponse(result)
 
 
+def patch_weather_sheet(_world_id: str, world_dir: str, body: Body,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Save this world's chosen year of weather, or forget it."""
+    from world.weather_sheet import update_weather_sheet
+    try:
+        return JsonResponse(update_weather_sheet(world_dir, body or {}))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def patch_presentation(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Save independent projection and map-color choices for this world."""
@@ -249,6 +261,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_lore_overrides),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
                  patch_manuscript),
+    _world_route("/api/worlds/{world_id}/weather-year/sheet",
+                 "weather-year/sheet", patch_weather_sheet),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",
                  patch_presentation),
     _world_route("/api/worlds/{world_id}", None, patch_world),

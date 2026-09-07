@@ -683,6 +683,82 @@ def get_climate_seasons(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_weather_year(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """The index of a world's year: steps, dates, layers and overlays."""
+    try:
+        from world.weather_year import DEFAULT_STEPS, year_index
+        return JsonResponse(year_index(
+            world_dir, query_value(query, "steps", str(DEFAULT_STEPS))))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
+                           _params: Mapping[str, str]) -> RouteResponse:
+    """One painted frame of the year, at half resolution."""
+    try:
+        from world.weather_year import DEFAULT_STEPS, frame_png
+        ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
+        body = frame_png(
+            world_dir, query_value(query, "layer", "rain") or "rain",
+            query_value(query, "step", "0"),
+            query_value(query, "steps", str(DEFAULT_STEPS)), ice=ice)
+        return BinaryResponse(body, "image/png", body_etag=True)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_year_vectors(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """A thinned wind or current field for one step, for particles."""
+    try:
+        from world.weather_year import (DEFAULT_STEPS, DEFAULT_VECTOR_COLUMNS,
+                                        vectors)
+        return JsonResponse(vectors(
+            world_dir, query_value(query, "kind", "wind") or "wind",
+            query_value(query, "step", "0"),
+            query_value(query, "steps", str(DEFAULT_STEPS)),
+            query_value(query, "columns", str(DEFAULT_VECTOR_COLUMNS))))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except LookupError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
+def get_weather_sheet(_world_id: str, world_dir: str, _query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """The world's saved weather sheet, or its defaults marked unsaved."""
+    from world.weather_sheet import load_weather_sheet
+    return JsonResponse(load_weather_sheet(world_dir))
+
+
+def get_weather_year_events(_world_id: str, world_dir: str, query: Query,
+                            _params: Mapping[str, str]) -> JsonResponse:
+    """One seeded year of storms sampled from the saved climate."""
+    try:
+        from world.weather_events import weather_events
+        from world.weather_year import DEFAULT_STEPS
+        return JsonResponse(weather_events(
+            world_dir, seed=query_value(query, "seed", ""),
+            steps=query_value(query, "steps", str(DEFAULT_STEPS)),
+            frequency=query_value(query, "frequency", ""),
+            intensity=query_value(query, "intensity", ""),
+            variability=query_value(query, "variability", "")))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_climate_plausibility(
         _world_id: str, world_dir: str, _query: Query,
         _params: Mapping[str, str]) -> JsonResponse:
@@ -1195,6 +1271,16 @@ WORLD_READ_ROUTES = (
                  get_nation_brief),
     _world_route("/api/worlds/{world_id}/climate-seasons",
                  "climate-seasons", get_climate_seasons),
+    _world_route("/api/worlds/{world_id}/weather-year",
+                 "weather-year", get_weather_year),
+    _world_route("/api/worlds/{world_id}/weather-year/frame",
+                 "weather-year/frame", get_weather_year_frame),
+    _world_route("/api/worlds/{world_id}/weather-year/vectors",
+                 "weather-year/vectors", get_weather_year_vectors),
+    _world_route("/api/worlds/{world_id}/weather-year/events",
+                 "weather-year/events", get_weather_year_events),
+    _world_route("/api/worlds/{world_id}/weather-year/sheet",
+                 "weather-year/sheet", get_weather_sheet),
     _world_route("/api/worlds/{world_id}/climate-plausibility",
                  "climate-plausibility", get_climate_plausibility),
     _world_route("/api/worlds/{world_id}/feature-selection",

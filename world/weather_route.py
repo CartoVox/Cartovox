@@ -1,0 +1,482 @@
+"""Weather along a solved journey, by the day it leaves.
+
+The travel planner solves *where* a journey goes; the weather year knows
+*when* the sky and sea are kind. This joins them. Given a route the planner
+already drew and the day it departs, it walks the route day by day through
+the solved seasons and the seeded year of storms, and answers the questions a
+harbour master or caravan master actually asks:
+
+* what wind will we have, and is it with us or against us;
+* which days are we in sea ice, in the rains, or over storm-prone water;
+* which named storms of this year cross our path, and where;
+* which departure days across the year are kindest, and which are foolish;
+* for a ship, what tide the ports will have on the days we leave and arrive.
+
+Everything is read from fields the world already has. The route is never
+re-solved here, nothing is written beside the world, and the storms are the
+same seeded year the Weather panel shows, so a captain who plans by the loop
+and a captain who plans by this table are looking at the same weather.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from .weather_events import (
+    DayClock, category_for, normalise_option, normalise_seed, storm_fuel,
+    weather_events,
+)
+from .weather_year import DEFAULT_STEPS, YearData, load_year, normalise_steps
+
+WEATHER_ROUTE_SCHEMA_VERSION = 1
+
+#: How close a storm's daily position must pass to count as an encounter.
+CYCLONE_REACH_KM = 450.0
+FRONTAL_REACH_KM = 350.0
+
+#: Sailing speed responds to the wind along the course, as the travel
+#: planner already assumes for prevailing winds; land modes do not.
+WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT = 18.0
+
+#: Rain above this share of the world's brightest seasonal rainfall counts as
+#: a wet day for the party.
+WET_DAY_SHARE = 0.45
+
+DEFAULT_SWEEP = 24
+MAX_SWEEP = 96
+MAX_ROUTE_POINTS = 600
+MAX_TRAVEL_DAYS = 400.0
+
+#: The moon and the tide: springs at new and full, neaps at the quarters.
+SPRING_WINDOW = 0.07
+
+
+def _haversine_km(lat1, lon1, lat2, lon2, radius_km: float):
+    a1, a2 = np.deg2rad(lat1), np.deg2rad(lat2)
+    dlat = a2 - a1
+    dlon = np.deg2rad(np.asarray(lon2) - np.asarray(lon1))
+    h = np.sin(dlat / 2.0) ** 2 + np.cos(a1) * np.cos(a2) * np.sin(dlon / 2.0) ** 2
+    return 2.0 * radius_km * np.arcsin(np.sqrt(np.clip(h, 0.0, 1.0)))
+
+
+def _clean_route(coordinates: Any) -> List[Tuple[float, float]]:
+    """[lon, lat] pairs as the travel planner emits them, validated."""
+    if not isinstance(coordinates, (list, tuple)) or len(coordinates) < 2:
+        raise ValueError("A route needs at least two points")
+    if len(coordinates) > MAX_ROUTE_POINTS:
+        raise ValueError(f"A route may carry at most {MAX_ROUTE_POINTS} points")
+    out = []
+    for point in coordinates:
+        try:
+            lon, lat = float(point[0]), float(point[1])
+        except (TypeError, ValueError, IndexError) as exc:
+            raise ValueError("Route points must be [longitude, latitude]") from exc
+        if not (math.isfinite(lon) and math.isfinite(lat)) or abs(lat) > 90:
+            raise ValueError("Route points must be finite coordinates")
+        out.append((((lon + 180.0) % 360.0) - 180.0, lat))
+    return out
+
+
+class RouteWalk:
+    """Positions along a route at an even pace, with the heading at each."""
+
+    def __init__(self, route: Sequence[Tuple[float, float]], radius_km: float):
+        self.points = list(route)
+        lons = np.array([p[0] for p in route])
+        lats = np.array([p[1] for p in route])
+        legs = _haversine_km(lats[:-1], lons[:-1], lats[1:], lons[1:], radius_km)
+        self.cumulative = np.concatenate([[0.0], np.cumsum(legs)])
+        self.total_km = float(self.cumulative[-1])
+
+    def position(self, fraction: float) -> Tuple[float, float, float, float]:
+        """(lat, lon, east_heading, north_heading) at a share of the way."""
+        fraction = min(1.0, max(0.0, float(fraction)))
+        target = fraction * self.total_km
+        index = int(np.searchsorted(self.cumulative, target, side="right") - 1)
+        index = max(0, min(index, len(self.points) - 2))
+        a, b = self.points[index], self.points[index + 1]
+        leg = float(self.cumulative[index + 1] - self.cumulative[index])
+        t = 0.0 if leg <= 1e-9 else (target - float(self.cumulative[index])) / leg
+        dlon = ((b[0] - a[0] + 180.0) % 360.0) - 180.0
+        lon = ((a[0] + dlon * t + 180.0) % 360.0) - 180.0
+        lat = a[1] + (b[1] - a[1]) * t
+        east = dlon * math.cos(math.radians((a[1] + b[1]) / 2.0))
+        north = b[1] - a[1]
+        norm = math.hypot(east, north) or 1.0
+        return lat, lon, east / norm, north / norm
+
+
+def _cell(year: YearData, lat: float, lon: float) -> Tuple[int, int]:
+    height, width = year.shape
+    row = int(min(height - 1, max(0, math.floor((90.0 - lat) / 180.0 * height))))
+    col = int(math.floor(((lon + 180.0) % 360.0) / 360.0 * width)) % width
+    return row, col
+
+
+def _blend_at(year: YearData, field: str, phase: float, row: int, col: int) -> float:
+    from .weather_year import season_blend
+    low, high, weight = season_blend(len(year.seasons), phase)
+    a = float(year.frames[year.seasons[low]][field][row, col])
+    if weight <= 1e-9:
+        return a
+    b = float(year.frames[year.seasons[high]][field][row, col])
+    return (1.0 - weight) * a + weight * b
+
+
+def _compass(u: float, v: float) -> str:
+    angle = math.degrees(math.atan2(u, v)) % 360.0
+    return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int(round(angle / 45.0)) % 8]
+
+
+def _moon_state(phase: Optional[float]) -> Tuple[str, float]:
+    """Spring or neap, and the share of the typical range the tide reaches."""
+    if phase is None:
+        return "unknown", 1.0
+    value = float(phase) % 1.0
+    # Range swells at new and full moon and shrinks at the quarters.
+    factor = 0.72 + 0.28 * abs(math.cos(2.0 * math.pi * value))
+    distance_to_syzygy = min(value, abs(value - 0.5), 1.0 - value)
+    distance_to_quarter = min(abs(value - 0.25), abs(value - 0.75))
+    if distance_to_syzygy <= SPRING_WINDOW:
+        return "spring tide", factor
+    if distance_to_quarter <= SPRING_WINDOW:
+        return "neap tide", factor
+    return "between springs and neaps", factor
+
+
+class StormField:
+    """Every daily storm position of the year, ready for vector lookups."""
+
+    def __init__(self, events: Sequence[Dict[str, Any]]):
+        days, lats, lons, winds, owners = [], [], [], [], []
+        for index, event in enumerate(events):
+            for point in event.get("track") or []:
+                days.append(float(point["day"]))
+                lats.append(float(point["lat"]))
+                lons.append(float(point["lon"]))
+                winds.append(float(point["wind"]))
+                owners.append(index)
+        self.events = list(events)
+        self.days = np.asarray(days, dtype=float)
+        self.lats = np.asarray(lats, dtype=float)
+        self.lons = np.asarray(lons, dtype=float)
+        self.winds = np.asarray(winds, dtype=float)
+        self.owners = np.asarray(owners, dtype=int)
+
+    def near(self, day: float, lat: float, lon: float, year_days: float,
+             radius_km: float) -> List[Dict[str, Any]]:
+        if self.days.size == 0:
+            return []
+        gap = np.abs(((self.days - day + year_days / 2.0) % year_days) - year_days / 2.0)
+        candidates = np.nonzero(gap <= 1.0)[0]
+        if candidates.size == 0:
+            return []
+        distance = _haversine_km(lat, lon, self.lats[candidates],
+                                 self.lons[candidates], radius_km)
+        found: Dict[int, Dict[str, Any]] = {}
+        for offset, index in enumerate(candidates):
+            event = self.events[int(self.owners[index])]
+            reach = CYCLONE_REACH_KM if event["kind"] == "cyclone" else FRONTAL_REACH_KM
+            km = float(distance[offset])
+            if km > reach:
+                continue
+            owner = int(self.owners[index])
+            if owner not in found or km < found[owner]["distance_km"]:
+                found[owner] = {
+                    "id": event["id"], "name": event.get("name"),
+                    "kind": event["kind"], "category": event.get("category"),
+                    "distance_km": round(km),
+                    "wind": round(float(self.winds[index]), 1),
+                }
+        return sorted(found.values(), key=lambda row: row["distance_km"])
+
+
+def _rain_reference(year: YearData) -> float:
+    lo, hi = year.bounds["rain"]
+    return max(hi, 1e-6)
+
+
+def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
+                   storms: StormField, radius_km: float, mode: str,
+                   departure_day: float, travel_days: float,
+                   detail: bool) -> Dict[str, Any]:
+    """One departure: the day-by-day weather and its summary."""
+    year_days = clock.year_days
+    from .calendar import date_for_day
+    total_days = max(1, int(math.ceil(travel_days)))
+    rain_reference = _rain_reference(year)
+    ship = mode == "ship"
+
+    timeline: List[Dict[str, Any]] = []
+    alignments: List[float] = []
+    fuel_at_sea: List[float] = []
+    ice_days = wet_days = headwind_days = sea_days = 0
+    encounters: Dict[str, Dict[str, Any]] = {}
+    worst_wind = 0.0
+
+    for k in range(total_days + 1):
+        fraction = min(1.0, k / travel_days) if travel_days > 0 else 1.0
+        lat, lon, east, north = walk.position(fraction)
+        day = (departure_day + k) % year_days
+        phase = clock.phase_for_day(day)
+        row, col = _cell(year, lat, lon)
+        at_sea = not bool(year.land[row, col])
+        u = _blend_at(year, "wind_u", phase, row, col)
+        v = _blend_at(year, "wind_v", phase, row, col)
+        speed = math.hypot(u, v)
+        alignment = ((u * east + v * north) / speed) if speed > 1e-9 else 0.0
+        temperature = _blend_at(year, "temperature", phase, row, col)
+        rain = _blend_at(year, "precip_raw", phase, row, col) / rain_reference
+        ice = at_sea and temperature < year.freezing_onset_c
+        fuel = storm_fuel(temperature, lat) if at_sea else 0.0
+        near = storms.near(day, lat, lon, year_days, radius_km)
+        for hit in near:
+            key = hit["id"]
+            if key not in encounters or hit["distance_km"] < encounters[key]["distance_km"]:
+                encounters[key] = {**hit, "day": k, "lat": round(lat, 2), "lon": round(lon, 2)}
+            worst_wind = max(worst_wind, hit["wind"])
+        if k < total_days:
+            if ship:
+                alignments.append(alignment)
+            if at_sea:
+                sea_days += 1
+                fuel_at_sea.append(fuel)
+            if ice:
+                ice_days += 1
+            if rain >= WET_DAY_SHARE:
+                wet_days += 1
+            if ship and alignment < -0.2:
+                headwind_days += 1
+        if detail:
+            date = date_for_day(year.calendar, round(day, 3))
+            timeline.append({
+                "day": k,
+                "day_of_year": round(day, 1),
+                "date": _label(day, date),
+                "lat": round(lat, 2), "lon": round(lon, 2),
+                "at_sea": at_sea,
+                "wind_ms": round(speed, 1),
+                "wind_toward": _compass(u, v),
+                "alignment": round(alignment, 2),
+                "temperature_c": round(temperature, 1),
+                "rain": round(rain, 2),
+                "ice": bool(ice),
+                "storm_index": round(fuel, 2),
+                "storms": near,
+            })
+
+    mean_alignment = float(np.mean(alignments)) if alignments else 0.0
+    wind_effect = mean_alignment * WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT if ship else 0.0
+    adjusted_days = travel_days / max(0.4, 1.0 + wind_effect / 100.0)
+    storm_mean = float(np.mean(fuel_at_sea)) if fuel_at_sea else 0.0
+    ice_share = ice_days / total_days
+    headwind_share = headwind_days / total_days
+    wet_share = wet_days / total_days
+    cyclones = [row for row in encounters.values() if row["kind"] == "cyclone"]
+    fronts = [row for row in encounters.values() if row["kind"] == "frontal"]
+    risk = min(1.0, 0.55 * storm_mean + 0.3 * ice_share
+               + (0.15 * headwind_share if ship else 0.15 * wet_share)
+               + 0.12 * min(3, len(cyclones)) + 0.03 * min(4, len(fronts)))
+    verdict = ("fair" if risk < 0.18 else "unsettled" if risk < 0.42
+               else "dangerous")
+    arrival_day = (departure_day + adjusted_days) % year_days
+    arrival = date_for_day(year.calendar, round(arrival_day, 3))
+    summary = {
+        "departure_day": round(departure_day, 1),
+        "departure_date": _label(departure_day,
+                                 date_for_day(year.calendar, round(departure_day, 3))),
+        "arrival_day": round(arrival_day, 1),
+        "arrival_date": _label(arrival_day, arrival),
+        "travel_days": round(travel_days, 1),
+        "adjusted_days": round(adjusted_days, 1),
+        "wind_effect_pct": round(wind_effect, 1),
+        "mean_alignment": round(mean_alignment, 3),
+        "headwind_share": round(headwind_share, 3),
+        "sea_days": sea_days,
+        "ice_days": ice_days,
+        "wet_share": round(wet_share, 3),
+        "storm_index_mean": round(storm_mean, 3),
+        "cyclones": len(cyclones),
+        "fronts": len(fronts),
+        "worst_storm_wind": round(worst_wind, 1),
+        "worst_category": category_for(worst_wind) if cyclones else None,
+        "risk": round(risk, 3),
+        "verdict": verdict,
+    }
+    result = {"summary": summary}
+    if detail:
+        result["timeline"] = timeline
+        result["encounters"] = sorted(encounters.values(),
+                                      key=lambda row: (row["day"], row["distance_km"]))
+    return result
+
+
+def _label(day: float, date: Dict[str, Any]) -> str:
+    label = f"Day {int(math.floor(day)) + 1}"
+    if "month_index" in date:
+        label += (f" · month {int(date['month_index']) + 1}, "
+                  f"day {int(math.floor(date['day_of_month'])) + 1}")
+    if date.get("season"):
+        label += f" · northern {date['season']}"
+    return label
+
+
+def _tide_window(year: YearData, name: str, lat: float, lon: float,
+                 day: float, radius: int = 3) -> Dict[str, Any]:
+    from .calendar import date_for_day
+    row, col = _cell(year, lat, lon)
+    tide = 0.0
+    if year.coastal_tide_m is not None:
+        height, width = year.shape
+        rows = slice(max(0, row - radius), min(height, row + radius + 1))
+        cols = [(col + d) % width for d in range(-radius, radius + 1)]
+        patch = year.coastal_tide_m[rows][:, cols]
+        tide = float(patch.max()) if patch.size else 0.0
+    date = date_for_day(year.calendar, round(day % year.orbit["year_length_days"], 3))
+    phase = date.get("moon_phase")
+    state, factor = _moon_state(phase)
+    month = (year.calendar.get("month") or {}).get("synodic_days")
+    next_spring = None
+    if month and phase is not None:
+        to_new = (1.0 - float(phase)) % 1.0
+        to_full = (0.5 - float(phase)) % 1.0
+        next_spring = round(min(to_new, to_full) * float(month), 1)
+    return {
+        "name": name,
+        "lat": round(lat, 2), "lon": round(lon, 2),
+        "typical_range_m": round(tide, 1),
+        "moon_phase": phase,
+        "state": state,
+        "range_factor": round(factor, 2),
+        "expected_range_m": round(tide * factor, 1),
+        "days_to_next_spring_tide": next_spring,
+    }
+
+
+def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
+                  mode: str = "ship", departure_day: Any = None,
+                  seed: Any = None, steps: Any = DEFAULT_STEPS,
+                  frequency: Any = None, intensity: Any = None,
+                  variability: Any = None, sweep: Any = DEFAULT_SWEEP,
+                  start_name: str = "", end_name: str = "") -> Dict[str, Any]:
+    """Weather for one departure of a solved route, and the year's alternatives."""
+    route = _clean_route(coordinates)
+    try:
+        days = float(travel_days)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("travel_days must be a number") from exc
+    if not math.isfinite(days) or days <= 0 or days > MAX_TRAVEL_DAYS:
+        raise ValueError(f"travel_days must be between 0 and {MAX_TRAVEL_DAYS:g}")
+    mode = str(mode or "ship")
+    try:
+        sweep_count = int(sweep)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("sweep must be a whole number") from exc
+    if sweep_count < 4 or sweep_count > MAX_SWEEP:
+        raise ValueError(f"sweep must be between 4 and {MAX_SWEEP}")
+    count = normalise_steps(steps)
+    from .weather_sheet import resolve_weather_options
+    resolved = resolve_weather_options(
+        world_dir, seed=seed, frequency=frequency, intensity=intensity,
+        variability=variability)
+    seed, frequency, intensity, variability = (
+        resolved["seed"], resolved["frequency"], resolved["intensity"],
+        resolved["variability"])
+    for name, value in (("frequency", frequency), ("intensity", intensity),
+                        ("variability", variability)):
+        normalise_option(name, value)
+
+    try:
+        year = load_year(world_dir)
+    except LookupError as exc:
+        return {"schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
+                "available": False, "note": str(exc)}
+
+    import os
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    radius_km = float(config.get("radius_km") or 6371.0)
+    seed_value = normalise_seed(seed, int(config.get("seed") or 0))
+    clock = DayClock(year)
+    year_days = clock.year_days
+    if departure_day is None or departure_day == "":
+        departure = 0.0
+    else:
+        try:
+            departure = float(departure_day)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("departure_day must be a number") from exc
+        if not math.isfinite(departure):
+            raise ValueError("departure_day must be finite")
+        departure = departure % year_days
+
+    storms_year = weather_events(world_dir, seed=seed_value, steps=count,
+                                 frequency=frequency, intensity=intensity,
+                                 variability=variability)
+    storms = StormField(storms_year.get("events") or [])
+    walk = RouteWalk(route, radius_km)
+
+    chosen = walk_departure(year, clock, walk, storms, radius_km, mode,
+                            departure, days, detail=True)
+
+    sweep_rows = []
+    for index in range(sweep_count):
+        day = (index / sweep_count) * year_days
+        row = walk_departure(year, clock, walk, storms, radius_km, mode,
+                             day, days, detail=False)["summary"]
+        sweep_rows.append({
+            "index": index,
+            "departure_day": row["departure_day"],
+            "departure_date": row["departure_date"],
+            "risk": row["risk"],
+            "verdict": row["verdict"],
+            "adjusted_days": row["adjusted_days"],
+            "wind_effect_pct": row["wind_effect_pct"],
+            "ice_days": row["ice_days"],
+            "cyclones": row["cyclones"],
+            "fronts": row["fronts"],
+            "storm_index_mean": row["storm_index_mean"],
+        })
+    ranked = sorted(sweep_rows, key=lambda row: (row["risk"], row["adjusted_days"]))
+    best = ranked[:3]
+    worst = ranked[-1] if ranked else None
+
+    tides = None
+    if mode == "ship":
+        start_lon, start_lat = route[0]
+        end_lon, end_lat = route[-1]
+        tides = [
+            _tide_window(year, start_name or "Departure port", start_lat, start_lon,
+                         departure),
+            _tide_window(year, end_name or "Arrival port", end_lat, end_lon,
+                         departure + chosen["summary"]["adjusted_days"]),
+        ]
+
+    return {
+        "schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
+        "available": True,
+        "seed": seed_value,
+        "sheet_saved": resolved["sheet_saved"],
+        "mode": mode,
+        "steps": count,
+        "year_days": year_days,
+        "route_km": round(walk.total_km),
+        "storm_year": {
+            "cyclones": storms_year["summary"]["cyclones"],
+            "frontal": storms_year["summary"]["frontal"],
+        },
+        "chosen": chosen,
+        "sweep": sweep_rows,
+        "best_departures": best,
+        "worst_departure": worst,
+        "tides": tides,
+        "note": ("Weather read from this world's solved seasons and the seeded "
+                 f"year of storms (weather seed {seed_value}"
+                 + (", from the saved weather sheet" if resolved["sheet_saved"] else "")
+                 + "). The route is the one the planner drew; only the day it "
+                 "leaves changes here. Nothing is a forecast, and nothing is "
+                 "written to the world."),
+    }

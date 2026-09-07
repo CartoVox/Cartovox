@@ -47,7 +47,201 @@
         zoomIn: doc.getElementById('travel-zoom-in'),
         zoomOut: doc.getElementById('travel-zoom-out'),
         zoomFit: doc.getElementById('travel-zoom-fit'),
+        weather: doc.getElementById('travel-weather'),
+        departure: doc.getElementById('travel-departure-day'),
+        departureDate: doc.getElementById('travel-departure-date'),
+        weatherSeed: doc.getElementById('travel-weather-seed'),
+        weatherRandomize: doc.getElementById('btn-travel-weather-randomize'),
+        weatherSummary: doc.getElementById('travel-weather-summary'),
+        weatherSweep: doc.getElementById('travel-weather-sweep'),
+        weatherTides: doc.getElementById('travel-weather-tides'),
+        weatherTimeline: doc.getElementById('travel-weather-timeline'),
+        weatherNote: doc.getElementById('travel-weather-note'),
       };
+    }
+
+    /* --- weather for this journey ------------------------------------------
+       The route is solved once; only the day it leaves changes here. The
+       storms are the same seeded year the Weather panel shows. */
+    const WEATHER_DEBOUNCE_MS = 320;
+    let weatherVersion = 0;
+    let weatherTimer = null;
+
+    function resetRouteWeather() {
+      const el = travelElements();
+      weatherVersion += 1;
+      state.travelWeather = null;
+      if (weatherTimer !== null) {
+        (win?.clearTimeout || clearTimeout)(weatherTimer);
+        weatherTimer = null;
+      }
+      el.weather?.classList.add('hidden');
+      [el.departure, el.weatherSeed, el.weatherRandomize]
+        .forEach(control => { if (control) control.disabled = true; });
+      if (el.weatherSummary) el.weatherSummary.innerHTML = '';
+      if (el.weatherSweep) el.weatherSweep.innerHTML = '';
+      if (el.weatherTides) el.weatherTides.innerHTML = '';
+      if (el.weatherTimeline) el.weatherTimeline.innerHTML = '';
+      if (el.weatherNote) el.weatherNote.textContent = '';
+      doc.querySelector?.('#travel-route-overlay .travel-weather-marks')?.remove();
+    }
+
+    function weatherBody() {
+      const el = travelElements();
+      const result = state.travelResult;
+      if (!result?.route?.coordinates) return null;
+      const seed = el.weatherSeed?.value ?? '';
+      return {
+        route: { coordinates: result.route.coordinates },
+        travel_days: result.travel_days,
+        mode: result.mode,
+        departure_day: Number(el.departure?.value || 0),
+        seed: seed === '' ? '' : String(Math.max(0, Math.floor(Number(seed) || 0))),
+        start_name: result.start?.name || '',
+        end_name: result.end?.name || '',
+      };
+    }
+
+    async function loadRouteWeather() {
+      const el = travelElements();
+      const body = weatherBody();
+      if (!body || !el.weather || !state.activeWorldId) return;
+      const worldId = state.activeWorldId;
+      const version = ++weatherVersion;
+      el.weather.classList.remove('hidden');
+      [el.departure, el.weatherSeed, el.weatherRandomize]
+        .forEach(control => { if (control) control.disabled = false; });
+      if (el.weatherNote) el.weatherNote.textContent = 'Reading the weather along the way…';
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/weather-year/route`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not read the weather for this journey');
+        if (version !== weatherVersion || state.activeWorldId !== worldId) return;
+        if (!data.available) {
+          state.travelWeather = null;
+          if (el.weatherNote) el.weatherNote.textContent = data.note || 'This world has no year to read.';
+          return;
+        }
+        state.travelWeather = data;
+        if (el.departure) el.departure.max = String(Math.max(1, Math.ceil(data.year_days) - 1));
+        if (el.weatherSeed && el.weatherSeed.value === '') el.weatherSeed.value = String(data.seed);
+        if (el.weatherNote) el.weatherNote.textContent = data.note || '';
+        renderRouteWeather(data);
+      } catch (error) {
+        if (version === weatherVersion && el.weatherNote) el.weatherNote.textContent = error.message;
+      }
+    }
+
+    function scheduleRouteWeather() {
+      const el = travelElements();
+      if (el.departureDate && el.departure) {
+        el.departureDate.textContent = `Day ${Number(el.departure.value) + 1} · reading…`;
+      }
+      if (weatherTimer !== null) (win?.clearTimeout || clearTimeout)(weatherTimer);
+      weatherTimer = (win?.setTimeout || setTimeout)(() => {
+        weatherTimer = null;
+        loadRouteWeather();
+      }, WEATHER_DEBOUNCE_MS);
+    }
+
+    function randomizeRouteWeather() {
+      const el = travelElements();
+      if (el.weatherSeed) el.weatherSeed.value = String(Math.floor(Math.random() * 2147483647));
+      loadRouteWeather();
+    }
+
+    function chooseDeparture(day) {
+      const el = travelElements();
+      if (!el.departure) return;
+      el.departure.value = String(Math.round(Number(day) || 0));
+      loadRouteWeather();
+    }
+
+    function verdictClass(verdict) {
+      return verdict === 'fair' ? 'is-fair' : verdict === 'dangerous' ? 'is-dangerous' : 'is-unsettled';
+    }
+
+    function renderRouteWeather(data) {
+      const el = travelElements();
+      const summary = data.chosen?.summary || {};
+      const isShip = data.mode === 'ship';
+      if (el.departureDate) {
+        el.departureDate.textContent = `Leaves ${summary.departure_date} · arrives ${summary.arrival_date}`;
+      }
+      const stormsLine = summary.cyclones || summary.fronts
+        ? `${summary.cyclones} cyclone${summary.cyclones === 1 ? '' : 's'}, ${summary.fronts} front${summary.fronts === 1 ? '' : 's'} within reach`
+        : 'no storm of this year within reach';
+      if (el.weatherSummary) {
+        el.weatherSummary.innerHTML = `
+        <div class="travel-metrics">
+          <article><span>Verdict</span><strong class="travel-weather-verdict ${verdictClass(summary.verdict)}">${escapeHtml(summary.verdict)}</strong><small>risk ${Math.round(Number(summary.risk || 0) * 100)} of 100</small></article>
+          <article><span>${isShip ? 'Passage' : 'Journey'}</span><strong>${Number(summary.adjusted_days || 0).toLocaleString()} days</strong><small>${isShip ? `${summary.wind_effect_pct > 0 ? '+' : ''}${summary.wind_effect_pct}% from the wind along the course` : 'terrain and season as solved'}</small></article>
+          <article><span>Storms</span><strong>${summary.worst_category ? escapeHtml(summary.worst_category) : '—'}</strong><small>${escapeHtml(stormsLine)}</small></article>
+          <article><span>Sea and sky</span><strong>${summary.ice_days} ice days</strong><small>${Math.round(Number(summary.wet_share || 0) * 100)}% wet days · storm-prone sea ${Math.round(Number(summary.storm_index_mean || 0) * 100)}%${isShip ? ` · headwinds ${Math.round(Number(summary.headwind_share || 0) * 100)}%` : ''}</small></article>
+        </div>`;
+      }
+      if (el.weatherSweep) el.weatherSweep.innerHTML = sweepChart(data);
+      if (el.weatherTides) {
+        el.weatherTides.innerHTML = (data.tides || []).map(row => `
+          <article><span class="eyebrow">${escapeHtml(row.name)}</span>
+            <strong>${escapeHtml(row.state)} · ${escapeHtml(row.expected_range_m)} m range</strong>
+            <span>typical ${escapeHtml(row.typical_range_m)} m${row.days_to_next_spring_tide !== null && row.days_to_next_spring_tide !== undefined ? ` · next spring tide in ${escapeHtml(row.days_to_next_spring_tide)} days` : ''}</span>
+          </article>`).join('');
+      }
+      if (el.weatherTimeline) {
+        const rows = data.chosen?.timeline || [];
+        el.weatherTimeline.innerHTML = rows.map(row => {
+          const flags = [];
+          if (row.storms?.length) {
+            row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || 'front')} · ${escapeHtml(storm.category)} · ${escapeHtml(storm.distance_km)} km</span>`));
+          }
+          if (row.ice) flags.push('<span class="travel-weather-flag">sea ice</span>');
+          if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag">rain</span>');
+          if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag">headwind</span>');
+          const classes = [row.storms?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
+          return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(row.date)} · ${row.at_sea ? 'at sea' : 'ashore'} · wind ${escapeHtml(row.wind_ms)} m/s toward ${escapeHtml(row.wind_toward)} · ${escapeHtml(row.temperature_c)} °C${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
+        }).join('');
+      }
+      renderWeatherMarks(data.chosen?.encounters || []);
+    }
+
+    function sweepChart(data) {
+      const rows = data.sweep || [];
+      if (!rows.length) return '';
+      const chosenDay = Number(data.chosen?.summary?.departure_day || 0);
+      const yearDays = Number(data.year_days) || 1;
+      const width = 960;
+      const height = 80;
+      const slot = width / rows.length;
+      const bars = rows.map(row => {
+        const barHeight = Math.max(3, Math.round(row.risk * (height - 14)));
+        const next = ((row.departure_day + yearDays / rows.length) % yearDays);
+        const chosen = chosenDay >= row.departure_day && (chosenDay < next || next < row.departure_day);
+        return `<rect class="travel-weather-bar ${verdictClass(row.verdict)}${chosen ? ' is-chosen' : ''}" data-travel-departure="${row.departure_day}" x="${(row.index * slot + 1).toFixed(1)}" y="${height - barHeight}" width="${(slot - 2).toFixed(1)}" height="${barHeight}"><title>${escapeHtml(row.departure_date)} · ${escapeHtml(row.verdict)} · ${row.adjusted_days} days · ${row.cyclones} cyclones, ${row.fronts} fronts</title></rect>`;
+      }).join('');
+      const best = (data.best_departures || []).map(row =>
+        `<button type="button" class="travel-chip" data-travel-departure="${row.departure_day}">${escapeHtml(row.departure_date)} · ${escapeHtml(row.verdict)}</button>`).join('');
+      return `<span class="eyebrow">Across the year</span>
+        <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Risk of each departure day across the year">${bars}</svg>
+        <div class="travel-weather-best"><span>Kindest departures:</span> <span class="travel-chips">${best}</span></div>`;
+    }
+
+    function renderWeatherMarks(encounters) {
+      const el = travelElements();
+      if (!el.overlay) return;
+      doc.querySelector?.('#travel-route-overlay .travel-weather-marks')?.remove();
+      if (!encounters.length) return;
+      const marks = encounters.map(row => {
+        const x = ((row.lon + 180) / 360 * 1000).toFixed(2);
+        const y = ((90 - row.lat) / 180 * 500).toFixed(2);
+        const r = row.kind === 'cyclone' ? 5 : 3.5;
+        return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${x}" cy="${y}" r="${r}"><title>day ${row.day}: ${escapeHtml(row.name || 'winter front')} · ${escapeHtml(row.category)} · ${row.distance_km} km</title></circle>`;
+      }).join('');
+      el.overlay.insertAdjacentHTML('beforeend', `<g class="travel-weather-marks">${marks}</g>`);
     }
 
     /* --- the map beneath the route ----------------------------------------
@@ -265,6 +459,8 @@
         el.empty.classList.remove('hidden');
       }
       if (el.results) el.results.innerHTML = '<div class="empty-state"><p>Journey distance, travel time, crossings, hazards and useful resources will appear here.</p></div>';
+      resetRouteWeather();
+      if (el.weatherSeed) el.weatherSeed.value = '';
     }
 
     function placeOption(place) {
@@ -518,6 +714,7 @@
         </div>`}
         ${journalHtml}
         <p class="travel-grid-note">${escapeHtml(result.grid_note)}</p>`;
+      loadRouteWeather();
     }
 
     async function solveTravelRoute() {
@@ -560,6 +757,13 @@
         const button = event.target.closest('[data-travel-choice]');
         if (button) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
+      departure: () => scheduleRouteWeather(),
+      weatherSeed: () => loadRouteWeather(),
+      weatherRandomize: () => randomizeRouteWeather(),
+      weatherSweep: event => {
+        const target = event.target?.closest?.('[data-travel-departure]');
+        if (target) chooseDeparture(target.getAttribute('data-travel-departure'));
+      },
       swap: () => {
         const el = travelElements();
         const start = el.start.value;
@@ -587,6 +791,10 @@
       el.zoomOut?.addEventListener('click', viewHandlers.zoomOut);
       el.zoomFit?.addEventListener('click', viewHandlers.fit);
       el.mapView?.addEventListener('change', viewHandlers.mapView);
+      el.departure?.addEventListener('input', handlers.departure);
+      el.weatherSeed?.addEventListener('change', handlers.weatherSeed);
+      el.weatherRandomize?.addEventListener('click', handlers.weatherRandomize);
+      el.weatherSweep?.addEventListener('click', handlers.weatherSweep);
       initialized = true;
       return controller;
     }
@@ -609,6 +817,10 @@
       el.zoomOut?.removeEventListener('click', viewHandlers.zoomOut);
       el.zoomFit?.removeEventListener('click', viewHandlers.fit);
       el.mapView?.removeEventListener('change', viewHandlers.mapView);
+      el.departure?.removeEventListener('input', handlers.departure);
+      el.weatherSeed?.removeEventListener('change', handlers.weatherSeed);
+      el.weatherRandomize?.removeEventListener('click', handlers.weatherRandomize);
+      el.weatherSweep?.removeEventListener('click', handlers.weatherSweep);
       initialized = false;
     }
 
@@ -629,6 +841,12 @@
       elevationChart: travelElevationChart,
       showRouteChoice: showTravelRouteChoice,
       solve: solveTravelRoute,
+      loadWeather: loadRouteWeather,
+      renderWeather: renderRouteWeather,
+      chooseDeparture,
+      randomizeWeather: randomizeRouteWeather,
+      sweepChart,
+      weatherBody,
     });
     return controller;
   }
