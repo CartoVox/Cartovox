@@ -2434,8 +2434,13 @@
         }
         const hint = node('world-canvas-hint');
         if (hint) {
+          const paused = state.activeOutline ? ['outline', 'Outline'] : state.activeRiver ? ['river', 'River']
+            : state.activeRange ? ['range', 'Range'] : state.activeRealm ? ['realm border', 'Realm border']
+              : state.activeRoad ? ['road', 'Road'] : null;
           hint.textContent = state.tool === 'pan'
-            ? 'Drag to pan, scroll to zoom. Double-click fits the whole world.'
+            ? (paused
+              ? `Drag to pan. Unfinished ${paused[0]} kept: choose ${paused[1]} again to continue, Enter finishes, Esc discards.`
+              : 'Drag to pan, scroll to zoom. Double-click fits the whole world.')
             : PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool) || state.tool === 'islands' || state.tool === 'range'
               ? `${TOOLS[state.tool].hint} [ and ] change the brush size; right-drag or hold Space to pan.`
               : TOOLS[state.tool].hint;
@@ -3453,7 +3458,27 @@
         requestDraw();
       }
 
+      /* A freehand outline that comes back to its own first point closes on
+         release, once it has been somewhere: a wiggle around the start is
+         not a coast. */
+      function outlineEndsMeet() {
+        const points = state.activeOutline?.points;
+        if (!points || points.length < 3) return false;
+        const [fx, fy] = canvasToScreen(state.view, points[0][0], points[0][1]);
+        const [lx, ly] = canvasToScreen(state.view, points[points.length - 1][0], points[points.length - 1][1]);
+        if (Math.hypot(lx - fx, ly - fy) > 8) return false;
+        return points.some((point) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          return Math.hypot(x - fx, y - fy) >= 24;
+        });
+      }
+
       function onPointerUp() {
+        if (state.drag?.kind === 'outline' && outlineEndsMeet()) {
+          state.drag = null;
+          finishOutline();
+          return;
+        }
         if (state.drag?.kind === 'label') {
           if (state.drag.moved) scheduleDraft();
           else openLabelEditor({ index: state.drag.index });
@@ -3543,11 +3568,17 @@
       function setTool(tool) {
         if (tool !== 'pan' && !TOOLS[tool]) return false;
         coastline?.stopMarking();
-        if (state.activeRiver && tool !== 'river') finishRiver();
-        if (state.activeOutline && tool !== 'outline') finishOutline();
-        if (state.activeRange && tool !== 'range') finishRange();
-        if (state.activeRealm && tool !== 'realm') finishRealm();
-        if (state.activeRoad && tool !== 'road') finishRoad();
+        // Pan pauses whatever is being drawn: the river, outline, range,
+        // realm or road continues from the same point once its tool is
+        // chosen again. Pan used to finish it, so moving the map to reach
+        // a hidden stretch ended an outline with a straight edge back to
+        // its start. Choosing another drawing tool still finishes it.
+        const pausing = tool === 'pan';
+        if (state.activeRiver && tool !== 'river' && !pausing) finishRiver();
+        if (state.activeOutline && tool !== 'outline' && !pausing) finishOutline();
+        if (state.activeRange && tool !== 'range' && !pausing) finishRange();
+        if (state.activeRealm && tool !== 'realm' && !pausing) finishRealm();
+        if (state.activeRoad && tool !== 'road' && !pausing) finishRoad();
         if (tool !== state.tool) state.selected = null;
         state.tool = tool;
         if (TOOL_GROUPS[tool]) {

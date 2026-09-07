@@ -14,6 +14,9 @@
     const MAX_MASK_EDGE = 4096;
     const CLOSE_RADIUS_PX = 9;
     const FREEHAND_STEP_PX = 3;
+    /* A freehand outline closes itself when its end meets its start, once
+       it has gone somewhere: a wiggle around the first point is not a coast. */
+    const MIN_OUTLINE_SPAN_PX = 3 * CLOSE_RADIUS_PX;
 
     /* ---- pure geometry, shared with the node tests ---------------------- */
 
@@ -131,7 +134,10 @@
         showPreview: true,
         polygons: [],
         active: null,             // polygon being drawn
+        selected: -1,             // polygon chosen with a Pan click
         history: [],
+        future: [],
+        hover: null,              // pointer in image space while drawing
         drag: null,
         onTrace: null,
         name: '',
@@ -195,6 +201,20 @@
         });
         const undo = node('import-viewer-undo');
         if (undo) undo.disabled = !state.active && !state.history.length;
+        const redo = node('import-viewer-redo');
+        if (redo) redo.disabled = Boolean(state.active) || !state.future.length;
+        const closeButton = node('import-viewer-close-outline');
+        if (closeButton) closeButton.disabled = !state.active || state.active.points.length < 3;
+        const deleteButton = node('import-viewer-delete');
+        if (deleteButton) deleteButton.disabled = !state.polygons[state.selected];
+        const clear = node('import-viewer-clear');
+        if (clear) clear.disabled = !state.polygons.length && !state.active;
+        const badge = node('import-viewer-outline-count');
+        if (badge) {
+          const total = state.polygons.length;
+          badge.textContent = total ? String(total) : '';
+          badge.hidden = total === 0;
+        }
         const apply = node('import-viewer-apply');
         const counts = polygonCounts(state.polygons);
         if (apply) {
@@ -207,10 +227,17 @@
         if (status) {
           if (!tracing) {
             status.textContent = 'Scroll to zoom, drag to pan. Double-click resets the view.';
+          } else if (state.active && state.tool === 'pan') {
+            const kind = state.active.kind === 'water' ? 'Water' : 'Land';
+            status.textContent = `${state.active.points.length} points so far · drag to move the map, then choose ${kind} to continue this outline · Close outline or Enter closes it, Esc cancels it`;
           } else if (state.active) {
-            status.textContent = `${state.active.points.length} points · click the first point, double-click, or press Enter to close · Esc cancels`;
+            status.textContent = `${state.active.points.length} points · finish where you started, click the first point, press Enter or Close outline · Esc cancels · right-drag or hold Space to pan`;
+          } else if (state.polygons[state.selected]) {
+            const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
+            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it · click open map to deselect`;
           } else if (state.tool === 'pan') {
-            status.textContent = 'Pan mode. Choose Land or Water to start an outline.';
+            status.textContent = `Pan mode. Choose Land or Water to start an outline${
+              state.polygons.length ? '; click an outline to select it' : ''}.`;
           } else {
             status.textContent = `Drawing ${state.tool}: click to place corners or drag to sketch freehand. Right-drag or hold Space to pan.`;
           }
@@ -231,7 +258,7 @@
         state.frame = raf(() => { state.frame = 0; draw(); });
       }
 
-      function drawPolygon(ctx, polygon, closed) {
+      function drawPolygon(ctx, polygon, closed, options = {}) {
         const points = polygon.points;
         if (!points.length) return;
         ctx.beginPath();
@@ -241,17 +268,45 @@
         });
         if (closed) ctx.closePath();
         const water = polygon.kind === 'water';
-        ctx.fillStyle = water ? 'rgba(56, 132, 214, 0.32)' : 'rgba(112, 196, 96, 0.30)';
-        ctx.strokeStyle = water ? '#8ec5ff' : '#c8ff9a';
-        ctx.lineWidth = 2;
+        ctx.fillStyle = water
+          ? `rgba(56, 132, 214, ${options.selected ? 0.5 : 0.32})`
+          : `rgba(112, 196, 96, ${options.selected ? 0.48 : 0.30})`;
+        ctx.strokeStyle = options.selected ? '#ffd27a' : water ? '#8ec5ff' : '#c8ff9a';
+        ctx.lineWidth = options.selected ? 3 : 2;
         if (closed) ctx.fill();
         ctx.stroke();
+        if (options.selected) {
+          ctx.setLineDash?.([6, 4]);
+          ctx.strokeStyle = 'rgba(255, 210, 122, 0.55)';
+          ctx.lineWidth = 6;
+          ctx.stroke();
+          ctx.setLineDash?.([]);
+        }
         if (!closed) {
           const [x, y] = imageToScreen(state.view, points[0][0], points[0][1]);
+          if (points.length > 1) {
+            // The closing edge, so the shape about to be made is visible.
+            const [ax, ay] = imageToScreen(state.view,
+              points[points.length - 1][0], points[points.length - 1][1]);
+            ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(x, y);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash?.([2, 5]);
+            ctx.stroke();
+            ctx.setLineDash?.([]);
+          }
+          // The first point: a target that grows when the pointer can close
+          // the outline on it.
+          const near = state.hover && nearFirstPoint(state.hover);
           ctx.beginPath();
-          ctx.arc(x, y, 5, 0, Math.PI * 2);
-          ctx.fillStyle = '#ffffff';
+          ctx.arc(x, y, near ? CLOSE_RADIUS_PX : 5, 0, Math.PI * 2);
+          ctx.fillStyle = near ? 'rgba(255, 233, 184, 0.9)' : '#ffffff';
           ctx.fill();
+          if (near) {
+            ctx.strokeStyle = '#ffe9b8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
         }
       }
 
@@ -288,7 +343,8 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.35)';
         ctx.lineWidth = 1;
         ctx.strokeRect(ox + 0.5, oy + 0.5, drawWidth, drawHeight);
-        state.polygons.forEach(polygon => drawPolygon(ctx, polygon, true));
+        state.polygons.forEach((polygon, index) => drawPolygon(ctx, polygon, true,
+          { selected: index === state.selected }));
         if (state.active) drawPolygon(ctx, state.active, false);
         syncControls();
       }
@@ -297,6 +353,61 @@
 
       function beginPolygon(kind, point) {
         state.active = { kind, points: [point] };
+        state.selected = -1;
+      }
+
+      function rememberPolygons() {
+        state.history.push({ polygons: state.polygons.slice() });
+        state.future = [];
+      }
+
+      /* Ray casting in image space. */
+      function polygonContains(points, [px, py]) {
+        let inside = false;
+        for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+          const [xi, yi] = points[i];
+          const [xj, yj] = points[j];
+          if ((yi > py) !== (yj > py)
+              && px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi) inside = !inside;
+        }
+        return inside;
+      }
+
+      /* The topmost outline under an image point: a lake drawn inside a
+         coast comes later in the list, so it wins. */
+      function polygonAt(point) {
+        for (let index = state.polygons.length - 1; index >= 0; index -= 1) {
+          if (polygonContains(state.polygons[index].points, point)) return index;
+        }
+        return -1;
+      }
+
+      function selectPolygon(index) {
+        state.selected = state.polygons[index] ? index : -1;
+        requestDraw();
+        return state.selected;
+      }
+
+      function deleteSelected() {
+        if (!state.polygons[state.selected]) return false;
+        rememberPolygons();
+        state.polygons = state.polygons.filter((_polygon, index) => index !== state.selected);
+        state.selected = -1;
+        requestDraw();
+        return true;
+      }
+
+      /* A freehand stroke that comes back to its own first point closes the
+         outline, once it has been somewhere first. */
+      function endsMeet() {
+        const points = state.active?.points;
+        if (!points || points.length < 3) return false;
+        if (!nearFirstPoint(points[points.length - 1])) return false;
+        const [fx, fy] = imageToScreen(state.view, points[0][0], points[0][1]);
+        return points.some((point) => {
+          const [x, y] = imageToScreen(state.view, point[0], point[1]);
+          return Math.hypot(x - fx, y - fy) >= MIN_OUTLINE_SPAN_PX;
+        });
       }
 
       function addPoint(point) {
@@ -307,17 +418,37 @@
       function closeActive() {
         if (!state.active) return false;
         if (state.active.points.length >= 3) {
-          state.history.push({ polygons: state.polygons.slice() });
+          rememberPolygons();
           state.polygons = [...state.polygons, state.active];
         }
         state.active = null;
+        state.hover = null;
         requestDraw();
         return true;
       }
 
       function cancelActive() {
         state.active = null;
+        state.hover = null;
         requestDraw();
+      }
+
+      const TOOL_KEYS = Object.freeze({ p: 'pan', l: 'land', w: 'water' });
+
+      function setTool(tool) {
+        if (!['pan', 'land', 'water'].includes(tool)) return false;
+        // Pan pauses the outline being traced; the coast continues from the
+        // same point once Land (or Water) is chosen again. Only a change of
+        // kind, land to water or back, closes it: an outline is one kind
+        // from its first point. Pan used to close it too, so moving the map
+        // to reach a hidden stretch of coast ended the outline with a
+        // straight edge back to its start.
+        if (state.active && tool !== 'pan' && tool !== state.active.kind) closeActive();
+        state.tool = tool;
+        const stage = node('import-viewer-stage');
+        if (stage?.style) stage.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+        requestDraw();
+        return true;
       }
 
       function undo() {
@@ -325,17 +456,27 @@
           state.active.points.pop();
           if (!state.active.points.length) state.active = null;
         } else if (state.history.length) {
+          state.future.push({ polygons: state.polygons.slice() });
           state.polygons = state.history.pop().polygons;
+          state.selected = -1;
         }
         requestDraw();
       }
 
+      function redo() {
+        if (state.active || !state.future.length) return false;
+        state.history.push({ polygons: state.polygons.slice() });
+        state.polygons = state.future.pop().polygons;
+        state.selected = -1;
+        requestDraw();
+        return true;
+      }
+
       function clearTrace() {
-        if (state.polygons.length) {
-          state.history.push({ polygons: state.polygons.slice() });
-        }
+        if (state.polygons.length) rememberPolygons();
         state.polygons = [];
         state.active = null;
+        state.selected = -1;
         requestDraw();
       }
 
@@ -411,8 +552,11 @@
         if (!state.open) return;
         const [sx, sy] = pointerPosition(event);
         if (panning(event)) {
-          state.drag = { kind: 'pan', startX: sx, startY: sy,
-            originX: state.view.x, originY: state.view.y };
+          state.drag = { kind: 'pan', startX: sx, startY: sy, moved: false,
+            originX: state.view.x, originY: state.view.y,
+            // A plain left click in Pan picks the outline under it.
+            select: state.mode === 'trace' && state.tool === 'pan' && event.button === 0
+              && !state.spaceHeld && !state.active };
           event.preventDefault?.();
           return;
         }
@@ -430,9 +574,21 @@
       }
 
       function onPointerMove(event) {
-        if (!state.drag) return;
         const [sx, sy] = pointerPosition(event);
+        if (!state.drag) {
+          if (state.active && state.tool !== 'pan') {
+            // Track the pointer so the first point lights up when it can
+            // close the outline; only redraw when that changes.
+            const was = state.hover ? nearFirstPoint(state.hover) : false;
+            state.hover = screenToImage(state.view, sx, sy);
+            if (nearFirstPoint(state.hover) !== was) requestDraw();
+          }
+          return;
+        }
         if (state.drag.kind === 'pan') {
+          if (Math.hypot(sx - state.drag.startX, sy - state.drag.startY) >= FREEHAND_STEP_PX) {
+            state.drag.moved = true;
+          }
           state.view = { ...state.view,
             x: state.drag.originX + (sx - state.drag.startX),
             y: state.drag.originY + (sy - state.drag.startY) };
@@ -448,7 +604,16 @@
       }
 
       function onPointerUp() {
+        const drag = state.drag;
         state.drag = null;
+        if (drag?.kind === 'pan' && drag.select && !drag.moved) {
+          selectPolygon(polygonAt(screenToImage(state.view, drag.startX, drag.startY)));
+          return;
+        }
+        if (drag?.kind === 'draw' && drag.moved && endsMeet()) {
+          closeActive();
+          return;
+        }
         requestDraw();
       }
 
@@ -473,15 +638,30 @@
 
       function onKeyDown(event) {
         if (!state.open) return;
+        const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName || '');
         if (event.key === 'Escape') {
-          if (state.active) cancelActive(); else close();
+          if (state.active) cancelActive();
+          else if (state.polygons[state.selected]) selectPolygon(-1);
+          else close();
           event.preventDefault?.();
+        } else if (editing) {
+          return;
         } else if (event.key === 'Enter' && state.active) {
           closeActive();
           event.preventDefault?.();
         } else if ((event.key === 'z' || event.key === 'Z') && (event.metaKey || event.ctrlKey)) {
-          undo();
+          if (event.shiftKey) redo(); else undo();
           event.preventDefault?.();
+        } else if ((event.key === 'y' || event.key === 'Y') && (event.metaKey || event.ctrlKey)) {
+          redo();
+          event.preventDefault?.();
+        } else if ((event.key === 'Delete' || event.key === 'Backspace') && !state.active
+            && state.polygons[state.selected]) {
+          deleteSelected();
+          event.preventDefault?.();
+        } else if (state.mode === 'trace' && !event.metaKey && !event.ctrlKey && !event.altKey
+            && TOOL_KEYS[event.key.toLowerCase?.()]) {
+          setTool(TOOL_KEYS[event.key.toLowerCase()]);
         } else if (event.key === ' ') {
           state.spaceHeld = true;
         } else if (event.key === '+' || event.key === '=') {
@@ -516,8 +696,13 @@
           })).filter(polygon => polygon.points.length >= 3)
           : [];
         state.history = [];
+        state.future = [];
         state.active = null;
+        state.selected = -1;
+        state.hover = null;
         state.drag = null;
+        const stage = node('import-viewer-stage');
+        if (stage?.style) stage.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
         const [source, preview] = await Promise.all([
           loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
         state.source = source;
@@ -551,6 +736,8 @@
         state.open = false;
         state.drag = null;
         state.active = null;
+        state.selected = -1;
+        state.hover = null;
         state.onTrace = null;
         return true;
       }
@@ -579,12 +766,11 @@
         listen(node('import-viewer-clear'), 'click', clearTrace);
         listen(node('import-viewer-apply'), 'click', applyTrace);
         ['pan', 'land', 'water'].forEach((tool) => {
-          listen(node(`import-viewer-tool-${tool}`), 'click', () => {
-            if (state.active && tool !== state.active.kind) closeActive();
-            state.tool = tool;
-            requestDraw();
-          });
+          listen(node(`import-viewer-tool-${tool}`), 'click', () => setTool(tool));
         });
+        listen(node('import-viewer-close-outline'), 'click', () => closeActive());
+        listen(node('import-viewer-redo'), 'click', redo);
+        listen(node('import-viewer-delete'), 'click', deleteSelected);
         listen(node('import-viewer-opacity'), 'input', (event) => {
           state.opacity = Math.min(1, Math.max(0.05, Number(event.target.value) || 1));
           requestDraw();
@@ -611,8 +797,12 @@
         applyTrace,
         traceResult,
         undo,
+        redo,
         clearTrace,
         closeActive,
+        deleteSelected,
+        selectPolygon,
+        setTool,
         get state() { return state; },
       });
     }

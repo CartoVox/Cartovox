@@ -637,6 +637,67 @@ def test_realms_cities_roads_and_cover_are_drawn_named_persisted_and_exported():
     assert set(exported["tools"]) >= {"realm", "city", "forest", "road"}
 
 
+def test_pan_pauses_an_outline_or_river_and_a_freehand_outline_closes_where_it_began():
+    # Choosing Pan used to finish whatever was being drawn, so moving the
+    # map to reach a hidden stretch of coast closed the outline early. Pan
+    # now pauses it; the tool continues it. A freehand outline that comes
+    # back to its first point closes on release.
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const stage=nodes['world-canvas-stage'];
+      const down=(x,y)=>stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      controller.setTool('outline');
+      down(100,100);up();down(200,100);up();down(200,200);up();
+      const before=controller.state.activeOutline.points.length;
+      controller.setTool('pan');flush();
+      const paused={active:controller.state.activeOutline?.points.length,outlines:controller.state.outlines.length,
+        hint:nodes['world-canvas-hint'].textContent};
+      const viewBefore={...controller.state.view};
+      down(400,300);move(440,320);up();
+      const panned=[controller.state.view.x-viewBefore.x,controller.state.view.y-viewBefore.y];
+      controller.setTool('outline');
+      down(100,200);up();
+      const continued=controller.state.activeOutline?.points.length;
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const finished={outlines:controller.state.outlines.length,points:controller.state.outlines[0]?.points.length};
+      // Another drawing tool still finishes an outline in progress.
+      down(500,100);up();down(560,100);up();down(560,160);up();
+      controller.setTool('land');
+      const viaLand={outlines:controller.state.outlines.length,active:controller.state.activeOutline};
+      // Freehand back to the start closes on release; a wiggle does not.
+      controller.setTool('outline');
+      down(300,300);move(360,300);move(400,340);move(360,390);move(300,350);move(303,302);up();
+      const freehand={outlines:controller.state.outlines.length,active:controller.state.activeOutline};
+      down(600,300);move(604,300);move(606,303);move(601,301);up();
+      const wiggle={outlines:controller.state.outlines.length,active:controller.state.activeOutline?.points.length};
+      document.listeners.keydown({key:'Escape',target:{tagName:'DIV'},preventDefault(){}});
+      // Rivers pause the same way.
+      controller.setTool('river');
+      down(100,300);up();down(150,320);up();
+      controller.setTool('pan');
+      const riverPaused=controller.state.activeRiver?.points.length;
+      controller.setTool('river');
+      down(200,340);up();
+      const riverContinued=controller.state.activeRiver?.points.length;
+      process.stdout.write(JSON.stringify({before,paused,panned,continued,finished,viaLand,freehand,wiggle,
+        riverPaused,riverContinued}));
+    """)
+    assert result["before"] == 3
+    assert result["paused"]["active"] == 3 and result["paused"]["outlines"] == 0
+    assert "choose Outline again to continue" in result["paused"]["hint"]
+    assert result["panned"] == [40, 20]
+    assert result["continued"] == 4
+    assert result["finished"] == {"outlines": 1, "points": 4}
+    assert result["viaLand"] == {"outlines": 2, "active": None}
+    assert result["freehand"]["outlines"] == 3 and result["freehand"]["active"] is None
+    assert result["wiggle"] == {"outlines": 3, "active": 4}
+    assert result["riverPaused"] == 2 and result["riverContinued"] == 3
+
+
 def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     styles = (WEB / "styles.css").read_text(encoding="utf-8")

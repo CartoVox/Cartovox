@@ -4087,11 +4087,14 @@
             <span class="switch-text"><strong>Interpreted coastline</strong></span>
           </label>
           <div class="import-viewer-group hidden" id="import-viewer-trace-tools" role="group" aria-label="Tracing tools">
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false">Pan</button>
-            <button type="button" class="btn btn-ghost btn-sm import-viewer-land" id="import-viewer-tool-land" aria-pressed="true">Land</button>
-            <button type="button" class="btn btn-ghost btn-sm import-viewer-water" id="import-viewer-tool-water" aria-pressed="false">Water</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false" title="Pan (P): move the map; an outline in progress waits. Click an outline to select it.">Pan</button>
+            <button type="button" class="btn btn-ghost btn-sm import-viewer-land" id="import-viewer-tool-land" aria-pressed="true" title="Land (L): outline a coast; click for corners, drag for detail">Land <b id="import-viewer-outline-count" class="world-canvas-count" hidden></b></button>
+            <button type="button" class="btn btn-ghost btn-sm import-viewer-water" id="import-viewer-tool-water" aria-pressed="false" title="Water (W): outline a lake or inland sea inside land">Water</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-close-outline" disabled title="Close the outline in progress (Enter). Finishing where you started, or clicking the first point, closes it too.">Close outline</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-delete" disabled title="Remove the selected outline (Delete). Choose Pan and click an outline to select it.">Delete outline</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear">Clear</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-redo" disabled title="Redo (Ctrl/Cmd+Shift+Z)">Redo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear" disabled title="Discard every outline">Clear</button>
           </div>
         </div>
         <div id="import-viewer-stage" class="import-viewer-stage" tabindex="0">

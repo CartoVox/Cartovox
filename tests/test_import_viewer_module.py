@@ -137,6 +137,146 @@ def test_a_trace_replaces_the_upload_with_a_land_water_mask_and_can_be_discarded
     assert result["calls"][1]["operations"] == [{"op": "despeckle", "min_cells": 8}]
 
 
+def test_pan_pauses_the_outline_being_traced_instead_of_closing_it():
+    # Testers chose Land, traced a stretch of coast, chose Pan to reach a
+    # hidden section, and found the outline closed behind them with a
+    # straight edge back to its start. Pan now pauses the outline; choosing
+    # Land again continues it, and only a change of kind closes it.
+    result = _run("""
+      const nodes={};
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this.width=400;this.height=200;setTimeout(()=>this.onload?.(),0);}}
+      const viewer=viewerModule.create({document,Image,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1}});
+      await viewer.open({mode:'trace',sourceDataUrl:'data:image/png;base64,AAA',name:'coast.png'});
+      const stage=node('import-viewer-stage');
+      const click=(id)=>node(id).listeners.click();
+      const down=(x,y,button=0)=>stage.listeners.pointerdown({clientX:x,clientY:y,button,preventDefault(){}});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      const status=()=>node('import-viewer-status').textContent;
+      // Three corners of a land outline, then Pan to move the map.
+      down(100,100);up();down(200,100);up();down(200,200);up();
+      const before=viewer.state.active.points.length;
+      click('import-viewer-tool-pan');
+      const pausedStatus=status();
+      const viewBefore={...viewer.state.view};
+      down(300,300);move(340,320);up();
+      const panned=[viewer.state.view.x-viewBefore.x,viewer.state.view.y-viewBefore.y];
+      const stillActive=viewer.state.active?.points.length;
+      // Land again: the same outline continues, and closes on its first point.
+      click('import-viewer-tool-land');
+      down(100,200);up();
+      const continued=viewer.state.active?.points.length;
+      // The first point now sits 40x20 further along the screen with the map.
+      down(140,120);up();
+      const polygons=viewer.state.polygons.map(p=>({kind:p.kind,points:p.points.length}));
+      // A change of kind still closes the outline in progress.
+      down(50,50);up();down(60,50);up();down(60,60);up();
+      click('import-viewer-tool-water');
+      const afterWater={polygons:viewer.state.polygons.length,active:viewer.state.active,
+        tool:viewer.state.tool};
+      process.stdout.write(JSON.stringify({before,pausedStatus,panned,stillActive,continued,
+        polygons,afterWater}));
+    """)
+    assert result["before"] == 3
+    assert "choose Land to continue" in result["pausedStatus"]
+    assert result["panned"] == [40, 20]
+    assert result["stillActive"] == 3
+    assert result["continued"] == 4
+    assert result["polygons"] == [{"kind": "land", "points": 4}]
+    assert result["afterWater"] == {"polygons": 2, "active": None, "tool": "water"}
+
+
+def test_outlines_close_where_they_started_and_can_be_selected_deleted_and_redone():
+    # The blank canvas's outline tool has a Close button, a first-point
+    # target, selection and Delete, and Redo; the trace viewer now has the
+    # same, so several lands can be drawn and corrected one at a time.
+    result = _run("""
+      const nodes={};
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        hidden:false,listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this.width=400;this.height=200;setTimeout(()=>this.onload?.(),0);}}
+      const viewer=viewerModule.create({document,Image,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1}});
+      await viewer.open({mode:'trace',sourceDataUrl:'data:image/png;base64,AAA',name:'coast.png'});
+      const stage=node('import-viewer-stage');
+      const click=(id)=>node(id).listeners.click();
+      const key=(k,extra={})=>node('doc').listeners.keydown({key:k,target:{tagName:'DIV'},preventDefault(){},...extra});
+      const down=(x,y,button=0)=>stage.listeners.pointerdown({clientX:x,clientY:y,button,preventDefault(){}});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      const status=()=>node('import-viewer-status').textContent;
+      // 1. A freehand stroke that returns to its start closes on release.
+      down(100,100);move(160,100);move(220,140);move(160,190);move(100,150);move(103,102);up();
+      const freehand={polygons:viewer.state.polygons.length,active:viewer.state.active,
+        points:viewer.state.polygons[0]?.points.length};
+      // A short wiggle around the start does not.
+      down(300,300);move(304,300);move(306,303);move(301,301);up();
+      const wiggle={polygons:viewer.state.polygons.length,active:viewer.state.active?.points.length};
+      key('Escape');
+      // 2. The Close outline button closes a clicked outline; the first
+      //    point lights up when the pointer can close it.
+      const closeButton=node('import-viewer-close-outline');
+      down(400,100);up();down(460,100);up();
+      const closeDisabledEarly=closeButton.disabled;
+      down(460,160);up();
+      move(600,300);const farHover=viewer.state.hover&&status();
+      move(402,101);const nearHover=Boolean(viewer.state.hover);
+      const closeEnabled=!closeButton.disabled;
+      click('import-viewer-close-outline');
+      const closed={polygons:viewer.state.polygons.length,badge:node('import-viewer-outline-count').textContent};
+      // 3. Pan: a plain click selects the outline under it; Delete removes it; Redo brings it back.
+      key('p');
+      const tool=viewer.state.tool;
+      down(430,120);up();
+      const selected={index:viewer.state.selected,status:status(),
+        deleteEnabled:!node('import-viewer-delete').disabled};
+      down(700,400);move(720,420);up();
+      const dragKeepsSelection=viewer.state.selected;
+      key('Delete');
+      const afterDelete={polygons:viewer.state.polygons.length,selected:viewer.state.selected,
+        redoEnabled:!node('import-viewer-redo').disabled};
+      key('z',{ctrlKey:true});
+      const afterUndo={polygons:viewer.state.polygons.length,redoEnabled:!node('import-viewer-redo').disabled};
+      key('z',{ctrlKey:true,shiftKey:true});
+      const afterRedo=viewer.state.polygons.length;
+      down(700,400);up();
+      const clickedOpenMap=viewer.state.selected;
+      key('l');
+      process.stdout.write(JSON.stringify({freehand,wiggle,closeDisabledEarly,farHover,nearHover,
+        closeEnabled,closed,tool,selected,dragKeepsSelection,afterDelete,afterUndo,afterRedo,clickedOpenMap,
+        landAgain:viewer.state.tool}));
+    """)
+    assert result["freehand"]["polygons"] == 1 and result["freehand"]["active"] is None
+    assert result["freehand"]["points"] >= 5
+    assert result["wiggle"] == {"polygons": 1, "active": 4}
+    assert result["closeDisabledEarly"] is True
+    assert result["closeEnabled"] is True and result["nearHover"] is True
+    assert "Close outline" in result["farHover"]
+    assert result["closed"] == {"polygons": 2, "badge": "2"}
+    assert result["tool"] == "pan"
+    assert result["selected"]["index"] == 1 and result["selected"]["deleteEnabled"] is True
+    assert "Land outline 2 selected" in result["selected"]["status"]
+    assert result["dragKeepsSelection"] == 1
+    assert result["afterDelete"] == {"polygons": 1, "selected": -1, "redoEnabled": False}
+    assert result["afterUndo"] == {"polygons": 2, "redoEnabled": True}
+    assert result["afterRedo"] == 1
+    assert result["clickedOpenMap"] == -1
+    assert result["landAgain"] == "land"
+
+
 def test_viewer_loads_before_the_workshop_and_the_modal_exists():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")
