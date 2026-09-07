@@ -95,3 +95,21 @@ for(const mode of ['natural','biomes','elevation','realms','temperature','rainfa
 }
 assert.throws(()=>terrain.build(data([1e8],1,1)),/display range/);
 """)
+
+
+def test_maximum_planet_has_shared_indices_closed_seam_and_bounded_buffers():
+    run("""
+const w=2048,h=1024,d=globe(Array.from({length:w*h},(_,i)=>400*Math.sin(i/w)),w,h);
+const r=terrain.build(d,{surface:'planet'}), buffers=new Set();
+for(const mesh of [r.terrain,r.water])for(const v of Object.values(mesh))buffers.add(v.buffer);
+const bytes=Array.from(buffers).reduce((sum,b)=>sum+b.byteLength,0);
+assert.ok(bytes<200*1024*1024);
+assert.equal(r.terrain.index,r.water.index,'share identical topology');
+assert.equal(r.faces,w*(h-1)*2);
+for(const z of [0,1,512,1023,1024]) {
+ const a=z*(w+1)*3,b=(z*(w+1)+w)*3;
+ assert.deepEqual(r.terrain.position.slice(a,a+3),r.terrain.position.slice(b,b+3));
+ assert.deepEqual(r.terrain.normal.slice(a,a+3),r.terrain.normal.slice(b,b+3));
+}
+assert.throws(()=>terrain.build({schema_version:1,width:2048,height:2048}),/Invalid voxel grid/);
+""")

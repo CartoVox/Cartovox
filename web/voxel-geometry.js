@@ -34,15 +34,16 @@
     }
     return {heights, bilinear};
   }
-  function color(data, index, mode) {
-    const f = data.fields, e = f.elevation[index];
-    if (mode === 'natural') {
-      const palette = [[20,48,62],[51,107,117],[77,146,147],[61,121,137],
+  const NATURAL_PALETTE = [[20,48,62],[51,107,117],[77,146,147],[61,121,137],
         [196,186,156],[223,232,229],[168,174,153],[128,140,105],[143,139,121],
         [60,90,64],[140,145,99],[175,159,122],[80,113,66],[48,91,66],
         [123,147,86],[133,143,89],[204,182,130],[166,157,99],[144,149,78],
         [77,119,64],[42,97,59],[81,121,103],[53,102,88]];
-      let rgb = palette[f.biome_id[index]] || [132,145,102];
+  const LIMITS = Object.freeze({detail: 2048, voxelDetail: 512, samples: 2097152});
+  function color(data, index, mode) {
+    const f = data.fields, e = f.elevation[index];
+    if (mode === 'natural') {
+      let rgb = NATURAL_PALETTE[f.biome_id[index]] || [132,145,102];
       if (e <= 0) return mix([18,43,58], [96,153,151], Math.exp(e / 950));
       const snow = clamp((e - 2900) / 3300, 0, 1) * clamp((8 - f.temp_annual[index]) / 18, 0, 1);
       rgb = mix(rgb, [157,148,126], clamp((e - 1200) / 3300, 0, .68));
@@ -67,7 +68,8 @@
   function validate(data) {
     if (data?.schema_version !== 1 || !Number.isInteger(data.width)
         || !Number.isInteger(data.height) || data.width < 1 || data.height < 1
-        || data.width > 512 || data.height > 512) throw new Error('Invalid voxel grid.');
+        || data.width > LIMITS.detail || data.height > LIMITS.detail
+        || data.width * data.height > LIMITS.samples) throw new Error('Invalid voxel grid.');
     const count = data.width * data.height;
     for (const key of ['elevation', 'biome_id', 'lake', 'is_river', 'realm', 'temp_annual', 'precip_annual']) {
       if (data.fields?.[key]?.length !== count || !data.fields[key].every(Number.isFinite)) {
@@ -77,9 +79,19 @@
     if (!Array.isArray(data.biomes) || data.fields.biome_id.some(id => !data.biomes[id]
         || data.biomes[id].color?.length !== 3)) throw new Error('Invalid voxel palette.');
   }
+  function compactFields(data) {
+    // Keep full numeric precision while avoiding boxed-number arrays in workers.
+    const fields = {};
+    for (const [key, values] of Object.entries(data.fields)) {
+      const Type = ['biome_id', 'realm'].includes(key) ? Int32Array
+        : ['lake', 'is_river'].includes(key) ? Uint8Array : Float64Array;
+      fields[key] = new Type(values);
+    }
+    return {...data, fields};
+  }
   function build(data, options = {}) {
     validate(data);
-    if (data.width > 256 || data.height > 256) throw new Error('Voxel detail is limited to 256.');
+    if (data.width > LIMITS.voxelDetail || data.height > LIMITS.voxelDetail) throw new Error(`Voxel detail is limited to ${LIMITS.voxelDetail}.`);
     const w = data.width, h = data.height, count = w * h, f = data.fields;
     const step = [100, 250, 500, 1000].includes(Number(options.step)) ? Number(options.step) : 250;
     const relief = clamp(Number(options.relief) || 1, .25, 4);
@@ -108,10 +120,11 @@
     const terrain = buffers(faces), water = buffers(waterCount);
     let tOffset = 0, wOffset = 0;
     function quad(buffer, offset, corners, normal, rgb) {
+      const linearRgb = rgb.map(v => linear(v / 255));
       for (const k of [0, 1, 2, 0, 2, 3]) {
         buffer.position.set(corners[k], offset);
         buffer.normal.set(normal, offset);
-        buffer.color.set(rgb.map(v => linear(v / 255)), offset);
+        buffer.color.set(linearRgb, offset);
         offset += 3;
       }
       return offset;
@@ -147,5 +160,5 @@
       lon: -180 + (data.source_columns[x] + .5) / data.source_width * 360};
   }
   function linear(v) { return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }
-  return {build, cellAt, color, validate, linear, fullWorld, sampling};
+  return {build, cellAt, color, validate, linear, fullWorld, sampling, LIMITS, compactFields};
 }));

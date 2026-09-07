@@ -77,8 +77,8 @@ const r=geometry.build(data(Array(256*256).fill(250),256,256));
 assert.equal(r.columns,65536); assert.equal(r.faces,65536+256*4);
 let bytes=0; for (const b of [r.terrain,r.water]) for (const v of Object.values(b)) bytes+=v.byteLength;
 assert.ok(bytes < 16000000);
-assert.throws(()=>geometry.build(data(Array(257).fill(1),257,1)),/Voxel detail/);
-assert.throws(()=>geometry.build(data([1],513,1)),/Invalid voxel grid/);
+assert.throws(()=>geometry.build(data(Array(513).fill(1),513,1)),/Voxel detail/);
+assert.throws(()=>geometry.build(data([1],2049,1)),/Invalid voxel grid/);
 const d=data([1],1,1);d.fields.elevation[0]=NaN;
 assert.throws(()=>geometry.build(d),/Invalid voxel field/);
 ''')
@@ -91,4 +91,30 @@ const raw=geometry.build(d,{step:100}),soft=geometry.build(d,{step:100,smoothnes
 assert.ok(soft.levels[1]<raw.levels[1]);
 assert.ok(soft.levels[3]<0);
 assert.equal(JSON.stringify(d),before);
+''')
+
+
+def test_high_end_voxel_mesh_remains_bounded():
+    run('''
+const w=512,h=512;
+const d=data(Array.from({length:w*h},(_,i)=>((i%w)+Math.floor(i/w))%2?1000:-1000),w,h);
+const r=geometry.build(d,{step:100});
+let bytes=0;for(const mesh of [r.terrain,r.water])for(const v of Object.values(mesh))bytes+=v.byteLength;
+assert.ok(bytes<210*1024*1024,'bounded even for alternating high/low terrain');
+assert.equal(r.columns,w*h);
+assert.ok(r.terrain.position.every(Number.isFinite));
+''')
+
+
+def test_compact_worker_fields_preserve_saved_precision_and_categories():
+    run('''
+const d=data([1.23456789123456,-1234.567891234567],2,1);
+d.fields.realm=[2147483647,-1];d.fields.lake=[1,0];
+const packed=geometry.compactFields(d);
+geometry.validate(packed);
+assert.ok(packed.fields.elevation instanceof Float64Array);
+assert.ok(packed.fields.realm instanceof Int32Array);
+assert.ok(packed.fields.lake instanceof Uint8Array);
+for(const key of Object.keys(d.fields))assert.deepEqual(Array.from(packed.fields[key]),d.fields[key]);
+assert.notEqual(packed.fields,d.fields);
 ''')

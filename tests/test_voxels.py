@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from world.voxels import FIELDS, voxel_data
+from world.voxels import FIELDS, MAX_DETAIL, MAX_SAMPLES, voxel_data
 from studio_routes.world_read import dispatch_world_read_route
 
 
@@ -41,11 +41,11 @@ def test_native_grid_preserves_values_orientation_and_does_not_write(tmp_path):
     json.dumps(data, allow_nan=False)
 
 
-@pytest.mark.parametrize("detail", [256, 512])
+@pytest.mark.parametrize("detail", [256, 384, 512, 768, 1024, 1536, 2048])
 def test_large_grid_is_bounded_without_interpolating_classes(tmp_path, detail):
     path, fields = make_world(tmp_path, (400, 800))
     data = voxel_data(str(path), detail=detail)
-    assert (data['height'], data['width']) == (detail // 2, detail)
+    assert (data['height'], data['width']) == (min(400, detail // 2), min(800, detail))
     sample = fields['biome_id'][np.ix_(data['source_rows'], data['source_columns'])]
     assert data['fields']['biome_id'] == sample.ravel().tolist()
     assert set(data['fields']['biome_id']) == {9, 12}
@@ -66,7 +66,7 @@ def test_regional_window_wraps_dateline_and_never_invents_cells(tmp_path):
 
 
 @pytest.mark.parametrize('kwargs', [
-    {'detail': 0}, {'detail': 513}, {'detail': 42.5}, {'detail': True},
+    {'detail': 0}, {'detail': 2049}, {'detail': 42.5}, {'detail': True},
     {'lat': float('nan')}, {'lat': 91}, {'lon': float('inf')}, {'lon': 181},
     {'span': 0}, {'span': 181}, {'span': float('nan')},
 ])
@@ -111,7 +111,8 @@ def test_endpoint_cache_errors_and_revision_race(tmp_path):
     assert response.cache_control == 'private, no-cache, must-revalidate'
     assert get({'detail': ['256.5']}).status == 400
     assert get({'detail': ['512']}).status == 200
-    assert get({'detail': ['513']}).status == 400
+    assert get({'detail': ['2048']}).status == 200
+    assert get({'detail': ['2049']}).status == 400
     assert get({'span': ['nan']}).status == 400
     assert get(world_id='..').status == 400
     assert get(world_id='missing').status == 404
@@ -137,3 +138,26 @@ def test_invalid_categories_cannot_wrap_into_valid_values(tmp_path, field, value
     np.savez_compressed(path / 'world_data.npz', **fields)
     with pytest.raises(ValueError, match='Invalid saved'):
         voxel_data(str(path))
+
+
+@pytest.mark.parametrize("shape", [(1024, 2048), (1500, 1500)])
+def test_high_end_sampling_preserves_native_cells_and_caps_square_windows(tmp_path, shape):
+    path, fields = make_world(tmp_path, shape)
+    result = voxel_data(str(path), detail=MAX_DETAIL)
+    assert max(result['width'], result['height']) <= MAX_DETAIL
+    assert result['width'] * result['height'] <= MAX_SAMPLES
+    assert result['requested_detail'] == MAX_DETAIL
+    assert (result['window_height'], result['window_width']) == shape
+    if shape[1] == 2048:
+        assert (result['height'], result['width']) == shape
+    else:
+        assert result['height'] == result['width'] == 1448
+    expected = fields['elevation'][np.ix_(result['source_rows'], result['source_columns'])]
+    assert result['fields']['elevation'] == expected.ravel().tolist()
+
+
+def test_frontend_and_backend_share_high_end_allocation_limits():
+    import re
+    source = (Path(__file__).resolve().parents[1] / 'web/voxel-geometry.js').read_text()
+    assert int(re.search(r'detail: (\d+)', source)[1]) == MAX_DETAIL
+    assert int(re.search(r'samples: (\d+)', source)[1]) == MAX_SAMPLES

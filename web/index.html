@@ -4618,9 +4618,10 @@
         <label>Color layer<select id="voxel-mode"><option value="natural">Natural terrain</option><option value="biomes">Biomes</option><option value="elevation">Elevation</option><option value="realms">Realm territories</option><option value="temperature">Annual temperature</option><option value="rainfall">Annual rainfall</option></select></label>
         <p id="voxel-legend" class="voxel-note"></p>
         <div class="voxel-setting-pair">
-          <label>Detail<select id="voxel-detail"><option value="96">Low · 96</option><option value="160">Balanced · 160</option><option value="256" selected>High · 256</option><option value="512">Ultra · 512</option></select></label>
+          <label>Detail<select id="voxel-detail" aria-describedby="voxel-detail-note"><option value="96">Low · 96</option><option value="160">Balanced · 160</option><option value="256" selected>High · 256</option><option value="384">Very high · 384</option><option value="512">Ultra · 512</option><option value="768">Enthusiast · 768</option><option value="1024">High-end · 1,024</option><option value="1536">Extreme · 1,536</option><option value="2048">Maximum · 2,048</option></select></label>
           <label id="voxel-step-label">Height step<select id="voxel-step"><option value="100" selected>100 m</option><option value="250">250 m</option><option value="500">500 m</option><option value="1000">1,000 m</option></select></label>
         </div>
+        <p id="voxel-detail-note" class="voxel-note" aria-live="polite"></p>
         <label>Vertical relief <output id="voxel-relief-value">1×</output><input id="voxel-relief" type="range" min="0.25" max="4" step="0.25" value="1"></label>
         <label id="voxel-smoothing-label">Surface smoothing <output id="voxel-smoothing-value">35%</output><input id="voxel-smoothing" type="range" min="0" max="100" step="5" value="35"></label>
         <label>Surface finish <output id="voxel-texture-value">50%</output><input id="voxel-texture" type="range" min="0" max="100" step="5" value="50"></label>

@@ -148,14 +148,32 @@
       const surface = $('surface').value, voxel = surface === 'voxel', planet = surface === 'planet';
       $('step-label').hidden = !voxel; $('grid-label').hidden = !voxel;
       $('atmosphere-label').hidden = !planet;
-      $('detail').querySelector('[value="512"]').disabled = voxel;
-      if (voxel && Number($('detail').value) > 256) $('detail').value = '256';
+      for (const option of $('detail').options) option.disabled = voxel && Number(option.value) > geometry.LIMITS.voxelDetail;
+      if (voxel && Number($('detail').value) > geometry.LIMITS.voxelDetail) $('detail').value = String(geometry.LIMITS.voxelDetail);
+      detailNote();
       $('top').textContent = planet ? 'North pole' : 'Top view';
       $('horizon').textContent = planet ? 'Horizon' : 'Low angle';
       $('surface-note').textContent = planet ? 'A complete globe. Inspect a place, then explore its region as a landscape.'
         : voxel ? 'Fine, stepped relief with softly lit faces. Height step controls the terraces.'
         : 'Continuous slopes and blended natural colors on a rectangular relief model.';
       $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
+    }
+    function detailNote() {
+      const detail = Number($('detail').value), voxel = $('surface').value === 'voxel';
+      let note = voxel ? 'Voxel detail supports up to 512 samples per edge.'
+        : detail > 512 ? 'For higher-end machines. More detail uses more memory and takes longer to load.'
+        : 'Higher detail reveals more of the saved terrain.';
+      if (data) {
+        const native = data.window_width && data.window_height
+          && data.width === data.window_width && data.height === data.window_height;
+        note += ` Loaded ${data.width.toLocaleString()} × ${data.height.toLocaleString()} samples.`;
+        if (native) note += ' All source cells in this view are shown; a higher preset cannot add detail.';
+        else if (Math.max(data.width, data.height) < detail) note += ' This view is limited by the total sample budget.';
+      } else note += ' Actual detail is limited by the saved world and a 2.1 million sample budget.';
+      $('detail-note').textContent = note;
+    }
+    function discardTerrain() {
+      disposeObject(group); group = null; water = null; marker = null; atmosphere = null; meshData = null;
     }
     function lighting() {
       if (!sun) return;
@@ -243,7 +261,7 @@
       distance = fitDistance * 1.12;
       invalidate();
     }
-    function bufferGeometry(buffers) {
+    function bufferGeometry(buffers, indexCache = new Map()) {
       const g = new T.BufferGeometry();
       for (const [key, values] of Object.entries(buffers)) {
         if (key === 'index') {
@@ -251,7 +269,8 @@
           if (!small && !renderer.capabilities.isWebGL2 && !renderer.extensions.has('OES_element_index_uint')) {
             g.dispose(); throw new Error('This graphics device supports Low or Balanced terrain detail. Choose a lower detail and reload.');
           }
-          g.setIndex(new T.BufferAttribute(small ? new Uint16Array(values) : values, 1));
+          if (!indexCache.has(values)) indexCache.set(values, new T.BufferAttribute(small ? new Uint16Array(values) : values, 1));
+          g.setIndex(indexCache.get(values));
         } else g.setAttribute(key, new T.BufferAttribute(values, key === 'uv' ? 2 : 3));
       }
       g.computeBoundingSphere();
@@ -262,9 +281,10 @@
       disposeObject(group);
       group = new T.Group(); scene.add(group); marker = null;
       meshData = result;
-      const terrain = new T.Mesh(bufferGeometry(result.terrain), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
+      const indexCache = new Map();
+      const terrain = new T.Mesh(bufferGeometry(result.terrain, indexCache), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
       terrain.name = 'voxel-terrain'; terrain.castShadow = true; terrain.receiveShadow = true; group.add(terrain);
-      water = new T.Mesh(bufferGeometry(result.water), new T.MeshStandardMaterial({
+      water = new T.Mesh(bufferGeometry(result.water, indexCache), new T.MeshStandardMaterial({
         roughness: .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
         depthWrite: false, side: T.DoubleSide,
       }));
@@ -288,6 +308,7 @@
       else if (isPlanet()) distance = Math.max(distance, result.radius + result.max + 2);
       if (selection) showSelection(selection);
       $('stats').textContent = `${data.width} × ${data.height} samples · ${result.faces.toLocaleString()} ${result.surface === 'voxel' ? 'exposed faces' : 'triangles'}. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
+      detailNote();
       $('legend').textContent = legends[$('mode').value];
       $('export').disabled = false;
       $('dialog').dataset.ready = 'true';
@@ -299,7 +320,8 @@
       const token = ++generation;
       $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
-      status('Building 3D terrain…');
+      if (data.width * data.height > 512 * 512 || meshData?.columns > 512 * 512) { discardTerrain(); invalidate(); }
+      status(`Building ${data.width.toLocaleString()} × ${data.height.toLocaleString()} terrain…`);
       const current = () => token === generation && dialog.open && !contextLost;
       const finish = result => {
         if (!current()) return;
@@ -307,7 +329,10 @@
         catch (error) { fail(error.message); }
       };
       try {
-        if (!root.Worker) { finish(($('surface').value === 'voxel' ? geometry : continuous).build(data, options())); return; }
+        if (!root.Worker) {
+          if (Math.max(data.width, data.height) > 512) throw new Error('High detail needs background worker support. Choose Ultra (512) or lower.');
+          finish(($('surface').value === 'voxel' ? geometry : continuous).build(data, options())); return;
+        }
         const running = new Worker('voxel-worker.js'); worker = running;
         running.onmessage = event => {
           running.terminate(); if (worker === running) worker = null;
@@ -330,7 +355,7 @@
       clearTimeout(debounce); debounce = setTimeout(() => build(), 130);
     }
     function fail(message) {
-      status(message || 'Could not load terrain. Use Reload terrain to try again.');
+      status(message || 'Could not load terrain. Choose lower detail or use Reload terrain to try again.');
       $('dialog').dataset.ready = 'false'; $('export').disabled = true;
     }
     async function load() {
@@ -340,7 +365,7 @@
       controller = new AbortController();
       selection = null; data = null;
       // Never leave stale terrain pickable during a world/region request.
-      disposeObject(group); group = null; water = null; marker = null; meshData = null;
+      discardTerrain();
       $('region').disabled = true; $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
       $('inspection').textContent = 'Click or tap terrain to read its saved cell.';
@@ -359,7 +384,7 @@
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
           throw new Error('The world revision changed. Close this viewer and reopen the world.');
         }
-        geometry.validate(payload); data = payload;
+        geometry.validate(payload); data = geometry.compactFields(payload); detailNote();
         build(true);
       } catch (error) {
         if (error.name !== 'AbortError' && token === generation && dialog.open) fail(error.message);
@@ -515,7 +540,7 @@
     listen($('surface'), 'change', () => {
       const previous = meshData?.surface;
       syncControls();
-      if (($('surface').value === 'planet' && region) || (data && Math.max(data.width, data.height) > 256 && $('surface').value === 'voxel')) {
+      if (($('surface').value === 'planet' && region) || (data && Math.max(data.width, data.height) > geometry.LIMITS.voxelDetail && $('surface').value === 'voxel')) {
         if ($('surface').value === 'planet') region = null;
         load();
       } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click or tap terrain to read its saved cell.'; build(previous !== $('surface').value); }

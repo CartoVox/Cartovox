@@ -47,13 +47,17 @@
     for(let i=0;i<columns;i++) levels[i]=(options.seafloor===false && sample.heights[i]<=0 ? -250 : sample.heights[i])*scale;
     const colors=[0,1,2].map(()=>new Float32Array(columns));
     for(let i=0;i<columns;i++) source.color(data,i,options.mode||'natural').forEach((v,k)=>{colors[k][i]=v;});
-    const buffers=()=>({position:new Float32Array(count*3),normal:null,color:new Float32Array(count*3),uv:new Float32Array(count*2)});
+    const buffers=()=>({position:new Float32Array(count*3),normal:null,color:new Float32Array(count*3)});
     const terrain=buffers(), water=buffers();
     water.normal = new Float32Array(count*3);
     const indices=new Uint32Array(w*(h-(sphere?1:0))*6);
     let cursor=0,min=0,max=0;
-    const polar = [0,0];
-    if(sphere) for(let x=0;x<w;x++) {polar[0]+=sample.heights[x]/w;polar[1]+=sample.heights[(h-1)*w+x]/w;}
+    const polar = [0,0], polarColors = [[0,0,0],[0,0,0]];
+    if(sphere) for(let x=0;x<w;x++) for(const pole of [0,1]) {
+      const i=(pole===0?0:h-1)*w+x;
+      polar[pole]+=sample.heights[i]/w;
+      for(let k=0;k<3;k++) polarColors[pole][k]+=colors[k][i]/w;
+    }
     for(let z=0;z<=h;z++) for(let x=0;x<=w;x++) {
       const i=z*stride+x, sx=x-.5,sz=z-.5;
       const e=sphere&&(z===0||z===h)?polar[z===0?0:1]:sample.bilinear(sample.heights,sx,sz);
@@ -71,10 +75,9 @@
         terrain.position.set([(x-w/2)*cell,y,(z-h/2)*cell],i*3);
         water.position.set([(x-w/2)*cell,.015,(z-h/2)*cell],i*3);
       }
-      terrain.uv.set([x/w,1-z/h],i*2);water.uv.set([x/w,1-z/h],i*2);
       let rgb=colors.map(c=>sample.bilinear(c,sx,sz));
       if(sphere&&(z===0||z===h)) {
-        rgb=[0,0,0];for(let xx=0;xx<w;xx++) colors.forEach((c,k)=>{rgb[k]+=c[(z===0?0:h-1)*w+xx]/w;});
+        rgb=polarColors[z===0?0:1];
       }
       const nearest=clamp(Math.floor(sz+.5),0,h-1)*w+(sphere?wrap(Math.floor(sx+.5),w):clamp(Math.floor(sx+.5),0,w-1));
       if(!(sphere&&(z===0||z===h))&&options.inland!==false&&e>0&&(f.lake[nearest]||f.is_river[nearest])&&['natural','biomes'].includes(options.mode||'natural')) {
@@ -92,7 +95,7 @@
         if(!sphere||z<h-1) {indices.set([b,c,d],cursor);cursor+=3;}
       }
     }
-    terrain.index=indices;water.index=new Uint32Array(indices);
+    terrain.index=indices;water.index=indices;
     terrain.normal=normals(terrain.position,indices,sphere,w,h);
     const base=min-.55;
     let skirt=null;

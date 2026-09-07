@@ -2,7 +2,7 @@
 
 Samples are source-cell values, never interpolated categorical fields or
 invented terrain detail. Regional windows wrap longitude across the dateline.
-The browser quantizes elevation and meshes only exposed column faces.
+The browser builds continuous landscapes, relief planets or exposed voxel faces.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from .biomes import BIOME_COLORS, BIOME_NAMES
 from .manifest import load_manifest
 
 
-MAX_DETAIL = 512
+MAX_DETAIL = 2048
+MAX_SAMPLES = 2_097_152
 FIELDS = ("elevation", "biome_id", "is_river", "lake", "realm",
           "temp_annual", "precip_annual")
 
@@ -29,9 +30,9 @@ def _stamp(path: Path):
 def voxel_data(world_dir: str, *, detail: int = 160,
                lat: float = 0, lon: float = 0,
                span: float | None = None) -> dict:
-    """Return at most 512² samples, aligned to a saved equirectangular grid."""
+    """Return at most MAX_SAMPLES cells, with a longest edge of MAX_DETAIL."""
     if isinstance(detail, bool) or int(detail) != detail or not 32 <= detail <= MAX_DETAIL:
-        raise ValueError("detail must be an integer between 32 and 512")
+        raise ValueError("detail must be an integer between 32 and 2048")
     if not math.isfinite(lat) or not -90 <= lat <= 90:
         raise ValueError("lat must be between -90 and 90")
     if not math.isfinite(lon) or not -180 <= lon <= 180:
@@ -60,8 +61,10 @@ def voxel_data(world_dir: str, *, detail: int = 160,
             c0 = int(math.floor((lon - span / 2 + 180) / 360 * width))
             c1 = max(c0 + 1, int(math.ceil((lon + span / 2 + 180) / 360 * width)))
         rows, columns = r1 - r0, c1 - c0
-        ratio = min(1.0, detail / max(rows, columns))
-        out_h, out_w = max(1, round(rows * ratio)), max(1, round(columns * ratio))
+        ratio = min(1.0, detail / max(rows, columns), math.sqrt(MAX_SAMPLES / (rows * columns)))
+        # Flooring keeps square/regional windows inside the total sample budget.
+        out_h = max(1, min(detail, math.floor(rows * ratio + 1e-9)))
+        out_w = max(1, min(detail, math.floor(columns * ratio + 1e-9)))
         ri = r0 + np.floor((np.arange(out_h) + .5) * rows / out_h).astype(int)
         ci = (c0 + np.floor((np.arange(out_w) + .5) * columns / out_w).astype(int)) % width
         fields = {}
@@ -94,6 +97,8 @@ def voxel_data(world_dir: str, *, detail: int = 160,
         "active_revision": revision,
         "width": out_w, "height": out_h,
         "source_width": width, "source_height": height,
+        "window_width": columns, "window_height": rows,
+        "requested_detail": detail, "sample_limit": MAX_SAMPLES,
         "source_rows": ri.tolist(), "source_columns": ci.tolist(),
         "bounds": {"north": 90 - r0 / height * 180,
                    "south": 90 - r1 / height * 180,

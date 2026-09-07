@@ -197,7 +197,7 @@ def test_surface_switches_release_gpu_resources_and_quality_limits(atlas_page):
     }''')
     page.locator('#btn-open-voxels').click()
     ready(page)
-    page.locator('#voxel-detail').select_option('512')
+    page.locator('#voxel-detail').select_option('2048')
     ready(page)
     for _ in range(3):
         for surface in ['planet', 'voxel', 'smooth']:
@@ -205,8 +205,8 @@ def test_surface_switches_release_gpu_resources_and_quality_limits(atlas_page):
             ready(page)
             page.locator('#voxel-reset').click()
             if surface == 'voxel':
-                expect(page.locator('#voxel-detail')).to_have_value('256')
-                assert page.locator('#voxel-detail option[value="512"]').evaluate('(option) => option.disabled')
+                expect(page.locator('#voxel-detail')).to_have_value('512')
+                assert page.locator('#voxel-detail option[value="768"]').evaluate('(option) => option.disabled')
     # Every old scene is disposed; only the current surface and shadow map remain.
     assert page.evaluate('terrainTestRenderer.info.memory.geometries') <= 5
     assert page.evaluate('terrainTestRenderer.info.memory.textures') <= 2
@@ -236,3 +236,68 @@ def test_terrain_without_worker_or_derivatives_remains_usable(atlas_page):
         page.locator('#voxel-surface').select_option(surface)
         ready(page)
     page.locator('#voxel-close').click()
+
+
+def test_high_end_presets_explain_native_resolution_and_keep_recovery(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#btn-open-voxels').click()
+    ready(page)
+    for detail in ['768', '1024', '1536', '2048']:
+        page.locator('#voxel-detail').select_option(detail)
+        ready(page)
+        expect(page.locator('#voxel-detail-note')).to_contain_text('All source cells')
+        expect(page.locator('#voxel-detail-note')).to_contain_text('48 × 24')
+    page.locator('#voxel-surface').select_option('voxel')
+    ready(page)
+    expect(page.locator('#voxel-detail')).to_have_value('512')
+    page.locator('#voxel-detail').select_option('384')
+    ready(page)
+    page.locator('#voxel-close').click()
+
+
+def test_maximum_detail_renders_and_can_be_replaced_with_low_detail(atlas_page, monkeypatch):
+    if atlas_page.viewport['name'] != 'desktop':
+        pytest.skip('Maximum allocation is covered once on desktop')
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate('''() => {
+      const Renderer=THREE.WebGLRenderer;
+      THREE.WebGLRenderer=function(options) {
+        const r=new Renderer(options); window.highDetailRenderer=r; return r;
+      };
+    }''')
+    page.locator('#btn-open-voxels').click()
+    ready(page)
+    from world.voxels import voxel_data as saved_sample
+    def high_detail(world_dir, **options):
+        payload = saved_sample(world_dir, **options)
+        if options.get('detail') != 2048:
+            return payload
+        w, h = 2048, 1024
+        count = w * h
+        payload.update(width=w, height=h, source_width=w, source_height=h,
+                       window_width=w, window_height=h, source_rows=list(range(h)),
+                       source_columns=list(range(w)), requested_detail=2048)
+        payload['fields'] = {key: [values[0]] * count for key, values in payload['fields'].items()}
+        # Deterministic latitude bands give the very large mesh meaningful relief.
+        payload['fields']['elevation'] = [((z % 40) - 20) * 75 for z in range(h) for _ in range(w)]
+        return payload
+    # Use the real HTTP response path; a 100 MB mock response over the browser
+    # debugging protocol adds unrelated copies and can exhaust the test driver.
+    monkeypatch.setattr('world.voxels.voxel_data', high_detail)
+    page.locator('#voxel-surface').select_option('planet')
+    ready(page)
+    page.locator('#voxel-detail').select_option('2048')
+    expect(page.locator('#voxel-dialog')).to_have_attribute('data-ready', 'true', timeout=90_000)
+    expect(page.locator('#voxel-stats')).to_contain_text('2048 × 1024 samples')
+    expect(page.locator('#voxel-detail-note')).to_contain_text('All source cells')
+    page.wait_for_function('highDetailRenderer.info.render.triangles > 8000000', timeout=60_000)
+    page.locator('#voxel-canvas').focus()
+    page.keyboard.press('ArrowLeft')
+    page.locator('#voxel-detail').select_option('96')
+    ready(page)
+    expect(page.locator('#voxel-stats')).to_contain_text('48 × 24 samples')
+    assert page.evaluate('highDetailRenderer.info.memory.geometries') <= 4
+    page.locator('#voxel-close').click()
+    assert page.evaluate('highDetailRenderer.info.memory.geometries') == 0

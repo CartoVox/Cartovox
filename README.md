@@ -523,8 +523,11 @@ views. Click terrain (or press Enter over the canvas center) to inspect its save
 cell, then **Explore selected region** for closer detail, including across the
 date line. Planet regions open as landscapes. **Save PNG** exports the camera view.
 
-Continuous terrain and planets support up to 512 samples on the longest edge;
-voxels are capped at 256. Sampling never exceeds the saved simulation resolution,
+Continuous terrain and planets offer 768, 1,024, 1,536 and 2,048 detail presets
+for higher-end machines; voxels also offer 384 and 512. The default remains 256.
+Views are bounded to 2,097,152 samples, with actual loaded dimensions and native
+source limits shown beside the detail control. Sampling never exceeds the saved
+simulation resolution,
 and lower detail can omit small features. Smoothing, height steps, polar caps
 and exaggerated relief affect presentation only. The rectangular latitude–longitude
 model is not a physical distance scale. The viewer runs offline with bundled
