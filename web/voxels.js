@@ -1,4 +1,4 @@
-/* Saved-world voxel viewer. Owns requests, workers and GPU resources only while open. */
+/* Saved-world landscape, planet and voxel viewer. Owns requests, workers and GPU resources only while open. */
 (function (root, factory) {
   const api = Object.freeze(factory(root));
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -10,16 +10,19 @@
     const dialog = $('dialog'), stage = $('stage');
     let canvas = $('canvas');
     const trigger = document.getElementById('btn-open-voxels');
-    const T = root.THREE, geometry = root.AtlasVoxelGeometry;
+    const T = root.THREE, geometry = root.AtlasVoxelGeometry, continuous = root.AtlasTerrainGeometry;
     let world = null, data = null, meshData = null, region = null, selection = null;
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
+    let atmosphere = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
     let generation = 0, frame = 0, debounce = 0, lastTime = 0, disposed = false, contextLost = false;
+    let lookOffset = 0;
     let theta = -.5, phi = .82, distance = 220, target = null, fitDistance = 220;
     let gesture = null, supportsEdges = true;
     const pointers = new Map(), listeners = [], canvasBindings = [];
     const legends = {
-      biomes: 'Saved biome colors. Click a column for its biome name.',
+      natural: 'Natural colors from saved biomes, elevation and temperature, with rock and snow at altitude.',
+      biomes: 'Saved biome colors. Click terrain for its biome name.',
       elevation: 'Green lowlands → brown mountains → pale summits. Blue-gray seafloor.',
       realms: 'Each territory has a distinct color. Unclaimed land uses elevation colors.',
       temperature: 'Blue −30 °C → cream 10 °C → red 40 °C. End colors include values beyond this range.',
@@ -46,7 +49,7 @@
       $('status').hidden = !message;
     }
     function options() {
-      return {mode: $('mode').value, step: Number($('step').value), relief: Number($('relief').value),
+      return {surface: $('surface').value, smoothness: Number($('smoothing').value) / 100, mode: $('mode').value, step: Number($('step').value), relief: Number($('relief').value),
         seafloor: $('seafloor').checked, inland: $('inland').checked};
     }
     function cancelWork() {
@@ -58,8 +61,11 @@
     function disposeObject(object) {
       object?.traverse(child => {
         child.geometry?.dispose();
-        if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
-        else child.material?.dispose();
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.filter(Boolean).forEach(material => {
+          Object.values(material).forEach(value => { if (value?.isTexture) value.dispose(); });
+          material.dispose();
+        });
       });
       object?.parent?.remove(object);
     }
@@ -70,7 +76,8 @@
     function destroyScene() {
       stopFrame();
       observer?.disconnect(); observer = null;
-      disposeObject(group); group = null; water = null; marker = null;
+      disposeObject(group); group = null; water = null; marker = null; atmosphere = null;
+      sun?.shadow?.map?.dispose();
       if (renderer) {
         const old = renderer;
         renderer = null;
@@ -116,10 +123,15 @@
       camera.updateProjectionMatrix();
       camera.position.set(target.x + distance * Math.sin(phi) * Math.sin(theta),
         target.y + distance * Math.cos(phi), target.z + distance * Math.sin(phi) * Math.cos(theta));
-      camera.lookAt(target);
+      const direction = camera.position.clone().sub(target).normalize();
+      const right = new T.Vector3(Math.cos(theta), 0, -Math.sin(theta));
+      const up = new T.Vector3().crossVectors(direction, right);
+      camera.lookAt(target.clone().addScaledVector(up, lookOffset));
       camera.updateMatrixWorld();
       // Project geographic north into the camera's screen plane.
-      const northAngle = Math.atan2(Math.sin(theta), Math.cos(phi) * Math.cos(theta));
+      const northPoint = (isPlanet() ? new T.Vector3(0, meshData.radius, 0) : target.clone().add(new T.Vector3(0, 0, -10))).project(camera);
+      const center = target.clone().project(camera);
+      const northAngle = Math.atan2(northPoint.x - center.x, northPoint.y - center.y);
       $('north-arrow').style.transform = `rotate(${northAngle * 180 / Math.PI}deg)`;
     }
     function resize() {
@@ -127,14 +139,38 @@
       renderer.setSize(stage.clientWidth, stage.clientHeight, false);
       invalidate();
     }
+    function isPlanet() { return meshData?.surface === 'planet'; }
+    function orbit(dx, dy, speed = .006) {
+      theta -= dx * speed;
+      phi = Math.max(.015, Math.min(isPlanet() ? Math.PI - .015 : 1.52, phi - dy * speed));
+    }
+    function syncControls() {
+      const surface = $('surface').value, voxel = surface === 'voxel', planet = surface === 'planet';
+      $('step-label').hidden = !voxel; $('grid-label').hidden = !voxel;
+      $('atmosphere-label').hidden = !planet;
+      $('detail').querySelector('[value="512"]').disabled = voxel;
+      if (voxel && Number($('detail').value) > 256) $('detail').value = '256';
+      $('top').textContent = planet ? 'North pole' : 'Top view';
+      $('horizon').textContent = planet ? 'Horizon' : 'Low angle';
+      $('surface-note').textContent = planet ? 'A complete globe. Inspect a place, then explore its region as a landscape.'
+        : voxel ? 'Fine, stepped relief with softly lit faces. Height step controls the terraces.'
+        : 'Continuous slopes and blended natural colors on a rectangular relief model.';
+      $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
+    }
     function lighting() {
       if (!sun) return;
-      const mode = $('light').value;
-      sun.color.set(mode === 'sunset' ? 0xffc18a : 0xfff3dd);
-      sun.intensity = mode === 'studio' ? .45 : 1.15;
-      sun.position.set(mode === 'sunset' ? -100 : -60, mode === 'sunset' ? 35 : 140, 80);
-      ambient.intensity = mode === 'studio' ? .95 : .65;
-      scene.background.set(mode === 'sunset' ? 0x302830 : mode === 'studio' ? 0x263240 : 0x111e2c);
+      const mode = $('light').value, planet = $('surface').value === 'planet';
+      const angle = Number($('sun').value) * Math.PI / 180;
+      sun.color.set(mode === 'sunset' ? 0xffcd9a : 0xfff3e0);
+      sun.intensity = mode === 'studio' ? .8 : 1.65;
+      sun.position.set(Math.sin(angle) * 130, mode === 'sunset' ? 45 : 145, Math.cos(angle) * 130);
+      ambient.intensity = mode === 'studio' ? .85 : planet ? .25 : .55;
+      scene.background.set(planet ? 0x060f1c : mode === 'sunset' ? 0x343943 : mode === 'studio' ? 0x73868e : 0x243c48);
+      renderer.shadowMap.enabled = $('shadows').checked;
+      sun.castShadow = $('shadows').checked;
+      atmosphere?.material.uniforms.sunDirection.value.copy(sun.position).normalize();
+      // Switching shadow defines requires material recompilation in Three r128.
+      group?.traverse(child => { if (child.material) child.material.needsUpdate = true; });
       invalidate();
     }
     function initScene() {
@@ -144,14 +180,23 @@
       contextLost = false;
       renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false});
       renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, 2));
+      renderer.outputEncoding = T.sRGBEncoding;
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1;
+      renderer.shadowMap.type = T.PCFSoftShadowMap;
       supportsEdges = renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_standard_derivatives');
       $('grid').disabled = !supportsEdges;
+      $('texture').disabled = !supportsEdges;
+      $('texture').title = supportsEdges ? '' : 'Surface finish is unavailable on this graphics device.';
       if (!supportsEdges) $('grid').checked = false;
       scene = new T.Scene(); scene.background = new T.Color(0x111e2c);
       target = new T.Vector3();
       setCamera();
       ambient = new T.HemisphereLight(0xe1efff, 0x6e6452, .65);
-      sun = new T.DirectionalLight(0xfff3dd, 1.15);
+      sun = new T.DirectionalLight(0xfff3dd, 2.4);
+      sun.shadow.mapSize.set(2048, 2048);
+      Object.assign(sun.shadow.camera, {left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 500});
+      sun.shadow.bias = -.0004; sun.shadow.normalBias = .18; sun.shadow.radius = 2;
       scene.add(ambient, sun);
       observer = new ResizeObserver(resize); observer.observe(stage);
       lighting(); resize();
@@ -163,9 +208,20 @@
         : new T.PerspectiveCamera(42, 1, .1, 5000);
       invalidate();
     }
-    function resetCamera(top = false) {
+    function resetCamera(top = false, low = false) {
       if (!meshData || !target) return;
-      theta = top ? 0 : -.5; phi = top ? .015 : .82;
+      lookOffset = 0;
+      theta = top ? 0 : -.5; phi = top ? .015 : low ? 1.35 : .82;
+      if (isPlanet()) {
+        target.set(0, 0, 0);
+        phi = top ? .015 : 1.0;
+        const aspect = stage.clientWidth / Math.max(1, stage.clientHeight);
+        const halfAngle = Math.atan(Math.tan(42 * Math.PI / 360) * Math.min(1, aspect));
+        fitDistance = (meshData.radius + meshData.max + 2) / Math.sin(halfAngle);
+        distance = low ? (meshData.radius + meshData.max + 2) * 1.5 : fitDistance * 1.08;
+        lookOffset = low ? meshData.radius * .6 : 0;
+        invalidate(); return;
+      }
       target.set(0, (meshData.base + meshData.max) / 2, 0);
       const aspect = stage.clientWidth / Math.max(1, stage.clientHeight);
       const tangent = Math.tan(42 * Math.PI / 360);
@@ -189,53 +245,49 @@
     }
     function bufferGeometry(buffers) {
       const g = new T.BufferGeometry();
-      for (const [key, values] of Object.entries(buffers)) g.setAttribute(key, new T.BufferAttribute(values, 3));
+      for (const [key, values] of Object.entries(buffers)) {
+        if (key === 'index') {
+          const small = buffers.position.length / 3 <= 65536;
+          if (!small && !renderer.capabilities.isWebGL2 && !renderer.extensions.has('OES_element_index_uint')) {
+            g.dispose(); throw new Error('This graphics device supports Low or Balanced terrain detail. Choose a lower detail and reload.');
+          }
+          g.setIndex(new T.BufferAttribute(small ? new Uint16Array(values) : values, 1));
+        } else g.setAttribute(key, new T.BufferAttribute(values, key === 'uv' ? 2 : 3));
+      }
       g.computeBoundingSphere();
       return g;
-    }
-    function surfaceMaterial(result) {
-      const material = new T.MeshLambertMaterial({vertexColors: true});
-      // Shader lines reveal individual blocks without millions of line objects.
-      if (!supportsEdges) return material;
-      material.extensions = {derivatives: true};
-      material.userData.edges = {value: $('grid').checked ? 1 : 0};
-      material.onBeforeCompile = shader => {
-        shader.uniforms.voxelEdges = material.userData.edges;
-        shader.uniforms.voxelScale = {value: new T.Vector3(result.cell, result.quantum, result.cell)};
-        shader.uniforms.voxelOrigin = {value: new T.Vector3(result.width / 2, 0, result.depth / 2)};
-        shader.vertexShader = 'varying vec3 vVoxelPosition; varying vec3 vVoxelNormal;\n' + shader.vertexShader;
-        shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvVoxelPosition = position; vVoxelNormal = normal;');
-        shader.fragmentShader = 'uniform float voxelEdges; uniform vec3 voxelScale; uniform vec3 voxelOrigin; varying vec3 vVoxelPosition; varying vec3 vVoxelNormal;\n' + shader.fragmentShader;
-        shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
-          vec3 coord = (vVoxelPosition + voxelOrigin) / voxelScale;
-          vec3 gridDistance = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec3(0.0001));
-          vec3 axisNormal = abs(vVoxelNormal);
-          float edge = axisNormal.y > 0.5 ? min(gridDistance.x, gridDistance.z)
-            : (axisNormal.x > 0.5 ? min(gridDistance.y, gridDistance.z) : min(gridDistance.x, gridDistance.y));
-          gl_FragColor.rgb *= mix(1.0, 0.73 + 0.27 * smoothstep(0.0, 1.0, edge), voxelEdges);
-          #include <dithering_fragment>`);
-      };
-      return material;
     }
     function install(result, reset) {
       if (!renderer || !dialog.open) return;
       disposeObject(group);
       group = new T.Group(); scene.add(group); marker = null;
       meshData = result;
-      const terrain = new T.Mesh(bufferGeometry(result.terrain), surfaceMaterial(result));
-      terrain.name = 'voxel-terrain'; group.add(terrain);
-      water = new T.Mesh(bufferGeometry(result.water), new T.MeshLambertMaterial({
-        vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
+      const terrain = new T.Mesh(bufferGeometry(result.terrain), root.AtlasTerrainMaterials.terrain(T, result, {derivatives: supportsEdges, grid: $('grid').checked, texture: Number($('texture').value) / 100, atmosphere: $('atmosphere').checked}));
+      terrain.name = 'voxel-terrain'; terrain.castShadow = true; terrain.receiveShadow = true; group.add(terrain);
+      water = new T.Mesh(bufferGeometry(result.water), new T.MeshStandardMaterial({
+        roughness: .3, metalness: .12, vertexColors: true, transparent: true, opacity: Number($('opacity').value) / 100,
         depthWrite: false, side: T.DoubleSide,
       }));
       water.name = 'voxel-water'; water.visible = Number($('opacity').value) > 0;
-      group.add(water);
-      const base = new T.Mesh(new T.BoxGeometry(result.width, result.quantum, result.depth),
-        new T.MeshLambertMaterial({color: 0x504a43}));
-      base.position.y = result.base - result.quantum / 2; group.add(base);
+      water.receiveShadow = true; group.add(water);
+      atmosphere = null;
+      if (result.surface === 'planet') {
+        atmosphere = root.AtlasTerrainMaterials.atmosphere(T, result.radius + Math.max(0, result.max * .4), sun);
+        atmosphere.visible = $('atmosphere').checked; group.add(atmosphere);
+      } else {
+        if (result.skirt) {
+          const skirt = new T.Mesh(bufferGeometry(result.skirt), new T.MeshStandardMaterial({vertexColors: true, roughness: 1}));
+          skirt.castShadow = true; skirt.receiveShadow = true; group.add(skirt);
+        }
+        const base = new T.Mesh(new T.BoxGeometry(result.width, result.quantum, result.depth),
+          new T.MeshStandardMaterial({color: 0x504a43, roughness: 1}));
+        base.position.y = result.base - result.quantum / 2; base.receiveShadow = true; group.add(base);
+      }
+      lighting();
       if (reset) resetCamera();
+      else if (isPlanet()) distance = Math.max(distance, result.radius + result.max + 2);
       if (selection) showSelection(selection);
-      $('stats').textContent = `${data.width} × ${data.height} columns · ${result.faces.toLocaleString()} exposed faces. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
+      $('stats').textContent = `${data.width} × ${data.height} samples · ${result.faces.toLocaleString()} ${result.surface === 'voxel' ? 'exposed faces' : 'triangles'}. Source: ${data.source_width} × ${data.source_height} cells. ${region ? 'Regional view.' : 'Whole world.'}`;
       $('legend').textContent = legends[$('mode').value];
       $('export').disabled = false;
       $('dialog').dataset.ready = 'true';
@@ -247,7 +299,7 @@
       const token = ++generation;
       $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
-      status('Building voxel terrain…');
+      status('Building 3D terrain…');
       const current = () => token === generation && dialog.open && !contextLost;
       const finish = result => {
         if (!current()) return;
@@ -255,7 +307,7 @@
         catch (error) { fail(error.message); }
       };
       try {
-        if (!root.Worker) { finish(geometry.build(data, options())); return; }
+        if (!root.Worker) { finish(($('surface').value === 'voxel' ? geometry : continuous).build(data, options())); return; }
         const running = new Worker('voxel-worker.js'); worker = running;
         running.onmessage = event => {
           running.terminate(); if (worker === running) worker = null;
@@ -269,6 +321,13 @@
         };
         running.postMessage({data, options: options()});
       } catch (error) { if (current()) fail(error.message); }
+    }
+    function scheduleBuild() {
+      if (!data || !dialog.open || contextLost) return;
+      worker?.terminate(); worker = null; generation++;
+      $('export').disabled = true; $('dialog').dataset.ready = 'false';
+      status('Building 3D terrain…');
+      clearTimeout(debounce); debounce = setTimeout(() => build(), 130);
     }
     function fail(message) {
       status(message || 'Could not load terrain. Use Reload terrain to try again.');
@@ -290,6 +349,7 @@
       status('Loading saved terrain…'); invalidate();
       try {
         initScene();
+        syncControls();
         const query = new URLSearchParams({detail: $('detail').value});
         if (region) Object.entries(region).forEach(([key, value]) => query.set(key, String(value)));
         const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/voxels?${query}`, {signal: controller.signal});
@@ -316,12 +376,26 @@
         + `${waterKind}${f.realm[i] >= 0 ? ` · Territory ${f.realm[i] + 1}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);
-      marker = new T.Mesh(new T.BoxGeometry(meshData.cell * 1.04, .18, meshData.cell * 1.04),
-        new T.MeshBasicMaterial({color: 0xffdc82, depthTest: false, transparent: true, opacity: .8}));
+      const size = isPlanet() ? Math.max(.22, Math.PI * meshData.radius / data.width * .7) : Math.max(.25, meshData.cell * .55);
+      marker = new T.Mesh(new T.RingGeometry(size * .65, size, 40),
+        new T.MeshBasicMaterial({color: 0xffdc82, depthTest: isPlanet(), transparent: true, opacity: .95, side: T.DoubleSide}));
       marker.renderOrder = 10;
-      marker.position.set((cell.x + .5 - data.width / 2) * meshData.cell,
-        Math.max(meshData.levels[i], water?.visible && f.elevation[i] <= 0 ? 0 : -Infinity) + .15,
-        (cell.z + .5 - data.height / 2) * meshData.cell);
+      const node = cell.z * (data.width + 1) + cell.x;
+      const displayHeight = meshData.nodeHeights
+        ? (meshData.nodeHeights[node + 1] + meshData.nodeHeights[node + data.width + 1]) / 2
+        : meshData.levels[i];
+      const height = Math.max(displayHeight, water?.visible && f.elevation[i] <= 0 ? 0 : -Infinity) + .15;
+      if (isPlanet()) {
+        const lat = Math.PI / 2 - (cell.z + .5) / data.height * Math.PI;
+        const lon = -Math.PI + (cell.x + .5) / data.width * Math.PI * 2;
+        const normal = new T.Vector3(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+        marker.position.copy(normal).multiplyScalar(meshData.radius + height);
+        marker.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), normal);
+      } else {
+        marker.rotation.x = -Math.PI / 2;
+        marker.position.set((cell.x + .5 - data.width / 2) * meshData.cell, height,
+          (cell.z + .5 - data.height / 2) * meshData.cell);
+      }
       group.add(marker); invalidate();
     }
     function pick(event) {
@@ -336,12 +410,13 @@
       if (hit) {
         // Nudge a cliff-face hit inside its owning column before lookup.
         const point = hit.point.clone().addScaledVector(hit.face.normal, -meshData.cell * 1e-5);
-        const cell = geometry.cellAt(data, meshData.cell, point);
+        const cell = continuous.cellAt(data, meshData, point);
         if (cell) showSelection(cell);
       }
     }
     function pan(dx, dy) {
       if (!target || !camera) return;
+      if (isPlanet()) { orbit(dx, dy); return; }
       updateCamera();
       const factor = distance * .8 / Math.max(1, stage.clientHeight);
       const right = new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
@@ -352,7 +427,7 @@
       target.y = Math.max(-320, Math.min(320, target.y));
     }
     function zoom(factor) {
-      distance = Math.max(5, Math.min(fitDistance * 5, distance * factor)); invalidate();
+      distance = Math.max(isPlanet() ? meshData.radius + meshData.max + 2 : 5, Math.min(fitDistance * 5, distance * factor)); invalidate();
     }
     function pointerSnapshot() {
       const points = Array.from(pointers.values());
@@ -375,7 +450,7 @@
         pan(dx, dy);
         if (gesture.distance > 0 && next.distance > 0) zoom(gesture.distance / next.distance);
       } else if (gesture.pan || event.shiftKey) pan(dx, dy);
-      else { theta -= dx * .006; phi = Math.max(.015, Math.min(1.52, phi - dy * .006)); }
+      else orbit(dx, dy);
       Object.assign(gesture, next); invalidate();
     });
     function endPointer(event) {
@@ -404,7 +479,7 @@
         const dx = event.key === 'ArrowLeft' ? -18 : event.key === 'ArrowRight' ? 18 : 0;
         const dy = event.key === 'ArrowUp' ? -18 : event.key === 'ArrowDown' ? 18 : 0;
         if (event.shiftKey) pan(dx, dy);
-        else { theta -= dx * .008; phi = Math.max(.015, Math.min(1.52, phi - dy * .008)); }
+        else orbit(dx, dy, .008);
         invalidate();
       }
     });
@@ -424,7 +499,7 @@
       region = null;
       $('world-name').textContent = `${world.name || 'Saved world'} · ${world.active_revision || 'Saved terrain'}`;
       $('rotate').checked = false;
-      dialog.showModal(); load();
+      syncControls(); dialog.showModal(); load();
     });
     listen(canvas, 'webglcontextrestored', () => {
       if (dialog.open && contextLost) { destroyScene(); load(); }
@@ -433,13 +508,33 @@
     listen($('whole'), 'click', () => { region = null; load(); });
     listen($('region'), 'click', () => {
       if (!selection) return;
-      region = {lat: selection.lat, lon: selection.lon, span: Number($('span').value)}; load();
+      region = {lat: selection.lat, lon: selection.lon, span: Number($('span').value)};
+      if ($('surface').value === 'planet') $('surface').value = 'smooth';
+      syncControls(); load();
+    });
+    listen($('surface'), 'change', () => {
+      const previous = meshData?.surface;
+      syncControls();
+      if (($('surface').value === 'planet' && region) || (data && Math.max(data.width, data.height) > 256 && $('surface').value === 'voxel')) {
+        if ($('surface').value === 'planet') region = null;
+        load();
+      } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click or tap terrain to read its saved cell.'; build(previous !== $('surface').value); }
+      else load();
     });
     listen($('detail'), 'change', load);
     ['mode', 'step', 'seafloor', 'inland'].forEach(id => listen($(id), 'change', () => build()));
     listen($('relief'), 'input', () => {
       $('relief-value').value = `${$('relief').value}×`;
-      clearTimeout(debounce); debounce = setTimeout(() => build(), 130);
+      scheduleBuild();
+    });
+    listen($('smoothing'), 'input', () => {
+      $('smoothing-value').value = `${$('smoothing').value}%`;
+      scheduleBuild();
+    });
+    listen($('texture'), 'input', () => {
+      $('texture-value').value = `${$('texture').value}%`;
+      group?.traverse(child => { if (child.material?.userData.texture) child.material.userData.texture.value = Number($('texture').value) / 100; });
+      invalidate();
     });
     listen($('opacity'), 'input', () => {
       $('opacity-value').value = `${$('opacity').value}%`;
@@ -451,16 +546,24 @@
       group?.children.forEach(child => { if (child.material?.userData?.edges) child.material.userData.edges.value = $('grid').checked ? 1 : 0; });
       invalidate();
     });
+    listen($('shadows'), 'change', lighting);
+    listen($('atmosphere'), 'change', () => {
+      if (atmosphere) atmosphere.visible = $('atmosphere').checked;
+      group?.traverse(child => { if (child.material?.userData.atmosphere) child.material.userData.atmosphere.value = $('atmosphere').checked ? 1 : 0; });
+      invalidate();
+    });
+    listen($('sun'), 'input', () => { $('sun-value').value = `${$('sun').value}°`; lighting(); });
     listen($('light'), 'change', lighting);
     listen($('camera'), 'change', setCamera);
     listen($('rotate'), 'change', () => { stopFrame(); invalidate(); });
     listen($('reset'), 'click', () => resetCamera());
     listen($('top'), 'click', () => resetCamera(true));
+    listen($('horizon'), 'click', () => resetCamera(false, true));
     listen($('export'), 'click', () => {
       if (!renderer || !meshData || contextLost) return;
       try {
         updateCamera(); renderer.render(scene, camera);
-        const filename = `${world.id}-voxels-${$('mode').value}.png`;
+        const filename = `${world.id}-${meshData.surface}-${$('mode').value}.png`;
         canvas.toBlob(blob => {
           if (!blob) { status('Could not create the PNG. Try again.'); return; }
           const link = document.createElement('a'), url = URL.createObjectURL(blob);

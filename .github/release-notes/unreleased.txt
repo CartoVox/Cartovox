@@ -44,13 +44,14 @@ These changes are in development and have not been assigned to a published relea
 - Full-world calibration now measures ocean temperature, current speed, adjacent opposing currents, SST anomaly magnitude and zonal bias alongside the existing climate and biome metrics.
 - Existing worlds need regeneration or re-simulation to update their saved currents, temperatures and dependent climate fields. Re-rendering a saved map alone only updates arrow presentation.
 
-## 3D voxel terrain explorer
+## 3D terrain explorer
 
-- Open a completed world and choose 3D voxels in the World map toolbar to explore its saved elevation as a stepped landscape.
-- Orbit, pan, zoom, switch perspective or orthographic cameras, and inspect columns for coordinates, elevation, biome, climate and water readings. Mouse, keyboard and touch gestures are supported.
-- Explore selected regions at four spans, including regions crossing the date line, then return to the whole world. Choose three detail levels, four height steps, vertical relief, biome/elevation/realm/climate colors, lighting, block edges, seafloor relief and water opacity.
-- Save the current rendered scene as a PNG. Terrain loading and meshing are bounded, meshing runs in a local background worker, and closing the viewer releases its scene resources and cancels pending work.
-- This is a read-only, vertically exaggerated view of saved simulation cells. Lower detail can omit small features; regional views reveal existing saved detail rather than inventing finer terrain. Requires WebGL and a completed world with the current terrain fields.
+- Open a completed world and choose 3D terrain in the World map toolbar. Choose a smooth rectangular landscape, a spherical relief planet, or a refined voxel model.
+- Natural terrain colors, continuous slopes, coastal water depth, soft shadows, adjustable sun direction and surface finish make the terrain easier to read. Planets have an optional atmospheric rim. Voxels have fine 100 m terraces, relief smoothing and subtle optional block edges.
+- Orbit either hemisphere, pan landscapes, zoom, and switch perspective, orthographic, top/north-pole or low-angle cameras. Inspect terrain for coordinates, elevation, biome, climate and water readings using mouse, keyboard or touch.
+- Explore selected regions at four spans, including across the date line. Planet selections open as regional landscapes; returning to planet loads the whole globe. Smooth terrain supports Ultra detail up to 512 samples per edge; voxels remain bounded to 256.
+- Keep biome, elevation, realm and climate colors alongside natural terrain. Adjust vertical relief, smoothing, seafloor relief, water opacity, rivers and lakes. Save any camera view as a PNG.
+- Rendering is local and read-only. A background worker builds the meshes; closing the viewer releases scene resources and cancels pending work. Reload recovers graphics context loss. Display detail cannot exceed the saved simulation resolution, and lower detail can omit small features. Requires WebGL and current saved terrain fields.
 
 ## Map measurement
 

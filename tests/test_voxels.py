@@ -41,10 +41,11 @@ def test_native_grid_preserves_values_orientation_and_does_not_write(tmp_path):
     json.dumps(data, allow_nan=False)
 
 
-def test_large_grid_is_bounded_without_interpolating_classes(tmp_path):
+@pytest.mark.parametrize("detail", [256, 512])
+def test_large_grid_is_bounded_without_interpolating_classes(tmp_path, detail):
     path, fields = make_world(tmp_path, (400, 800))
-    data = voxel_data(str(path), detail=256)
-    assert (data['height'], data['width']) == (128, 256)
+    data = voxel_data(str(path), detail=detail)
+    assert (data['height'], data['width']) == (detail // 2, detail)
     sample = fields['biome_id'][np.ix_(data['source_rows'], data['source_columns'])]
     assert data['fields']['biome_id'] == sample.ravel().tolist()
     assert set(data['fields']['biome_id']) == {9, 12}
@@ -65,7 +66,7 @@ def test_regional_window_wraps_dateline_and_never_invents_cells(tmp_path):
 
 
 @pytest.mark.parametrize('kwargs', [
-    {'detail': 0}, {'detail': 257}, {'detail': 42.5}, {'detail': True},
+    {'detail': 0}, {'detail': 513}, {'detail': 42.5}, {'detail': True},
     {'lat': float('nan')}, {'lat': 91}, {'lon': float('inf')}, {'lon': 181},
     {'span': 0}, {'span': 181}, {'span': float('nan')},
 ])
@@ -109,6 +110,8 @@ def test_endpoint_cache_errors_and_revision_race(tmp_path):
     assert response.status == 200 and response.body_etag
     assert response.cache_control == 'private, no-cache, must-revalidate'
     assert get({'detail': ['256.5']}).status == 400
+    assert get({'detail': ['512']}).status == 200
+    assert get({'detail': ['513']}).status == 400
     assert get({'span': ['nan']}).status == 400
     assert get(world_id='..').status == 400
     assert get(world_id='missing').status == 404

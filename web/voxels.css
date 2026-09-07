@@ -43,3 +43,7 @@
 .voxel-compass { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 #voxel-north-arrow { display: inline-block; font-size: 28px; line-height: 1; }
 .voxel-stage:has(#voxel-canvas:focus-visible)::after { content: '+'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #ffdf8a; font: 20px/1 var(--mono); pointer-events: none; text-shadow: 0 1px 3px #000; }
+
+.voxel-settings [hidden] { display: none; }
+.voxel-surface-label { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.voxel-surface-label select { min-height: 42px; font-weight: 600; }

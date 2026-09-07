@@ -52,7 +52,7 @@ const r=geometry.build(d,{step:250});
 assert.ok(r.levels[0]>0); assert.ok(r.levels[1]<0);
 assert.equal(r.waterCount,3);
 assert.equal(geometry.build(d,{inland:false}).waterCount,1);
-assert.equal(geometry.build(d,{seafloor:false}).levels[1],-1);
+assert.ok(Math.abs(geometry.build(d,{seafloor:false}).levels[1]+.6)<1e-6);
 assert.equal(d.fields.elevation[0],.1);
 assert.equal(geometry.build(d,{relief:2}).levels[3],r.levels[3]*2);
 ''')
@@ -63,11 +63,11 @@ def test_mesh_bounds_cell_lookup_and_color_modes():
 const d=data([250,500,750,1000],2,2), r=geometry.build(d);
 assert.deepEqual(geometry.cellAt(d,r.cell,{x:-40,z:-40}),{index:0,x:0,z:0,lat:45,lon:-90});
 assert.equal(geometry.cellAt(d,r.cell,{x:81,z:0}),null);
-for (const mode of ['biomes','elevation','realms','temperature','rainfall']) {
+for (const mode of ['natural','biomes','elevation','realms','temperature','rainfall']) {
  const m=geometry.build(d,{mode});
  assert.ok(m.terrain.color.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
 }
-assert.equal(Math.min(...r.terrain.position.filter((_,i)=>i%3===1)),r.base);
+assert.ok(Math.abs(Math.min(...r.terrain.position.filter((_,i)=>i%3===1))-r.base)<1e-6);
 ''')
 
 
@@ -77,7 +77,18 @@ const r=geometry.build(data(Array(256*256).fill(250),256,256));
 assert.equal(r.columns,65536); assert.equal(r.faces,65536+256*4);
 let bytes=0; for (const b of [r.terrain,r.water]) for (const v of Object.values(b)) bytes+=v.byteLength;
 assert.ok(bytes < 16000000);
-assert.throws(()=>geometry.build(data([1],257,1)),/Invalid voxel grid/);
+assert.throws(()=>geometry.build(data(Array(257).fill(1),257,1)),/Voxel detail/);
+assert.throws(()=>geometry.build(data([1],513,1)),/Invalid voxel grid/);
 const d=data([1],1,1);d.fields.elevation[0]=NaN;
 assert.throws(()=>geometry.build(d),/Invalid voxel field/);
+''')
+
+
+def test_voxel_relief_smoothing_softens_steps_without_editing_source():
+    run('''
+const d=data([100,1500,100,-100],2,2),before=JSON.stringify(d);
+const raw=geometry.build(d,{step:100}),soft=geometry.build(d,{step:100,smoothness:1});
+assert.ok(soft.levels[1]<raw.levels[1]);
+assert.ok(soft.levels[3]<0);
+assert.equal(JSON.stringify(d),before);
 ''')

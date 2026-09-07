@@ -16,7 +16,7 @@ from .biomes import BIOME_COLORS, BIOME_NAMES
 from .manifest import load_manifest
 
 
-MAX_DETAIL = 256
+MAX_DETAIL = 512
 FIELDS = ("elevation", "biome_id", "is_river", "lake", "realm",
           "temp_annual", "precip_annual")
 
@@ -29,9 +29,9 @@ def _stamp(path: Path):
 def voxel_data(world_dir: str, *, detail: int = 160,
                lat: float = 0, lon: float = 0,
                span: float | None = None) -> dict:
-    """Return at most 256² columns, aligned to a saved equirectangular grid."""
+    """Return at most 512² samples, aligned to a saved equirectangular grid."""
     if isinstance(detail, bool) or int(detail) != detail or not 32 <= detail <= MAX_DETAIL:
-        raise ValueError("detail must be an integer between 32 and 256")
+        raise ValueError("detail must be an integer between 32 and 512")
     if not math.isfinite(lat) or not -90 <= lat <= 90:
         raise ValueError("lat must be between -90 and 90")
     if not math.isfinite(lon) or not -180 <= lon <= 180:

@@ -1,15 +1,19 @@
-/* One bounded build per worker; superseded work is terminated by the viewer. */
+/* Superseded work is terminated by the viewer; all payloads remain bounded. */
 'use strict';
-importScripts('voxel-geometry.js');
+importScripts('voxel-geometry.js','terrain-geometry.js');
 self.onmessage = event => {
   try {
-    const result = self.AtlasVoxelGeometry.build(event.data.data, event.data.options);
-    const transfer = [result.levels.buffer];
-    for (const mesh of [result.terrain, result.water]) {
-      for (const value of Object.values(mesh)) transfer.push(value.buffer);
+    const {data,options}=event.data;
+    const result = options.surface==='voxel'
+      ? self.AtlasVoxelGeometry.build(data,options) : self.AtlasTerrainGeometry.build(data,options);
+    const transfer = new Set();
+    function collect(value) {
+      if(ArrayBuffer.isView(value)) transfer.add(value.buffer);
+      else if(value&&typeof value==='object') Object.values(value).forEach(collect);
     }
-    self.postMessage({result}, transfer);
+    collect(result);
+    self.postMessage({result},Array.from(transfer));
   } catch (error) {
-    self.postMessage({error: error.message || 'Could not build voxel terrain.'});
+    self.postMessage({error:error.message||'Could not build terrain.'});
   }
 };

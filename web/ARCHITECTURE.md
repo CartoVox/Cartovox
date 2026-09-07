@@ -216,11 +216,13 @@ The manuscript panel can also show the world reference with no chapter open,
 the same way it shows the trash.
 
 
-## Voxel terrain
+## 3D terrain
 
 `voxels.js` owns the modal saved-world terrain viewer; `app.js` supplies the
 active world and closes it when the world changes. `voxel-geometry.js` exports
-pure CommonJS-compatible meshing and coordinate functions, shared with the
-local `voxel-worker.js`. GPU resources and pending work belong to the viewer
+the shared sampling, validation, colors and voxel mesher; `terrain-geometry.js`
+adds continuous landscape and closed spherical meshes. Both expose pure
+CommonJS-compatible functions used by `voxel-worker.js`. `terrain-materials.js`
+owns physical materials, surface grain and the planetary atmosphere. GPU resources and pending work belong to the viewer
 and are released on close; the worker receives only a bounded saved-cell
-sample. See [the voxel contracts](../docs/voxel-viewer.md).
+sample. See [the 3D terrain contracts](../docs/voxel-viewer.md).

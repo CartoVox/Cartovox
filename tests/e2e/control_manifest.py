@@ -44,7 +44,7 @@ CRITICAL_CONTROLS = (
         "active world", "temporarily hides panels and restores their state",
         "session only"),
     ControlContract(
-        "#btn-open-voxels", "map", "3D voxels", "presentation",
+        "#btn-open-voxels", "map", "3D terrain", "presentation",
         "committed world with saved terrain", "opens interactive voxel terrain",
         "session only"),
     ControlContract(
