@@ -2466,9 +2466,13 @@
 
                 <details class="render-appearance">
                   <summary>Titles and captions</summary>
-                  <p class="side-note">Centered page text at percentage positions. Captions travel with saved and exported recipes. Place names remain in the Labels layer.</p>
+                  <p class="side-note">Position, rotate and curve captions, adjust letter spacing, or follow a path copied from Stamps and shapes. Use Preview composition to inspect lettering. Recipes preserve these controls; bundles include editable captions.svg. Place names remain in the Labels layer.</p>
                   <div id="render-captions"></div>
-                  <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm">Add caption</button>
+                  <div class="btn-row">
+                    <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm">Add caption</button>
+                    <button type="button" id="btn-caption-undo" class="btn btn-ghost btn-sm" disabled>Undo caption edit</button>
+                    <button type="button" id="btn-caption-redo" class="btn btn-ghost btn-sm" disabled>Redo caption edit</button>
+                  </div>
                 </details>
 
                 <h5>Textures</h5>
@@ -4631,6 +4635,7 @@
   <script src="render-art.js"></script>
   <script src="render-objects.js"></script>
   <script src="render-place-labels.js"></script>
+  <script src="render-lettering.js"></script>
   <script src="render-recipes.js"></script>
   <script src="render-studio.js"></script>
   <script src="tester-reports.js"></script>

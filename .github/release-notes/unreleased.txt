@@ -4,6 +4,9 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Captions can now rotate, curve upward or downward, use individual typefaces and letter spacing, or follow a copied drawing path. Reverse, reposition or detach the copied path without changing its source artwork. Caption edits have session undo/redo, and render plans report when lettering shrinks to fit a path.
+- Render bundles include captions.svg with editable caption lettering alongside the PNG layer. Caption shapes and paths survive recipe export, import and reload. The SVG references font names; PNG layers preserve the exact rendered appearance.
+
 - Import custom PNG/JPEG/WebP stamps into Render Studio, organize them by name, pack and tags, and share Atlas art packs. Recipes embed the bounded PNG assets so artwork survives moving between computers.
 - Draw freeform paths, polygons and brush strokes; edit points, apply solid/dashed/dotted lines, texture artwork and add configurable shadows. Multi-selection supports flat groups, shared dragging, duplication, stacking, scale and rotation, with snapping and canvas zoom.
 - Create editable keep-interior, woodland-encounter and village-square layouts on scene paper. Choose square/hex encounter grids, colors, spacing and author units. An independent grid layer stays visible above filled floors. Scene output preserves its drawing scale and omits geographic world files.

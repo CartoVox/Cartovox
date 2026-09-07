@@ -1,0 +1,107 @@
+"""Caption shapes, copied paths, editable export and bounded import validation."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import pytest
+
+from world import map_lettering as lettering, cartography, render_studio as rs
+from test_render_studio import world
+
+
+def caption(**values):
+    return {**lettering.DEFAULT,'text':'The Northern Isles',**values}
+
+
+@pytest.mark.parametrize('spec',[
+    {'angle':37},{'curve':125},{'curve':-160,'angle':-47,'spacing':.12},
+    {'path':[[-25,2],[-10,-8],[10,5],[25,0]],'angle':20},
+    {'path':[[15,0],[0,-10],[-15,0]],'path_offset':10,'spacing':.4},
+    {'path':[[-1,0],[1,0]],'size':4},
+    {'text':'Îles du Cafe\u0301','curve':100,'font':'italic'},
+])
+def test_rotated_curved_and_path_captions_are_identical_across_tiles(world,spec):
+    appearance={'page_labels':[caption(**{'x':50,'y':50,'size':2,**spec})]}
+    plan=rs.plan(world,resolution=512,layers=['captions'],appearance=appearance)
+    source=rs.Source(world)
+    whole=rs.render_tile(source,plan,'captions',rs.tile_grid(512,512)[0])
+    stitched=np.zeros_like(whole);cache={}
+    for tile in rs.tile_grid(512,128):
+        pixels=rs.render_tile(source,plan,'captions',tile,cache=cache)
+        stitched[tile['y']:tile['y']+tile['height'],tile['x']:tile['x']+tile['width']]=pixels
+    assert np.array_equal(whole,stitched)
+    assert whole[...,3].any()
+    assert cache.get('caption_glyph_bytes',0)<=lettering.GLYPH_CACHE_BYTES
+
+
+def test_arc_direction_spacing_and_copied_path_fit():
+    appearance={'layer_styles':{}}
+    up=lettering.layout(caption(curve=120),appearance,1000,500,{})
+    down=lettering.layout(caption(curve=-120),appearance,1000,500,{})
+    assert up['glyphs'][0]['y']>up['center'][1]
+    assert down['glyphs'][0]['y']<down['center'][1]
+    spaced=lettering.layout(caption(spacing=.3),appearance,1000,500,{})
+    assert spaced['length']>up['length']
+    fitted=lettering.layout(caption(path=[[-1,0],[1,0]],size=4),appearance,1000,500,{})
+    assert fitted['fit']<.1
+    assert all(490<=glyph['x']<=510 for glyph in fitted['glyphs'])
+    assert lettering.notes({'page_labels':[caption(path=[[-1,0],[1,0]],size=4)]},1000,500)
+
+
+def test_combining_marks_stay_with_their_letter():
+    assert lettering.clusters('Cafe\u0301')==['C','a','f','e\u0301']
+
+
+@pytest.mark.parametrize('value',[
+    caption(angle=True),caption(curve=181),caption(spacing=-1),caption(font='../../font'),
+    caption(path=[[0,0]]),caption(path=[[0,0],[0,0]]),caption(path=[[False,0],[1,1]]),
+    caption(path=[[0,0],[float('nan'),1]]),caption(path=[[0,0],[401,1]]),
+    caption(path=[[i,0] for i in range(257)]),caption(path_offset=101),
+    caption(text='<bad>\nname'),caption(text='مرحبا',curve=20),caption(text='नदी',angle=10),
+])
+def test_invalid_caption_geometry_is_rejected(value):
+    with pytest.raises(ValueError):cartography.clean_appearance({'page_labels':[value]},rs.LAYER_IDS)
+
+
+def test_straight_contextual_text_remains_allowed(world):
+    plan=rs.plan(world,resolution=512,layers=['captions'],appearance={'page_labels':[{'text':'مرحبا بالعالم'}]})
+    pixels=rs.render_tile(rs.Source(world),plan,'captions',rs.tile_grid(512,512)[0])
+    assert pixels[...,3].any()
+
+
+def test_svg_and_manifest_preserve_safe_caption_text_and_leave_world_unchanged(world,tmp_path):
+    before={p.name:hashlib.sha256(p.read_bytes()).digest() for p in Path(world).iterdir() if p.is_file()}
+    records=[caption(text='The <North> & Isles',curve=100,angle=-15,spacing=.1),caption(text='Winding road',path=[[-15,0],[0,8],[15,0]],font='italic')]
+    appearance={'page_labels':records,'layer_styles':{'captions':{'opacity':.6,'color':'#336699','halo_color':'#fff0cc','halo_width':2}}}
+    first=rs.render(world,str(tmp_path/'first'),resolution=512,layers=['ocean','land','captions'],appearance=appearance)
+    assert first['caption_svg']=='captions.svg'
+    root=ET.parse(tmp_path/'first/captions.svg');ns={'s':'http://www.w3.org/2000/svg'}
+    assert len(root.findall('.//s:g[@id]',ns))==2
+    assert root.find('.//s:title',ns).text=='The <North> & Isles'
+    assert root.findall('.//s:tspan[@rotate]',ns)
+    assert not root.findall('.//s:script',ns)
+    assert 'href=' not in (tmp_path/'first/captions.svg').read_text()
+    second=rs.render(world,str(tmp_path/'second'),resolution=512,layers=['ocean','land','captions'],appearance=first['appearance'])
+    assert np.array_equal(np.asarray(rs.flatten(first,str(tmp_path/'first'))),np.asarray(rs.flatten(second,str(tmp_path/'second'))))
+    assert all(hashlib.sha256(Path(world,name).read_bytes()).digest()==digest for name,digest in before.items())
+
+
+def test_browser_validation_and_copied_path_match_backend():
+    node=shutil.which('node')
+    if not node:pytest.skip('node required')
+    catalog=rs.catalog();module=Path(__file__).resolve().parents[1]/'web/render-lettering.js'
+    records=[caption(angle=45,curve=-120,spacing=.2),caption(path=[[-15,0],[0,-8],[15,0]],font='italic')]
+    script='''const api=require(process.argv[1]),catalog=JSON.parse(process.argv[2]),input=JSON.parse(process.argv[3]);
+      const object={...catalog.object_defaults,kind:'path',points:[[-1,0],[0,-1],[1,0]],angle:90,flip:true,size:20,aspect:2};
+      const before=JSON.stringify(object),path=api.copyPath(object,catalog);object.points[0][0]=0;
+      const rejected=[];for(const patch of [{angle:true},{curve:181},{path:[[0,0],[0,0]]},{path:[[false,0],[1,1]]},{text:'مرحبا',curve:20}]){try{api.validate([{...input[0],...patch}]);rejected.push(false);}catch(_){rejected.push(true);}}
+      process.stdout.write(JSON.stringify({captions:api.validate(input),path,rejected}));'''
+    result=subprocess.run([node,'-e',script,str(module),json.dumps(catalog),json.dumps(records)],text=True,capture_output=True,check=True)
+    value=json.loads(result.stdout)
+    assert value['captions']==lettering.clean_captions(records)
+    assert np.allclose(value['path'],[[0,20],[10,0],[0,-20]])
+    assert all(value['rejected'])

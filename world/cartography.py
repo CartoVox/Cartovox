@@ -120,20 +120,8 @@ def clean_appearance(value, layer_ids):
                     raise ValueError(f"{layer} {key} must be a six-digit hex color")
                 clean[key] = spec[key].lower()
         result["layer_styles"][layer] = clean
-    labels = result["page_labels"]
-    if not isinstance(labels, list) or len(labels) > 50:
-        raise ValueError("page_labels must be a list of at most 50 captions")
-    result["page_labels"] = []
-    for item in labels:
-        if not isinstance(item, dict) or set(item) - {"text", "x", "y", "size"}:
-            raise ValueError("invalid page caption")
-        text = item.get("text")
-        if not isinstance(text, str) or not text.strip() or len(text) > 160 or any(ord(c) < 32 for c in text):
-            raise ValueError("caption text must contain 1–160 printable characters")
-        result["page_labels"].append({"text": text.strip(),
-            "x": _number(item.get("x", 50), 0, 100, "caption x"),
-            "y": _number(item.get("y", 10), 0, 100, "caption y"),
-            "size": _number(item.get("size", 1), .25, 4, "caption size")})
+    from .map_lettering import clean_captions
+    result["page_labels"] = clean_captions(result["page_labels"])
     from .map_objects import clean_objects
     from .map_scene import clean as clean_scene
     result["scene"] = clean_scene(result["scene"])
@@ -407,21 +395,8 @@ def landmarks(window, cache):
 
 
 def captions(window, cache):
-    from .render_studio import _font_for
-    width, height = (window.plan["resolution"][k] for k in ("width", "height"))
-    ox, oy = window.origin
-    image = Image.new("RGBA", window.size)
-    draw = ImageDraw.Draw(image)
-    spec = style(window.plan, "captions")
-    for record in window.plan["appearance"]["page_labels"]:
-        size = max(9, round(width / 75 * record["size"] * spec.get("size", 1)))
-        font = _font_for(cache, size, spec.get("font", "display"))
-        draw.text((record["x"] / 100 * width - ox, record["y"] / 100 * height - oy),
-                  record["text"], anchor="mm", font=font,
-                  fill=color(window.plan, "captions", (40, 38, 33, 255)),
-                  stroke_width=round(max(1, size / 12) * spec.get("halo_width", 1)),
-                  stroke_fill=halo_color(window.plan, "captions"))
-    return np.asarray(image)
+    from .map_lettering import render
+    return render(window, cache)
 
 
 def clean_label_edits(value):

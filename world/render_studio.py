@@ -51,7 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
-from . import cartography, map_objects, map_scene
+from . import cartography, map_objects, map_scene, map_lettering
 
 
 # ---------------------------------------------------------------------------
@@ -748,6 +748,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "map_style": map_style,
         "appearance": appearance,
         "label_editor": label_editor,
+        "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
         "resolution": {"width": width, "height": height},
         "layers": [
             dict(entry, textured=any(
@@ -1756,6 +1757,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_objects.svg_document(manifest["appearance"], width, height))
         manifest["object_svg"] = "objects.svg"
+    if "captions" in layer_ids:
+        with open(os.path.join(out_dir, "captions.svg"), "w", encoding="utf-8") as handle:
+            handle.write(map_lettering.svg_document(manifest["appearance"], width, height))
+        manifest["caption_svg"] = "captions.svg"
     from .manifest import atomic_write_json
     atomic_write_json(os.path.join(out_dir, "render_manifest.json"), manifest)
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as handle:
@@ -1785,6 +1790,7 @@ def readme(manifest: Dict[str, Any]) -> str:
         "",
         "The manifest stores the complete appearance recipe and layer order.",
         "When included, objects.svg is the editable Stamps and shapes layer only.",
+        "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",
         "-" * 28,

@@ -306,6 +306,7 @@
           }
           if (warnings) {
             warnings.innerHTML = '';
+            (plan.caption_notes || []).forEach(text => warnings.appendChild(note(text, 'warn')));
             if (plan.single_image_note) {
               warnings.appendChild(note(plan.single_image_note, 'info'));
             }
