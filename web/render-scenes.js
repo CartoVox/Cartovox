@@ -1,0 +1,39 @@
+/* Original encounter layouts. Scene units never alter a world's coordinates. */
+(function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderScenes=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  function validate(value,defaults){
+    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(defaults,k)))throw Error('Invalid scene settings.');
+    const item={...defaults,...value};
+    for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error('Invalid scene color.');item[key]=item[key].toLowerCase();}
+    if(!['none','square','hex'].includes(item.grid)||!['ft','m','squares'].includes(item.unit))throw Error('Invalid scene grid or unit.');
+    for(const [key,lo,hi]of [['columns',10,100],['opacity',0,1],['cell_size',1,100]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error(`Invalid scene ${key}.`);item[key]=Number(v);}
+    if(!Number.isInteger(item.columns))throw Error('Scene columns must be a whole number.');
+    return item;
+  }
+  const templates={blank:'Scene paper',hall:'Keep interior',camp:'Woodland encounter',village:'Village square'};
+  function layout(id,defaults){
+    if(!Object.hasOwn(templates,id))throw Error('Unknown scene layout.');
+    const objects=[];
+    function add(kind,x,y,size,other={}){objects.push({...JSON.parse(JSON.stringify(defaults)),id:crypto.randomUUID(),kind,name:kind[0].toUpperCase()+kind.slice(1),x,y,size,...other});}
+    if(id==='hall'){
+      add('rectangle',50,50,36,{aspect:2,fill:'#c0b5a0',width:12,name:'Keep floor and outer walls'});
+      add('line',50,50,36,{angle:90,width:10,name:'Dividing wall'});
+      add('rectangle',50,52,4,{aspect:1.5,fill:'#966744',stroke:'#493d30',width:3,name:'Interior door'});
+      add('rectangle',30,45,10,{aspect:1.8,fill:'#a38458',name:'Long table'});
+      for(const y of [28,68])for(const x of [62,72])add('rectangle',x,y,6,{aspect:.6,fill:'#ded8c9',name:'Bed'});
+      for(const y of [25,75])add('ellipse',20,y,3,{fill:'#88816e',name:'Pillar',shadow:.5});
+    }else if(id==='camp'){
+      for(const [x,y,size]of [[15,20,12],[25,74,10],[38,14,8],[80,20,14],[88,70,10],[66,80,9]])add('tree',x,y,size,{fill:'#809764',shadow:.35,name:'Woodland tree'});
+      for(const [x,y]of [[42,38],[57,35],[48,65]])add('camp',x,y,9,{fill:'#d0b483',shadow:.25});
+      add('ellipse',51,50,3,{fill:'#e2944d',stroke:'#8d5535',name:'Campfire'});
+      add('path',50,50,65,{points:[[-1,.1],[-.5,.5],[.1,.1],[.55,.2],[1,-.1]],width:18,stroke:'#ae9c77',fill:'none',name:'Winding trail'});
+      objects.unshift(objects.pop());
+    }else if(id==='village'){
+      add('rectangle',50,50,18,{aspect:1.6,fill:'#cbbfaa',name:'Village square'});
+      for(const [x,y]of [[25,26],[45,24],[69,24],[22,74],[46,78],[76,70]])add('house',x,y,9,{fill:'#c5a776',shadow:.4});
+      add('ellipse',50,50,4,{fill:'#81aab0',width:4,name:'Town well'});
+    }
+    return objects;
+  }
+  return {validate,templates,layout};
+}));

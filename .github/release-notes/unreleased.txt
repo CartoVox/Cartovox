@@ -4,6 +4,11 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Import custom PNG/JPEG/WebP stamps into Render Studio, organize them by name, pack and tags, and share Atlas art packs. Recipes embed the bounded PNG assets so artwork survives moving between computers.
+- Draw freeform paths, polygons and brush strokes; edit points, apply solid/dashed/dotted lines, texture artwork and add configurable shadows. Multi-selection supports flat groups, shared dragging, duplication, stacking, scale and rotation, with snapping and canvas zoom.
+- Create editable keep-interior, woodland-encounter and village-square layouts on scene paper. Choose square/hex encounter grids, colors, spacing and author units. An independent grid layer stays visible above filled floors. Scene output preserves its drawing scale and omits geographic world files.
+- Concurrent editing-background and composition previews now return independent images instead of sharing a preview file.
+
 - Render Studio adds an interactive Stamps and shapes canvas with twelve original vector symbols. Place and drag artwork, adjust rotation, size, stretch, colors and opacity, then duplicate, hide, lock or reorder objects. Undo/redo covers the last 40 object edits.
 - Saved recipes now preserve up to 200 decoration objects. Render bundles include an editable objects.svg decoration layer as well as the composited PNG layer. This artwork does not modify simulated terrain or settlement data.
 

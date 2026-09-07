@@ -51,7 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
-from . import cartography, map_objects
+from . import cartography, map_objects, map_scene
 
 
 # ---------------------------------------------------------------------------
@@ -143,8 +143,12 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "North-up compass rose."},
     {"id": "captions", "label": "Titles and captions", "kind": "ink",
      "note": "Positioned text saved with this composition recipe."},
+    {"id": "scene", "label": "Scene paper", "kind": "fill",
+     "note": "Flat scene background; author scale, not world geography."},
     {"id": "objects", "label": "Stamps and shapes", "kind": "ink",
-     "note": "Author-placed vector decorations; not terrain or settlement data."},
+     "note": "Author-placed artwork and drawings; not terrain or settlement data."},
+    {"id": "scene_grid", "label": "Encounter grid", "kind": "ink",
+     "note": "Square or hex encounter grid and author scale, independently ordered above floors or artwork."},
     {"id": "vignette", "label": "Vignette", "kind": "shade",
      "note": "Soft darkening at the sheet edge."},
 )
@@ -731,6 +735,12 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # a great deal on the ink layers, and never by a predictable factor.
     layer_bytes = width * height * 4
     estimate = layer_bytes * len(chosen)
+    report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail)
+    if "scene" in chosen or "scene_grid" in chosen:
+        spec = appearance["scene"]
+        report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
+                  "invented_detail": None,
+                  "statement": f"Flat author scene at {width} x {height} pixels. {spec['columns']:g} grid columns, {spec['cell_size']:g} {spec['unit']} per cell. Scene scale is chosen by the author; this sheet has no geographic coordinates."}
 
     return {
         "world_dir": source.world_dir,
@@ -765,8 +775,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "resampling": {
             key: value for key, value in RESAMPLING_RULES.items()
         },
-        "honesty": honesty(source.columns, source.rows, source.radius_km,
-                           width, detail=detail),
+        "honesty": report,
         "_resolved_textures": resolved_textures,
     }
 
@@ -1538,6 +1547,8 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
 
 
 _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
+    "scene": map_scene.render,
+    "scene_grid": map_scene.render_grid,
     "ocean": _layer_ocean,
     "land": _layer_land,
     "biomes": _layer_biomes,
@@ -1702,10 +1713,11 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
             sheet.save(os.path.join(layers_dir, filename),
                        pnginfo=_png_metadata(plan_data, layer_id))
             entry["file"] = f"layers/{filename}"
-            with open(os.path.join(layers_dir, filename[:-4] + ".pgw"),
-                      "w", encoding="utf-8") as handle:
-                handle.write(world_file_text(width, height))
-            entry["world_file"] = f"layers/{filename[:-4]}.pgw"
+            if "scene" not in layer_ids and "scene_grid" not in layer_ids:
+                with open(os.path.join(layers_dir, filename[:-4] + ".pgw"),
+                          "w", encoding="utf-8") as handle:
+                    handle.write(world_file_text(width, height))
+                entry["world_file"] = f"layers/{filename[:-4]}.pgw"
         else:
             entry["tiles"] = tile_files
         written.append(entry)
@@ -1738,6 +1750,8 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         },
     }
 
+    if "scene" in layer_ids or "scene_grid" in layer_ids:
+        manifest["georeferencing"] = {"projection":"flat author scene; no geographic projection", "note":"No geographic world files. Grid spacing and author units are stored in appearance.scene."}
     if "objects" in layer_ids:
         with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_objects.svg_document(manifest["appearance"], width, height))
@@ -2009,6 +2023,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "appearance_defaults": cartography.DEFAULTS,
         "object_symbols": map_objects.SYMBOLS,
         "object_defaults": map_objects.DEFAULT,
+        "scene_defaults": map_scene.DEFAULT,
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }

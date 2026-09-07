@@ -8743,3 +8743,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-object-fields { border: 0; padding: 10px 0; margin: 0; min-width: 0; }
 #render-object-list { width: 100%; min-width: 0; margin-bottom: 8px; }
 .render-object-editor .btn-row { margin-top: 8px; }
+#render-object-viewport { width:100%; max-height:480px; overflow:auto; border:1px solid var(--border); border-radius:8px; }
+#render-object-viewport #render-object-canvas { display:block; max-width:none; flex-shrink:0; }
+#render-art-preview { width:96px; height:96px; object-fit:contain; background:#ddd; border-radius:6px; }
+.render-art-library { margin:12px 0; padding:10px; border:1px solid var(--border); border-radius:8px; }
+#render-art-list { width:100%; }

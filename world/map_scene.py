@@ -1,0 +1,63 @@
+"""Flat encounter/room composition backgrounds, independent of world geography."""
+import math
+import re
+import numpy as np
+from PIL import Image, ImageColor, ImageDraw
+
+DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft'}
+
+
+def clean(value):
+    from .cartography import _number
+    if not isinstance(value,dict) or set(value)-set(DEFAULT):
+        raise ValueError('invalid scene settings')
+    result={**DEFAULT,**value}
+    for key in ('background','color'):
+        if not isinstance(result[key],str) or not re.fullmatch(r'#[a-fA-F0-9]{6}',result[key]):
+            raise ValueError('scene colors must be six-digit hex colors')
+        result[key]=result[key].lower()
+    if result['grid'] not in ('none','square','hex') or result['unit'] not in ('ft','m','squares'):
+        raise ValueError('invalid scene grid or unit')
+    for key,lo,hi in (('columns',10,100),('opacity',0,1),('cell_size',1,100)):
+        if isinstance(result[key],bool): raise ValueError('scene settings must be numbers')
+        result[key]=_number(result[key],lo,hi,'scene '+key)
+    if result['columns']!=int(result['columns']):raise ValueError('scene columns must be a whole number')
+    return result
+
+
+def grid_paths(spec,width,height):
+    step=width/spec['columns']
+    if spec['grid']=='square':
+        for x in np.arange(0,width+step,step):yield [(x,0),(x,height)]
+        for y in np.arange(0,height+step,step):yield [(0,y),(width,y)]
+    elif spec['grid']=='hex':
+        radius=step/math.sqrt(3)
+        for row in range(-1,math.ceil(height/(radius*1.5))+2):
+            for col in range(-1,int(spec['columns'])+2):
+                x,y=(col+(row%2)*.5)*step,row*radius*1.5
+                points=[(x+radius*math.cos(math.radians(60*i-30)),y+radius*math.sin(math.radians(60*i-30))) for i in range(6)]
+                yield points+[points[0]]
+
+
+def render_grid(window):
+    spec=window.plan['appearance']['scene']
+    width,height=(window.plan['resolution'][k] for k in ('width','height'))
+    image=Image.new('RGBA',window.size)
+    overlay=Image.new('RGBA',window.size)
+    draw=ImageDraw.Draw(overlay)
+    for points in grid_paths(spec,width,height):
+        draw.line([tuple(p) for p in np.rint(points).astype(int)-window.origin],fill=ImageColor.getrgb(spec['color'])+(round(255*spec['opacity']),),width=max(1,round(width/1000)))
+    image.alpha_composite(overlay)
+    if spec['grid'] != 'none':
+        from .render_studio import _font_for
+        font = _font_for({}, max(8, round(width/1000*12)))
+        draw = ImageDraw.Draw(image)
+        margin = max(4,round(width*.012))
+        label = f"{spec['cell_size']:g} {spec['unit']} / cell"
+        x,y = margin-window.origin[0],height-margin-window.origin[1]
+        draw.text((x,y),label,font=font,anchor='lb',fill=ImageColor.getrgb(spec['color'])+(255,),stroke_width=max(1,round(width/1000*2)),stroke_fill=ImageColor.getrgb(spec['background'])+(255,))
+    return np.asarray(image)
+
+
+def render(window):
+    return np.asarray(Image.new('RGBA',window.size,ImageColor.getrgb(window.plan['appearance']['scene']['background'])+(255,)))

@@ -17,7 +17,7 @@ def item(**values):
     return {**objects.DEFAULT, 'id':'stamp-1', **values}
 
 
-@pytest.mark.parametrize('kind', list(objects.SYMBOLS))
+@pytest.mark.parametrize('kind', [kind for kind in objects.SYMBOLS if kind != 'art'])
 def test_symbols_render_without_seams_when_rotated_and_translucent(world, kind):
     appearance = {'objects':[item(kind=kind, size=8, aspect=1.6, angle=37, flip=True, opacity=.6)]}
     plan = rs.plan(world, resolution=512, layers=['objects'], appearance=appearance)
@@ -92,3 +92,115 @@ def test_browser_validation_matches_server_catalog():
     module=Path(__file__).resolve().parents[1]/'web/render-objects.js'
     result=subprocess.run([node,'-e',script,str(module),json.dumps(rs.catalog())],text=True,capture_output=True,check=True)
     assert json.loads(result.stdout)==objects.clean_objects([{'id':'new','kind':'ship','x':10,'angle':90}])
+
+
+def png_asset(identifier='art-1',size=(24,16)):
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    buffer=io.BytesIO()
+    image=Image.new('RGBA',size,(40,180,90,0))
+    draw=ImageDraw.Draw(image)
+    draw.rectangle((2,2,size[0]-3,size[1]-3),fill=(220,80,20,180))
+    draw.ellipse((3,3,10,10),fill=(30,40,240,255))
+    image.save(buffer,format='PNG')
+    return {'id':identifier,'name':'My <art>','pack':'Woodland','tags':'trees, spring','data':'data:image/png;base64,'+base64.b64encode(buffer.getvalue()).decode()}
+
+
+@pytest.mark.parametrize('kind,texture,dash',[
+    ('art','','solid'),('path','art-1','solid'),('polygon','art-1','dashed'),('polygon','','dotted'),
+])
+def test_custom_art_drawings_shadows_and_textures_have_no_tile_seams(world,kind,texture,dash):
+    authored=item(kind=kind,asset='art-1' if kind=='art' else '',texture=texture,
+                  points=[[-1,.1],[-.7,-.5],[.5,-.8],[1,.6]],size=65,aspect=1.2,
+                  angle=37,flip=True,shadow=.8,shadow_blur=8,shadow_x=-13,shadow_y=11,
+                  opacity=.75,width=9,dash=dash,group='my-group')
+    plan=rs.plan(world,resolution=512,layers=['objects'],appearance={'objects':[authored],'assets':[png_asset()]})
+    source=rs.Source(world)
+    whole=rs.render_tile(source,plan,'objects',rs.tile_grid(512,512)[0])
+    tiled=np.zeros_like(whole)
+    cache={}
+    for tile in rs.tile_grid(512,128):
+        pixels=rs.render_tile(source,plan,'objects',tile,cache=cache)
+        tiled[tile['y']:tile['y']+tile['height'],tile['x']:tile['x']+tile['width']]=pixels
+    assert whole[...,3].any()
+    assert np.array_equal(whole,tiled), (np.abs(whole.astype(int)-tiled.astype(int)).max(),np.count_nonzero(whole!=tiled))
+
+
+def test_embedded_art_survives_bundle_and_svg_without_external_references(world,tmp_path):
+    art=png_asset()
+    authored=[item(kind='art',asset=art['id'],shadow=.5,group='keep'),item(id='wall',kind='path',texture=art['id'],points=[[-1,-1],[0,.5],[1,0]],dash='dashed')]
+    manifest=rs.render(world,str(tmp_path/'art'),resolution=512,layers=['scene','objects'],appearance={'assets':[art],'objects':authored})
+    restored=cart.clean_appearance(manifest['appearance'],rs.LAYER_IDS)
+    assert restored['assets']==[art]
+    root=ET.parse(tmp_path/'art/objects.svg')
+    ns={'s':'http://www.w3.org/2000/svg'}
+    images=root.findall('.//s:image',ns)
+    assert len(images)==2 and all(node.get('href')==art['data'] for node in images)
+    assert root.find('.//s:g[@data-group="keep"]',ns) is not None
+    assert root.find('.//s:feDropShadow',ns) is not None
+    assert 'flat author scene' in manifest['georeferencing']['projection']
+    assert not list((tmp_path/'art').rglob('*.pgw'))
+
+
+@pytest.mark.parametrize('mutation',[
+    lambda a:{**a,'data':'https://example.com/art.png'},
+    lambda a:{**a,'data':'data:image/svg+xml;base64,PHN2Zz4='},
+    lambda a:{**a,'id':'../art'},lambda a:{**a,'name':''},
+    lambda a:{**a,'data':a['data'][:-20]},
+])
+def test_invalid_or_external_custom_art_is_rejected(mutation):
+    from world.map_art import clean_assets
+    with pytest.raises(ValueError):clean_assets([mutation(png_asset())])
+
+
+def test_art_limits_and_missing_references_are_rejected():
+    from world.map_art import clean_assets
+    with pytest.raises(ValueError):clean_assets([png_asset(str(i)) for i in range(25)])
+    with pytest.raises(ValueError):clean_assets([png_asset(size=(513,16))])
+    with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(kind='art',asset='missing')]},rs.LAYER_IDS)
+    with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(texture='missing')]},rs.LAYER_IDS)
+    with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(kind='path',points=[[True,0],[1,0]])]},rs.LAYER_IDS)
+
+
+@pytest.mark.parametrize('grid',['none','square','hex'])
+def test_scene_grid_tiling_and_author_scale(world,grid):
+    plan=rs.plan(world,resolution=512,layers=['scene_grid'],appearance={'scene':{'grid':grid,'columns':23,'cell_size':10,'unit':'m'}})
+    source=rs.Source(world)
+    whole=rs.render_tile(source,plan,'scene_grid',rs.tile_grid(512,512)[0])
+    tiled=np.zeros_like(whole)
+    for tile in rs.tile_grid(512,128):
+        pixels=rs.render_tile(source,plan,'scene_grid',tile)
+        tiled[tile['y']:tile['y']+tile['height'],tile['x']:tile['x']+tile['width']]=pixels
+    assert np.array_equal(whole,tiled)
+    assert bool(whole[...,3].any()) == (grid != 'none')
+    assert plan['appearance']['scene']['cell_size']==10
+
+
+def test_browser_art_drawing_and_scene_validation_match_server():
+    node=shutil.which('node')
+    if not node:pytest.skip('node required')
+    appearance={'assets':[png_asset()],'objects':[item(kind='art',asset='art-1',shadow=.45),item(id='path',kind='path',points=[[-1,0],[1,1]],texture='art-1',dash='dotted')], 'scene':{'grid':'hex','columns':20}}
+    script='''const path=require('path'),base=process.argv[1],catalog=JSON.parse(process.argv[2]),value=JSON.parse(process.argv[3]);
+    value.assets=require(path.join(base,'render-art.js')).validate(value.assets);
+    value.objects=require(path.join(base,'render-objects.js')).validate(value.objects,catalog,value.assets);
+    value.scene=require(path.join(base,'render-scenes.js')).validate(value.scene,catalog.scene_defaults);
+    process.stdout.write(JSON.stringify(value));'''
+    result=subprocess.run([node,'-e',script,str(Path(__file__).resolve().parents[1]/'web'),json.dumps(rs.catalog()),json.dumps(appearance)],text=True,capture_output=True,check=True)
+    clean=cart.clean_appearance(appearance,rs.LAYER_IDS)
+    assert json.loads(result.stdout)=={key:clean[key] for key in appearance}
+
+
+def test_scene_plan_does_not_claim_a_scientific_resolution(world):
+    plan=rs.plan(world,layers=['scene','objects'])
+    assert plan['honesty']['simulation'] is None
+    assert 'no geographic coordinates' in plan['honesty']['statement']
+    assert 'km_per_pixel' not in plan['honesty']['render']
+
+
+def test_encounter_grid_can_overlay_opaque_floor_art(world,tmp_path):
+    floor=item(kind='rectangle',size=100,fill='#888888',stroke='#888888')
+    manifest=rs.render(world,str(tmp_path/'grid'),resolution=512,layers=['scene','objects','scene_grid'],appearance={'objects':[floor],'scene':{'columns':20,'color':'#ffffff','opacity':1}})
+    pixels=np.asarray(rs.flatten(manifest,str(tmp_path/'grid')))
+    assert tuple(pixels[100,256,:3])==(255,255,255)
+    assert tuple(pixels[100,260,:3])==(136,136,136)

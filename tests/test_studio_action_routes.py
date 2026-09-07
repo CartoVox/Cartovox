@@ -12,7 +12,7 @@ from studio_routes.actions import (
 from studio_routes.geologic_history import (
     HISTORY_ROUTES, dispatch_history_route, history_dir,
 )
-from studio_routes.parsers import FileResponse, JsonResponse
+from studio_routes.parsers import BinaryResponse, FileResponse, JsonResponse
 from studio_routes.registry import route_inventory
 from studio_routes.world_actions import (
     WORLD_ACTION_ROUTES, dispatch_world_action_route,
@@ -224,10 +224,12 @@ def test_render_studio_and_tester_report_sync_actions(tmp_path):
     with patch("world.render_studio.plan", return_value=plan), \
             patch("world.render_studio.renders_dir",
                   return_value=str(renders)), \
-            patch("world.render_studio.preview") as preview:
+            patch("world.render_studio.preview", side_effect=lambda _world,target,**_kwargs: Path(target).write_bytes(b"png preview")) as preview:
         response = _world_action(tmp_path, "render-studio/preview",
                                  {"resolution": "2k"})
-    assert isinstance(response, FileResponse)
+    assert isinstance(response, BinaryResponse)
+    assert response.body == b"png preview"
+    assert not Path(preview.call_args.args[1]).exists()
     assert response.content_type == "image/png"
     assert preview.call_args.kwargs["resolution"] == "2k"
 
@@ -300,3 +302,22 @@ def test_history_routes_validate_ids_and_report_missing(tmp_path):
     assert preview.body == b"png" and preview.body_etag is True
     assert render.call_args.args[0].height == 180
     assert isinstance(preview, JsonResponse) is False
+
+
+def test_render_previews_do_not_share_files_between_concurrent_requests(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    _world(tmp_path)
+    barrier=Barrier(2)
+    targets=[]
+    def preview(_world,target,**options):
+        targets.append(target)
+        Path(target).write_bytes(options['base'].encode())
+        barrier.wait(timeout=10)
+    with patch('world.render_studio.plan',return_value={}), patch('world.render_studio.preview',side_effect=preview), ThreadPoolExecutor(2) as pool:
+        first=pool.submit(_world_action,tmp_path,'render-studio/preview',{'base':'full'})
+        second=pool.submit(_world_action,tmp_path,'render-studio/preview',{'base':'mono'})
+        assert first.result().body==b'full'
+        assert second.result().body==b'mono'
+    assert len(set(targets))==2
+    assert all(not Path(target).exists() for target in targets)

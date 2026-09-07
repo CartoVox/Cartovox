@@ -299,9 +299,10 @@
             const width = plan.resolution.width;
             const height = plan.resolution.height;
             const count = plan.layers.length;
+            const scope = plan.layers.some(layer => ['scene', 'scene_grid'].includes(layer.id)) ? 'scene' : 'whole-world';
             outputSummary.textContent = plan.writes_single_images
-              ? `Current output: one viewable ${width} × ${height} whole-world composition and ${count} separate full-size editable PNG layer${count === 1 ? '' : 's'}. Every checked layer uses those dimensions.`
-              : `Current output: ${count} editable ${width} × ${height} whole-world layer tile set${count === 1 ? '' : 's'}. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.`;
+              ? `Current output: one viewable ${width} × ${height} ${scope} composition and ${count} separate full-size editable PNG layer${count === 1 ? '' : 's'}. Every checked layer uses those dimensions.`
+              : `Current output: ${count} editable ${width} × ${height} ${scope} layer tile set${count === 1 ? '' : 's'}. This size has no single flattened PNG; compose or inspect the tiles from the downloaded bundle.`;
           }
           if (warnings) {
             warnings.innerHTML = '';

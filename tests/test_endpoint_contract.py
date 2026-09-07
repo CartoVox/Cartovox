@@ -141,6 +141,7 @@ def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
     assert rows[
         "POST /api/worlds/{world_id}/sculpt-preview"
     ]["side_effect"] == "read-only-computation"
+    assert rows["POST /api/worlds/{world_id}/render-studio/preview"]["side_effect"] == "read-only-computation"
     assert rows["POST /api/generate"]["side_effect"] == \
         "background-job-and-world-write"
     assert rows[

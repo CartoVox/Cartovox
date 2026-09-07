@@ -18,7 +18,7 @@ DEFAULTS = {
     "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
-    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [],
+    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [], "assets": [], "scene": {},
 }
 
 
@@ -135,7 +135,11 @@ def clean_appearance(value, layer_ids):
             "y": _number(item.get("y", 10), 0, 100, "caption y"),
             "size": _number(item.get("size", 1), .25, 4, "caption size")})
     from .map_objects import clean_objects
-    result["objects"] = clean_objects(result["objects"])
+    from .map_scene import clean as clean_scene
+    result["scene"] = clean_scene(result["scene"])
+    from .map_art import clean_assets
+    result["assets"] = clean_assets(result["assets"])
+    result["objects"] = clean_objects(result["objects"], result["assets"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
     return result
 

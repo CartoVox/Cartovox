@@ -476,7 +476,8 @@ def test_render_studio_names_layers_as_export_ingredients_and_summarises_output(
         RENDER_UI.index("async function refreshPlan"):
         RENDER_UI.index("function note")
     ]
-    assert "one viewable ${width} × ${height} whole-world composition" in planner
+    assert "one viewable ${width} × ${height} ${scope} composition" in planner
+    assert "plan.layers.some(layer => ['scene', 'scene_grid'].includes(layer.id)) ? 'scene' : 'whole-world'" in planner
     assert "Every checked layer uses those dimensions" in planner
     assert "no single flattened PNG" in planner
     assert "plan.writes_single_images" in planner

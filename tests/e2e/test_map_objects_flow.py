@@ -92,3 +92,133 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     artifact=Path('out/test-artifacts/map-objects')/atlas_page.viewport['name']
     artifact.mkdir(parents=True,exist_ok=True)
     page.locator('.render-object-editor').screenshot(path=str(artifact/'editor.png'))
+
+
+def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
+    from PIL import Image, ImageDraw
+    page=_open_render(atlas_page)
+    page.locator('#render-recipe').select_option('landmass')
+    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    page.locator('summary').filter(has_text='Custom art library').click()
+    art=tmp_path/'My crest.png'
+    image=Image.new('RGBA',(100,60))
+    ImageDraw.Draw(image).polygon([(5,5),(95,5),(50,55)],fill='#e17428')
+    image.save(art)
+    page.locator('#render-art-upload').set_input_files(art)
+    page.locator('#render-art-status').get_by_text('Artwork imported',exact=False).wait_for()
+    page.locator('#render-art-pack').fill('Autumn')
+    page.locator('#render-art-tags').fill('crest, orange')
+    page.locator('#btn-art-update').click()
+    page.locator('#render-art-search').fill('autumn')
+    assert page.locator('#render-art-list option').count()==1
+    with page.expect_download() as downloaded:
+        page.locator('#btn-art-export').click()
+    art_pack=tmp_path/'pack.json';downloaded.value.save_as(art_pack)
+    page.locator('#render-art-import').set_input_files(art_pack)
+    page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
+    assert page.locator('#render-art-list option').count()==1
+    page.locator('#btn-art-place').click()
+    first=page.locator('#render-object-list').input_value()
+    assert page.locator(f'#render-object-canvas [data-object-id="{first}"] image').count()==1
+    page.locator('#render-object-shadow').fill('0.6')
+    page.locator('#render-object-shadow_blur').fill('6')
+    page.locator('#btn-object-apply').click()
+    page.locator('#btn-object-copy').click()
+    second=page.locator('#render-object-list').input_value()
+    page.locator('#render-object-multi').check()
+    page.locator('#render-object-list').select_option(first)
+    page.locator('#btn-object-group').click()
+    page.locator('#render-object-multi').uncheck()
+    assert page.locator('#render-object-list option').filter(has_text='[group]').count()==2
+    page.locator('#render-selection-scale').fill('1.2')
+    page.locator('#render-selection-angle').fill('30')
+    page.locator('#btn-selection-transform').click()
+    assert float(page.locator('#render-object-size').input_value())==9.6
+    page.locator('#render-object-lock').check()
+    assert page.locator('#btn-object-delete').is_disabled()
+    page.locator('#render-object-lock').uncheck()
+    page.locator('#btn-object-copy').click()
+    assert page.locator('#render-object-list option').count()==4
+    page.locator('#btn-object-undo').click()
+    assert page.locator('#render-object-list option').count()==2
+    canvas=page.locator('#render-object-canvas')
+    page.locator('#render-object-mode').select_option('polygon')
+    def click_point(x,y):
+        canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+        box=canvas.bounding_box()
+        canvas.click(position={'x':box['width']*x,'y':box['height']*y})
+    for x,y in [(0.18,.25),(.35,.2),(.32,.7),(.15,.6)]:click_point(x,y)
+    page.locator('#btn-object-finish').click()
+    polygon=page.locator('#render-object-list').input_value()
+    page.locator('#render-object-texture').select_option(index=1)
+    page.locator('#render-object-dash').select_option('dashed')
+    page.locator('#btn-object-apply').click()
+    page.locator('#render-object-mode').select_option('vertices')
+    assert canvas.locator('[data-vertex]').count()==4
+    canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    handle=canvas.locator('[data-vertex="1"]');box=handle.bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+    page.mouse.down();page.mouse.move(box['x']+box['width']/2-8,box['y']+box['height']/2+8,steps=3);page.mouse.up()
+    page.locator('#render-object-mode').select_option('brush')
+    canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+    box=canvas.bounding_box()
+    page.mouse.move(box['x']+box['width']*.6,box['y']+box['height']*.65)
+    page.mouse.down();page.mouse.move(box['x']+box['width']*.8,box['y']+box['height']*.72,steps=10);page.mouse.up()
+    assert page.locator('#render-object-list option').count()==4
+    page.locator('#render-object-zoom').select_option('2')
+    assert canvas.evaluate('el=>el.clientWidth>el.parentElement.clientWidth*1.8')
+    page.locator('#render-object-zoom').select_option('1')
+    page.locator('summary').filter(has_text='Scenes and encounter layouts').click()
+    page.locator('#render-scene-template').select_option('hall')
+    page.locator('#btn-scene-create').click()
+    assert page.locator('#render-object-list option').count()>10
+    page.locator('#render-scene-grid').select_option('hex')
+    page.locator('#render-scene-columns').fill('20')
+    page.locator('#render-scene-cell_size').fill('10')
+    page.locator('#render-scene-unit').select_option('m')
+    page.locator('#btn-scene-apply').click()
+    page.locator('#render-scene-status').get_by_text('20 columns · 10 m',exact=False).wait_for()
+    with page.expect_download() as downloaded:
+        page.locator('#btn-render-export-recipe').click()
+    target=tmp_path/'scene.json';downloaded.value.save_as(target)
+    recipe=json.loads(target.read_text())
+    appearance=recipe['settings']['appearance']
+    assert len(appearance['assets'])==1
+    assert appearance['assets'][0]['pack']=='Autumn'
+    assert appearance['assets'][0]['data'].startswith('data:image/png;base64,')
+    named={obj['id']:obj for obj in appearance['objects']}
+    assert named[first]['group']==named[second]['group']!=''
+    assert named[first]['shadow']==.6
+    assert named[polygon]['texture']==appearance['assets'][0]['id']
+    assert named[polygon]['points'][1]!=[1,-1]
+    assert any(obj['kind']=='path' and len(obj['points'])>=2 for obj in named.values())
+    # A plausible PNG header with a corrupt compressed stream must not replace
+    # a working composition, even before the backend preview validates it.
+    import base64
+    corrupt=json.loads(target.read_text())
+    data=bytearray(base64.b64decode(corrupt['settings']['appearance']['assets'][0]['data'].split(',')[1]))
+    offset=data.index(b'IDAT')+4
+    data[offset]^=255
+    corrupt['settings']['appearance']['assets'][0]['data']='data:image/png;base64,'+base64.b64encode(data).decode()
+    broken=tmp_path/'broken.json';broken.write_text(json.dumps(corrupt))
+    page.locator('#render-import-recipe').set_input_files(broken)
+    page.locator('#render-recipe-status').get_by_text('Recipe was not loaded:',exact=False).wait_for()
+    assert page.locator('#render-object-list option').count()==len(named)
+    page.locator('#render-recipe').select_option('physical')
+    page.locator('#render-import-recipe').set_input_files(target)
+    page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
+    atlas_page.reload();page=_open_render(atlas_page)
+    assert page.locator('#render-object-list option').count()==len(named)
+    page.locator('#render-resolution').select_option('1k')
+    page.locator('#btn-render-preview').click()
+    page.locator('#render-preview-img').wait_for(state='visible')
+    page.locator('#btn-render-bundle').click()
+    page.wait_for_function("document.querySelector('#render-progress').textContent.includes('Written to renders/')",timeout=60000)
+    path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
+    manifest=json.loads(path.read_text())
+    assert manifest['appearance']['assets']==appearance['assets']
+    assert manifest['appearance']['objects']==appearance['objects']
+    assert manifest['appearance']['scene']['grid']=='hex'
+    assert not list(path.parent.rglob('*.pgw'))
+    root=ET.parse(path.parent/'objects.svg')
+    assert len(root.findall('.//{http://www.w3.org/2000/svg}image'))==3

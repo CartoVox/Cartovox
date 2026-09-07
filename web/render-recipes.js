@@ -6,6 +6,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
+  const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
+  const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   const FORMAT = 'atlas-cartography-recipe';
@@ -71,7 +73,9 @@
         || typeof item.text !== 'string' || !item.text.trim() || item.text.length > 160 || /[\x00-\x1f]/.test(item.text)) throw new Error('Captions need 1–160 printable characters.');
       return {text: item.text.trim(), x: number(item.x ?? 50, 0, 100), y: number(item.y ?? 10, 0, 100), size: number(item.size ?? 1, .25, 4)};
     });
-    appearance.objects = objectTools.validate(appearance.objects, catalog);
+    appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
+    appearance.assets = artTools.validate(appearance.assets);
+    appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');
@@ -348,7 +352,7 @@
           const recipe = validate(record(name), studio.catalog);
           const next = [...recipes.filter(x => x.name !== name), recipe].slice(-50);
           if (!saveStore({...readStore(), recipes: next})) return;
-          recipes = next; current = `saved:${recipes.length - 1}`; render(); message(`Saved ${name} on this device. Texture files are not included in recipes.`);
+          recipes = next; current = `saved:${recipes.length - 1}`; render(); message(`Saved ${name} on this device. Custom art is embedded; map-layer texture files stay in your local library.`);
         } catch (error) { message(error.message); }
       });
       listen(node('btn-render-delete-recipe'), 'click', () => {
@@ -363,15 +367,17 @@
           const url = urls.createObjectURL(new BlobType([JSON.stringify(recipe, null, 2)], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
-          message('Recipe exported. Texture image files remain in your local texture library.');
+          message('Recipe exported with custom artwork. Map-layer texture files remain in your local library.');
         } catch (error) { message(error.message); }
       });
       listen(node('render-import-recipe'), 'change', async e => {
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > 524288) throw new Error('Recipe files must be smaller than 512 KiB.');
+          if (file.size > 4194304) throw new Error('Recipe files must be smaller than 4 MiB.');
           const raw = JSON.parse(await file.text());
+          const safe = validate(raw, studio.catalog);
+          await artTools.verifyImages(safe.settings.appearance.assets);
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
           apply(raw); node('render-recipe-name').value = String(raw.name || '').slice(0, 80);

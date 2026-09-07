@@ -7,11 +7,12 @@ from dataclasses import dataclass
 import math
 import os
 import re
+import tempfile
 from typing import Any
 import zipfile
 
 from studio_routes.parsers import (
-    FileResponse, JsonResponse, RouteResponse, error_text,
+    BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text,
 )
 from studio_routes.request import resolve_world_directory
 from world.manifest import atomic_write_json, load_manifest, read_json
@@ -247,18 +248,18 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     _plan, error = render_studio_plan(world_dir, body)
     if error is not None:
         return error
-    # Small enough to answer inside the request, and drawn through the same
-    # code as the real sheet so it cannot flatter it.  Beside the renders it
-    # previews, not loose in the world folder.
-    preview_dir = render_studio_mod.renders_dir(world_dir)
-    os.makedirs(preview_dir, exist_ok=True)
-    target = os.path.join(preview_dir, "_preview.png")
+    # Each concurrent composition/background request owns its preview bytes.
+    # No shared file can be overwritten before the HTTP response is sent.
     try:
-        render_studio_mod.preview(world_dir, target, width=1024,
-                                  **render_studio_options(body))
+        with tempfile.TemporaryDirectory(prefix="atlas-render-preview-") as scratch:
+            target = os.path.join(scratch, "preview.png")
+            render_studio_mod.preview(world_dir, target, width=1024,
+                                      **render_studio_options(body))
+            with open(target, "rb") as handle:
+                image = handle.read()
     except (OSError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return FileResponse(target, content_type="image/png")
+    return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
 def _coordinate(body: Body, key: str) -> float | None:
