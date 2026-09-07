@@ -54,7 +54,11 @@
         removeListeners.push(() => target.removeEventListener?.(name, handler));
       }
 
+      const interviewApi = context.interview
+        || (typeof AtlasImportInterview !== 'undefined' ? AtlasImportInterview : null);
+
       function resetImportCleanup() {
+        cleanup.answers = {};
         cleanup.kind = 'auto';
         cleanup.invert = false;
         cleanup.remove_ink = false;
@@ -156,6 +160,11 @@
               ocean_sensitivity: cleanup.ocean_sensitivity,
               intents: ['coastline', 'elevation'],
               legend: importLegend(),
+              // A drawing's painted cover counts like a colour map's classes
+              // when the interview decides which questions to ask.
+              drawn: Boolean(upload.drawn),
+              painted_classes: Array.isArray(upload.drawn?.cover?.classes)
+                ? upload.drawn.cover.classes.filter(c => typeof c === 'string') : [],
             }),
           });
           const data = await response.json();
@@ -174,6 +183,10 @@
           }
           upload.preview_data_url = data.preview_data_url || '';
           upload.land_mask_data_url = data.land_mask_data_url || '';
+          upload.interview = data.interview || null;
+          // Answers only count for questions this reading still asks.
+          cleanup.answers = Object.fromEntries(Object.entries(cleanup.answers || {})
+            .filter(([question, option]) => interviewApi?.option(upload.interview, question, option)));
           upload.interpretation = {
             kind: data.using_kind,
             sea_level: seaLevel,
@@ -188,6 +201,7 @@
               classes: data.reading.classes || {},
               summary: data.reading.summary || '',
             } : null,
+            answers: { ...cleanup.answers },
             confirmed: false,
           };
           renderImportWorkshop(panel, data);
@@ -309,6 +323,7 @@
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
+          ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true }) : ''}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
@@ -630,6 +645,15 @@
             cleanup.legend[String(row.cluster)] = String(row.class);
           }
         });
+        // The interview answers the recipe recorded; their settings arrive
+        // as the recipe's overrides, so here only the pressed buttons return.
+        cleanup.answers = {};
+        Object.entries(interpretation.answers && typeof interpretation.answers === 'object'
+          ? interpretation.answers : {}).forEach(([question, option]) => {
+          if (typeof question === 'string' && typeof option === 'string') {
+            cleanup.answers[question] = option;
+          }
+        });
         const status = node('terrain-heightfield-status');
         if (status) {
           status.textContent = `${state.terrainImportUpload.name} · from a world recipe · reading the coastline…`;
@@ -659,6 +683,51 @@
         updateOverrideCount();
         inspectImportSource();
         return true;
+      }
+
+      /* One setting written by an interview answer, mirrored onto the
+         Advanced settings control when that control is on the page, so the
+         sheet, its dirty marks and the override count agree. */
+      function syncSettingControl(field, value) {
+        const escaped = typeof CSS !== 'undefined' && CSS.escape
+          ? CSS.escape(field) : String(field).replace(/"/g, '\\"');
+        const control = doc.querySelector?.(`[data-setting="${escaped}"]`);
+        if (!control) return false;
+        if (control.dataset?.type === 'bool') control.checked = Boolean(value);
+        else control.value = String(value);
+        const row = control.closest?.('.setting-row');
+        if (row?.classList) {
+          row.classList.toggle('dirty',
+            String(value) !== String(state.settingsBaseline?.[field]));
+        }
+        return true;
+      }
+
+      function answerQuestion(questionId, optionId, panel = node('import-workshop')) {
+        const upload = state.terrainImportUpload;
+        if (!interviewApi || !upload?.interview) return false;
+        const question = interviewApi.question(upload.interview, questionId);
+        const option = interviewApi.option(upload.interview, questionId, optionId);
+        if (!question || !option) return false;
+        if (!state.settingsValues) state.settingsValues = {};
+        const written = interviewApi.apply(upload.interview, questionId, optionId, {
+          settingsValues: state.settingsValues,
+          settingsBaseline: state.settingsBaseline || {},
+        });
+        written.forEach(([field, value]) => syncSettingControl(field, value));
+        if (optionId === (question.default || 'keep')) delete cleanup.answers[questionId];
+        else cleanup.answers[questionId] = optionId;
+        if (upload.interpretation) upload.interpretation.answers = { ...cleanup.answers };
+        const block = panel?.querySelector?.(`[data-import-question="${questionId}"]`);
+        block?.querySelectorAll?.('[data-import-answer]')?.forEach?.(button => {
+          const pressed = button.dataset.option === optionId;
+          button.classList.toggle('is-selected', pressed);
+          button.setAttribute?.('aria-pressed', pressed ? 'true' : 'false');
+        });
+        const summary = panel?.querySelector?.('[data-import-interview-summary]');
+        if (summary) summary.textContent = interviewApi.summary(upload.interview, cleanup.answers);
+        updateOverrideCount();
+        return written;
       }
 
       function confirmImport(button, panel = node('import-workshop')) {
@@ -875,6 +944,11 @@
             if (state.terrainImportUpload?.interpretation?.confirmed) context.continueToCreate?.();
             return;
           }
+          const answer = target.closest?.('[data-import-answer]');
+          if (answer) {
+            answerQuestion(answer.dataset.importAnswer, answer.dataset.option, panel);
+            return;
+          }
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
           if (target.closest?.('[data-import-untrace]')) {
@@ -911,6 +985,7 @@
       }
 
       return Object.freeze({
+        answerQuestion,
         get maxSourceBytes() { return maxSourceBytes; },
         loadImportLimits,
         init,

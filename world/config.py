@@ -22,6 +22,9 @@ class PlanetConfig:
     # IDENTITY AND GRID
     # ================================================================
     seed: int = 60613
+    # The story seed: -1 follows the world seed exactly. Set separately it
+    # redraws places of power, names, lore and city plans on the same land.
+    story_seed: int = -1
 
     # Equirectangular lat/lon sampling of the sphere. width = 2 * height keeps
     # cells square at the equator. Cost scales with width * height.
@@ -79,6 +82,9 @@ class PlanetConfig:
     terrain_ocean_depth_m: float = 8000.0     # darkest image pixel
     terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
     terrain_complete_world: bool = False      # generated terrain outside placed import
+    terrain_relief_placement: str = "tectonic"  # where borrowed relief gathers in a mask
+    terrain_range_height_m: float = 2000.0    # painted or drawn ranges rise this far
+    terrain_class_steer: float = 1.0          # how far climate follows painted classes
 
     # ================================================================
     # TECTONICS — plates
@@ -622,6 +628,12 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
+    "terrain_relief_placement": (
+        ("tectonic", "Wherever the seed puts it"),
+        ("coastal", "Along the coasts"),
+        ("interior", "Deep inland"),
+        ("lowland", "Low and rolling"),
+    ),
     "terrain_image_mode": (
         ("auto", "Auto detect"),
         ("heightfield", "Heightfield"),
@@ -716,6 +728,9 @@ LIMITS = {
     "terrain_land_max_m": (100.0, 30000.0),
     "terrain_ocean_depth_m": (100.0, 30000.0),
     "terrain_height_gamma": (0.15, 5.0),
+    "terrain_range_height_m": (100.0, 12000.0),
+    "terrain_class_steer": (0.0, 1.5),
+    "story_seed": (-1, 2147483647),
 
     # tectonics -- counts, and fractions of a sphere
     "n_plates": (2, 200),
@@ -1060,7 +1075,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    fan of parallel rivers. Saved worlds keep the version they were built with.
 #: 14 removes current_relaxation and wind_drift_gain: numerical relaxation
 #:    and the relative stress response are internal ocean-solver constants.
-CONFIG_SCHEMA_VERSION = 14
+#: 15 adds story_seed (-1 follows the world seed) and the import interview's
+#:    fields terrain_relief_placement, terrain_range_height_m and
+#:    terrain_class_steer, each defaulting to what the build did before.
+CONFIG_SCHEMA_VERSION = 15
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

@@ -43,6 +43,19 @@
       }
 
       function handleBuildRecordDisclosure(event) {
+        const randomButton = event.target?.closest?.('[data-reseed-random]');
+        if (randomButton) {
+          const input = randomButton.closest('[data-reseed-panel]')?.querySelector('[data-reseed-seed]');
+          if (input) input.value = String(randomSeed());
+          return;
+        }
+        const scopeChoice = event.target?.closest?.('.reseed-scope');
+        if (scopeChoice) {
+          scopeChoice.closest('[data-reseed-panel]')?.querySelectorAll?.('.reseed-scope')
+            ?.forEach?.(choice => choice.classList.toggle(
+              'is-selected', choice.querySelector('input')?.checked === true));
+          return;
+        }
         const summary = event.target?.closest?.('.build-record-panel > summary');
         if (!summary) return;
         const panel = summary.closest('.build-record-panel');
@@ -402,6 +415,8 @@
                that preset left them.</p>`}
           ${renderBuildTimings(data.build)}
           ${renderBuildRecordAtlas(data.atlas || {})}
+          ${renderLineage(data.lineage)}
+          ${renderInterviewRecord(data.interview)}
           <div class="build-record-actions">
             <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="reuse-world-recipe">Build another like this</button>
@@ -414,7 +429,145 @@
           </div>
           <p class="side-note">The recipe is one file another Atlas can import
             in Create to rebuild this exact world. It carries inputs only: no
-            maps, lore or file paths.</p>`;
+            maps, lore or file paths.</p>
+          ${renderReseedPanel(data)}`;
+      }
+
+      function randomSeed() {
+        return Math.floor(Math.random() * 2147483646) + 1;
+      }
+
+      function renderLineage(lineage) {
+        if (!lineage || lineage.kind !== 'reseed') return '';
+        const scope = {
+          world: 'a new world seed',
+          story: 'a new story seed on the same land',
+          terrain: 'a new world seed with the same story seed',
+        }[lineage.scope] || 'a new seed';
+        return `<p class="side-note build-record-lineage">Reseeded from
+          <strong>${escapeHtml(String(lineage.source_world_name || lineage.source_world_id || 'a saved world'))}</strong>
+          (seed ${escapeHtml(String(lineage.source_seed))}) with ${scope}.</p>`;
+      }
+
+      function renderInterviewRecord(interview) {
+        const lines = Array.isArray(interview?.lines) ? interview.lines : [];
+        if (!lines.length) return '';
+        return `<div class="build-record-interview">
+            <span class="eyebrow">What the map could not say</span>
+            <ul>${lines.map(line => `<li>${escapeHtml(String(line))}</li>`).join('')}</ul>
+          </div>`;
+      }
+
+      /* Reseed: the same inputs, another seed, a new world beside this one.
+         For an imported or drawn world the confirmed foundation travels
+         straight from the world folder, so the coastline is not confirmed
+         again. Three scopes say which seed moves. */
+      function renderReseedPanel(data) {
+        const imported = Boolean(data.sources?.terrain_import);
+        const storySeed = Number.isInteger(data.story_seed) && data.story_seed >= 0
+          ? data.story_seed : data.seed;
+        const scopes = [
+          ['world', 'Everything the seed decides',
+            imported
+              ? 'New relief inside your coastline, new land beyond your map if Atlas completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.'
+              : 'New continents, climate, rivers, hearths, names and lore built the same way.'],
+          ['story', 'The story only',
+            'The land, climate and rivers stay identical; places of power, names, realms and lore are drawn again from a new story seed.'],
+          ['terrain', 'The land only',
+            imported
+              ? 'New relief and generated land under the same story seed, so names and lore stay as close as the new land allows.'
+              : 'New continents under the same story seed, so names and lore stay as close as the new land allows.'],
+        ];
+        return `<details class="reseed-panel" data-reseed-panel>
+            <summary>Reseed this world</summary>
+            <p class="side-note">Builds a new world beside this one from the same inputs${
+              imported ? ', with the foundation map exactly as you confirmed it' : ''}.
+              The current world seed is ${escapeHtml(String(data.seed))}${
+              storySeed !== data.seed ? `, its story seed ${escapeHtml(String(storySeed))}` : ''}.</p>
+            <div class="reseed-scopes" role="radiogroup" aria-label="What the new seed changes">
+              ${scopes.map(([id, label, detail], index) => `<label class="reseed-scope ${index === 0 ? 'is-selected' : ''}">
+                <input type="radio" name="reseed-scope" value="${id}" data-reseed-scope ${index === 0 ? 'checked' : ''}>
+                <span><strong>${escapeHtml(label)}</strong><em>${escapeHtml(detail)}</em></span></label>`).join('')}
+            </div>
+            <div class="reseed-seed-row">
+              <label class="composer-field"><span>New seed</span>
+                <input type="number" min="0" max="2147483647" step="1" data-reseed-seed
+                       value="${randomSeed()}" aria-label="New seed"></label>
+              <button type="button" class="btn btn-ghost btn-sm" data-reseed-random>Roll again</button>
+              <button type="button" class="btn btn-primary btn-sm" data-ui-action="reseed-world">Build reseeded world</button>
+            </div>
+            <p class="side-note">This world is untouched. The new one records where it came from.</p>
+          </details>`;
+      }
+
+      async function reseedWorld() {
+        if (!initialized || !state.activeWorldId || state.isGenerating) return null;
+        const worldId = state.activeWorldId;
+        const host = node('world-build-record');
+        const panel = host?.querySelector?.('[data-reseed-panel]');
+        const scopeInput = panel?.querySelector?.('[data-reseed-scope]:checked');
+        const scope = scopeInput?.value || 'world';
+        const seedRaw = panel?.querySelector?.('[data-reseed-seed]')?.value;
+        const seed = Number.isInteger(Number(seedRaw)) && String(seedRaw).trim() !== ''
+          ? Number(seedRaw) : null;
+        const name = state.activeWorldData?.name || worldId;
+        const body = { scope, seed };
+        let plan;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/reseed`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ...body, preview: true }),
+            });
+          const result = await response.json();
+          if (state.activeWorldId !== worldId) return null;
+          if (!response.ok) throw new Error(result.error || 'This world cannot be reseeded.');
+          plan = result.plan;
+        } catch (error) {
+          if (state.activeWorldId !== worldId) return null;
+          context.setRecipeStatus?.(error.message);
+          context.announce?.('failed', 'Reseed not started', error.message,
+            'The world is unchanged.');
+          return null;
+        }
+        const confirmed = await context.requestConfirmation?.({
+          eyebrow: 'Reseed this world',
+          title: `Build ${name} again with ${scope === 'story' ? 'story seed' : 'seed'} ${scope === 'story' ? plan.story_seed : plan.seed}?`,
+          description: plan.summary,
+          confirmLabel: 'Build reseeded world',
+        });
+        if (!confirmed || state.activeWorldId !== worldId) return null;
+        const version = ++commandVersion;
+        state.isGenerating = true;
+        prepareGenerationModal(
+          'Preparing the reseeded world…',
+          `${name} · ${scope === 'story' ? `story seed ${plan.story_seed}` : `seed ${plan.seed}`} · ${scope} scope`,
+          true,
+        );
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/reseed`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ scope: plan.scope, seed: scope === 'story' ? plan.story_seed : plan.seed }),
+            });
+          const result = await response.json();
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return null;
+          if (!response.ok) throw new Error(result.error || 'reseed failed');
+          state.activeJobId = result.world_id || null;
+          context.pollGenerationLogs?.(result.world_id, {
+            doneText: `Reseeded world ready beside ${name}.`,
+          });
+          return result;
+        } catch (error) {
+          if (!initialized || version !== commandVersion
+              || state.activeWorldId !== worldId) return null;
+          showGenerationFailure(
+            `Could not reseed ${name}: ${error.message}. The world is unchanged.`);
+          return null;
+        }
       }
 
       function formatSeconds(seconds) {
@@ -800,6 +953,10 @@
         loadHealth,
         createCheckpoint,
         restoreRevision,
+        reseedWorld,
+        renderReseedPanel,
+        renderLineage,
+        renderInterviewRecord,
         isInitialized: () => initialized,
       });
       return controller;

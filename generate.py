@@ -161,6 +161,14 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(cfg.seed)
+    # The story seed follows the world seed unless set on its own; then
+    # places of power, names, lore and city plans draw from their own stream
+    # while every physical field stays exactly what the world seed made.
+    story_seed = int(cfg.story_seed) if int(cfg.story_seed) >= 0 else int(cfg.seed)
+    story_cfg = (cfg if story_seed == int(cfg.seed)
+                 else dataclasses.replace(cfg, seed=story_seed))
+    if story_seed != int(cfg.seed):
+        step(f"  story seed {story_seed} for places of power, names and lore")
 
     # ---- 1. tectonics -------------------------------------------------
     step("tectonics: plates, cratons, boundaries, orogeny", phase="tectonics")
@@ -237,12 +245,18 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             progress=prog.subfn())
     if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
         from world.map_intent import apply_climate_intent
+        from world.map_intent import PRECIP_STEER, TEMP_STEER
+        # How far the solved climate follows the painted classes is the
+        # author's call; 1.0 is the standard part-way steer.
+        class_steer = float(cfg.terrain_class_steer)
         steer = apply_climate_intent(clim, {
             "moisture": tec.map_moisture_intent,
             "moisture_confidence": tec.map_moisture_confidence,
             "temperature": tec.map_temperature_intent,
             "temperature_confidence": tec.map_temperature_confidence,
-        }, land)
+        }, land, precip_steer=min(0.95, PRECIP_STEER * class_steer),
+            temp_steer=min(0.95, TEMP_STEER * class_steer))
+        steer["class_steer"] = class_steer
         terrain_import.report["climate_steer"] = steer
         from world.manifest import atomic_write_json as _write_import
         _write_import(f"{cfg.out_dir}/terrain_import.json", terrain_import.report)
@@ -373,8 +387,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     fant = None
     if cfg.fantasy_enabled:
         step("the impossible layer", phase="fantasy")
-        fant = Fantasy(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
-                       aridity, civ, np.random.default_rng(cfg.seed + 4242),
+        fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
+                       aridity, civ, np.random.default_rng(story_seed + 4242),
                        tec=tec).run()
         step(f"  {len(fant.regions)} places of power across "
              f"{len(getattr(fant, 'themes', []))} themes")
@@ -441,7 +455,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         save_name_choices(cfg.out_dir, _choices)
 
     step("naming the world", phase="names")
-    forge = NameForge(grid, cfg, civ, cfg.seed, nation_brief=_nation_brief)
+    forge = NameForge(grid, cfg, civ, story_seed, nation_brief=_nation_brief)
     name_regions(forge, physiography["regions"], grid)
     # The author's region renames survive regeneration like every other edit.
     from world.lore_override import (get_lore_overrides as _lore_overrides,
@@ -474,7 +488,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             step(f"  brief names locked: {len(_resolved['entities'])} on the map")
     from world.naming import (write_name_registry, load_name_choices,
                               apply_name_choices)
-    name_registry = write_name_registry(cfg.out_dir, named, cfg.seed)
+    name_registry = write_name_registry(cfg.out_dir, named, story_seed)
     from world.lore_override import save_generated_names
     save_generated_names(cfg.out_dir, named)
     named = apply_name_choices(named, load_name_choices(cfg.out_dir))
@@ -844,7 +858,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.codex import build_codex_vault
     from world.lore_override import (get_lore_overrides, apply_lore_overrides,
                                      save_generated_lore)
-    lore_forge = LoreForge(cfg.seed, named, civ, hyd, fant, settle, stats)
+    lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats)
     generated_lore = lore_forge.generate_all_lore()
     save_generated_lore(o, generated_lore)
     # The author's text edits survive every regeneration.
@@ -861,7 +875,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         o, names=named, cradles=list(stats.get("cradles") or civ.cradles),
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=cfg.seed)
+        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed)
     build_codex_vault(o, lore_data, stats)
 
     step("writing novel handbooks", phase="handbooks")

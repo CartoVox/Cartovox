@@ -1717,6 +1717,9 @@ function setupDelegatedActions() {
       case 'replicate-world':
         worldRecipeDomain.replicateWorld(state.activeWorldId);
         break;
+      case 'reseed-world':
+        worldDashboardDomain.reseedWorld();
+        break;
       case 'export-world-recipe':
         worldRecipeDomain.exportWorld(state.activeWorldId);
         break;

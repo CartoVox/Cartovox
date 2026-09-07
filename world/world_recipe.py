@@ -127,6 +127,11 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             completion.get("requested_longitude_fraction") or 0.68),
         "confirmed": False,
     }
+    interview = report.get("interview")
+    if isinstance(interview, Mapping) and isinstance(interview.get("answers"), Mapping):
+        interpretation["answers"] = {
+            str(k): str(v) for k, v in interview["answers"].items()
+            if isinstance(k, str) and isinstance(v, str)}
     original = _find_file(world_dir, "source_map_original")
     prepared = _find_file(world_dir, "source_heightfield")
     source = original or prepared
@@ -366,6 +371,12 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
             "confirmed": False,
         },
     }
+    answers_raw = interpretation_raw.get("answers")
+    if isinstance(answers_raw, Mapping):
+        answers = {str(k)[:40]: str(v)[:40] for k, v in list(answers_raw.items())[:16]
+                   if isinstance(k, str) and isinstance(v, str)}
+        if answers:
+            terrain["interpretation"]["answers"] = answers
     for key in ("drawn", "traced"):
         if isinstance(raw.get(key), Mapping):
             terrain[key] = dict(raw[key])

@@ -227,6 +227,8 @@ DRIVERS = ("generate", "override", "studio")
 #: read can — this is the one place the module asserts rather than measures,
 #: and it is deliberately small.
 DRIVER_ROUTES: Dict[str, Tuple[str, ...]] = {
+    "story_seed": ("fantasy", "names", "lore"),
+    "terrain_class_steer": ("climate",),
     "center_continents": ("seam",),
     "seam_window_km": ("seam",),
     "radius_km": ("tectonics", "climate", "projection"),
@@ -775,6 +777,29 @@ def _plain(value: Any) -> Any:
 # nobody can correct.
 
 DEFINITIONS: Dict[str, str] = {
+    # --- the seeds ---
+    "story_seed": "A second seed for everything that is story rather than "
+                  "ground: places of power, names, lore and city plans. "
+                  "-1 follows the world seed exactly. Set on its own it "
+                  "redraws the story on identical land; a reseed with the "
+                  "story scope sets it for you.",
+    # --- imported and drawn terrain ---
+    "terrain_relief_placement": "Where the relief borrowed from the tectonic "
+                                "seed gathers inside a coastline mask that "
+                                "carries no heights of its own: wherever the "
+                                "seed put it, in a belt behind the coasts, "
+                                "deep inland, or kept low and rolling. Read "
+                                "only for silhouette and colour-map imports.",
+    "terrain_range_height_m": "How far the ranges painted on a colour map, "
+                              "or drawn on the canvas, rise above the land "
+                              "around them. A map with no painted mountains "
+                              "does not read it.",
+    "terrain_class_steer": "How far the solved climate is pulled toward the "
+                           "classes painted on an imported or drawn map: 1 "
+                           "is the standard part-way steer, 0 leaves the "
+                           "solved climate alone, 1.5 lets the colours "
+                           "largely decide. Read only when a map carries "
+                           "classes.",
     # --- the planet ---
     "gravity": "Surface gravitational acceleration. In the current model it "
                "sets equilibrium tide height; no other simulation stage reads "
@@ -1274,6 +1299,10 @@ LABEL_WORDS = {
 }
 
 LABEL_OVERRIDES = {
+    "story_seed": "Story seed",
+    "terrain_relief_placement": "Borrowed relief placement",
+    "terrain_range_height_m": "Painted range height",
+    "terrain_class_steer": "Climate follows painted classes",
     "name_family_min": "Minimum language families",
     "name_family_max": "Maximum language families",
     "name_family_relation": "Language-family relationship",

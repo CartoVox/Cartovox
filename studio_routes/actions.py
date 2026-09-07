@@ -207,7 +207,11 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             ocean_sensitivity=float(body.get("ocean_sensitivity", 0.22)),
             intents=body.get("intents") or [],
             legend=body.get("legend") or [],
-            max_source_bytes=source_limit)
+            max_source_bytes=source_limit,
+            drawn=bool(body.get("drawn")),
+            painted_classes=(body.get("painted_classes")
+                             if isinstance(body.get("painted_classes"), list)
+                             else []))
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse(json_safe(result))

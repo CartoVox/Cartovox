@@ -217,6 +217,8 @@ class GenerationSpec:
     terrain_preparation: Mapping[str, Any] | None
     nation_brief: Mapping[str, Any] | None
     tectonic_intent: Mapping[str, Any] | None
+    #: Where this build came from when it is a reseed of a saved world.
+    lineage: Mapping[str, Any] | None = None
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
@@ -315,6 +317,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         atomic_write_json(
             os.path.join(out_dir, "terrain_import_recipe.json"),
             terrain_preparation["report"])
+    if spec.lineage:
+        os.makedirs(out_dir, exist_ok=True)
+        atomic_write_json(os.path.join(out_dir, "lineage.json"),
+                          dict(spec.lineage))
     # The presentation the author chose is part of the world from its first
     # file: every sheet drawn below, and the viewer, read it from here.
     from .presentation import save_presentation
@@ -388,6 +394,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                    "overrides": dict(user_overrides),
                    "quality_adjustments": quality_adjustments,
                    "geologic_history_id": spec.foundation_history_id or None,
+                   "lineage": dict(spec.lineage) if spec.lineage else None,
                    "terrain_import": (
                        terrain_preparation["report"]
                        if terrain_preparation else None)},

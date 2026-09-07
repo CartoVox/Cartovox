@@ -70,6 +70,82 @@ def _with_reference_detail(elevation: np.ndarray, land: np.ndarray,
     return np.where(land, np.maximum(elevation + added, 5.0), elevation).astype(np.float32)
 
 
+#: How far inland, in km, the coastal belt of borrowed relief peaks and how
+#: wide it is; and how far from any coast counts as fully "interior".
+COASTAL_BELT_PEAK_KM = 250.0
+COASTAL_BELT_WIDTH_KM = 250.0
+INTERIOR_REACH_KM = 1200.0
+#: Away from the belt the borrowed relief keeps this share of its height, so
+#: a placement steers where the ranges gather without flattening the rest.
+PLACEMENT_FLOOR = 0.25
+LOWLAND_SCALE = 0.35
+RELIEF_PLACEMENTS = ("tectonic", "coastal", "interior", "lowland")
+
+
+def coast_distance_cells(land: np.ndarray, limit: int) -> np.ndarray:
+    """Cells from the nearest coast for every land cell, capped at ``limit``.
+
+    Four-neighbour steps, wrapping east to west and not across the poles;
+    water cells read 0. A plain flood from the shore, so it needs nothing
+    beyond numpy.
+    """
+    land = np.asarray(land, dtype=bool)
+    limit = max(1, int(limit))
+    distance = np.where(land, limit, 0).astype(np.int32)
+    water = ~land
+    touching = (np.roll(water, 1, axis=1) | np.roll(water, -1, axis=1))
+    touching[1:] |= water[:-1]
+    touching[:-1] |= water[1:]
+    frontier = land & touching
+    step = 1
+    while frontier.any() and step < limit:
+        distance[frontier] = step
+        grown = np.roll(frontier, 1, axis=1) | np.roll(frontier, -1, axis=1)
+        grown[1:] |= frontier[:-1]
+        grown[:-1] |= frontier[1:]
+        frontier = grown & land & (distance == limit)
+        step += 1
+    return distance
+
+
+def place_relief(land_shape: np.ndarray, land: np.ndarray, placement: str,
+                 *, km_per_cell: float) -> tuple[np.ndarray, dict[str, Any]]:
+    """Steer where the borrowed 0..1 land relief gathers; ``tectonic`` is a no-op."""
+    placement = str(placement or "tectonic")
+    if placement not in RELIEF_PLACEMENTS:
+        raise ValueError(
+            "terrain_relief_placement must be tectonic, coastal, interior "
+            "or lowland")
+    shape = np.asarray(land_shape, dtype=np.float64)
+    land = np.asarray(land, dtype=bool)
+    report: dict[str, Any] = {"placement": placement}
+    if placement == "tectonic" or not land.any():
+        return shape, report
+    if placement == "lowland":
+        out = np.where(land, shape * LOWLAND_SCALE, shape)
+        report["scale"] = LOWLAND_SCALE
+        return out, report
+    km_per_cell = max(float(km_per_cell), 1e-6)
+    reach_km = max(INTERIOR_REACH_KM,
+                   COASTAL_BELT_PEAK_KM + 3.0 * COASTAL_BELT_WIDTH_KM)
+    limit = int(np.ceil(reach_km / km_per_cell)) + 1
+    distance_km = coast_distance_cells(land, limit).astype(np.float64) * km_per_cell
+    if placement == "coastal":
+        weight = np.exp(-((distance_km - COASTAL_BELT_PEAK_KM)
+                          / COASTAL_BELT_WIDTH_KM) ** 2)
+        report["belt_peak_km"] = COASTAL_BELT_PEAK_KM
+        report["belt_width_km"] = COASTAL_BELT_WIDTH_KM
+    else:
+        weight = np.clip(distance_km / INTERIOR_REACH_KM, 0.0, 1.0)
+        report["interior_reach_km"] = INTERIOR_REACH_KM
+    steered = shape * (PLACEMENT_FLOOR + (1.0 - PLACEMENT_FLOOR) * weight)
+    sample = steered[land]
+    lo, hi = np.percentile(sample, [3, 97])
+    steered = np.clip((steered - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
+    report["floor"] = PLACEMENT_FLOOR
+    return np.where(land, steered, shape), report
+
+
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
@@ -200,6 +276,12 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 return 1.0 - unit if reverse else unit
 
             land_shape = scaled(reference, land)
+            # Where that borrowed relief gathers is the author's to say: a
+            # silhouette cannot, and the interview asks.
+            land_shape, placement_report = place_relief(
+                land_shape, land,
+                str(getattr(cfg, "terrain_relief_placement", "tectonic")),
+                km_per_cell=2.0 * np.pi * float(grid.radius_km) / float(grid.w))
             ocean_shape = scaled(reference, ~land, reverse=True)
             elevation = np.where(
                 land,
@@ -210,7 +292,9 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             ).astype(np.float32)
             relief_basis = (
                 "author coastline mask with generated tectonic relief rescaled "
-                "inside land and water")
+                "inside land and water"
+                + ("" if placement_report["placement"] == "tectonic"
+                   else f", gathered {placement_report['placement']}"))
         else:
             elevation = (np.power(above, gamma) * float(cfg.terrain_land_max_m)
                          - np.power(below, gamma) * float(cfg.terrain_ocean_depth_m))
@@ -226,6 +310,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "maximum_ocean_depth_m": float(cfg.terrain_ocean_depth_m),
             "relief_basis": relief_basis,
         }
+        if categorical and reference_elevation is not None:
+            mapping["relief_placement"] = placement_report
         if detected:
             mapping["detected_image_kind"] = detected
         if interpretation:
@@ -271,13 +357,16 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             # moving the coastline.
             elevation = _with_reference_detail(
                 elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
+        range_height = float(getattr(cfg, "terrain_range_height_m", 2000.0))
         relief_report = apply_relief(
             elevation, land, intent["ridge"], intent["ice"], grid,
             seed=int(getattr(cfg, "seed", 1) or 1), lowland=intent["lowland"],
-            lakes=intent.get("lakes"), within=coverage, drain=True)
+            lakes=intent.get("lakes"), within=coverage, drain=True,
+            ridge_height_m=range_height)
         map_reading_report = {
             "classed_land_share": intent["classed_land_share"],
             "relief": relief_report,
+            "range_height_m": range_height,
             "sidecar": os.path.basename(sidecar_path(source)),
         }
 

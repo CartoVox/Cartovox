@@ -391,7 +391,14 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "coverage_fraction", 0.68)),
         centre_latitude=float(interpretation.get("centre_latitude", 0.0) or 0.0),
         legend=(interpretation.get("legend")
-                if isinstance(interpretation.get("legend"), list) else []))
+                if isinstance(interpretation.get("legend"), list) else []),
+        answers=(interpretation.get("answers")
+                 if isinstance(interpretation.get("answers"), dict) else {}),
+        drawn=isinstance(terrain_upload.get("drawn"), dict),
+        painted_classes=[
+            str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
+                             .get("classes") or [])
+            if isinstance(c, str)] if isinstance(terrain_upload.get("drawn"), dict) else [])
     preparation["report"]["source_sha256"] = (
         hashlib.sha256(source_bytes).hexdigest())
     traced = terrain_upload.get("traced")
@@ -616,6 +623,83 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
         started_response={"seed": seed}))
 
 
+def post_reseed(world_id: str, world_dir: str, body: Body,
+                context: Context) -> JsonResponse:
+    """Build a saved world again under a new seed, beside the original.
+
+    The prepared foundation of an imported or drawn world travels straight
+    from the world folder, so the coastline is not confirmed a second time.
+    ``preview`` returns the plan without launching anything.
+    """
+    from world.reseed import SCOPES, plan_reseed, public_plan
+
+    worlds_root = str(_context(context, "worlds_root")())
+    scope = str(body.get("scope") or "world")
+    if scope not in SCOPES:
+        return JsonResponse(
+            {"error": "scope must be world, story or terrain"}, 400)
+    seed = body.get("seed")
+    if seed is not None and seed != "":
+        seed, error = number_field(body, "seed", 0)
+        if error is not None:
+            return error
+    else:
+        seed = None
+    try:
+        plan = plan_reseed(world_dir, seed=seed, scope=scope)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError as exc:
+        return JsonResponse({"error": f"Could not read the world: {exc}"}, 400)
+    if body.get("preview"):
+        return JsonResponse({"plan": public_plan(plan)})
+    # The saved atlas options pass through the same normaliser as a fresh
+    # request, so an old record cannot hand the runner a missing key.
+    atlas_options, error = _atlas_options(
+        {"atlas_options": plan["atlas_options"]})
+    if error is not None:
+        return error
+
+    new_world_id = create_world_identity()
+    out_dir = os.path.join(worlds_root, new_world_id)
+    terrain = plan["terrain"]
+    n_over = len(plan["overrides"])
+    opening = (f"[   0.0s] reseeding {plan['source']['name'] or world_id} "
+               f"({plan['scope']} scope): seed {plan['seed']}"
+               + (f", story seed {plan['story_seed']}"
+                  if plan["story_seed"] >= 0 else "")
+               + f", preset {plan['preset']}"
+               + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
+                  if n_over else "")
+               + (", from the confirmed foundation map" if terrain else "")
+               + (", quick" if plan["quick"] else ""))
+    spec = job_runners.GenerationSpec(
+        world_id=new_world_id, out_dir=out_dir, seed=plan["seed"],
+        preset=plan["preset"], atlas=plan["atlas"],
+        atlas_options=atlas_options,
+        quick=plan["quick"], world_name="",
+        user_overrides=plan["overrides"], world_brief=plan["brief"],
+        foundation_history_id="", foundation_path="",
+        terrain_bytes=terrain["bytes"] if terrain else None,
+        terrain_filename=terrain["filename"] if terrain else "",
+        terrain_source_bytes=terrain["source_bytes"] if terrain else None,
+        terrain_source_filename=terrain["source_filename"] if terrain else "",
+        terrain_preparation=terrain["preparation"] if terrain else None,
+        nation_brief=plan["nation_brief"],
+        tectonic_intent=plan["tectonic_intent"],
+        lineage=plan["lineage"])
+    return _launch(context, JobLaunch(
+        world_id=new_world_id, seed=plan["seed"], preset=plan["preset"],
+        first_line=opening, first_step="Preparing the simulation…",
+        runner=lambda handle: job_runners.run_generation(handle, spec),
+        kind="generation", cancellable=True, world_dir=out_dir,
+        exclusive=True, exclusive_conflict=_generation_conflict,
+        started_response={
+            "seed": plan["seed"], "story_seed": plan["story_seed"],
+            "scope": plan["scope"], "source_world_id": world_id,
+            "summary": plan["summary"]}))
+
+
 # ---------------------------------------------------------------------------
 # Revision restore, erosion acceptance, resolution upgrade, re-simulation
 # ---------------------------------------------------------------------------
@@ -805,6 +889,7 @@ WORLD_JOB_ROUTES = (
                  "upgrade-resolution", post_upgrade_resolution),
     _world_route("/api/worlds/{world_id}/resimulate", "resimulate",
                  post_resimulate),
+    _world_route("/api/worlds/{world_id}/reseed", "reseed", post_reseed),
 )
 GLOBAL_JOB_ROUTES = (
     JobRoute("/api/generate", re.compile(r"^/api/generate$"),

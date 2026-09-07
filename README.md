@@ -718,6 +718,24 @@ The CLI also accepts a two-dimensional `.npy` array whose values are elevations
 in metres. Imported files and completed worlds stay under ignored output
 folders and are not added to Git.
 
+**What your map doesn't say.** A silhouette carries a coastline and nothing
+else; a painted biome map adds where the forests and deserts are but not how
+high its mountains stand. Below the interpreted coastline the workshop lists
+the questions the map leaves open and offers worded answers: where the
+borrowed relief should gather (along the coasts, deep inland, low and
+rolling), how high the peaks reach, whether the land is young and rugged or
+old and worn, how deep the seas are, how wet and how warm the world is, and,
+when the map carries classes, how closely the climate should follow its
+colours. Every answer is an ordinary Advanced setting (`terrain_relief_placement`,
+`terrain_land_max_m`, `terrain_range_height_m`, `terrain_height_gamma`,
+`terrain_ocean_depth_m`, `global_mean_precip_mm`, `atmospheric_greenhouse_c`,
+`terrain_class_steer`), so it shows on the sheet, travels in recipes and can
+be tuned by hand; an unanswered question keeps the preset, which is what keeps
+older imports reproducible. The questions asked depend on the map: a numeric
+grid is not asked how high it is, and painted mountains are not asked where to
+rise. The answers are recorded in `terrain_import_recipe.json` and shown under
+**How this world was built**.
+
 ### Planet and climate control
 
 Advanced settings expose radius, gravity, rotation, day/year length, axial
@@ -1407,6 +1425,21 @@ claiming the latter would be a guess dressed as provenance.
 
 The panel also answers the question it sits next to: whether the illustrated
 atlas can still be made.
+
+**Reseed this world** sits at the bottom of the same panel. It builds a new
+world beside the current one from exactly the same inputs under another seed.
+For a world built on an imported or drawn map the prepared foundation, its
+class raster and its confirmed interpretation travel straight from the world
+folder, so the coastline is not confirmed a second time. Three scopes say
+which seed moves: *everything the seed decides* changes the relief borrowed
+inside a coastline mask, any generated land beyond a placed map, climate
+detail, rivers, hearths, names and lore; *the story only* sets `story_seed`
+and redraws places of power, names, realms and lore on identical land; *the
+land only* moves the world seed while the story seed holds. The new world
+records where it came from (`lineage.json`, and a line in its build record),
+and the source world is never written to. `story_seed` is a plain setting
+(-1 follows the world seed) and can also be set by hand on the Advanced sheet
+or from the CLI with `--set story_seed=777`.
 
 ### Creating the illustrated atlas later
 

@@ -1267,7 +1267,9 @@ def inspect(data: bytes, filename: str = "",
             ocean_sensitivity: float = 0.22,
             intents: Sequence[str] = (),
             legend: Optional[Sequence[Mapping[str, Any]]] = None,
-            max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
+            max_source_bytes: int = MAX_SOURCE_BYTES,
+            drawn: bool = False,
+            painted_classes: Sequence[str] = ()) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
     Returns nothing but JSON-safe values — the rasters stay here, because a
@@ -1305,6 +1307,13 @@ def inspect(data: bytes, filename: str = "",
     reading = read_map_meaning(cleaned, confirmed, resolved, legend)
     reading.pop("_class_index", None)
     result["reading"] = reading
+    # What the map cannot say, asked as questions whose answers are plain
+    # settings; a drawing's painted cover counts like a colour map's classes.
+    from .import_interview import build_interview
+    result["interview"] = build_interview(
+        resolved, reading, drawn=bool(drawn),
+        painted_classes=[str(c) for c in painted_classes or ()
+                         if isinstance(c, str)])
     return result
 
 
@@ -1415,7 +1424,10 @@ def prepare_generation(data: bytes, filename: str = "",
                        complete_world: bool = False,
                        coverage_fraction: float = 0.68,
                        centre_latitude: float = 0.0,
-                       legend: Optional[Sequence[Mapping[str, Any]]] = None
+                       legend: Optional[Sequence[Mapping[str, Any]]] = None,
+                       answers: Optional[Mapping[str, str]] = None,
+                       drawn: bool = False,
+                       painted_classes: Sequence[str] = ()
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
 
@@ -1449,6 +1461,13 @@ def prepare_generation(data: bytes, filename: str = "",
     reading = read_map_meaning(cleaned, land, resolved, legend)
     class_index = reading.pop("_class_index", None)
     reading.pop("overlay_data_url", None)
+    # The interview's answers, resolved against the questions this map was
+    # actually asked, so the record says what was chosen and what was left.
+    from .import_interview import build_interview, resolve_answers
+    interview = resolve_answers(answers or {}, build_interview(
+        resolved, reading, drawn=bool(drawn),
+        painted_classes=[str(c) for c in painted_classes or ()
+                         if isinstance(c, str)]))
 
     output = io.BytesIO()
     completion = None
@@ -1540,6 +1559,7 @@ def prepare_generation(data: bytes, filename: str = "",
             "rejected_operations": cleaned["rejected"],
             "specks_removed": int(specks_removed),
             "realized_land_fraction": round(land_share, 6),
+            "interview": interview,
             "world_completion": {
                 "enabled": bool(complete_world),
                 **(completion or {}),

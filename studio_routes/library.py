@@ -141,10 +141,18 @@ def get_build_record(world_id: str | None, world_dir: str | None,
             name for name in os.listdir(atlas_dir)
             if name.lower().endswith(".png")
         ]
+    lineage = read_json(os.path.join(world_dir, "lineage.json"), None)
+    import_report = read_json(
+        os.path.join(world_dir, "terrain_import_recipe.json"), None)
+    interview = (import_report.get("interview")
+                 if isinstance(import_report, dict) else None)
     return JsonResponse({
         "world_id": world_id,
         "recorded": True,
         "seed": saved_world_seed(world_dir),
+        "story_seed": saved_raw.get("story_seed", -1),
+        "lineage": lineage if isinstance(lineage, dict) else None,
+        "interview": interview if isinstance(interview, dict) else None,
         "preset": preset_key,
         "changed": changed,
         "from_preset": from_preset,

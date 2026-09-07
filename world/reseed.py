@@ -1,0 +1,268 @@
+"""Build a saved world again from the same inputs with a different seed.
+
+Replicate loads a world's recipe onto the Create sheet and asks the author to
+confirm the foundation coastline again, because a recipe may have come from
+another machine. A reseed happens on the machine that holds the world: the
+prepared foundation, its class raster and its confirmed interpretation are
+already in the world folder, byte for byte what the last build used, so they
+go straight into the next build without a second confirmation.
+
+Three scopes decide which seed moves:
+
+* ``world`` -- the world seed. Everything the seed decides changes: the
+  relief borrowed inside a coastline mask, any generated land beyond the
+  placed map, climate detail, rivers, hearths, names and lore.
+* ``story`` -- only the story seed (``story_seed``). The land, climate and
+  rivers stay identical; places of power, names and lore are drawn again.
+* ``terrain`` -- the world seed moves while the story seed stays where it
+  was, so names and lore draw from the same stream as far as the new land
+  allows.
+
+The plan is a description plus the exact inputs a generation job needs. It
+never writes into the source world.
+"""
+from __future__ import annotations
+
+import os
+import secrets
+from typing import Any, Dict, List, Mapping, Optional
+
+from .manifest import read_json
+from .world_recipe import _find_file, build_recipe
+
+SCOPES = ("world", "story", "terrain")
+MAX_SEED = 2 ** 31 - 1
+
+
+def random_seed(avoid: Optional[int] = None) -> int:
+    """A fresh seed in the studio's range, never the one being replaced."""
+    while True:
+        candidate = secrets.randbelow(MAX_SEED - 1) + 1
+        if candidate != avoid:
+            return candidate
+
+
+def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
+                        ) -> Optional[Dict[str, Any]]:
+    """The prepared foundation exactly as the last build used it."""
+    if not str(saved.get("terrain_heightmap_path") or ""):
+        return None
+    prepared = _find_file(world_dir, "source_heightfield")
+    if prepared is None:
+        raise ValueError(
+            "This world was built on an imported map, but the prepared "
+            "foundation is no longer in its folder. Replicate it instead "
+            "and choose the map again.")
+    with open(prepared, "rb") as handle:
+        prepared_bytes = handle.read()
+    original = _find_file(world_dir, "source_map_original")
+    original_bytes = b""
+    original_name = ""
+    if original is not None:
+        with open(original, "rb") as handle:
+            original_bytes = handle.read()
+        original_name = os.path.basename(original)
+    from .map_intent import load_sidecar, sidecar_path
+    sidecar = load_sidecar(sidecar_path(prepared))
+    report = read_json(os.path.join(world_dir, "terrain_import_recipe.json"), None)
+    if not isinstance(report, Mapping):
+        # A world generated from the command line has no workshop report;
+        # the saved configuration still says how the file was read.
+        report = {
+            "schema_version": 0,
+            "source_filename": os.path.basename(prepared),
+            "using_kind": str(saved.get("terrain_image_mode") or "auto"),
+            "note": "Prepared foundation reused without a workshop report.",
+        }
+    report = dict(report)
+    completion = dict(report.get("world_completion") or {})
+    completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
+    report["world_completion"] = completion
+    return {
+        "bytes": prepared_bytes,
+        "filename": os.path.basename(prepared),
+        "source_bytes": original_bytes,
+        "source_filename": original_name or os.path.basename(prepared),
+        "preparation": {
+            "terrain_image_mode": str(saved.get("terrain_image_mode") or "auto"),
+            "terrain_sea_level_fraction": float(
+                saved.get("terrain_sea_level_fraction", 0.5) or 0.5),
+            "class_index": sidecar["class_index"] if sidecar else None,
+            "report": report,
+        },
+        "drawn": isinstance(report.get("drawn_canvas"), Mapping),
+        "readable": bool(((report.get("reading") or {}) or {}).get("readable")),
+        "completed": bool(completion.get("enabled")),
+        "categorical": str(saved.get("terrain_image_mode") or "") in (
+            "land-water", "colour-map", "transparent-mask", "contour-map"),
+        "kind": str(report.get("using_kind") or saved.get("terrain_image_mode") or ""),
+    }
+
+
+def _keeps(recipe: Mapping[str, Any], terrain: Optional[Mapping[str, Any]],
+           scope: str) -> List[str]:
+    keeps: List[str] = []
+    if terrain:
+        keeps.append("the coastline you confirmed"
+                     + (" and the cover you painted" if terrain["drawn"] and terrain["readable"]
+                        else " and the classes read from its colours" if terrain["readable"]
+                        else ""))
+        drawn = (terrain["preparation"]["report"].get("drawn_canvas") or {})
+        drawn_parts = [label for key, label in (
+            ("river_count", "rivers"), ("label_count", "labels"),
+            ("realm_count", "borders"), ("city_count", "cities"),
+            ("road_count", "roads")) if drawn.get(key)]
+        if drawn_parts:
+            keeps.append("your drawn " + ", ".join(drawn_parts))
+        if terrain["completed"]:
+            keeps.append("where the map sits on the planet")
+        if scope == "story":
+            keeps.append("every height, river and biome exactly as it is")
+    elif scope == "story":
+        keeps.append("the land, climate and rivers exactly as they are")
+    keeps.append(f"the {recipe.get('preset') or 'balanced'} preset")
+    count = len(recipe.get("overrides") or {})
+    if count:
+        keeps.append(f"{count} changed setting{'s' if count != 1 else ''}")
+    if recipe.get("brief"):
+        keeps.append("the World Brief")
+    realms = len((recipe.get("nation_brief") or {}).get("realms") or [])
+    if realms:
+        keeps.append(f"{realms} described nation{'s' if realms != 1 else ''}")
+    if recipe.get("tectonic_intent"):
+        keeps.append("the tectonic intent")
+    return keeps
+
+
+def _changes(terrain: Optional[Mapping[str, Any]], scope: str) -> List[str]:
+    if scope == "story":
+        return ["places of power", "every name", "realms, cultures and lore",
+                "city plans"]
+    land: List[str] = []
+    if terrain:
+        if terrain["categorical"]:
+            land.append("the relief inside your coastline")
+        if terrain["completed"]:
+            land.append("the generated land beyond your map")
+        if not land:
+            land.append("the fine detail of the relief")
+    else:
+        land.append("the continents and their relief")
+    land += ["climate detail", "rivers and lakes", "hearths and realms"]
+    if scope == "terrain":
+        land.append("names and lore only as far as the new land forces them")
+    else:
+        land += ["every name", "lore"]
+    return land
+
+
+def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
+                scope: str = "world") -> Dict[str, Any]:
+    """Everything a generation needs to rebuild this world under a new seed."""
+    scope = str(scope or "world")
+    if scope not in SCOPES:
+        raise ValueError("scope must be world, story or terrain")
+    recipe = build_recipe(world_dir, embed_terrain=False)
+    if recipe.get("geologic_history_id"):
+        raise ValueError(
+            "This world was promoted from a deep-time history, which a "
+            "reseed cannot carry. Replicate it instead.")
+    old_seed = recipe.get("seed")
+    if not isinstance(old_seed, int):
+        raise ValueError(
+            "This world does not record the seed it was built with, so it "
+            "cannot be reseeded.")
+    saved = recipe.get("resolved_config") or {}
+    overrides = dict(recipe.get("overrides") or {})
+    old_story = saved.get("story_seed", overrides.get("story_seed", -1))
+    try:
+        old_story = int(old_story)
+    except (TypeError, ValueError):
+        old_story = -1
+    if old_story < 0:
+        old_story = old_seed
+    if seed is not None:
+        seed = int(seed)
+        if not 0 <= seed <= MAX_SEED:
+            raise ValueError(f"seed must be between 0 and {MAX_SEED}")
+    replaced = old_story if scope == "story" else old_seed
+    new_seed = seed if seed is not None else random_seed(avoid=replaced)
+    if scope == "world":
+        world_seed = new_seed
+        overrides.pop("story_seed", None)
+        story_seed = -1
+    elif scope == "story":
+        world_seed = old_seed
+        overrides["story_seed"] = new_seed
+        story_seed = new_seed
+    else:
+        world_seed = new_seed
+        overrides["story_seed"] = old_story
+        story_seed = old_story
+    terrain = _terrain_from_world(world_dir, saved)
+    source = dict(recipe.get("source_world") or {})
+    lineage = {
+        "kind": "reseed",
+        "scope": scope,
+        "source_world_id": source.get("id"),
+        "source_world_name": source.get("name"),
+        "source_seed": old_seed,
+        "source_story_seed": old_story,
+        "seed": world_seed,
+        "story_seed": story_seed,
+    }
+    if terrain:
+        report = dict(terrain["preparation"]["report"])
+        report["reseeded_from"] = dict(lineage)
+        terrain["preparation"]["report"] = report
+    keeps = _keeps(recipe, terrain, scope)
+    changes = _changes(terrain, scope)
+    return {
+        "scope": scope,
+        "seed": world_seed,
+        "story_seed": story_seed,
+        "source": {"id": source.get("id"), "name": source.get("name"),
+                   "seed": old_seed, "story_seed": old_story},
+        "preset": str(recipe.get("preset") or "balanced"),
+        "quick": bool(recipe.get("quick")),
+        "atlas": bool(recipe.get("atlas", True)),
+        # A saved record keeps nulls for options that were never chosen; the
+        # request normaliser treats a present null as a bad value.
+        "atlas_options": {key: value for key, value
+                          in (recipe.get("atlas_options") or {}).items()
+                          if value is not None},
+        "overrides": overrides,
+        "brief": recipe.get("brief"),
+        "nation_brief": recipe.get("nation_brief"),
+        "tectonic_intent": recipe.get("tectonic_intent"),
+        "terrain": terrain,
+        "lineage": lineage,
+        "keeps": keeps,
+        "changes": changes,
+        "summary": (
+            f"Builds a new world beside {source.get('name') or 'this one'} "
+            + (f"with story seed {new_seed} on the same land"
+               if scope == "story" else
+               f"with seed {new_seed}"
+               + (" and the same story seed" if scope == "terrain" else ""))
+            + ". Keeps " + ", ".join(keeps) + ". Changes "
+            + ", ".join(changes) + ". The source world is untouched."),
+    }
+
+
+def public_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
+    """The plan without the foundation bytes, for a browser."""
+    terrain = plan.get("terrain")
+    return {
+        key: value for key, value in plan.items() if key != "terrain"
+    } | {
+        "terrain": None if not terrain else {
+            "filename": terrain["filename"],
+            "source_filename": terrain["source_filename"],
+            "kind": terrain["kind"],
+            "drawn": terrain["drawn"],
+            "readable": terrain["readable"],
+            "completed": terrain["completed"],
+            "has_classes": terrain["preparation"]["class_index"] is not None,
+        },
+    }
