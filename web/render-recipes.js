@@ -125,7 +125,7 @@
           clean[key] = value;
         } else if (key === 'x' || key === 'y') {
           clean[key] = number(value, 0, 100);
-        } else if (['opacity', 'width', 'size', 'halo_width'].includes(key)) {
+        } else if (['opacity', 'width', 'size', 'density', 'halo_width'].includes(key)) {
           clean[key] = number(value, ['opacity', 'halo_width'].includes(key) ? 0 : .25, key === 'opacity' ? 1 : 4);
         } else throw new Error('Unknown layer style option.');
       }
@@ -290,11 +290,12 @@
         const keys = ['opacity', 'color'];
         if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes'].includes(id)) keys.push('width');
         if (['labels', 'settlements', 'compass', 'scale_bar', 'landmarks', 'captions'].includes(id)) keys.push('size');
+        if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');
         if (['labels', 'compass', 'scale_bar', 'captions'].includes(id)) keys.push('halo_color', 'halo_width', 'font');
         if (['settlements', 'landmarks'].includes(id)) keys.push('symbol');
         if (['compass', 'scale_bar'].includes(id)) keys.push('x', 'y');
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', halo_color: 'Halo color', halo_width: 'Halo width', font: 'Typeface', symbol: 'Symbol', x: 'Horizontal position (%)', y: 'Vertical position (%)'}[key];
+          const field = doc.createElement('label'); field.textContent = {opacity: 'Opacity', color: 'Color override', width: 'Line width', size: 'Size', density: 'Density', halo_color: 'Halo color', halo_width: 'Halo width', font: 'Typeface', symbol: 'Symbol', x: 'Horizontal position (%)', y: 'Vertical position (%)'}[key];
           const input = doc.createElement(['font', 'symbol'].includes(key) ? 'select' : 'input'); input.dataset.layerStyle = id; input.dataset.styleKey = key;
           input.setAttribute('aria-label', `${layer.label} ${field.textContent.toLowerCase()}`);
           if (key === 'font' || key === 'symbol') {
@@ -319,6 +320,7 @@
         const hint = doc.createElement('small');
         hint.textContent = spec.color ? `Custom color ${spec.color}` : 'Original colors; choose a color to override.';
         if (id === 'objects') hint.textContent += ' A layer color also flattens imported art and textures into one-color silhouettes; tint individual objects instead to keep their artwork.';
+        if (id === 'mountains' || id === 'forests') hint.textContent += ' Size scales each glyph; density changes how many stand on the same land. A layer color flattens the artwork into one-color silhouettes.';
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }

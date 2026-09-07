@@ -51,7 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
-from . import cartography, map_objects, map_scene, map_lettering
+from . import cartography, map_illustration, map_objects, map_scene, map_lettering
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +110,10 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
     {"id": "biomes", "label": "Biomes", "kind": "fill",
      "note": "Categorical land cover, transparent over water. "
              "Nearest-neighbour: a class index is never interpolated."},
+    {"id": "paint", "label": "Painted land cover", "kind": "fill",
+     "note": "Watercolour land cover from saved biomes, elevation, canopy and sea ice, "
+             "with wet banks, a luminous shoreline, cracked ice, dune ripples, grass streaks, "
+             "reef shallows and ash. Decoration; the grain is paint, not terrain."},
     {"id": "realms", "label": "Realm colors", "kind": "fill",
      "note": "Stable colors for saved realm IDs; unclaimed land remains transparent."},
     {"id": "relief", "label": "Relief shading", "kind": "shade",
@@ -123,6 +127,14 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Measured land-elevation isolines at the chosen interval in metres."},
     {"id": "coastline", "label": "Coastline", "kind": "ink",
      "note": "Marching-squares contour of elevation at the datum."},
+    {"id": "mountains", "label": "Mountains, hills and volcanoes", "kind": "symbol",
+     "note": "Hand-drawn mountain, hill and volcano glyphs placed by saved relief and volcanic ground, "
+             "with snow caps above each biome's snowline. Artwork; the terrain underneath is unchanged."},
+    {"id": "forests", "label": "Forests", "kind": "symbol",
+     "note": "Conifer, broadleaf and tropical tree stamps placed by saved canopy density and biome, "
+             "with dead trees on ash, blight and the treeline and reed tufts in wetlands."},
+    {"id": "clouds", "label": "Mountain mist", "kind": "shade",
+     "note": "Soft mist gathered over the highest saved ground."},
     {"id": "borders", "label": "Realm borders", "kind": "ink",
      "note": "Contours between realm territories."},
     {"id": "roads", "label": "Roads", "kind": "ink",
@@ -481,6 +493,10 @@ class Source:
             self.realm = field("realm")
             self.lake = field("lake")
             self.salt_pan = field("salt_pan")
+            self.ice = field("ice_fraction")
+            self.boundary_type = field("boundary_type")
+            self.igneous = field("igneous_province_intensity")
+            self.fantasy_id = field("fantasy_id")
 
         self.rows, self.columns = shape
         if self.canopy is None:
@@ -497,6 +513,14 @@ class Source:
             self.lake = np.zeros(shape, dtype=bool)
         if self.salt_pan is None:
             self.salt_pan = np.zeros(shape, dtype=bool)
+        if self.ice is None:
+            self.ice = np.zeros(shape, dtype=np.float32)
+        if self.boundary_type is None:
+            self.boundary_type = np.zeros(shape, dtype=np.int8)
+        if self.igneous is None:
+            self.igneous = np.zeros(shape, dtype=np.float32)
+        if self.fantasy_id is None:
+            self.fantasy_id = np.zeros(shape, dtype=np.int16)
 
         from .upsample import load_saved_config
         self.cfg, self.saved_config = load_saved_config(self.world_dir)
@@ -676,6 +700,7 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1, font
     report["settlements"].update(available=bool(settlements),
         reason="" if settlements else "no named settlements with saved positions",
         source="saved settlement positions" if settlements else "")
+    map_illustration.availability(source, report)
     return report
 
 
@@ -939,6 +964,8 @@ def _layer_ocean(window: _Window) -> np.ndarray:
         shelf = window.elevation > -260.0
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
+        if window.noise is not None:
+            rgb = rgb * (1.0 + 0.05 * window.plan["detail"] * window.noise[..., None])
         rgb = window.paint_texture(rgb, "ocean")
     # Opaque everywhere: this is the sheet's backing, and a hole in it would
     # show whatever the editor happens to have underneath.
@@ -998,9 +1025,23 @@ def _layer_relief(window: _Window) -> np.ndarray:
     return _rgba(rgb, alpha)
 
 
+def water_inks(map_style: Any) -> Dict[str, Tuple[int, int, int]]:
+    """Lake fill, river stroke and river casing for a palette.
+
+    Most palettes keep the classic blues; a palette may name its own so that
+    an illustrated sheet's rivers glow the same cyan as its shallows.
+    """
+    from .map_appearance import MAP_STYLES, normalise_map_style
+    from PIL import ImageColor
+    spec = MAP_STYLES[normalise_map_style(map_style)]
+    defaults = {"lake": (64, 118, 176), "river": (70, 143, 204), "river_casing": (20, 49, 78)}
+    return {key: (ImageColor.getrgb(spec[key]) if key in spec else value)
+            for key, value in defaults.items()}
+
+
 def _layer_lakes(window: _Window) -> np.ndarray:
     rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
-    rgb[...] = np.array([64, 118, 176], dtype=np.float64)
+    rgb[...] = np.array(water_inks(window.plan.get("map_style"))["lake"], dtype=np.float64)
     rgb = np.where(window.salt_pan[..., None],
                    np.array([226, 222, 208], dtype=np.float64), rgb)
     alpha = (window.lake | window.salt_pan).astype(np.float64)
@@ -1206,7 +1247,7 @@ def _river_raster(window: _Window) -> np.ndarray:
     wet &= window.land
     strength = np.clip(reach / 2.2, 0.0, 1.0)
     rgb = np.zeros(window.size[::-1] + (3,), dtype=np.float64)
-    rgb[...] = np.array([70, 143, 204], dtype=np.float64)
+    rgb[...] = np.array(water_inks(window.plan.get("map_style"))["river"], dtype=np.float64)
     alpha = np.where(wet, np.clip(0.55 + 0.45 * strength, 0.0, 1.0), 0.0)
     factor = cartography.style(window.plan, "rivers").get("width", 1)
     radius = int(round(abs(factor - 1) * stroke_weight(window.plan["resolution"]["width"])))
@@ -1367,12 +1408,13 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     # so a tributary's bank does not cut across the trunk it joins.
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     casing = max(1, int(round(weight)))
+    inks = water_inks(window.plan.get("map_style"))
     for stroke in sorted(buckets):
         image = Image.alpha_composite(image, _draw_polylines(
-            window, buckets[stroke], (20, 49, 78, 190), stroke + casing))
+            window, buckets[stroke], inks["river_casing"] + (190,), stroke + casing))
     for stroke in sorted(buckets):
         image = Image.alpha_composite(image, _draw_polylines(
-            window, buckets[stroke], (70, 143, 204, 255), stroke))
+            window, buckets[stroke], inks["river"] + (255,), stroke))
     return np.asarray(image)
 
 
@@ -1577,6 +1619,10 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "settlements": cartography.settlements,
     "captions": cartography.captions,
     "objects": map_objects.render_objects,
+    "paint": map_illustration.render_paint,
+    "mountains": map_illustration.render_mountains,
+    "forests": map_illustration.render_forests,
+    "clouds": map_illustration.render_clouds,
     "landmarks": cartography.landmarks,
     "roads": lambda window, cache: cartography.routes(window, cache, "roads"),
     "sea_lanes": lambda window, cache: cartography.routes(window, cache, "sea_lanes"),

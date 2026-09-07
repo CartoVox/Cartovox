@@ -90,6 +90,12 @@ MAP_STYLES = {
         "land": ["#e8d9b6", "#e4d2a9", "#dfc99b", "#d8bc89", "#caaa77", "#b99768", "#a88861", "#b49b7c", "#e4d6bc", "#fff5df"],
         "sea": ["#b8b7a4", "#c1c1ab", "#cccbb2", "#d3d1b9", "#dcd8bf", "#e4dec6", "#eae3ce", "#f2ead7"],
     },
+    "illustrated": {
+        "label": "Illustrated", "note": "Storybook greens, olive uplands and luminous cyan shallows over sapphire deeps.",
+        "land": ["#5f9a4a", "#78ab4f", "#98b657", "#b3b862", "#bba86a", "#a99070", "#9c8f83", "#b9bcb2", "#e6ebe6", "#f9fbf8"],
+        "sea": ["#0a2a6e", "#0d3b8a", "#0f55a8", "#1878c0", "#1f9fcd", "#33c4d2", "#5fdfd6", "#a8f0e4"],
+        "lake": "#3fd8d6", "river": "#3fd8d6", "river_casing": "#1d8ea0",
+    },
     "blueprint": {
         "label": "Blueprint", "note": "Deep navy water and cool blue terrain for pale survey linework.",
         "land": ["#234b65", "#29546e", "#315e78", "#3b6a83", "#46768d", "#528098", "#608da1", "#769caf", "#9db9c7", "#d8e8ed"],
@@ -125,7 +131,7 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         return colors.copy()
     # Vibrant styles use more chroma with much less of the pale paper wash.
     # Keep the existing styles' grading unchanged for saved worlds.
-    paper_mix = .025 if style in {"tropical", "ember", "aurora"} else .12
+    paper_mix = .025 if style in {"tropical", "ember", "aurora", "illustrated"} else .12
     paper, saturation, ink = {
         "verdant": ((232, 247, 227), .94, (0, 4, 1)),
         "parchment": ((237, 219, 185), .74, (8, 1, -6)),
@@ -136,6 +142,7 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         "fantasy": ((246, 244, 223), .82, (2, 4, 4)),
         "paper": ((239, 224, 185), .48, (9, 2, -9)),
         "blueprint": ((124, 167, 192), .6, (-10, 0, 12)),
+        "illustrated": ((226, 244, 220), 1.08, (-2, 4, 0)),
     }[style]
     luminance = np.sum(colors * [0.2126, 0.7152, 0.0722], axis=-1, keepdims=True)
     return np.clip((colors * saturation + luminance * (1 - saturation)) * (1 - paper_mix)

@@ -1,0 +1,1037 @@
+"""Illustrated terrain art for Render Studio.
+
+Painted land cover, hand-drawn mountains and hills, forests of tree stamps
+and mountain mist, drawn from the saved fields the way an illustrator reads a
+physical map. Everything here is decoration: a tree stamp stands where the
+saved canopy is dense and a mountain glyph where the saved elevation rises
+above its surroundings, but nothing is written back and no glyph changes a
+measured value.
+
+Placement, stamp shapes and paint mottling are computed in absolute sheet
+space from the world's own seed, so every tile of a sheet agrees with its
+neighbours and a small preview shows the composition the full sheet carries.
+The stamps are original procedural artwork; no third-party assets are used.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, Optional, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from .biomes import BIOME_INDEX, BIOMES
+
+# ---------------------------------------------------------------------------
+# Tunables
+# ---------------------------------------------------------------------------
+
+#: Stamps are drawn at this multiple of their final size and reduced with a
+#: Lanczos filter, which is what gives ink lines and snow caps smooth edges.
+SUPERSAMPLE = 3
+
+#: Sheet widths per tree height and per mountain width at style size 1. Both
+#: are fractions of the sheet, so a 1K preview and a 16K export carry the same
+#: forests and ranges, only larger.
+TREE_HEIGHT_DIVISOR = 330.0
+MOUNTAIN_WIDTH_DIVISOR = 66.0
+
+#: Candidate lattice columns across the sheet at size 1 and density 1.
+TREE_COLUMNS = 330
+RELIEF_COLUMNS = 150
+
+#: Smallest stamp worth drawing, in pixels.
+MIN_TREE_PX = 3
+MIN_RELIEF_PX = 6
+
+VARIANTS = 4
+TREE_KINDS = ("pine", "broadleaf", "tropical", "dead", "marsh")
+RELIEF_KINDS = ("mountain", "hill", "volcano")
+SNOW_LEVELS = 4
+
+#: Ice floes and salt polygons: cell size of the crack network, in simulation
+#: cells, and the crack width as a fraction of that cell.
+CRACK_CELL = 4.0
+CRACK_WIDTH = 0.1
+
+#: Dune ridges across the sheet height, so a 1K preview and a 16K export
+#: ripple the same deserts.
+DUNE_ROWS = 260.0
+
+#: Tectonic boundary codes that carry volcanoes (see tectonics.py).
+VOLCANIC_BOUNDARIES = (2, 3)
+
+#: Bounds on a stamp cache so a 16K sheet with a low size factor cannot hold
+#: thousands of large sprites at once.
+STAMP_CACHE_LIMIT = 1200
+
+# Noise streams, distinct from the sub-cell detail field's stream 0.
+MOTTLE_STREAM = 41
+CLOUD_STREAM = 42
+CRACK_STREAM = 43
+STREAK_STREAM = 44
+TREE_STREAM = 101
+RELIEF_STREAM = 202
+STAMP_STREAM = 303
+
+_PAINT = {
+    "ocean": (70, 150, 150), "shelf": (70, 150, 150), "reef": (70, 150, 150),
+    "lake": (98, 150, 108), "salt_pan": (224, 218, 198),
+    "ice_cap": (241, 245, 246), "polar_desert": (214, 218, 214),
+    "tundra": (168, 176, 140), "alpine": (160, 164, 150),
+    "taiga": (74, 120, 72), "cold_steppe": (160, 166, 96), "cold_desert": (190, 178, 134),
+    "temperate_forest": (94, 152, 66), "temperate_rain": (68, 130, 68),
+    "temperate_grass": (148, 182, 82), "mediterranean": (140, 162, 74),
+    "hot_desert": (218, 198, 134), "semi_arid": (186, 180, 102), "savanna": (172, 178, 86),
+    "monsoon_forest": (112, 162, 72), "tropical_rain": (62, 134, 60),
+    "wetland": (106, 148, 106), "mangrove": (90, 136, 98),
+}
+PAINT_COLORS = np.array([_PAINT[key] for key, _, _ in BIOMES], dtype=np.float64)
+
+#: Height, in metres, above which a biome's peaks carry permanent snow. The
+#: painted snow and the stamps' snow caps read this so they agree.
+_SNOWLINE = {
+    "ice_cap": 0.0, "polar_desert": 300.0, "tundra": 700.0, "alpine": 900.0,
+    "taiga": 1500.0, "cold_steppe": 1900.0, "cold_desert": 2200.0,
+    "temperate_forest": 2400.0, "temperate_rain": 2200.0, "temperate_grass": 2500.0,
+    "mediterranean": 2800.0, "hot_desert": 3600.0, "semi_arid": 3300.0, "savanna": 3800.0,
+    "monsoon_forest": 3800.0, "tropical_rain": 4000.0, "wetland": 2600.0, "mangrove": 4000.0,
+}
+SNOWLINE_M = np.array([_SNOWLINE.get(key, 2600.0) for key, _, _ in BIOMES], dtype=np.float64)
+
+_TREE_KIND = {
+    "taiga": 0, "alpine": 0, "tundra": 0, "polar_desert": 0, "cold_desert": 0, "cold_steppe": 0,
+    "temperate_forest": 1, "temperate_grass": 1, "mediterranean": 1, "wetland": 1, "semi_arid": 1,
+    "temperate_rain": 1, "lake": 1, "salt_pan": 1,
+    "tropical_rain": 2, "monsoon_forest": 2, "mangrove": 2, "savanna": 2, "hot_desert": 2,
+}
+TREE_KIND_BY_BIOME = np.array([_TREE_KIND.get(key, 1) for key, _, _ in BIOMES], dtype=np.int64)
+#: Biomes whose forests mix conifers into the broadleaf canopy.
+_MIXED = np.zeros(len(BIOMES), dtype=bool)
+for _key in ("temperate_forest", "temperate_rain", "wetland", "mediterranean"):
+    _MIXED[BIOME_INDEX[_key]] = True
+#: Biomes that never carry trees regardless of a stray canopy value.
+_TREELESS = np.zeros(len(BIOMES), dtype=bool)
+for _key in ("ocean", "shelf", "reef", "ice_cap"):
+    _TREELESS[BIOME_INDEX[_key]] = True
+
+
+def _biome_set(*keys):
+    mask = np.zeros(len(BIOMES), dtype=bool)
+    for key in keys:
+        mask[BIOME_INDEX[key]] = True
+    return mask
+
+
+#: Dry country where a rare dead tree stands; sand seas that ripple; grass
+#: that streaks; wetlands that carry reed tufts.
+_DRY = _biome_set("hot_desert", "cold_desert", "semi_arid", "cold_steppe", "tundra", "polar_desert", "salt_pan")
+_DUNES = _biome_set("hot_desert", "cold_desert")
+_SCRUB = _biome_set("semi_arid")
+_GRASS = _biome_set("temperate_grass", "savanna", "cold_steppe", "tundra", "semi_arid")
+_MARSH = _biome_set("wetland", "mangrove")
+_REEF = BIOME_INDEX["reef"]
+_SALT = BIOME_INDEX["salt_pan"]
+
+#: Fantasy region codes from fantasy.py: 0 is none, then the FANTASY_TYPES order.
+FANTASY_FIRELANDS = 6
+FANTASY_ASHLAND = 2
+FANTASY_BLIGHT = (1, 2, 7)
+#: Under an ice cap the sheet is painted white; only dramatic relief gets a peak.
+_ICE_CAP = BIOME_INDEX["ice_cap"]
+
+TREE_PALETTES = {
+    # fill, lit, ink, trunk
+    "pine": ((62, 108, 58), (98, 146, 78), (30, 58, 34), (78, 58, 40)),
+    "broadleaf": ((92, 148, 62), (138, 186, 84), (38, 72, 36), (92, 66, 44)),
+    "tropical": ((120, 168, 66), (166, 204, 92), (48, 84, 36), (104, 78, 50)),
+    "dead": ((124, 110, 94), (150, 136, 118), (62, 50, 42), (96, 82, 68)),
+    "marsh": ((110, 146, 72), (146, 176, 92), (58, 84, 46), (80, 150, 150)),
+}
+VOLCANO_LIT = (104, 88, 82)
+VOLCANO_SHADE = (54, 46, 44)
+VOLCANO_INK = (34, 26, 24)
+LAVA = (236, 104, 36)
+LAVA_CORE = (255, 196, 84)
+SMOKE = (214, 212, 216)
+ASH = np.array([108, 100, 96], dtype=np.float64)
+EMBER = np.array([150, 70, 48], dtype=np.float64)
+CRACK = np.array([150, 178, 196], dtype=np.float64)
+REEF = np.array([196, 240, 224], dtype=np.float64)
+ROCK_LIT = (178, 186, 174)
+ROCK_SHADE = (104, 112, 104)
+ROCK_FOOT = (124, 154, 104)
+SNOW_LIT = (247, 249, 247)
+SNOW_SHADE = (206, 214, 214)
+ROCK_INK = (52, 60, 56)
+HILL_LIT = (172, 198, 112)
+HILL_SHADE = (130, 158, 84)
+HILL_INK = (70, 92, 52)
+CLOUD = (250, 251, 248)
+SEA_ICE = (238, 244, 246)
+SHORE_GLOW = (176, 242, 236)
+WATER_WASH = (222, 250, 246)
+FOREST_FLOOR = np.array([52, 96, 44], dtype=np.float64)
+UPLAND = np.array([152, 160, 108], dtype=np.float64)
+ROCK = np.array([166, 170, 164], dtype=np.float64)
+SNOW = np.array([244, 247, 246], dtype=np.float64)
+
+
+# ---------------------------------------------------------------------------
+# Deterministic randomness and grid-level fields
+# ---------------------------------------------------------------------------
+
+def _rng(seed: int, *streams: int) -> np.random.Generator:
+    return np.random.default_rng([int(seed) & 0xFFFFFFFF, *[int(s) for s in streams]])
+
+
+def _periodic_noise(seed: int, stream: int, shape: Tuple[int, int],
+                    scale: float, octaves: int) -> np.ndarray:
+    """Value noise in roughly [-1, 1] that continues across the sheet's seam."""
+    from .subcell import value_noise
+
+    rows, columns = shape
+    overlap = max(4, int(columns * 0.06))
+    raw = value_noise(_rng(seed, stream), (rows, columns + overlap), scale, octaves)
+    raw = np.array(raw, dtype=np.float32, copy=True)
+    raw /= max(float(raw.std()), 1e-6) * 2.2
+    field = raw[:, :columns].copy()
+    ramp = np.linspace(0.0, 1.0, overlap, dtype=np.float32)[None, :]
+    field[:, :overlap] = ramp * field[:, :overlap] + (1.0 - ramp) * raw[:, columns:columns + overlap]
+    return np.clip(field, -1.0, 1.0)
+
+
+def _block_reduce(field: np.ndarray, k: int, how: str) -> np.ndarray:
+    rows, columns = field.shape
+    pad_r, pad_c = (-rows) % k, (-columns) % k
+    padded = np.pad(field, ((0, pad_r), (0, pad_c)), mode="edge")
+    blocks = padded.reshape(padded.shape[0] // k, k, padded.shape[1] // k, k)
+    return blocks.min(axis=(1, 3)) if how == "min" else blocks.mean(axis=(1, 3))
+
+
+def _smooth3(field: np.ndarray) -> np.ndarray:
+    """A 3x3 mean, wrapping in longitude and replicating at the poles."""
+    padded = np.pad(field, ((1, 1), (0, 0)), mode="edge")
+    padded = np.concatenate([padded[:, -1:], padded, padded[:, :1]], axis=1)
+    total = np.zeros_like(field, dtype=np.float32)
+    for dy in range(3):
+        for dx in range(3):
+            total += padded[dy:dy + field.shape[0], dx:dx + field.shape[1]]
+    return total / 9.0
+
+
+def _upsample(field: np.ndarray, shape: Tuple[int, int], k: int) -> np.ndarray:
+    rows, columns = shape
+    image = Image.fromarray(np.asarray(field, dtype=np.float32), mode="F")
+    grown = image.resize((field.shape[1] * k, field.shape[0] * k), Image.Resampling.BILINEAR)
+    return np.asarray(grown, dtype=np.float32)[:rows, :columns]
+
+
+def _block_size(columns: int) -> int:
+    return max(2, int(columns) // 160)
+
+
+def prominence(elevation: np.ndarray) -> np.ndarray:
+    """Height of each cell above the smoothed local base level, in metres.
+
+    A peak on a plateau is drawn by how far it stands above its surroundings,
+    not by its absolute height, which is how a physical map reads too.
+    """
+    elevation = np.asarray(elevation, dtype=np.float32)
+    k = _block_size(elevation.shape[1])
+    base = _smooth3(_block_reduce(elevation, k, "min"))
+    return np.maximum(elevation - _upsample(base, elevation.shape, k), 0.0)
+
+
+def snow_cover(elevation: np.ndarray, biome_id: np.ndarray) -> np.ndarray:
+    """Fraction of permanent snow, 0 below a biome's snowline and 1 well above it."""
+    biome = np.clip(np.asarray(biome_id, dtype=np.int64), 0, len(BIOMES) - 1)
+    line = SNOWLINE_M[biome]
+    return np.clip((np.asarray(elevation, dtype=np.float32) - line) / 900.0, 0.0, 1.0).astype(np.float32)
+
+
+def crack_gap(seed: int, shape: Tuple[int, int], cell: float = CRACK_CELL) -> np.ndarray:
+    """Distance between the nearest and second-nearest Worley seeds, in cells.
+
+    Thresholding the gap draws the borders between cells: ice floes on a cap,
+    salt polygons on a pan. Seeds sit one per cell of a jittered lattice that
+    wraps in longitude, so the network continues across the sheet's seam.
+    """
+    rows, columns = shape
+    across = max(4, int(round(columns / cell)))
+    size = columns / across
+    down = int(math.ceil(rows / size)) + 2
+    rng = _rng(seed, CRACK_STREAM)
+    jitter = rng.random((down, across, 2)).astype(np.float32)
+    seed_y = (np.arange(down, dtype=np.float32)[:, None] - 1.0 + jitter[..., 0]) * size
+    seed_x = (np.arange(across, dtype=np.float32)[None, :] + jitter[..., 1]) * size
+    yy = np.arange(rows, dtype=np.float32)[:, None] + 0.5
+    xx = np.arange(columns, dtype=np.float32)[None, :] + 0.5
+    cell_y = np.floor(yy / size).astype(np.int64) + 1
+    cell_x = np.floor(xx / size).astype(np.int64)
+    first = np.full((rows, columns), np.inf, dtype=np.float32)
+    second = np.full((rows, columns), np.inf, dtype=np.float32)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            iy = np.clip(cell_y + dy, 0, down - 1)
+            ix = (cell_x + dx) % across
+            offset_x = xx - seed_x[iy, ix]
+            offset_x -= np.rint(offset_x / columns) * columns
+            distance = np.sqrt((yy - seed_y[iy, ix]) ** 2 + offset_x ** 2)
+            closer = distance < first
+            second = np.where(closer, first, np.minimum(second, distance))
+            first = np.where(closer, distance, first)
+    return np.asarray(second - first, dtype=np.float32)
+
+
+def volcanic_ground(source) -> np.ndarray:
+    """Where volcanoes belong: arc and subduction seams, hotspot provinces and
+    the Firelands and Ashlands of the fantasy layer. 0 is ordinary country."""
+    rows, columns = source.elevation.shape
+    k = _block_size(columns)
+    seam = np.isin(np.asarray(source.boundary_type), VOLCANIC_BOUNDARIES).astype(np.float32)
+    near = _upsample(_smooth3(_block_reduce(seam, k, "mean")), (rows, columns), k)
+    ground = np.maximum(np.clip(near * 6.0, 0.0, 1.0), np.clip(np.asarray(source.igneous, dtype=np.float32) * 1.3, 0.0, 1.0))
+    fantasy = np.asarray(source.fantasy_id)
+    ground = np.where(fantasy == FANTASY_FIRELANDS, 1.0, ground)
+    ground = np.where(fantasy == FANTASY_ASHLAND, np.maximum(ground, 0.7), ground)
+    return np.asarray(ground, dtype=np.float32)
+
+
+def fields(source, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
+    """Grid-level fields built once per render and sampled per tile."""
+    key = "illustration_fields"
+    if key in cache:
+        return cache[key]
+    rows, columns = source.elevation.shape
+    k = _block_size(columns)
+    high = np.clip((source.elevation - 1600.0) / 1400.0, 0.0, 1.0).astype(np.float32)
+    high = _upsample(_smooth3(_block_reduce(high, k, "mean")), (rows, columns), k)
+    # Grass streaks: noise generated narrow and stretched eight times across.
+    narrow = _periodic_noise(source.seed, STREAK_STREAM, (rows * 2, max(8, columns // 4)), 3.0, 2)
+    streak = np.asarray(Image.fromarray(narrow, mode="F").resize((columns * 2, rows * 2), Image.Resampling.BILINEAR), dtype=np.float32)
+    built = {
+        "mottle": _periodic_noise(source.seed, MOTTLE_STREAM, (rows * 2, columns * 2), 7.0, 3),
+        "cloud": _periodic_noise(source.seed, CLOUD_STREAM, (rows * 2, columns * 2), 16.0, 3),
+        "streak": streak,
+        "gap": crack_gap(source.seed, (rows, columns)),
+        "snow": snow_cover(source.elevation, source.biome_id),
+        "prominence": prominence(source.elevation),
+        "high": np.clip(high * 1.4, 0.0, 1.0),
+        "volcanic": volcanic_ground(source),
+    }
+    cache[key] = built
+    return built
+
+
+def _sample2(window, field: np.ndarray) -> np.ndarray:
+    from .render_studio import sample_continuous
+    box = tuple(v * 2.0 for v in window.box)
+    return sample_continuous(field, box, window.size)
+
+
+def _blur_mask(mask: np.ndarray, radius: float) -> np.ndarray:
+    """A Gaussian blur of a 0..1 mask, through an 8-bit image.
+
+    The reach of the blur must stay inside the tile halo for the tiles to
+    agree; callers size the radius from the sheet width, and the halo grows
+    with the sheet width, so the ratio holds at every resolution.
+    """
+    image = Image.fromarray(np.rint(np.clip(mask, 0, 1) * 255).astype(np.uint8), "L")
+    if radius > 0.3:
+        image = image.filter(ImageFilter.GaussianBlur(radius))
+    return np.asarray(image, dtype=np.float32) / 255.0
+
+
+# ---------------------------------------------------------------------------
+# Placement
+# ---------------------------------------------------------------------------
+
+def _lattice(seed: int, stream: int, columns: int, draws: int = 5):
+    """A jittered lattice in sheet fractions, with per-point random draws."""
+    columns = int(max(8, min(columns, 1600)))
+    rows = max(4, columns // 2)
+    rng = _rng(seed, stream, columns)
+    jitter = rng.uniform(-0.45, 0.45, (rows, columns, 2)).astype(np.float64)
+    extra = rng.random((rows, columns, draws)).astype(np.float64)
+    i = np.arange(columns, dtype=np.float64)[None, :]
+    j = np.arange(rows, dtype=np.float64)[:, None]
+    fx = (i + 0.5 + jitter[..., 0] + 0.5 * (j % 2)) / columns % 1.0
+    fy = np.clip((j + 0.5 + jitter[..., 1]) / rows, 0.0, 0.999999)
+    return fx.ravel(), fy.ravel(), extra.reshape(-1, draws)
+
+
+def _grid_index(source, fx: np.ndarray, fy: np.ndarray):
+    col = (fx * source.columns).astype(np.int64) % source.columns
+    row = np.clip((fy * source.rows).astype(np.int64), 0, source.rows - 1)
+    return row, col
+
+
+def _style(plan, layer: str) -> Tuple[float, float]:
+    from .cartography import style
+    spec = style(plan, layer)
+    return float(spec.get("size", 1)), float(spec.get("density", 1))
+
+
+def tree_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
+    """Where the trees stand, sorted top to bottom so nearer trees overlap farther ones."""
+    key = "illustration_trees"
+    if key in cache:
+        return cache[key]
+    width = plan["resolution"]["width"]
+    height = plan["resolution"]["height"]
+    size, density = _style(plan, "forests")
+    base_height = max(width / TREE_HEIGHT_DIVISOR * size, float(MIN_TREE_PX))
+    fx, fy, draws = _lattice(source.seed, TREE_STREAM, int(round(TREE_COLUMNS * density / size)))
+    row, col = _grid_index(source, fx, fy)
+    grid = fields(source, cache)
+    elevation = source.elevation[row, col]
+    canopy = np.clip(source.canopy[row, col], 0.0, 1.0)
+    biome = np.clip(np.asarray(source.biome_id, dtype=np.int64)[row, col], 0, len(BIOMES) - 1)
+    snow = grid["snow"][row, col]
+    water = (elevation <= 0.0) | source.lake[row, col] | source.salt_pan[row, col]
+    volcanic = grid["volcanic"][row, col]
+    fantasy = np.asarray(source.fantasy_id)[row, col]
+    chance = np.clip(canopy, 0, 1) ** 0.85 * 1.1 * (1.0 - snow) * (1.0 - 0.7 * volcanic)
+    live = ~water & ~_TREELESS[biome] & (canopy > 0.1) & (draws[:, 0] < chance)
+    kind = TREE_KIND_BY_BIOME[biome]
+    kind = np.where(_MIXED[biome] & (draws[:, 3] < 0.3), 0, kind)
+    # Dead trees: on ash, in blighted country, a rare one in dry country, and
+    # a few at the treeline where the snow begins.
+    dead_chance = (np.where(volcanic > 0.3, 0.28 * volcanic, 0.0)
+                   + np.where(_DRY[biome] & (canopy < 0.3), 0.045, 0.0)
+                   + np.where(np.isin(fantasy, FANTASY_BLIGHT), 0.3, 0.0)
+                   + np.where((snow > 0.3) & (snow < 0.75) & (canopy > 0.2), 0.12, 0.0))
+    dead = ~water & ~live & ~_TREELESS[biome] & (draws[:, 3] < dead_chance)
+    marsh = ~water & ~live & ~dead & _MARSH[biome] & (canopy < 0.55) & (draws[:, 3] < 0.6)
+    kind = np.where(dead, 3, np.where(marsh, 4, kind))
+    keep = live | dead | marsh
+    tree_height = base_height * (0.7 + 0.6 * draws[:, 1]) * np.where(live, 0.85 + 0.3 * canopy, 0.8)
+    placed = {
+        "x": (fx * width)[keep], "y": (fy * height)[keep],
+        "height": np.maximum(np.rint(tree_height[keep]), MIN_TREE_PX).astype(np.int64),
+        "kind": kind[keep].astype(np.int64),
+        "variant": (draws[keep, 2] * VARIANTS).astype(np.int64) % VARIANTS,
+        "mirror": draws[keep, 4] < 0.5,
+    }
+    order = np.lexsort((placed["x"], placed["y"]))
+    cache[key] = {name: values[order] for name, values in placed.items()}
+    return cache[key]
+
+
+def relief_placements(source, plan, cache: Dict[str, Any]) -> Dict[str, np.ndarray]:
+    """Mountain and hill glyphs, sorted top to bottom."""
+    key = "illustration_relief"
+    if key in cache:
+        return cache[key]
+    width = plan["resolution"]["width"]
+    height = plan["resolution"]["height"]
+    size, density = _style(plan, "mountains")
+    base_width = max(width / MOUNTAIN_WIDTH_DIVISOR * size, float(MIN_RELIEF_PX))
+    fx, fy, draws = _lattice(source.seed, RELIEF_STREAM, int(round(RELIEF_COLUMNS * density / size)))
+    row, col = _grid_index(source, fx, fy)
+    grid = fields(source, cache)
+    elevation = source.elevation[row, col]
+    rise = grid["prominence"][row, col]
+    snow = grid["snow"][row, col]
+    water = (elevation <= 0.0) | source.lake[row, col] | source.salt_pan[row, col]
+    biome = np.clip(np.asarray(source.biome_id, dtype=np.int64)[row, col], 0, len(BIOMES) - 1)
+    icy = biome == _ICE_CAP
+    score = np.clip(rise / 700.0, 0.0, 1.0) * np.clip((elevation - 250.0) / 400.0, 0.0, 1.0)
+    score = np.where(icy, score * np.clip((rise - 900.0) / 900.0, 0.0, 1.0), score)
+    mountain = ~water & (score > 0.22) & (draws[:, 0] < score * 1.15)
+    hill_chance = np.clip((rise - 60.0) / 350.0, 0.0, 1.0) * 0.9 * ~icy
+    hill = ~water & ~mountain & (elevation > 20.0) & (score <= 0.5) & (draws[:, 0] < hill_chance)
+    # Volcanoes: a few of the peaks on volcanic ground, and the odd shield
+    # cone rising from a hotspot plain or island.
+    volcanic = grid["volcanic"][row, col]
+    volcano = ((mountain & (volcanic > 0.35) & (draws[:, 3] < 0.2 * volcanic))
+               | (~water & ~mountain & (volcanic > 0.6) & (elevation > 100.0) & (draws[:, 3] < 0.05)))
+    mountain &= ~volcano
+    hill &= ~volcano
+    keep = mountain | hill | volcano
+    glyph_width = np.where(
+        mountain | volcano,
+        base_width * (0.55 + 0.75 * np.clip(rise / 1600.0, 0.0, 1.0)) * (0.85 + 0.3 * draws[:, 1]),
+        base_width * 0.45 * (0.8 + 0.4 * draws[:, 1]))
+    glyph_width = np.where(volcano, np.maximum(glyph_width * 1.25, base_width * 1.15), glyph_width)
+    level = np.select([snow < 0.08, snow < 0.4, snow < 0.75], [0, 1, 2], 3)
+    placed = {
+        "x": (fx * width)[keep], "y": (fy * height)[keep],
+        "width": np.maximum(np.rint(glyph_width[keep]), MIN_RELIEF_PX).astype(np.int64),
+        "kind": np.select([mountain, hill], [0, 1], 2)[keep].astype(np.int64),
+        "snow": np.where(mountain, level, 0)[keep].astype(np.int64),
+        "variant": (draws[keep, 2] * VARIANTS).astype(np.int64) % VARIANTS,
+        "mirror": draws[keep, 4] < 0.5,
+    }
+    order = np.lexsort((placed["x"], placed["y"]))
+    cache[key] = {name: values[order] for name, values in placed.items()}
+    return cache[key]
+
+
+# ---------------------------------------------------------------------------
+# Stamps
+# ---------------------------------------------------------------------------
+
+def _line_width(unit: float, fraction: float) -> int:
+    return max(1, int(round(unit * SUPERSAMPLE * fraction)))
+
+
+def _mask(size: Tuple[int, int], polygon) -> Image.Image:
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).polygon(polygon, fill=255)
+    return mask
+
+
+def _paint_mask(image: Image.Image, mask: Image.Image, color) -> None:
+    layer = Image.new("RGBA", image.size, tuple(color) + (255,))
+    image.paste(layer, (0, 0), mask)
+
+
+def _feather_bottom(image: Image.Image, start: float, end: float, floor: float) -> Image.Image:
+    """Fade a stamp's alpha towards its base so it settles into the paint."""
+    width, height = image.size
+    rows = (np.arange(height) + 0.5) / height
+    fade = 1.0 - (1.0 - floor) * np.clip((rows - start) / max(end - start, 1e-6), 0.0, 1.0)
+    alpha = np.asarray(image.getchannel("A"), dtype=np.float32) * fade[:, None]
+    image.putalpha(Image.fromarray(np.clip(alpha, 0, 255).astype(np.uint8), "L"))
+    return image
+
+
+def _shadow_layer(size: Tuple[int, int], box, blur: float, strength: int) -> Image.Image:
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).ellipse(box, fill=(20, 30, 20, strength))
+    return layer.filter(ImageFilter.GaussianBlur(blur)) if blur > 0.3 else layer
+
+
+def _finish(big: Image.Image, target: Tuple[int, int]) -> Image.Image:
+    return big.resize(target, Image.Resampling.LANCZOS)
+
+
+class Stamps:
+    """Procedural sprites, rendered once per size and shape and reused."""
+
+    def __init__(self, seed: int):
+        self.seed = int(seed)
+        self.cache: Dict[Any, Tuple[Image.Image, int, int]] = {}
+
+    def _store(self, key, value):
+        if len(self.cache) >= STAMP_CACHE_LIMIT:
+            self.cache.clear()
+        self.cache[key] = value
+        return value
+
+    def _mirrored(self, key, builder):
+        base_key = key[:-1]
+        if key in self.cache:
+            return self.cache[key]
+        if base_key not in self.cache:
+            self._store(base_key, builder())
+        image, ax, ay = self.cache[base_key]
+        if not key[-1]:
+            return image, ax, ay
+        flipped = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        return self._store(key, (flipped, image.width - 1 - ax, ay))
+
+    # -- trees ------------------------------------------------------------
+
+    def tree(self, kind: int, variant: int, height: int, mirror: bool):
+        key = ("tree", int(kind), int(variant), int(height), bool(mirror))
+        return self._mirrored(key, lambda: self._draw_tree(int(kind), int(variant), int(height)))
+
+    def _draw_tree(self, kind: int, variant: int, height: int):
+        name = TREE_KINDS[kind]
+        fill, lit, ink, trunk = TREE_PALETTES[name]
+        rng = _rng(self.seed, STAMP_STREAM, kind, variant)
+        target = (max(2, int(round(height * 1.55))), max(2, int(round(height * 1.25))))
+        anchor = (int(round(height * 0.7)), int(round(height * 1.0)))
+        h = height * SUPERSAMPLE
+        size = (target[0] * SUPERSAMPLE, target[1] * SUPERSAMPLE)
+
+        def at(x, y):
+            return ((x + 0.7) * h, (y + 0.02) * h)
+
+        image = _shadow_layer(size, [at(0.05 - 0.42, 0.93), at(0.05 + 0.42, 1.12)], h * 0.05,
+                              92 if name not in ("dead", "marsh") else 50)
+        draw = ImageDraw.Draw(image)
+        line = _line_width(height, 0.045)
+        if name == "dead":
+            # A bare, tapering trunk with a few forked branches.
+            lean = rng.uniform(-0.08, 0.08)
+            trunk_points = [at(-0.07, 1.0), at(0.07, 1.0), at(0.03 + lean, 0.12), at(-0.02 + lean, 0.12)]
+            draw.polygon(trunk_points, fill=fill + (255,), outline=ink + (255,), width=max(1, line // 2))
+            draw.line([at(-0.04, 1.0), at(-0.01 + lean, 0.15)], fill=lit + (255,), width=max(1, line // 2))
+            for index in range(3 + variant % 2):
+                y = 0.22 + index * 0.17 + rng.uniform(-0.04, 0.04)
+                side = -1 if (index + variant) % 2 else 1
+                x0 = lean * (1 - y)
+                x1 = x0 + side * rng.uniform(0.22, 0.4)
+                y1 = y - rng.uniform(0.12, 0.24)
+                draw.line([at(x0, y), at(x1, y1)], fill=ink + (255,), width=max(1, int(line * 0.8)))
+                x2 = x1 + side * rng.uniform(0.05, 0.14)
+                draw.line([at((x0 + x1) / 2, (y + y1) / 2), at(x2, y1 - rng.uniform(0.02, 0.1))], fill=ink + (230,), width=max(1, line // 2))
+                draw.line([at(x1, y1), at(x1 + side * 0.06, y1 - 0.09)], fill=ink + (230,), width=max(1, line // 2))
+            draw.line([at(lean, 0.12), at(lean + rng.uniform(-0.1, 0.1), -0.02)], fill=ink + (255,), width=max(1, line // 2))
+        elif name == "marsh":
+            # A tuft of reeds over a dash of standing water.
+            draw.line([at(-0.32, 1.02), at(0.36, 1.02)], fill=trunk + (150,), width=max(1, line // 2))
+            blades = 7 + variant % 3
+            for index in range(blades):
+                x1 = -0.42 + 0.84 * index / (blades - 1) + rng.uniform(-0.04, 0.04)
+                y1 = rng.uniform(0.15, 0.5)
+                colour = lit if index % 2 else fill
+                draw.line([at(rng.uniform(-0.08, 0.08), 1.0), at(x1 * 0.6, (1.0 + y1) / 2), at(x1, y1)],
+                          fill=colour + (255,), width=max(1, int(line * 0.8)), joint="curve")
+            draw.line([at(0.0, 1.0), at(0.02, 0.22)], fill=ink + (200,), width=max(1, line // 2))
+        elif name == "pine":
+            tiers = 3 + (variant % 2)
+            ys = np.linspace(0.0, 0.9, tiers + 1)
+            widths = np.linspace(0.0, 0.42, tiers + 1) * rng.uniform(0.9, 1.1, tiers + 1)
+            left, right = [], []
+            for index in range(1, tiers + 1):
+                y, w = ys[index], widths[index]
+                inner = 0.55 + 0.1 * rng.random()
+                left += [at(-w, y), at(-w * inner, y)]
+                right += [at(w, y), at(w * inner, y)]
+            left = left[:-1] + [at(-0.06, 0.9), at(-0.06, 1.0)]
+            right = right[:-1] + [at(0.06, 0.9), at(0.06, 1.0)]
+            outline = [at(0.0, 0.0)] + left + right[::-1]
+            draw.polygon(outline, fill=fill + (255,), outline=ink + (255,), width=line)
+            silhouette = _mask(size, outline)
+            lit_half = _mask(size, [at(-0.5, -0.1), at(0.02, -0.1), at(0.02, 0.9), at(-0.5, 0.9)])
+            lit_mask = Image.fromarray(np.minimum(np.asarray(silhouette), np.asarray(lit_half)))
+            inner_lit = Image.new("RGBA", size, lit + (255,))
+            inner_lit.putalpha(lit_mask.filter(ImageFilter.MinFilter(max(3, line | 1))))
+            image.alpha_composite(inner_lit)
+            draw.line([at(-0.06, 0.9), at(-0.06, 1.0), at(0.06, 1.0), at(0.06, 0.9)], fill=trunk + (255,), width=line)
+            for index in range(1, tiers):
+                y = ys[index] + 0.05
+                draw.line([at(0.0, y - 0.12), at(0.12 + 0.04 * index, y + 0.03)], fill=ink + (140,), width=max(1, line // 2))
+        else:
+            wide = 1.0 if name == "broadleaf" else 1.25
+            crowns = [(0.0, 0.38, 0.3), (-0.24 * wide, 0.5, 0.22), (0.24 * wide, 0.5, 0.22), (0.0, 0.18, 0.24),
+                      (-0.17 * wide, 0.28, 0.2), (0.17 * wide, 0.28, 0.2), (-0.36 * wide, 0.6, 0.15), (0.36 * wide, 0.6, 0.15)]
+            crowns = [(x + rng.uniform(-0.04, 0.04), y + rng.uniform(-0.03, 0.03), r * rng.uniform(0.92, 1.08))
+                      for x, y, r in crowns]
+            trunk_top = 0.7 if name == "broadleaf" else 0.62
+            draw.line([at(0.0, trunk_top), at(0.03, 1.0)], fill=trunk + (255,), width=max(2, int(line * 1.6)))
+            union = Image.new("L", size, 0)
+            union_draw = ImageDraw.Draw(union)
+            for x, y, r in crowns:
+                x0, y0 = at(x - r, y - r)
+                x1, y1 = at(x + r, y + r)
+                union_draw.ellipse([x0, y0, x1, y1], fill=255)
+            outline_mask = union.filter(ImageFilter.MaxFilter(max(3, line | 1)))
+            _paint_mask(image, outline_mask, ink)
+            _paint_mask(image, union, fill)
+            highlight = Image.new("L", size, 0)
+            highlight_draw = ImageDraw.Draw(highlight)
+            for x, y, r in crowns:
+                x0, y0 = at(x - r * 0.72 - 0.07, y - r * 0.72 - 0.07)
+                x1, y1 = at(x + r * 0.72 - 0.07, y + r * 0.72 - 0.07)
+                highlight_draw.ellipse([x0, y0, x1, y1], fill=255)
+            shade = Image.new("L", size, 0)
+            shade_draw = ImageDraw.Draw(shade)
+            for x, y, r in crowns:
+                x0, y0 = at(x - r * 0.9 + 0.08, y - r * 0.9 + 0.12)
+                x1, y1 = at(x + r * 0.9 + 0.08, y + r * 0.9 + 0.12)
+                shade_draw.ellipse([x0, y0, x1, y1], fill=255)
+            inner = union.filter(ImageFilter.MinFilter(max(3, line | 1)))
+            dark = tuple(int(c * 0.72) for c in fill)
+            _paint_mask(image, Image.fromarray(np.minimum(np.asarray(shade), np.asarray(inner))), dark)
+            _paint_mask(image, Image.fromarray(np.minimum(np.asarray(highlight), np.asarray(inner))), lit)
+            if name == "tropical":
+                for angle in np.linspace(-2.6, -0.5, 4) + rng.uniform(-0.15, 0.15, 4):
+                    x, y = 0.0, 0.34
+                    draw.line([at(x, y), at(x + math.cos(angle) * 0.42, y + math.sin(angle) * 0.3 + 0.05)],
+                              fill=ink + (150,), width=max(1, line // 2))
+        return _finish(image, target), anchor[0], anchor[1]
+
+    # -- mountains and hills ----------------------------------------------
+
+    def mountain(self, variant: int, width: int, snow: int, mirror: bool):
+        key = ("mountain", int(variant), int(width), int(snow), bool(mirror))
+        return self._mirrored(key, lambda: self._draw_mountain(int(variant), int(width), int(snow)))
+
+    def hill(self, variant: int, width: int, mirror: bool):
+        key = ("hill", int(variant), int(width), bool(mirror))
+        return self._mirrored(key, lambda: self._draw_hill(int(variant), int(width)))
+
+    def volcano(self, variant: int, width: int, mirror: bool):
+        key = ("volcano", int(variant), int(width), bool(mirror))
+        return self._mirrored(key, lambda: self._draw_volcano(int(variant), int(width)))
+
+    def _draw_volcano(self, variant: int, width: int):
+        rng = _rng(self.seed, STAMP_STREAM, 30, variant)
+        target = (max(2, int(round(width * 1.24))), max(2, int(round(width * 1.44))))
+        anchor = (int(round(width * 0.62)), int(round(width * 1.26)))
+        w = width * SUPERSAMPLE
+        size = (target[0] * SUPERSAMPLE, target[1] * SUPERSAMPLE)
+        base_y = 0.72
+        top = 0.28 + rng.uniform(-0.04, 0.04)
+        crater = 0.09 + rng.uniform(0.0, 0.04)
+
+        def at(x, y):
+            return ((x + 0.62) * w, (y + 0.54) * w)
+
+        def flank(sign):
+            points = []
+            for t, y in ((0.32, 0.6), (0.2, 0.46), (0.13, 0.36)):
+                points.append((sign * (t + rng.uniform(-0.02, 0.02)), y + rng.uniform(-0.02, 0.02)))
+            return points
+
+        left = [(-0.5, base_y)] + flank(-1) + [(-crater, top)]
+        right = [(crater, top)] + flank(1)[::-1] + [(0.5, base_y)]
+        crease_x = rng.uniform(0.0, 0.08)
+        silhouette = left + right
+        left_face = left + [(crease_x, base_y)]
+        right_face = right + [(crease_x, base_y), (crease_x * 0.4, top)]
+        to_px = lambda pts: [at(x, y) for x, y in pts]
+
+        image = _shadow_layer(size, [at(-0.5, base_y - 0.05), at(0.56, base_y + 0.12)], w * 0.04, 84)
+        # Smoke first, so the cone sits in front of its own plume.
+        plume = Image.new("RGBA", size, (0, 0, 0, 0))
+        plume_draw = ImageDraw.Draw(plume)
+        drift = rng.uniform(0.15, 0.35)
+        for t in np.linspace(0.0, 1.0, 6):
+            cx, cy = drift * t + rng.uniform(-0.03, 0.03), top - 0.04 - 0.5 * t
+            r = 0.08 + 0.2 * t
+            plume_draw.ellipse([at(cx - r, cy - r * 0.8), at(cx + r, cy + r * 0.8)], fill=SMOKE + (int(235 - 110 * t),))
+        image.alpha_composite(plume.filter(ImageFilter.GaussianBlur(w * 0.025)))
+        _paint_mask(image, _mask(size, to_px(left_face)), VOLCANO_LIT)
+        _paint_mask(image, _mask(size, to_px(right_face)), VOLCANO_SHADE)
+        rows = (np.arange(size[1]) + 0.5) / w - 0.54
+        foot = np.clip((rows - 0.5) / (base_y - 0.5), 0.0, 1.0) ** 1.3 * 0.7
+        foot_mask = Image.fromarray(np.rint(np.broadcast_to(foot[:, None], size[::-1]) * 255).astype(np.uint8), "L")
+        foot_layer = Image.new("RGBA", size, ROCK_FOOT + (255,))
+        foot_layer.putalpha(Image.fromarray(np.minimum(np.asarray(foot_mask), np.asarray(_mask(size, to_px(silhouette))))))
+        image.alpha_composite(foot_layer)
+        draw = ImageDraw.Draw(image)
+        line = _line_width(width, 0.013)
+        # Lava down the flanks, then the glowing crater.
+        for sign in (-1, 1):
+            for _ in range(1 + rng.integers(0, 2)):
+                x0 = sign * crater * rng.uniform(0.3, 0.9)
+                length = rng.uniform(0.12, 0.3)
+                x1 = x0 + sign * length * rng.uniform(0.5, 0.9)
+                draw.line([at(x0, top + 0.01), at(x1, top + length)], fill=LAVA + (220,), width=max(1, int(line * 1.4)), joint="curve")
+        glow = Image.new("RGBA", size, (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse([at(-crater * 2.2, top - 0.1), at(crater * 2.2, top + 0.12)], fill=LAVA + (150,))
+        image.alpha_composite(glow.filter(ImageFilter.GaussianBlur(w * 0.03)))
+        draw.ellipse([at(-crater * 1.15, top - 0.045), at(crater * 1.15, top + 0.045)], fill=LAVA + (255,))
+        draw.ellipse([at(-crater * 0.55, top - 0.022), at(crater * 0.55, top + 0.022)], fill=LAVA_CORE + (255,))
+        draw.line(to_px(silhouette), fill=VOLCANO_INK + (215,), width=line, joint="curve")
+        draw.line(to_px([(crease_x * 0.4, top + 0.03), (crease_x, base_y)]), fill=VOLCANO_INK + (140,), width=line)
+        for t in np.linspace(0.25, 0.8, 3):
+            x0 = crease_x * t
+            y0 = top + (base_y - top) * t
+            draw.line([at(x0, y0), at(x0 + rng.uniform(0.1, 0.2), min(y0 + rng.uniform(0.04, 0.1), base_y - 0.03))],
+                      fill=VOLCANO_INK + (80,), width=max(1, line // 2))
+        image = _feather_bottom(image, 0.84, 0.92, 0.22)
+        return _finish(image, target), anchor[0], anchor[1]
+
+    def _draw_mountain(self, variant: int, width: int, snow: int):
+        rng = _rng(self.seed, STAMP_STREAM, 10, variant)
+        target = (max(2, int(round(width * 1.24))), max(2, int(round(width * 0.94))))
+        anchor = (int(round(width * 0.62)), int(round(width * 0.76)))
+        w = width * SUPERSAMPLE
+        size = (target[0] * SUPERSAMPLE, target[1] * SUPERSAMPLE)
+        base_y = 0.72
+
+        def at(x, y):
+            return ((x + 0.62) * w, (y + 0.04) * w)
+
+        summit = (rng.uniform(-0.2, 0.2), rng.uniform(0.0, 0.22))
+        shoulders = 3 + variant % 2
+        bump_side, bump_at = rng.integers(0, 2), rng.integers(1, shoulders)
+
+        def ridge(x_start, x_end, y_start, y_end, side):
+            points = []
+            for index in range(1, shoulders + 1):
+                t = index / (shoulders + 1)
+                x = x_start + (x_end - x_start) * t + rng.uniform(-0.03, 0.03)
+                y = y_start + (y_end - y_start) * (t ** 1.3) + rng.uniform(-0.05, 0.04)
+                if side == bump_side and index == bump_at:
+                    y -= rng.uniform(0.08, 0.16)
+                points.append((x, min(max(y, 0.02), base_y - 0.02)))
+            return points
+
+        left_ridge = ridge(-0.5, summit[0], base_y, summit[1], 0)
+        right_ridge = ridge(0.5, summit[0], base_y, summit[1], 1)[::-1]
+        crease_x = summit[0] + rng.uniform(0.08, 0.16)
+        crease = [(summit[0] + (crease_x - summit[0]) * t + rng.uniform(-0.03, 0.03), summit[1] + (base_y - summit[1]) * t)
+                  for t in (0.3, 0.6, 0.85)]
+        silhouette = [(-0.5, base_y)] + left_ridge + [summit] + right_ridge + [(0.5, base_y)]
+        left_face = [(-0.5, base_y)] + left_ridge + [summit] + crease + [(crease_x, base_y)]
+        right_face = [summit] + right_ridge + [(0.5, base_y), (crease_x, base_y)] + crease[::-1]
+        to_px = lambda pts: [at(x, y) for x, y in pts]
+
+        image = _shadow_layer(size, [at(-0.5, base_y - 0.05), at(0.56, base_y + 0.12)], w * 0.04, 84)
+        left_mask = _mask(size, to_px(left_face))
+        right_mask = _mask(size, to_px(right_face))
+        _paint_mask(image, left_mask, ROCK_LIT)
+        _paint_mask(image, right_mask, ROCK_SHADE)
+        # Green foot: the rock takes the colour of the land it stands on.
+        rows = (np.arange(size[1]) + 0.5) / w - 0.04
+        foot = np.clip((rows - 0.42) / (base_y - 0.42), 0.0, 1.0) ** 1.3 * 0.85
+        foot_mask = Image.fromarray(np.rint(np.broadcast_to(foot[:, None], size[::-1]) * 255).astype(np.uint8), "L")
+        silhouette_mask = _mask(size, to_px(silhouette))
+        foot_layer = Image.new("RGBA", size, ROCK_FOOT + (255,))
+        foot_layer.putalpha(Image.fromarray(np.minimum(np.asarray(foot_mask), np.asarray(silhouette_mask))))
+        image.alpha_composite(foot_layer)
+        if snow > 0:
+            line_y = {1: 0.2, 2: 0.36, 3: 0.6}[min(snow, 3)]
+            jag = [(x, line_y + (0.05 if index % 2 else -0.03) + rng.uniform(-0.02, 0.02))
+                   for index, x in enumerate(np.linspace(0.6, -0.6, 14))]
+            snow_region = _mask(size, to_px([(-0.6, -0.1), (0.6, -0.1)] + jag))
+            snow_left = np.minimum(np.asarray(snow_region), np.asarray(left_mask))
+            snow_right = np.minimum(np.asarray(snow_region), np.asarray(right_mask))
+            _paint_mask(image, Image.fromarray(snow_left), SNOW_LIT)
+            _paint_mask(image, Image.fromarray(snow_right), SNOW_SHADE)
+        draw = ImageDraw.Draw(image)
+        line = _line_width(width, 0.013)
+        draw.line(to_px(silhouette), fill=ROCK_INK + (215,), width=line, joint="curve")
+        draw.line(to_px([summit] + crease + [(crease_x, base_y)]), fill=ROCK_INK + (150,), width=line, joint="curve")
+        for x, y in left_ridge[1:] + right_ridge[:-1]:
+            end = (x + rng.uniform(-0.06, 0.06), min(y + rng.uniform(0.12, 0.22), base_y - 0.03))
+            draw.line([at(x, y), at(*end)], fill=ROCK_INK + (95,), width=max(1, line // 2))
+        # Hatching down the shaded face gives the rock its grain.
+        for t in np.linspace(0.2, 0.8, 4):
+            x0 = summit[0] + (crease_x - summit[0]) * t
+            y0 = summit[1] + (base_y - summit[1]) * t
+            x1 = x0 + rng.uniform(0.1, 0.22)
+            y1 = min(y0 + rng.uniform(0.04, 0.1), base_y - 0.03)
+            draw.line([at(x0, y0), at(x1, y1)], fill=ROCK_INK + (70,), width=max(1, line // 2))
+        image = _feather_bottom(image, 0.62, 0.8, 0.22)
+        return _finish(image, target), anchor[0], anchor[1]
+
+    def _draw_hill(self, variant: int, width: int):
+        rng = _rng(self.seed, STAMP_STREAM, 20, variant)
+        target = (max(2, int(round(width * 1.1))), max(2, int(round(width * 0.5))))
+        anchor = (int(round(width * 0.55)), int(round(width * 0.38)))
+        w = width * SUPERSAMPLE
+        size = (target[0] * SUPERSAMPLE, target[1] * SUPERSAMPLE)
+        base_y = 0.34
+
+        def at(x, y):
+            return ((x + 0.55) * w, (y + 0.04) * w)
+
+        dome = []
+        for t in np.linspace(0.0, 1.0, 13):
+            angle = math.pi * (1.0 - t)
+            x = math.cos(angle) * 0.5
+            y = base_y - math.sin(angle) * (0.3 + rng.uniform(-0.03, 0.03))
+            dome.append((x, y))
+        crest_x = rng.uniform(-0.05, 0.1)
+        left = [(-0.5, base_y)] + [p for p in dome if p[0] <= crest_x] + [(crest_x, base_y)]
+        right = [p for p in dome if p[0] > crest_x] + [(0.5, base_y), (crest_x, base_y)]
+        image = _shadow_layer(size, [at(-0.45, base_y - 0.04), at(0.55, base_y + 0.1)], w * 0.03, 64)
+        _paint_mask(image, _mask(size, [at(x, y) for x, y in left]), HILL_LIT)
+        _paint_mask(image, _mask(size, [at(x, y) for x, y in right]), HILL_SHADE)
+        draw = ImageDraw.Draw(image)
+        line = _line_width(width, 0.012)
+        draw.line([at(x, y) for x, y in dome], fill=HILL_INK + (140,), width=line, joint="curve")
+        image = _feather_bottom(image, 0.55, 0.8, 0.15)
+        return _finish(image, target), anchor[0], anchor[1]
+
+
+def stamps(source, cache: Dict[str, Any]) -> Stamps:
+    if "illustration_stamps" not in cache:
+        cache["illustration_stamps"] = Stamps(source.seed)
+    return cache["illustration_stamps"]
+
+
+# ---------------------------------------------------------------------------
+# Drawing stamps onto a tile
+# ---------------------------------------------------------------------------
+
+def _blit(image: Image.Image, sprite: Image.Image, left: int, top: int) -> None:
+    """Composite a sprite at absolute window coordinates, clipping at the edge."""
+    x0, y0 = max(left, 0), max(top, 0)
+    x1, y1 = min(left + sprite.width, image.width), min(top + sprite.height, image.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    piece = sprite if (x0 == left and y0 == top and x1 - x0 == sprite.width and y1 - y0 == sprite.height) \
+        else sprite.crop((x0 - left, y0 - top, x1 - left, y1 - top))
+    image.alpha_composite(piece, dest=(x0, y0))
+
+
+def _draw_placed(window, placed: Dict[str, np.ndarray], reach: np.ndarray, fetch) -> np.ndarray:
+    """Draw every placed stamp whose extent reaches this tile, in stored order.
+
+    Positions are rounded in absolute sheet pixels before the window origin is
+    subtracted, so a stamp that straddles two tiles lands on the same pixels in
+    both. Stamps near the seam are repeated one sheet width to either side.
+    """
+    width = window.plan["resolution"]["width"]
+    ox, oy = window.origin
+    image = Image.new("RGBA", window.size, (0, 0, 0, 0))
+    if not len(placed["x"]):
+        return np.asarray(image)
+    x, y = placed["x"], placed["y"]
+    inside_y = (y + reach >= oy) & (y - reach <= oy + window.size[1])
+    for shift in (-width, 0, width):
+        sx = x + shift
+        chosen = np.nonzero(inside_y & (sx + reach >= ox) & (sx - reach <= ox + window.size[0]))[0]
+        for index in chosen:
+            sprite, ax, ay = fetch(index)
+            left = int(round(sx[index])) - ax - ox
+            top = int(round(y[index])) - ay - oy
+            _blit(image, sprite, left, top)
+    return np.asarray(image)
+
+
+def render_forests(window, cache: Dict[str, Any]) -> np.ndarray:
+    placed = tree_placements(window.source, window.plan, cache)
+    sprites = stamps(window.source, cache)
+    reach = placed["height"] * 1.6 + 2
+
+    def fetch(index):
+        return sprites.tree(placed["kind"][index], placed["variant"][index],
+                            placed["height"][index], placed["mirror"][index])
+    return _draw_placed(window, placed, reach, fetch)
+
+
+def render_mountains(window, cache: Dict[str, Any]) -> np.ndarray:
+    placed = relief_placements(window.source, window.plan, cache)
+    sprites = stamps(window.source, cache)
+    reach = placed["width"] * np.where(placed["kind"] == 2, 1.8, 1.3) + 2
+
+    def fetch(index):
+        kind = placed["kind"][index]
+        if kind == 0:
+            return sprites.mountain(placed["variant"][index], placed["width"][index],
+                                    placed["snow"][index], placed["mirror"][index])
+        if kind == 2:
+            return sprites.volcano(placed["variant"][index], placed["width"][index], placed["mirror"][index])
+        return sprites.hill(placed["variant"][index], placed["width"][index], placed["mirror"][index])
+    return _draw_placed(window, placed, reach, fetch)
+
+
+# ---------------------------------------------------------------------------
+# Painted land cover and mist
+# ---------------------------------------------------------------------------
+
+def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
+    """Watercolour land cover, wet banks, a luminous shoreline and sea ice."""
+    from .render_studio import _rgba, sample_categorical, sample_continuous, sample_mask
+
+    grid = fields(window.source, cache)
+    width = window.plan["resolution"]["width"]
+    detail = float(window.plan.get("detail", 0.0) or 0.0)
+    biome = np.clip(window.biome, 0, len(BIOMES) - 1)
+    elevation = np.maximum(window.elevation, 0.0)
+    land = window.land
+    canopy = window.canopy
+    mottle = _sample2(window, grid["mottle"])
+    snow = np.clip(sample_continuous(grid["snow"], window.box, window.size), 0.0, 1.0)
+    fine = window.noise if window.noise is not None else np.zeros(window.size[::-1])
+
+    rgb = PAINT_COLORS[biome].astype(np.float64)
+    upland = np.clip((elevation - 900.0) / 1500.0, 0.0, 1.0)[..., None] * 0.35
+    rock = np.clip((elevation - 2200.0) / 1500.0, 0.0, 1.0)[..., None] * 0.7
+    rgb = rgb * (1.0 - upland) + UPLAND * upland
+    rgb = rgb * (1.0 - rock) + ROCK * rock
+    floor = (0.28 * canopy)[..., None]
+    rgb = rgb * (1.0 - floor) + FOREST_FLOOR * floor
+    snowy = snow[..., None]
+    rgb = rgb * (1.0 - snowy) + SNOW * snowy
+    # Ash and cinders on volcanic ground; embers in the Firelands.
+    volcanic = np.clip(sample_continuous(grid["volcanic"], window.box, window.size), 0.0, 1.0)
+    ashen = (0.4 * volcanic * (1.0 - snow))[..., None]
+    rgb = rgb * (1.0 - ashen) + ASH * ashen
+    fantasy = sample_categorical(np.asarray(window.source.fantasy_id, dtype=np.int64), window.box, window.size)
+    ember = (0.35 * (fantasy == FANTASY_FIRELANDS))[..., None]
+    rgb = rgb * (1.0 - ember) + EMBER * ember
+    grain = 1.0 + 0.09 * mottle + 0.07 * detail * fine
+    rgb = rgb * grain[..., None]
+    # Textures that read at any size: dune ridges are counted across the
+    # sheet, streaks and cracks come from fields built once on the grid.
+    fy = (np.arange(window.size[1]) + window.origin[1] + 0.5) / window.plan["resolution"]["height"]
+    fx = (np.arange(window.size[0]) + window.origin[0] + 0.5) / width
+    phase = fy[:, None] * DUNE_ROWS + fx[None, :] * 40.0 + 0.6 * mottle
+    ridges = (0.5 + 0.5 * np.sin(phase * 2.0 * math.pi)) ** 2
+    dune_strength = np.where(_DUNES[biome], 1.0, np.where(_SCRUB[biome], 0.5, 0.0))
+    rgb = rgb * (1.0 - 0.08 * ridges * dune_strength)[..., None]
+    streak = _sample2(window, grid["streak"])
+    rgb = rgb * (1.0 + 0.06 * streak * _GRASS[biome])[..., None]
+    gap = np.maximum(sample_continuous(grid["gap"], window.box, window.size), 0.0)
+    crack = np.clip(1.0 - gap / (CRACK_WIDTH * CRACK_CELL), 0.0, 1.0) ** 0.7
+    floe_edge = np.clip(1.0 - gap / (0.5 * CRACK_CELL), 0.0, 1.0) * 0.5
+    frozen = (biome == BIOME_INDEX["ice_cap"]) | (snow > 0.85)
+    cracked = np.clip(0.55 * crack + 0.12 * floe_edge, 0.0, 1.0) * frozen
+    rgb = rgb * (1.0 - cracked)[..., None] + CRACK * cracked[..., None]
+    rgb = rgb * (1.0 - 0.14 * crack * window.salt_pan)[..., None]
+
+    # Wet banks beside every kind of water, and a glow on the water side of
+    # the shore. Both radii scale with the sheet so tiles keep agreeing.
+    river = sample_mask(window.source.is_river, window.box, window.size) & land
+    water = ~land | window.lake | window.salt_pan
+    wet = _blur_mask((water | river).astype(np.float32), width / 600.0)
+    bank = np.clip(wet * 1.5, 0.0, 1.0) * land
+    rgb = rgb * (1.0 - 0.22 * bank)[..., None]
+
+    glow = np.clip(_blur_mask(land.astype(np.float32), width / 300.0) * 1.6, 0.0, 1.0) * (~land)
+    wash = 0.12 * (0.5 + 0.5 * mottle) * (~land)
+    reef = (0.34 * (0.6 + 0.4 * mottle)) * ((biome == _REEF) & ~land)
+    water_alpha = np.clip(wash + 0.55 * glow + reef, 0.0, 1.0)
+    glow_share = np.where(water_alpha > 0, (0.55 * glow) / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
+    reef_share = np.where(water_alpha > 0, reef / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
+    water_rgb = (np.asarray(WATER_WASH, dtype=np.float64) * (1.0 - glow_share - reef_share)
+                 + np.asarray(SHORE_GLOW, dtype=np.float64) * glow_share + REEF * reef_share)
+
+    # Sea ice: floes cracked along the same network as the caps.
+    ice = np.clip(sample_continuous(window.source.ice, window.box, window.size), 0.0, 1.0)
+    ice_alpha = np.clip((ice - 0.2) / 0.4, 0.0, 1.0) * (0.86 + 0.14 * mottle) * (~land)
+    floes = np.clip(0.6 * crack + 0.15 * floe_edge, 0.0, 1.0)[..., None]
+    ice_rgb = np.asarray(SEA_ICE, dtype=np.float64) * (1.0 + 0.04 * mottle)[..., None]
+    ice_rgb = ice_rgb * (1.0 - floes) + CRACK * floes
+
+    alpha = np.where(land, 1.0, np.maximum(water_alpha, ice_alpha))
+    out = np.where(land[..., None], rgb,
+                   np.where((ice_alpha > water_alpha)[..., None], ice_rgb, water_rgb))
+    return _rgba(out, alpha)
+
+
+def render_clouds(window, cache: Dict[str, Any]) -> np.ndarray:
+    """Soft mist gathered over the highest ground."""
+    from .render_studio import _rgba, sample_continuous
+
+    grid = fields(window.source, cache)
+    noise = _sample2(window, grid["cloud"]) * 0.5 + 0.5
+    high = np.clip(sample_continuous(grid["high"], window.box, window.size), 0.0, 1.0)
+    threshold = 0.99 - 0.5 * high
+    alpha = np.clip((noise - threshold) / 0.24, 0.0, 1.0) ** 0.9 * 0.86
+    if window.noise is not None:
+        alpha = alpha * (0.85 + 0.15 * np.clip(window.noise, -1.0, 1.0))
+    shade = np.clip((noise - threshold) / 0.6, 0.0, 1.0)[..., None]
+    rgb = np.asarray(CLOUD, dtype=np.float64) * (0.93 + 0.07 * shade)
+    return _rgba(np.broadcast_to(rgb, window.size[::-1] + (3,)), alpha)
+
+
+# ---------------------------------------------------------------------------
+# Availability
+# ---------------------------------------------------------------------------
+
+def availability(source, report: Dict[str, Dict[str, Any]]) -> None:
+    """Say, before rendering, which illustrated layers this world can carry."""
+    land = source.elevation > 0.0
+    scratch: Dict[str, Any] = {}
+    if not bool(np.any(land)) and float(np.max(source.ice)) < 0.2:
+        report["paint"].update(available=False, reason="this world has no land or sea ice to paint")
+    else:
+        report["paint"]["source"] = "saved biomes, elevation, canopy and sea ice"
+    canopy = float(np.max(source.canopy[land])) if np.any(land) else 0.0
+    if canopy <= 0.1:
+        report["forests"].update(available=False, reason="no saved canopy is dense enough for trees")
+    else:
+        report["forests"]["source"] = "tree stamps placed by saved canopy density and biome"
+    rise = fields(source, scratch)["prominence"]
+    if not bool(np.any(land & (rise > 60.0))):
+        report["mountains"].update(available=False, reason="no land stands above its surroundings")
+    else:
+        report["mountains"]["source"] = "mountain and hill glyphs placed by saved relief"
+    if float(np.max(source.elevation)) < 1700.0:
+        report["clouds"].update(available=False, reason="no ground is high enough to gather mist")
+    else:
+        report["clouds"]["source"] = "mist over the highest saved ground"

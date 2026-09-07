@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 import pytest
-from world import render_studio as rs
+from world import cartography as cart, render_studio as rs
 
 NODE = shutil.which("node")
 MODULE = Path(__file__).resolve().parents[1] / "web" / "render-recipes.js"
@@ -44,7 +44,7 @@ def test_browser_accepts_builtins_and_rejects_unsafe_or_incompatible_imports():
     """
     result = subprocess.run([NODE, "-e", script, str(MODULE), json.dumps(rs.catalog())], capture_output=True, text=True, check=True)
     output = json.loads(result.stdout)
-    assert output["count"] == 8
+    assert output["count"] == len(cart.RECIPES) == 9
     assert all(output["rejected"])
     assert output["unchanged"]
 
