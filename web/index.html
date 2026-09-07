@@ -3349,11 +3349,18 @@
                      or from a saved world (seed, brief, nations, plates, map
                      and output choices), or an older settings-only file. -->
                 <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
-                        title="A recipe exported from Create or from a saved world, or an older settings-only recipe file">Import recipe</button>
+                        title="Choose a recipe file: one exported from Create or from a saved world, or an older settings-only recipe file">Import from file</button>
                 <input type="file" id="settings-recipe-file" accept="application/json,.json"
                        aria-label="Choose a recipe file to import" hidden>
               </div>
               <p id="settings-recipe-status" class="side-note" role="status" aria-live="polite"></p>
+              <!-- The saved recipes, right where they are saved. The World
+                   shape picker lists the same recipes; testers who saved one
+                   here and found nothing here thought the save had failed. -->
+              <div class="recipe-saved">
+                <span class="eyebrow">Your recipes</span>
+                <ul id="settings-recipe-list" class="recipe-list" aria-label="Your saved recipes"></ul>
+              </div>
             </div>
             <div class="heightfield-upload">
               <span class="eyebrow">Existing map</span>

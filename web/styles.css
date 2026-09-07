@@ -3237,6 +3237,22 @@ input[type=range]::-moz-range-thumb {
 /* A shared button display must not overrule recipe ownership. */
 .side-actions > .btn[hidden],
 .recipe-transfer > .btn[hidden] { display: none; }
+.recipe-saved { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.recipe-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.recipe-list .recipe-list-empty { margin-top: 4px; }
+.recipe-row-load {
+  display: flex; flex-direction: column; gap: 2px; width: 100%;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface-veil); color: var(--ink-2); text-align: left;
+  font: inherit; cursor: pointer;
+}
+.recipe-row-load strong { font-size: 0.8125rem; font-weight: 600; color: inherit; }
+.recipe-row-load span { font-size: 0.6875rem; line-height: 1.4; color: var(--ink-3); }
+.recipe-row-load:hover { border-color: var(--accent-line); color: var(--accent-hi); }
+.recipe-row-load:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.recipe-row.is-current .recipe-row-load {
+  border-color: var(--accent-line); background: var(--accent-dim); color: var(--accent-hi);
+}
 .writing-transfer {
   margin-top: 6px;
   padding-top: 10px;

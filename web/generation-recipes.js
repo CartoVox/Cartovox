@@ -145,6 +145,65 @@
             const button = doc.getElementById?.(id);
             if (button) button.hidden = !mine;
           });
+        renderRecipeList();
+      }
+
+      /* The saved recipes, listed where Save, Export and Import live. The
+         World shape picker holds the same list, but a recipe saved in
+         Advanced settings has to show up in Advanced settings, or the save
+         looks like it did nothing. One row per recipe; the row loads it. */
+      function renderRecipeList() {
+        const host = doc.getElementById?.('settings-recipe-list');
+        if (!host || !host.replaceChildren) return [];
+        const recipes = readRecipes();
+        const selected = elements.headerPresetSelect?.value || null;
+        const presetName = id => (state.presets || [])
+          .find(row => row.id === id)?.name || id;
+        if (!recipes.length) {
+          const empty = doc.createElement('p');
+          empty.className = 'recipe-list-empty side-note';
+          empty.textContent = 'No saved recipes yet. Save as recipe keeps '
+            + 'this whole sheet here and in the World shape list.';
+          host.replaceChildren(empty);
+          return recipes;
+        }
+        const rows = recipes.map((recipe) => {
+          const row = doc.createElement('li');
+          row.className = 'recipe-row';
+          if (recipe.id === selected) row.classList?.add('is-current');
+          const load = doc.createElement('button');
+          load.type = 'button';
+          load.className = 'recipe-row-load';
+          load.dataset.recipeId = recipe.id;
+          if (recipe.id === selected) load.setAttribute?.('aria-current', 'true');
+          const name = doc.createElement('strong');
+          name.textContent = recipe.name;
+          const meta = doc.createElement('span');
+          const count = Object.keys(recipe.overrides || {}).length;
+          meta.textContent = recipe.world
+            ? describeWorld(recipe.world, count)
+            : `${count} setting${count === 1 ? '' : 's'} on ${presetName(recipe.preset)}`;
+          load.title = recipe.id === selected
+            ? 'This recipe is loaded on the sheet'
+            : 'Load this recipe onto the Create sheet';
+          load.append?.(name, meta);
+          row.appendChild(load);
+          return row;
+        });
+        host.replaceChildren(...rows);
+        return recipes;
+      }
+
+      /* One listener on the list host: a row loads its recipe. */
+      function installRecipeList() {
+        const host = doc.getElementById?.('settings-recipe-list');
+        if (!host?.addEventListener) return;
+        host.addEventListener('click', (event) => {
+          const button = event.target?.closest?.('[data-recipe-id]');
+          if (!button) return;
+          const id = button.dataset?.recipeId;
+          if (id) applyRecipe(id);
+        });
       }
 
       /* The world part of a record, bounded for localStorage. A map above
@@ -404,8 +463,8 @@
           elements.headerPresetSelect.value = record.id;
         }
         syncRecipeControls();
-        setRecipeStatus(`Saved "${name}". It is in the World shape list, `
-          + 'under Your recipes, and Export recipe writes it as a file.'
+        setRecipeStatus(`Saved "${name}". It is listed below and in the `
+          + 'World shape list; Export recipe writes it as a file.'
           + (mapDropped ? ' The foundation map was not kept in the list.' : ''));
       }
 
@@ -507,6 +566,7 @@
         };
         writeRecipes([record].concat(authoredRecipes()));
         renderPresetOptions();
+        renderRecipeList();
         return record;
       }
 
@@ -584,6 +644,7 @@
       async function restoreSettingsDraft() {
         const draft = readSettingsDraft();
         settingsDraftReady = true;
+        renderRecipeList();
         if (!draft) {
           setDraftStatus('No unsaved Advanced changes.', 'empty');
           return null;
@@ -712,6 +773,7 @@
       }
 
       installDraftLifecycle();
+      installRecipeList();
 
       return Object.freeze({
         schemaVersion: RECIPE_SCHEMA,
@@ -725,6 +787,7 @@
         newRecipeId,
         currentRecipe,
         syncRecipeControls,
+        renderRecipeList,
         validateRecipe,
         exportCurrentRecipe,
         setRecipeStatus,

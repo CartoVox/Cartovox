@@ -227,6 +227,51 @@ def test_save_keeps_the_whole_sheet_and_export_writes_the_world_recipe_file():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_recipes_are_listed_in_advanced_settings_and_a_row_loads_one():
+    # Testers saved a recipe in Advanced settings and found nothing there:
+    # it only ever went to the World shape picker. The list beside Save,
+    # Export and Import shows every saved recipe and loads it on a click.
+    result = _run(f"""
+      function element(tag){{const node={{tag,children:[],attributes:{{}},dataset:{{}},
+        classList:{{values:new Set(),add(name){{this.values.add(name);}}}},
+        textContent:'',appendChild(child){{this.children.push(child);return child;}},
+        append(...kids){{this.children.push(...kids);}},
+        replaceChildren(...kids){{this.children=kids;}},
+        setAttribute(name,value){{this.attributes[name]=value;}}}};
+        Object.defineProperty(node,'className',{{set(value){{value.split(' ').forEach(name=>this.classList.add(name));}},
+          get(){{return Array.from(this.classList.values).join(' ');}}}});return node;}}
+      const list=element('ul');let clickHandler=null;
+      list.addEventListener=(type,handler)=>{{if(type==='click')clickHandler=handler;}};
+      const listDocument={{getElementById:id=>id==='settings-recipe-list'?list:nodes.get(id)||null,
+        createElement:tag=>element(tag)}};
+      const controller=recipeModule.create({{...base,document:listDocument,
+        collectWorldRecipe:()=>({{seed:9,preset:'balanced',overrides:{{width:120}},quick:true}})}});
+      await controller.restoreSettingsDraft();
+      const emptyText=list.children[0].textContent;
+      overrides={{width:120}};
+      await controller.saveCurrentRecipe();
+      const rows=list.children.map(row=>({{current:row.classList.values.has('is-current'),
+        id:row.children[0].dataset.recipeId,name:row.children[0].children[0].textContent,
+        meta:row.children[0].children[1].textContent}}));
+      select.value='islands';controller.syncRecipeControls();
+      const afterSwitch=list.children.map(row=>row.classList.values.has('is-current'));
+      const load=list.children[0].children[0];
+      await clickHandler({{target:{{closest:()=>load}}}});
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({{emptyText,rows,afterSwitch,selected:select.value,
+        status:nodes.get('settings-recipe-status').textContent}}));
+    """)
+    assert "No saved recipes yet" in result["emptyText"]
+    assert result["rows"] == [{
+        "current": True, "id": "recipe-1", "name": "My recipe",
+        "meta": "seed 9, 1 setting, Quick output",
+    }]
+    assert result["afterSwitch"] == [False]
+    assert result["selected"] == "recipe-1"
+    assert result["status"].startswith('Loaded "My recipe"')
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_saved_world_recipe_is_applied_whole_and_the_tab_stays_put():
     result = _run(f"""
       const world={json.dumps(WORLD)};

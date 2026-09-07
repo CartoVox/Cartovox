@@ -1447,14 +1447,15 @@ reviewed baseline; the full source gate runs it.
 
 Advanced Settings has 288 inputs. A **recipe** is a name for a combination you
 arrived at: the preset you started from, plus the settings you changed on top
-of it. Recipes appear in the **World shape** list beside the built-in presets,
-under *Your recipes*.
+of it. Recipes are listed under *Your recipes* in Advanced Settings, right
+below Save, Export and Import, and in the **World shape** list beside the
+built-in presets. A row in that list loads the recipe onto the sheet.
 
 - **Save as recipe** — beside Advanced Settings' Generate button. Names what is
   currently on the sheet.
-- **Export / Import** — a recipe is a small JSON file. Importing previews it
-  and asks before anything is applied; choosing a file never changes the sheet
-  on its own.
+- **Export recipe / Import from file** — a recipe is a small JSON file.
+  Importing previews it and asks before anything is applied; choosing a file
+  never changes the sheet on its own.
 - **Build another like this** — in the World tab's *How this world was built*
   panel. Loads that world's preset and settings into Create. The **seed is not
   copied**, so you get a different world built the same way.

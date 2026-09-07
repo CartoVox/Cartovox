@@ -12,6 +12,7 @@ import atexit
 import html
 import logging
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -84,6 +85,73 @@ p {{ line-height:1.55; color:#b7bdc9; }}
 <p>{safe_message}</p>{log_note}</main></body></html>"""
 
 
+MAX_CLIPBOARD_CHARS = 64 * 1024
+
+
+def _windows_clipboard_text() -> str:
+    """Read CF_UNICODETEXT straight from user32; no console window flashes."""
+    import ctypes
+
+    CF_UNICODETEXT = 13
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    user32.GetClipboardData.restype = ctypes.c_void_p
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+    if not user32.OpenClipboard(None):
+        raise OSError("The clipboard is in use by another application.")
+    try:
+        handle = user32.GetClipboardData(CF_UNICODETEXT)
+        if not handle:
+            return ""
+        pointer = kernel32.GlobalLock(handle)
+        if not pointer:
+            return ""
+        try:
+            return ctypes.wstring_at(pointer)
+        finally:
+            kernel32.GlobalUnlock(handle)
+    finally:
+        user32.CloseClipboard()
+
+
+def _clipboard_text() -> str:
+    """Return the system clipboard as text using only what each OS ships.
+
+    The activation page asks for this when the embedded browser refuses
+    ``navigator.clipboard.readText`` (WebView2 does without a permission
+    handler). Nothing is written back; nothing but text is read.
+    """
+    if os.name == "nt":
+        try:
+            return _windows_clipboard_text()
+        except (OSError, AttributeError, ValueError):
+            commands = [[
+                "powershell", "-NoProfile", "-NonInteractive", "-Command",
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw",
+            ]]
+    elif sys.platform == "darwin":
+        commands = [["pbpaste"]]
+    else:
+        commands = [
+            ["wl-paste", "--no-newline"],
+            ["xclip", "-selection", "clipboard", "-o"],
+            ["xsel", "--clipboard", "--output"],
+        ]
+    for command in commands:
+        try:
+            result = subprocess.run(
+                command, capture_output=True, timeout=5, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0:
+            return result.stdout.decode("utf-8", errors="replace")
+    raise OSError("No clipboard reader is available on this computer.")
+
+
 def _activation_html() -> str:
     """Return the self-contained first-launch gate for controlled beta builds."""
     return """<!doctype html>
@@ -115,13 +183,30 @@ button:disabled { opacity:.55; cursor:wait; }
 #status.error { color:var(--bad); }
 .privacy { margin-top:26px; padding-top:18px; border-top:1px solid var(--line);
   font-size:13px; }
+.field-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.field-head label { margin-bottom:8px; }
+button.ghost { padding:6px 12px; color:var(--copy); background:transparent;
+  border:1px solid #464d59; font-weight:600; font-size:13px; }
+button.ghost:hover { border-color:var(--gold); color:var(--gold); }
+#menu { position:fixed; z-index:10; min-width:172px; margin:0; padding:6px;
+  list-style:none; border:1px solid #464d59; border-radius:10px;
+  background:#1f232b; box-shadow:0 12px 40px #000a; }
+#menu[hidden] { display:none; }
+#menu button { display:flex; width:100%; justify-content:space-between; gap:18px;
+  padding:8px 10px; border-radius:7px; color:var(--copy); background:transparent;
+  font:500 14px system-ui,sans-serif; text-align:left; }
+#menu button:hover, #menu button:focus-visible { background:#2b3039; color:var(--gold); outline:0; }
+#menu button:disabled { opacity:.4; cursor:default; background:transparent; color:var(--copy); }
+#menu kbd { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); }
 </style></head><body><main>
 <div class="eyebrow">Private technical alpha</div>
 <h1>Unlock Atlas Studio</h1>
 <p>This build is limited to invited testers. Paste the unique beta key sent to
 you by the project owner. Activation happens entirely on this computer.</p>
 <form id="activation-form">
-  <label for="key">Beta access key</label>
+  <div class="field-head"><label for="key">Beta access key</label>
+    <button id="paste" class="ghost" type="button"
+      title="Paste the key from the clipboard">Paste</button></div>
   <textarea id="key" name="key" spellcheck="false" autocomplete="off"
     placeholder="ATLAS-BETA-1.…" required></textarea>
   <div class="actions"><button id="activate" type="submit">Unlock Atlas</button>
@@ -129,13 +214,92 @@ you by the project owner. Activation happens entirely on this computer.</p>
 </form>
 <p class="privacy">No account, telemetry, or internet connection is required.
 The key is stored only in Atlas Studio's private application-data folder.</p>
-</main><script>
+</main>
+<ul id="menu" role="menu" aria-label="Key box" hidden>
+  <li><button type="button" role="menuitem" data-command="paste">Paste <kbd>⌘/Ctrl+V</kbd></button></li>
+  <li><button type="button" role="menuitem" data-command="cut">Cut <kbd>⌘/Ctrl+X</kbd></button></li>
+  <li><button type="button" role="menuitem" data-command="copy">Copy <kbd>⌘/Ctrl+C</kbd></button></li>
+  <li><button type="button" role="menuitem" data-command="select-all">Select all <kbd>⌘/Ctrl+A</kbd></button></li>
+</ul>
+<script>
 const form = document.getElementById('activation-form');
 const button = document.getElementById('activate');
 const status = document.getElementById('status');
 function show(message, error=false) {
   status.textContent = message; status.classList.toggle('error', error);
 }
+// The embedded browser hides its own right-click menu, so testers who copy
+// the key from an email had no Paste to reach for. This menu, and the Paste
+// button, read the clipboard: the page's own clipboard API first, then the
+// native bridge when the browser refuses (WebView2 does without a prompt).
+const key = document.getElementById('key');
+const menu = document.getElementById('menu');
+async function readClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) return text;
+  } catch (_error) { /* Fall through to the native bridge. */ }
+  const bridge = window.pywebview?.api?.read_clipboard;
+  if (!bridge) return '';
+  const result = await bridge();
+  if (!result?.ok) throw new Error(result?.error || 'The clipboard could not be read.');
+  return result.text || '';
+}
+async function pasteKey() {
+  let text = '';
+  try { text = await readClipboard(); }
+  catch (error) { show(error?.message || 'The clipboard could not be read.', true); return; }
+  if (!text) { show('The clipboard has no text to paste.', true); key.focus(); return; }
+  const start = key.selectionStart ?? key.value.length;
+  const end = key.selectionEnd ?? start;
+  key.setRangeText(text, start, end, 'end');
+  key.dispatchEvent(new Event('input', { bubbles: true }));
+  key.focus();
+  show('');
+}
+function hideMenu() { menu.hidden = true; }
+function openMenu(x, y) {
+  const hasSelection = key.selectionStart !== key.selectionEnd;
+  menu.querySelector('[data-command="cut"]').disabled = !hasSelection;
+  menu.querySelector('[data-command="copy"]').disabled = !hasSelection;
+  menu.hidden = false;
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(x, innerWidth - rect.width - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, innerHeight - rect.height - 8))}px`;
+  menu.querySelector('[data-command="paste"]').focus();
+}
+function runCommand(command) {
+  hideMenu();
+  if (command === 'paste') { pasteKey(); return; }
+  key.focus();
+  if (command === 'select-all') { key.select(); return; }
+  try { document.execCommand(command); } catch (_error) { /* Nothing to undo. */ }
+}
+key.addEventListener('contextmenu', event => {
+  event.preventDefault();
+  openMenu(event.clientX, event.clientY);
+});
+// Shift+F10 and the keyboard's menu key reach the same menu.
+key.addEventListener('keydown', event => {
+  if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+    event.preventDefault();
+    const rect = key.getBoundingClientRect();
+    openMenu(rect.left + 24, rect.top + 24);
+  }
+});
+menu.addEventListener('click', event => {
+  const item = event.target.closest('[data-command]');
+  if (item && !item.disabled) runCommand(item.dataset.command);
+});
+menu.addEventListener('keydown', event => {
+  if (event.key === 'Escape') { hideMenu(); key.focus(); }
+});
+document.addEventListener('pointerdown', event => {
+  if (!menu.hidden && !menu.contains(event.target)) hideMenu();
+});
+window.addEventListener('blur', hideMenu);
+window.addEventListener('resize', hideMenu);
+document.getElementById('paste').addEventListener('click', pasteKey);
 form.addEventListener('submit', async event => {
   event.preventDefault(); button.disabled = true; show('Checking key…');
   try {
@@ -179,6 +343,23 @@ class BetaDesktopApi(DesktopApi):
                 "ok": False,
                 "error": "The key is valid, but Atlas could not save it on this computer.",
             }
+
+    def read_clipboard(self) -> dict:
+        """Clipboard text for the activation page's Paste, and only for it.
+
+        Offered while the gate is up: once a key is stored the dashboard has
+        no Paste of its own to serve, so the bridge stops answering.
+        """
+        if self._licenses.current_license() is not None:
+            return {"ok": False, "error": "The clipboard is only read while unlocking."}
+        try:
+            text = _clipboard_text()
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        except BaseException:
+            logging.getLogger(LOGGER_NAME).exception("Clipboard read failed")
+            return {"ok": False, "error": "The clipboard could not be read."}
+        return {"ok": True, "text": text[:MAX_CLIPBOARD_CHARS]}
 
     def start_beta(self) -> dict:
         if self._licenses.current_license() is None:
