@@ -246,6 +246,15 @@
         updateDraftUI('Undid the last tectonic draft edit.');
       }
 
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      }
+
       function resetDraft() {
         if (documentsMatch()) return;
         director.undo.push(snapshot());
@@ -384,13 +393,24 @@
         remove.title = `Remove ${entry.name || entry.id}`;
         remove.setAttribute('aria-label', remove.title);
         listenRendered(remove, 'click', () => {
-          const before = snapshot();
-          director.doc[kind].splice(index, 1);
-          if (kind === 'plates') {
-            director.doc.margins = director.doc.margins.filter(
-              margin => margin.first !== entry.id && margin.second !== entry.id);
-          }
-          commit(before);
+          const touching = kind === 'plates'
+            ? director.doc.margins.filter(margin => margin.first === entry.id || margin.second === entry.id).length : 0;
+          confirmThen({
+            eyebrow: 'Tectonic Director',
+            title: `Remove ${entry.name || entry.id}?`,
+            description: touching
+              ? `The ${touching} margin${touching === 1 ? '' : 's'} touching this plate go with it. Undo brings them back.`
+              : 'Undo brings it back.',
+            confirmLabel: 'Remove',
+          }, () => {
+            const before = snapshot();
+            director.doc[kind].splice(index, 1);
+            if (kind === 'plates') {
+              director.doc.margins = director.doc.margins.filter(
+                margin => margin.first !== entry.id && margin.second !== entry.id);
+            }
+            commit(before);
+          });
         });
         card.appendChild(remove);
         return card;
@@ -1055,8 +1075,21 @@
           });
           listen(doc.getElementById?.('btn-director-check'), 'click', () => check());
           listen(doc.getElementById?.('btn-director-undo'), 'click', undo);
-          listen(doc.getElementById?.('btn-director-reset'), 'click', resetDraft);
-          listen(doc.getElementById?.('btn-director-clear'), 'click', clearDraft);
+          listen(doc.getElementById?.('btn-director-reset'), 'click', () => {
+            if (documentsMatch()) return;
+            confirmThen({
+              eyebrow: 'Tectonic Director',
+              title: 'Reset the draft to the last applied brief?',
+              description: 'Every change since it was applied goes. Undo brings the draft back.',
+              confirmLabel: 'Reset draft',
+            }, resetDraft);
+          });
+          listen(doc.getElementById?.('btn-director-clear'), 'click', () => confirmThen({
+            eyebrow: 'Tectonic Director',
+            title: 'Clear the tectonic draft?',
+            description: 'Every plate and margin in the draft goes; the last applied brief still controls generation. Undo brings the draft back.',
+            confirmLabel: 'Clear draft',
+          }, clearDraft));
           listen(doc.getElementById?.('btn-director-apply'), 'click', apply);
           Array.from(doc.querySelectorAll?.('[data-director-map-tool]') || [])
             .forEach(button => listen(button, 'click', () =>

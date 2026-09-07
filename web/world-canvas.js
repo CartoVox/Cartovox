@@ -33,7 +33,12 @@
     const MAX_ZOOM = 24;
     const HISTORY_LIMIT = 24;
     const DRAFT_KEY = 'atlas.worldCanvasDraft';
-    const DRAFT_VERSION = 3;
+    const DRAFT_VERSION = 4;
+    const MAX_RANGES = 48;
+    const MAX_REGIONS = 64;
+    const MAX_REGION_POINTS = 400;
+    const HANDLE_PX = 7;
+    const MIDPOINT_PX = 6;
     const DRAFT_DELAY_MS = 1200;
     const MIN_LAND_SHARE = 0.005;
     const MAX_LAND_SHARE = 0.995;
@@ -122,6 +127,10 @@
         label: 'Road', key: 'r',
         hint: 'Draw a road: click or drag, Enter or double-click finishes. Roads are yours: they return on the map as author canon and are not solved.',
       }),
+      region: Object.freeze({
+        label: 'Region', key: 'b',
+        hint: 'Outline a region of cover: click for corners, drag for detail; Enter, a double-click, or the first point closes it. It takes the cover chosen beside it, and can be moved and reshaped later.',
+      }),
     });
     const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
     const COVER_TOOLS = Object.freeze(['forest', 'grassland', 'desert', 'wetland', 'tundra', 'ice']);
@@ -131,7 +140,7 @@
       pan: 'navigate', land: 'land', water: 'land', islands: 'land', outline: 'land',
       raise: 'relief', lower: 'relief', smooth: 'relief', flatten: 'relief', range: 'relief',
       forest: 'cover', grassland: 'cover', desert: 'cover', wetland: 'cover', tundra: 'cover',
-      ice: 'cover', uncover: 'cover', river: 'water', realm: 'territory', city: 'territory',
+      ice: 'cover', uncover: 'cover', region: 'cover', river: 'water', realm: 'territory', city: 'territory',
       road: 'territory', label: 'annotate',
     });
     const RAIL_GROUPS = Object.freeze(['navigate', 'land', 'relief', 'cover', 'water',
@@ -971,6 +980,95 @@
       }).filter(Boolean);
     }
 
+    /* Mountain ranges: a spine with its breadth and height, kept as a
+       vector so it can be moved, lengthened and reshaped after it is
+       raised. The heightfield the range makes is rebuilt from it. */
+    function normaliseRanges(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      const ranges = [];
+      for (const range of raw) {
+        const source = Array.isArray(range?.points) ? range.points : [];
+        const points = [];
+        for (const point of source) {
+          const x = Number(point?.[0]);
+          const y = Number(point?.[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          points.push([Math.round(x * 100) / 100,
+            Math.round(Math.min(height, Math.max(0, y)) * 100) / 100]);
+        }
+        if (points.length < 2) continue;
+        ranges.push({
+          points: decimatePoints(points, MAX_RANGE_POINTS),
+          halfWidth: Math.min(400, Math.max(4, Number(range.halfWidth) || 30)),
+          strength: clamp01(Number(range.strength ?? 0.7)),
+          seed: Number.isInteger(range.seed) ? range.seed : 1,
+        });
+        if (ranges.length >= MAX_RANGES) break;
+      }
+      return ranges;
+    }
+
+    /* Cover regions: a closed outline holding one cover class. */
+    function normaliseRegions(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
+      if (!Array.isArray(raw)) return [];
+      const regions = [];
+      for (const region of raw) {
+        const source = Array.isArray(region?.points) ? region.points : [];
+        const points = [];
+        for (const point of source) {
+          const x = Number(point?.[0]);
+          const y = Number(point?.[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          points.push([Math.round(x * 100) / 100,
+            Math.round(Math.min(height, Math.max(0, y)) * 100) / 100]);
+        }
+        if (points.length < 3 || !COVER_TOOLS.includes(region.cover)) continue;
+        regions.push({ cover: region.cover, points: decimatePoints(points, MAX_REGION_POINTS) });
+        if (regions.length >= MAX_REGIONS) break;
+      }
+      return regions;
+    }
+
+    /* The ground every range raises, as its own layer over open ocean:
+       the world shows the higher of the sculpted ground and this layer. */
+    function buildRangeLayer(ranges, width, height) {
+      const layer = new Float32Array(width * height);
+      ranges.forEach(range => raiseRange(layer, width, height, range.points, {
+        halfWidth: range.halfWidth, strength: range.strength, seed: range.seed,
+      }));
+      return layer;
+    }
+
+    function pointsBounds(points, margin, height) {
+      let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+      for (const point of points) {
+        x0 = Math.min(x0, point[0]); x1 = Math.max(x1, point[0]);
+        y0 = Math.min(y0, point[1]); y1 = Math.max(y1, point[1]);
+      }
+      if (!Number.isFinite(x0)) return null;
+      return {
+        x0: Math.floor(x0 - margin), x1: Math.ceil(x1 + margin),
+        y0: Math.max(0, Math.floor(y0 - margin)), y1: Math.min(height - 1, Math.ceil(y1 + margin)),
+      };
+    }
+
+    function rangeBounds(range, height) {
+      return pointsBounds(range.points, range.halfWidth * 1.9 + 2, height);
+    }
+
+    function riverBounds(river, height) {
+      return pointsBounds(river.points, RIVER_WIDTH_PX + 3, height);
+    }
+
+    function unionRect(a, b) {
+      if (!a) return b; if (!b) return a;
+      return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+    }
+
+    function rectsTouch(a, b) {
+      return a && b && a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+    }
+
     function normaliseRoads(raw, width = CANVAS_WIDTH, height = CANVAS_HEIGHT) {
       return normaliseRivers(raw, width, height).slice(0, MAX_ROADS)
         .map(road => ({ points: decimatePoints(road.points, MAX_ROAD_POINTS) }));
@@ -1288,6 +1386,8 @@
         realms: normaliseRealms(extra.realms, width, height),
         cities: normaliseCities(extra.cities, width, height),
         roads: normaliseRoads(extra.roads, width, height),
+        ranges: normaliseRanges(extra.ranges, width, height),
+        regions: normaliseRegions(extra.regions, width, height),
         cover: extra.cover && extra.cover.length === width * height
           && coverSummary(extra.cover).painted_share > 0 ? toBase64(extra.cover) : null,
         field: toBase64(quantize(field)),
@@ -1303,7 +1403,7 @@
       }
       // Version 1 drafts carried the surface alone; they still open, with
       // no rivers or labels.
-      if (!draft || ![1, 2, DRAFT_VERSION].includes(draft.version)) return null;
+      if (!draft || ![1, 2, 3, DRAFT_VERSION].includes(draft.version)) return null;
       const width = Number(draft.width);
       const height = Number(draft.height);
       if (!Number.isInteger(width) || !Number.isInteger(height)
@@ -1323,6 +1423,8 @@
         realms: normaliseRealms(draft.realms, width, height),
         cities: normaliseCities(draft.cities, width, height),
         roads: normaliseRoads(draft.roads, width, height),
+        ranges: normaliseRanges(draft.ranges, width, height),
+        regions: normaliseRegions(draft.regions, width, height),
         cover,
         width,
         height,
@@ -1454,6 +1556,15 @@
         activeRoad: null,     // road being drawn
         lastCityKind: 'capital',
         activeRange: null,    // mountain spine being drawn
+        ranges: [],           // { points, halfWidth, strength, seed }: raised ranges, still movable
+        rangeLayer: null,     // the ground the ranges make, over open ocean
+        shown: null,          // the sculpted ground with ranges over it and rivers carved: what is drawn and exported
+        regions: [],          // { cover, points }: cover regions, movable
+        activeRegion: null,   // region being outlined
+        regionCover: 'forest',
+        regionMask: null,     // one class per cell from the regions, COVER_NONE elsewhere
+        coverShown: null,     // painted cover with the regions over it
+        rangeRefresh: null,   // timer while the brush sliders reshape a selected range
         islandSeed: 1,
         trace: null,          // reference image drawn over the canvas
         traceOpacity: 0.5,
@@ -1477,6 +1588,7 @@
         getSize: () => ({ width: state.width, height: state.height }),
         isHd: () => Boolean(state.hd), redraw: requestDraw,
         applyMask: applyDetectedCoastline,
+        requestConfirmation: context.requestConfirmation,
       });
 
       function node(id) {
@@ -1497,6 +1609,76 @@
         state.field = createField(state.width, state.height);
       }
 
+      /* ---- the composite: ground, then ranges over it, then rivers ------
+         `state.field` is the sculpted ground and stays the target of every
+         brush. Ranges live as vectors and make their own layer; rivers are
+         carved into the picture, not the ground. So a range or a river can
+         be moved, and the ground beneath it is still there. */
+      function rebuildRangeLayer() {
+        state.rangeLayer = state.ranges.length
+          ? buildRangeLayer(state.ranges, state.width, state.height) : null;
+      }
+
+      function clampRect(rect) {
+        if (!rect) return { x0: 0, y0: 0, x1: state.width - 1, y1: state.height - 1 };
+        const wraps = rect.x0 < 0 || rect.x1 >= state.width;
+        return {
+          x0: wraps ? 0 : Math.max(0, rect.x0), x1: wraps ? state.width - 1 : Math.min(state.width - 1, rect.x1),
+          y0: Math.max(0, rect.y0), y1: Math.min(state.height - 1, rect.y1),
+        };
+      }
+
+      /* Refresh the composite inside a rect, or all of it. A river that
+         touches the rect is carved whole from fresh ground, so its bed is
+         never deepened twice; the rect grows to hold every such river. */
+      function recomposite(rect = null) {
+        ensureField();
+        const size = state.width * state.height;
+        if (!state.shown || state.shown.length !== size) {
+          state.shown = new Float32Array(size);
+          rect = null;
+        }
+        if (state.rangeLayer && state.rangeLayer.length !== size) rebuildRangeLayer();
+        let area = clampRect(rect);
+        let rivers;
+        if (rect) {
+          rivers = [];
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const river of state.rivers) {
+              if (rivers.includes(river)) continue;
+              const bounds = riverBounds(river, state.height);
+              if (rectsTouch(area, bounds)) {
+                rivers.push(river);
+                area = clampRect(unionRect(area, bounds));
+                grew = true;
+              }
+            }
+          }
+        } else {
+          rivers = state.rivers;
+        }
+        const layer = state.rangeLayer;
+        for (let y = area.y0; y <= area.y1; y += 1) {
+          const row = y * state.width;
+          for (let x = area.x0; x <= area.x1; x += 1) {
+            const i = row + x;
+            const ground = state.field[i];
+            state.shown[i] = layer && layer[i] > ground ? layer[i] : ground;
+          }
+        }
+        for (const river of rivers) {
+          carveRiver(state.shown, state.width, state.height, river.points);
+        }
+        return area;
+      }
+
+      function shownField() {
+        if (!state.shown || state.shown.length !== state.width * state.height) recomposite();
+        return state.shown;
+      }
+
       function ensureSurface() {
         ensureField();
         if (state.surface) return true;
@@ -1507,7 +1689,8 @@
         state.surface = surface;
         state.surfaceImage = surface.getContext('2d')
           .createImageData(state.width, state.height);
-        paintRegion(state.field, state.width, state.height,
+        recomposite();
+        paintRegion(state.shown, state.width, state.height,
           state.surfaceImage.data, table, null);
         surface.getContext('2d').putImageData(state.surfaceImage, 0, 0);
         return true;
@@ -1521,10 +1704,43 @@
         return state.cover;
       }
 
+      /* The regions as a class raster, rebuilt only when a region changes. */
+      function rebuildRegionMask() {
+        if (!state.regions.length) { state.regionMask = null; return; }
+        const size = state.width * state.height;
+        const mask = new Uint8Array(size).fill(COVER_NONE);
+        const scratch = new Uint8Array(size);
+        for (const region of state.regions) {
+          const value = COVER_TOOLS.indexOf(region.cover);
+          if (value < 0) continue;
+          scratch.fill(0);
+          rasterOutline(region.points, state.width, state.height, scratch);
+          for (let i = 0; i < size; i += 1) if (scratch[i]) mask[i] = value;
+        }
+        state.regionMask = mask;
+      }
+
+      /* Painted cover with the regions laid over it, on land only. */
+      function rebuildCoverShown() {
+        const size = state.width * state.height;
+        if (!state.cover && !state.regionMask) { state.coverShown = null; return null; }
+        const shown = new Uint8Array(size);
+        const ground = shownField();
+        for (let i = 0; i < size; i += 1) {
+          const region = state.regionMask ? state.regionMask[i] : COVER_NONE;
+          shown[i] = region !== COVER_NONE && ground[i] >= SEA_LEVEL
+            ? region : (state.cover ? state.cover[i] : COVER_NONE);
+        }
+        state.coverShown = shown;
+        return shown;
+      }
+
       /* The tinted cover image: rebuilt whole (it is one pass over the
-         raster) whenever a stroke, an undo or a resize touches the cover. */
+         raster) whenever a stroke, a region, an undo or a resize touches
+         the cover. */
       function rebuildCover() {
-        if (!state.cover) { state.coverSurface = null; return; }
+        const cover = rebuildCoverShown();
+        if (!cover) { state.coverSurface = null; return; }
         const surface = state.coverSurface || createCanvas();
         const ctx = surface?.getContext?.('2d');
         if (!surface || !ctx) return;
@@ -1533,8 +1749,8 @@
         }
         const image = ctx.createImageData(state.width, state.height);
         const data = image.data;
-        for (let i = 0; i < state.cover.length; i += 1) {
-          const value = state.cover[i];
+        for (let i = 0; i < cover.length; i += 1) {
+          const value = cover[i];
           if (value === COVER_NONE) continue;
           const colour = COVER_COLOURS[COVER_TOOLS[value]];
           if (!colour) continue;
@@ -1549,7 +1765,8 @@
         const existed = Boolean(state.surface);
         if (!ensureSurface()) return;
         if (!existed) return;
-        paintRegion(state.field, state.width, state.height,
+        rect = rect ? recomposite(rect) : (recomposite(null), null);
+        paintRegion(state.shown, state.width, state.height,
           state.surfaceImage.data, table, rect);
         const ctx = state.surface.getContext('2d');
         if (rect) {
@@ -1596,6 +1813,8 @@
           realms: state.realms.map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) })),
           cities: state.cities.map(city => ({ ...city })),
           roads: cloneVectors(state.roads),
+          ranges: cloneVectors(state.ranges),
+          regions: cloneVectors(state.regions),
           cover: state.cover ? Uint8Array.from(state.cover) : null,
         };
       }
@@ -1616,6 +1835,8 @@
         state.realms = (entry.realms || []).map(realm => ({ ...realm, points: realm.points.map(p => [p[0], p[1]]) }));
         state.cities = (entry.cities || []).map(city => ({ ...city }));
         state.roads = cloneVectors(entry.roads || []);
+        state.ranges = cloneVectors(entry.ranges || []);
+        state.regions = cloneVectors(entry.regions || []);
         state.cover = entry.cover ? Uint8Array.from(entry.cover) : null;
         state.coverSurface = null;
         state.selected = null;
@@ -1623,8 +1844,12 @@
         state.activeOutline = null;
         state.activeRealm = null;
         state.activeRoad = null;
+        state.activeRegion = null;
         closeLabelEditor();
+        rebuildRangeLayer();
+        rebuildRegionMask();
         rebuildSurface();
+        rebuildCover();
         requestDraw();
         scheduleDraft();
       }
@@ -1659,12 +1884,18 @@
         state.realms = [];
         state.cities = [];
         state.roads = [];
+        state.ranges = [];
+        state.rangeLayer = null;
+        state.regions = [];
+        state.regionMask = null;
         state.cover = null;
         state.coverSurface = null;
+        state.coverShown = null;
         state.selected = null;
         state.activeRiver = null;
         state.activeRealm = null;
         state.activeRoad = null;
+        state.activeRegion = null;
         closeLabelEditor();
         rebuildSurface();
         requestDraw();
@@ -1702,6 +1933,8 @@
               realms: state.realms,
               cities: state.cities,
               roads: state.roads,
+              ranges: whole.ranges,
+              regions: state.regions,
               cover: state.cover,
             }));
           return true;
@@ -1741,10 +1974,15 @@
         state.realms = draft.realms || [];
         state.cities = draft.cities || [];
         state.roads = draft.roads || [];
+        state.ranges = draft.ranges || [];
+        state.regions = draft.regions || [];
         state.cover = draft.cover || null;
         state.coverSurface = null;
         state.surface = null;
         state.surfaceImage = null;
+        state.shown = null;
+        rebuildRangeLayer();
+        rebuildRegionMask();
         return true;
       }
 
@@ -1777,7 +2015,7 @@
       }
 
       function hasDraft() {
-        if (state.field) return fieldSummary(state.field).land_share > 0;
+        if (state.field) return fieldSummary(shownField()).land_share > 0;
         try {
           return Boolean(storage?.getItem?.(DRAFT_KEY));
         } catch (_error) {
@@ -2313,7 +2551,7 @@
           try { ctx.drawImage(state.trace, ox, oy, drawWidth, drawHeight); } catch (_error) { /* not decodable */ }
           ctx.restore();
         }
-        if (state.cover && !state.hd) {
+        if ((state.cover || state.regions.length) && !state.hd) {
           if (!state.coverSurface) rebuildCover();
           if (state.coverSurface) ctx.drawImage(state.coverSurface, ox, oy, drawWidth, drawHeight);
         }
@@ -2339,7 +2577,19 @@
         state.outlines.forEach((outline, index) => drawOutline(ctx, outline, {
           selected: state.selected?.kind === 'outline' && state.selected.index === index }));
         if (state.activeOutline) drawOutline(ctx, state.activeOutline, { active: true });
+        if (state.tool === 'range' || state.selected?.kind === 'range') {
+          state.ranges.forEach((range, index) => {
+            if (state.tool === 'range' || state.selected?.index === index) {
+              drawRange(ctx, range, { selected: state.selected?.kind === 'range' && state.selected.index === index });
+            }
+          });
+        }
         if (state.activeRange) drawRangeDraft(ctx, state.activeRange);
+        if (!state.hd && (state.tool === 'region' || COVER_TOOL_IDS.includes(state.tool) || state.selected?.kind === 'region')) {
+          state.regions.forEach((region, index) => drawRegion(ctx, region, {
+            selected: state.selected?.kind === 'region' && state.selected.index === index }));
+        }
+        if (state.activeRegion) drawRegion(ctx, state.activeRegion, { active: true });
         if (!state.hd) {
           state.roads.forEach((road, index) => drawRoad(ctx, road, {
             selected: state.selected?.kind === 'road' && state.selected.index === index }));
@@ -2352,6 +2602,8 @@
         }
         state.labels.forEach((label, index) => drawLabel(ctx, label,
           state.selected?.kind === 'label' && state.selected.index === index));
+        const editable = editableSelection();
+        if (editable) drawHandles(ctx, editable);
         if (state.pointer && (PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool))) {
           const [px, py] = canvasToScreen(state.view, state.pointer[0], state.pointer[1]);
           ctx.beginPath();
@@ -2394,7 +2646,7 @@
         if (undoButton) undoButton.disabled = !state.history.length;
         const redoButton = node('world-canvas-redo');
         if (redoButton) redoButton.disabled = !state.future.length;
-        const summary = state.field ? fieldSummary(state.field) : { land_share: 0 };
+        const summary = state.field ? fieldSummary(shownField()) : { land_share: 0 };
         const usable = summary.land_share >= MIN_LAND_SHARE
           && summary.land_share <= MAX_LAND_SHARE;
         const apply = node('world-canvas-apply');
@@ -2436,8 +2688,13 @@
         if (hint) {
           const paused = state.activeOutline ? ['outline', 'Outline'] : state.activeRiver ? ['river', 'River']
             : state.activeRange ? ['range', 'Range'] : state.activeRealm ? ['realm border', 'Realm border']
-              : state.activeRoad ? ['road', 'Road'] : null;
-          hint.textContent = state.tool === 'pan'
+              : state.activeRoad ? ['road', 'Road'] : state.activeRegion ? ['region', 'Region'] : null;
+          const editing = editableSelection();
+          hint.textContent = editing
+            ? `${editing.row.points.length} points · drag one to move it, a hollow midpoint to add one, double-click one to remove it · drag the line to move the whole ${
+              editing.kind === 'region' ? 'region' : editing.kind}${editing.closed ? '' : ' · Shift+click past an end to lengthen it'}${
+              editing.kind === 'range' ? ' · brush size and strength reshape it' : ''} · Delete removes it.`
+            : state.tool === 'pan'
             ? (paused
               ? `Drag to pan. Unfinished ${paused[0]} kept: choose ${paused[1]} again to continue, Enter finishes, Esc discards.`
               : 'Drag to pan, scroll to zoom. Double-click fits the whole world.')
@@ -2502,10 +2759,10 @@
       }
 
       function sampleHeight(x, y) {
-        ensureField();
+        const shown = shownField();
         const column = wrapX(Math.floor(x), state.width);
         const row = Math.min(state.height - 1, Math.max(0, Math.floor(y)));
-        return state.field[row * state.width + column];
+        return shown[row * state.width + column];
       }
 
       function riverAt(sx, sy) {
@@ -2554,11 +2811,13 @@
         }
         pushHistory();
         const points = decimatePoints(river.points, MAX_RIVER_POINTS);
-        const rect = carveRiver(state.field, state.width, state.height, points);
-        state.rivers.push({ points });
+        const row = { points };
+        state.rivers.push(row);
         state.tools.add('river');
         state.selected = { kind: 'river', index: state.rivers.length - 1 };
-        if (rect) rebuildSurface(rect);
+        // The valley is carved into the picture, so the river can be moved
+        // later and the ground beneath its old bed is still there.
+        rebuildSurface(riverBounds(row, state.height));
         requestDraw();
         scheduleDraft();
         return true;
@@ -2606,20 +2865,294 @@
         const range = state.activeRange;
         state.activeRange = null;
         if (!range || range.points.length < 2) { requestDraw(); return false; }
+        if (state.ranges.length >= MAX_RANGES) {
+          notice(`The canvas holds ${MAX_RANGES} ranges at most. Delete one to draw another.`);
+          requestDraw();
+          return false;
+        }
         ensureField();
         pushHistory();
-        const points = decimatePoints(range.points, MAX_RANGE_POINTS);
-        const rect = raiseRange(state.field, state.width, state.height, points, {
+        const row = {
+          points: decimatePoints(range.points, MAX_RANGE_POINTS),
           halfWidth: state.radius, strength: state.strength,
           seed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + state.strokes * 13 + 5,
-        });
-        if (!rect) { state.history.pop(); requestDraw(); return false; }
+        };
+        state.ranges.push(row);
+        // One more range stamps onto the layer; a change to any range rebuilds it.
+        if (!state.rangeLayer || state.rangeLayer.length !== state.width * state.height) {
+          state.rangeLayer = new Float32Array(state.width * state.height);
+        }
+        raiseRange(state.rangeLayer, state.width, state.height, row.points,
+          { halfWidth: row.halfWidth, strength: row.strength, seed: row.seed });
         state.strokes += 1;
         state.tools.add('range');
-        rebuildSurface(rect);
+        state.selected = { kind: 'range', index: state.ranges.length - 1 };
+        rebuildSurface(rangeBounds(row, state.height));
+        rebuildCover();
         requestDraw();
         scheduleDraft();
         return true;
+      }
+
+      /* The brush sliders reshape a selected range: size is its breadth,
+         strength its height. The layer is rebuilt once the slider rests. */
+      function reshapeSelectedRange() {
+        if (state.selected?.kind !== 'range' || state.tool !== 'range') return false;
+        const range = state.ranges[state.selected.index];
+        if (!range) return false;
+        if (!state.rangeRefresh) pushHistory();
+        else cancel(state.rangeRefresh);
+        range.halfWidth = state.radius;
+        range.strength = state.strength;
+        state.rangeRefresh = schedule(() => {
+          state.rangeRefresh = null;
+          rebuildRangeLayer();
+          rebuildSurface(rangeBounds(range, state.height));
+          rebuildCover();
+          requestDraw();
+          scheduleDraft();
+        }, 160);
+        requestDraw();
+        return true;
+      }
+
+      /* ---- cover regions ------------------------------------------------ */
+      function finishRegion() {
+        const region = state.activeRegion;
+        state.activeRegion = null;
+        if (!region || region.points.length < 3 || state.regions.length >= MAX_REGIONS) {
+          if (state.regions.length >= MAX_REGIONS) notice(`The canvas holds ${MAX_REGIONS} regions at most.`);
+          requestDraw();
+          return false;
+        }
+        pushHistory();
+        state.regions.push({ cover: state.regionCover, points: decimatePoints(region.points, MAX_REGION_POINTS) });
+        state.tools.add('region');
+        state.selected = { kind: 'region', index: state.regions.length - 1 };
+        rebuildRegionMask();
+        rebuildCover();
+        requestDraw();
+        scheduleDraft();
+        return true;
+      }
+
+      function cancelRegion() {
+        state.activeRegion = null;
+        state.drag = null;
+        requestDraw();
+      }
+
+      function regionAt(sx, sy) {
+        const edge = polylineAt(state.regions, sx, sy, true);
+        if (edge >= 0) return edge;
+        const [x, y] = screenToCanvas(state.view, sx, sy);
+        for (let index = state.regions.length - 1; index >= 0; index -= 1) {
+          if (pointInPolygon(x, y, state.regions[index].points, state.hd ? 0 : state.width)) return index;
+        }
+        return -1;
+      }
+
+      function rangeAt(sx, sy) { return polylineAt(state.ranges, sx, sy, false, 9); }
+
+      function setRegionCover(cover) {
+        if (!COVER_TOOLS.includes(cover)) return false;
+        state.regionCover = cover;
+        if (state.selected?.kind === 'region' && state.regions[state.selected.index]
+            && state.regions[state.selected.index].cover !== cover) {
+          pushHistory();
+          state.regions[state.selected.index].cover = cover;
+          rebuildRegionMask();
+          rebuildCover();
+          scheduleDraft();
+        }
+        requestDraw();
+        return true;
+      }
+
+      /* ---- reshaping what is drawn ---------------------------------------
+         Every vector on the canvas can be picked up again with its own
+         tool: drag a point, pull a new one from a midpoint, double-click
+         a point to remove it, drag the line to move the whole thing, or
+         Shift+click past an end to lengthen a river, range or road. */
+      const EDITABLE = Object.freeze({
+        outline: { rows: () => state.outlines, closed: true, min: 3, hit: (sx, sy) => outlineAt(sx, sy) },
+        river: { rows: () => state.rivers, closed: false, min: 2, hit: (sx, sy) => riverAt(sx, sy) },
+        range: { rows: () => state.ranges, closed: false, min: 2, hit: (sx, sy) => rangeAt(sx, sy) },
+        realm: { rows: () => state.realms, closed: true, min: 3, hit: (sx, sy) => realmAt(sx, sy) },
+        road: { rows: () => state.roads, closed: false, min: 2, hit: (sx, sy) => roadAt(sx, sy) },
+        region: { rows: () => state.regions, closed: true, min: 3, hit: (sx, sy) => regionAt(sx, sy) },
+      });
+
+      function activeDraftFor(kind) {
+        return kind === 'outline' ? state.activeOutline : kind === 'river' ? state.activeRiver
+          : kind === 'range' ? state.activeRange : kind === 'realm' ? state.activeRealm
+            : kind === 'road' ? state.activeRoad : kind === 'region' ? state.activeRegion : null;
+      }
+
+      /* The selected vector, when its tool is in hand and nothing of that
+         kind is half drawn. */
+      function editableSelection() {
+        const selected = state.selected;
+        if (!selected || !EDITABLE[selected.kind] || state.tool !== selected.kind) return null;
+        if (activeDraftFor(selected.kind)) return null;
+        if (state.hd && ['realm', 'road', 'region'].includes(selected.kind)) return null;
+        const row = EDITABLE[selected.kind].rows()[selected.index];
+        return row ? { kind: selected.kind, index: selected.index, row, ...EDITABLE[selected.kind] } : null;
+      }
+
+      function vertexHit(points, sx, sy) {
+        let best = -1; let bestDistance = HANDLE_PX;
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          const distance = Math.hypot(sx - x, sy - y);
+          if (distance <= bestDistance) { bestDistance = distance; best = index; }
+        });
+        return best;
+      }
+
+      function midpointHit(points, sx, sy, closed) {
+        const count = closed ? points.length : points.length - 1;
+        let best = -1; let bestDistance = MIDPOINT_PX;
+        for (let i = 0; i < count; i += 1) {
+          const next = points[(i + 1) % points.length];
+          const [ax, ay] = canvasToScreen(state.view, points[i][0], points[i][1]);
+          const [bx, by] = canvasToScreen(state.view, next[0], next[1]);
+          if (Math.hypot(bx - ax, by - ay) <= MIDPOINT_PX * 4) continue;
+          const distance = Math.hypot(sx - (ax + bx) / 2, sy - (ay + by) / 2);
+          if (distance <= bestDistance) { bestDistance = distance; best = i; }
+        }
+        return best;
+      }
+
+      function canvasPoint(x, y) {
+        return [Math.round(wrapX(x, state.width) * 100) / 100,
+          Math.round(Math.min(state.height, Math.max(0, y)) * 100) / 100];
+      }
+
+      function vectorBounds(kind, row) {
+        return kind === 'range' ? rangeBounds(row, state.height)
+          : kind === 'river' ? riverBounds(row, state.height) : null;
+      }
+
+      /* What a moved or reshaped vector needs redone: a range its layer
+         and the ground it covers, a river its valley, a region the cover. */
+      function afterVectorChange(kind, row, before) {
+        if (kind === 'range') {
+          rebuildRangeLayer();
+          rebuildSurface(unionRect(before, rangeBounds(row, state.height)));
+          rebuildCover();
+        } else if (kind === 'river') {
+          rebuildSurface(unionRect(before, riverBounds(row, state.height)));
+        } else if (kind === 'region') {
+          rebuildRegionMask();
+          rebuildCover();
+        }
+        requestDraw();
+        scheduleDraft();
+      }
+
+      function removeVertex(editable, vertex) {
+        const { kind, row, min } = editable;
+        if (row.points.length <= min || !row.points[vertex]) return false;
+        pushHistory();
+        const before = vectorBounds(kind, row);
+        row.points.splice(vertex, 1);
+        afterVectorChange(kind, row, before);
+        return true;
+      }
+
+      /* Lengthen an open line from whichever end is nearer the click. */
+      function extendVector(editable, point) {
+        const { kind, row } = editable;
+        if (editable.closed) return false;
+        const [sx, sy] = canvasToScreen(state.view, point[0], point[1]);
+        const first = row.points[0]; const last = row.points[row.points.length - 1];
+        const [fx, fy] = canvasToScreen(state.view, first[0], first[1]);
+        const [lx, ly] = canvasToScreen(state.view, last[0], last[1]);
+        pushHistory();
+        const before = vectorBounds(kind, row);
+        if (Math.hypot(sx - fx, sy - fy) < Math.hypot(sx - lx, sy - ly)) row.points.unshift(canvasPoint(point[0], point[1]));
+        else row.points.push(canvasPoint(point[0], point[1]));
+        afterVectorChange(kind, row, before);
+        return true;
+      }
+
+      function drawHandles(ctx, editable) {
+        const { row, closed } = editable;
+        const points = row.points;
+        ctx.save();
+        ctx.lineWidth = 1.5;
+        const count = closed ? points.length : points.length - 1;
+        for (let i = 0; i < count; i += 1) {
+          const next = points[(i + 1) % points.length];
+          const [ax, ay] = canvasToScreen(state.view, points[i][0], points[i][1]);
+          const [bx, by] = canvasToScreen(state.view, next[0], next[1]);
+          if (Math.hypot(bx - ax, by - ay) <= MIDPOINT_PX * 4) continue;
+          ctx.beginPath();
+          ctx.arc((ax + bx) / 2, (ay + by) / 2, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(6, 14, 28, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = '#ffd27a';
+          ctx.stroke();
+        }
+        points.forEach((point) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          ctx.fillStyle = '#ffd27a';
+          ctx.strokeStyle = '#06101c';
+          ctx.beginPath();
+          ctx.rect(x - 4, y - 4, 8, 8);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function drawRange(ctx, range, options = {}) {
+        const points = range.points || [];
+        if (points.length < 2) return;
+        ctx.save();
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.55)';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.strokeStyle = options.selected ? '#ffd27a' : 'rgba(242, 220, 180, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      function drawRegion(ctx, region, options = {}) {
+        const points = region.points || [];
+        if (points.length < 2) return;
+        const colour = COVER_COLOURS[region.cover] || [200, 200, 200];
+        ctx.save();
+        ctx.beginPath();
+        points.forEach((point, index) => {
+          const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+          if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        if (!options.active) ctx.closePath();
+        if (options.active && points.length >= 3) {
+          ctx.fillStyle = `rgba(${colour[0]}, ${colour[1]}, ${colour[2]}, 0.25)`;
+          ctx.fill();
+        }
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(6, 14, 28, 0.6)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.strokeStyle = options.selected ? '#ffd27a' : `rgb(${colour[0]}, ${colour[1]}, ${colour[2]})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(options.active ? [5, 4] : [8, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       function cancelRange() {
@@ -2697,6 +3230,8 @@
         conserveBlocks(fine, coarse, w, h, factor);
         const map = point => [(point[0] - x0) * factor, (point[1] - y0) * factor];
         const vectors = mapVectors(state.rivers, state.labels, state.outlines, map);
+        const ranges = cloneVectors(state.ranges).map(range => ({
+          ...range, points: range.points.map(map), halfWidth: range.halfWidth * factor }));
         state.hd = {
           x0, y0, w, h, factor,
           parent: {
@@ -2710,6 +3245,11 @@
         state.rivers = vectors.rivers;
         state.outlines = vectors.outlines;
         state.labels = vectors.labels;
+        state.ranges = ranges;
+        state.shown = null;
+        rebuildRangeLayer();
+        state.regionMask = null;
+        state.coverShown = null;
         state.history = [];
         state.future = [];
         state.radius = Math.min(400, Math.max(3, Math.round(state.radius * factor)));
@@ -2738,7 +3278,10 @@
           Math.round((point[0] / hd.factor + hd.x0) * 100) / 100,
           Math.round((point[1] / hd.factor + hd.y0) * 100) / 100];
         const vectors = mapVectors(state.rivers, state.labels, state.outlines, unmap);
-        return { field, width: parent.width, height: parent.height, ...vectors };
+        const ranges = cloneVectors(state.ranges).map(range => ({
+          ...range, points: range.points.map(unmap),
+          halfWidth: Math.max(4, Math.round(range.halfWidth / hd.factor * 100) / 100) }));
+        return { field, width: parent.width, height: parent.height, ...vectors, ranges };
       }
 
       function leaveHd() {
@@ -2757,6 +3300,11 @@
         state.rivers = whole.rivers;
         state.outlines = whole.outlines;
         state.labels = whole.labels;
+        state.ranges = whole.ranges;
+        state.shown = null;
+        rebuildRangeLayer();
+        rebuildRegionMask();
+        state.coverShown = null;
         state.radius = parent.radius;
         state.activeRiver = null;
         state.activeOutline = null;
@@ -2803,6 +3351,9 @@
         scalePoints(state.outlines);
         scalePoints(state.realms);
         scalePoints(state.roads);
+        scalePoints(state.ranges);
+        scalePoints(state.regions);
+        state.ranges.forEach(range => { range.halfWidth = Math.max(4, Math.round(range.halfWidth * sx)); });
         state.labels.forEach(label => {
           label.x = Math.round(label.x * sx * 100) / 100;
           label.y = Math.round(label.y * sy * 100) / 100;
@@ -2828,9 +3379,14 @@
         state.height = newHeight;
         state.surface = null;
         state.surfaceImage = null;
+        state.shown = null;
         state.activeOutline = null;
         state.activeRiver = null;
         state.activeRange = null;
+        state.activeRegion = null;
+        rebuildRangeLayer();
+        rebuildRegionMask();
+        state.coverShown = null;
         rebuildSurface();
         fit();
         scheduleDraft();
@@ -2878,6 +3434,18 @@
         }
         const traceClear = node('world-canvas-trace-clear');
         if (traceClear) traceClear.disabled = !state.trace;
+        const regionBadge = node('world-canvas-region-count');
+        if (regionBadge) {
+          regionBadge.textContent = state.regions.length ? String(state.regions.length) : '';
+          regionBadge.hidden = state.regions.length === 0;
+        }
+        const rangeBadge = node('world-canvas-range-count');
+        if (rangeBadge) {
+          rangeBadge.textContent = state.ranges.length ? String(state.ranges.length) : '';
+          rangeBadge.hidden = state.ranges.length === 0;
+        }
+        const regionCover = node('world-canvas-region-cover');
+        if (regionCover && regionCover.value !== state.regionCover) regionCover.value = state.regionCover;
       }
 
       function openTraceFile(file) {
@@ -2933,12 +3501,17 @@
           : selected.kind === 'outline' ? state.outlines
             : selected.kind === 'realm' ? state.realms
               : selected.kind === 'city' ? state.cities
-                : selected.kind === 'road' ? state.roads : state.labels;
+                : selected.kind === 'road' ? state.roads
+                  : selected.kind === 'range' ? state.ranges
+                    : selected.kind === 'region' ? state.regions : state.labels;
         if (!rows[selected.index]) return false;
         pushHistory();
-        rows.splice(selected.index, 1);
+        const [removed] = rows.splice(selected.index, 1);
         state.selected = null;
         closeLabelEditor();
+        if (selected.kind === 'range' || selected.kind === 'river' || selected.kind === 'region') {
+          afterVectorChange(selected.kind, removed, vectorBounds(selected.kind, removed));
+        }
         requestDraw();
         scheduleDraft();
         return true;
@@ -3170,7 +3743,7 @@
           pushHistory();
           ensureCover();
           const value = state.tool === 'uncover' ? COVER_NONE : COVER_TOOLS.indexOf(state.tool);
-          const rect = stampCover(state.cover, state.field, state.width, state.height,
+          const rect = stampCover(state.cover, shownField(), state.width, state.height,
             point[0], point[1], state.radius, value, true);
           state.drag = { kind: 'cover', last: point, value, changed: Boolean(rect) };
           if (rect) rebuildCover();
@@ -3179,8 +3752,65 @@
           requestDraw();
           return;
         }
-        if (state.hd && ['realm', 'road', 'city'].includes(state.tool)) {
-          notice('Fold the HD region back first: borders, cities and roads are drawn on the whole world.');
+        if (state.hd && ['realm', 'road', 'city', 'region'].includes(state.tool)) {
+          notice('Fold the HD region back first: borders, cities, roads and cover regions are drawn on the whole world.');
+          return;
+        }
+        const editable = editableSelection();
+        if (editable) {
+          const vertex = vertexHit(editable.row.points, sx, sy);
+          if (vertex >= 0) {
+            state.drag = { kind: 'vertex', editable, vertex, moved: false,
+              before: vectorBounds(editable.kind, editable.row) };
+            event.preventDefault?.();
+            return;
+          }
+          const segment = midpointHit(editable.row.points, sx, sy, editable.closed);
+          if (segment >= 0) {
+            pushHistory();
+            const before = vectorBounds(editable.kind, editable.row);
+            editable.row.points.splice(segment + 1, 0, canvasPoint(point[0], point[1]));
+            state.drag = { kind: 'vertex', editable, vertex: segment + 1, moved: true, before };
+            event.preventDefault?.();
+            requestDraw();
+            return;
+          }
+          if (event.shiftKey && !editable.closed) {
+            extendVector(editable, point);
+            event.preventDefault?.();
+            return;
+          }
+          if (editable.hit(sx, sy) === editable.index) {
+            state.drag = { kind: 'moveVector', editable, startX: sx, startY: sy, moved: false,
+              origin: editable.row.points.map(row => [row[0], row[1]]),
+              before: vectorBounds(editable.kind, editable.row) };
+            event.preventDefault?.();
+            return;
+          }
+        }
+        if (state.tool === 'region') {
+          if (state.activeRegion) {
+            const first = state.activeRegion.points[0];
+            const [fx, fy] = canvasToScreen(state.view, first[0], first[1]);
+            if (state.activeRegion.points.length >= 3 && Math.hypot(sx - fx, sy - fy) <= 8) {
+              finishRegion();
+              event.preventDefault?.();
+              return;
+            }
+            state.activeRegion.points.push(point);
+          } else {
+            const hit = regionAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'region', index: hit };
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeRegion = { cover: state.regionCover, points: [point] };
+          }
+          state.drag = { kind: 'region', lastX: sx, lastY: sy };
+          event.preventDefault?.();
+          requestDraw();
           return;
         }
         if (state.tool === 'realm') {
@@ -3261,7 +3891,16 @@
         }
         if (state.tool === 'range') {
           if (state.activeRange) state.activeRange.points.push(point);
-          else { state.selected = null; state.activeRange = { points: [point] }; }
+          else {
+            const hit = rangeAt(sx, sy);
+            if (hit >= 0) {
+              state.selected = { kind: 'range', index: hit };
+              requestDraw();
+              return;
+            }
+            state.selected = null;
+            state.activeRange = { points: [point] };
+          }
           state.drag = { kind: 'range', lastX: sx, lastY: sy };
           event.preventDefault?.();
           requestDraw();
@@ -3396,7 +4035,7 @@
           let changed = false;
           for (let i = 1; i <= steps; i += 1) {
             const t = i / steps;
-            const rect = stampCover(state.cover, state.field, state.width, state.height,
+            const rect = stampCover(state.cover, shownField(), state.width, state.height,
               lx + (state.pointer[0] - lx) * t, ly + (state.pointer[1] - ly) * t,
               state.radius, value, true);
             changed = changed || Boolean(rect);
@@ -3406,8 +4045,26 @@
           requestDraw();
           return;
         }
-        if (state.drag.kind === 'realm' || state.drag.kind === 'road') {
-          const active = state.drag.kind === 'realm' ? state.activeRealm : state.activeRoad;
+        if (state.drag.kind === 'vertex') {
+          const { editable, vertex } = state.drag;
+          if (!state.drag.moved) { pushHistory(); state.drag.moved = true; }
+          editable.row.points[vertex] = canvasPoint(state.pointer[0], state.pointer[1]);
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'moveVector') {
+          if (!state.drag.moved && Math.hypot(sx - state.drag.startX, sy - state.drag.startY) < 3) return;
+          if (!state.drag.moved) { pushHistory(); state.drag.moved = true; }
+          const dx = (sx - state.drag.startX) / state.view.zoom;
+          const dy = (sy - state.drag.startY) / state.view.zoom;
+          const { editable } = state.drag;
+          editable.row.points = state.drag.origin.map(point => canvasPoint(point[0] + dx, point[1] + dy));
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'realm' || state.drag.kind === 'road' || state.drag.kind === 'region') {
+          const active = state.drag.kind === 'realm' ? state.activeRealm
+            : state.drag.kind === 'road' ? state.activeRoad : state.activeRegion;
           if (active && Math.hypot(sx - state.drag.lastX, sy - state.drag.lastY) >= 3) {
             state.drag.lastX = sx;
             state.drag.lastY = sy;
@@ -3474,6 +4131,26 @@
       }
 
       function onPointerUp() {
+        if ((state.drag?.kind === 'vertex' || state.drag?.kind === 'moveVector') && state.drag.moved) {
+          const { editable, before } = state.drag;
+          state.drag = null;
+          afterVectorChange(editable.kind, editable.row, before);
+          return;
+        }
+        if (state.drag?.kind === 'region' && state.activeRegion && state.activeRegion.points.length >= 3) {
+          const points = state.activeRegion.points;
+          const [fx, fy] = canvasToScreen(state.view, points[0][0], points[0][1]);
+          const [lx, ly] = canvasToScreen(state.view, points[points.length - 1][0], points[points.length - 1][1]);
+          const spans = points.some((point) => {
+            const [x, y] = canvasToScreen(state.view, point[0], point[1]);
+            return Math.hypot(x - fx, y - fy) >= 24;
+          });
+          if (Math.hypot(lx - fx, ly - fy) <= 8 && spans) {
+            state.drag = null;
+            finishRegion();
+            return;
+          }
+        }
         if (state.drag?.kind === 'outline' && outlineEndsMeet()) {
           state.drag = null;
           finishOutline();
@@ -3536,6 +4213,17 @@
         if (!state.open) return;
         if (event.target?.closest?.('#coast-detect-panel')) return;
         event.preventDefault?.();
+        const editable = editableSelection();
+        if (editable) {
+          const [sx, sy] = pointerPosition(event);
+          const vertex = vertexHit(editable.row.points, sx, sy);
+          if (vertex >= 0) { removeVertex(editable, vertex); return; }
+        }
+        if (state.tool === 'region' && state.activeRegion) {
+          if (state.activeRegion.points.length > 3) state.activeRegion.points.pop();
+          finishRegion();
+          return;
+        }
         if (state.tool === 'river' && state.activeRiver) {
           // A double-click lands two identical points; drop the extra one.
           if (state.activeRiver.points.length > 2) state.activeRiver.points.pop();
@@ -3579,7 +4267,10 @@
         if (state.activeRange && tool !== 'range' && !pausing) finishRange();
         if (state.activeRealm && tool !== 'realm' && !pausing) finishRealm();
         if (state.activeRoad && tool !== 'road' && !pausing) finishRoad();
+        if (state.activeRegion && tool !== 'region' && !pausing) finishRegion();
         if (tool !== state.tool) state.selected = null;
+        // A cover brush also chooses the cover the next region takes.
+        if (COVER_TOOLS.includes(tool)) state.regionCover = tool;
         state.tool = tool;
         if (TOOL_GROUPS[tool]) {
           state.group = TOOL_GROUPS[tool];
@@ -3608,11 +4299,26 @@
 
       function setRadius(value) {
         state.radius = Math.max(3, Math.min(200, Math.round(Number(value) || 3)));
+        reshapeSelectedRange();
         requestDraw();
       }
 
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      }
+
+      /* The app's confirm dialog sits over the canvas; its keys are its own. */
+      function dialogOpen() {
+        return doc.getElementById?.('text-input-modal')?.getAttribute?.('aria-hidden') === 'false';
+      }
+
       function onKeyDown(event) {
-        if (!state.open) return;
+        if (!state.open || dialogOpen() || event.defaultPrevented) return;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
           event.target?.tagName || '');
         if (event.key === 'Escape') {
@@ -3622,6 +4328,7 @@
           else if (state.activeRange) cancelRange();
           else if (state.activeRealm) cancelRealm();
           else if (state.activeRoad) cancelRoad();
+          else if (state.activeRegion) cancelRegion();
           else close();
           event.preventDefault?.();
           requestDraw();
@@ -3650,6 +4357,11 @@
         }
         if (event.key === 'Enter' && state.activeRange) {
           finishRange();
+          event.preventDefault?.();
+          return;
+        }
+        if (event.key === 'Enter' && state.activeRegion) {
+          finishRegion();
           event.preventDefault?.();
           return;
         }
@@ -3695,13 +4407,20 @@
 
       /* ---- files ---------------------------------------------------------- */
 
+      /* Painted cover with the regions over it, or nothing when neither
+         holds a class. */
+      function coverForExport() {
+        const cover = state.coverShown || rebuildCoverShown();
+        return cover && coverSummary(cover).painted_share > 0 ? cover : null;
+      }
+
       function drawingResult() {
         ensureField();
-        const summary = fieldSummary(state.field);
+        const summary = fieldSummary(shownField());
         return {
           name: 'drawn-world.png',
           data_url: heightfieldDataUrl(
-            state.field, state.width, state.height, createCanvas),
+            shownField(), state.width, state.height, createCanvas),
           width: state.width,
           height: state.height,
           land_share: summary.land_share,
@@ -3730,10 +4449,10 @@
             points: road.points.map(point => [point[0], point[1]]),
             geo: road.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
           })),
-          cover: state.cover && coverSummary(state.cover).painted_share > 0 ? {
-            data_url: coverDataUrl(state.cover, state.width, state.height, createCanvas),
+          cover: coverForExport() ? {
+            data_url: coverDataUrl(coverForExport(), state.width, state.height, createCanvas),
             classes: [...COVER_TOOLS],
-            summary: coverSummary(state.cover),
+            summary: coverSummary(coverForExport()),
           } : null,
         };
       }
@@ -3741,7 +4460,7 @@
       function apply() {
         if (state.hd) leaveHd();
         ensureField();
-        const summary = fieldSummary(state.field);
+        const summary = fieldSummary(shownField());
         if (summary.land_share < MIN_LAND_SHARE
             || summary.land_share > MAX_LAND_SHARE) {
           return false;
@@ -3876,7 +4595,23 @@
         listen(node('world-canvas-hd-leave'), 'click', leaveHd);
         listen(node('world-canvas-undo'), 'click', undo);
         listen(node('world-canvas-redo'), 'click', redo);
-        listen(node('world-canvas-clear'), 'click', clear);
+        listen(node('world-canvas-clear'), 'click', () => {
+          const kept = [
+            state.strokes ? `${state.strokes} stroke${state.strokes === 1 ? '' : 's'}` : '',
+            state.rivers.length ? `${state.rivers.length} river${state.rivers.length === 1 ? '' : 's'}` : '',
+            state.ranges.length ? `${state.ranges.length} range${state.ranges.length === 1 ? '' : 's'}` : '',
+            state.labels.length ? `${state.labels.length} label${state.labels.length === 1 ? '' : 's'}` : '',
+            state.realms.length ? `${state.realms.length} realm${state.realms.length === 1 ? '' : 's'}` : '',
+            state.cities.length ? `${state.cities.length} cit${state.cities.length === 1 ? 'y' : 'ies'}` : '',
+            state.regions.length ? `${state.regions.length} cover region${state.regions.length === 1 ? '' : 's'}` : '',
+          ].filter(Boolean);
+          confirmThen({
+            eyebrow: 'Draw your world',
+            title: 'Return the whole canvas to open ocean?',
+            description: `${kept.length ? `${kept.join(', ')} go` : 'Everything drawn goes'}. Undo brings the drawing back.`,
+            confirmLabel: 'Clear the canvas',
+          }, clear);
+        });
         listen(node('world-canvas-apply'), 'click', apply);
         listen(node('world-canvas-download'), 'click', download);
         listen(node('world-canvas-starter'), 'click', () => {
@@ -3900,7 +4635,16 @@
         listen(node('world-canvas-close-head'), 'click', close);
         listen(node('world-canvas-fill-land'), 'click', () => applyOutlines('land'));
         listen(node('world-canvas-fill-water'), 'click', () => applyOutlines('water'));
-        listen(node('world-canvas-outline-clear'), 'click', clearOutlines);
+        listen(node('world-canvas-outline-clear'), 'click', () => {
+          const count = state.outlines.length + (state.activeOutline ? 1 : 0);
+          if (!count) return;
+          confirmThen({
+            eyebrow: 'Draw your world',
+            title: `Discard ${count} outline${count === 1 ? '' : 's'}?`,
+            description: 'The outlines go without filling anything. Undo brings them back.',
+            confirmLabel: 'Discard outlines',
+          }, clearOutlines);
+        });
         listen(node('world-canvas-roughen'), 'click', roughen);
         listen(node('world-canvas-weather'), 'click', weather);
         listen(node('world-canvas-size'), 'change', event => resizeCanvas(event.target?.value));
@@ -3913,12 +4657,17 @@
           state.traceOpacity = clamp01(Number(event.target?.value) || 0);
           requestDraw();
         });
-        listen(node('world-canvas-trace-clear'), 'click', () => {
+        listen(node('world-canvas-trace-clear'), 'click', () => confirmThen({
+          eyebrow: 'Draw your world',
+          title: 'Remove the reference picture?',
+          description: 'The picture is only a guide under the canvas; nothing drawn changes. Choose it again to bring it back.',
+          confirmLabel: 'Remove picture',
+        }, () => {
           traceLoadId += 1;
           state.trace = null;
           coastline?.setReference(null);
           requestDraw();
-        });
+        }));
         // A picture dropped on the canvas becomes the reference to trace over.
         listen(node('world-canvas-stage'), 'dragover', event => {
           if ([...(event.dataTransfer?.types || [])].includes('Files')) event.preventDefault?.();
@@ -3940,14 +4689,29 @@
           requestDraw();
         });
         listen(node('world-canvas-label-delete'), 'click', () => {
-          if (state.labelEditor?.index !== undefined) {
-            state.selected = { kind: 'label', index: state.labelEditor.index };
+          if (state.labelEditor?.index === undefined) return;
+          const kind = state.labelEditor.kind || 'label';
+          const rows = kind === 'city' ? state.cities : kind === 'realm' ? state.realms : state.labels;
+          const row = rows[state.labelEditor.index];
+          const name = row?.text || row?.name || '';
+          confirmThen({
+            eyebrow: 'Draw your world',
+            title: `Delete ${kind === 'city' ? 'this city' : kind === 'realm' ? 'this realm' : 'this label'}${name ? ` “${name}”` : ''}?`,
+            description: 'Undo brings it back.',
+            confirmLabel: 'Delete',
+          }, () => {
+            if (state.labelEditor?.index === undefined) return;
+            state.selected = { kind, index: state.labelEditor.index };
             deleteSelected();
-          }
+          });
         });
         listen(node('world-canvas-radius'), 'input', event => setRadius(event.target.value));
         listen(node('world-canvas-strength'), 'input', (event) => {
           state.strength = clamp01(Number(event.target.value) || 0.05);
+          reshapeSelectedRange();
+        });
+        listen(node('world-canvas-region-cover'), 'change', (event) => {
+          setRegionCover(event.target?.value);
         });
         listen(node('world-canvas-hardness'), 'input', (event) => {
           state.hardness = clamp01(Number(event.target.value) || 0);
@@ -3992,6 +4756,10 @@
         applyDetectedCoastline,
         finishRiver,
         cancelRiver,
+        finishRange,
+        finishRegion,
+        setRegionCover,
+        shownField,
         deleteSelected,
         openLabelEditor,
         closeLabelEditor,
@@ -4030,6 +4798,11 @@
       normaliseRealms,
       normaliseCities,
       normaliseRoads,
+      normaliseRanges,
+      normaliseRegions,
+      buildRangeLayer,
+      canvasToScreen,
+      screenToCanvas,
       pointInPolygon,
       polygonCentroid,
       stampCover,

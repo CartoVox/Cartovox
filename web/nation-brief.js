@@ -376,15 +376,33 @@
         if (event.target.dataset.realmField === 'language_family') render();
       }
 
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      }
+
       function handleClick(event) {
         if (!event.target.closest?.('[data-realm-remove]')) return;
         const index = Number(
           event.target.closest?.('[data-realm-index]')?.dataset.realmIndex);
         if (!Number.isInteger(index) || !brief.realms[index]) return;
-        brief.realms.splice(index, 1);
-        invalidateCheck();
-        save();
-        render();
+        const realm = brief.realms[index];
+        confirmThen({
+          eyebrow: 'Nations',
+          title: `Remove the realm${realm.name ? ` “${realm.name}”` : ''}?`,
+          description: 'Its capital, identity and everything described for it go.',
+          confirmLabel: 'Remove realm',
+        }, () => {
+          if (brief.realms[index] !== realm) return;
+          brief.realms.splice(index, 1);
+          invalidateCheck();
+          save();
+          render();
+        });
       }
 
       function init() {

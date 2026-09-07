@@ -39,6 +39,13 @@
   }
 
   function create({document: doc, studio, state, changed, message, renderLayers}) {
+
+    /* Ask before throwing work away; without a dialog, just do it. */
+    function confirmThen(options, action) {
+      const ask = typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null;
+      if (typeof ask !== 'function') { action(); return; }
+      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+    }
     const node = id => doc.getElementById(id);
     const listeners = [];
     let catalog = null;
@@ -109,13 +116,30 @@
       listen('btn-render-place-apply', 'click', () => save());
       listen('btn-render-place-clear', 'click', () => {
         if (!studio.appearance) return;
-        studio.appearance.label_edits = {world: state.activeWorldId, items: []};
-        form(); changed(); message('All place labels use their saved names and automatic lettering again.');
+        const count = edits().length;
+        if (!count) { message('No place label has been changed.'); return; }
+        confirmThen({
+          eyebrow: 'Place labels',
+          title: `Reset ${count} edited place label${count === 1 ? '' : 's'}?`,
+          description: 'Every place returns to its saved name and automatic lettering.',
+          confirmLabel: 'Reset all labels',
+        }, () => {
+          studio.appearance.label_edits = {world: state.activeWorldId, items: []};
+          form(); changed(); message('All place labels use their saved names and automatic lettering again.');
+        });
       });
       listen('btn-render-place-reset', 'click', () => {
         const place = selected(); if (!place) return;
-        studio.appearance.label_edits = {world: state.activeWorldId, items: edits().filter(e => e.id !== place.id)};
-        form(); changed(); message('This place uses its saved name and automatic lettering again.');
+        if (!edits().some(e => e.id === place.id)) { message('This place has not been changed.'); return; }
+        confirmThen({
+          eyebrow: 'Place labels',
+          title: `Reset the label for “${place.name || place.id}”?`,
+          description: 'It returns to its saved name and automatic lettering.',
+          confirmLabel: 'Reset label',
+        }, () => {
+          studio.appearance.label_edits = {world: state.activeWorldId, items: edits().filter(e => e.id !== place.id)};
+          form(); changed(); message('This place uses its saved name and automatic lettering again.');
+        });
       });
     }
     return {init, render, setCatalog, position: (x, y) => save({x, y}),

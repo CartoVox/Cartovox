@@ -173,6 +173,7 @@
             cleanup.complete_world = data.world_extent.suggested === 'region';
           }
           upload.preview_data_url = data.preview_data_url || '';
+          upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.interpretation = {
             kind: data.using_kind,
             sea_level: seaLevel,
@@ -458,6 +459,8 @@
           name: original.name || upload.name,
           sourceDataUrl: original.data_url,
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
+          // The coastline Atlas read from the original upload, for Auto trace.
+          landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
           polygons: state.terrainImportTrace?.polygons || [],
           onTrace: applyTrace,
         });
@@ -469,6 +472,7 @@
         if (!state.terrainImportOriginal) {
           state.terrainImportOriginal = {
             name: upload.name, size: upload.size, data_url: upload.data_url,
+            land_mask_data_url: upload.land_mask_data_url || '',
           };
         }
         state.terrainImportTrace = {
@@ -723,6 +727,15 @@
         return true;
       }
 
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      }
+
       function clearTerrainImport() {
         state.terrainImportUpload = null;
         state.terrainImportOriginal = null;
@@ -757,7 +770,16 @@
         initialized = true;
         loadImportLimits();
         listen(input, 'change', () => readImportFile(input.files?.[0]));
-        listen(node('btn-clear-heightfield'), 'click', clearTerrainImport);
+        listen(node('btn-clear-heightfield'), 'click', () => {
+          const upload = state.terrainImportUpload;
+          if (!upload) return;
+          confirmThen({
+            eyebrow: 'Existing map',
+            title: 'Remove the imported map?',
+            description: `${upload.name || 'The map'}, its reading${state.terrainImportTrace ? ' and your traced coastline' : ''} leave the Create sheet. Generated terrain is used instead. Choose the file again to bring it back.`,
+            confirmLabel: 'Remove map',
+          }, clearTerrainImport);
+        });
         listen(node('btn-draw-world'), 'click', () => openCanvas());
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
           event.preventDefault();
@@ -855,7 +877,15 @@
           }
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
-          if (target.closest?.('[data-import-untrace]')) { discardTrace(); return; }
+          if (target.closest?.('[data-import-untrace]')) {
+            confirmThen({
+              eyebrow: 'Existing map',
+              title: 'Discard the traced coastline?',
+              description: 'Your outlines go and the original upload returns with the coastline Atlas read from it.',
+              confirmLabel: 'Discard trace',
+            }, discardTrace);
+            return;
+          }
           if (target.closest?.('[data-import-zoom]')) { openViewer('inspect'); return; }
           if (target.closest?.('[data-import-legend-reset]')) {
             cleanup.legend = {};

@@ -565,6 +565,7 @@ const geologicHistoryDomain = window.AtlasGeologicHistory.create({
   editor: window.AtlasDeepTimeEditor,
   fetch: (...args) => window.fetch(...args),
   displayUnit,
+  requestConfirmation,
   fixed: Formatting.fixed,
   triggerFullGeneration,
   Image: window.Image,
@@ -646,6 +647,7 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
 const importViewerDomain = window.AtlasImportViewer.create({
   document,
   escapeHtml,
+  requestConfirmation,
   Image: window.Image,
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
   devicePixelRatio: window.devicePixelRatio,
@@ -664,6 +666,7 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
   onApply: result => importWorkshopDomain.applyDrawing(result),
+  requestConfirmation,
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
@@ -675,6 +678,7 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   updateOverrideCount,
   viewer: importViewerDomain,
   openCanvas: () => worldCanvasDomain.open(),
+  requestConfirmation,
   FileReader: window.FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
@@ -809,6 +813,7 @@ const testerReportsDomain = window.AtlasTesterReports.create({
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
+  requestConfirmation,
 });
 
 const tectonicDirectorDomain = window.AtlasTectonicDirector.create({
@@ -820,6 +825,7 @@ const tectonicDirectorDomain = window.AtlasTectonicDirector.create({
   mapGeometry: window.AtlasMapGeometry,
   escapeHtml,
   MouseEvent: window.MouseEvent,
+  requestConfirmation,
 });
 
 const nationBriefDomain = window.AtlasNationBrief.create({
@@ -828,6 +834,7 @@ const nationBriefDomain = window.AtlasNationBrief.create({
   storage: localStorage,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
+  requestConfirmation,
 });
 
 const tonguesDomain = window.AtlasTongues.create({
@@ -836,6 +843,7 @@ const tonguesDomain = window.AtlasTongues.create({
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
   logError: (...args) => console.error(...args),
+  requestConfirmation,
   // A tongue changed: the brief is saved with it, and the realm rows offer it.
   onChange: () => {
     if (typeof saveBrief === 'function') saveBrief();

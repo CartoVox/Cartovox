@@ -426,7 +426,7 @@ def test_rivers_and_labels_are_drawn_edited_undone_persisted_and_exported():
       controller.setTool('land');controller.setRadius(60);
       stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
       stage.listeners.pointermove({clientX:330,clientY:200});stage.listeners.pointerup({});flush();
-      const sumBefore=controller.state.field.reduce((a,b)=>a+b,0);
+      const sumBefore=controller.shownField().reduce((a,b)=>a+b,0);
       // A river: click, drag freehand, Enter finishes and carves.
       controller.setTool('river');
       stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
@@ -435,7 +435,7 @@ def test_rivers_and_labels_are_drawn_edited_undone_persisted_and_exported():
       stage.listeners.pointerup({});
       const drawing={active:controller.state.activeRiver?.points.length,rivers:controller.state.rivers.length};
       document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
-      const sumAfter=controller.state.field.reduce((a,b)=>a+b,0);
+      const sumAfter=controller.shownField().reduce((a,b)=>a+b,0);
       const afterRiver={rivers:controller.state.rivers.length,points:controller.state.rivers[0]?.points.length,
         carved:sumAfter<sumBefore,
         selected:controller.state.selected,status:nodes['world-canvas-status'].textContent,
@@ -698,6 +698,184 @@ def test_pan_pauses_an_outline_or_river_and_a_freehand_outline_closes_where_it_b
     assert result["riverPaused"] == 2 and result["riverContinued"] == 3
 
 
+def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
+    # A raised range is a vector with its own layer, drawn over the ground
+    # rather than baked into it; a river carves the picture, not the
+    # ground. So both can be picked up, moved, reshaped and deleted, and
+    # the ground beneath their old place is still there.
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      const down=(x,y,extra={})=>stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){},...extra});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      const key=(k,extra={})=>document.listeners.keydown({key:k,target:{tagName:'DIV'},preventDefault(){},...extra});
+      const toScreen=(x,y)=>m.canvasToScreen(s.view,x,y);
+      const at=(x,y)=>{const i=Math.floor(y)*s.width+Math.floor(x);return [s.field[i],controller.shownField()[i]];};
+      // Flat lowland to build on.
+      controller.setTool('land');controller.setRadius(150);
+      for(let x=100;x<=700;x+=100){const [sx,sy]=toScreen(x,200);down(sx,sy);up();}
+      flush();
+      const groundBefore=at(300,200);
+      // A range from (200,200) to (400,200), breadth 30, full strength.
+      controller.setRadius(30);s.strength=1;
+      controller.setTool('range');
+      let [sx,sy]=toScreen(200,200);down(sx,sy);up();[sx,sy]=toScreen(400,200);down(sx,sy);up();
+      key('Enter');flush();
+      const raised={ranges:s.ranges.length,selected:s.selected,at:at(300,200),
+        badge:nodes['world-canvas-range-count'].textContent,hint:nodes['world-canvas-hint'].textContent};
+      // Drag the whole spine 200 cells south: the old place returns to lowland, the new rises.
+      // Grab the spine away from its midpoint (a midpoint pulls a new point out).
+      [sx,sy]=toScreen(250,200);down(sx,sy);move(sx+2,sy+2);const [tx,ty]=toScreen(250,400);move(tx,ty);up();flush();
+      const moved={points:s.ranges[0].points.map(p=>[...p]),old:at(300,200),now:at(300,400)};
+      // Lengthen it: Shift+click past its east end.
+      const [ex,ey]=toScreen(520,400);down(ex,ey,{shiftKey:true});up();flush();
+      const longer={points:s.ranges[0].points.length,end:s.ranges[0].points[s.ranges[0].points.length-1],at:at(470,400)};
+      // Brush size reshapes the selected range once the slider rests.
+      controller.setRadius(60);runTimers();flush();
+      const wider={halfWidth:s.ranges[0].halfWidth,at:at(300,430)};
+      // Delete it: the ground is as it was.
+      key('Delete');flush();
+      const deleted={ranges:s.ranges.length,at:at(300,400),layer:s.rangeLayer};
+      controller.undo();flush();
+      const undone={ranges:s.ranges.length,at:at(300,400)};
+      // A river across the lowland carves the picture, not the ground.
+      controller.setTool('river');
+      [sx,sy]=toScreen(100,150);down(sx,sy);up();[sx,sy]=toScreen(600,150);down(sx,sy);up();key('Enter');flush();
+      const river={rivers:s.rivers.length,at:at(350,150)};
+      // Move the river 40 cells north: the old bed heals, the new one is carved.
+      [sx,sy]=toScreen(250,150);down(sx,sy);move(sx+2,sy+2);const [rx,ry]=toScreen(250,110);move(rx,ry);up();flush();
+      const riverMoved={points:s.rivers[0].points.map(p=>[...p]),old:at(350,150),now:at(350,110)};
+      process.stdout.write(JSON.stringify({groundBefore,raised,moved,longer,wider,deleted,undone,river,riverMoved,
+        land:m.LAND_LEVEL,sea:m.SEA_LEVEL}));
+    """)
+    land = result["land"]
+    ground, shown = result["groundBefore"]
+    assert ground > result["sea"] and shown == pytest.approx(ground)
+    assert result["raised"]["ranges"] == 1 and result["raised"]["selected"] == {"kind": "range", "index": 0}
+    assert result["raised"]["at"][0] == pytest.approx(ground), "the ground is untouched"
+    assert result["raised"]["at"][1] > ground + 0.1, "the picture shows the range"
+    assert result["raised"]["badge"] == "1" and "drag one to move it" in result["raised"]["hint"]
+    assert result["moved"]["points"] == [[200, 400], [400, 400]]
+    assert result["moved"]["old"][1] == pytest.approx(ground), "the old place is lowland again"
+    assert result["moved"]["now"][1] > ground + 0.1
+    assert result["longer"]["points"] == 3 and result["longer"]["end"] == [520, 400]
+    assert result["longer"]["at"][1] > ground + 0.1, "the new stretch is raised too"
+    assert result["wider"]["halfWidth"] == 60 and result["wider"]["at"][1] > ground + 0.02
+    assert result["deleted"]["ranges"] == 0 and result["deleted"]["layer"] is None
+    assert result["deleted"]["at"][1] == pytest.approx(result["deleted"]["at"][0]), "the picture is the bare ground again"
+    assert result["undone"]["ranges"] == 1 and result["undone"]["at"][1] > result["deleted"]["at"][0] + 0.1
+    assert result["river"]["rivers"] == 1
+    assert result["river"]["at"][0] == pytest.approx(ground) and result["river"]["at"][1] < ground - 0.005
+    assert result["riverMoved"]["points"][0][1] == 110
+    assert result["riverMoved"]["old"][1] == pytest.approx(ground), "the old bed heals"
+    assert result["riverMoved"]["now"][1] < ground - 0.005
+
+
+def test_cover_regions_are_outlined_reclassed_moved_and_kept_in_drafts():
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base,onApply:()=>{}});
+      controller.open();flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      const down=(x,y,extra={})=>stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){},...extra});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      const key=(k,extra={})=>document.listeners.keydown({key:k,target:{tagName:'DIV'},preventDefault(){},...extra});
+      const dbl=(x,y)=>stage.listeners.dblclick({clientX:x,clientY:y,preventDefault(){}});
+      const toScreen=(x,y)=>m.canvasToScreen(s.view,x,y);
+      const cls=(x,y)=>{const c=s.coverShown;if(!c)return null;const v=c[Math.floor(y)*s.width+Math.floor(x)];return v===m.COVER_NONE?null:m.COVER_TOOLS[v];};
+      controller.setTool('land');controller.setRadius(150);
+      for(const y of [150,250,350])for(let x=100;x<=700;x+=100){const [sx,sy]=toScreen(x,y);down(sx,sy);up();}
+      flush();
+      // Desert brush chosen, then a region: it takes desert. A square (200,100)-(400,300).
+      controller.setTool('desert');controller.setTool('region');
+      for(const [x,y] of [[200,100],[400,100],[400,300],[200,300]]){const [sx,sy]=toScreen(x,y);down(sx,sy);up();}
+      key('Enter');flush();
+      const made={regions:s.regions.length,cover:s.regions[0].cover,inside:cls(300,200),outside:cls(600,200),
+        sea:cls(300,20),selected:s.selected,badge:nodes['world-canvas-region-count'].textContent,tool:s.tools.has('region')};
+      // The picker reclasses the selected region.
+      controller.setRegionCover('forest');flush();
+      const reclassed={cover:s.regions[0].cover,inside:cls(300,200)};
+      // A painted brush stroke elsewhere keeps its own class; the region wins where they overlap.
+      controller.setTool('tundra');controller.setRadius(40);
+      let [sx,sy]=toScreen(600,200);down(sx,sy);up();[sx,sy]=toScreen(380,200);down(sx,sy);up();flush();
+      const layered={painted:cls(600,200),overlap:cls(380,200)};
+      // Pull a midpoint out, then remove that point, then move the region east.
+      controller.setTool('region');[sx,sy]=toScreen(300,200);down(sx,sy);up();
+      const reselected=s.selected;
+      [sx,sy]=toScreen(300,300);down(sx,sy);const [px,py]=toScreen(300,340);move(px,py);up();flush();
+      const pulled={points:s.regions[0].points.length,inside:cls(300,320)};
+      dbl(px,py);flush();
+      const removed={points:s.regions[0].points.length,inside:cls(300,320)};
+      [sx,sy]=toScreen(300,200);down(sx,sy);move(sx+3,sy);const [mx,my]=toScreen(500,200);move(mx,my);up();flush();
+      const movedRegion={first:s.regions[0].points[0],old:cls(250,200),now:cls(550,200)};
+      // The export carries the composed cover; the draft keeps the region and reopens it.
+      const exported=controller.state.coverShown?m.coverSummary(controller.state.coverShown).counts:null;
+      runTimers();
+      const draft=JSON.parse(stored.get(m.DRAFT_KEY));
+      const again=m.create({...base,onApply:()=>{}});again.open();flush();
+      const reopened={version:draft.version,regions:again.state.regions.length,cover:again.state.regions[0]?.cover,
+        inside:(()=>{const c=again.state.coverShown;const v=c[200*again.state.width+550];return m.COVER_TOOLS[v]||null;})()};
+      // An old draft without ranges or regions still opens.
+      const old=JSON.parse(stored.get(m.DRAFT_KEY));old.version=3;delete old.ranges;delete old.regions;
+      const legacy=m.deserializeDraft(JSON.stringify(old));
+      process.stdout.write(JSON.stringify({made,reclassed,layered,reselected,pulled,removed,movedRegion,exported,reopened,
+        legacy:{ok:Boolean(legacy),ranges:legacy?.ranges,regions:legacy?.regions}}));
+    """)
+    assert result["made"]["regions"] == 1 and result["made"]["cover"] == "desert"
+    assert result["made"]["inside"] == "desert" and result["made"]["outside"] is None and result["made"]["sea"] is None
+    assert result["made"]["selected"] == {"kind": "region", "index": 0} and result["made"]["badge"] == "1"
+    assert result["made"]["tool"] is True
+    assert result["reclassed"] == {"cover": "forest", "inside": "forest"}
+    assert result["layered"] == {"painted": "tundra", "overlap": "forest"}
+    assert result["reselected"] == {"kind": "region", "index": 0}
+    assert result["pulled"]["points"] == 5 and result["pulled"]["inside"] == "forest"
+    assert result["removed"]["points"] == 4 and result["removed"]["inside"] is None
+    assert result["movedRegion"]["first"] == [400, 100]
+    assert result["movedRegion"]["old"] is None and result["movedRegion"]["now"] == "forest"
+    assert result["exported"]["forest"] > 0 and result["exported"]["tundra"] > 0
+    assert result["reopened"] == {"version": 4, "regions": 1, "cover": "forest", "inside": "forest"}
+    assert result["legacy"] == {"ok": True, "ranges": [], "regions": []}
+
+
+def test_clear_and_discard_buttons_ask_first_and_a_no_keeps_the_drawing():
+    # Every button that throws work away asks through the app's dialog; a
+    # refusal changes nothing, and without a dialog (headless) it just runs.
+    result = _run("""
+      const m=canvasModule;const asked=[];let answer=false;
+      const controller=m.create({...base,onApply:()=>{},
+        requestConfirmation:async options=>{asked.push(options.title);return answer;}});
+      controller.open();flush();controller.scatterContinents(7);flush();
+      const s=controller.state;const stage=nodes['world-canvas-stage'];
+      const down=(x,y)=>stage.listeners.pointerdown({button:0,clientX:x,clientY:y,preventDefault(){}});
+      const up=()=>stage.listeners.pointerup({});
+      controller.setTool('outline');down(100,100);up();down(200,100);up();down(200,200);up();
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});
+      const before={strokes:s.strokes,outlines:s.outlines.length,land:m.fieldSummary(s.field).land_share};
+      nodes['world-canvas-outline-clear'].listeners.click();await new Promise(r=>setImmediate(r));
+      nodes['world-canvas-clear'].listeners.click();await new Promise(r=>setImmediate(r));
+      const refused={outlines:s.outlines.length,land:m.fieldSummary(s.field).land_share};
+      answer=true;
+      nodes['world-canvas-outline-clear'].listeners.click();await new Promise(r=>setImmediate(r));
+      const discarded=s.outlines.length;
+      nodes['world-canvas-clear'].listeners.click();await new Promise(r=>setImmediate(r));
+      const cleared=m.fieldSummary(s.field).land_share;
+      // Headless: no dialog in the context, the button acts at once.
+      const plain=m.create({...base,onApply:()=>{}});plain.open();flush();plain.scatterContinents(7);flush();
+      nodes['world-canvas-clear'].listeners.click();
+      const headless=m.fieldSummary(plain.state.field).land_share;
+      process.stdout.write(JSON.stringify({asked,before,refused,discarded,cleared,headless}));
+    """)
+    assert result["before"]["outlines"] == 1 and result["before"]["land"] > 0.05
+    assert result["asked"][:2] == ["Discard 1 outline?", "Return the whole canvas to open ocean?"]
+    assert result["refused"] == {"outlines": 1, "land": pytest.approx(result["before"]["land"])}
+    assert result["discarded"] == 0 and result["cleared"] == 0
+    assert result["headless"] == 0
+
+
 def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     styles = (WEB / "styles.css").read_text(encoding="utf-8")
@@ -714,7 +892,7 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
         assert 'title="' in match.group(0), match.group(0)
     for tool in ("forest", "grassland", "desert", "wetland", "tundra", "ice", "uncover",
                  "realm", "city", "road", "land", "water", "islands", "outline", "raise",
-                 "lower", "smooth", "flatten", "range", "river", "label", "pan"):
+                 "lower", "smooth", "flatten", "range", "river", "label", "pan", "region"):
         assert f'id="world-canvas-tool-{tool}"' in index, tool
     for control in ("world-canvas-radius", "world-canvas-strength", "world-canvas-hardness",
                     "world-canvas-template", "world-canvas-seed", "world-canvas-size",
@@ -723,7 +901,8 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
                     "world-canvas-redo", "world-canvas-clear", "world-canvas-apply",
                     "world-canvas-download", "world-canvas-open", "world-canvas-hint",
                     "world-canvas-status", "world-canvas-readout", "world-canvas-city-kind",
-                    "world-canvas-city-realm", "world-canvas-label-colour"):
+                    "world-canvas-city-realm", "world-canvas-label-colour",
+                    "world-canvas-region-cover", "world-canvas-region-count", "world-canvas-range-count"):
         assert index.count(f'id="{control}"') == 1, control
     assert '<option value="landmark">' in index
     assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles

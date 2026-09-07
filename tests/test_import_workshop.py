@@ -481,6 +481,18 @@ class InspectTests(unittest.TestCase):
             "data:image/png;base64,"))
         json.dumps(safe)
 
+    def test_the_land_mask_travels_as_an_exact_one_bit_png(self):
+        import base64
+        import io
+        result = iw.inspect(png_bytes(reference_map()), "t.png")
+        url = result["land_mask_data_url"]
+        self.assertTrue(url.startswith("data:image/png;base64,"))
+        with Image.open(io.BytesIO(base64.b64decode(url.partition(",")[2]))) as image:
+            decoded = np.asarray(image.convert("L")) >= 128
+        land = np.asarray(result["_land"], dtype=bool)
+        self.assertEqual(decoded.shape, land.shape)
+        self.assertTrue(np.array_equal(decoded, land))
+
     def test_a_preview_plate_can_be_rendered(self):
         import os
         import tempfile

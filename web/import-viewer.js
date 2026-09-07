@@ -17,6 +17,13 @@
     /* A freehand outline closes itself when its end meets its start, once
        it has gone somewhere: a wiggle around the first point is not a coast. */
     const MIN_OUTLINE_SPAN_PX = 3 * CLOSE_RADIUS_PX;
+    const HANDLE_RADIUS_PX = 7;
+    const MIDPOINT_RADIUS_PX = 6;
+    /* Auto trace reads the coastline mask at this width at most: enough for
+       every bay, few enough points to edit by hand. */
+    const MAX_TRACE_EDGE = 1024;
+    const MAX_TRACE_POLYGONS = 240;
+    const MAX_TRACE_POINTS = 600;
 
     /* ---- pure geometry, shared with the node tests ---------------------- */
 
@@ -59,15 +66,160 @@
       };
     }
 
-    /* Scanline fill: land outlines paint 255, water outlines paint 0 on top,
-       so a lake drawn inside a continent cuts a hole whatever the order the
-       author drew them in. Rows are sampled at their centres. */
+    function signedArea(points) {
+      let area = 0;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+        area += (points[j][0] * points[i][1]) - (points[i][0] * points[j][1]);
+      }
+      return area / 2;
+    }
+
+    /* Douglas-Peucker on an open run of points. */
+    function simplifyRun(points, tolerance) {
+      if (points.length < 3 || tolerance <= 0) return points.slice();
+      const keep = new Uint8Array(points.length);
+      keep[0] = 1; keep[points.length - 1] = 1;
+      const stack = [[0, points.length - 1]];
+      while (stack.length) {
+        const [start, end] = stack.pop();
+        const [ax, ay] = points[start];
+        const [bx, by] = points[end];
+        const dx = bx - ax; const dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        let worst = -1; let worstDistance = tolerance;
+        for (let i = start + 1; i < end; i += 1) {
+          const [px, py] = points[i];
+          const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+          const distance = Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+          if (distance > worstDistance) { worstDistance = distance; worst = i; }
+        }
+        if (worst >= 0) { keep[worst] = 1; stack.push([start, worst], [worst, end]); }
+      }
+      return points.filter((_point, index) => keep[index]);
+    }
+
+    /* A closed ring: simplified as an open run that returns to its start,
+       then the duplicated start dropped. The start itself always stays, so
+       the ring is opened at its point of greatest reach from the first
+       vertex, which a straight coast rarely wants to lose. */
+    function simplifyRing(points, tolerance) {
+      if (points.length < 4) return points.slice();
+      let far = 0; let farDistance = -1;
+      for (let i = 1; i < points.length; i += 1) {
+        const distance = Math.hypot(points[i][0] - points[0][0], points[i][1] - points[0][1]);
+        if (distance > farDistance) { farDistance = distance; far = i; }
+      }
+      const first = simplifyRun(points.slice(0, far + 1), tolerance);
+      const second = simplifyRun(points.slice(far).concat([points[0]]), tolerance);
+      return first.concat(second.slice(1, -1));
+    }
+
+    function decimateRing(points, limit) {
+      if (points.length <= limit) return points;
+      const step = points.length / limit;
+      const out = [];
+      for (let i = 0; i < limit; i += 1) out.push(points[Math.floor(i * step)]);
+      return out;
+    }
+
+    /* Marching squares over a land mask: every coastline as a closed ring
+       of edge midpoints, walked with land on one fixed side, so a ring's
+       turning direction says whether it encloses land or water. Rings are
+       simplified and the tiniest dropped. Coordinates are mask pixels. */
+    function traceMask(mask, width, height, options = {}) {
+      const tolerance = Number(options.tolerance ?? 1);
+      const minArea = Number(options.minArea ?? 6);
+      const maxPolygons = Number(options.maxPolygons ?? MAX_TRACE_POLYGONS);
+      const maxPoints = Number(options.maxPoints ?? MAX_TRACE_POINTS);
+      const gw = width + 2; const gh = height + 2;   // corner grid, padded with water
+      const corner = (i, j) => (i >= 1 && i <= width && j >= 1 && j <= height)
+        ? (mask[(j - 1) * width + (i - 1)] ? 1 : 0) : 0;
+      // Edge ids: horizontal edge (i, j) runs corner (i,j)-(i+1,j); vertical
+      // edge (i, j) runs corner (i,j)-(i,j+1). Each holds one outgoing segment.
+      const hId = (i, j) => (j * gw + i) * 2;
+      const vId = (i, j) => (j * gw + i) * 2 + 1;
+      const edgeOf = { T: (i, j) => hId(i, j), B: (i, j) => hId(i, j + 1), L: (i, j) => vId(i, j), R: (i, j) => vId(i + 1, j) };
+      const midpoint = { T: [0.5, 0], B: [0.5, 1], L: [0, 0.5], R: [1, 0.5] };
+      const CASES = {
+        1: [['L', 'B']], 2: [['B', 'R']], 3: [['L', 'R']], 4: [['T', 'R']],
+        5: [['T', 'R'], ['L', 'B']], 6: [['T', 'B']], 7: [['T', 'L']], 8: [['T', 'L']],
+        9: [['T', 'B']], 10: [['T', 'L'], ['B', 'R']], 11: [['T', 'R']], 12: [['L', 'R']],
+        13: [['B', 'R']], 14: [['L', 'B']],
+      };
+      const cornerAt = { tl: [0, 0], tr: [1, 0], br: [1, 1], bl: [0, 1] };
+      const WRAPPED = { TL: 'tl', LT: 'tl', TR: 'tr', RT: 'tr', RB: 'br', BR: 'br', BL: 'bl', LB: 'bl' };
+      const outgoing = new Map();
+      for (let j = 0; j < gh - 1; j += 1) {
+        for (let i = 0; i < gw - 1; i += 1) {
+          const tl = corner(i, j); const tr = corner(i + 1, j);
+          const br = corner(i + 1, j + 1); const bl = corner(i, j + 1);
+          const index = tl * 8 + tr * 4 + br * 2 + bl;
+          const segments = CASES[index];
+          if (!segments) continue;
+          const landCorners = { tl, tr, br, bl };
+          for (let [a, b] of segments) {
+            // Land stays on the left of travel (screen axes, y down). A
+            // segment between two adjacent edges wraps the corner they
+            // share: that corner sits on the left when it is land, on the
+            // right when it is the one water corner of the cell. A segment
+            // straight across the cell has one whole side of land.
+            const [ax, ay] = midpoint[a]; const [bx, by] = midpoint[b];
+            const mx = (ax + bx) / 2; const my = (ay + by) / 2;
+            const dx = bx - ax; const dy = by - ay;
+            const onLeft = ([cx, cy]) => dy * (cx - mx) - dx * (cy - my) > 0;
+            const wrapped = WRAPPED[`${a}${b}`];
+            let landOnLeft;
+            if (wrapped) {
+              landOnLeft = onLeft(cornerAt[wrapped]) === Boolean(landCorners[wrapped]);
+            } else {
+              const side = Object.entries(cornerAt).find(([, corner]) => onLeft(corner));
+              landOnLeft = Boolean(landCorners[side[0]]);
+            }
+            if (!landOnLeft) [a, b] = [b, a];
+            outgoing.set(edgeOf[a](i, j), { i, j, from: a, to: b });
+          }
+        }
+      }
+      const rings = [];
+      const seen = new Set();
+      for (const [startEdge, first] of outgoing) {
+        if (seen.has(startEdge)) continue;
+        const ring = [];
+        let edge = startEdge; let segment = first;
+        let guard = outgoing.size + 1;
+        while (segment && !seen.has(edge) && guard-- > 0) {
+          seen.add(edge);
+          const [mx, my] = midpoint[segment.from];
+          ring.push([segment.i + mx - 0.5, segment.j + my - 0.5]);
+          edge = edgeOf[segment.to](segment.i, segment.j);
+          segment = outgoing.get(edge);
+        }
+        if (ring.length >= 3) rings.push(ring);
+      }
+      const shaped = rings
+        .map(ring => decimateRing(simplifyRing(ring, tolerance), maxPoints))
+        .map(points => ({ points, area: signedArea(points) }))
+        .filter(ring => ring.points.length >= 3 && Math.abs(ring.area) >= minArea)
+        .sort((a, b) => Math.abs(b.area) - Math.abs(a.area))
+        .slice(0, maxPolygons);
+      if (!shaped.length) return [];
+      // The largest ring is an outer coast: it cannot sit inside anything.
+      const landSign = Math.sign(shaped[0].area) || 1;
+      return shaped.map(ring => ({
+        kind: Math.sign(ring.area) === landSign ? 'land' : 'water',
+        points: ring.points.map(point => [Math.round(point[0] * 100) / 100, Math.round(point[1] * 100) / 100]),
+      }));
+    }
+
+    /* Scanline fill, largest outline first: land paints 255, water paints
+       0, and a smaller shape always lands on top of the bigger one around
+       it, so a lake cuts a hole in its continent and an island still rises
+       from its lake, whatever order they were drawn in. Rows are sampled
+       at their centres. */
     function rasterizeLandMask(polygons, width, height, scale = 1) {
       const mask = new Uint8Array(width * height);
-      const ordered = [
-        ...polygons.filter(polygon => polygon.kind !== 'water'),
-        ...polygons.filter(polygon => polygon.kind === 'water'),
-      ];
+      const ordered = polygons.slice()
+        .sort((a, b) => Math.abs(signedArea(b.points || [])) - Math.abs(signedArea(a.points || [])));
       for (const polygon of ordered) {
         const points = polygon.points || [];
         if (points.length < 3) continue;
@@ -124,7 +276,8 @@
       const state = {
         open: false,
         mode: 'inspect',          // 'inspect' | 'trace'
-        tool: 'pan',              // 'pan' | 'land' | 'water'
+        tool: 'pan',              // 'pan' | 'edit' | 'land' | 'water'
+        landMask: '',             // the coastline Atlas read, as a mask data URL
         view: { zoom: 1, x: 0, y: 0 },
         source: null,
         preview: null,
@@ -194,11 +347,13 @@
         const tracing = state.mode === 'trace';
         node('import-viewer-trace-tools')?.classList.toggle('hidden', !tracing);
         node('import-viewer-apply')?.classList.toggle('hidden', !tracing);
-        ['pan', 'land', 'water'].forEach((tool) => {
+        TOOL_IDS.forEach((tool) => {
           node(`import-viewer-tool-${tool}`)?.classList.toggle('active', state.tool === tool);
           const button = node(`import-viewer-tool-${tool}`);
           if (button) button.setAttribute?.('aria-pressed', String(state.tool === tool));
         });
+        const auto = node('import-viewer-auto-trace');
+        if (auto) auto.disabled = !state.landMask || state.tracing;
         const undo = node('import-viewer-undo');
         if (undo) undo.disabled = !state.active && !state.history.length;
         const redo = node('import-viewer-redo');
@@ -224,7 +379,10 @@
             : 'Draw at least one land outline';
         }
         const status = node('import-viewer-status');
-        if (status) {
+        if (status && state.statusOverride) {
+          // A message about what just happened stays until the next action.
+          status.textContent = state.statusOverride;
+        } else if (status) {
           if (!tracing) {
             status.textContent = 'Scroll to zoom, drag to pan. Double-click resets the view.';
           } else if (state.active && state.tool === 'pan') {
@@ -232,9 +390,16 @@
             status.textContent = `${state.active.points.length} points so far · drag to move the map, then choose ${kind} to continue this outline · Close outline or Enter closes it, Esc cancels it`;
           } else if (state.active) {
             status.textContent = `${state.active.points.length} points · finish where you started, click the first point, press Enter or Close outline · Esc cancels · right-drag or hold Space to pan`;
+          } else if (state.tool === 'edit' && state.polygons[state.selected]) {
+            const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
+            status.textContent = `${kind} outline ${state.selected + 1}, ${state.polygons[state.selected].points.length} points · drag a point to move it, a hollow midpoint to add one, double-click a point to remove it · drag inside to move the whole outline · Delete removes it`;
+          } else if (state.tool === 'edit') {
+            status.textContent = state.polygons.length
+              ? 'Edit: click an outline to show its points. Drag open map to pan.'
+              : 'Nothing to edit yet: draw an outline, or press Auto trace to start from the coastline Atlas read.';
           } else if (state.polygons[state.selected]) {
             const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
-            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it · click open map to deselect`;
+            status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it · Edit reshapes it · click open map to deselect`;
           } else if (state.tool === 'pan') {
             status.textContent = `Pan mode. Choose Land or Water to start an outline${
               state.polygons.length ? '; click an outline to select it' : ''}.`;
@@ -310,6 +475,37 @@
         }
       }
 
+      /* The selected outline's points as squares to drag, and hollow
+         circles between them where a new point can be pulled out. */
+      function drawHandles(ctx, polygon) {
+        const points = polygon.points;
+        ctx.save();
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < points.length; i += 1) {
+          const next = points[(i + 1) % points.length];
+          const [ax, ay] = imageToScreen(state.view, points[i][0], points[i][1]);
+          const [bx, by] = imageToScreen(state.view, next[0], next[1]);
+          if (Math.hypot(bx - ax, by - ay) > MIDPOINT_RADIUS_PX * 4) {
+            ctx.beginPath();
+            ctx.arc((ax + bx) / 2, (ay + by) / 2, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(13, 26, 46, 0.9)';
+            ctx.fill();
+            ctx.strokeStyle = '#ffd27a';
+            ctx.stroke();
+          }
+        }
+        points.forEach((point) => {
+          const [x, y] = imageToScreen(state.view, point[0], point[1]);
+          ctx.fillStyle = '#ffd27a';
+          ctx.strokeStyle = '#0d1a2e';
+          ctx.beginPath();
+          ctx.rect(x - 4, y - 4, 8, 8);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
       function draw() {
         const canvas = node('import-viewer-canvas');
         const ctx = canvas?.getContext?.('2d');
@@ -346,6 +542,9 @@
         state.polygons.forEach((polygon, index) => drawPolygon(ctx, polygon, true,
           { selected: index === state.selected }));
         if (state.active) drawPolygon(ctx, state.active, false);
+        if (state.tool === 'edit' && state.polygons[state.selected]) {
+          drawHandles(ctx, state.polygons[state.selected]);
+        }
         syncControls();
       }
 
@@ -386,6 +585,110 @@
         state.selected = state.polygons[index] ? index : -1;
         requestDraw();
         return state.selected;
+      }
+
+      function vertexAt(polygon, sx, sy) {
+        let best = -1; let bestDistance = HANDLE_RADIUS_PX;
+        polygon.points.forEach((point, index) => {
+          const [x, y] = imageToScreen(state.view, point[0], point[1]);
+          const distance = Math.hypot(sx - x, sy - y);
+          if (distance <= bestDistance) { bestDistance = distance; best = index; }
+        });
+        return best;
+      }
+
+      /* The segment whose midpoint handle is under the pointer. */
+      function midpointAt(polygon, sx, sy) {
+        const points = polygon.points;
+        let best = -1; let bestDistance = MIDPOINT_RADIUS_PX;
+        for (let i = 0; i < points.length; i += 1) {
+          const next = points[(i + 1) % points.length];
+          const [ax, ay] = imageToScreen(state.view, points[i][0], points[i][1]);
+          const [bx, by] = imageToScreen(state.view, next[0], next[1]);
+          if (Math.hypot(bx - ax, by - ay) <= MIDPOINT_RADIUS_PX * 4) continue;
+          const distance = Math.hypot(sx - (ax + bx) / 2, sy - (ay + by) / 2);
+          if (distance <= bestDistance) { bestDistance = distance; best = i; }
+        }
+        return best;
+      }
+
+      function editablePoint(point) {
+        return [Math.round(point[0] * 100) / 100, Math.round(point[1] * 100) / 100];
+      }
+
+      function removeVertex(polygonIndex, vertex) {
+        const polygon = state.polygons[polygonIndex];
+        if (!polygon || polygon.points.length <= 3 || !polygon.points[vertex]) return false;
+        rememberPolygons();
+        state.polygons = state.polygons.map((row, index) => index === polygonIndex
+          ? { ...row, points: row.points.filter((_point, i) => i !== vertex) } : row);
+        requestDraw();
+        return true;
+      }
+
+      /* Auto trace: the coastline Atlas read, as outlines to edit. It
+         replaces what is drawn; Undo brings that back. */
+      async function autoTrace() {
+        if (!state.landMask || state.tracing) return false;
+        state.tracing = true;
+        syncControls();
+        try {
+          const image = await loadImage(state.landMask);
+          const scratch = createCanvas();
+          const ctx = scratch?.getContext?.('2d');
+          if (!image || !scratch || !ctx) {
+            setStatusOnce('The coastline mask could not be read.');
+            return false;
+          }
+          const sourceWidth = image.naturalWidth || image.width;
+          const sourceHeight = image.naturalHeight || image.height;
+          const scale = Math.min(1, MAX_TRACE_EDGE / Math.max(1, sourceWidth));
+          const mw = Math.max(1, Math.round(sourceWidth * scale));
+          const mh = Math.max(1, Math.round(sourceHeight * scale));
+          scratch.width = mw; scratch.height = mh;
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(image, 0, 0, mw, mh);
+          const pixels = ctx.getImageData(0, 0, mw, mh).data;
+          const mask = new Uint8Array(mw * mh);
+          for (let i = 0; i < mask.length; i += 1) mask[i] = pixels[i * 4] >= 128 ? 1 : 0;
+          const sx = state.sourceWidth / mw; const sy = state.sourceHeight / mh;
+          const polygons = traceMask(mask, mw, mh, { tolerance: 1.0, minArea: 6 })
+            .map(polygon => ({ kind: polygon.kind,
+              points: polygon.points.map(point => editablePoint([point[0] * sx, point[1] * sy])) }));
+          if (!polygons.length) {
+            setStatusOnce('Atlas found no coastline to trace in this map.');
+            return false;
+          }
+          rememberPolygons();
+          state.polygons = polygons;
+          state.active = null;
+          state.selected = -1;
+          const counts = polygonCounts(polygons);
+          state.tool = 'edit';
+          requestDraw();
+          setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outline${
+            counts.land + counts.water === 1 ? '' : 's'} from the coastline Atlas read. Drag their points to correct them; Undo brings back what was drawn before.`);
+          return true;
+        } finally {
+          state.tracing = false;
+          syncControls();
+        }
+      }
+
+      /* A message that stays until the next action replaces it. */
+      function setStatusOnce(message) {
+        const status = node('import-viewer-status');
+        if (status) status.textContent = message;
+        state.statusOverride = message;
+      }
+
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
       }
 
       function deleteSelected() {
@@ -433,10 +736,11 @@
         requestDraw();
       }
 
-      const TOOL_KEYS = Object.freeze({ p: 'pan', l: 'land', w: 'water' });
+      const TOOL_IDS = Object.freeze(['pan', 'edit', 'land', 'water']);
+      const TOOL_KEYS = Object.freeze({ p: 'pan', e: 'edit', l: 'land', w: 'water' });
 
       function setTool(tool) {
-        if (!['pan', 'land', 'water'].includes(tool)) return false;
+        if (!TOOL_IDS.includes(tool)) return false;
         // Pan pauses the outline being traced; the coast continues from the
         // same point once Land (or Water) is chosen again. Only a change of
         // kind, land to water or back, closes it: an outline is one kind
@@ -445,13 +749,15 @@
         // straight edge back to its start.
         if (state.active && tool !== 'pan' && tool !== state.active.kind) closeActive();
         state.tool = tool;
+        state.statusOverride = '';
         const stage = node('import-viewer-stage');
-        if (stage?.style) stage.style.cursor = tool === 'pan' ? 'grab' : 'crosshair';
+        if (stage?.style) stage.style.cursor = tool === 'pan' ? 'grab' : tool === 'edit' ? 'default' : 'crosshair';
         requestDraw();
         return true;
       }
 
       function undo() {
+        state.statusOverride = '';
         if (state.active) {
           state.active.points.pop();
           if (!state.active.points.length) state.active = null;
@@ -550,6 +856,7 @@
 
       function onPointerDown(event) {
         if (!state.open) return;
+        state.statusOverride = '';
         const [sx, sy] = pointerPosition(event);
         if (panning(event)) {
           state.drag = { kind: 'pan', startX: sx, startY: sy, moved: false,
@@ -562,6 +869,41 @@
         }
         if (state.mode !== 'trace' || event.button !== 0) return;
         const point = screenToImage(state.view, sx, sy);
+        if (state.tool === 'edit') {
+          const selected = state.polygons[state.selected];
+          if (selected) {
+            const vertex = vertexAt(selected, sx, sy);
+            if (vertex >= 0) {
+              state.drag = { kind: 'vertex', index: state.selected, vertex, moved: false };
+              event.preventDefault?.();
+              return;
+            }
+            const segment = midpointAt(selected, sx, sy);
+            if (segment >= 0) {
+              rememberPolygons();
+              const points = selected.points.slice();
+              points.splice(segment + 1, 0, editablePoint(point));
+              state.polygons = state.polygons.map((row, index) => index === state.selected
+                ? { ...row, points } : row);
+              state.drag = { kind: 'vertex', index: state.selected, vertex: segment + 1, moved: true };
+              event.preventDefault?.();
+              requestDraw();
+              return;
+            }
+          }
+          const hit = polygonAt(point);
+          if (hit >= 0) {
+            selectPolygon(hit);
+            state.drag = { kind: 'move', index: hit, startX: sx, startY: sy, moved: false,
+              origin: state.polygons[hit].points.map(row => [row[0], row[1]]) };
+          } else {
+            selectPolygon(-1);
+            state.drag = { kind: 'pan', startX: sx, startY: sy, moved: false,
+              originX: state.view.x, originY: state.view.y, select: false };
+          }
+          event.preventDefault?.();
+          return;
+        }
         if (state.active && nearFirstPoint(point)) {
           closeActive();
           return;
@@ -583,6 +925,28 @@
             state.hover = screenToImage(state.view, sx, sy);
             if (nearFirstPoint(state.hover) !== was) requestDraw();
           }
+          return;
+        }
+        if (state.drag.kind === 'vertex') {
+          const polygon = state.polygons[state.drag.index];
+          if (!polygon) return;
+          if (!state.drag.moved) { rememberPolygons(); state.drag.moved = true; }
+          const points = polygon.points.slice();
+          points[state.drag.vertex] = editablePoint(screenToImage(state.view, sx, sy));
+          state.polygons = state.polygons.map((row, index) => index === state.drag.index
+            ? { ...row, points } : row);
+          requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'move') {
+          if (!state.drag.moved && Math.hypot(sx - state.drag.startX, sy - state.drag.startY) < FREEHAND_STEP_PX) return;
+          if (!state.drag.moved) { rememberPolygons(); state.drag.moved = true; }
+          const dx = (sx - state.drag.startX) / state.view.zoom;
+          const dy = (sy - state.drag.startY) / state.view.zoom;
+          const points = state.drag.origin.map(point => editablePoint([point[0] + dx, point[1] + dy]));
+          state.polygons = state.polygons.map((row, index) => index === state.drag.index
+            ? { ...row, points } : row);
+          requestDraw();
           return;
         }
         if (state.drag.kind === 'pan') {
@@ -627,6 +991,13 @@
       function onDoubleClick(event) {
         if (!state.open) return;
         event.preventDefault?.();
+        if (state.mode === 'trace' && state.tool === 'edit') {
+          const selected = state.polygons[state.selected];
+          const [sx, sy] = pointerPosition(event);
+          const vertex = selected ? vertexAt(selected, sx, sy) : -1;
+          if (vertex >= 0) removeVertex(state.selected, vertex);
+          return;
+        }
         if (state.mode === 'trace' && state.active) {
           // A double-click lands two identical points; drop the extra one.
           if (state.active.points.length > 3) state.active.points.pop();
@@ -638,6 +1009,9 @@
 
       function onKeyDown(event) {
         if (!state.open) return;
+        // The app's confirm dialog sits over the viewer; its keys are its own.
+        const modal = doc.getElementById?.('text-input-modal');
+        if (modal?.getAttribute?.('aria-hidden') === 'false' || event.defaultPrevented) return;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName || '');
         if (event.key === 'Escape') {
           if (state.active) cancelActive();
@@ -686,6 +1060,8 @@
         state.mode = options.mode === 'trace' ? 'trace' : 'inspect';
         state.tool = state.mode === 'trace' ? 'land' : 'pan';
         state.onTrace = options.onTrace || null;
+        state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
+        state.statusOverride = '';
         state.name = options.name || '';
         state.opacity = state.mode === 'trace' ? 0.55 : 1;
         state.showPreview = state.mode !== 'trace';
@@ -763,14 +1139,34 @@
         listen(node('import-viewer-zoom-out'), 'click', () => setZoom(1 / 1.25));
         listen(node('import-viewer-zoom-fit'), 'click', fit);
         listen(node('import-viewer-undo'), 'click', undo);
-        listen(node('import-viewer-clear'), 'click', clearTrace);
+        listen(node('import-viewer-clear'), 'click', () => {
+          if (!state.polygons.length && !state.active) return;
+          const counts = polygonCounts(state.polygons);
+          confirmThen({
+            eyebrow: 'Trace the coastline',
+            title: 'Discard every outline?',
+            description: `${counts.land} land and ${counts.water} water outline${
+              counts.land + counts.water === 1 ? '' : 's'} go${state.active ? ', and the one being drawn' : ''}. Undo brings them back.`,
+            confirmLabel: 'Clear outlines',
+          }, clearTrace);
+        });
         listen(node('import-viewer-apply'), 'click', applyTrace);
-        ['pan', 'land', 'water'].forEach((tool) => {
+        TOOL_IDS.forEach((tool) => {
           listen(node(`import-viewer-tool-${tool}`), 'click', () => setTool(tool));
         });
+        listen(node('import-viewer-auto-trace'), 'click', () => { autoTrace(); });
         listen(node('import-viewer-close-outline'), 'click', () => closeActive());
         listen(node('import-viewer-redo'), 'click', redo);
-        listen(node('import-viewer-delete'), 'click', deleteSelected);
+        listen(node('import-viewer-delete'), 'click', () => {
+          const polygon = state.polygons[state.selected];
+          if (!polygon) return;
+          confirmThen({
+            eyebrow: 'Trace the coastline',
+            title: `Delete this ${polygon.kind} outline?`,
+            description: `${polygon.points.length} points go. Undo brings it back.`,
+            confirmLabel: 'Delete outline',
+          }, deleteSelected);
+        });
         listen(node('import-viewer-opacity'), 'input', (event) => {
           state.opacity = Math.min(1, Math.max(0.05, Number(event.target.value) || 1));
           requestDraw();
@@ -802,6 +1198,8 @@
         closeActive,
         deleteSelected,
         selectPolygon,
+        removeVertex,
+        autoTrace,
         setTool,
         get state() { return state; },
       });
@@ -815,6 +1213,9 @@
       imageToScreen,
       maskSize,
       rasterizeLandMask,
+      traceMask,
+      simplifyRing,
+      signedArea,
       maskSummary,
       polygonCounts,
       MAX_MASK_EDGE,

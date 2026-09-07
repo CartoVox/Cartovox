@@ -3137,7 +3137,18 @@
       listen(el('manuscript-link-edit'), 'mousedown', event => event.preventDefault());
       listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
       listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
-      listen(el('manuscript-insert-remove'), 'click', () => applyInsertPanel(true));
+      listen(el('manuscript-insert-remove'), 'click', async () => {
+        const kind = insertTarget?.kind === 'figure' ? 'map' : 'link';
+        if (!await requestConfirmation({
+          eyebrow: 'Manuscript',
+          title: `Remove this ${kind} from the chapter?`,
+          description: kind === 'map'
+            ? 'The figure and its caption leave the text. Undo in the editor brings it back.'
+            : 'The link leaves the text; the words stay. Undo in the editor brings it back.',
+          confirmLabel: kind === 'map' ? 'Remove map' : 'Remove link',
+        })) return;
+        applyInsertPanel(true);
+      });
       listen(el('manuscript-insert-cancel'), 'click', () => { el('manuscript-insert-dialog').close(); surface?.focus?.(); });
       listen(el(ids.figure), 'change', event => {
         const path = event?.target?.value;

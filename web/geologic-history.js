@@ -508,11 +508,22 @@
           (event.shiftKey ? redoButton : undoButton).click();
         });
 
-        listen(doc.getElementById('history-clear'), 'click', () => {
+        const confirmThen = (options, action) => {
+          const ask = context.requestConfirmation
+            || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+          if (typeof ask !== 'function') { action(); return; }
+          Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+        };
+        listen(doc.getElementById('history-clear'), 'click', () => confirmThen({
+          eyebrow: 'Deep time',
+          title: 'Empty the custom drawing?',
+          description: 'The whole outline returns to ocean. Undo brings the drawing back.',
+          confirmLabel: 'Empty drawing',
+        }, () => {
           pushUndo();
           paintOcean();
           markCustom('Empty custom drawing');
-        });
+        }));
 
         const loadGeneratedMask = ({ recordUndo = false } = {}) => {
           const requestId = ++generatedRequest;

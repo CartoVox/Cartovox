@@ -292,12 +292,29 @@
         return;
       }
       if (target.closest('[data-tongue-remove]')) {
-        const list = tongues();
-        list.splice(list.indexOf(tongue), 1);
-        previews.delete(tongue.id);
-        onChange();
-        render();
+        confirmThen({
+          eyebrow: 'Tongues',
+          title: `Remove the tongue${tongue.name ? ` “${tongue.name}”` : ''}?`,
+          description: 'Its description, flavours and sample words go, and realms that spoke it fall back to the default.',
+          confirmLabel: 'Remove tongue',
+        }, () => {
+          const list = tongues();
+          if (!list.includes(tongue)) return;
+          list.splice(list.indexOf(tongue), 1);
+          previews.delete(tongue.id);
+          onChange();
+          render();
+        });
       }
+    }
+
+    /* Ask before throwing work away. Without a dialog to ask through (a
+       headless test), the action simply runs. */
+    function confirmThen(options, action) {
+      const ask = context.requestConfirmation
+        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+      if (typeof ask !== 'function') { action(); return; }
+      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
     }
 
     function onInput(event) {

@@ -449,6 +449,15 @@
       draw();
     }
 
+    /* Ask before throwing work away. Without a dialog to ask through (a
+       headless test), the action simply runs. */
+    function confirmThen(options, action) {
+      const ask = context.requestConfirmation
+        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+      if (typeof ask !== 'function') { action(); return; }
+      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+    }
+
     function deleteSelection() {
       if (!current() || blocked()) return;
       change(() => {
@@ -951,7 +960,14 @@
           node('render-art-status').textContent = 'This art is used by an object. Remove those objects or their texture before deleting it.';
           return;
         }
-        change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); });
+        const art = assets().find(a => a.id === artId);
+        if (!art) return;
+        confirmThen({
+          eyebrow: 'Render Studio',
+          title: `Remove the art “${art.name || art.id}”?`,
+          description: 'It leaves this recipe. Import the file again to bring it back.',
+          confirmLabel: 'Remove art',
+        }, () => change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); }));
       });
       listen('btn-art-place', 'click', () => {
         const art = assets().find(a => a.id === artId);
@@ -984,7 +1000,14 @@
         });
       }
       listen('btn-mask-clear', 'click', () => {
-        if (current() && !current().locked) change(() => { current().masks = []; });
+        const item = current();
+        if (!item || item.locked || !item.masks.length) return;
+        confirmThen({
+          eyebrow: 'Render Studio',
+          title: `Clear ${item.masks.length} mask${item.masks.length === 1 ? '' : 's'} on this object?`,
+          description: 'The object shows whole again. Undo brings the masks back.',
+          confirmLabel: 'Clear masks',
+        }, () => change(() => { item.masks = []; }));
       });
       listen('btn-object-finish', 'click', finishDrawing);
       listen('btn-object-cancel', 'click', cancelDrawing);
@@ -1019,7 +1042,16 @@
         if (current()) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); });
       });
       listen('btn-object-apply', 'click', applyFields);
-      listen('btn-object-delete', 'click', deleteSelection);
+      listen('btn-object-delete', 'click', () => {
+        if (!current() || blocked()) return;
+        const count = chosen().length;
+        confirmThen({
+          eyebrow: 'Render Studio',
+          title: `Delete ${count === 1 ? `“${current().name || 'this object'}”` : `${count} objects`}?`,
+          description: 'Undo brings them back.',
+          confirmLabel: count === 1 ? 'Delete object' : 'Delete objects',
+        }, deleteSelection);
+      });
       listen('btn-object-copy', 'click', copySelection);
       listen('btn-object-up', 'click', () => restack(1));
       listen('btn-object-down', 'click', () => restack(-1));

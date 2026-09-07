@@ -517,6 +517,13 @@ function setupChronicle() {
       if (row) editChronicleEvent(row);
     }
     if (remove && era) {
+      const row = (era.events || []).find(event => event.id === remove.dataset.chronicleDeleteEvent);
+      if (!await requestConfirmation({
+        eyebrow: 'Chronicle',
+        title: `Delete the event${row?.title ? ` “${row.title}”` : ''}?`,
+        description: 'It leaves this era of the chronicle.',
+        confirmLabel: 'Delete event',
+      })) return;
       try { await historicalMapCommand({ action: 'delete_event', era_id: era.id, event_id: remove.dataset.chronicleDeleteEvent }); }
       catch (error) { setChronicleStatus(error.message, true); }
     }

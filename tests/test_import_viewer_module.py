@@ -277,6 +277,144 @@ def test_outlines_close_where_they_started_and_can_be_selected_deleted_and_redon
     assert result["landAgain"] == "land"
 
 
+def test_auto_trace_turns_the_coastline_mask_into_land_and_water_outlines():
+    # A continent with a lake and an island in the lake: three rings, with
+    # kinds read from their turning direction, and a raster round trip that
+    # lands within a pixel of the mask it came from.
+    result = _run("""
+      const w=120,h=80;const mask=new Uint8Array(w*h);
+      const inside=(x,y,cx,cy,rx,ry)=>((x-cx)/rx)**2+((y-cy)/ry)**2<=1;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const land=inside(x+.5,y+.5,60,40,48,30)&&!inside(x+.5,y+.5,60,40,18,12)||inside(x+.5,y+.5,60,40,5,4);
+        mask[y*w+x]=land?1:0;}
+      const polygons=viewerModule.traceMask(mask,w,h,{tolerance:0.8,minArea:4});
+      const back=viewerModule.rasterizeLandMask(polygons,w,h,1);
+      let agree=0,landCells=0;for(let i=0;i<mask.length;i++){if(mask[i])landCells++;if((back[i]>0)===(mask[i]>0))agree++;}
+      // A single-pixel speck is dropped as noise.
+      const speck=new Uint8Array(w*h);speck[40*w+60]=1;
+      process.stdout.write(JSON.stringify({kinds:polygons.map(p=>p.kind),
+        points:polygons.map(p=>p.points.length),agreement:agree/mask.length,landCells,
+        speck:viewerModule.traceMask(speck,w,h).length,
+        empty:viewerModule.traceMask(new Uint8Array(w*h),w,h).length}));
+    """)
+    assert result["kinds"] == ["land", "water", "land"]
+    assert all(6 <= count <= 200 for count in result["points"]), result["points"]
+    assert result["agreement"] > 0.985
+    assert result["speck"] == 0 and result["empty"] == 0
+
+
+def test_the_edit_tool_reshapes_moves_and_auto_traces_outlines():
+    result = _run("""
+      const nodes={};
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        hidden:false,listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this.width=value.includes('mask')?40:400;this.height=value.includes('mask')?20:200;
+        setTimeout(()=>this.onload?.(),0);}}
+      // The scratch canvas hands back a mask: a 20x10 block of land in a 40x20 mask.
+      const createCanvas=()=>({width:0,height:0,getContext:()=>({imageSmoothingEnabled:true,drawImage(){},
+        getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);
+          for(let j=0;j<h;j++)for(let i=0;i<w;i++){const land=i>=10&&i<30&&j>=5&&j<15;data[(j*w+i)*4]=land?255:0;data[(j*w+i)*4+3]=255;}
+          return {data};}})});
+      const viewer=viewerModule.create({document,Image,createCanvas,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1}});
+      await viewer.open({mode:'trace',sourceDataUrl:'data:image/png;base64,AAA',name:'coast.png',
+        landMaskDataUrl:'data:image/png;base64,mask'});
+      const autoEnabled=!node('import-viewer-auto-trace').disabled;
+      await viewer.autoTrace();
+      const traced={polygons:viewer.state.polygons.map(p=>({kind:p.kind,points:p.points.length})),
+        tool:viewer.state.tool,status:node('import-viewer-status').textContent,
+        bounds:(()=>{const pts=viewer.state.polygons[0].points;const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+          return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];})()};
+      viewer.undo();
+      const undone=viewer.state.polygons.length;
+      // A square outline to edit: image (100,40)-(200,40)-(200,120)-(100,120).
+      const stage=node('import-viewer-stage');
+      const key=(k,extra={})=>node('doc').listeners.keydown({key:k,target:{tagName:'DIV'},preventDefault(){},...extra});
+      const down=(x,y,button=0)=>stage.listeners.pointerdown({clientX:x,clientY:y,button,preventDefault(){}});
+      const move=(x,y)=>stage.listeners.pointermove({clientX:x,clientY:y});
+      const up=()=>stage.listeners.pointerup({});
+      const toScreen=(x,y)=>viewerModule.imageToScreen(viewer.state.view,x,y);
+      key('l');
+      for(const [x,y] of [[100,40],[200,40],[200,120],[100,120]]){const [sx,sy]=toScreen(x,y);down(sx,sy);up();}
+      key('Enter');
+      key('e');
+      const [cx,cy]=toScreen(150,80);
+      down(cx,cy);up();
+      const selected={index:viewer.state.selected,status:node('import-viewer-status').textContent};
+      // Drag the top-right corner 20 image px right and 10 up.
+      let [sx,sy]=toScreen(200,40);down(sx,sy);move(sx+10,sy);
+      const [tx,ty]=toScreen(220,30);move(tx,ty);up();
+      const corner=viewer.state.polygons[0].points[1];
+      // Pull a new point from the midpoint of the bottom edge.
+      [sx,sy]=toScreen(150,120);down(sx,sy);const [mx,my]=toScreen(150,140);move(mx,my);up();
+      const inserted={count:viewer.state.polygons[0].points.length,point:viewer.state.polygons[0].points[3]};
+      // Double-click that point to remove it again.
+      stage.listeners.dblclick({clientX:mx,clientY:my,preventDefault(){}});
+      const removed=viewer.state.polygons[0].points.length;
+      // Drag inside to move the whole outline 30 image px right.
+      const [ix,iy]=toScreen(150,80);down(ix,iy);move(ix+5,iy);const [jx,jy]=toScreen(180,80);move(jx,jy);up();
+      const moved=viewer.state.polygons[0].points[0];
+      // Undo steps back through the move, the removal, the insertion and the corner drag.
+      key('z',{ctrlKey:true});key('z',{ctrlKey:true});key('z',{ctrlKey:true});key('z',{ctrlKey:true});
+      const restored=viewer.state.polygons[0].points;
+      // Clicking open map deselects and pans.
+      const [ox,oy]=toScreen(20,20);down(ox,oy);move(ox+30,oy+10);up();
+      process.stdout.write(JSON.stringify({autoEnabled,traced,undone,selected,corner,inserted,removed,moved,restored,
+        deselected:viewer.state.selected}));
+    """)
+    assert result["autoEnabled"] is True
+    assert result["traced"]["polygons"] == [{"kind": "land", "points": 4}]
+    assert result["traced"]["tool"] == "edit"
+    assert "Auto-traced 1 land and 0 water outline" in result["traced"]["status"]
+    # The 20x10 block at mask (10..30, 5..15) lands at source (100..300, 50..150).
+    assert result["traced"]["bounds"] == pytest.approx([100, 50, 300, 150], abs=6)
+    assert result["undone"] == 0
+    assert result["selected"]["index"] == 0 and "drag a point" in result["selected"]["status"]
+    assert result["corner"] == pytest.approx([220, 30], abs=0.5)
+    assert result["inserted"]["count"] == 5 and result["inserted"]["point"] == pytest.approx([150, 140], abs=0.5)
+    assert result["removed"] == 4
+    assert result["moved"] == pytest.approx([130, 40], abs=0.5)
+    assert result["restored"] == [[100, 40], [200, 40], [200, 120], [100, 120]]
+    assert result["deselected"] == -1
+
+
+def test_clear_and_delete_outline_buttons_ask_first():
+    result = _run("""
+      const nodes={};
+      const node=id=>nodes[id]||(nodes[id]={id,textContent:'',innerHTML:'',disabled:false,style:{},
+        hidden:false,listeners:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},
+        setAttribute(){},getBoundingClientRect(){return {left:0,top:0,width:800,height:500};},
+        addEventListener(type,handler){this.listeners[type]=handler;},removeEventListener(){},
+        getContext(){return new Proxy({},{get:()=>()=>{}});}});
+      const document={getElementById:node,addEventListener(type,handler){node('doc').listeners[type]=handler;},
+        removeEventListener(){}};
+      class Image{set src(value){this.width=400;this.height=200;setTimeout(()=>this.onload?.(),0);}}
+      const asked=[];let answer=false;
+      const viewer=viewerModule.create({document,Image,requestAnimationFrame:cb=>{cb();return 0;},
+        window:{devicePixelRatio:1},requestConfirmation:async options=>{asked.push(options.title);return answer;}});
+      await viewer.open({mode:'trace',sourceDataUrl:'data:image/png;base64,AAA',name:'coast.png'});
+      const stage=node('import-viewer-stage');
+      const down=(x,y)=>stage.listeners.pointerdown({clientX:x,clientY:y,button:0,preventDefault(){}});
+      const up=()=>stage.listeners.pointerup({});
+      down(100,100);up();down(200,100);up();down(200,200);up();viewer.closeActive();
+      viewer.setTool('pan');down(150,130);up();
+      node('import-viewer-delete').listeners.click();await new Promise(r=>setImmediate(r));
+      node('import-viewer-clear').listeners.click();await new Promise(r=>setImmediate(r));
+      const refused=viewer.state.polygons.length;
+      answer=true;
+      node('import-viewer-delete').listeners.click();await new Promise(r=>setImmediate(r));
+      const deleted=viewer.state.polygons.length;
+      process.stdout.write(JSON.stringify({asked,refused,deleted}));
+    """)
+    assert result["asked"] == ["Delete this land outline?", "Discard every outline?", "Delete this land outline?"]
+    assert result["refused"] == 1 and result["deleted"] == 0
+
+
 def test_viewer_loads_before_the_workshop_and_the_modal_exists():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

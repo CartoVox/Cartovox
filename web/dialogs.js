@@ -71,6 +71,9 @@ function setupTextInputModal() {
   listen(document, 'keydown', event => {
     if (event.key === 'Escape' && !elements.textInputModal.classList.contains('hidden')) {
       event.preventDefault();
+      // The dialog owns this Escape: the surface beneath it (the blank
+      // canvas, the trace viewer) must not close on the same key.
+      event.stopImmediatePropagation?.();
       closeTextInputModal(null);
     }
   });

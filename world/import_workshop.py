@@ -1292,6 +1292,8 @@ def inspect(data: bytes, filename: str = "",
     result["_land"] = land
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
+    # The coastline as a plain mask, so the trace viewer can start from it.
+    result["land_mask_data_url"] = render_mask_data_url(land)
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -1326,6 +1328,20 @@ def render_preview(result: Mapping[str, Any], out_path: str) -> str:
     """A plate of the inferred coastline, for the author to look at."""
     _preview_image(result).save(out_path)
     return out_path
+
+
+def render_mask_data_url(land: np.ndarray) -> str:
+    """The land mask as a 1-bit PNG data URL: white land, black water.
+
+    Small even at full working size, and exact: the trace viewer's Auto
+    trace turns it into editable outlines with no guessing from colours.
+    """
+    mask = np.asarray(land, dtype=bool)
+    image = Image.fromarray((mask.astype(np.uint8) * 255), mode="L").convert("1")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
 
 
 def render_preview_data_url(result: Mapping[str, Any]) -> str:

@@ -906,6 +906,13 @@ function setupCampaignStudio() {
       }
     }
     if (remove && campaign) {
+      const region = campaign.regions?.find(row => row.id === remove.dataset.campaignDeleteRegion);
+      if (!await requestConfirmation({
+        eyebrow: 'Campaign',
+        title: `Delete the known region${region?.title ? ` “${region.title}”` : ''}?`,
+        description: 'The players lose it from their table. The world is not changed.',
+        confirmLabel: 'Delete region',
+      })) return;
       await campaignCommand({ action: 'delete_region', campaign_id: campaign.id, region_id: remove.dataset.campaignDeleteRegion });
     }
   });
@@ -921,6 +928,13 @@ function setupCampaignStudio() {
     const remove = event.target.closest('[data-campaign-delete-track]');
     const campaign = activeCampaign();
     if (!remove || !campaign) return;
+    const track = campaign.tracks?.find(row => row.id === remove.dataset.campaignDeleteTrack);
+    if (!await requestConfirmation({
+      eyebrow: 'Campaign',
+      title: `Delete the journey${track?.title ? ` “${track.title}”` : ''}?`,
+      description: 'Its route leaves the campaign. The world is not changed.',
+      confirmLabel: 'Delete journey',
+    })) return;
     await campaignCommand({ action: 'delete_track', campaign_id: campaign.id, track_id: remove.dataset.campaignDeleteTrack });
   });
   return controller;

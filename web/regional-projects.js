@@ -641,7 +641,16 @@ function setupRegionalProjects() {
       const pin = project?.pins.find(row => row.id === edit.dataset.regionalEditPin);
       if (pin) await editRegionalPin(pin);
     }
-    if (remove && project) await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin });
+    if (remove && project) {
+      const pin = project.pins?.find(row => row.id === remove.dataset.regionalDeletePin);
+      if (!await requestConfirmation({
+        eyebrow: 'Child map',
+        title: `Delete the pin${pin?.title ? ` “${pin.title}”` : ''}?`,
+        description: 'It leaves this child map.',
+        confirmLabel: 'Delete pin',
+      })) return;
+      await regionalProjectCommand({ action: 'delete_pin', project_id: project.id, pin_id: remove.dataset.regionalDeletePin });
+    }
   });
   listen(el.routes, 'click', async event => {
     const project = activeRegionalProject();
@@ -651,7 +660,16 @@ function setupRegionalProjects() {
       const route = project?.routes.find(row => row.id === edit.dataset.regionalEditRoute);
       if (route) await editRegionalRoute(route);
     }
-    if (remove && project) await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute });
+    if (remove && project) {
+      const route = project.routes?.find(row => row.id === remove.dataset.regionalDeleteRoute);
+      if (!await requestConfirmation({
+        eyebrow: 'Child map',
+        title: `Delete the route${route?.title ? ` “${route.title}”` : ''}?`,
+        description: 'It leaves this child map.',
+        confirmLabel: 'Delete route',
+      })) return;
+      await regionalProjectCommand({ action: 'delete_route', project_id: project.id, route_id: remove.dataset.regionalDeleteRoute });
+    }
   });
   listen(el.routes, 'change', async event => {
     const project = activeRegionalProject();

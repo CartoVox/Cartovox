@@ -17,6 +17,14 @@
     const say = text => { if (node('status')) node('status').textContent = text; };
     const redraw = () => context.redraw?.();
 
+    /* Ask before throwing work away; without a dialog, just do it. */
+    function confirmThen(options, action) {
+      const ask = context.requestConfirmation
+        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+      if (typeof ask !== 'function') { action(); return; }
+      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+    }
+
     function sync() {
       if (node('run')) node('run').disabled = !source || pending || context.isHd?.();
       if (node('apply')) node('apply').disabled = !result || pending || context.isHd?.();
@@ -165,7 +173,15 @@
       if (node('panel')) node('panel').hidden = true;
       sync();
     });
-    listen('clear-samples', 'click', () => { samples = []; invalidate(); say('Samples cleared. Detect again to update the preview.'); });
+    listen('clear-samples', 'click', () => {
+      if (!samples.length) return;
+      confirmThen({
+        eyebrow: 'Detect coastline',
+        title: `Clear ${samples.length} mark${samples.length === 1 ? '' : 's'}?`,
+        description: 'The land and water samples you clicked go; the preview keeps the last detection until you detect again.',
+        confirmLabel: 'Clear marks',
+      }, () => { samples = []; invalidate(); say('Samples cleared. Detect again to update the preview.'); });
+    });
     for (const kind of ['land', 'water']) {
       listen(`mark-${kind}`, 'click', () => {
         marking = marking === kind ? null : kind;

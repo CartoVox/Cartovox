@@ -146,6 +146,14 @@
   }
 
   function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType, request, settings}) {
+
+    /* Ask before throwing work away. Without a dialog to ask through (a
+       headless test), the action simply runs. */
+    function confirmThen(options, action) {
+      const ask = typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null;
+      if (typeof ask !== 'function') { action(); return; }
+      Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+    }
     const node = id => doc.getElementById(id);
     const listeners = [];
     const placeEditor = placeLabels.create({document: doc, studio, state, changed: update, message, renderLayers});
@@ -419,8 +427,16 @@
           }catch(error){message(error.message);}return;
         }
         const button = e.target.closest('[data-remove-caption]'); if (!button) return;
-        rememberCaptions();studio.appearance.page_labels.splice(Number(button.dataset.removeCaption), 1);captionsChanged();
-        node('render-position-target').value = ''; renderCaptions(); update();
+        const caption = studio.appearance.page_labels[Number(button.dataset.removeCaption)];
+        confirmThen({
+          eyebrow: 'Map recipes',
+          title: `Remove the caption${caption?.text ? ` “${caption.text}”` : ''}?`,
+          description: 'Undo brings it back.',
+          confirmLabel: 'Remove caption',
+        }, () => {
+          rememberCaptions();studio.appearance.page_labels.splice(Number(button.dataset.removeCaption), 1);captionsChanged();
+          node('render-position-target').value = ''; renderCaptions(); update();
+        });
       });
       listen(node('render-preview-img'), 'click', e => {
         const target = node('render-position-target')?.value;
@@ -490,9 +506,18 @@
       });
       listen(node('btn-render-delete-recipe'), 'click', () => {
         if (!current.startsWith('saved:')) { message('Select a saved recipe to remove it.'); return; }
-        const next = recipes.filter((_, i) => i !== Number(current.split(':')[1]));
-        if (!saveStore({...readStore(), recipes: next})) return;
-        recipes = next; current = 'custom'; render(); message('Recipe removed; the current composition is still available to save or export.');
+        const index = Number(current.split(':')[1]);
+        const name = recipes[index]?.name || 'this recipe';
+        confirmThen({
+          eyebrow: 'Map recipes',
+          title: `Remove the saved recipe “${name}”?`,
+          description: 'It leaves this device. The current composition stays and can be saved or exported.',
+          confirmLabel: 'Remove recipe',
+        }, () => {
+          const next = recipes.filter((_, i) => i !== index);
+          if (!saveStore({...readStore(), recipes: next})) return;
+          recipes = next; current = 'custom'; render(); message('Recipe removed; the current composition is still available to save or export.');
+        });
       });
       listen(node('btn-render-export-recipe'), 'click', () => {
         try {

@@ -214,6 +214,15 @@
 
       // Clear marks intentionally calls this again: redrawing the current map
       // removes annotations but preserves the tester's screenshot consent.
+      /* Ask before throwing work away. Without a dialog to ask through (a
+         headless test), the action simply runs. */
+      function confirmThen(options, action) {
+        const ask = context.requestConfirmation
+          || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
+        if (typeof ask !== 'function') { action(); return; }
+        Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
+      }
+
       function captureShot() {
         const canvas = doc.getElementById?.('report-shot-canvas');
         const image = doc.getElementById?.('active-map-img');
@@ -388,7 +397,12 @@
         listen(doc.getElementById?.('btn-report-write'), 'click', write);
         listen(doc.getElementById?.('report-checklist'), 'change', renderChecklist);
         listen(doc.getElementById?.('btn-report-shot-capture'), 'click', captureShot);
-        listen(doc.getElementById?.('btn-report-shot-clear'), 'click', captureShot);
+        listen(doc.getElementById?.('btn-report-shot-clear'), 'click', () => confirmThen({
+          eyebrow: 'Tester report',
+          title: 'Clear the marks on this capture?',
+          description: 'The map is captured again without your marks.',
+          confirmLabel: 'Clear marks',
+        }, captureShot));
         listen(doc.getElementById?.('btn-report-this-place'), 'click', () => {
           open(state.reportPlace);
         });
