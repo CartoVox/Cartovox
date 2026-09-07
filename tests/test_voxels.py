@@ -6,8 +6,13 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from world.voxels import FIELDS, MAX_DETAIL, MAX_SAMPLES, voxel_data
+from world.voxels import CONTENT_TYPE, DTYPES, FIELDS, MAGIC, MAX_DETAIL, MAX_SAMPLES, decode, encode, voxel_data
 from studio_routes.world_read import dispatch_world_read_route
+
+
+def sampled(values, name='elevation'):
+    """What a saved field looks like after the transport cast."""
+    return np.asarray(values).ravel().astype(DTYPES[name]).tolist()
 
 
 def make_world(tmp_path, shape=(36, 72)):
@@ -32,13 +37,14 @@ def test_native_grid_preserves_values_orientation_and_does_not_write(tmp_path):
     before = {p.name: p.read_bytes() for p in path.iterdir()}
     data = voxel_data(str(path))
     assert (data['height'], data['width']) == (36, 72)
-    assert data['fields']['elevation'] == fields['elevation'].ravel().tolist()
-    assert data['fields']['biome_id'] == fields['biome_id'].ravel().tolist()
+    assert data['fields']['elevation'].tolist() == sampled(fields['elevation'])
+    assert data['fields']['biome_id'].tolist() == fields['biome_id'].ravel().tolist()
+    assert {name: array.dtype for name, array in data['fields'].items()} == {name: np.dtype(DTYPES[name]) for name in FIELDS}
     assert data['bounds'] == {'north': 90, 'south': -90, 'west': -180, 'east': 180}
     assert data['source_rows'] == list(range(36))
     assert data['active_revision'] == 'r0001'
     assert before == {p.name: p.read_bytes() for p in path.iterdir()}
-    json.dumps(data, allow_nan=False)
+    json.dumps({key: value for key, value in data.items() if key != 'fields'}, allow_nan=False)
 
 
 @pytest.mark.parametrize("detail", [256, 384, 512, 768, 1024, 1536, 2048])
@@ -47,8 +53,8 @@ def test_large_grid_is_bounded_without_interpolating_classes(tmp_path, detail):
     data = voxel_data(str(path), detail=detail)
     assert (data['height'], data['width']) == (min(400, detail // 2), min(800, detail))
     sample = fields['biome_id'][np.ix_(data['source_rows'], data['source_columns'])]
-    assert data['fields']['biome_id'] == sample.ravel().tolist()
-    assert set(data['fields']['biome_id']) == {9, 12}
+    assert data['fields']['biome_id'].tolist() == sample.ravel().tolist()
+    assert set(data['fields']['biome_id'].tolist()) == {9, 12}
 
 
 def test_regional_window_wraps_dateline_and_never_invents_cells(tmp_path):
@@ -58,7 +64,7 @@ def test_regional_window_wraps_dateline_and_never_invents_cells(tmp_path):
     columns = data['source_columns']
     assert any(a > b for a, b in zip(columns, columns[1:]))
     expected = fields['elevation'][np.ix_(data['source_rows'], columns)]
-    assert data['fields']['elevation'] == expected.ravel().tolist()
+    assert data['fields']['elevation'].tolist() == sampled(expected)
     assert data['width'] < 20 and data['height'] < 20
     polar = voxel_data(str(path), lat=90, lon=-180, span=5)
     assert polar['bounds']['north'] == 90
@@ -109,6 +115,8 @@ def test_endpoint_cache_errors_and_revision_race(tmp_path):
     response = get()
     assert response.status == 200 and response.body_etag
     assert response.cache_control == 'private, no-cache, must-revalidate'
+    assert response.content_type == CONTENT_TYPE and response.body[:8] == MAGIC
+    assert decode(response.body)['fields']['elevation'].dtype == np.float32
     assert get({'detail': ['256.5']}).status == 400
     assert get({'detail': ['512']}).status == 200
     assert get({'detail': ['2048']}).status == 200
@@ -127,7 +135,10 @@ def test_sampling_keeps_sub_centimeter_coast_crossings(tmp_path):
     fields['elevation'][0, :2] = [.001, -.001]
     np.savez_compressed(path / 'world_data.npz', **fields)
     result = voxel_data(str(path))
-    assert result['fields']['elevation'][:2] == [.001, -.001]
+    assert result['fields']['elevation'][:2].tolist() == sampled([.001, -.001])
+    assert (result['fields']['elevation'][0] > 0) and (result['fields']['elevation'][1] < 0)
+    # The wire format keeps the crossing too.
+    assert decode(encode(result))['fields']['elevation'][:2].tolist() == sampled([.001, -.001])
 
 
 @pytest.mark.parametrize('field,value', [('biome_id', 2**32), ('realm', 2**32),
@@ -153,7 +164,7 @@ def test_high_end_sampling_preserves_native_cells_and_caps_square_windows(tmp_pa
     else:
         assert result['height'] == result['width'] == 1448
     expected = fields['elevation'][np.ix_(result['source_rows'], result['source_columns'])]
-    assert result['fields']['elevation'] == expected.ravel().tolist()
+    assert result['fields']['elevation'].tolist() == sampled(expected)
 
 
 def test_frontend_and_backend_share_high_end_allocation_limits():
@@ -161,3 +172,33 @@ def test_frontend_and_backend_share_high_end_allocation_limits():
     source = (Path(__file__).resolve().parents[1] / 'web/voxel-geometry.js').read_text()
     assert int(re.search(r'detail: (\d+)', source)[1]) == MAX_DETAIL
     assert int(re.search(r'samples: (\d+)', source)[1]) == MAX_SAMPLES
+
+
+def test_binary_transport_roundtrips_and_stays_small(tmp_path):
+    path, fields = make_world(tmp_path)
+    data = voxel_data(str(path))
+    body = encode(data)
+    assert body[:8] == MAGIC
+    back = decode(body)
+    for name in FIELDS:
+        assert back['fields'][name].dtype == np.dtype(DTYPES[name])
+        assert np.array_equal(back['fields'][name], data['fields'][name])
+    assert {k: v for k, v in back.items() if k != 'fields'} == {k: v for k, v in data.items() if k != 'fields'}
+    # 19 bytes per cell plus a small header: two million cells stay near 40 MB.
+    assert len(body) < 36 * 72 * 20 + 2048
+    # Fixture payloads may still carry plain lists; they are cast the same way.
+    listed = {**data, 'fields': {k: v.tolist() for k, v in data['fields'].items()}}
+    assert encode(listed) == body
+    with pytest.raises(ValueError, match='match the sample grid'):
+        encode({**data, 'fields': {**data['fields'], 'lake': [0]}})
+    with pytest.raises(ValueError):
+        decode(body[:-40])
+    with pytest.raises(ValueError):
+        decode(b'{"schema_version": 1}')
+
+
+def test_elevation_precision_survives_the_float32_transport():
+    values = np.array([8848.86, -10994.2, .001, -.001, 12.345])
+    cast = np.asarray(values, dtype=np.float32)
+    assert np.all(np.abs(cast - values) < 0.002)
+    assert np.all(np.sign(cast) == np.sign(values))

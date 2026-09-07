@@ -527,9 +527,12 @@ Landscapes, planets and voxels all offer 384, 512, 768, 1,024, 1,536 and 2,048
 detail presets. Switching views keeps the selected detail. The default remains
 256; the higher presets let powerful machines display more of the saved terrain.
 Voxel meshes use indexed faces and compact normals and colors to halve their
-large-mesh buffer memory.
-Views are bounded to 2,097,152 samples, with actual loaded dimensions and native
-source limits shown beside the detail control. Sampling never exceeds the saved
+large-mesh buffer memory. Samples travel as one packed binary body (about 40 MB
+at the largest preset) and stay resident in the meshing worker, so relief and
+smoothing changes rebuild without reloading or copying the sample.
+Views are bounded to 2,097,152 samples, with actual loaded dimensions, native
+source limits and the approximate memory of the chosen preset shown beside the
+detail control. Sampling never exceeds the saved
 simulation resolution,
 and lower detail can omit small features. Smoothing, height steps, polar caps
 and exaggerated relief affect presentation only. The rectangular latitude–longitude

@@ -222,3 +222,49 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     assert not list(path.parent.rglob('*.pgw'))
     root=ET.parse(path.parent/'objects.svg')
     assert len(root.findall('.//{http://www.w3.org/2000/svg}image'))==3
+
+
+def test_keyboard_edits_the_decoration_canvas(atlas_page):
+    page=_open_render(atlas_page)
+    page.locator('#render-recipe').select_option('landmass')
+    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    page.locator('#render-object-kind').select_option('tree')
+    page.locator('#btn-object-add').click()
+    page.locator('#btn-object-add').click()
+    assert page.locator('#render-object-list option').count()==2
+    canvas=page.locator('#render-object-canvas')
+    assert canvas.get_attribute('tabindex')=='0'
+    canvas.focus()
+    # Arrow keys nudge the selection; Shift takes larger steps. Both are undoable.
+    page.keyboard.press('ArrowRight')
+    assert abs(float(page.locator('#render-object-x').input_value())-50.5)<.01
+    page.keyboard.press('Shift+ArrowDown')
+    assert abs(float(page.locator('#render-object-y').input_value())-52)<.01
+    page.locator('#btn-object-undo').click()
+    assert abs(float(page.locator('#render-object-y').input_value())-50)<.01
+    # Escape with nothing to cancel leaves the selection alone; Delete removes it.
+    canvas.focus()
+    page.keyboard.press('Escape')
+    assert '1 selected' in page.locator('#render-object-count').inner_text()
+    page.keyboard.press('Delete')
+    assert page.locator('#render-object-list option').count()==1
+    # A locked object ignores the keyboard.
+    page.locator('#render-object-lock').check()
+    canvas.focus()
+    page.keyboard.press('Delete')
+    assert page.locator('#render-object-list option').count()==1
+    page.locator('#render-object-lock').uncheck()
+    # A path drawn by clicks is finished with Enter and cancelled with Escape.
+    page.locator('#render-object-mode').select_option('path')
+    box=canvas.bounding_box()
+    canvas.click(position={'x':box['width']*.2,'y':box['height']*.3})
+    canvas.click(position={'x':box['width']*.5,'y':box['height']*.6})
+    canvas.click(position={'x':box['width']*.7,'y':box['height']*.4})
+    page.keyboard.press('Backspace')
+    page.keyboard.press('Enter')
+    assert page.locator('#render-object-list option').count()==2
+    assert '2 anchors' in page.locator('#render-curve-status').text_content()
+    canvas.click(position={'x':box['width']*.2,'y':box['height']*.7})
+    page.keyboard.press('Escape')
+    page.keyboard.press('Enter')
+    assert page.locator('#render-object-list option').count()==2

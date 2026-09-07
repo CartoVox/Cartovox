@@ -80,14 +80,46 @@
         || data.biomes[id].color?.length !== 3)) throw new Error('Invalid voxel palette.');
   }
   function compactFields(data) {
-    // Keep full numeric precision while avoiding boxed-number arrays in workers.
+    // Plain arrays (fixtures, tests) become typed arrays; decoded samples
+    // already are and are kept as they arrived.
     const fields = {};
     for (const [key, values] of Object.entries(data.fields)) {
+      if (ArrayBuffer.isView(values)) { fields[key] = values; continue; }
       const Type = ['biome_id', 'realm'].includes(key) ? Int32Array
         : ['lake', 'is_river'].includes(key) ? Uint8Array : Float64Array;
       fields[key] = new Type(values);
     }
     return {...data, fields};
+  }
+  const MAGIC = 'ATLASVOX';
+  const TYPES = {float32: Float32Array, int32: Int32Array, uint8: Uint8Array};
+  function decode(buffer) {
+    // The wire format is a JSON header followed by 4-byte-aligned typed
+    // arrays (world/voxels.py encode). A JSON body is still understood so a
+    // plain error or fixture object reaches validate() with a useful message.
+    const bytes = new Uint8Array(buffer);
+    const text = new TextDecoder();
+    if (bytes.length < 12 || text.decode(bytes.subarray(0, 8)) !== MAGIC) {
+      try { return JSON.parse(text.decode(bytes)); }
+      catch (_) { throw new Error('Invalid voxel sample.'); }
+    }
+    const length = new DataView(buffer).getUint32(8, true);
+    if (12 + length > bytes.length) throw new Error('Invalid voxel sample.');
+    const header = JSON.parse(text.decode(bytes.subarray(12, 12 + length)));
+    const encoding = header.encoding;
+    if (encoding?.format !== 'atlas-voxel-sample' || encoding.version !== 1 || !Array.isArray(encoding.layout)) {
+      throw new Error('Unsupported voxel sample encoding.');
+    }
+    const fields = {};
+    for (const entry of encoding.layout) {
+      const Type = TYPES[entry.dtype];
+      const offset = 12 + length + entry.offset;
+      if (!Type || !Number.isInteger(entry.count) || entry.count < 0 || offset % 4
+          || offset + entry.count * Type.BYTES_PER_ELEMENT > bytes.length) throw new Error('Invalid voxel sample.');
+      fields[entry.name] = new Type(buffer, offset, entry.count);
+    }
+    delete header.encoding;
+    return {...header, fields};
   }
   function build(data, options = {}) {
     validate(data);
@@ -174,5 +206,5 @@
       lon: -180 + (data.source_columns[x] + .5) / data.source_width * 360};
   }
   function linear(v) { return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }
-  return {build, cellAt, color, validate, linear, fullWorld, sampling, LIMITS, compactFields};
+  return {build, cellAt, color, validate, linear, fullWorld, sampling, LIMITS, compactFields, decode};
 }));

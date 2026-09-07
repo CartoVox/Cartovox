@@ -103,6 +103,15 @@ STATE_OWNERSHIP = {
         "author back at preset defaults. Unnamed work is still work: it is a "
         "recipe that has not been saved yet, and a theme change is not a "
         "reason to discard it"),
+    "atlas.renderRecipes.v1": (
+        "render-recipes.js", RETAIN,
+        "named cartography recipes and each world's last composition. "
+        "Captions, place-label edits and placed artwork are authored work, "
+        "so a theme reset must not discard them"),
+    "atlas.renderArt.v1": (
+        "render-recipes.js", RETAIN,
+        "the embedded PNG stamps those recipes reference, stored once by "
+        "content hash. Authored artwork, never a display preference"),
     "atlasStudio.recipes.v1": (
         "generation-recipes.js", RETAIN,
         "saved Advanced Settings recipes. Half an hour of tuning across 288 "
@@ -169,16 +178,17 @@ def _resolve_storage_keys(kind):
     preference record absent — exactly the blind spot this guard exists to
     close. Anything not literally `sessionStorage` is treated as persisted.
     """
-    consts, found, dynamic = {}, {}, []
+    found, dynamic = {}, []
     sources = sorted(WEB.glob("*.js"))
     for path in sources:
         src = path.read_text(encoding="utf-8")
+        # Constants are resolved per file: two modules may both call their
+        # key STORAGE_KEY, and the last one read must not rename the first.
+        consts = {}
         for match in re.finditer(
                 r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
                 r"['\"]([^'\"]+)['\"]", src):
             consts[match.group(1)] = match.group(2)
-    for path in sources:
-        src = path.read_text(encoding="utf-8")
         for match in re.finditer(
                 r"([A-Za-z_$][\w$.]*)\.(?:getItem|setItem|removeItem)"
                 r"(?:\?\.)?\(\s*([^,)\s]+)", src):

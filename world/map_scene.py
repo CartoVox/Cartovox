@@ -39,6 +39,14 @@ def grid_paths(spec,width,height):
                 yield points+[points[0]]
 
 
+def scale_label(spec):
+    """The grid scale as the editor and the exported sheet both print it."""
+    count = spec['cell_size']
+    if spec['unit'] == 'squares':
+        return f"1 cell = {count:g} game square{'' if count == 1 else 's'}"
+    return f"{count:g} {spec['unit']} per cell"
+
+
 def render_grid(window):
     spec=window.plan['appearance']['scene']
     width,height=(window.plan['resolution'][k] for k in ('width','height'))
@@ -53,7 +61,7 @@ def render_grid(window):
         font = _font_for({}, max(8, round(width/1000*12)))
         draw = ImageDraw.Draw(image)
         margin = max(4,round(width*.012))
-        label = f"{spec['cell_size']:g} {spec['unit']} / cell"
+        label = scale_label(spec)
         x,y = margin-window.origin[0],height-margin-window.origin[1]
         draw.text((x,y),label,font=font,anchor='lb',fill=ImageColor.getrgb(spec['color'])+(255,),stroke_width=max(1,round(width/1000*2)),stroke_fill=ImageColor.getrgb(spec['background'])+(255,))
     return np.asarray(image)

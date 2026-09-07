@@ -2,40 +2,42 @@ Upcoming — in development
 
 These changes are in development and have not been assigned to a published release yet. Details may change before release.
 
-## Map appearance
-
-- Draw smooth Bézier paths and polygons, or smooth an existing drawing. Edit anchors and independent curve handles, split segments without changing their shape, remove anchors, or straighten a drawing, with undo/redo and lock protection.
-- Curved artwork retains textures, masks, shadows, transforms and line styles. Recipes preserve handles, objects.svg exports native cubic paths, and tiled PNG rendering preserves joins. Captions can follow a sampled copy of the curve.
-
-- Paint soft colored strokes and round dabs in Render Studio. Artwork supports soft edges and Normal, Multiply or Screen blending, including imported stamps and textured drawings.
-- Erase earlier artwork with editable eraser objects, or paint erase/restore masks on a selected stamp. Masks follow transforms and preserve source transparency. Clear, undo, duplicate, hide or reorder edits without changing the underlying map.
-- Painting effects persist in compositions, recipes, render manifests and editable objects.svg. PNG masks preserve tiled joins; SVG feathering uses vector bands. Blending and erasing stay within the Stamps and shapes layer.
-
-- Captions can now rotate, curve upward or downward, use individual typefaces and letter spacing, or follow a copied drawing path. Reverse, reposition or detach the copied path without changing its source artwork. Caption edits have session undo/redo, and render plans report when lettering shrinks to fit a path.
-- Render bundles include captions.svg with editable caption lettering alongside the PNG layer. Caption shapes and paths survive recipe export, import and reload. The SVG references font names; PNG layers preserve the exact rendered appearance.
-
-- Import custom PNG/JPEG/WebP stamps into Render Studio, organize them by name, pack and tags, and share Atlas art packs. Recipes embed the bounded PNG assets so artwork survives moving between computers.
-- Draw freeform paths, polygons and brush strokes; edit points, apply solid/dashed/dotted lines, texture artwork and add configurable shadows. Multi-selection supports flat groups, shared dragging, duplication, stacking, scale and rotation, with snapping and canvas zoom.
-- Create editable keep-interior, woodland-encounter and village-square layouts on scene paper. Choose square/hex encounter grids, colors, spacing and author units. An independent grid layer stays visible above filled floors. Scene output preserves its drawing scale and omits geographic world files.
-- Concurrent editing-background and composition previews now return independent images instead of sharing a preview file.
-
-- Render Studio adds an interactive Stamps and shapes canvas with twelve original vector symbols. Place and drag artwork, adjust rotation, size, stretch, colors and opacity, then duplicate, hide, lock or reorder objects. Undo/redo covers the last 40 object edits.
-- Saved recipes now preserve up to 200 decoration objects. Render bundles include an editable objects.svg decoration layer as well as the composited PNG layer. This artwork does not modify simulated terrain or settlement data.
-
-- Render Studio now supports individual place-label editing: search saved names, change display text, choose typography and size, hide a name, or position its text using percentages or a preview click. Reset restores automatic lettering. Edits travel with recipes and render manifests without changing settlement positions or canonical names, and mismatched world/place identities are reported and ignored.
-
-- Creating another Render Studio bundle now keeps every composition as a separate saved render, including repeated renders at the same style and resolution. Existing bundles remain viewable and downloadable.
-
-- Add positioned map titles and captions in Render Studio. Edit text, size and percentage positions, or click a preview to place a caption, compass or scale bar. Captions are included in saved recipes and render manifests.
-- Choose serif, italic or display lettering and circle, square, diamond, triangle or star markers. Add saved roads, sea lanes and landmark symbols as separate export layers, with missing-data warnings. Line coordinates are quantized before tiling to prevent join shifts.
+## Render Studio: recipes, layers and appearance
 
 - Render Studio adds eight map recipes: Physical atlas, Pastel kingdoms, Banded heightmap, Biome atlas, Antique parchment, Survey blueprint, Print outline and Pure landmass. Save named recipes on this device or share them as Atlas recipe JSON files.
 - Reorder composition layers and adjust their opacity, color, line width and size. Labels, compass and scale text support adjustable halos. New export layers add realm colors, land-elevation contours, settlement symbols, a compass rose, an equatorial scale bar and vignette.
 - Choose ocean depth bands, contour and coordinate spacing, settlement density, scale units, and grayscale or sepia output. Pastel fantasy, Old paper and Blueprint are also available as shared Map Library palettes. These controls change presentation without re-simulating the saved world.
 - Transparent composition exports now retain alpha, and overlapping translucent layers composite correctly. Render manifests retain the selected appearance and resolved palette for reproducibility. Atlas recipe files do not import Azgaar .map worlds or Azgaar style JSON.
+- Creating another Render Studio bundle now keeps every composition as a separate saved render, including repeated renders at the same style and resolution. Existing bundles remain viewable and downloadable.
+- Concurrent editing-background and composition previews return independent images instead of sharing a preview file.
+- Named recipes and each world's last composition keep every embedded stamp once, shared by content, within a stated browser-storage budget. Older last-compositions are dropped first when the budget is exceeded, and a save that cannot fit is refused with the reason instead of failing silently. A layer color override on Stamps and shapes now says that it flattens imported art into silhouettes.
+
+## Render Studio: titles, captions and place labels
+
+- Add positioned map titles and captions in Render Studio. Edit text, size and percentage positions, or click a preview to place a caption, compass or scale bar. Captions are included in saved recipes and render manifests.
+- Choose serif, italic or display lettering and circle, square, diamond, triangle or star markers. Add saved roads, sea lanes and landmark symbols as separate export layers, with missing-data warnings. Line coordinates are quantized before tiling to prevent join shifts.
+- Captions can now rotate, curve upward or downward, use individual typefaces and letter spacing, or follow a copied drawing path. Reverse, reposition or detach the copied path without changing its source artwork. Caption edits have session undo/redo, and render plans report when lettering shrinks to fit a path.
+- Render bundles include captions.svg with editable caption lettering alongside the PNG layer. Caption shapes and paths survive recipe export, import and reload. The SVG references font names; PNG layers preserve the exact rendered appearance.
+- Render Studio now supports individual place-label editing: search saved names, change display text, choose typography and size, hide a name, or position its text using percentages or a preview click. Reset restores automatic lettering. Edits travel with recipes and render manifests without changing settlement positions or canonical names, and mismatched world/place identities are reported and ignored.
+
+## Render Studio: stamps, drawings, artwork and scenes
+
+- Render Studio adds an interactive Stamps and shapes canvas with twelve original vector symbols. Place and drag artwork, adjust rotation, size, stretch, colors and opacity, then duplicate, hide, lock or reorder objects. Undo/redo covers the last 40 object edits.
+- Saved recipes now preserve up to 200 decoration objects. Render bundles include an editable objects.svg decoration layer as well as the composited PNG layer. This artwork does not modify simulated terrain or settlement data.
+- Import custom PNG/JPEG/WebP stamps into Render Studio, organize them by name, pack and tags, and share Atlas art packs. Recipes embed the bounded PNG assets so artwork survives moving between computers.
+- Draw freeform paths, polygons and brush strokes; edit points, apply solid/dashed/dotted lines, texture artwork and add configurable shadows. Multi-selection supports flat groups, shared dragging, duplication, stacking, scale and rotation, with snapping and canvas zoom.
+- Draw smooth Bézier paths and polygons, or smooth an existing drawing. Edit anchors and independent curve handles, split segments without changing their shape, remove anchors, or straighten a drawing, with undo/redo and lock protection.
+- Curved artwork retains textures, masks, shadows, transforms and line styles. Recipes preserve handles, objects.svg exports native cubic paths, and tiled PNG rendering preserves joins. Captions can follow a sampled copy of the curve.
+- Paint soft colored strokes and round dabs in Render Studio. Artwork supports soft edges and Normal, Multiply or Screen blending, including imported stamps and textured drawings.
+- Erase earlier artwork with editable eraser objects, or paint erase/restore masks on a selected stamp. Masks follow transforms and preserve source transparency. Clear, undo, duplicate, hide or reorder edits without changing the underlying map.
+- Painting effects persist in compositions, recipes, render manifests and editable objects.svg. PNG masks preserve tiled joins; SVG feathering uses vector bands. Blending and erasing stay within the Stamps and shapes layer.
+- The decoration canvas works from the keyboard: arrow keys nudge the selection (Shift for larger steps), Delete removes it, Enter finishes a drawing, Backspace drops its last point and Escape cancels a drawing or mask stroke.
+- Create editable keep-interior, woodland-encounter and village-square layouts on scene paper. Choose square/hex encounter grids, colors, spacing and author units. An independent grid layer stays visible above filled floors. Scene output preserves its drawing scale and omits geographic world files.
+
+## Map colors and dock
 
 - A compact map dock groups appearance settings under View and secondary actions under Tools. The reading key, hover reading and coordinates stack without covering each other; narrow screens place the dock below the map.
-
+- An open View or Tools menu rises above the map library and other right-edge panels, so its controls can be read and clicked while a panel is open.
 - Physical relief now opens with a Natural palette: sage lowlands, sandstone uplands and deep teal water, with softer coastlines, light from two directions and subtle terrain-derived texture.
 - Choose Natural, Verdant, Parchment, Dusk, Tropical, Ember, Aurora or Classic from View → Map colors. The choice stays with each world, and live map class swatches and continuous scales follow the selected colors without changing scientific values or classifications.
 - Three vibrant palettes add saturated terrain and water: Tropical brings emerald and turquoise, Ember pairs golden and copper land with sapphire seas, and Aurora combines jade lowlands, violet ridges and electric blue water. Their class colors and continuous scales also use richer saturation.
@@ -57,8 +59,9 @@ These changes are in development and have not been assigned to a published relea
 - Natural terrain colors, continuous slopes, coastal water depth, soft shadows, adjustable sun direction and surface finish make the terrain easier to read. Planets have an optional atmospheric rim. Voxels have fine 100 m terraces, relief smoothing and subtle optional block edges.
 - Orbit either hemisphere, pan landscapes, zoom, and switch perspective, orthographic, top/north-pole or low-angle cameras. Inspect terrain for coordinates, elevation, biome, climate and water readings using mouse, keyboard or touch.
 - Explore selected regions at four spans, including across the date line. Planet selections open as regional landscapes; returning to planet loads the whole globe. Landscapes, planets and voxels all offer 384, 512, 768, 1,024, 1,536 and 2,048 detail presets, and switching views preserves the selected detail. Indexed voxel faces and compact normals and colors halve large voxel buffer memory. The default stays at 256. Loaded dimensions and native-resolution limits appear beside the detail control, and a 2.1 million sample cap bounds large views.
-- Keep biome, elevation, realm and climate colors alongside natural terrain. Adjust vertical relief, smoothing, seafloor relief, water opacity, rivers and lakes. Save any camera view as a PNG.
-- Rendering is local and read-only. A background worker builds the meshes; closing the viewer releases scene resources and cancels pending work. Reload recovers graphics context loss. Display detail cannot exceed the saved simulation resolution, and lower detail can omit small features. Requires WebGL and current saved terrain fields.
+- Keep biome, elevation, realm and climate colors alongside natural terrain. Adjust vertical relief, smoothing, seafloor relief, water opacity, rivers and lakes. Save any camera view as a PNG. Land above sea level is never drawn below the water surface, so low coasts read as low ground rather than seabed.
+- Terrain samples arrive as one packed binary body instead of JSON text: the largest sample is about 40 MB rather than 149 MB, and the server no longer spends seconds serialising it. The detail control states the approximate memory each preset needs.
+- Rendering is local and read-only. A background worker builds the meshes and keeps the loaded sample between builds, so relief and smoothing changes no longer copy the whole sample again; closing the viewer releases scene resources and cancels pending work. Reload recovers graphics context loss. Display detail cannot exceed the saved simulation resolution, and lower detail can omit small features. Requires WebGL and current saved terrain fields.
 
 ## Map measurement
 
@@ -72,7 +75,7 @@ These changes are in development and have not been assigned to a published relea
 - Choose a book cover or its map to represent the world in Library cards and the world-switcher menu; the default relief remains available.
 - Place individual paragraphs left, center, right or justified, indent blocks and insert explicit page breaks. These choices survive Markdown editing, reader layout and Word export.
 - Insert maps with a caption, width and alignment; edit the caption directly from the map. Add web/email links or vault links with separate visible text and destination fields.
-- Customize header and footer text, placement and the first chapter page number. The reader previews the furniture; PDF and Word assign page numbers and leave the cover unnumbered. Word exports embed maps, retain captions and keep web links clickable.
+- Customize header and footer text, placement and the first chapter page number. The reader previews the furniture; PDF and Word assign page numbers and leave the cover unnumbered. Word exports embed maps at page resolution (no larger than 2,400 pixels on their long side), retain captions and keep web links clickable.
 
 - Plan chapters beside the prose with a synopsis, point of view, setting, labels, private notes, word targets and a named-scene navigator. Chapter cards show status, progress and labels; an icon-only rail control hides the outline.
 - Search prose and planning notes across the whole book, replace exact text in the open chapter, duplicate a chapter and track words added in the current session.

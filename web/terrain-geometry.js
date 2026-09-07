@@ -44,7 +44,14 @@
     const scale=(sphere?.0002:.0012)*clamp(Number(options.relief)||1,.25,4);
     const sample=sampling(data,options.smoothness ?? .35), f=data.fields;
     const nodeHeights=new Float32Array(count), levels=new Float32Array(columns);
-    for(let i=0;i<columns;i++) levels[i]=(options.seafloor===false && sample.heights[i]<=0 ? -250 : sample.heights[i])*scale;
+    // The water surface sits a fixed distance above the datum so it cannot
+    // z-fight with flat coasts. Land is never displayed below that surface:
+    // a 20 m coastal plain is low, not drowned. The inspector still reports
+    // the saved elevation.
+    const waterLevel=sphere?.008:.015;
+    const display=e=>(options.seafloor===false&&e<=0?-250:e)*scale;
+    const shown=e=>e>0?Math.max(display(e),waterLevel+.002):display(e);
+    for(let i=0;i<columns;i++) levels[i]=shown(sample.heights[i]);
     const colors=[0,1,2].map(()=>new Float32Array(columns));
     for(let i=0;i<columns;i++) source.color(data,i,options.mode||'natural').forEach((v,k)=>{colors[k][i]=v;});
     const buffers=()=>({position:new Float32Array(count*3),normal:null,color:new Float32Array(count*3)});
@@ -61,7 +68,7 @@
     for(let z=0;z<=h;z++) for(let x=0;x<=w;x++) {
       const i=z*stride+x, sx=x-.5,sz=z-.5;
       const e=sphere&&(z===0||z===h)?polar[z===0?0:1]:sample.bilinear(sample.heights,sx,sz);
-      const y=(options.seafloor===false&&e<=0?-250:e)*scale;
+      const y=shown(e);
       if(!Number.isFinite(y)||Math.abs(y)>500) throw new Error('Elevation exceeds the 3D display range.');
       min=Math.min(min,y);max=Math.max(max,y);nodeHeights[i]=y;
       let direction=[0,1,0];
@@ -70,10 +77,10 @@
         direction=z===0?[0,1,0]:z===h?[0,-1,0]:[Math.cos(latitude)*Math.sin(longitude),Math.sin(latitude),Math.cos(latitude)*Math.cos(longitude)];
         if(radius+y<radius*.6) throw new Error('Seafloor depth exceeds the planet display range.');
         terrain.position.set(direction.map(v=>v*(radius+y)),i*3);
-        water.position.set(direction.map(v=>v*(radius+.008)),i*3);
+        water.position.set(direction.map(v=>v*(radius+waterLevel)),i*3);
       } else {
         terrain.position.set([(x-w/2)*cell,y,(z-h/2)*cell],i*3);
-        water.position.set([(x-w/2)*cell,.015,(z-h/2)*cell],i*3);
+        water.position.set([(x-w/2)*cell,waterLevel,(z-h/2)*cell],i*3);
       }
       let rgb=colors.map(c=>sample.bilinear(c,sx,sz));
       if(sphere&&(z===0||z===h)) {
@@ -111,7 +118,7 @@
         const a=perimeter[i]*3,b=perimeter[(i+1)%n]*3;
         const topA=Array.from(terrain.position.slice(a,a+3)),topB=Array.from(terrain.position.slice(b,b+3));
         const lowA=[topA[0],base,topA[2]],lowB=[topB[0],base,topB[2]];
-        topA[1]=Math.max(.015,topA[1]);topB[1]=Math.max(.015,topB[1]);
+        topA[1]=Math.max(waterLevel,topA[1]);topB[1]=Math.max(waterLevel,topB[1]);
         const length=Math.hypot(topB[0]-topA[0],topB[2]-topA[2]);
         const normal=[(topB[2]-topA[2])/length,0,-(topB[0]-topA[0])/length];
         [topA,topB,lowB,topA,lowB,lowA].forEach((v,k)=>{

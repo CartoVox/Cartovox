@@ -7,430 +7,1050 @@
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
   const NS = 'http://www.w3.org/2000/svg';
-  const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
-  const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
-  const paintTools = typeof module !== 'undefined' && module.exports ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
-  const curves = typeof module !== 'undefined' && module.exports ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
-  const numericKeys = ['name','x','y','size','aspect','angle','opacity','width','stroke','shadow','shadow_blur','shadow_x','shadow_y','shadow_color','blur'];
-  function paths(item,catalog) { return ['path','polygon'].includes(item.kind)&&item.points.length ? [{points:item.points,closed:item.kind==='polygon',fill:item.kind==='polygon'}] : catalog.object_symbols[item.kind].paths; }
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
+  const artTools = isNode ? require('./render-art.js') : globalThis.AtlasRenderArt;
+  const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
+  const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
+  const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
+    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur'];
+  const NUMERIC_LIMITS = [['x', 0, 100], ['y', 0, 100], ['size', .25, 100], ['aspect', .25, 4],
+    ['angle', -180, 180], ['opacity', 0, 1], ['width', .25, 40], ['shadow', 0, 1],
+    ['shadow_blur', 0, 20], ['shadow_x', -30, 30], ['shadow_y', -30, 30], ['blur', 0, 20]];
+  const DRAWING_KINDS = ['path', 'polygon'];
+  const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
+  const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
+  const clampUnit = value => clamp(value, -1, 1);
+  const isNumeric = value => ['number', 'string'].includes(typeof value) && String(value).trim() !== '' && Number.isFinite(Number(value));
+
+  function paths(item, catalog) {
+    if (DRAWING_KINDS.includes(item.kind) && item.points.length) {
+      return [{points: item.points, closed: item.kind === 'polygon', fill: item.kind === 'polygon'}];
+    }
+    return catalog.object_symbols[item.kind].paths;
+  }
+
   function validate(value, catalog, assets) {
     if (!Array.isArray(value) || value.length > 200) throw new Error('Use at most 200 map objects.');
     const ids = new Set();
     const result = value.map(raw => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) throw new Error('Unknown map object option.');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+          || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) {
+        throw new Error('Unknown map object option.');
+      }
       const item = {...catalog.object_defaults, ...raw};
-      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) throw new Error('Invalid or duplicate map object ID.');
+      if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) {
+        throw new Error('Invalid or duplicate map object ID.');
+      }
       ids.add(item.id);
       if (!Object.hasOwn(catalog.object_symbols, item.kind)) throw new Error('Unknown map symbol.');
-      if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 || /[\x00-\x1f]/.test(item.name)) throw new Error('Objects need a printable name of 1–80 characters.');
+      if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 || /[\x00-\x1f]/.test(item.name)) {
+        throw new Error('Objects need a printable name of 1–80 characters.');
+      }
       item.name = item.name.trim();
-      for (const key of ['visible', 'locked', 'flip']) if (typeof item[key] !== 'boolean') throw new Error('Object flags must be true or false.');
-      for (const [key, lo, hi] of [['x',0,100],['y',0,100],['size',.25,100],['aspect',.25,4],['angle',-180,180],['opacity',0,1],['width',.25,40],['shadow',0,1],['shadow_blur',0,20],['shadow_x',-30,30],['shadow_y',-30,30],['blur',0,20]]) {
-        const value = item[key];
-        if (!['number', 'string'].includes(typeof value) || String(value).trim() === '' || !Number.isFinite(Number(value)) || Number(value) < lo || Number(value) > hi) throw new Error(`Invalid object ${key}.`);
-        item[key] = Number(value);
+      for (const key of ['visible', 'locked', 'flip']) {
+        if (typeof item[key] !== 'boolean') throw new Error('Object flags must be true or false.');
+      }
+      for (const [key, lo, hi] of NUMERIC_LIMITS) {
+        const number = item[key];
+        if (!isNumeric(number) || Number(number) < lo || Number(number) > hi) throw new Error(`Invalid object ${key}.`);
+        item[key] = Number(number);
       }
       for (const key of ['stroke', 'fill', 'shadow_color']) {
         if (key === 'fill' && item[key] === 'none') continue;
-        if (typeof item[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(item[key])) throw new Error('Object colors need six-digit hex values.');
+        if (typeof item[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(item[key])) {
+          throw new Error('Object colors need six-digit hex values.');
+        }
         item[key] = item[key].toLowerCase();
       }
-      for(const key of ['asset','texture','group'])if(typeof item[key]!=='string'||(item[key]&&!/^[a-zA-Z0-9_-]{1,80}$/.test(item[key])))throw Error(`Invalid object ${key}.`);
-      if(!['solid','dashed','dotted'].includes(item.dash))throw Error('Unknown line pattern.');
-      if(!Array.isArray(item.points)||item.points.length>256)throw Error('Use at most 256 points per drawing.');
-      item.points=item.points.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Invalid drawing point.');return p.map(Number);});
-      if(['path','polygon'].includes(item.kind)&&item.points.length&&item.points.length<(item.kind==='polygon'?3:2))throw Error('The drawing needs more points.');
-      item.handles=curves.validate(item.handles,item.kind,item.points);
-      if(assets){const ids=new Set(assets.map(a=>a.id));if((item.kind==='art'&&!ids.has(item.asset))||(item.texture&&!ids.has(item.texture)))throw Error('Drawing references missing custom artwork.');}
-      if(!paintTools.blends.includes(item.blend))throw Error('Unknown artwork blend mode.');
-      item.masks=paintTools.validateMasks(item.masks);
+      for (const key of ['asset', 'texture', 'group']) {
+        if (typeof item[key] !== 'string' || (item[key] && !/^[a-zA-Z0-9_-]{1,80}$/.test(item[key]))) {
+          throw Error(`Invalid object ${key}.`);
+        }
+      }
+      if (!['solid', 'dashed', 'dotted'].includes(item.dash)) throw Error('Unknown line pattern.');
+      if (!Array.isArray(item.points) || item.points.length > 256) throw Error('Use at most 256 points per drawing.');
+      item.points = item.points.map(point => {
+        if (!Array.isArray(point) || point.length !== 2 || point.some(v => !isNumeric(v) || Math.abs(Number(v)) > 1)) {
+          throw Error('Invalid drawing point.');
+        }
+        return point.map(Number);
+      });
+      if (DRAWING_KINDS.includes(item.kind) && item.points.length && item.points.length < (item.kind === 'polygon' ? 3 : 2)) {
+        throw Error('The drawing needs more points.');
+      }
+      item.handles = curves.validate(item.handles, item.kind, item.points);
+      if (assets) {
+        const known = new Set(assets.map(a => a.id));
+        if ((item.kind === 'art' && !known.has(item.asset)) || (item.texture && !known.has(item.texture))) {
+          throw Error('Drawing references missing custom artwork.');
+        }
+      }
+      if (!paintTools.blends.includes(item.blend)) throw Error('Unknown artwork blend mode.');
+      item.masks = paintTools.validateMasks(item.masks);
       return item;
     });
-    paintTools.checkLimits(result);return result;
+    paintTools.checkLimits(result);
+    return result;
   }
 
   function create({document: doc, studio, state, changed, renderLayers, message, request, settings, URL: urls}) {
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
-    let artId='', draft=[], draftKind='path', drawing=false, draftBrush=false, draftErase=false, maskDrag=null, resizeObserver=null, activeVertex=0, draftCurve=false;
-    let selected = '', world = null, signature = '', background = null, backgroundSettings = '', loading = 0, alive = true, drag = null;
+    let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
+    let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
+    let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
+    let loading = 0, alive = true, drag = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
-    const chosen = () => objects().filter(item=>selection.has(item.id));
-    const blocked = () => chosen().some(item=>item.locked);
-    const snapStep = () => {const value=Number(node('render-object-snap').value);return Number.isFinite(value)&&value>=.5&&value<=10?value:0;};
+    const chosen = () => objects().filter(item => selection.has(item.id));
+    const blocked = () => chosen().some(item => item.locked);
     const current = () => objects().find(item => item.id === selected);
-    const snapshot = () => ({objects: clone(objects()), assets:clone(assets()), scene:clone(studio.appearance.scene),layers:[...studio.layers],order:[...studio.layerOrder], selected, selection:[...selection]});
-    const fingerprint = () => JSON.stringify([objects(),assets(),studio.appearance.scene,studio.layers]);
-    function listen(id, type, fn) { const el = node(id); if (el) { el.addEventListener(type, fn); listeners.push([el,type,fn]); } }
+    const mode = () => node('render-object-mode').value;
+    const canvas = () => node('render-object-canvas');
+    const snapStep = () => {
+      const value = Number(node('render-object-snap').value);
+      return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
+    };
+    const snapshot = () => ({
+      objects: clone(objects()), assets: clone(assets()), scene: clone(studio.appearance.scene),
+      layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection],
+    });
+    const fingerprint = () => JSON.stringify([objects(), assets(), studio.appearance.scene, studio.layers]);
+
+    function listen(id, type, fn) {
+      const el = node(id);
+      if (!el) return;
+      el.addEventListener(type, fn);
+      listeners.push([el, type, fn]);
+    }
+    function remember(before) {
+      undo.push(before);
+      if (undo.length > 40) undo.shift();
+      redo.length = 0;
+    }
     function commit() {
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
-      signature = fingerprint(); render(); renderLayers(); changed();
+      signature = fingerprint();
+      render(); renderLayers(); changed();
     }
-    function change(fn) { const before=snapshot();try{fn();studio.appearance.objects=validate(objects(),studio.catalog,assets());}catch(error){restore(before);message(error.message);return;}undo.push(before);if(undo.length>40)undo.shift();redo.length=0;commit(); }
+    function restore(value) {
+      studio.appearance.scene = value.scene;
+      studio.layers = value.layers;
+      studio.layerOrder = value.order;
+      studio.appearance.objects = value.objects;
+      studio.appearance.assets = value.assets;
+      selected = value.selected;
+      selection.clear();
+      value.selection.forEach(id => selection.add(id));
+    }
+    function change(fn) {
+      const before = snapshot();
+      try {
+        fn();
+        studio.appearance.objects = validate(objects(), studio.catalog, assets());
+      } catch (error) {
+        restore(before);
+        message(error.message);
+        return;
+      }
+      remember(before);
+      commit();
+    }
     function svg(tag, attrs, parent) {
       const element = doc.createElementNS(NS, tag);
-      Object.entries(attrs).forEach(([key,value]) => element.setAttribute(key,String(value)));
-      parent?.append(element); return element;
+      Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, String(value)));
+      parent?.append(element);
+      return element;
+    }
+    function selectNewObject(item) {
+      objects().push(item);
+      selected = item.id;
+      selection.clear();
+      selection.add(selected);
+    }
+    function newObject(kind, extra = {}) {
+      return {...clone(studio.catalog.object_defaults), id: crypto.randomUUID(), kind, ...extra};
     }
     function backdropOptions() {
       const value = clone(settings());
-      value.layers = (value.layers || []).filter(id => !['objects','scene_grid'].includes(id));
-      value.layer_order = (value.layer_order || []).filter(id => !['objects','scene_grid'].includes(id));
+      value.layers = (value.layers || []).filter(id => !['objects', 'scene_grid'].includes(id));
+      value.layer_order = (value.layer_order || []).filter(id => !['objects', 'scene_grid'].includes(id));
       value.appearance.objects = [];
       value.appearance.assets = [];
       return value;
     }
-    function drawScene(stage,background=false){
-      const spec=sceneTools.validate(studio.appearance.scene,studio.catalog.scene_defaults),step=1000/spec.columns;
-      if(background){svg('rect',{width:1000,height:500,fill:spec.background},stage);return;}
-      const grid=svg('g',{'pointer-events':'none',stroke:spec.color,'stroke-opacity':spec.opacity,'stroke-width':1,fill:'none'},stage);
-      if(spec.grid==='square'){
-        for(let x=0;x<=1000;x+=step)svg('line',{x1:x,x2:x,y1:0,y2:500},grid);
-        for(let y=0;y<=500;y+=step)svg('line',{x1:0,x2:1000,y1:y,y2:y},grid);
-      }else if(spec.grid==='hex'){
-        const radius=step/Math.sqrt(3);
-        for(let row=-1;row<Math.ceil(500/(radius*1.5))+2;row++)for(let col=-1;col<spec.columns+2;col++){
-          const x=(col+((row%2+2)%2)*.5)*step,y=row*radius*1.5;
-          const points=Array.from({length:6},(_,i)=>{const angle=(60*i-30)*Math.PI/180;return `${x+radius*Math.cos(angle)},${y+radius*Math.sin(angle)}`;});svg('polygon',{points:points.join(' ')},grid);
+
+    function drawScene(stage, background = false) {
+      const spec = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
+      const step = 1000 / spec.columns;
+      if (background) {
+        svg('rect', {width: 1000, height: 500, fill: spec.background}, stage);
+        return;
+      }
+      const grid = svg('g', {'pointer-events': 'none', stroke: spec.color, 'stroke-opacity': spec.opacity, 'stroke-width': 1, fill: 'none'}, stage);
+      if (spec.grid === 'square') {
+        for (let x = 0; x <= 1000; x += step) svg('line', {x1: x, x2: x, y1: 0, y2: 500}, grid);
+        for (let y = 0; y <= 500; y += step) svg('line', {x1: 0, x2: 1000, y1: y, y2: y}, grid);
+      } else if (spec.grid === 'hex') {
+        const radius = step / Math.sqrt(3);
+        for (let row = -1; row < Math.ceil(500 / (radius * 1.5)) + 2; row++) {
+          for (let col = -1; col < spec.columns + 2; col++) {
+            const x = (col + ((row % 2 + 2) % 2) * .5) * step, y = row * radius * 1.5;
+            const points = Array.from({length: 6}, (_, i) => {
+              const angle = (60 * i - 30) * Math.PI / 180;
+              return `${x + radius * Math.cos(angle)},${y + radius * Math.sin(angle)}`;
+            });
+            svg('polygon', {points: points.join(' ')}, grid);
+          }
         }
       }
-      if(spec.grid!=='none')svg('text',{x:12,y:488,fill:spec.color,stroke:spec.background,'stroke-width':3,'paint-order':'stroke','font-size':12,'font-family':'serif','pointer-events':'none'},stage).textContent=`${spec.cell_size} ${spec.unit} / cell`;
+      if (spec.grid !== 'none') {
+        svg('text', {x: 12, y: 488, fill: spec.color, stroke: spec.background, 'stroke-width': 3, 'paint-order': 'stroke',
+          'font-size': 12, 'font-family': 'serif', 'pointer-events': 'none'}, stage).textContent = sceneTools.scaleLabel(spec);
+      }
     }
+
+    function drawObject(item, group, defs, spec, pixelScale) {
+      const scale = 5 * item.size;
+      const outer = svg('g', {'data-object-id': item.id}, group);
+      const art = svg('g', {opacity: item.opacity}, outer);
+      const transform = `translate(${item.x * 10} ${item.y * 5}) rotate(${item.angle}) scale(${scale * item.aspect * (item.flip ? -1 : 1)} ${scale})`;
+      const painted = maskDrag?.item.id === item.id ? {...item, masks: [...item.masks, maskDrag.stroke]} : item;
+      const g = svg('g', {transform}, paintTools.content(svg, defs, art, painted));
+      svg('title', {}, g).textContent = item.name;
+      const strokeWidth = item.width * pixelScale;
+      let ink = spec.color || item.stroke, fill = spec.color || item.fill;
+      const asset = assets().find(a => a.id === item.asset), texture = assets().find(a => a.id === item.texture);
+      if (texture && item.kind !== 'art') {
+        const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: -1, y: -1, width: 2, height: 2}, defs);
+        svg('image', {href: texture.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}, pattern);
+        ink = fill = `url(#object-texture-${item.id})`;
+      }
+      if (item.kind === 'art' && asset) {
+        svg('image', {href: asset.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}, g);
+      } else {
+        for (const path of paths(item, studio.catalog)) {
+          const geometry = item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
+          const dash = item.dash === 'solid' ? 'none' : item.dash === 'dashed' ? `${strokeWidth * 5} ${strokeWidth * 3}` : `${strokeWidth} ${strokeWidth * 2}`;
+          svg(item.handles.length ? 'path' : path.closed ? 'polygon' : 'polyline', {
+            ...geometry,
+            fill: path.fill && item.fill !== 'none' ? fill : 'none', stroke: ink, 'stroke-dasharray': dash,
+            'stroke-linecap': item.kind === 'path' && item.dash === 'solid' ? 'round' : 'butt',
+            'stroke-width': strokeWidth, 'vector-effect': 'non-scaling-stroke', 'stroke-linejoin': 'round',
+          }, g);
+        }
+      }
+      if (item.blend === 'erase') {
+        outer.remove();
+        paintTools.erase(svg, defs, group, art, item);
+        group.append(outer);
+      }
+      const hit = svg('g', {transform}, outer);
+      // An invisible hit target makes thin lines and small stamps selectable.
+      svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: 'transparent',
+        stroke: selection.has(item.id) ? '#2879cd' : 'none', 'stroke-width': 1.5, 'stroke-dasharray': '4 3',
+        'vector-effect': 'non-scaling-stroke'}, hit);
+      if (item.id !== selected || item.locked || mode() !== 'vertices') return;
+      item.handles.forEach((pair, index) => pair.forEach((point, handle) => {
+        const openEnd = item.kind === 'path' && ((index === 0 && handle === 0) || (index === item.points.length - 1 && handle === 1));
+        if (openEnd) return;
+        svg('line', {x1: item.points[index][0], y1: item.points[index][1], x2: point[0], y2: point[1], stroke: '#a846ae',
+          'stroke-width': 1, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none'}, hit);
+        svg('circle', {'data-curve-anchor': index, 'data-curve-handle': handle, cx: point[0], cy: point[1],
+          r: 4 / (scale * pixelScale), fill: '#f7cbfa', stroke: '#862a90', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit);
+      }));
+      item.points.forEach((point, index) => svg('circle', {'data-vertex': index, cx: point[0], cy: point[1],
+        r: 5 / (scale * pixelScale), fill: index === activeVertex ? '#80baff' : '#ffffff', stroke: '#2879cd',
+        'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit));
+    }
+
     function draw() {
-      const stage = node('render-object-canvas'); if (!stage || !studio.catalog) return;
+      const stage = canvas();
+      if (!stage || !studio.catalog) return;
       stage.replaceChildren();
-      const pixelScale=(stage.getBoundingClientRect().width||1000)/1000;
-      svg('rect', {width:1000,height:500,fill:'#e8e3d6'},stage);
-      if(studio.layers.includes('scene'))drawScene(stage,true);
-      else if (background) svg('image',{href:background,width:1000,height:500,preserveAspectRatio:'none'},stage);
+      const pixelScale = (stage.getBoundingClientRect().width || 1000) / 1000;
+      svg('rect', {width: 1000, height: 500, fill: '#e8e3d6'}, stage);
+      if (studio.layers.includes('scene')) drawScene(stage, true);
+      else if (background) svg('image', {href: background, width: 1000, height: 500, preserveAspectRatio: 'none'}, stage);
       const spec = studio.appearance.layer_styles.objects || {};
-      const defs=svg('defs',{},stage);
-      const group = svg('g',{opacity:spec.opacity ?? 1,style:'isolation:isolate'},stage);
-      if(spec.color){const filter=svg('filter',{id:'object-layer-tint','color-interpolation-filters':'sRGB'},defs);svg('feFlood',{'flood-color':spec.color,result:'ink'},filter);svg('feComposite',{in:'ink',in2:'SourceGraphic',operator:'in'},filter);group.setAttribute('filter','url(#object-layer-tint)');}
-      const step=snapStep();
-      if(step>0){for(let x=0;x<=1000;x+=step*10)svg('line',{x1:x,x2:x,y1:0,y2:500,stroke:'#668099','stroke-opacity':.25,'stroke-width':.5},stage);for(let y=0;y<=500;y+=step*10)svg('line',{x1:0,x2:1000,y1:y,y2:y,stroke:'#668099','stroke-opacity':.25,'stroke-width':.5},stage);stage.append(group);}
-
-      for (const item of objects()) {
-        if (!item.visible) continue;
-        const scale = 5 * item.size;
-        const outer=svg('g',{'data-object-id':item.id},group);
-        const art=svg('g',{opacity:item.opacity},outer);
-        const transform=`translate(${item.x*10} ${item.y*5}) rotate(${item.angle}) scale(${scale*item.aspect*(item.flip?-1:1)} ${scale})`;
-        const painted=maskDrag?.item.id===item.id?{...item,masks:[...item.masks,maskDrag.stroke]}:item;
-        const g=svg('g',{transform},paintTools.content(svg,defs,art,painted));
-        svg('title',{},g).textContent = item.name;
-        const strokeWidth=item.width*pixelScale;
-        let ink=spec.color||item.stroke,fill=spec.color||item.fill;
-        const asset=assets().find(a=>a.id===item.asset),texture=assets().find(a=>a.id===item.texture);
-        if(texture&&item.kind!=='art'){const pat=svg('pattern',{id:`object-texture-${item.id}`,patternUnits:'userSpaceOnUse',x:-1,y:-1,width:2,height:2},defs);svg('image',{href:texture.data,x:-1,y:-1,width:2,height:2,preserveAspectRatio:'none'},pat);ink=fill=`url(#object-texture-${item.id})`;}
-        if(item.kind==='art'&&asset)svg('image',{href:asset.data,x:-1,y:-1,width:2,height:2,preserveAspectRatio:'none'},g);
-        else for (const path of paths(item,studio.catalog)) {
-          svg(item.handles.length?'path':path.closed?'polygon':'polyline',{...(item.handles.length?{d:curves.path(item)}:{points:path.points.map(p=>p.join(',')).join(' ')}),
-            fill:path.fill && item.fill !== 'none' ? fill : 'none',stroke:ink,'stroke-dasharray':item.dash==='solid'?'none':item.dash==='dashed'?`${strokeWidth*5} ${strokeWidth*3}`:`${strokeWidth} ${strokeWidth*2}`,
-            'stroke-linecap':item.kind==='path'&&item.dash==='solid'?'round':'butt','stroke-width':strokeWidth,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},g);
-        }
-        if(item.blend==='erase'){outer.remove();paintTools.erase(svg,defs,group,art,item);group.append(outer);}
-        const hit=svg('g',{transform},outer);
-        // An invisible hit target makes thin lines and small stamps selectable.
-        svg('rect',{x:-1.1,y:-1.1,width:2.2,height:2.2,fill:'transparent',stroke:selection.has(item.id)?'#2879cd':'none',
-          'stroke-width':1.5,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'},hit);
-        if(item.id===selected&&!item.locked&&node('render-object-mode').value==='vertices'){
-          item.handles.forEach((pair,index)=>pair.forEach((p,handle)=>{
-            if(item.kind==='path'&&((index===0&&handle===0)||(index===item.points.length-1&&handle===1)))return;
-            svg('line',{x1:item.points[index][0],y1:item.points[index][1],x2:p[0],y2:p[1],stroke:'#a846ae','stroke-width':1,'vector-effect':'non-scaling-stroke','pointer-events':'none'},hit);
-            svg('circle',{'data-curve-anchor':index,'data-curve-handle':handle,cx:p[0],cy:p[1],r:4/(scale*pixelScale),fill:'#f7cbfa',stroke:'#862a90','stroke-width':1,'vector-effect':'non-scaling-stroke'},hit);
-          }));
-          item.points.forEach((p,index)=>svg('circle',{'data-vertex':index,cx:p[0],cy:p[1],r:5/(scale*pixelScale),fill:index===activeVertex?'#80baff':'#ffffff',stroke:'#2879cd','stroke-width':1,'vector-effect':'non-scaling-stroke'},hit));
-        }
+      const defs = svg('defs', {}, stage);
+      const group = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
+      if (spec.color) {
+        const filter = svg('filter', {id: 'object-layer-tint', 'color-interpolation-filters': 'sRGB'}, defs);
+        svg('feFlood', {'flood-color': spec.color, result: 'ink'}, filter);
+        svg('feComposite', {in: 'ink', in2: 'SourceGraphic', operator: 'in'}, filter);
+        group.setAttribute('filter', 'url(#object-layer-tint)');
       }
-      if(studio.layers.includes('scene_grid'))drawScene(stage);
-      if(draft.length)svg(draftKind==='polygon'?'polygon':'polyline',{points:draft.map(p=>`${p.x*10},${p.y*5}`).join(' '),fill:draftKind==='polygon'?'#2879cd33':'none',stroke:'#2879cd','stroke-width':2,'stroke-dasharray':'4 3'},stage);
-
-      if (background && backgroundSettings !== JSON.stringify(backdropOptions())) node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
+      const step = snapStep();
+      if (step > 0) {
+        const guide = {stroke: '#668099', 'stroke-opacity': .25, 'stroke-width': .5};
+        for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: 500, ...guide}, stage);
+        for (let y = 0; y <= 500; y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
+        stage.append(group);
+      }
+      for (const item of objects()) {
+        if (item.visible) drawObject(item, group, defs, spec, pixelScale);
+      }
+      if (studio.layers.includes('scene_grid')) drawScene(stage);
+      if (draft.length) {
+        svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * 5}`).join(' '),
+          fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
+      }
+      if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
+        node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
+      }
     }
+
     function fields() {
       const item = current();
-      const host = node('render-object-fields'); if (!host) return;
+      const host = node('render-object-fields');
+      if (!host) return;
       host.disabled = !item || item.locked;
       node('render-object-lock').disabled = !item;
       node('render-object-lock').checked = !!item?.locked;
-      for (const id of ['btn-object-delete','btn-object-copy','btn-object-up','btn-object-down']) node(id).disabled = !item || blocked();
-      node('render-mask-status').textContent=item?`${item.masks.length} / 32 mask strokes on ${item.name}`:'Select an object to paint its mask.';
-      node('btn-mask-clear').disabled=!item||item.locked||!item.masks.length;
-      const drawing=item&&['path','polygon'].includes(item.kind)&&item.points.length>=2;
-      activeVertex=Math.min(activeVertex,Math.max(0,(item?.points.length||1)-1));
-      const anchors=node('render-curve-anchor');anchors.replaceChildren();
-      if(drawing)item.points.forEach((_,i)=>{const option=doc.createElement('option');option.value=i;option.textContent=`Anchor ${i+1}`;anchors.append(option);});
-      anchors.value=activeVertex;anchors.disabled=!drawing||item.locked;
-      node('btn-curve-smooth').disabled=!drawing||item.locked||item.points.length>64;
-      node('btn-curve-straight').disabled=!drawing||item.locked||!item.handles.length;
-      node('btn-curve-split').disabled=!drawing||item.locked||item.points.length>=(item.handles.length?64:256)||(item.kind==='path'&&activeVertex===item.points.length-1);
-      node('btn-curve-remove').disabled=!drawing||item.locked||item.points.length<=(item.kind==='polygon'?3:2);
-      node('render-curve-status').textContent=drawing?`${item.points.length} anchors · ${item.handles.length?'Bézier curve':'Straight segments'}`:'Select a drawn path or polygon.';
+      for (const id of ['btn-object-delete', 'btn-object-copy', 'btn-object-up', 'btn-object-down']) node(id).disabled = !item || blocked();
+      node('render-mask-status').textContent = item ? `${item.masks.length} / 32 mask strokes on ${item.name}` : 'Select an object to paint its mask.';
+      node('btn-mask-clear').disabled = !item || item.locked || !item.masks.length;
+      const isDrawing = item && DRAWING_KINDS.includes(item.kind) && item.points.length >= 2;
+      activeVertex = Math.min(activeVertex, Math.max(0, (item?.points.length || 1) - 1));
+      const anchors = node('render-curve-anchor');
+      anchors.replaceChildren();
+      if (isDrawing) {
+        item.points.forEach((_, i) => {
+          const option = doc.createElement('option');
+          option.value = i;
+          option.textContent = `Anchor ${i + 1}`;
+          anchors.append(option);
+        });
+      }
+      anchors.value = activeVertex;
+      anchors.disabled = !isDrawing || item.locked;
+      node('btn-curve-smooth').disabled = !isDrawing || item.locked || item.points.length > 64;
+      node('btn-curve-straight').disabled = !isDrawing || item.locked || !item.handles.length;
+      node('btn-curve-split').disabled = !isDrawing || item.locked || item.points.length >= (item.handles.length ? 64 : 256)
+        || (item.kind === 'path' && activeVertex === item.points.length - 1);
+      node('btn-curve-remove').disabled = !isDrawing || item.locked || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('render-curve-status').textContent = isDrawing
+        ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
+        : 'Select a drawn path or polygon.';
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
-      for(const key of ['dash','texture','blend'])node(`render-object-${key}`).value=item[key];
+      for (const key of ['dash', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
-      for (const key of ['visible','flip']) node(`render-object-${key}`).checked = item[key];
+      for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
     }
+
+    function renderArt() {
+      const list = node('render-art-list'), search = node('render-art-search').value.toLowerCase();
+      list.replaceChildren();
+      for (const art of assets().filter(a => `${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search))) {
+        const option = doc.createElement('option');
+        option.value = art.id;
+        option.textContent = art.pack ? `${art.pack} / ${art.name}` : art.name;
+        list.append(option);
+      }
+      if (![...list.options].some(o => o.value === artId)) artId = list.options[0]?.value || '';
+      list.value = artId;
+      const art = assets().find(a => a.id === artId);
+      const preview = node('render-art-preview');
+      preview.hidden = !art;
+      if (art) preview.src = art.data;
+      else preview.removeAttribute('src');
+      for (const key of ['name', 'pack', 'tags']) {
+        node(`render-art-${key}`).value = art?.[key] || '';
+        node(`render-art-${key}`).disabled = !art;
+      }
+      for (const id of ['btn-art-update', 'btn-art-place', 'btn-art-delete']) node(id).disabled = !art;
+      const texture = node('render-object-texture'), previous = texture.value;
+      texture.replaceChildren();
+      for (const art of [{id: '', name: 'None'}, ...assets()]) {
+        const option = doc.createElement('option');
+        option.value = art.id;
+        option.textContent = art.name;
+        texture.append(option);
+      }
+      texture.value = previous;
+    }
+
     function render() {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
       if (world !== state.activeWorldId || signature !== next) {
-        undo.length = redo.length = 0; selected = ''; selection.clear();draft=[];drag=null;maskDrag=null;
+        undo.length = redo.length = 0;
+        selected = '';
+        selection.clear();
+        draft = []; drag = null; maskDrag = null;
         if (world !== state.activeWorldId) {
           if (background) urls.revokeObjectURL(background);
           background = null; backgroundSettings = ''; loading += 1;
           node('render-object-bg-status').textContent = '';
         }
-        world = state.activeWorldId; signature = next;
+        world = state.activeWorldId;
+        signature = next;
       }
       const kind = node('render-object-kind'), previous = kind.value;
       kind.replaceChildren();
-      for (const [id,definition] of Object.entries(studio.catalog.object_symbols)) {
-        if(['art','path','polygon'].includes(id))continue;
-        const option = doc.createElement('option'); option.value=id; option.textContent=definition.label; kind.append(option);
+      for (const [id, definition] of Object.entries(studio.catalog.object_symbols)) {
+        if (['art', 'path', 'polygon'].includes(id)) continue;
+        const option = doc.createElement('option');
+        option.value = id;
+        option.textContent = definition.label;
+        kind.append(option);
       }
-      if (previous) kind.value=previous;
-      const list = node('render-object-list'); list.replaceChildren();
+      if (previous) kind.value = previous;
+      const list = node('render-object-list');
+      list.replaceChildren();
       for (const item of [...objects()].reverse()) {
-        const option = doc.createElement('option'); option.value=item.id;
-        option.textContent=`${selection.has(item.id)?'✓ ':''}${item.name}${item.group?' [group]':''}${item.locked?' (locked)':''}${item.visible?'':' (hidden)'}`; list.append(option);
+        const option = doc.createElement('option');
+        option.value = item.id;
+        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''}${item.locked ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
+        list.append(option);
       }
-      if (!objects().some(item=>item.id===selected)) selected=objects().at(-1)?.id || '';
-      for(const id of selection)if(!objects().some(o=>o.id===id))selection.delete(id);
-      if(selected&&!selection.size)selection.add(selected);
-      list.value=selected;
+      if (!objects().some(item => item.id === selected)) selected = objects().at(-1)?.id || '';
+      for (const id of selection) if (!objects().some(o => o.id === id)) selection.delete(id);
+      if (selected && !selection.size) selection.add(selected);
+      list.value = selected;
       renderArt();
-      const scene=sceneTools.validate(studio.appearance.scene,studio.catalog.scene_defaults);
-      for(const key of Object.keys(scene))node(`render-scene-${key}`).value=scene[key];
-      node('render-scene-status').textContent=studio.layers.includes('scene')?`${scene.columns} columns · ${scene.cell_size} ${scene.unit} per cell. Author scale; no geographic coordinates.`:'Scene paper is not selected.';
-      node('btn-object-undo').disabled=!undo.length;
-      node('btn-object-redo').disabled=!redo.length;
-      node('render-object-count').textContent=`${objects().length} / 200 objects · ${selection.size} selected · top object first`;
-      fields(); draw();
+      const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
+      for (const key of Object.keys(scene)) node(`render-scene-${key}`).value = scene[key];
+      node('render-scene-status').textContent = studio.layers.includes('scene')
+        ? `${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
+        : 'Scene paper is not selected.';
+      node('btn-object-undo').disabled = !undo.length;
+      node('btn-object-redo').disabled = !redo.length;
+      node('render-object-count').textContent = `${objects().length} / 200 objects · ${selection.size} selected · top object first`;
+      fields();
+      draw();
     }
-    function add(x=50,y=50) {
-      if (objects().length >= 200) { message('A composition can contain up to 200 objects.'); return; }
-      const kind=node('render-object-kind').value;
-      const item={...clone(studio.catalog.object_defaults),id:crypto.randomUUID(),kind,name:studio.catalog.object_symbols[kind].label,x,y};
-      change(()=>{objects().push(item); selected=item.id;selection.clear();selection.add(selected);});
-    }
-    function select(id,extend=false){
-      const item=objects().find(o=>o.id===id);if(!item)return;
-      if(!extend)selection.clear();
-      const members=objects().filter(o=>o.id===id||(item.group&&o.group===item.group));
-      if(extend&&selection.has(id))members.forEach(o=>selection.delete(o.id));else members.forEach(o=>selection.add(o.id));
-      activeVertex=0;selected=selection.has(id)?id:[...selection].at(-1)||'';fields();draw();
-    }
-    function renderArt(){
-      const list=node('render-art-list'),search=node('render-art-search').value.toLowerCase();list.replaceChildren();
-      for(const a of assets().filter(a=>`${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search))){const option=doc.createElement('option');option.value=a.id;option.textContent=a.pack?`${a.pack} / ${a.name}`:a.name;list.append(option);}
-      if(![...list.options].some(o=>o.value===artId))artId=list.options[0]?.value||'';list.value=artId;
-      const art=assets().find(a=>a.id===artId);
-      const preview=node('render-art-preview');preview.hidden=!art;if(art)preview.src=art.data;else preview.removeAttribute('src');
-      for(const key of ['name','pack','tags']){node(`render-art-${key}`).value=art?.[key]||'';node(`render-art-${key}`).disabled=!art;}
-      for(const id of ['btn-art-update','btn-art-place','btn-art-delete'])node(id).disabled=!art;
-      const texture=node('render-object-texture'),previous=texture.value;texture.replaceChildren();
-      for(const a of [{id:'',name:'None'},...assets()]){const option=doc.createElement('option');option.value=a.id;option.textContent=a.name;texture.append(option);}texture.value=previous;
-    }
-    function finishDrawing(){
-      if(draft.length<(draftBrush?1:draftKind==='polygon'?3:2)){message('Add at least two points for a path or three for a polygon.');return;}
-      if(objects().length>=200){message('A composition can contain up to 200 objects.');return;}
-      const xs=draft.map(p=>p.x*10),ys=draft.map(p=>p.y*5),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
-      const scale=Math.max(1.25,(Math.max(...xs)-Math.min(...xs))/2,(Math.max(...ys)-Math.min(...ys))/2);
-      const item={...clone(studio.catalog.object_defaults),id:crypto.randomUUID(),kind:draftKind,name:draftKind==='polygon'?'Drawn polygon':'Drawn path',x:cx/10,y:cy/5,size:scale/5,points:draft.map(p=>[(p.x*10-cx)/scale,(p.y*5-cy)/scale].map(v=>Math.max(-1,Math.min(1,v)))),width:Number(node('render-object-brush-width').value),fill:draftKind==='polygon'?'#eee0bb':'none'};
-      if(draftBrush){item.name=draftErase?'Artwork eraser':'Brush stroke';item.stroke=node('render-brush-color').value;item.opacity=Number(node('render-brush-opacity').value);item.blur=Number(node('render-brush-blur').value);item.blend=draftErase?'erase':'normal';
-        if(draft.length===1){item.kind='ellipse';item.size=Math.max(.25,item.width/10);item.fill=item.stroke;item.width=.25;item.points=[];}
+
+    function add(x = 50, y = 50) {
+      if (objects().length >= 200) {
+        message('A composition can contain up to 200 objects.');
+        return;
       }
-      try{if(draftCurve)item.handles=curves.smooth(item);validate([item],studio.catalog,assets());change(()=>{objects().push(item);selected=item.id;selection.clear();selection.add(selected);draft=[];});}catch(error){message(error.message);}
+      const kind = node('render-object-kind').value;
+      const item = newObject(kind, {name: studio.catalog.object_symbols[kind].label, x, y});
+      change(() => selectNewObject(item));
     }
-    function restore(value){studio.appearance.scene=value.scene;studio.layers=value.layers;studio.layerOrder=value.order;studio.appearance.objects=value.objects;studio.appearance.assets=value.assets;selected=value.selected;selection.clear();value.selection.forEach(id=>selection.add(id));}
+
+    function select(id, extend = false) {
+      const item = objects().find(o => o.id === id);
+      if (!item) return;
+      if (!extend) selection.clear();
+      const members = objects().filter(o => o.id === id || (item.group && o.group === item.group));
+      if (extend && selection.has(id)) members.forEach(o => selection.delete(o.id));
+      else members.forEach(o => selection.add(o.id));
+      activeVertex = 0;
+      selected = selection.has(id) ? id : [...selection].at(-1) || '';
+      fields();
+      draw();
+    }
+
+    function deleteSelection() {
+      if (!current() || blocked()) return;
+      change(() => {
+        studio.appearance.objects = objects().filter(item => !selection.has(item.id));
+        selection.clear();
+      });
+    }
+
+    function nudge(dx, dy) {
+      if (!selection.size || blocked()) return;
+      change(() => {
+        for (const item of chosen()) {
+          item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;
+          item.y = Math.round(clamp(item.y + dy, 0, 100) * 10) / 10;
+        }
+      });
+    }
+
+    function cancelDrawing() {
+      cancelMask();
+      draft = [];
+      drawing = false;
+      draw();
+    }
+
+    function finishDrawing() {
+      if (draft.length < (draftBrush ? 1 : draftKind === 'polygon' ? 3 : 2)) {
+        message('Add at least two points for a path or three for a polygon.');
+        return;
+      }
+      if (objects().length >= 200) {
+        message('A composition can contain up to 200 objects.');
+        return;
+      }
+      const xs = draft.map(p => p.x * 10), ys = draft.map(p => p.y * 5);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const scale = Math.max(1.25, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2);
+      const item = newObject(draftKind, {
+        name: draftKind === 'polygon' ? 'Drawn polygon' : 'Drawn path',
+        x: cx / 10, y: cy / 5, size: scale / 5,
+        points: draft.map(p => [(p.x * 10 - cx) / scale, (p.y * 5 - cy) / scale].map(clampUnit)),
+        width: Number(node('render-object-brush-width').value),
+        fill: draftKind === 'polygon' ? '#eee0bb' : 'none',
+      });
+      if (draftBrush) {
+        item.name = draftErase ? 'Artwork eraser' : 'Brush stroke';
+        item.stroke = node('render-brush-color').value;
+        item.opacity = Number(node('render-brush-opacity').value);
+        item.blur = Number(node('render-brush-blur').value);
+        item.blend = draftErase ? 'erase' : 'normal';
+        if (draft.length === 1) {
+          // A click is a round dab.
+          item.kind = 'ellipse';
+          item.size = Math.max(.25, item.width / 10);
+          item.fill = item.stroke;
+          item.width = .25;
+          item.points = [];
+        }
+      }
+      try {
+        if (draftCurve) item.handles = curves.smooth(item);
+        validate([item], studio.catalog, assets());
+        change(() => {
+          selectNewObject(item);
+          draft = [];
+        });
+      } catch (error) {
+        message(error.message);
+      }
+    }
+
     async function loadBackground() {
       if (!state.activeWorldId || !studio.appearance) return;
-      const id=++loading, worldId=state.activeWorldId, options=backdropOptions();
-      const status=node('render-object-bg-status');
+      const id = ++loading, worldId = state.activeWorldId, options = backdropOptions();
+      const status = node('render-object-bg-status');
       if (!options.layers.length) {
         if (background) urls.revokeObjectURL(background);
-        background=null; draw(); status.textContent='No underlying layers selected; the editing surface is blank.'; return;
+        background = null;
+        draw();
+        status.textContent = 'No underlying layers selected; the editing surface is blank.';
+        return;
       }
-      status.textContent='Drawing map background…';
+      status.textContent = 'Drawing map background…';
       try {
-        const response=await request(`/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(options)});
-        if (!response.ok) { const error=await response.json(); throw new Error(error.error || 'Background could not be drawn.'); }
-        const blob=await response.blob();
-        if (!alive || id!==loading || worldId!==state.activeWorldId) return;
-        if (background) urls.revokeObjectURL(background);
-        background=urls.createObjectURL(blob); backgroundSettings=JSON.stringify(options);
-        status.textContent='Background loaded. Place or drag objects on the canvas.'; draw();
-      } catch (error) { if (alive && id===loading && worldId===state.activeWorldId) status.textContent=error.message; }
-    }
-    function point(event) {
-      const rect=node('render-object-canvas').getBoundingClientRect();
-      const step=snapStep();
-      const snap=(v,s)=>Math.max(0,Math.min(100,s?Math.round(v/s)*s:v));
-      return {x:snap((event.clientX-rect.left)/rect.width*100,step),y:snap((event.clientY-rect.top)/rect.height*100,step*2)};
-    }
-    function cancelMask(){if(maskDrag){maskDrag=null;fields();}}
-    function startMask(event,p,mode){
-      const item=current();if(!item||item.locked){message('Select an unlocked object before painting its mask.');return;}
-      const local=paintTools.local(item,p);if(local.some(v=>Math.abs(v)>4)){message('Paint closer to the selected object.');return;}
-      const width=Number(node('render-mask-width').value)/50,softness=Number(node('render-mask-softness').value)/100;
-      try{if(!Number.isFinite(softness)||softness<0||softness>1)throw Error('Use mask softness from 0 to 100%.');
-        const stroke=paintTools.validateMasks([{points:[local],width,feather:width/2*softness,opacity:node('render-mask-opacity').value,mode:mode==='mask-erase'?'erase':'restore'}])[0];
-        const before=snapshot();validate(objects().map(o=>o===item?{...o,masks:[...o.masks,stroke]}:o),studio.catalog,assets());
-        maskDrag={before,item,stroke,id:event.pointerId};node('render-object-canvas').setPointerCapture(event.pointerId);draw();
-      }catch(error){message(error.message);}
-    }
-    function moveMask(p,id){if(maskDrag.id!==id)return;const {item,stroke}=maskDrag,local=paintTools.local(item,p),last=stroke.points.at(-1);
-      if(local.some(v=>Math.abs(v)>4)||stroke.points.length>=128||Math.hypot(local[0]-last[0],local[1]-last[1])<.02)return;
-      stroke.points.push(local);draw();
-    }
-    function finishMask(id,cancel){if(maskDrag.id!==id)return;const {before,item,stroke}=maskDrag;maskDrag=null;
-      try{if(cancel){fields();draw();return;}item.masks.push(stroke);studio.appearance.objects=validate(objects(),studio.catalog,assets());undo.push(before);if(undo.length>40)undo.shift();redo.length=0;commit();}
-      catch(error){restore(before);signature=fingerprint();render();message(error.message);}
-    }
-    function init() {
-      alive=true;
-      if(doc.defaultView?.ResizeObserver){resizeObserver=new doc.defaultView.ResizeObserver(()=>draw());resizeObserver.observe(node('render-object-canvas'));}
-      listen('btn-scene-create','click',()=>{
-        const layout=sceneTools.layout(node('render-scene-template').value,studio.catalog.object_defaults);
-        if(objects().length+layout.length>200){message('This layout would exceed 200 objects.');return;}
-        change(()=>{objects().push(...layout);studio.layers=['scene','objects','scene_grid','captions'];studio.layerOrder=['scene','objects','scene_grid','captions',...studio.catalog.layers.map(x=>x.id).filter(id=>!['scene','objects','scene_grid','captions'].includes(id))];selection.clear();layout.forEach(o=>selection.add(o.id));selected=layout.at(-1)?.id||'';});
-      });
-      listen('btn-scene-apply','click',()=>{
-        const value={};for(const key of Object.keys(studio.catalog.scene_defaults))value[key]=node(`render-scene-${key}`).value;
-        try{const clean=sceneTools.validate(value,studio.catalog.scene_defaults);change(()=>{studio.appearance.scene=clean;});}catch(error){node('render-scene-status').textContent=error.message;}
-      });
-      listen('render-art-upload','change',async e=>{const file=e.target.files?.[0];if(!file)return;const owner=state.activeWorldId,appearance=studio.appearance;try{const asset=await artTools.importImage(file,doc);if(!alive||owner!==state.activeWorldId||appearance!==studio.appearance)return;artTools.validate([...assets(),asset]);change(()=>{studio.appearance.assets.push(asset);artId=asset.id;});node('render-art-status').textContent='Artwork imported and embedded in this composition.';}catch(error){if(alive)node('render-art-status').textContent=error.message;}finally{e.target.value='';}});
-      listen('render-art-search','input',renderArt);
-      listen('render-art-list','change',e=>{artId=e.target.value;renderArt();});
-      listen('btn-art-update','click',()=>{const art=assets().find(a=>a.id===artId);if(!art)return;const updated={...art};for(const key of ['name','pack','tags'])updated[key]=node(`render-art-${key}`).value;try{artTools.validate([updated]);change(()=>Object.assign(art,updated));}catch(error){node('render-art-status').textContent=error.message;}});
-      listen('btn-art-export','click',()=>{
-        try{const pack={format:'atlas-art-pack',version:1,assets:artTools.validate(assets())},url=urls.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));
-        const link=doc.createElement('a');link.href=url;link.download='atlas-art-pack.json';doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);}catch(error){node('render-art-status').textContent=error.message;}
-      });
-      listen('render-art-import','change',async e=>{
-        const file=e.target.files?.[0];if(!file)return;const owner=state.activeWorldId,appearance=studio.appearance;
-        try{if(file.size>4194304)throw Error('Art packs must be smaller than 4 MiB.');const pack=JSON.parse(await file.text());if(!alive||owner!==state.activeWorldId||appearance!==studio.appearance)return;
-          if(pack.format!=='atlas-art-pack'||pack.version!==1)throw Error('Choose an Atlas art pack.');
-          const incoming=artTools.validate(pack.assets);await artTools.verifyImages(incoming);if(!alive||owner!==state.activeWorldId||appearance!==studio.appearance)return;const next=[...assets()];
-          for(const art of incoming){if(next.some(a=>a.data===art.data))continue;next.push({...art,id:next.some(a=>a.id===art.id)?crypto.randomUUID():art.id});}
-          artTools.validate(next);change(()=>{studio.appearance.assets=next;});node('render-art-status').textContent='Art pack imported. Identical images already in the library were reused.';
-        }catch(error){if(alive)node('render-art-status').textContent=error.message;}finally{e.target.value='';}
-      });
-      listen('btn-art-delete','click',()=>{if(objects().some(o=>o.asset===artId||o.texture===artId)){node('render-art-status').textContent='This art is used by an object. Remove those objects or their texture before deleting it.';return;}change(()=>{studio.appearance.assets=assets().filter(a=>a.id!==artId);});});
-      listen('btn-art-place','click',()=>{const art=assets().find(a=>a.id===artId);if(!art||objects().length>=200)return;change(()=>{const item={...clone(studio.catalog.object_defaults),id:crypto.randomUUID(),kind:'art',asset:art.id,name:art.name,size:8};objects().push(item);selected=item.id;selection.clear();selection.add(selected);});});
-      listen('render-object-zoom','change',e=>{node('render-object-canvas').style.width=`${Number(e.target.value)*100}%`;draw();});
-      listen('render-object-snap','change',draw);
-      listen('render-object-mode','change',()=>{cancelMask();draft=[];drawing=false;draw();});
-      listen('render-curve-anchor','change',e=>{activeVertex=Number(e.target.value);fields();draw();});
-      for(const [id,action] of [['btn-curve-smooth','smooth'],['btn-curve-straight','straight'],['btn-curve-split','split'],['btn-curve-remove','remove']])listen(id,'click',()=>{
-        const item=current();if(!item||item.locked||!['path','polygon'].includes(item.kind)||!item.points.length)return;
-        change(()=>{if(action==='smooth')item.handles=curves.smooth(item);else if(action==='straight')item.handles=[];else curves[action](item,activeVertex);});
-        node('render-object-mode').value='vertices';fields();draw();
-      });
-      listen('btn-mask-clear','click',()=>{if(current()&&!current().locked)change(()=>{current().masks=[];});});
-      listen('btn-object-finish','click',finishDrawing);
-      listen('btn-object-cancel','click',()=>{cancelMask();draft=[];drawing=false;draw();});
-      listen('btn-object-select-all','click',()=>{selection.clear();objects().filter(o=>o.visible).forEach(o=>selection.add(o.id));selected=[...selection].at(-1)||'';render();});
-      listen('btn-selection-transform','click',()=>{
-        if(!selection.size||blocked()){message('Select unlocked objects to transform.');return;}
-        const factor=Number(node('render-selection-scale').value),degrees=Number(node('render-selection-angle').value);
-        if(!Number.isFinite(factor)||factor<.25||factor>4||!Number.isFinite(degrees)||Math.abs(degrees)>180){message('Use a scale from 0.25 to 4 and rotation from −180 to 180.');return;}
-        const items=chosen(),cx=items.reduce((a,o)=>a+o.x*10,0)/items.length,cy=items.reduce((a,o)=>a+o.y*5,0)/items.length,r=degrees*Math.PI/180;
-        const updates=items.map(o=>{const dx=(o.x*10-cx)*factor,dy=(o.y*5-cy)*factor;return {...o,x:(cx+dx*Math.cos(r)-dy*Math.sin(r))/10,y:(cy+dx*Math.sin(r)+dy*Math.cos(r))/5,size:o.size*factor,angle:((o.angle+degrees+540)%360)-180};});
-        try{const clean=validate(updates,studio.catalog,assets());change(()=>clean.forEach(value=>Object.assign(objects().find(o=>o.id===value.id),value)));}catch(error){message(`Selection was not changed: ${error.message}`);}
-      });
-      listen('btn-object-group','click',()=>{if(selection.size<2||blocked()){message('Select at least two unlocked objects to group.');return;}change(()=>{const group=crypto.randomUUID();chosen().forEach(o=>{o.group=group;});});});
-      listen('btn-object-ungroup','click',()=>{if(blocked())return;change(()=>chosen().forEach(o=>{o.group='';}));});
-      listen('btn-object-background','click',loadBackground);
-      listen('btn-object-add','click',()=>add());
-      listen('render-object-list','change',e=>{select(e.target.value,node('render-object-multi').checked);render();});
-      listen('render-object-lock','change',e=>{if(current()) change(()=>{chosen().forEach(o=>{o.locked=e.target.checked;});});});
-      listen('btn-object-apply','click',()=>{
-        const item=current(); if (!item || item.locked) return;
-        if (![...node('render-object-fields').querySelectorAll('input')].every(el=>el.reportValidity())) return;
-        const value={...item};
-        for (const key of numericKeys) value[key]=node(`render-object-${key}`).value;
-        for(const key of ['dash','texture','blend'])value[key]=node(`render-object-${key}`).value;
-        value.fill=node('render-object-no-fill').checked?'none':node('render-object-fill').value;
-        for (const key of ['visible','flip']) value[key]=node(`render-object-${key}`).checked;
-        try { const clean=validate([value],studio.catalog,assets())[0]; change(()=>Object.assign(item,clean)); } catch(error) {message(error.message);}
-      });
-      listen('btn-object-delete','click',()=>{if(current()&&!blocked())change(()=>{studio.appearance.objects=objects().filter(x=>!selection.has(x.id));selection.clear();});});
-      listen('btn-object-copy','click',()=>{
-        if(!current()||blocked()||objects().length+selection.size>200)return;
-        change(()=>{const groups=new Map(),copies=chosen().map(item=>{if(item.group&&!groups.has(item.group))groups.set(item.group,crypto.randomUUID());return {...clone(item),id:crypto.randomUUID(),group:item.group?groups.get(item.group):'',name:`${item.name.slice(0,73)} copy`,x:Math.min(100,item.x+2),y:Math.min(100,item.y+2)};});objects().push(...copies);selection.clear();copies.forEach(o=>selection.add(o.id));selected=copies.at(-1).id;});
-      });
-      for(const [id,delta] of [['btn-object-up',1],['btn-object-down',-1]]) listen(id,'click',()=>{
-        if(!current()||blocked())return;
-        change(()=>{const indices=objects().map((_,i)=>i);if(delta>0)indices.reverse();for(const from of indices){const to=from+delta;if(selection.has(objects()[from].id)&&to>=0&&to<objects().length&&!selection.has(objects()[to].id))[objects()[from],objects()[to]]=[objects()[to],objects()[from]];}});
-      });
-      for(const [id,from,to] of [['btn-object-undo',undo,redo],['btn-object-redo',redo,undo]]) listen(id,'click',()=>{
-        if(!from.length)return;
-        to.push(snapshot());restore(from.pop());commit();
-      });
-      for (const type of ['mousedown','click','dblclick']) listen('render-object-canvas',type,event=>event.stopPropagation());
-      listen('render-object-canvas','pointerdown',event=>{
-        event.preventDefault();event.stopPropagation();
-        if(event.button!==0||!studio.appearance)return;
-        const p=point(event),mode=node('render-object-mode').value;
-        if(mode==='place'){add(Math.round(p.x*10)/10,Math.round(p.y*10)/10);return;}
-        if(mode.startsWith('mask-')){startMask(event,p,mode);return;}
-        if(['path','polygon','curve','curve-polygon','brush','eraser'].includes(mode)){
-          draftCurve=['curve','curve-polygon'].includes(mode);
-          draftBrush=['brush','eraser'].includes(mode);draftErase=mode==='eraser';
-          draftKind=['polygon','curve-polygon'].includes(mode)?'polygon':'path';
-          if(draftBrush){draft=[p];drawing=true;node('render-object-canvas').setPointerCapture(event.pointerId);}else if(draft.length<(draftCurve?64:256))draft.push(p);
-          draw();return;
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
+          {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(options)});
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Background could not be drawn.');
         }
-        const id=event.target.closest('[data-object-id]')?.dataset.objectId;if(!id)return;
-        const vertex=event.target.getAttribute('data-vertex'),handle=event.target.getAttribute('data-curve-handle'),anchor=event.target.getAttribute('data-curve-anchor');
-        if(!selection.has(id)||event.shiftKey||node('render-object-multi').checked)select(id,event.shiftKey||node('render-object-multi').checked);else selected=id;
-        if(mode==='vertices'&&(vertex!==null||anchor!==null))activeVertex=Number(vertex??anchor);
-        fields();draw();const item=current();if(!item||blocked())return;
-        drag={before:snapshot(),start:p,x:item.x,y:item.y,id:event.pointerId,vertex:mode==='vertices'&&(vertex!==null||anchor!==null)?Number(vertex??anchor):null,handle:mode==='vertices'&&handle!==null?Number(handle):null};
-        node('render-object-canvas').setPointerCapture(event.pointerId);
-      });
-      listen('render-object-canvas','pointermove',event=>{
-        event.stopPropagation();
-        const p=point(event);
-        if(maskDrag){moveMask(p,event.pointerId);return;}
-        if(drawing){const last=draft.at(-1);if(draft.length<256&&Math.hypot((p.x-last.x)*2,p.y-last.y)>.35)draft.push(p);draw();return;}
-        if(!drag||drag.id!==event.pointerId)return;
-        if(drag.vertex!==null){
-          const item=current(),a=-item.angle*Math.PI/180,dx=(p.x-item.x)*10,dy=(p.y-item.y)*5,scale=item.size*5;
-          const target=[Math.max(-1,Math.min(1,(dx*Math.cos(a)-dy*Math.sin(a))/(scale*item.aspect*(item.flip?-1:1)))),Math.max(-1,Math.min(1,(dx*Math.sin(a)+dy*Math.cos(a))/scale))];
-          if(drag.handle!==null)item.handles[drag.vertex][drag.handle]=target;
-          else{
-            const original=drag.before.objects.find(o=>o.id===item.id),delta=target.map((v,k)=>v-original.points[drag.vertex][k]);
-            item.points[drag.vertex]=target;
-            if(item.handles.length)item.handles[drag.vertex]=original.handles[drag.vertex].map(p=>p.map((v,k)=>Math.max(-1,Math.min(1,v+delta[k]))));
-          }
-        }else{
-          const before=drag.before.objects.filter(o=>selection.has(o.id));
-          const dx=Math.max(-Math.min(...before.map(o=>o.x)),Math.min(100-Math.max(...before.map(o=>o.x)),p.x-drag.start.x));
-          const dy=Math.max(-Math.min(...before.map(o=>o.y)),Math.min(100-Math.max(...before.map(o=>o.y)),p.y-drag.start.y));
-          for(const original of before){const item=objects().find(o=>o.id===original.id);item.x=Math.round((original.x+dx)*10)/10;item.y=Math.round((original.y+dy)*10)/10;}
-        }draw();
-      });
-      function endDrag(event,cancel=false){
-        event.stopPropagation();
-        if(maskDrag){finishMask(event.pointerId,cancel);return;}
-        if(drawing){drawing=false;if(cancel){draft=[];draw();}else finishDrawing();return;}
-        if(!drag||drag.id!==event.pointerId)return;
-        const before=drag.before;drag=null;
-        if(cancel){restore(before);signature=fingerprint();render();return;}
-        if(JSON.stringify(before.objects)!==JSON.stringify(objects())){undo.push(before);if(undo.length>40)undo.shift();redo.length=0;commit();}else fields();
+        const blob = await response.blob();
+        if (!alive || id !== loading || worldId !== state.activeWorldId) return;
+        if (background) urls.revokeObjectURL(background);
+        background = urls.createObjectURL(blob);
+        backgroundSettings = JSON.stringify(options);
+        status.textContent = 'Background loaded. Place or drag objects on the canvas.';
+        draw();
+      } catch (error) {
+        if (alive && id === loading && worldId === state.activeWorldId) status.textContent = error.message;
       }
-      listen('render-object-canvas','pointerup',event=>endDrag(event));
-      listen('render-object-canvas','pointercancel',event=>endDrag(event,true));
     }
-    return {init,render,refresh:render,dispose(){alive=false;loading++;resizeObserver?.disconnect();resizeObserver=null;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));if(background)urls.revokeObjectURL(background);background=null;}};
+
+    function point(event) {
+      const rect = canvas().getBoundingClientRect();
+      const step = snapStep();
+      const snap = (v, s) => clamp(s ? Math.round(v / s) * s : v, 0, 100);
+      return {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 2)};
+    }
+    function cancelMask() {
+      if (!maskDrag) return;
+      maskDrag = null;
+      fields();
+    }
+    function startMask(event, p, tool) {
+      const item = current();
+      if (!item || item.locked) {
+        message('Select an unlocked object before painting its mask.');
+        return;
+      }
+      const local = paintTools.local(item, p);
+      if (local.some(v => Math.abs(v) > 4)) {
+        message('Paint closer to the selected object.');
+        return;
+      }
+      const width = Number(node('render-mask-width').value) / 50, softness = Number(node('render-mask-softness').value) / 100;
+      try {
+        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error('Use mask softness from 0 to 100%.');
+        const stroke = paintTools.validateMasks([{points: [local], width, feather: width / 2 * softness,
+          opacity: node('render-mask-opacity').value, mode: tool === 'mask-erase' ? 'erase' : 'restore'}])[0];
+        const before = snapshot();
+        validate(objects().map(o => o === item ? {...o, masks: [...o.masks, stroke]} : o), studio.catalog, assets());
+        maskDrag = {before, item, stroke, id: event.pointerId};
+        canvas().setPointerCapture(event.pointerId);
+        draw();
+      } catch (error) {
+        message(error.message);
+      }
+    }
+    function moveMask(p, id) {
+      if (maskDrag.id !== id) return;
+      const {item, stroke} = maskDrag, local = paintTools.local(item, p), last = stroke.points.at(-1);
+      if (local.some(v => Math.abs(v) > 4) || stroke.points.length >= 128 || Math.hypot(local[0] - last[0], local[1] - last[1]) < .02) return;
+      stroke.points.push(local);
+      draw();
+    }
+    function finishMask(id, cancel) {
+      if (maskDrag.id !== id) return;
+      const {before, item, stroke} = maskDrag;
+      maskDrag = null;
+      try {
+        if (cancel) {
+          fields();
+          draw();
+          return;
+        }
+        item.masks.push(stroke);
+        studio.appearance.objects = validate(objects(), studio.catalog, assets());
+        remember(before);
+        commit();
+      } catch (error) {
+        restore(before);
+        signature = fingerprint();
+        render();
+        message(error.message);
+      }
+    }
+
+    function onPointerDown(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.button !== 0 || !studio.appearance) return;
+      canvas().focus?.();
+      const p = point(event), tool = mode();
+      if (tool === 'place') {
+        add(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10);
+        return;
+      }
+      if (tool.startsWith('mask-')) {
+        startMask(event, p, tool);
+        return;
+      }
+      if (['path', 'polygon', 'curve', 'curve-polygon', 'brush', 'eraser'].includes(tool)) {
+        draftCurve = ['curve', 'curve-polygon'].includes(tool);
+        draftBrush = ['brush', 'eraser'].includes(tool);
+        draftErase = tool === 'eraser';
+        draftKind = ['polygon', 'curve-polygon'].includes(tool) ? 'polygon' : 'path';
+        if (draftBrush) {
+          draft = [p];
+          drawing = true;
+          canvas().setPointerCapture(event.pointerId);
+        } else if (draft.length < (draftCurve ? 64 : 256)) {
+          draft.push(p);
+        }
+        draw();
+        return;
+      }
+      const id = event.target.closest('[data-object-id]')?.dataset.objectId;
+      if (!id) return;
+      const vertex = event.target.getAttribute('data-vertex');
+      const handle = event.target.getAttribute('data-curve-handle');
+      const anchor = event.target.getAttribute('data-curve-anchor');
+      const extend = event.shiftKey || node('render-object-multi').checked;
+      if (!selection.has(id) || extend) select(id, extend);
+      else selected = id;
+      const onVertex = tool === 'vertices' && (vertex !== null || anchor !== null);
+      if (onVertex) activeVertex = Number(vertex ?? anchor);
+      fields();
+      draw();
+      const item = current();
+      if (!item || blocked()) return;
+      drag = {before: snapshot(), start: p, x: item.x, y: item.y, id: event.pointerId,
+        vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null};
+      canvas().setPointerCapture(event.pointerId);
+    }
+
+    function onPointerMove(event) {
+      event.stopPropagation();
+      const p = point(event);
+      if (maskDrag) {
+        moveMask(p, event.pointerId);
+        return;
+      }
+      if (drawing) {
+        const last = draft.at(-1);
+        if (draft.length < 256 && Math.hypot((p.x - last.x) * 2, p.y - last.y) > .35) draft.push(p);
+        draw();
+        return;
+      }
+      if (!drag || drag.id !== event.pointerId) return;
+      if (drag.vertex !== null) {
+        const item = current(), a = -item.angle * Math.PI / 180, dx = (p.x - item.x) * 10, dy = (p.y - item.y) * 5, scale = item.size * 5;
+        const target = [
+          clampUnit((dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1))),
+          clampUnit((dx * Math.sin(a) + dy * Math.cos(a)) / scale),
+        ];
+        if (drag.handle !== null) {
+          item.handles[drag.vertex][drag.handle] = target;
+        } else {
+          const original = drag.before.objects.find(o => o.id === item.id);
+          const delta = target.map((v, k) => v - original.points[drag.vertex][k]);
+          item.points[drag.vertex] = target;
+          // Handles travel with their anchor.
+          if (item.handles.length) item.handles[drag.vertex] = original.handles[drag.vertex].map(pair => pair.map((v, k) => clampUnit(v + delta[k])));
+        }
+      } else {
+        const before = drag.before.objects.filter(o => selection.has(o.id));
+        const dx = Math.max(-Math.min(...before.map(o => o.x)), Math.min(100 - Math.max(...before.map(o => o.x)), p.x - drag.start.x));
+        const dy = Math.max(-Math.min(...before.map(o => o.y)), Math.min(100 - Math.max(...before.map(o => o.y)), p.y - drag.start.y));
+        for (const original of before) {
+          const item = objects().find(o => o.id === original.id);
+          item.x = Math.round((original.x + dx) * 10) / 10;
+          item.y = Math.round((original.y + dy) * 10) / 10;
+        }
+      }
+      draw();
+    }
+
+    function endDrag(event, cancel = false) {
+      event.stopPropagation();
+      if (maskDrag) {
+        finishMask(event.pointerId, cancel);
+        return;
+      }
+      if (drawing) {
+        drawing = false;
+        if (cancel) {
+          draft = [];
+          draw();
+        } else finishDrawing();
+        return;
+      }
+      if (!drag || drag.id !== event.pointerId) return;
+      const before = drag.before;
+      drag = null;
+      if (cancel) {
+        restore(before);
+        signature = fingerprint();
+        render();
+        return;
+      }
+      if (JSON.stringify(before.objects) !== JSON.stringify(objects())) {
+        remember(before);
+        commit();
+      } else fields();
+    }
+
+    function onKeyDown(event) {
+      // The canvas is focusable: the pointer tools have keyboard equivalents.
+      if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
+      const step = event.shiftKey ? 2 : .5;
+      const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
+      if (event.key === 'Escape') {
+        if (!draft.length && !drawing && !maskDrag) return;
+        cancelDrawing();
+      } else if (event.key === 'Enter') {
+        if (!draft.length) return;
+        finishDrawing();
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (draft.length && !drawing) {
+          draft.pop();
+          draw();
+        } else deleteSelection();
+      } else if (arrows[event.key]) {
+        nudge(...arrows[event.key]);
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+
+    function transformSelection() {
+      if (!selection.size || blocked()) {
+        message('Select unlocked objects to transform.');
+        return;
+      }
+      const factor = Number(node('render-selection-scale').value), degrees = Number(node('render-selection-angle').value);
+      if (!Number.isFinite(factor) || factor < .25 || factor > 4 || !Number.isFinite(degrees) || Math.abs(degrees) > 180) {
+        message('Use a scale from 0.25 to 4 and rotation from −180 to 180.');
+        return;
+      }
+      const items = chosen();
+      const cx = items.reduce((sum, o) => sum + o.x * 10, 0) / items.length;
+      const cy = items.reduce((sum, o) => sum + o.y * 5, 0) / items.length;
+      const r = degrees * Math.PI / 180;
+      const updates = items.map(o => {
+        const dx = (o.x * 10 - cx) * factor, dy = (o.y * 5 - cy) * factor;
+        return {...o, x: (cx + dx * Math.cos(r) - dy * Math.sin(r)) / 10, y: (cy + dx * Math.sin(r) + dy * Math.cos(r)) / 5,
+          size: o.size * factor, angle: ((o.angle + degrees + 540) % 360) - 180};
+      });
+      try {
+        const clean = validate(updates, studio.catalog, assets());
+        change(() => clean.forEach(value => Object.assign(objects().find(o => o.id === value.id), value)));
+      } catch (error) {
+        message(`Selection was not changed: ${error.message}`);
+      }
+    }
+
+    function copySelection() {
+      if (!current() || blocked() || objects().length + selection.size > 200) return;
+      change(() => {
+        const groups = new Map();
+        const copies = chosen().map(item => {
+          if (item.group && !groups.has(item.group)) groups.set(item.group, crypto.randomUUID());
+          return {...clone(item), id: crypto.randomUUID(), group: item.group ? groups.get(item.group) : '',
+            name: `${item.name.slice(0, 73)} copy`, x: Math.min(100, item.x + 2), y: Math.min(100, item.y + 2)};
+        });
+        objects().push(...copies);
+        selection.clear();
+        copies.forEach(o => selection.add(o.id));
+        selected = copies.at(-1).id;
+      });
+    }
+
+    function restack(delta) {
+      if (!current() || blocked()) return;
+      change(() => {
+        const indices = objects().map((_, i) => i);
+        if (delta > 0) indices.reverse();
+        for (const from of indices) {
+          const to = from + delta;
+          if (selection.has(objects()[from].id) && to >= 0 && to < objects().length && !selection.has(objects()[to].id)) {
+            [objects()[from], objects()[to]] = [objects()[to], objects()[from]];
+          }
+        }
+      });
+    }
+
+    function applyFields() {
+      const item = current();
+      if (!item || item.locked) return;
+      if (![...node('render-object-fields').querySelectorAll('input')].every(el => el.reportValidity())) return;
+      const value = {...item};
+      for (const key of numericKeys) value[key] = node(`render-object-${key}`).value;
+      for (const key of ['dash', 'texture', 'blend']) value[key] = node(`render-object-${key}`).value;
+      value.fill = node('render-object-no-fill').checked ? 'none' : node('render-object-fill').value;
+      for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
+      try {
+        const clean = validate([value], studio.catalog, assets())[0];
+        change(() => Object.assign(item, clean));
+      } catch (error) {
+        message(error.message);
+      }
+    }
+
+    async function importArt(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const owner = state.activeWorldId, appearance = studio.appearance;
+      try {
+        const asset = await artTools.importImage(file, doc);
+        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+        artTools.validate([...assets(), asset]);
+        change(() => {
+          studio.appearance.assets.push(asset);
+          artId = asset.id;
+        });
+        node('render-art-status').textContent = 'Artwork imported and embedded in this composition.';
+      } catch (error) {
+        if (alive) node('render-art-status').textContent = error.message;
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    async function importArtPack(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const owner = state.activeWorldId, appearance = studio.appearance;
+      try {
+        if (file.size > 4194304) throw Error('Art packs must be smaller than 4 MiB.');
+        const pack = JSON.parse(await file.text());
+        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+        if (pack.format !== 'atlas-art-pack' || pack.version !== 1) throw Error('Choose an Atlas art pack.');
+        const incoming = artTools.validate(pack.assets);
+        await artTools.verifyImages(incoming);
+        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+        const next = [...assets()];
+        for (const art of incoming) {
+          if (next.some(a => a.data === art.data)) continue;
+          next.push({...art, id: next.some(a => a.id === art.id) ? crypto.randomUUID() : art.id});
+        }
+        artTools.validate(next);
+        change(() => { studio.appearance.assets = next; });
+        node('render-art-status').textContent = 'Art pack imported. Identical images already in the library were reused.';
+      } catch (error) {
+        if (alive) node('render-art-status').textContent = error.message;
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function exportArtPack() {
+      try {
+        const pack = {format: 'atlas-art-pack', version: 1, assets: artTools.validate(assets())};
+        const url = urls.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'}));
+        const link = doc.createElement('a');
+        link.href = url;
+        link.download = 'atlas-art-pack.json';
+        doc.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => urls.revokeObjectURL(url), 1000);
+      } catch (error) {
+        node('render-art-status').textContent = error.message;
+      }
+    }
+
+    function createScene() {
+      const layout = sceneTools.layout(node('render-scene-template').value, studio.catalog.object_defaults);
+      if (objects().length + layout.length > 200) {
+        message('This layout would exceed 200 objects.');
+        return;
+      }
+      const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
+      change(() => {
+        objects().push(...layout);
+        studio.layers = [...sceneLayers];
+        studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
+        selection.clear();
+        layout.forEach(o => selection.add(o.id));
+        selected = layout.at(-1)?.id || '';
+      });
+    }
+
+    function init() {
+      alive = true;
+      if (doc.defaultView?.ResizeObserver) {
+        resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
+        resizeObserver.observe(canvas());
+      }
+      listen('btn-scene-create', 'click', createScene);
+      listen('btn-scene-apply', 'click', () => {
+        const value = {};
+        for (const key of Object.keys(studio.catalog.scene_defaults)) value[key] = node(`render-scene-${key}`).value;
+        try {
+          const clean = sceneTools.validate(value, studio.catalog.scene_defaults);
+          change(() => { studio.appearance.scene = clean; });
+        } catch (error) {
+          node('render-scene-status').textContent = error.message;
+        }
+      });
+      listen('render-art-upload', 'change', importArt);
+      listen('render-art-search', 'input', renderArt);
+      listen('render-art-list', 'change', event => { artId = event.target.value; renderArt(); });
+      listen('btn-art-update', 'click', () => {
+        const art = assets().find(a => a.id === artId);
+        if (!art) return;
+        const updated = {...art};
+        for (const key of ['name', 'pack', 'tags']) updated[key] = node(`render-art-${key}`).value;
+        try {
+          artTools.validate([updated]);
+          change(() => Object.assign(art, updated));
+        } catch (error) {
+          node('render-art-status').textContent = error.message;
+        }
+      });
+      listen('btn-art-export', 'click', exportArtPack);
+      listen('render-art-import', 'change', importArtPack);
+      listen('btn-art-delete', 'click', () => {
+        if (objects().some(o => o.asset === artId || o.texture === artId)) {
+          node('render-art-status').textContent = 'This art is used by an object. Remove those objects or their texture before deleting it.';
+          return;
+        }
+        change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); });
+      });
+      listen('btn-art-place', 'click', () => {
+        const art = assets().find(a => a.id === artId);
+        if (!art || objects().length >= 200) return;
+        change(() => selectNewObject(newObject('art', {asset: art.id, name: art.name, size: 8})));
+      });
+      listen('render-object-zoom', 'change', event => {
+        canvas().style.width = `${Number(event.target.value) * 100}%`;
+        draw();
+      });
+      listen('render-object-snap', 'change', draw);
+      listen('render-object-mode', 'change', cancelDrawing);
+      listen('render-curve-anchor', 'change', event => {
+        activeVertex = Number(event.target.value);
+        fields();
+        draw();
+      });
+      for (const [id, action] of [['btn-curve-smooth', 'smooth'], ['btn-curve-straight', 'straight'], ['btn-curve-split', 'split'], ['btn-curve-remove', 'remove']]) {
+        listen(id, 'click', () => {
+          const item = current();
+          if (!item || item.locked || !DRAWING_KINDS.includes(item.kind) || !item.points.length) return;
+          change(() => {
+            if (action === 'smooth') item.handles = curves.smooth(item);
+            else if (action === 'straight') item.handles = [];
+            else curves[action](item, activeVertex);
+          });
+          node('render-object-mode').value = 'vertices';
+          fields();
+          draw();
+        });
+      }
+      listen('btn-mask-clear', 'click', () => {
+        if (current() && !current().locked) change(() => { current().masks = []; });
+      });
+      listen('btn-object-finish', 'click', finishDrawing);
+      listen('btn-object-cancel', 'click', cancelDrawing);
+      listen('btn-object-select-all', 'click', () => {
+        selection.clear();
+        objects().filter(o => o.visible).forEach(o => selection.add(o.id));
+        selected = [...selection].at(-1) || '';
+        render();
+      });
+      listen('btn-selection-transform', 'click', transformSelection);
+      listen('btn-object-group', 'click', () => {
+        if (selection.size < 2 || blocked()) {
+          message('Select at least two unlocked objects to group.');
+          return;
+        }
+        change(() => {
+          const group = crypto.randomUUID();
+          chosen().forEach(o => { o.group = group; });
+        });
+      });
+      listen('btn-object-ungroup', 'click', () => {
+        if (blocked()) return;
+        change(() => chosen().forEach(o => { o.group = ''; }));
+      });
+      listen('btn-object-background', 'click', loadBackground);
+      listen('btn-object-add', 'click', () => add());
+      listen('render-object-list', 'change', event => {
+        select(event.target.value, node('render-object-multi').checked);
+        render();
+      });
+      listen('render-object-lock', 'change', event => {
+        if (current()) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); });
+      });
+      listen('btn-object-apply', 'click', applyFields);
+      listen('btn-object-delete', 'click', deleteSelection);
+      listen('btn-object-copy', 'click', copySelection);
+      listen('btn-object-up', 'click', () => restack(1));
+      listen('btn-object-down', 'click', () => restack(-1));
+      for (const [id, from, to] of [['btn-object-undo', undo, redo], ['btn-object-redo', redo, undo]]) {
+        listen(id, 'click', () => {
+          if (!from.length) return;
+          to.push(snapshot());
+          restore(from.pop());
+          commit();
+        });
+      }
+      for (const type of ['mousedown', 'click', 'dblclick']) listen('render-object-canvas', type, event => event.stopPropagation());
+      listen('render-object-canvas', 'pointerdown', onPointerDown);
+      listen('render-object-canvas', 'pointermove', onPointerMove);
+      listen('render-object-canvas', 'pointerup', event => endDrag(event));
+      listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
+      listen('render-object-canvas', 'keydown', onKeyDown);
+    }
+
+    function dispose() {
+      alive = false;
+      loading++;
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn));
+      if (background) urls.revokeObjectURL(background);
+      background = null;
+    }
+
+    return {init, render, refresh: render, dispose};
   }
-  return {validate,create};
+
+  return {validate, create, CAPTION_PATH_KINDS};
 }));

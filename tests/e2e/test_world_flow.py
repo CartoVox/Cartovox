@@ -128,6 +128,23 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         "aria-expanded") == "false"
 
 
+def _summon_tool(page, selector):
+    """Click a map tool, opening the dock's Tools menu when it lives there.
+
+    The dock keeps focus and measurement on the bar while there is room and
+    folds them into the Tools menu on narrow layouts; the labs always live in
+    the menu (see HOME in tests/test_world_surface_reachability.py).
+    """
+    button = page.locator(selector)
+    if not button.is_visible():
+        # Opening through the property fires the same toggle event as a click
+        # on the summary and cannot close a menu that is already open.
+        page.locator("#map-tools-menu").evaluate("details => { details.open = true; }")
+        button.wait_for(state="visible")
+    button.click()
+    return button
+
+
 def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -147,7 +164,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     # Labs are owned by app.js but discovered by the dashboard shell. Their
     # cancelable panel-claim event must cross that boundary without adding a
     # new window global.
-    page.locator("#btn-climate-lab").click()
+    _summon_tool(page, "#btn-climate-lab")
     page.locator("#climate-lab-panel").wait_for(state="visible")
     assert not library.is_visible()
     page.locator("#btn-close-climate-lab").click()
@@ -163,15 +180,13 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     # Measurement is deliberately active so the test proves Focus is a
     # presentation mode, not a destructive reset of map-tool state.
-    measure = page.locator("#btn-map-measure")
-    measure.click()
+    measure = _summon_tool(page, "#btn-map-measure")
     assert measure.get_attribute("aria-pressed") == "true"
     page.locator("#map-measure-panel").wait_for(state="visible")
 
-    focus = page.locator("#btn-focus-map")
-    focus.click()
+    focus = _summon_tool(page, "#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "true"
-    assert focus.inner_text() == "Restore workspace"
+    assert focus.text_content().strip() == "Restore workspace"
     assert not page.locator("#world-context-panel").is_visible()
     assert not page.locator("#world-planet").is_visible()
     assert not library.is_visible()
@@ -180,9 +195,9 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert map_stage.evaluate(
         "element => element.style.transform") == focused_transform
 
-    focus.click()
+    _summon_tool(page, "#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
-    assert focus.inner_text() == "Focus map"
+    assert focus.text_content().strip() == "Focus map"
     assert page.locator("#world-context-panel").is_visible()
     assert page.locator("#world-planet").is_visible()
     assert library.is_visible()
@@ -204,7 +219,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     # A safe, user-chosen workbench arrangement survives a reload through the
     # same preferences record used by the existing collapse controls.
-    measure.click()
+    _summon_tool(page, "#btn-map-measure")
     page.locator("#btn-open-render").click()
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()

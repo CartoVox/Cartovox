@@ -3,11 +3,17 @@
 Samples are source-cell values, never interpolated categorical fields or
 invented terrain detail. Regional windows wrap longitude across the dateline.
 The browser builds continuous landscapes, relief planets or exposed voxel faces.
+
+The sample travels as one binary body (``encode``): a JSON header followed by
+packed typed arrays. Two million cells are 40 MB this way; the same sample as
+JSON text was 149 MB and took the browser seconds to parse.
 """
 
 from __future__ import annotations
 
+import json
 import math
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +26,13 @@ MAX_DETAIL = 2048
 MAX_SAMPLES = 2_097_152
 FIELDS = ("elevation", "biome_id", "is_river", "lake", "realm",
           "temp_annual", "precip_annual")
+#: Transport dtype per field. Elevation keeps millimetres at 10 km in
+#: float32; classes and masks are exact integers.
+DTYPES = {"elevation": np.float32, "temp_annual": np.float32,
+          "precip_annual": np.float32, "biome_id": np.uint8, "realm": np.int32,
+          "lake": np.uint8, "is_river": np.uint8}
+MAGIC = b"ATLASVOX"
+CONTENT_TYPE = "application/vnd.atlas.voxel-sample"
 
 
 def _stamp(path: Path):
@@ -81,14 +94,12 @@ def voxel_data(world_dir: str, *, detail: int = 160,
                 lower, upper = (0, len(BIOME_NAMES) - 1) if name == "biome_id" else (-1, 2**31 - 1)
                 if np.any(sample < lower) or np.any(sample > upper):
                     raise ValueError(f"Invalid saved {name} identifiers")
-                sample = sample.astype(np.int32)
             elif name in ("lake", "is_river"):
                 if not np.isin(sample, [0, 1]).all():
                     raise ValueError(f"Invalid saved water mask: {name}")
-                sample = sample.astype(np.uint8)
-            else:
-                sample = sample.astype(np.float64)
-            fields[name] = sample.ravel().tolist()
+            elif np.any(np.abs(sample) > 1e9):
+                raise ValueError(f"Saved voxel field out of range: {name}")
+            fields[name] = np.ascontiguousarray(sample.ravel(), dtype=DTYPES[name])
     if _stamp(path) != before or (load_manifest(world_dir) or {}).get("active_revision") != revision:
         raise RuntimeError("The world changed while loading terrain. Try again.")
     return {
@@ -109,3 +120,54 @@ def voxel_data(world_dir: str, *, detail: int = 160,
                    for i, name in enumerate(BIOME_NAMES)],
         "sampling": "Source-cell samples; small features can be omitted at lower detail. Regional views reveal available saved detail.",
     }
+
+
+
+def encode(data: dict) -> bytes:
+    """Pack a sample as ``MAGIC``, a 4-byte header length, the JSON header and
+    the field arrays in header order, each 4-byte aligned.
+
+    The header is the sample without ``fields``, plus an ``encoding`` entry
+    that names every array's dtype, byte offset (from the end of the header)
+    and count, so a reader never guesses the layout. Field values may arrive
+    as lists (tests and fixtures); they are cast to the transport dtypes
+    exactly as ``voxel_data`` does.
+    """
+    arrays = {name: np.ascontiguousarray(np.asarray(data["fields"][name]).ravel(), dtype=DTYPES[name])
+              for name in FIELDS}
+    count = data["width"] * data["height"]
+    if any(array.size != count for array in arrays.values()):
+        raise ValueError("Voxel fields must match the sample grid")
+    header = {key: value for key, value in data.items() if key != "fields"}
+    layout, offset = [], 0
+    for name in FIELDS:
+        layout.append({"name": name, "dtype": arrays[name].dtype.name, "offset": offset, "count": count})
+        offset += (arrays[name].nbytes + 3) // 4 * 4
+    header["encoding"] = {"format": "atlas-voxel-sample", "version": 1, "layout": layout}
+    text = json.dumps(header, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    body = bytearray(MAGIC + struct.pack("<I", len(text)) + text)
+    for name in FIELDS:
+        body += arrays[name].tobytes()
+        body += b"\0" * (-arrays[name].nbytes % 4)
+    return bytes(body)
+
+
+def decode(body: bytes) -> dict:
+    """The inverse of ``encode``; the browser has the same reader in JS."""
+    if not isinstance(body, (bytes, bytearray)) or body[:len(MAGIC)] != MAGIC or len(body) < len(MAGIC) + 4:
+        raise ValueError("Not a voxel sample")
+    (length,) = struct.unpack_from("<I", body, len(MAGIC))
+    start = len(MAGIC) + 4
+    header = json.loads(bytes(body[start:start + length]).decode("utf-8"))
+    encoding = header.pop("encoding")
+    if encoding.get("format") != "atlas-voxel-sample" or encoding.get("version") != 1:
+        raise ValueError("Unsupported voxel sample encoding")
+    fields = {}
+    for entry in encoding["layout"]:
+        dtype = np.dtype(entry["dtype"])
+        offset = start + length + entry["offset"]
+        if offset % 4 or offset + entry["count"] * dtype.itemsize > len(body):
+            raise ValueError("Truncated voxel sample")
+        fields[entry["name"]] = np.frombuffer(body, dtype=dtype, count=entry["count"], offset=offset)
+    return {**header, "fields": fields}

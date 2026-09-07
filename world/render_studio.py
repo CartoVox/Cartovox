@@ -596,12 +596,16 @@ def _clean_textures(textures: Optional[Dict[str, Any]],
     return cleaned
 
 
-def availability(source: Source, width: int = 4096, label_scale: float = 1, font_face: str = "serif") -> Dict[str, Dict[str, Any]]:
+def availability(source: Source, width: int = 4096, label_scale: float = 1, font_face: str = "serif",
+                 lay_out_labels: bool = True) -> Dict[str, Dict[str, Any]]:
     """What each layer will actually find in this world.
 
     A bundle that promises a Rivers layer and delivers a blank transparent
     sheet has told the author nothing went wrong. This is checked before the
     render, not discovered after it.
+
+    ``plan`` lays the labels out itself, with the composition's edits, and
+    passes ``lay_out_labels=False`` so the sheet is not lettered twice.
     """
     from .manifest import read_json
 
@@ -643,7 +647,9 @@ def availability(source: Source, width: int = 4096, label_scale: float = 1, font
                     "one realm covers all settled land, so there is no border"))
 
     labels, dropped = _label_records(source, label_town_limit(width))
-    if labels:
+    if labels and not lay_out_labels:
+        report["labels"]["source"] = f"{len(labels)} named places"
+    elif labels:
         placed, collided = place_labels(
             labels, {}, columns=source.columns, rows=source.rows,
             sheet_width=int(width), sheet_height=int(width) // 2, label_scale=label_scale, font_face=font_face)
@@ -703,7 +709,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     tiles = tile_grid(width, tile)
     single = width <= SINGLE_IMAGE_MAX_WIDTH
     have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
-        appearance["layer_styles"].get("labels", {}).get("font", "serif"))
+        appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
     symbols, omitted = cartography.settlement_records(source, width,
         appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
     if symbols:
@@ -740,7 +746,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         spec = appearance["scene"]
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
                   "invented_detail": None,
-                  "statement": f"Flat author scene at {width} x {height} pixels. {spec['columns']:g} grid columns, {spec['cell_size']:g} {spec['unit']} per cell. Scene scale is chosen by the author; this sheet has no geographic coordinates."}
+                  "statement": f"Flat author scene at {width} x {height} pixels. {spec['columns']:g} grid columns, {map_scene.scale_label(spec)}. Scene scale is chosen by the author; this sheet has no geographic coordinates."}
 
     return {
         "world_dir": source.world_dir,

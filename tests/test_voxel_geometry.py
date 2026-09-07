@@ -167,3 +167,47 @@ assert.ok(packed.fields.lake instanceof Uint8Array);
 for(const key of Object.keys(d.fields))assert.deepEqual(Array.from(packed.fields[key]),d.fields[key]);
 assert.notEqual(packed.fields,d.fields);
 ''')
+
+
+def test_browser_decoder_reads_the_python_encoding_and_plain_json(tmp_path):
+    import numpy as np
+    from world.voxels import encode
+    w, h = 6, 3
+    count = w * h
+    sample = {
+        'schema_version': 1, 'world_id': 'w', 'active_revision': 'r1', 'width': w, 'height': h,
+        'source_width': w, 'source_height': h, 'window_width': w, 'window_height': h,
+        'requested_detail': 32, 'sample_limit': 2097152, 'source_rows': list(range(h)),
+        'source_columns': list(range(w)), 'bounds': {'north': 90, 'south': -90, 'west': -180, 'east': 180},
+        'biomes': [{'id': 0, 'name': 'Grassland', 'color': [120, 160, 80]}],
+        'fields': {'elevation': np.linspace(-3000, 4000, count), 'biome_id': [0] * count,
+                   'is_river': [1] + [0] * (count - 1), 'lake': [0] * count, 'realm': [-1, 3] * (count // 2),
+                   'temp_annual': [17.25] * count, 'precip_annual': [1100.5] * count},
+    }
+    body = tmp_path / 'sample.bin'
+    body.write_bytes(encode(sample))
+    (tmp_path / 'sample.json').write_text('{"schema_version": 1, "world_id": "w"}')
+    run(f'''
+const fs=require('node:fs');
+const raw=fs.readFileSync({str(body)!r});
+const buffer=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
+const d=geometry.decode(buffer);
+geometry.validate(d);
+assert.equal(d.width,{w}); assert.equal(d.active_revision,'r1'); assert.equal(d.encoding,undefined);
+assert.ok(d.fields.elevation instanceof Float32Array); assert.ok(d.fields.realm instanceof Int32Array);
+assert.ok(d.fields.biome_id instanceof Uint8Array);
+assert.equal(d.fields.elevation.length,{count}); assert.equal(d.fields.realm[1],3); assert.equal(d.fields.is_river[0],1);
+assert.ok(Math.abs(d.fields.elevation[0]+3000)<.01 && Math.abs(d.fields.elevation[{count-1}]-4000)<.01);
+assert.ok(Math.abs(d.fields.temp_annual[2]-17.25)<1e-6);
+// Compacting a decoded sample keeps its typed arrays instead of copying them.
+assert.equal(geometry.compactFields(d).fields.elevation,d.fields.elevation);
+// The mesh builds straight from the decoded sample.
+assert.ok(geometry.build(d).faces>0);
+// A plain JSON body still reaches validate() with the ordinary message.
+const json=fs.readFileSync({str(tmp_path / 'sample.json')!r});
+const plain=geometry.decode(json.buffer.slice(json.byteOffset,json.byteOffset+json.byteLength));
+assert.throws(()=>geometry.validate(plain),/Invalid voxel grid/);
+// Truncated or misaligned bodies are refused, never read out of bounds.
+assert.throws(()=>geometry.decode(buffer.slice(0,buffer.byteLength-8)),/Invalid voxel sample/);
+assert.throws(()=>geometry.decode(new TextEncoder().encode('garbage').buffer),/Invalid voxel sample/);
+''')

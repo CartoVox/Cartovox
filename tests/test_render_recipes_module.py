@@ -47,3 +47,40 @@ def test_browser_accepts_builtins_and_rejects_unsafe_or_incompatible_imports():
     assert output["count"] == 8
     assert all(output["rejected"])
     assert output["unchanged"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_local_store_keeps_each_stamp_once_and_trims_old_compositions_first():
+    script = """
+      const api = require(process.argv[1]);
+      const png = 'data:image/png;base64,' + 'A'.repeat(4000);
+      const other = 'data:image/png;base64,' + 'B'.repeat(4000);
+      const recipe = (name, data) => ({format: api.FORMAT, version: 1, name, settings: {appearance: {assets: [{id: 'a', name: 'Tree', pack: '', tags: '', data}]}}});
+      const store = {recipes: [recipe('one', png), recipe('two', png)], recent: [
+        {world: 'w1', recipe: recipe('Last composition', png)}, {world: 'w2', recipe: recipe('Last composition', other)}]};
+      const packed = api.packStore(store, {});
+      const keys = Object.keys(packed.art);
+      if (keys.length !== 2) throw Error('two distinct images expected, got ' + keys.length);
+      if (packed.art[api.hashText(png)] !== png) throw Error('art is keyed by content hash');
+      const refs = JSON.stringify(packed.store).match(/art:[0-9a-f-]+/g);
+      if (refs.length !== 4 || JSON.stringify(packed.store).includes('AAAA')) throw Error('every asset must become a reference');
+      const back = api.unpackStore(packed.store, packed.art);
+      if (JSON.stringify(back) !== JSON.stringify(store)) throw Error('unpack must restore the original store');
+      // Shrinking the store drops the oldest recent composition first and never a named recipe.
+      const bytes = api.storeBytes(packed.store, packed.art);
+      const trimmed = api.trimStore(store, {}, bytes - 10);
+      if (trimmed.dropped !== 1 || trimmed.store.recent[0].world !== 'w2' || trimmed.store.recipes.length !== 2) throw Error('oldest recent should go first');
+      if (!trimmed.fits || Object.keys(trimmed.art).length !== 2) throw Error('trimmed store must fit and keep referenced art');
+      const hopeless = api.trimStore(store, {}, 100);
+      if (hopeless.fits || hopeless.store.recent.length !== 0 || hopeless.store.recipes.length !== 2) throw Error('named recipes survive even when the budget cannot be met');
+      // A hash collision with different data gets its own key.
+      const collide = api.packStore({recipes: [recipe('x', png)], recent: []}, {[api.hashText(png)]: other});
+      if (!Object.keys(collide.art)[0].endsWith('-1')) throw Error('colliding content must not overwrite existing art');
+      // A dangling reference is left in place so validation rejects that entry alone.
+      const dangling = api.unpackStore({recipes: [recipe('x', 'art:missing')], recent: []}, {});
+      if (dangling.recipes[0].settings.appearance.assets[0].data !== 'art:missing') throw Error('missing art must stay unresolved');
+      if (api.STORE_LIMIT > 4 * 1024 * 1024 || api.RECENT_LIMIT !== 30) throw Error('storage budget changed');
+      process.stdout.write('ok');
+    """
+    result = subprocess.run([NODE, "-e", script, str(MODULE)], capture_output=True, text=True, check=True)
+    assert result.stdout == "ok"

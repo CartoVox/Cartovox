@@ -10,6 +10,11 @@
     if(!Number.isInteger(item.columns))throw Error('Scene columns must be a whole number.');
     return item;
   }
+  function scaleLabel(spec){
+    const count=Number(spec.cell_size);
+    if(spec.unit==='squares')return `1 cell = ${count} game square${count===1?'':'s'}`;
+    return `${count} ${spec.unit} per cell`;
+  }
   const templates={blank:'Scene paper',hall:'Keep interior',camp:'Woodland encounter',village:'Village square'};
   function layout(id,defaults){
     if(!Object.hasOwn(templates,id))throw Error('Unknown scene layout.');
@@ -35,5 +40,5 @@
     }
     return objects;
   }
-  return {validate,templates,layout};
+  return {validate,templates,layout,scaleLabel};
 }));

@@ -15,6 +15,9 @@
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
     let atmosphere = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
+    // The worker keeps the last sample it was given, so a relief or smoothing
+    // change sends options only instead of copying two million cells again.
+    let workerBusy = false, workerData = null;
     let generation = 0, frame = 0, debounce = 0, lastTime = 0, disposed = false, contextLost = false;
     let lookOffset = 0;
     let theta = -.5, phi = .82, distance = 220, target = null, fitDistance = 220;
@@ -53,10 +56,13 @@
         seafloor: $('seafloor').checked, inland: $('inland').checked,
         indexed: renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_element_index_uint')};
     }
+    function dropWorker() {
+      worker?.terminate(); worker = null; workerBusy = false; workerData = null;
+    }
     function cancelWork() {
       generation++;
       controller?.abort(); controller = null;
-      worker?.terminate(); worker = null;
+      dropWorker();
       clearTimeout(debounce);
     }
     function disposeObject(object) {
@@ -157,9 +163,16 @@
         : 'Continuous slopes and blended natural colors on a rectangular relief model.';
       $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
     }
+    function geometryEstimate(cells) {
+      // Bytes per cell of GPU/worker geometry: continuous surfaces share
+      // vertices (about 96 B), voxels emit a top and typically one wall (216 B).
+      const bytes = cells * ($('surface').value === 'voxel' ? 216 : 96);
+      return bytes < 512 * 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1048576))} MB` : `${(bytes / 1073741824).toFixed(1)} GB`;
+    }
     function detailNote() {
       const detail = Number($('detail').value);
-      let note = detail > 512 ? 'For higher-end machines. More detail uses more memory and takes longer to load.'
+      const cells = data ? data.width * data.height : Math.min(detail * Math.ceil(detail / 2), geometry.LIMITS.samples);
+      let note = detail > 512 ? `For higher-end machines: about ${geometryEstimate(cells)} of terrain geometry in memory, plus ${Math.max(1, Math.round(cells * 19 / 1048576))} MB of saved samples.`
         : 'Higher detail reveals more of the saved terrain.';
       if (data) {
         const native = data.window_width && data.window_height
@@ -317,7 +330,9 @@
     }
     function build(reset = false) {
       if (!data || !dialog.open || contextLost) return;
-      worker?.terminate(); worker = null;
+      // Only a build still in flight is superseded by termination; an idle
+      // worker already holds the sample and is reused.
+      if (workerBusy) dropWorker();
       const token = ++generation;
       $('export').disabled = true;
       $('dialog').dataset.ready = 'false';
@@ -334,23 +349,25 @@
           if (Math.max(data.width, data.height) > 512) throw new Error('High detail needs background worker support. Choose Ultra (512) or lower.');
           finish(($('surface').value === 'voxel' ? geometry : continuous).build(data, options())); return;
         }
-        const running = new Worker('voxel-worker.js'); worker = running;
+        const running = worker || new Worker('voxel-worker.js'); worker = running;
         running.onmessage = event => {
-          running.terminate(); if (worker === running) worker = null;
+          if (worker === running) workerBusy = false;
           if (!current()) return;
           if (event.data.error) fail(event.data.error);
           else finish(event.data.result);
         };
         running.onerror = () => {
-          running.terminate(); if (worker === running) worker = null;
+          if (worker === running) dropWorker(); else running.terminate();
           if (current()) fail('The terrain worker could not start. Reload terrain to try again.');
         };
-        running.postMessage({data, options: options()});
+        workerBusy = true;
+        running.postMessage(workerData === data ? {options: options()} : {data, options: options()});
+        workerData = data;
       } catch (error) { if (current()) fail(error.message); }
     }
     function scheduleBuild() {
       if (!data || !dialog.open || contextLost) return;
-      worker?.terminate(); worker = null; generation++;
+      generation++;
       $('export').disabled = true; $('dialog').dataset.ready = 'false';
       status('Building 3D terrain…');
       clearTimeout(debounce); debounce = setTimeout(() => build(), 130);
@@ -379,9 +396,13 @@
         const query = new URLSearchParams({detail: $('detail').value});
         if (region) Object.entries(region).forEach(([key, value]) => query.set(key, String(value)));
         const response = await fetch(`/api/worlds/${encodeURIComponent(world.id)}/voxels?${query}`, {signal: controller.signal});
-        const payload = await response.json();
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          if (token !== generation || !dialog.open) return;
+          throw new Error(error.error || 'Could not load saved terrain.');
+        }
+        const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
-        if (!response.ok) throw new Error(payload.error || 'Could not load saved terrain.');
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
           throw new Error('The world revision changed. Close this viewer and reopen the world.');
         }

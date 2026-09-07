@@ -225,4 +225,5 @@ adds continuous landscape and closed spherical meshes. Both expose pure
 CommonJS-compatible functions used by `voxel-worker.js`. `terrain-materials.js`
 owns physical materials, surface grain and the planetary atmosphere. GPU resources and pending work belong to the viewer
 and are released on close; the worker receives only a bounded saved-cell
-sample. See [the 3D terrain contracts](../docs/voxel-viewer.md).
+sample, decoded from the route's packed binary body, and keeps it between
+builds. See [the 3D terrain contracts](../docs/voxel-viewer.md).

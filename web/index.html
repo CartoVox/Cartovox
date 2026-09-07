@@ -2406,8 +2406,8 @@
                     <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm">Finish drawing</button>
                     <button id="btn-object-cancel" type="button" class="text-btn">Cancel drawing</button>
                   </div>
-                  <p id="render-drawing-status" class="side-note" role="status">Click points for paths and polygons, then finish. Drag for freehand brush strokes. Edit drawing points by dragging their handles.</p>
-                  <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" role="img" aria-label="Map decoration canvas"></svg></div>
+                  <p id="render-drawing-status" class="side-note" role="status">Click points for paths and polygons, then finish. Drag for freehand brush strokes. Edit drawing points by dragging their handles. With the canvas focused: arrow keys nudge the selection (Shift for larger steps), Delete removes it, Enter finishes a drawing and Escape cancels it.</p>
+                  <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status"></svg></div>
                   <p class="side-note">Place or drag objects here. Use Preview composition for final layer order and color filters. Exact positions and transforms are available below.</p>
                   <div class="btn-row">
                     <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>

@@ -1111,15 +1111,19 @@ def get_style(_world_id: str, world_dir: str, query: Query,
 
 def get_voxels(_world_id: str, world_dir: str, query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
-    from world.voxels import voxel_data
+    from world.voxels import CONTENT_TYPE, encode, voxel_data
 
     try:
-        return JsonResponse(voxel_data(
+        sample = voxel_data(
             world_dir, detail=_integer_query(query, "detail", "160"),
             lat=_finite_query(query, "lat", "0"),
             lon=_finite_query(query, "lon", "0"),
             span=_finite_query(query, "span", "45") if "span" in query else None,
-        ), body_etag=True, cache_control="private, no-cache, must-revalidate")
+        )
+        # One packed body: two million cells are 40 MB here and were 149 MB
+        # as JSON text, most of it digits the display never needed.
+        return BinaryResponse(encode(sample), CONTENT_TYPE, body_etag=True,
+                              cache_control="private, no-cache, must-revalidate")
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except RuntimeError as exc:

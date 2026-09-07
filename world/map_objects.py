@@ -41,68 +41,88 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
 
+NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .25, 4),
+                  ("angle", -180, 180), ("opacity", 0, 1), ("width", .25, 40), ("shadow", 0, 1),
+                  ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20))
+IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
+HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
+MAX_OBJECTS = 200
+MAX_POINTS = 256
+MAX_MASK_STROKES = 512
 
-def clean_objects(value, assets=None):
-    from .map_paint import clean_masks, BLENDS, MAX_MASK_POINTS
+
+def _clean_points(points):
+    from .cartography import _number
+    if not isinstance(points, list) or len(points) > MAX_POINTS:
+        raise ValueError(f"use at most {MAX_POINTS} points per drawing")
+    result = []
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2 or any(isinstance(v, bool) for v in point):
+            raise ValueError("drawing points must be coordinate pairs")
+        result.append([_number(v, -1, 1, "drawing point") for v in point])
+    return result
+
+
+def clean_object(entry, seen, assets):
+    from .map_paint import clean_masks, BLENDS
     from .cartography import _number
     from .map_curves import clean_handles
-    if not isinstance(value, list) or len(value) > 200:
-        raise ValueError("use at most 200 map objects")
-    result, seen = [], set()
-    for entry in value:
-        if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id"}):
-            raise ValueError("unknown map object option")
-        item = {**DEFAULT, **entry}
-        identifier = item.get("id")
-        if not isinstance(identifier, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", identifier) or identifier in seen:
-            raise ValueError("invalid or duplicate map object ID")
-        seen.add(identifier)
-        if not isinstance(item["kind"],str) or item["kind"] not in SYMBOLS:
-            raise ValueError("unknown map object symbol")
-        if not isinstance(item["name"], str) or not item["name"].strip() or len(item["name"]) > 80 or any(ord(c) < 32 for c in item["name"]):
-            raise ValueError("map objects need a printable name of 1–80 characters")
-        item["name"] = item["name"].strip()
-        for key in ("visible", "locked", "flip"):
-            if not isinstance(item[key], bool):
-                raise ValueError(f"object {key} must be true or false")
-        for key, lo, hi in (("x",0,100),("y",0,100),("size",.25,100),("aspect",.25,4),
-                            ("angle",-180,180),("opacity",0,1),("width",.25,40),("shadow",0,1),("shadow_blur",0,20),("shadow_x",-30,30),("shadow_y",-30,30),("blur",0,20)):
-            if isinstance(item[key], bool):
-                raise ValueError(f"object {key} must be a number")
-            item[key] = _number(item[key], lo, hi, f"object {key}")
-        for key in ("stroke", "fill", "shadow_color"):
-            if key == "fill" and item[key] == "none":
-                continue
-            if not isinstance(item[key], str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", item[key]):
-                raise ValueError(f"object {key} must be a six-digit color")
-            item[key] = item[key].lower()
-        for key in ("asset", "texture", "group"):
-            if not isinstance(item[key], str) or (item[key] and not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", item[key])):
-                raise ValueError(f"invalid object {key}")
-        if item["dash"] not in ("solid", "dashed", "dotted"):
-            raise ValueError("unknown object line pattern")
-        points = item["points"]
-        if not isinstance(points, list) or len(points) > 256:
-            raise ValueError("use at most 256 points per drawing")
-        item["points"] = []
-        for point in points:
-            if not isinstance(point, list) or len(point) != 2 or any(isinstance(v, bool) for v in point):
-                raise ValueError("drawing points must be coordinate pairs")
-            item["points"].append([_number(v, -1, 1, "drawing point") for v in point])
-        if item["kind"] in ("path", "polygon") and points and len(points) < (3 if item["kind"] == "polygon" else 2):
-            raise ValueError("a drawing needs at least two points (three for polygons)")
-        item["handles"]=clean_handles(item["handles"],item["kind"],item["points"])
-        if assets is not None:
-            ids = {asset["id"] for asset in assets}
-            if (item["kind"] == "art" and item["asset"] not in ids) or (item["texture"] and item["texture"] not in ids):
-                raise ValueError("drawing references missing custom artwork")
-        if item['blend'] not in BLENDS:raise ValueError('unknown artwork blend mode')
-        item['masks']=clean_masks(item['masks'])
-        result.append(item)
-    if sum(len(item['masks']) for item in result)>512:
-        raise ValueError('composition masks are limited to 512 strokes')
-    if sum(len(stroke['points']) for item in result for stroke in item['masks'])>MAX_MASK_POINTS:
-        raise ValueError('composition masks are limited to 8192 points')
+    if not isinstance(entry, dict) or set(entry) - (set(DEFAULT) | {"id"}):
+        raise ValueError("unknown map object option")
+    item = {**DEFAULT, **entry}
+    identifier = item.get("id")
+    if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier) or identifier in seen:
+        raise ValueError("invalid or duplicate map object ID")
+    seen.add(identifier)
+    if not isinstance(item["kind"], str) or item["kind"] not in SYMBOLS:
+        raise ValueError("unknown map object symbol")
+    name = item["name"]
+    if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
+        raise ValueError("map objects need a printable name of 1–80 characters")
+    item["name"] = name.strip()
+    for key in ("visible", "locked", "flip"):
+        if not isinstance(item[key], bool):
+            raise ValueError(f"object {key} must be true or false")
+    for key, lo, hi in NUMERIC_LIMITS:
+        if isinstance(item[key], bool):
+            raise ValueError(f"object {key} must be a number")
+        item[key] = _number(item[key], lo, hi, f"object {key}")
+    for key in ("stroke", "fill", "shadow_color"):
+        if key == "fill" and item[key] == "none":
+            continue
+        if not isinstance(item[key], str) or not HEX_COLOR.fullmatch(item[key]):
+            raise ValueError(f"object {key} must be a six-digit color")
+        item[key] = item[key].lower()
+    for key in ("asset", "texture", "group"):
+        if not isinstance(item[key], str) or (item[key] and not IDENTIFIER.fullmatch(item[key])):
+            raise ValueError(f"invalid object {key}")
+    if item["dash"] not in ("solid", "dashed", "dotted"):
+        raise ValueError("unknown object line pattern")
+    item["points"] = _clean_points(item["points"])
+    minimum = 3 if item["kind"] == "polygon" else 2
+    if item["kind"] in ("path", "polygon") and item["points"] and len(item["points"]) < minimum:
+        raise ValueError("a drawing needs at least two points (three for polygons)")
+    item["handles"] = clean_handles(item["handles"], item["kind"], item["points"])
+    if assets is not None:
+        ids = {asset["id"] for asset in assets}
+        if (item["kind"] == "art" and item["asset"] not in ids) or (item["texture"] and item["texture"] not in ids):
+            raise ValueError("drawing references missing custom artwork")
+    if item["blend"] not in BLENDS:
+        raise ValueError("unknown artwork blend mode")
+    item["masks"] = clean_masks(item["masks"])
+    return item
+
+
+def clean_objects(value, assets=None):
+    from .map_paint import MAX_MASK_POINTS
+    if not isinstance(value, list) or len(value) > MAX_OBJECTS:
+        raise ValueError(f"use at most {MAX_OBJECTS} map objects")
+    seen = set()
+    result = [clean_object(entry, seen, assets) for entry in value]
+    if sum(len(item["masks"]) for item in result) > MAX_MASK_STROKES:
+        raise ValueError(f"composition masks are limited to {MAX_MASK_STROKES} strokes")
+    if sum(len(stroke["points"]) for item in result for stroke in item["masks"]) > MAX_MASK_POINTS:
+        raise ValueError(f"composition masks are limited to {MAX_MASK_POINTS} points")
     return result
 
 
@@ -121,15 +141,15 @@ def dashed_segments(points, pattern, weight):
     phase = 0.0
     for start, end in zip(points, points[1:]):
         start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
-        length = float(np.linalg.norm(end-start))
+        length = float(np.linalg.norm(end - start))
         distance = 0.0
         while distance < length:
             active = phase < on
-            step = min(length-distance, (on if active else on+off)-phase)
+            step = min(length - distance, (on if active else on + off) - phase)
             if active and step > 1e-8:
-                yield [start + (end-start)*distance/length, start+(end-start)*(distance+step)/length]
+                yield [start + (end - start) * distance / length, start + (end - start) * (distance + step) / length]
             distance += step
-            phase = (phase+step) % (on+off)
+            phase = (phase + step) % (on + off)
             if step < 1e-8:
                 phase = 0 if not active else on
 
@@ -137,17 +157,17 @@ def dashed_segments(points, pattern, weight):
 def art_transform(item, art, size, origin, width, height, repeat=False):
     """Inverse affine sampling in absolute coordinates keeps tile seams stable."""
     angle = math.radians(item["angle"])
-    scale = width*item["size"]/200
-    sx, sy = scale*item["aspect"]*(-1 if item["flip"] else 1), scale
-    matrix = np.array([[math.cos(angle)/sx, math.sin(angle)/sx],[-math.sin(angle)/sy,math.cos(angle)/sy]])
-    matrix = np.diag([art.width/2, art.height/2]) @ matrix
-    offset = matrix @ (np.asarray(origin)-[width*item["x"]/100,height*item["y"]/100]) + [art.width/2,art.height/2]
+    scale = width * item["size"] / 200
+    sx, sy = scale * item["aspect"] * (-1 if item["flip"] else 1), scale
+    matrix = np.array([[math.cos(angle) / sx, math.sin(angle) / sx], [-math.sin(angle) / sy, math.cos(angle) / sy]])
+    matrix = np.diag([art.width / 2, art.height / 2]) @ matrix
+    offset = matrix @ (np.asarray(origin) - [width * item["x"] / 100, height * item["y"] / 100]) + [art.width / 2, art.height / 2]
     if repeat:
         yy, xx = np.indices(size[::-1], dtype=float)
-        ax = np.floor(matrix[0,0]*xx+matrix[0,1]*yy+offset[0]).astype(int) % art.width
-        ay = np.floor(matrix[1,0]*xx+matrix[1,1]*yy+offset[1]).astype(int) % art.height
-        return Image.fromarray(np.asarray(art)[ay,ax])
-    return art.transform(size, Image.Transform.AFFINE, (*matrix[0],offset[0],*matrix[1],offset[1]), Image.Resampling.BICUBIC)
+        ax = np.floor(matrix[0, 0] * xx + matrix[0, 1] * yy + offset[0]).astype(int) % art.width
+        ay = np.floor(matrix[1, 0] * xx + matrix[1, 1] * yy + offset[1]).astype(int) % art.height
+        return Image.fromarray(np.asarray(art)[ay, ax])
+    return art.transform(size, Image.Transform.AFFINE, (*matrix[0], offset[0], *matrix[1], offset[1]), Image.Resampling.BICUBIC)
 
 
 def transform_points(item, points, width, height):
@@ -155,17 +175,49 @@ def transform_points(item, points, width, height):
     rotate = np.array([[math.cos(angle), -math.sin(angle)], [math.sin(angle), math.cos(angle)]])
     scale = width * item["size"] / 200
     factors = [scale * item["aspect"] * (-1 if item["flip"] else 1), scale]
-    return np.asarray(points)*factors @ rotate.T + [width*item["x"]/100,height*item["y"]/100]
+    return np.asarray(points) * factors @ rotate.T + [width * item["x"] / 100, height * item["y"] / 100]
 
 
 def geometry(item, width, height):
-    if item.get('handles'):
+    """Absolute sheet polylines with their path specs, curves already flattened."""
+    if item.get("handles"):
         from .map_curves import flatten
-        points=transform_points(item,item['points'],width,height)
-        handles=transform_points(item,item['handles'],width,height)
-        closed=item['kind']=='polygon'
-        return [(flatten(points,handles,closed),path([],closed,closed))]
-    return [(transform_points(item,p['points'],width,height),p) for p in object_paths(item)]
+        points = transform_points(item, item["points"], width, height)
+        handles = transform_points(item, item["handles"], width, height)
+        closed = item["kind"] == "polygon"
+        return [(flatten(points, handles, closed), path([], closed, closed))]
+    return [(transform_points(item, p["points"], width, height), p) for p in object_paths(item)]
+
+
+def _draw_vectors(sprite, item, paths, offset, weight):
+    draw = ImageDraw.Draw(sprite)
+    stroke = ImageColor.getrgb(item["stroke"]) + (255,)
+    fill = None if item["fill"] == "none" else ImageColor.getrgb(item["fill"]) + (255,)
+    round_caps = item["kind"] == "path" and item["dash"] == "solid"
+    for points, spec in paths:
+        local = [tuple(p) for p in np.rint(points).astype(int) - offset]
+        if spec["closed"]:
+            if spec["fill"] and fill:
+                draw.polygon(local, fill=fill)
+            local.append(local[0])
+        absolute = list(points) + ([points[0]] if spec["closed"] else [])
+        for segment in dashed_segments(absolute, item["dash"], weight):
+            line = [tuple(p) for p in np.rint(segment).astype(int) - offset]
+            draw.line(line, fill=stroke, width=weight, joint="curve")
+            if round_caps:
+                radius = weight / 2
+                for x, y in (line[0], line[-1]):
+                    draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=stroke)
+
+
+def _shadow(sprite, item, blur, dx, dy):
+    mask = sprite.getchannel("A").filter(ImageFilter.GaussianBlur(blur))
+    shade = Image.new("RGBA", sprite.size, ImageColor.getrgb(item["shadow_color"]) + (0,))
+    shifted = Image.new("L", sprite.size)
+    shifted.paste(mask, (dx, dy))
+    shade.putalpha(shifted.point(lambda a: round(a * item["shadow"])))
+    shade.alpha_composite(sprite)
+    return shade
 
 
 def render_objects(window, cache):
@@ -173,112 +225,111 @@ def render_objects(window, cache):
     width, height = (window.plan["resolution"][k] for k in ("width", "height"))
     key = "map_object_geometry"
     if key not in cache:
-        cache[key] = [(item, geometry(item, width, height)) for item in window.plan["appearance"]["objects"] if item["visible"]]
+        cache[key] = [(item, geometry(item, width, height))
+                      for item in window.plan["appearance"]["objects"] if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
+    art_cache = cache.setdefault("map_art_decoded", {})
+
+    def art(identifier):
+        if identifier not in art_cache:
+            from .map_art import decode
+            asset = next(a for a in window.plan["appearance"].get("assets", []) if a["id"] == identifier)
+            art_cache[identifier] = decode(asset["data"])[0]
+        return art_cache[identifier]
+
     for item, paths in cache[key]:
         weight = max(1, round(width / 1000 * item["width"]))
         points = np.concatenate([points for points, _ in paths])
-        blur = width/1000*item["shadow_blur"]
-        dx, dy = (round(width/1000*item[k]) for k in ("shadow_x", "shadow_y"))
-        halo = math.ceil(blur*4 + max(abs(dx),abs(dy)))+3 if item["shadow"] and item["blend"] != "erase" else 0
-        halo += math.ceil(width/1000*item["blur"]*4)+3 if item["blur"] else 0
-        left = max(ox-halo, math.floor(points[:,0].min()) - weight - halo - 2)
-        top = max(oy-halo, math.floor(points[:,1].min()) - weight - halo - 2)
-        right = min(ox+window.size[0]+halo, math.ceil(points[:,0].max())+weight+halo+3)
-        bottom = min(oy+window.size[1]+halo, math.ceil(points[:,1].max())+weight+halo+3)
+        blur = width / 1000 * item["shadow_blur"]
+        dx, dy = (round(width / 1000 * item[k]) for k in ("shadow_x", "shadow_y"))
+        # The sprite extends past the tile by the reach of its shadow and blur,
+        # so effects that spill in from a neighbouring tile are included.
+        halo = math.ceil(blur * 4 + max(abs(dx), abs(dy))) + 3 if item["shadow"] and item["blend"] != "erase" else 0
+        halo += math.ceil(width / 1000 * item["blur"] * 4) + 3 if item["blur"] else 0
+        left = max(ox - halo, math.floor(points[:, 0].min()) - weight - halo - 2)
+        top = max(oy - halo, math.floor(points[:, 1].min()) - weight - halo - 2)
+        right = min(ox + window.size[0] + halo, math.ceil(points[:, 0].max()) + weight + halo + 3)
+        bottom = min(oy + window.size[1] + halo, math.ceil(points[:, 1].max()) + weight + halo + 3)
         if right <= left or bottom <= top:
             continue
-        sprite = Image.new("RGBA", (right-left, bottom-top))
-        art_cache = cache.setdefault("map_art_decoded", {})
-        def art(identifier):
-            if identifier not in art_cache:
-                from .map_art import decode
-                asset = next(a for a in window.plan["appearance"].get("assets", []) if a["id"] == identifier)
-                art_cache[identifier] = decode(asset["data"])[0]
-            return art_cache[identifier]
+        sprite = Image.new("RGBA", (right - left, bottom - top))
         if item["kind"] == "art" and item["asset"]:
-            sprite = art_transform(item, art(item["asset"]), sprite.size, (left,top), width,height)
+            sprite = art_transform(item, art(item["asset"]), sprite.size, (left, top), width, height)
         else:
-            draw = ImageDraw.Draw(sprite)
-            stroke = ImageColor.getrgb(item["stroke"]) + (255,)
-            fill = None if item["fill"] == "none" else ImageColor.getrgb(item["fill"]) + (255,)
-            for points, spec in paths:
-                local = [tuple(p) for p in np.rint(points).astype(int) - [left, top]]
-                if spec["closed"]:
-                    if spec["fill"] and fill:
-                        draw.polygon(local, fill=fill)
-                    local.append(local[0])
-                absolute = list(points) + ([points[0]] if spec["closed"] else [])
-                for segment in dashed_segments(absolute, item["dash"], weight):
-                    line = [tuple(p) for p in np.rint(segment).astype(int)-[left,top]]
-                    draw.line(line, fill=stroke, width=weight, joint="curve")
-                    if item['kind']=='path' and item['dash']=='solid':
-                        radius=weight/2
-                        for x,y in (line[0],line[-1]):
-                            draw.ellipse((x-radius,y-radius,x+radius,y+radius),fill=stroke)
+            _draw_vectors(sprite, item, paths, [left, top], weight)
             if item["texture"]:
-                texture = art_transform(item, art(item["texture"]), sprite.size, (left,top), width,height,repeat=True)
-                texture.putalpha(ImageChops.multiply(texture.getchannel("A"),sprite.getchannel("A")))
+                texture = art_transform(item, art(item["texture"]), sprite.size, (left, top), width, height, repeat=True)
+                texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
                 sprite = texture
-        if item['blur']:
-            sprite = sprite.convert('RGBa').filter(ImageFilter.GaussianBlur(width/1000*item['blur'])).convert('RGBA')
-        sprite = map_paint.apply_masks(sprite,item,(left,top),width,height)
-        if item["shadow"] and item['blend'] != 'erase':
-            mask = sprite.getchannel("A").filter(ImageFilter.GaussianBlur(blur))
-            shade = Image.new("RGBA",sprite.size,ImageColor.getrgb(item["shadow_color"])+(0,))
-            shifted = Image.new("L",sprite.size)
-            shifted.paste(mask,(dx,dy))
-            shade.putalpha(shifted.point(lambda a: round(a*item["shadow"])))
-            shade.alpha_composite(sprite)
-            sprite = shade
+        if item["blur"]:
+            sprite = sprite.convert("RGBa").filter(ImageFilter.GaussianBlur(width / 1000 * item["blur"])).convert("RGBA")
+        sprite = map_paint.apply_masks(sprite, item, (left, top), width, height)
+        if item["shadow"] and item["blend"] != "erase":
+            sprite = _shadow(sprite, item, blur, dx, dy)
         if item["opacity"] < 1:
-            sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a*item["opacity"])))
-        map_paint.composite(image, sprite, (left-ox, top-oy), item["blend"])
+            sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
+        map_paint.composite(image, sprite, (left - ox, top - oy), item["blend"])
     return np.asarray(image)
+
+
+def _svg_transform(item, width, height):
+    scale = width * item["size"] / 200
+    return (f'translate({width * item["x"] / 100} {height * item["y"] / 100}) rotate({item["angle"]}) '
+            f'scale({scale * item["aspect"] * (-1 if item["flip"] else 1)} {scale})')
 
 
 def svg_document(appearance, width, height):
     """Editable drawing layer with self-contained raster art and safe SVG geometry."""
     from . import map_paint
-    root = ET.Element("svg", {"xmlns":"http://www.w3.org/2000/svg", "width":str(width), "height":str(height), "viewBox":f"0 0 {width} {height}"})
-    ET.SubElement(root, "desc").text = "Atlas author decorations; not simulated terrain or settlement data. Apply the composition global filter after combining layers."
+    root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width), "height": str(height),
+                              "viewBox": f"0 0 {width} {height}"})
+    ET.SubElement(root, "desc").text = ("Atlas author decorations; not simulated terrain or settlement data. "
+                                        "Apply the composition global filter after combining layers.")
     defs = ET.SubElement(root, "defs")
     assets = {a["id"]: a for a in appearance.get("assets", [])}
     style = appearance.get("layer_styles", {}).get("objects", {})
-    parent = ET.SubElement(root, "g", {"opacity":str(style.get("opacity", 1)), "style":"isolation:isolate"})
+    parent = ET.SubElement(root, "g", {"opacity": str(style.get("opacity", 1)), "style": "isolation:isolate"})
     if style.get("color"):
-        tint = ET.SubElement(defs,"filter",{"id":"layer-tint","color-interpolation-filters":"sRGB"})
-        ET.SubElement(tint,"feFlood",{"flood-color":style["color"],"result":"ink"})
-        ET.SubElement(tint,"feComposite",{"in":"ink","in2":"SourceGraphic","operator":"in"})
-        parent.set("filter","url(#layer-tint)")
+        tint = ET.SubElement(defs, "filter", {"id": "layer-tint", "color-interpolation-filters": "sRGB"})
+        ET.SubElement(tint, "feFlood", {"flood-color": style["color"], "result": "ink"})
+        ET.SubElement(tint, "feComposite", {"in": "ink", "in2": "SourceGraphic", "operator": "in"})
+        parent.set("filter", "url(#layer-tint)")
     for item in appearance["objects"]:
-        group = ET.SubElement(parent, "g", {"id":"object-"+item["id"], "opacity":str(item["opacity"]), "display":"inline" if item["visible"] else "none", "data-group":item["group"]})
+        group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
+                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"]})
         ET.SubElement(group, "title").text = item["name"]
-        scale = width*item["size"]/200
-        transform = f'translate({width*item["x"]/100} {height*item["y"]/100}) rotate({item["angle"]}) scale({scale*item["aspect"]*(-1 if item["flip"] else 1)} {scale})'
-        drawing = map_paint.svg_content_parent(group,defs,item,width,height)
+        transform = _svg_transform(item, width, height)
+        drawing = map_paint.svg_content_parent(group, defs, item, width, height)
         texture = item["texture"] if item["kind"] != "art" else ""
         if texture:
-            pattern = ET.SubElement(defs,"pattern",{"id":"texture-"+item["id"],"patternUnits":"userSpaceOnUse","x":"-1","y":"-1","width":"2","height":"2","patternTransform":transform})
-            ET.SubElement(pattern,"image",{"href":assets[texture]["data"],"x":"-1","y":"-1","width":"2","height":"2","preserveAspectRatio":"none"})
-        ink = "url(#texture-"+item["id"]+")" if texture else style.get("color",item["stroke"])
+            pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
+                                                      "x": "-1", "y": "-1", "width": "2", "height": "2",
+                                                      "patternTransform": transform})
+            ET.SubElement(pattern, "image", {"href": assets[texture]["data"], "x": "-1", "y": "-1", "width": "2",
+                                             "height": "2", "preserveAspectRatio": "none"})
+        ink = "url(#texture-" + item["id"] + ")" if texture else style.get("color", item["stroke"])
         if item["kind"] == "art" and item["asset"]:
-            ET.SubElement(drawing,"image",{"href":assets[item["asset"]]["data"],"x":"-1","y":"-1","width":"2","height":"2","transform":transform,"preserveAspectRatio":"none"})
+            ET.SubElement(drawing, "image", {"href": assets[item["asset"]]["data"], "x": "-1", "y": "-1", "width": "2",
+                                             "height": "2", "transform": transform, "preserveAspectRatio": "none"})
         else:
-            weight = max(1,round(width/1000*item["width"]))
+            weight = max(1, round(width / 1000 * item["width"]))
             for points, spec in geometry(item, width, height):
-                attrs = {"points":" ".join(f"{x:.4f},{y:.4f}" for x,y in points),"stroke":ink,
-                    "fill":(ink if texture else style.get("color",item["fill"])) if spec["fill"] and item["fill"] != "none" else "none",
-                    "stroke-width":str(weight),"stroke-linejoin":"round","stroke-linecap":"round" if item["kind"]=="path" and item["dash"]=="solid" else "butt"}
+                filled = spec["fill"] and item["fill"] != "none"
+                attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
+                         "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
+                         "stroke-width": str(weight), "stroke-linejoin": "round",
+                         "stroke-linecap": "round" if item["kind"] == "path" and item["dash"] == "solid" else "butt"}
                 if item["dash"] != "solid":
-                    attrs["stroke-dasharray"] = f"{weight*5} {weight*3}" if item["dash"] == "dashed" else f"{weight} {weight*2}"
-                if item.get('handles'):
+                    attrs["stroke-dasharray"] = f"{weight * 5} {weight * 3}" if item["dash"] == "dashed" else f"{weight} {weight * 2}"
+                if item.get("handles"):
                     from .map_curves import svg_path
-                    attrs.pop('points')
-                    attrs['d']=svg_path(transform_points(item,item['points'],width,height),transform_points(item,item['handles'],width,height),item['kind']=='polygon')
-                    ET.SubElement(drawing,'path',attrs)
+                    attrs.pop("points")
+                    attrs["d"] = svg_path(transform_points(item, item["points"], width, height),
+                                          transform_points(item, item["handles"], width, height),
+                                          item["kind"] == "polygon")
+                    ET.SubElement(drawing, "path", attrs)
                 else:
-                    ET.SubElement(drawing,"polygon" if spec["closed"] else "polyline",attrs)
-        map_paint.svg_erase(parent,group,defs,item,width,height)
+                    ET.SubElement(drawing, "polygon" if spec["closed"] else "polyline", attrs)
+        map_paint.svg_erase(parent, group, defs, item, width, height)
     return ET.tostring(root, encoding="unicode")

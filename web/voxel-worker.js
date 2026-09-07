@@ -1,19 +1,23 @@
-/* Superseded work is terminated by the viewer; all payloads remain bounded. */
+/* Holds the last sample it was given; superseded builds are terminated by the
+   viewer. All payloads remain bounded by the server's sample cap. */
 'use strict';
 importScripts('voxel-geometry.js','terrain-geometry.js');
+let held = null;
 self.onmessage = event => {
   try {
-    const {data,options}=event.data;
-    const result = options.surface==='voxel'
-      ? self.AtlasVoxelGeometry.build(data,options) : self.AtlasTerrainGeometry.build(data,options);
+    const {data, options} = event.data;
+    if (data) held = data;
+    if (!held) throw new Error('No terrain sample to build.');
+    const result = options.surface === 'voxel'
+      ? self.AtlasVoxelGeometry.build(held, options) : self.AtlasTerrainGeometry.build(held, options);
     const transfer = new Set();
     function collect(value) {
-      if(ArrayBuffer.isView(value)) transfer.add(value.buffer);
-      else if(value&&typeof value==='object') Object.values(value).forEach(collect);
+      if (ArrayBuffer.isView(value)) transfer.add(value.buffer);
+      else if (value && typeof value === 'object') Object.values(value).forEach(collect);
     }
     collect(result);
-    self.postMessage({result},Array.from(transfer));
+    self.postMessage({result}, Array.from(transfer));
   } catch (error) {
-    self.postMessage({error:error.message||'Could not build terrain.'});
+    self.postMessage({error: error.message || 'Could not build terrain.'});
   }
 };

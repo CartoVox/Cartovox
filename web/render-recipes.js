@@ -11,8 +11,71 @@
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
+  //: Embedded PNG stamps, stored once by content hash and referenced from
+  //: every recipe and recent composition that uses them.
+  const ART_KEY = 'atlas.renderArt.v1';
+  //: Browsers allow about 5 MiB of localStorage per origin, shared with every
+  //: other Atlas preference. Recipes and their art stay under this together.
+  const STORE_LIMIT = 3.5 * 1024 * 1024;
+  const RECENT_LIMIT = 30;
   const FORMAT = 'atlas-cartography-recipe';
+  const ART_PREFIX = 'data:image/png;base64,';
   const clone = value => JSON.parse(JSON.stringify(value));
+
+  function hashText(text) {
+    // Two FNV-1a passes give a 64-bit content key; identical images share one
+    // entry and a collision is resolved by comparing the stored data.
+    let a = 0x811c9dc5, b = 0x9747b28c;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      a = Math.imul(a ^ c, 0x01000193);
+      b = Math.imul(b ^ c, 0x01000193) ^ (b >>> 13);
+    }
+    return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0');
+  }
+  function eachAsset(store, fn) {
+    const recipes = Array.isArray(store.recipes) ? store.recipes : [];
+    const recent = Array.isArray(store.recent) ? store.recent : [];
+    for (const entry of [...recipes, ...recent.map(x => x?.recipe)]) {
+      const assets = entry?.settings?.appearance?.assets;
+      if (Array.isArray(assets)) assets.forEach((asset, index) => { if (asset && typeof asset === 'object') assets[index] = fn(asset); });
+    }
+  }
+  function packStore(store, art = {}) {
+    // Replace every embedded PNG with an `art:` reference. Returns the packed
+    // store and only the art entries still referenced by it.
+    const packed = clone(store), kept = {};
+    eachAsset(packed, asset => {
+      if (typeof asset.data !== 'string' || !asset.data.startsWith(ART_PREFIX)) {
+        if (typeof asset.data === 'string' && asset.data.startsWith('art:') && art[asset.data.slice(4)]) kept[asset.data.slice(4)] = art[asset.data.slice(4)];
+        return asset;
+      }
+      let key = hashText(asset.data), suffix = 0;
+      while ((art[key] ?? kept[key]) !== undefined && (art[key] ?? kept[key]) !== asset.data) key = `${key.slice(0, 16)}-${++suffix}`;
+      kept[key] = asset.data;
+      return {...asset, data: `art:${key}`};
+    });
+    return {store: packed, art: kept};
+  }
+  function unpackStore(store, art = {}) {
+    const unpacked = clone(store);
+    eachAsset(unpacked, asset => (typeof asset.data === 'string' && asset.data.startsWith('art:') && art[asset.data.slice(4)])
+      ? {...asset, data: art[asset.data.slice(4)]} : asset);
+    return unpacked;
+  }
+  function storeBytes(store, art) {
+    return JSON.stringify(store).length + JSON.stringify(art).length;
+  }
+  function trimStore(store, art, limit = STORE_LIMIT) {
+    // Oldest recent compositions go first; the newest (last) is kept as long
+    // as it fits beside the named recipes. Named recipes are never dropped.
+    let packed = packStore(store, art), dropped = 0;
+    while (storeBytes(packed.store, packed.art) > limit && (packed.store.recent || []).length) {
+      packed.store.recent.shift(); dropped++;
+      packed = packStore(packed.store, packed.art);
+    }
+    return {...packed, dropped, fits: storeBytes(packed.store, packed.art) <= limit};
+  }
 
   function validate(raw, catalog) {
     if (!raw || raw.format !== FORMAT || raw.version !== 1 || !raw.settings) {
@@ -104,18 +167,28 @@
       el.addEventListener(event, fn); listeners.push([el, event, fn]);
     }
     function message(text) { if (node('render-recipe-status')) node('render-recipe-status').textContent = text; }
-    function readStore() {
+    function readJson(key) {
       try {
-        const raw = JSON.parse(storage?.getItem(STORAGE_KEY) || '{}');
+        const raw = JSON.parse(storage?.getItem(key) || '{}');
         return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
       } catch (_) { message('Saved recipes could not be read. You can still import a recipe file.'); return {}; }
     }
-    function saveStore(data) {
+    function readStore() { return unpackStore(readJson(STORAGE_KEY), readJson(ART_KEY)); }
+    function saveStore(data, {quiet = false} = {}) {
+      const trimmed = trimStore(data, readJson(ART_KEY));
+      if (!trimmed.fits) {
+        message(`Saved recipes and their artwork exceed the ${Math.round(STORE_LIMIT / 1048576 * 10) / 10} MB this browser can keep. Remove a saved recipe or its custom art, or export a recipe file.`);
+        return false;
+      }
       try {
         if (!storage) throw new Error();
-        storage.setItem(STORAGE_KEY, JSON.stringify(data)); return true;
+        storage.setItem(STORAGE_KEY, JSON.stringify(trimmed.store));
+        storage.setItem(ART_KEY, JSON.stringify(trimmed.art));
+        if (trimmed.dropped && !quiet) message(`${trimmed.dropped} older last-composition${trimmed.dropped === 1 ? '' : 's'} were dropped to stay within browser storage.`);
+        return true;
       } catch (_) { message('Local storage is unavailable or full. Export a recipe file to keep these settings.'); return false; }
     }
+    let persisted = '';
     function record(name) {
       if (!studio.catalog || !studio.layers) throw new Error('Open a saved world and wait for its map controls to load.');
       return {format: FORMAT, version: 1, name, settings: {
@@ -124,12 +197,16 @@
     }
     function persist() {
       if (!state.activeWorldId || !studio.catalog || !studio.appearance) return;
+      const entry = {world: state.activeWorldId, recipe: record('Last composition')};
+      const signature = JSON.stringify(entry);
+      if (signature === persisted) return;
       const stored = readStore();
-      // One current recipe per world, bounded to the 30 most recently edited worlds.
+      // One current recipe per world, bounded to the most recently edited
+      // worlds and to the storage budget; the newest entry is trimmed last.
       const recent = (Array.isArray(stored.recent) ? stored.recent : [])
-        .filter(x => x && typeof x.world === 'string' && x.world !== state.activeWorldId).slice(-29);
-      recent.push({world: state.activeWorldId, recipe: record('Last composition')});
-      saveStore({...stored, recent});
+        .filter(x => x && typeof x.world === 'string' && x.world !== state.activeWorldId).slice(-(RECENT_LIMIT - 1));
+      recent.push(entry);
+      if (saveStore({...stored, recent}, {quiet: true})) persisted = signature;
     }
     function update() {
       current = 'custom';
@@ -239,7 +316,9 @@
         });
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
         reset.dataset.resetLayer = id; reset.textContent = 'Reset style'; controls.append(reset);
-        const hint = doc.createElement('small'); hint.textContent = spec.color ? `Custom color ${spec.color}` : 'Original colors; choose a color to override.';
+        const hint = doc.createElement('small');
+        hint.textContent = spec.color ? `Custom color ${spec.color}` : 'Original colors; choose a color to override.';
+        if (id === 'objects') hint.textContent += ' A layer color also flattens imported art and textures into one-color silhouettes; tint individual objects instead to keep their artwork.';
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }
@@ -440,5 +519,5 @@
     }
     return {init, render, persist, update, setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
-  return {create, validate, FORMAT, STORAGE_KEY};
+  return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));

@@ -123,3 +123,10 @@
 }
 
 body[data-world-state="preview"] #map-tools-menu { display: none; }
+
+/* A menu the author just opened is the thing they are looking at. The map
+   library and the other summoned panels sit at z-index 12 on the right edge
+   (styles.css), above the HUD's ambient level of 4; while a dock menu is
+   open the HUD rises past them so the popover can be read and clicked, and
+   it drops back the moment the menu closes. */
+#app #tab-studio .map-hud:has(.map-dock-menu[open]) { z-index: 13; }
