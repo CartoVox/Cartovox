@@ -2330,7 +2330,7 @@
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="brush">Freehand brush</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork</option><option value="mask-erase">Erase selected object mask</option><option value="mask-restore">Restore selected object mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
                   <details class="render-scene-controls">
@@ -2376,6 +2376,21 @@
                     <label>Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
                     <label>Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
                   </div>
+                  <div class="render-row">
+                    <label>Brush color <input id="render-brush-color" type="color" value="#567b43"></label>
+                    <label>Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                    <label>Brush softness (px at 1K) <input id="render-brush-blur" type="number" min="0" max="20" step="0.5" value="0"></label>
+                  </div>
+                  <details><summary>Object mask brush</summary>
+                    <p class="side-note">Select an unlocked object, then choose an erase or restore mask tool. Masks follow its transforms; restoring reveals only its original pixels. Erase earlier artwork instead creates a separate eraser in the object stack.</p>
+                    <div class="render-row">
+                      <label>Mask diameter (% of base object width) <input id="render-mask-width" type="number" min="1" max="100" value="25"></label>
+                      <label>Mask softness (%) <input id="render-mask-softness" type="number" min="0" max="100" value="50"></label>
+                      <label>Mask strength <input id="render-mask-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                    </div>
+                    <p id="render-mask-status" class="side-note" role="status"></p>
+                    <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm">Clear selected object mask</button>
+                  </details>
                   <div class="btn-row">
                     <button id="btn-object-finish" type="button" class="btn btn-ghost btn-sm">Finish drawing</button>
                     <button id="btn-object-cancel" type="button" class="text-btn">Cancel drawing</button>
@@ -2419,13 +2434,15 @@
                     <div class="render-row">
                       <label>Line pattern <select id="render-object-dash"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label>
                       <label>Texture for drawing <select id="render-object-texture"><option value="">None</option></select></label>
+                      <label>Blend <select id="render-object-blend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="erase">Erase earlier artwork</option></select></label>
+                      <label>Soft edges (px at 1K) <input id="render-object-blur" type="number" min="0" max="20" step="0.5"></label>
                       <label>Shadow opacity <input id="render-object-shadow" type="number" min="0" max="1" step="0.05"></label>
                       <label>Shadow blur <input id="render-object-shadow_blur" type="number" min="0" max="20" step="0.5"></label>
                       <label>Shadow horizontal <input id="render-object-shadow_x" type="number" min="-30" max="30" step="0.5"></label>
                       <label>Shadow vertical <input id="render-object-shadow_y" type="number" min="-30" max="30" step="0.5"></label>
                       <label>Shadow color <input id="render-object-shadow_color" type="color"></label>
                     </div>
-                    <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Shadow distances are pixels at 1K, scaled for export.</p>
+                    <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Softness and shadow distances are pixels at 1K, scaled for export. Blend modes and erasers affect only Stamps and shapes. Erasers remove earlier artwork; raising, hiding or deleting an eraser changes what it removes.</p>
                     <label><input id="render-object-no-fill" type="checkbox"> No fill</label>
                     <label><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
                     <label><input id="render-object-visible" type="checkbox"> Visible</label>
@@ -4633,6 +4650,7 @@
   <script src="erosion-lab.js"></script>
   <script src="render-scenes.js"></script>
   <script src="render-art.js"></script>
+  <script src="render-paint.js"></script>
   <script src="render-objects.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>

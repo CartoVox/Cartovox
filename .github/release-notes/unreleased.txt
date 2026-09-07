@@ -4,6 +4,10 @@ These changes are in development and have not been assigned to a published relea
 
 ## Map appearance
 
+- Paint soft colored strokes and round dabs in Render Studio. Artwork supports soft edges and Normal, Multiply or Screen blending, including imported stamps and textured drawings.
+- Erase earlier artwork with editable eraser objects, or paint erase/restore masks on a selected stamp. Masks follow transforms and preserve source transparency. Clear, undo, duplicate, hide or reorder edits without changing the underlying map.
+- Painting effects persist in compositions, recipes, render manifests and editable objects.svg. PNG masks preserve tiled joins; SVG feathering uses vector bands. Blending and erasing stay within the Stamps and shapes layer.
+
 - Captions can now rotate, curve upward or downward, use individual typefaces and letter spacing, or follow a copied drawing path. Reverse, reposition or detach the copied path without changing its source artwork. Caption edits have session undo/redo, and render plans report when lettering shrinks to fit a path.
 - Render bundles include captions.svg with editable caption lettering alongside the PNG layer. Caption shapes and paths survive recipe export, import and reload. The SVG references font names; PNG layers preserve the exact rendered appearance.
 

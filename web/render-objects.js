@@ -9,12 +9,13 @@
   const NS = 'http://www.w3.org/2000/svg';
   const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
-  const numericKeys = ['name','x','y','size','aspect','angle','opacity','width','stroke','shadow','shadow_blur','shadow_x','shadow_y','shadow_color'];
+  const paintTools = typeof module !== 'undefined' && module.exports ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
+  const numericKeys = ['name','x','y','size','aspect','angle','opacity','width','stroke','shadow','shadow_blur','shadow_x','shadow_y','shadow_color','blur'];
   function paths(item,catalog) { return ['path','polygon'].includes(item.kind)&&item.points.length ? [{points:item.points,closed:item.kind==='polygon',fill:item.kind==='polygon'}] : catalog.object_symbols[item.kind].paths; }
   function validate(value, catalog, assets) {
     if (!Array.isArray(value) || value.length > 200) throw new Error('Use at most 200 map objects.');
     const ids = new Set();
-    return value.map(raw => {
+    const result = value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) throw new Error('Unknown map object option.');
       const item = {...catalog.object_defaults, ...raw};
       if (typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) || ids.has(item.id)) throw new Error('Invalid or duplicate map object ID.');
@@ -23,7 +24,7 @@
       if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80 || /[\x00-\x1f]/.test(item.name)) throw new Error('Objects need a printable name of 1–80 characters.');
       item.name = item.name.trim();
       for (const key of ['visible', 'locked', 'flip']) if (typeof item[key] !== 'boolean') throw new Error('Object flags must be true or false.');
-      for (const [key, lo, hi] of [['x',0,100],['y',0,100],['size',.25,100],['aspect',.25,4],['angle',-180,180],['opacity',0,1],['width',.25,40],['shadow',0,1],['shadow_blur',0,20],['shadow_x',-30,30],['shadow_y',-30,30]]) {
+      for (const [key, lo, hi] of [['x',0,100],['y',0,100],['size',.25,100],['aspect',.25,4],['angle',-180,180],['opacity',0,1],['width',.25,40],['shadow',0,1],['shadow_blur',0,20],['shadow_x',-30,30],['shadow_y',-30,30],['blur',0,20]]) {
         const value = item[key];
         if (!['number', 'string'].includes(typeof value) || String(value).trim() === '' || !Number.isFinite(Number(value)) || Number(value) < lo || Number(value) > hi) throw new Error(`Invalid object ${key}.`);
         item[key] = Number(value);
@@ -39,15 +40,18 @@
       item.points=item.points.map(p=>{if(!Array.isArray(p)||p.length!==2||p.some(v=>!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Math.abs(Number(v))>1))throw Error('Invalid drawing point.');return p.map(Number);});
       if(['path','polygon'].includes(item.kind)&&item.points.length&&item.points.length<(item.kind==='polygon'?3:2))throw Error('The drawing needs more points.');
       if(assets){const ids=new Set(assets.map(a=>a.id));if((item.kind==='art'&&!ids.has(item.asset))||(item.texture&&!ids.has(item.texture)))throw Error('Drawing references missing custom artwork.');}
+      if(!paintTools.blends.includes(item.blend))throw Error('Unknown artwork blend mode.');
+      item.masks=paintTools.validateMasks(item.masks);
       return item;
     });
+    paintTools.checkLimits(result);return result;
   }
 
   function create({document: doc, studio, state, changed, renderLayers, message, request, settings, URL: urls}) {
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
-    let artId='', draft=[], draftKind='path', drawing=false;
+    let artId='', draft=[], draftKind='path', drawing=false, draftBrush=false, draftErase=false, maskDrag=null, resizeObserver=null;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '', loading = 0, alive = true, drag = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
@@ -58,12 +62,11 @@
     const snapshot = () => ({objects: clone(objects()), assets:clone(assets()), scene:clone(studio.appearance.scene),layers:[...studio.layers],order:[...studio.layerOrder], selected, selection:[...selection]});
     const fingerprint = () => JSON.stringify([objects(),assets(),studio.appearance.scene,studio.layers]);
     function listen(id, type, fn) { const el = node(id); if (el) { el.addEventListener(type, fn); listeners.push([el,type,fn]); } }
-    function mark() { undo.push(snapshot()); if (undo.length > 40) undo.shift(); redo.length = 0; }
     function commit() {
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint(); render(); renderLayers(); changed();
     }
-    function change(fn) { mark(); fn(); commit(); }
+    function change(fn) { const before=snapshot();try{fn();studio.appearance.objects=validate(objects(),studio.catalog,assets());}catch(error){restore(before);message(error.message);return;}undo.push(before);if(undo.length>40)undo.shift();redo.length=0;commit(); }
     function svg(tag, attrs, parent) {
       const element = doc.createElementNS(NS, tag);
       Object.entries(attrs).forEach(([key,value]) => element.setAttribute(key,String(value)));
@@ -96,12 +99,13 @@
     function draw() {
       const stage = node('render-object-canvas'); if (!stage || !studio.catalog) return;
       stage.replaceChildren();
+      const pixelScale=stage.getBoundingClientRect().width/1000;
       svg('rect', {width:1000,height:500,fill:'#e8e3d6'},stage);
       if(studio.layers.includes('scene'))drawScene(stage,true);
       else if (background) svg('image',{href:background,width:1000,height:500,preserveAspectRatio:'none'},stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs=svg('defs',{},stage);
-      const group = svg('g',{opacity:spec.opacity ?? 1},stage);
+      const group = svg('g',{opacity:spec.opacity ?? 1,style:'isolation:isolate'},stage);
       if(spec.color){const filter=svg('filter',{id:'object-layer-tint','color-interpolation-filters':'sRGB'},defs);svg('feFlood',{'flood-color':spec.color,result:'ink'},filter);svg('feComposite',{in:'ink',in2:'SourceGraphic',operator:'in'},filter);group.setAttribute('filter','url(#object-layer-tint)');}
       const step=snapStep();
       if(step>0){for(let x=0;x<=1000;x+=step*10)svg('line',{x1:x,x2:x,y1:0,y2:500,stroke:'#668099','stroke-opacity':.25,'stroke-width':.5},stage);for(let y=0;y<=500;y+=step*10)svg('line',{x1:0,x2:1000,y1:y,y2:y,stroke:'#668099','stroke-opacity':.25,'stroke-width':.5},stage);stage.append(group);}
@@ -109,24 +113,28 @@
       for (const item of objects()) {
         if (!item.visible) continue;
         const scale = 5 * item.size;
-        const outer=svg('g',{},group);
-        if(item.shadow){const filter=svg('filter',{id:`object-shadow-${item.id}`,filterUnits:'userSpaceOnUse',x:-1000,y:-500,width:3000,height:1500,'color-interpolation-filters':'sRGB'},defs);svg('feDropShadow',{dx:item.shadow_x,dy:item.shadow_y,stdDeviation:item.shadow_blur,'flood-color':item.shadow_color,'flood-opacity':item.shadow},filter);outer.setAttribute('filter',`url(#object-shadow-${item.id})`);}
-        outer.setAttribute('opacity',item.opacity);
-        const g = svg('g', {'data-object-id':item.id, transform:`translate(${item.x*10} ${item.y*5}) rotate(${item.angle}) scale(${scale*item.aspect*(item.flip?-1:1)} ${scale})`,},outer);
+        const outer=svg('g',{'data-object-id':item.id},group);
+        const art=svg('g',{opacity:item.opacity},outer);
+        const transform=`translate(${item.x*10} ${item.y*5}) rotate(${item.angle}) scale(${scale*item.aspect*(item.flip?-1:1)} ${scale})`;
+        const painted=maskDrag?.item.id===item.id?{...item,masks:[...item.masks,maskDrag.stroke]}:item;
+        const g=svg('g',{transform},paintTools.content(svg,defs,art,painted));
         svg('title',{},g).textContent = item.name;
+        const strokeWidth=item.width*pixelScale;
         let ink=spec.color||item.stroke,fill=spec.color||item.fill;
         const asset=assets().find(a=>a.id===item.asset),texture=assets().find(a=>a.id===item.texture);
         if(texture&&item.kind!=='art'){const pat=svg('pattern',{id:`object-texture-${item.id}`,patternUnits:'userSpaceOnUse',x:-1,y:-1,width:2,height:2},defs);svg('image',{href:texture.data,x:-1,y:-1,width:2,height:2,preserveAspectRatio:'none'},pat);ink=fill=`url(#object-texture-${item.id})`;}
         if(item.kind==='art'&&asset)svg('image',{href:asset.data,x:-1,y:-1,width:2,height:2,preserveAspectRatio:'none'},g);
         else for (const path of paths(item,studio.catalog)) {
           svg(path.closed?'polygon':'polyline',{points:path.points.map(p=>p.join(',')).join(' '),
-            fill:path.fill && item.fill !== 'none' ? fill : 'none',stroke:ink,'stroke-dasharray':item.dash==='solid'?'none':item.dash==='dashed'?`${item.width*5} ${item.width*3}`:`${item.width} ${item.width*2}`,
-            'stroke-width':item.width,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},g);
+            fill:path.fill && item.fill !== 'none' ? fill : 'none',stroke:ink,'stroke-dasharray':item.dash==='solid'?'none':item.dash==='dashed'?`${strokeWidth*5} ${strokeWidth*3}`:`${strokeWidth} ${strokeWidth*2}`,
+            'stroke-linecap':item.kind==='path'&&item.dash==='solid'?'round':'butt','stroke-width':strokeWidth,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},g);
         }
+        if(item.blend==='erase'){outer.remove();paintTools.erase(svg,defs,group,art,item);group.append(outer);}
+        const hit=svg('g',{transform},outer);
         // An invisible hit target makes thin lines and small stamps selectable.
         svg('rect',{x:-1.1,y:-1.1,width:2.2,height:2.2,fill:'transparent',stroke:selection.has(item.id)?'#2879cd':'none',
-          'stroke-width':1.5,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'},g);
-        if(item.id===selected&&!item.locked&&node('render-object-mode').value==='vertices')item.points.forEach((p,index)=>svg('circle',{'data-vertex':index,cx:p[0],cy:p[1],r:5/scale,fill:'#ffffff',stroke:'#2879cd','stroke-width':1,'vector-effect':'non-scaling-stroke'},g));
+          'stroke-width':1.5,'stroke-dasharray':'4 3','vector-effect':'non-scaling-stroke'},hit);
+        if(item.id===selected&&!item.locked&&node('render-object-mode').value==='vertices')item.points.forEach((p,index)=>svg('circle',{'data-vertex':index,cx:p[0],cy:p[1],r:5/scale,fill:'#ffffff',stroke:'#2879cd','stroke-width':1,'vector-effect':'non-scaling-stroke'},hit));
       }
       if(studio.layers.includes('scene_grid'))drawScene(stage);
       if(draft.length)svg(draftKind==='polygon'?'polygon':'polyline',{points:draft.map(p=>`${p.x*10},${p.y*5}`).join(' '),fill:draftKind==='polygon'?'#2879cd33':'none',stroke:'#2879cd','stroke-width':2,'stroke-dasharray':'4 3'},stage);
@@ -140,9 +148,11 @@
       node('render-object-lock').disabled = !item;
       node('render-object-lock').checked = !!item?.locked;
       for (const id of ['btn-object-delete','btn-object-copy','btn-object-up','btn-object-down']) node(id).disabled = !item || blocked();
+      node('render-mask-status').textContent=item?`${item.masks.length} / 32 mask strokes on ${item.name}`:'Select an object to paint its mask.';
+      node('btn-mask-clear').disabled=!item||item.locked||!item.masks.length;
       if (!item) return;
       for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
-      for(const key of ['dash','texture'])node(`render-object-${key}`).value=item[key];
+      for(const key of ['dash','texture','blend'])node(`render-object-${key}`).value=item[key];
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible','flip']) node(`render-object-${key}`).checked = item[key];
@@ -151,7 +161,7 @@
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
       if (world !== state.activeWorldId || signature !== next) {
-        undo.length = redo.length = 0; selected = ''; selection.clear();draft=[];drag=null;
+        undo.length = redo.length = 0; selected = ''; selection.clear();draft=[];drag=null;maskDrag=null;
         if (world !== state.activeWorldId) {
           if (background) urls.revokeObjectURL(background);
           background = null; backgroundSettings = ''; loading += 1;
@@ -209,11 +219,14 @@
       for(const a of [{id:'',name:'None'},...assets()]){const option=doc.createElement('option');option.value=a.id;option.textContent=a.name;texture.append(option);}texture.value=previous;
     }
     function finishDrawing(){
-      if(draft.length<(draftKind==='polygon'?3:2)){message('Add at least two points for a path or three for a polygon.');return;}
+      if(draft.length<(draftBrush?1:draftKind==='polygon'?3:2)){message('Add at least two points for a path or three for a polygon.');return;}
       if(objects().length>=200){message('A composition can contain up to 200 objects.');return;}
       const xs=draft.map(p=>p.x*10),ys=draft.map(p=>p.y*5),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
       const scale=Math.max(1.25,(Math.max(...xs)-Math.min(...xs))/2,(Math.max(...ys)-Math.min(...ys))/2);
       const item={...clone(studio.catalog.object_defaults),id:crypto.randomUUID(),kind:draftKind,name:draftKind==='polygon'?'Drawn polygon':'Drawn path',x:cx/10,y:cy/5,size:scale/5,points:draft.map(p=>[(p.x*10-cx)/scale,(p.y*5-cy)/scale].map(v=>Math.max(-1,Math.min(1,v)))),width:Number(node('render-object-brush-width').value),fill:draftKind==='polygon'?'#eee0bb':'none'};
+      if(draftBrush){item.name=draftErase?'Artwork eraser':'Brush stroke';item.stroke=node('render-brush-color').value;item.opacity=Number(node('render-brush-opacity').value);item.blur=Number(node('render-brush-blur').value);item.blend=draftErase?'erase':'normal';
+        if(draft.length===1){item.kind='ellipse';item.size=Math.max(.25,item.width/10);item.fill=item.stroke;item.width=.25;item.points=[];}
+      }
       try{validate([item],studio.catalog,assets());change(()=>{objects().push(item);selected=item.id;selection.clear();selection.add(selected);draft=[];});}catch(error){message(error.message);}
     }
     function restore(value){studio.appearance.scene=value.scene;studio.layers=value.layers;studio.layerOrder=value.order;studio.appearance.objects=value.objects;studio.appearance.assets=value.assets;selected=value.selected;selection.clear();value.selection.forEach(id=>selection.add(id));}
@@ -242,8 +255,28 @@
       const snap=(v,s)=>Math.max(0,Math.min(100,s?Math.round(v/s)*s:v));
       return {x:snap((event.clientX-rect.left)/rect.width*100,step),y:snap((event.clientY-rect.top)/rect.height*100,step*2)};
     }
+    function cancelMask(){if(maskDrag){maskDrag=null;fields();}}
+    function startMask(event,p,mode){
+      const item=current();if(!item||item.locked){message('Select an unlocked object before painting its mask.');return;}
+      const local=paintTools.local(item,p);if(local.some(v=>Math.abs(v)>4)){message('Paint closer to the selected object.');return;}
+      const width=Number(node('render-mask-width').value)/50,softness=Number(node('render-mask-softness').value)/100;
+      try{if(!Number.isFinite(softness)||softness<0||softness>1)throw Error('Use mask softness from 0 to 100%.');
+        const stroke=paintTools.validateMasks([{points:[local],width,feather:width/2*softness,opacity:node('render-mask-opacity').value,mode:mode==='mask-erase'?'erase':'restore'}])[0];
+        const before=snapshot();validate(objects().map(o=>o===item?{...o,masks:[...o.masks,stroke]}:o),studio.catalog,assets());
+        maskDrag={before,item,stroke,id:event.pointerId};node('render-object-canvas').setPointerCapture(event.pointerId);draw();
+      }catch(error){message(error.message);}
+    }
+    function moveMask(p,id){if(maskDrag.id!==id)return;const {item,stroke}=maskDrag,local=paintTools.local(item,p),last=stroke.points.at(-1);
+      if(local.some(v=>Math.abs(v)>4)||stroke.points.length>=128||Math.hypot(local[0]-last[0],local[1]-last[1])<.02)return;
+      stroke.points.push(local);draw();
+    }
+    function finishMask(id,cancel){if(maskDrag.id!==id)return;const {before,item,stroke}=maskDrag;maskDrag=null;
+      try{if(cancel){fields();draw();return;}item.masks.push(stroke);studio.appearance.objects=validate(objects(),studio.catalog,assets());undo.push(before);if(undo.length>40)undo.shift();redo.length=0;commit();}
+      catch(error){restore(before);signature=fingerprint();render();message(error.message);}
+    }
     function init() {
       alive=true;
+      if(doc.defaultView?.ResizeObserver){resizeObserver=new doc.defaultView.ResizeObserver(()=>draw());resizeObserver.observe(node('render-object-canvas'));}
       listen('btn-scene-create','click',()=>{
         const layout=sceneTools.layout(node('render-scene-template').value,studio.catalog.object_defaults);
         if(objects().length+layout.length>200){message('This layout would exceed 200 objects.');return;}
@@ -272,11 +305,12 @@
       });
       listen('btn-art-delete','click',()=>{if(objects().some(o=>o.asset===artId||o.texture===artId)){node('render-art-status').textContent='This art is used by an object. Remove those objects or their texture before deleting it.';return;}change(()=>{studio.appearance.assets=assets().filter(a=>a.id!==artId);});});
       listen('btn-art-place','click',()=>{const art=assets().find(a=>a.id===artId);if(!art||objects().length>=200)return;change(()=>{const item={...clone(studio.catalog.object_defaults),id:crypto.randomUUID(),kind:'art',asset:art.id,name:art.name,size:8};objects().push(item);selected=item.id;selection.clear();selection.add(selected);});});
-      listen('render-object-zoom','change',e=>{node('render-object-canvas').style.width=`${Number(e.target.value)*100}%`;});
+      listen('render-object-zoom','change',e=>{node('render-object-canvas').style.width=`${Number(e.target.value)*100}%`;draw();});
       listen('render-object-snap','change',draw);
-      listen('render-object-mode','change',()=>{draft=[];drawing=false;draw();});
+      listen('render-object-mode','change',()=>{cancelMask();draft=[];drawing=false;draw();});
+      listen('btn-mask-clear','click',()=>{if(current()&&!current().locked)change(()=>{current().masks=[];});});
       listen('btn-object-finish','click',finishDrawing);
-      listen('btn-object-cancel','click',()=>{draft=[];drawing=false;draw();});
+      listen('btn-object-cancel','click',()=>{cancelMask();draft=[];drawing=false;draw();});
       listen('btn-object-select-all','click',()=>{selection.clear();objects().filter(o=>o.visible).forEach(o=>selection.add(o.id));selected=[...selection].at(-1)||'';render();});
       listen('btn-selection-transform','click',()=>{
         if(!selection.size||blocked()){message('Select unlocked objects to transform.');return;}
@@ -297,7 +331,7 @@
         if (![...node('render-object-fields').querySelectorAll('input')].every(el=>el.reportValidity())) return;
         const value={...item};
         for (const key of numericKeys) value[key]=node(`render-object-${key}`).value;
-        for(const key of ['dash','texture'])value[key]=node(`render-object-${key}`).value;
+        for(const key of ['dash','texture','blend'])value[key]=node(`render-object-${key}`).value;
         value.fill=node('render-object-no-fill').checked?'none':node('render-object-fill').value;
         for (const key of ['visible','flip']) value[key]=node(`render-object-${key}`).checked;
         try { const clean=validate([value],studio.catalog,assets())[0]; change(()=>Object.assign(item,clean)); } catch(error) {message(error.message);}
@@ -321,9 +355,11 @@
         if(event.button!==0||!studio.appearance)return;
         const p=point(event),mode=node('render-object-mode').value;
         if(mode==='place'){add(Math.round(p.x*10)/10,Math.round(p.y*10)/10);return;}
-        if(['path','polygon','brush'].includes(mode)){
+        if(mode.startsWith('mask-')){startMask(event,p,mode);return;}
+        if(['path','polygon','brush','eraser'].includes(mode)){
+          draftBrush=['brush','eraser'].includes(mode);draftErase=mode==='eraser';
           draftKind=mode==='polygon'?'polygon':'path';
-          if(mode==='brush'){draft=[p];drawing=true;node('render-object-canvas').setPointerCapture(event.pointerId);}else if(draft.length<256)draft.push(p);
+          if(draftBrush){draft=[p];drawing=true;node('render-object-canvas').setPointerCapture(event.pointerId);}else if(draft.length<256)draft.push(p);
           draw();return;
         }
         const id=event.target.closest('[data-object-id]')?.dataset.objectId;if(!id)return;
@@ -336,6 +372,7 @@
       listen('render-object-canvas','pointermove',event=>{
         event.stopPropagation();
         const p=point(event);
+        if(maskDrag){moveMask(p,event.pointerId);return;}
         if(drawing){const last=draft.at(-1);if(draft.length<256&&Math.hypot((p.x-last.x)*2,p.y-last.y)>.35)draft.push(p);draw();return;}
         if(!drag||drag.id!==event.pointerId)return;
         if(drag.vertex!==null){
@@ -350,6 +387,7 @@
       });
       function endDrag(event,cancel=false){
         event.stopPropagation();
+        if(maskDrag){finishMask(event.pointerId,cancel);return;}
         if(drawing){drawing=false;if(cancel){draft=[];draw();}else finishDrawing();return;}
         if(!drag||drag.id!==event.pointerId)return;
         const before=drag.before;drag=null;
@@ -359,7 +397,7 @@
       listen('render-object-canvas','pointerup',event=>endDrag(event));
       listen('render-object-canvas','pointercancel',event=>endDrag(event,true));
     }
-    return {init,render,refresh:render,dispose(){alive=false;loading++;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));if(background)urls.revokeObjectURL(background);background=null;}};
+    return {init,render,refresh:render,dispose(){alive=false;loading++;resizeObserver?.disconnect();resizeObserver=null;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));if(background)urls.revokeObjectURL(background);background=null;}};
   }
   return {validate,create};
 }));
