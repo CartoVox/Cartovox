@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 pytestmark = pytest.mark.skipif(not NODE, reason='Node is required for voxel geometry')
 
 
-def run(body):
+def run(body, timeout=30):
     script = '''
 const assert = require('node:assert/strict');
 const geometry = require('./web/voxel-geometry.js');
@@ -25,7 +25,7 @@ function data(elevation, width, height) {
   biomes: [{name:'Grassland',color:[120,160,80]}]};
 }
 ''' + body
-    result = subprocess.run([NODE, '-e', script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    result = subprocess.run([NODE, '-e', script], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
     assert result.returncode == 0, result.stderr
 
 
@@ -33,13 +33,14 @@ def test_only_exposed_faces_are_emitted_and_winding_matches_normals():
     run('''
 const r = geometry.build(data([250,250,250,250],2,2));
 assert.equal(r.faces, 12); // four tops plus eight boundary walls, no interior walls
-assert.equal(r.terrain.position.length, 12*18);
-for (let i=0; i<r.terrain.position.length; i+=9) {
- const p=r.terrain.position, n=r.terrain.normal;
- const a=[p[i+3]-p[i],p[i+4]-p[i+1],p[i+5]-p[i+2]];
- const b=[p[i+6]-p[i],p[i+7]-p[i+1],p[i+8]-p[i+2]];
+assert.equal(r.terrain.position.length, 12*12);
+for (let i=0; i<r.terrain.index.length; i+=3) {
+ const p=r.terrain.position, n=r.terrain.normal, idx=r.terrain.index;
+ const [u,v,w]=[idx[i]*3,idx[i+1]*3,idx[i+2]*3];
+ const a=[p[v]-p[u],p[v+1]-p[u+1],p[v+2]-p[u+2]];
+ const b=[p[w]-p[u],p[w+1]-p[u+1],p[w+2]-p[u+2]];
  const cross=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
- assert.ok(cross.reduce((sum,v,j)=>sum+v*n[i+j],0)>0);
+ assert.ok(cross.reduce((sum,v,j)=>sum+v*n[u+j],0)>0);
 }
 assert.equal(geometry.build(data([250,500],2,1)).faces,9);
 ''')
@@ -65,7 +66,8 @@ assert.deepEqual(geometry.cellAt(d,r.cell,{x:-40,z:-40}),{index:0,x:0,z:0,lat:45
 assert.equal(geometry.cellAt(d,r.cell,{x:81,z:0}),null);
 for (const mode of ['natural','biomes','elevation','realms','temperature','rainfall']) {
  const m=geometry.build(d,{mode});
- assert.ok(m.terrain.color.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+ const expected=geometry.color(d,0,mode).map(v=>geometry.linear(v/255));
+ for(let c=0;c<3;c++)assert.ok(Math.abs(m.terrain.color[c]/65535-expected[c])<=.5/65535);
 }
 assert.ok(Math.abs(Math.min(...r.terrain.position.filter((_,i)=>i%3===1))-r.base)<1e-6);
 ''')
@@ -77,8 +79,8 @@ const r=geometry.build(data(Array(256*256).fill(250),256,256));
 assert.equal(r.columns,65536); assert.equal(r.faces,65536+256*4);
 let bytes=0; for (const b of [r.terrain,r.water]) for (const v of Object.values(b)) bytes+=v.byteLength;
 assert.ok(bytes < 16000000);
-assert.throws(()=>geometry.build(data(Array(513).fill(1),513,1)),/Voxel detail/);
 assert.throws(()=>geometry.build(data([1],2049,1)),/Invalid voxel grid/);
+assert.throws(()=>geometry.build({schema_version:1,width:2048,height:1025}),/Invalid voxel grid/);
 const d=data([1],1,1);d.fields.elevation[0]=NaN;
 assert.throws(()=>geometry.build(d),/Invalid voxel field/);
 ''')
@@ -94,15 +96,62 @@ assert.equal(JSON.stringify(d),before);
 ''')
 
 
-def test_high_end_voxel_mesh_remains_bounded():
+@pytest.mark.parametrize('width', [768, 1024, 1536, 2048])
+def test_all_high_end_voxel_presets_build_at_requested_resolution(width):
+    run('const w=' + str(width) + ''';
+const r=geometry.build(data(Array(w).fill(250),w,1));
+assert.equal(r.columns,w);
+assert.equal(r.faces,3*w+2);
+''')
+
+
+def test_maximum_voxel_mesh_remains_bounded_with_every_wall_and_water_cell():
     run('''
-const w=512,h=512;
-const d=data(Array.from({length:w*h},(_,i)=>((i%w)+Math.floor(i/w))%2?1000:-1000),w,h);
+const w=2048,h=1024;
+// Alternating submerged heights maximize exposed walls AND water surfaces.
+const d=geometry.compactFields(data(Array.from({length:w*h},(_,i)=>((i%w)+Math.floor(i/w))%2?-1000:-2000),w,h));
 const r=geometry.build(d,{step:100});
 let bytes=0;for(const mesh of [r.terrain,r.water])for(const v of Object.values(mesh))bytes+=v.byteLength;
-assert.ok(bytes<210*1024*1024,'bounded even for alternating high/low terrain');
+assert.ok(bytes<865*1024*1024,'half the previous allocation at maximum detail');
 assert.equal(r.columns,w*h);
+assert.equal(r.faces,3*w*h+w+h);
+assert.equal(r.waterCount,w*h);
+assert.ok(r.terrain.index instanceof Uint32Array);
+assert.equal(r.terrain.index.at(-1),r.terrain.position.length/3-1);
 assert.ok(r.terrain.position.every(Number.isFinite));
+''', timeout=90)
+
+
+def test_packed_attributes_keep_exact_normals_and_nonindexed_fallback_matches():
+    run('''
+const d=data([250,-500,750,1000],2,2);
+const indexed=geometry.build(d),fallback=geometry.build(d,{indexed:false});
+assert.equal(indexed.faces,fallback.faces);
+for(const name of ['terrain','water']) {
+ const mesh=indexed[name],plain=fallback[name];
+ assert.ok(mesh.normal instanceof Int8Array);
+ assert.ok(mesh.color instanceof Uint16Array);
+ assert.ok(mesh.normal.every(v=>[-127,0,127].includes(v)));
+ assert.equal(plain.index,undefined);
+ for(const attr of ['position','normal','color']) {
+  for(let i=0;i<mesh.index.length;i++)for(let c=0;c<3;c++) {
+   assert.equal(mesh[attr][mesh.index[i]*3+c],plain[attr][i*3+c]);
+  }
+ }
+}
+''')
+
+
+def test_index_width_keeps_the_last_vertex_at_the_16_bit_boundary():
+    run('''
+const d=data(Array(64*246).fill(250),64,246);
+for(let i=0;i<5;i++)d.fields.elevation[128+5+i*3]=500;
+const r=geometry.build(d);
+assert.equal(r.faces,16384);
+assert.equal(r.terrain.position.length/3,65536);
+// Keep index 65535 from becoming a fixed primitive-restart marker in WebGL2.
+assert.ok(r.terrain.index instanceof Uint32Array);
+assert.equal(r.terrain.index.at(-1),65535);
 ''')
 
 

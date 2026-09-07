@@ -47,4 +47,4 @@
 .voxel-settings [hidden] { display: none; }
 .voxel-surface-label { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .voxel-surface-label select { min-height: 42px; font-weight: 600; }
-.voxel-setting-pair:has(#voxel-step-label[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.voxel-setting-pair:has(#voxel-detail) { grid-template-columns: minmax(0, 1fr); }

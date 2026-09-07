@@ -50,7 +50,8 @@
     }
     function options() {
       return {surface: $('surface').value, smoothness: Number($('smoothing').value) / 100, mode: $('mode').value, step: Number($('step').value), relief: Number($('relief').value),
-        seafloor: $('seafloor').checked, inland: $('inland').checked};
+        seafloor: $('seafloor').checked, inland: $('inland').checked,
+        indexed: renderer.capabilities.isWebGL2 || renderer.extensions.has('OES_element_index_uint')};
     }
     function cancelWork() {
       generation++;
@@ -148,8 +149,6 @@
       const surface = $('surface').value, voxel = surface === 'voxel', planet = surface === 'planet';
       $('step-label').hidden = !voxel; $('grid-label').hidden = !voxel;
       $('atmosphere-label').hidden = !planet;
-      for (const option of $('detail').options) option.disabled = voxel && Number(option.value) > geometry.LIMITS.voxelDetail;
-      if (voxel && Number($('detail').value) > geometry.LIMITS.voxelDetail) $('detail').value = String(geometry.LIMITS.voxelDetail);
       detailNote();
       $('top').textContent = planet ? 'North pole' : 'Top view';
       $('horizon').textContent = planet ? 'Horizon' : 'Low angle';
@@ -159,9 +158,8 @@
       $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
     }
     function detailNote() {
-      const detail = Number($('detail').value), voxel = $('surface').value === 'voxel';
-      let note = voxel ? 'Voxel detail supports up to 512 samples per edge.'
-        : detail > 512 ? 'For higher-end machines. More detail uses more memory and takes longer to load.'
+      const detail = Number($('detail').value);
+      let note = detail > 512 ? 'For higher-end machines. More detail uses more memory and takes longer to load.'
         : 'Higher detail reveals more of the saved terrain.';
       if (data) {
         const native = data.window_width && data.window_height
@@ -265,13 +263,16 @@
       const g = new T.BufferGeometry();
       for (const [key, values] of Object.entries(buffers)) {
         if (key === 'index') {
-          const small = buffers.position.length / 3 <= 65536;
+          const small = buffers.position.length / 3 < 65536;
           if (!small && !renderer.capabilities.isWebGL2 && !renderer.extensions.has('OES_element_index_uint')) {
             g.dispose(); throw new Error('This graphics device supports Low or Balanced terrain detail. Choose a lower detail and reload.');
           }
-          if (!indexCache.has(values)) indexCache.set(values, new T.BufferAttribute(small ? new Uint16Array(values) : values, 1));
+          if (!indexCache.has(values)) indexCache.set(values, new T.BufferAttribute(small && !(values instanceof Uint16Array) ? new Uint16Array(values) : values, 1));
           g.setIndex(indexCache.get(values));
-        } else g.setAttribute(key, new T.BufferAttribute(values, key === 'uv' ? 2 : 3));
+        } else {
+          const normalized = (key === 'normal' && values instanceof Int8Array) || (key === 'color' && values instanceof Uint16Array);
+          g.setAttribute(key, new T.BufferAttribute(values, key === 'uv' ? 2 : 3, normalized));
+        }
       }
       g.computeBoundingSphere();
       return g;
@@ -540,8 +541,8 @@
     listen($('surface'), 'change', () => {
       const previous = meshData?.surface;
       syncControls();
-      if (($('surface').value === 'planet' && region) || (data && Math.max(data.width, data.height) > geometry.LIMITS.voxelDetail && $('surface').value === 'voxel')) {
-        if ($('surface').value === 'planet') region = null;
+      if ($('surface').value === 'planet' && region) {
+        region = null;
         load();
       } else if (data) { selection = null; $('region').disabled = true; $('inspection').textContent = 'Click or tap terrain to read its saved cell.'; build(previous !== $('surface').value); }
       else load();

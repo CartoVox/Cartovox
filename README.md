@@ -523,8 +523,11 @@ views. Click terrain (or press Enter over the canvas center) to inspect its save
 cell, then **Explore selected region** for closer detail, including across the
 date line. Planet regions open as landscapes. **Save PNG** exports the camera view.
 
-Continuous terrain and planets offer 768, 1,024, 1,536 and 2,048 detail presets
-for higher-end machines; voxels also offer 384 and 512. The default remains 256.
+Landscapes, planets and voxels all offer 384, 512, 768, 1,024, 1,536 and 2,048
+detail presets. Switching views keeps the selected detail. The default remains
+256; the higher presets let powerful machines display more of the saved terrain.
+Voxel meshes use indexed faces and compact normals and colors to halve their
+large-mesh buffer memory.
 Views are bounded to 2,097,152 samples, with actual loaded dimensions and native
 source limits shown beside the detail control. Sampling never exceeds the saved
 simulation resolution,
