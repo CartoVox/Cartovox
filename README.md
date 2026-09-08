@@ -20,6 +20,26 @@ editable atlas, naming system, history, and writing workspace.
   handed to the import workshop as a heightfield, so its coastline is checked,
   its provenance recorded as author-drawn, and every downstream system is
   simulated on it.
+- Uses one local coastline reader for imported maps and drawing references.
+  Pale oceans, dark silhouettes with lakes and sepia maps are distinguished
+  from elevation maps; explicit heightmap readings retain their sea-level
+  controls. Import traces use the detailed working mask, not the thumbnail.
+  Auto trace offers **Fine / Balanced / Smooth** outlines and a minimum island
+  area, reports removed features, and keeps your old outlines if a result
+  exceeds safe editing limits (4,096 outlines or points per outline).
+- Both coastline previews offer **Paint land**, **Paint water**, **Protect
+  region**, and **Undo correction**. Painted changes survive another detection;
+  protection freezes a connected region and its one-pixel coastal rim, shown
+  in gold. **Reset corrections** releases protection and is itself undoable.
+  These edits belong to the current reference and resolution; apply them
+  before closing the editor or replacing the reference. The final drawing or
+  traced import uses its existing save and recovery workflow.
+- **Magnetic tracing** in the import editor and **Magnetic outlines** in Draw
+  follow nearby reference-image edges between clicked anchors, including the
+  closing segment. Use short anchor stretches around complicated coasts;
+  drag freehand or switch magnetism off to override. The edge guide is bounded
+  to 1,024 pixels on its longest side and falls back to a straight segment
+  when no useful edge or bounded path is found.
 - Automatically previews coastlines when a reference image is loaded in
   **Draw your world → Reference**. Colour maps, line drawings, light/dark
   masks and transparent backgrounds have separate readings. Review the green

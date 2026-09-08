@@ -34,7 +34,7 @@ import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 SCHEMA_VERSION = 1
 
@@ -255,9 +255,11 @@ def read_source(data: bytes, filename: str = "", *,
                     "units": "0 to 1", "source_mode": original_mode,
                     "source_precision": "high-bit-depth grayscale",
                 }
-            working = image.convert("RGBA")
-            working.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
-                              Image.Resampling.LANCZOS)
+            image.thumbnail((MAX_WORKING_WIDTH, MAX_WORKING_HEIGHT),
+                            Image.Resampling.LANCZOS)
+            working = ImageOps.exif_transpose(image).convert("RGBA")
+            if image.getexif().get(274) in {5, 6, 7, 8}:
+                shape.reverse()
             rgba = np.asarray(working, dtype=np.float32) / 255.0
             rgb = rgba[..., :3]
             alpha = rgba[..., 3]
@@ -407,7 +409,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "colour_entropy": round(colour_entropy, 3),
             "significant_colours": significant_colours,
         }
-    if saturation > 0.12 and colour_entropy > 2.2:
+    if saturation > 0.12:
         return {
             "kind": "colour-map",
             "confidence": 0.55,
@@ -726,138 +728,25 @@ def _resize_rgb(rgb: Optional[np.ndarray], width: int,
                       dtype=float) / 255.0
 
 
-def _border_connected(mask: np.ndarray) -> np.ndarray:
-    """Keep candidate water connected to the map edge.
-
-    Political regions can use exactly the same blue as the sea.  Their coast
-    outline separates them spatially, while the actual ocean reaches the map
-    edge.  That spatial fact is much more reliable than asking brightness to
-    distinguish two intentionally similar inks.
-    """
-    mask = np.asarray(mask, dtype=bool)
-    height, width = mask.shape
-    reached = np.zeros_like(mask)
-    depth = max(1, min(height, width) // 80)
-    ys, xs = np.nonzero(mask & (
-        (np.arange(height)[:, None] < depth)
-        | (np.arange(height)[:, None] >= height - depth)
-        | (np.arange(width)[None, :] < depth)
-        | (np.arange(width)[None, :] >= width - depth)))
-    queue = deque()
-    for y, x in zip(ys.tolist(), xs.tolist()):
-        if not reached[y, x]:
-            reached[y, x] = True
-            queue.append((y, x))
-    while queue:
-        y, x = queue.popleft()
-        for ny, nx in ((y - 1, x), (y + 1, x),
-                       (y, (x - 1) % width), (y, (x + 1) % width)):
-            if 0 <= ny < height and mask[ny, nx] and not reached[ny, nx]:
-                reached[ny, nx] = True
-                queue.append((ny, nx))
-    return reached
-
-
 def _colour_map_land(rgb: np.ndarray, alpha: Optional[np.ndarray] = None,
                      ocean_sensitivity: float = 0.22
                      ) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """Infer coastlines from a finished colour or political map.
-
-    The sea palette is learned from colours that reach the map edge.  Blue
-    families are preferred when present, but a sepia or monochrome map can
-    still fall back to the dominant edge colours.  Only edge-connected
-    candidates become ocean, which stops a blue political fill inside a dark
-    coastline from turning into an inland sea.
-    """
-    rgb = np.asarray(rgb, dtype=float)
-    height, width = rgb.shape[:2]
-    sensitivity = min(0.60, max(0.05, float(ocean_sensitivity)))
-    quantized = Image.fromarray(
-        np.clip(rgb * 255.0, 0, 255).astype(np.uint8), mode="RGB").quantize(
-            colors=24, method=Image.Quantize.MEDIANCUT,
-            dither=Image.Dither.NONE)
-    labels = np.asarray(quantized, dtype=np.int16)
-    count = int(labels.max()) + 1
-    palette = np.asarray(quantized.getpalette(), dtype=float).reshape(-1, 3)
-    centres = palette[:count] / 255.0
-
-    edge_depth = max(2, min(height, width) // 32)
-    edge = np.zeros((height, width), dtype=bool)
-    edge[:edge_depth, :] = edge[-edge_depth:, :] = True
-    edge[:, :edge_depth] = edge[:, -edge_depth:] = True
-    all_counts = np.bincount(labels.ravel(), minlength=count).astype(float)
-    edge_counts = np.bincount(labels[edge].ravel(), minlength=count).astype(float)
-    all_share = all_counts / max(float(all_counts.sum()), 1.0)
-    edge_share = edge_counts / max(float(edge_counts.sum()), 1.0)
-
-    blue = ((centres[:, 2] - centres[:, 0]) > 0.055) \
-        & ((centres[:, 2] - centres[:, 1]) > 0.012) \
-        & ((centres.max(axis=1) - centres.min(axis=1)) > 0.10)
-    blue_at_edge = float(edge_share[blue].sum())
-    selected = np.zeros(count, dtype=bool)
-    used_blue_convention = blue_at_edge >= 0.08
-    if used_blue_convention:
-        # Include coastal bathymetric bands even when a particular shade does
-        # not itself reach the outer image border.
-        selected = blue & ((all_share >= 0.002) | (edge_share >= 0.002))
-    else:
-        # Non-blue maps need a cautious fallback. Prefer colours unusually
-        # concentrated on the edge, then cover at most three quarters of it.
-        affinity = edge_share / np.maximum(all_share, 1e-9)
-        order = np.argsort(-(edge_share * np.minimum(affinity, 4.0)))
-        covered = 0.0
-        for index in order:
-            if edge_share[index] < 0.01 or covered >= 0.72:
-                break
-            selected[index] = True
-            covered += float(edge_share[index])
-
-    if not selected.any():
-        selected[int(np.argmax(edge_counts))] = True
-
-    selected_centres = centres[selected]
-    distance2 = np.min(np.sum(
-        (rgb[..., None, :] - selected_centres[None, None, ...]) ** 2,
-        axis=-1), axis=-1)
-    close_to_ocean = distance2 <= sensitivity ** 2
-    if used_blue_convention:
-        # A loose hue guard keeps beige and green political fills out even if
-        # their luminance lies close to a pale coastal-water band.
-        hue_guard = (rgb[..., 2] - rgb[..., 0] > 0.015) \
-            & (rgb[..., 2] - rgb[..., 1] > -0.025) \
-            & ((rgb.max(axis=2) - rgb.min(axis=2)) > 0.08)
-        candidate = close_to_ocean & hue_guard
-    else:
-        candidate = close_to_ocean
-    if alpha is not None:
-        candidate |= np.asarray(alpha) < 0.5
-
-    # Rivers and decorative blue strokes run from land to sea. If they remain
-    # in the candidate mask they become tunnels through which every blue map
-    # symbol can join the ocean. A scale-aware binary opening removes those
-    # narrow strokes, then restores the edge of broad water bodies.
-    line_radius = max(1, int(round(min(height, width) / 480.0)))
-    broad_water = _blur(candidate.astype(float), line_radius) > 0.999
-    broad_water = _blur(broad_water.astype(float), line_radius) > 0.001
-    water = _border_connected(broad_water)
-    land = ~water
-    diagnostics = {
-        "method": "edge-connected ocean palette",
-        "ocean_sensitivity": round(sensitivity, 3),
-        "blue_water_convention": used_blue_convention,
-        "blue_share_at_edge": round(blue_at_edge, 4),
-        "ocean_palette_colours": int(selected.sum()),
-        "line_cleanup_radius": line_radius,
-        "edge_water_share": round(float(water[edge].mean()), 4),
-    }
-    return land, diagnostics
+    """Use the same bounded colour reader as Draw your world."""
+    from .outline_detection import segment_land
+    pixels = np.clip(np.asarray(rgb) * 255, 0, 255).astype(np.uint8)
+    opacity = None if alpha is None else np.clip(alpha * 255, 0, 255).astype(np.uint8)
+    sensitivity = min(100, max(0, (float(ocean_sensitivity) - 0.08) * 250))
+    land, details = segment_land(pixels, opacity, {
+        "mode": "colour", "sensitivity": sensitivity, "min_area": 1})
+    return land, {**details, "method": "shared coastline reader",
+                  "ocean_sensitivity": round(float(ocean_sensitivity), 3)}
 
 
 def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    sea_level: float, ocean_sensitivity: float,
-                   operations: Sequence[Mapping[str, Any]]
+                   operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
                    ) -> Tuple[np.ndarray, Dict[str, Any]]:
-    if kind in ("colour-map", "hypsometric-map", "contour-map"):
+    if kind in ("colour-map", "hypsometric-map"):
         land, diagnostics = _colour_map_land(
             cleaned.get("rgb"), cleaned.get("alpha"), ocean_sensitivity)
         # Inversion happens to luminance in apply_operations. A colour map is
@@ -866,6 +755,15 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                for step in operations or []):
             land = ~land
         return land, diagnostics
+    rgb = cleaned.get("rgb")
+    if rgb is not None and (kind == "contour-map" or kind == "land-water" and (
+            auto_mask or np.mean(np.ptp(rgb, axis=2)) > 0.06)):
+        from .outline_detection import segment_land
+        pixels = np.clip(rgb * 255, 0, 255).astype(np.uint8)
+        land, details = segment_land(pixels, options={"mode": "auto", "min_area": 1})
+        if any((step or {}).get("op") == "invert" for step in operations or []):
+            land = ~land
+        return land, details
     if kind == "transparent-mask":
         alpha = cleaned.get("alpha")
         if alpha is None:
@@ -904,33 +802,18 @@ def preview(source: Mapping[str, Any],
         else detected["kind"]
 
     cleaned = apply_operations(source, operations)
+    trace_land, interpretation, despeckled = _confirmed_land(
+        cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
+        auto_mask=kind in ("", "auto"))
+    before_land, _before_diagnostics = _land_for_kind(
+        source, resolved_kind, sea_level, ocean_sensitivity, (),
+        auto_mask=kind in ("", "auto"))
+    from .outline_detection import _resize_mask
+    land, _ = _resize_mask(trace_land, width, height)
+    before_land, _ = _resize_mask(before_land, width, height)
     cleaned = dict(cleaned)
     cleaned["field"] = _resize(cleaned["field"], width, height)
     cleaned["rgb"] = _resize_rgb(cleaned.get("rgb"), width, height)
-    if cleaned.get("alpha") is not None:
-        cleaned["alpha"] = _resize(cleaned["alpha"], width, height)
-
-    before = {
-        "field": _resize(np.asarray(source["field"], dtype=float),
-                         width, height),
-        "rgb": _resize_rgb(source.get("rgb"), width, height),
-        "alpha": (_resize(source["alpha"], width, height)
-                  if source.get("alpha") is not None else None),
-    }
-    before_land, _before_diagnostics = _land_for_kind(
-        before, resolved_kind, sea_level, ocean_sensitivity, ())
-
-    land, interpretation = _land_for_kind(
-        cleaned, resolved_kind, sea_level, ocean_sensitivity, operations)
-    despeckled = 0
-    for step in operations or []:
-        if str((step or {}).get("op") or "") == "despeckle":
-            land, despeckled = _despeckle(
-                land, max(1, int(step.get("min_cells", 6))))
-            land, thin_removed = _remove_thin_land_artifacts(land)
-            land, label_removed = _remove_label_marks(land)
-            despeckled += thin_removed + label_removed
-
     # Drainage on the surface the author would actually get. A coastline that
     # routes no water is usually a coastline read the wrong way round.
     elevation_field = cleaned["field"]
@@ -961,6 +844,7 @@ def preview(source: Mapping[str, Any],
         },
         "drainage": drainage,
         "land_mask": land,
+        "_trace_land": trace_land,
         "elevation": elevation,
         "note": ("This is what Atlas reads, not what it will build. Every "
                  "layer below the surface is re-simulated on it. The land "
@@ -1160,11 +1044,11 @@ def _reading_shape(shape) -> Tuple[int, int]:
 
 def _confirmed_land(cleaned: Mapping[str, Any], resolved: str, sea_level: float,
                     ocean_sensitivity: float,
-                    operations: Sequence[Mapping[str, Any]]
+                    operations: Sequence[Mapping[str, Any]], *, auto_mask: bool = False
                     ) -> Tuple[np.ndarray, Dict[str, Any], int]:
     """The land mask the author confirms: the kind's reading plus despeckling."""
     land, interpretation = _land_for_kind(
-        cleaned, resolved, sea_level, ocean_sensitivity, operations)
+        cleaned, resolved, sea_level, ocean_sensitivity, operations, auto_mask=auto_mask)
     specks_removed = 0
     for step in operations or []:
         if str((step or {}).get("op") or "") == "despeckle":
@@ -1295,7 +1179,7 @@ def inspect(data: bytes, filename: str = "",
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
     # The coastline as a plain mask, so the trace viewer can start from it.
-    result["land_mask_data_url"] = render_mask_data_url(land)
+    result["land_mask_data_url"] = render_mask_data_url(result.pop("_trace_land"))
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -1448,7 +1332,8 @@ def prepare_generation(data: bytes, filename: str = "",
         raise ValueError(f"A {resolved} interpretation needs a colour image")
     cleaned = apply_operations(source, operations)
     land, interpretation, specks_removed = _confirmed_land(
-        cleaned, resolved, sea_level, ocean_sensitivity, operations)
+        cleaned, resolved, sea_level, ocean_sensitivity, operations,
+        auto_mask=kind in ("", "auto"))
 
     land_share = float(land.mean())
     if land_share < 0.005 or land_share > 0.995:

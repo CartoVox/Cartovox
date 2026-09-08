@@ -55,3 +55,28 @@ def test_old_requests_and_changed_options_cannot_apply_stale_masks():
     run = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=20)
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout) == {"applies": 0, "zero": 0, "gap": 0}
+
+
+def test_paint_and_protection_survive_a_different_detection():
+    source = r"""
+      const {paintOverride, protectRegion, composeMask}=require(MODULE);
+      const w=40,h=20,base=new Uint8Array(w*h), edits=new Int16Array(w*h).fill(-1),locks=new Uint8Array(w*h);
+      for(let y=5;y<15;y++)for(let x=10;x<25;x++)base[y*w+x]=255;
+      paintOverride(edits,locks,w,h,12,8,2,0);
+      let corrected=composeMask(base,edits);
+      if(corrected[8*w+12]!==0 || corrected[12*w+20]!==255)throw Error('brush failed');
+      protectRegion(corrected,edits,locks,w,h,20,12);
+      const savedEdits=edits.slice(),savedLocks=locks.slice();
+      paintOverride(edits,locks,w,h,20,12,3,0);
+      const changed=new Uint8Array(w*h);
+      corrected=composeMask(changed,edits);
+      if(corrected[12*w+20]!==255 || corrected[8*w+12]!==0 || corrected[0]!==0)throw Error('lock did not preserve coast');
+      if(corrected[12*w+25]!==0)throw Error('outside shore changed');
+      edits.fill(-1);locks.fill(0);
+      paintOverride(edits,locks,w,h,20,12,3,0);
+      if(composeMask(base,edits)[12*w+20]!==0)throw Error('reset did not release lock');
+      process.stdout.write(JSON.stringify({protected:savedLocks.some(v=>v===1),painted:savedEdits.some(v=>v===0)}));
+    """.replace("MODULE", json.dumps(str(ROOT / "web/coastline-detection.js")))
+    run = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=20)
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == {"protected": True, "painted": True}

@@ -22,7 +22,6 @@ MAX_PIXELS = 160_000_000
 MAX_WORKING_PIXELS = 4_000_000
 MAX_EDGE = 4096
 MAX_BYTES = 32 * 1024 * 1024
-CANVAS_SIZES = {(1024, 512), (2048, 1024), (3072, 1536)}
 MODES = {"auto", "colour", "line-art", "light-land", "dark-land", "alpha"}
 
 
@@ -60,11 +59,7 @@ def _read(raw: bytes):
             pixels = np.asarray(rgba)
     except (OSError, Image.DecompressionBombError) as exc:
         raise ValueError("That reference image could not be read.") from exc
-    # Transparent RGB can contain arbitrary black; composite it for colour reads.
-    alpha = pixels[..., 3]
-    rgb = (pixels[..., :3].astype(np.float32) * (alpha[..., None] / 255)
-           + 255 - alpha[..., None]).astype(np.uint8)
-    return rgb, alpha, original
+    return pixels[..., :3], pixels[..., 3], original
 
 
 def _components(mask):
@@ -148,7 +143,7 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     lab_float = lab.astype(np.float32)
     for centre in palette_lab:
         delta = lab_float - centre
-        delta[..., 0] *= 0.55
+        delta[..., 0] *= 0.15
         distance = np.minimum(distance, np.sum(delta ** 2, axis=2))
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
     centre_hsv = cv2.cvtColor(centres[None, ...], cv2.COLOR_RGB2HSV)[0].astype(np.float32)
@@ -158,14 +153,21 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     primary = int(np.argmax([counts[np.argmin(np.sum((palette.astype(float) - colour) ** 2, axis=1))]
                              for colour in centres]))
     ocean_hsv = centre_hsv if water_samples else centre_hsv[[primary]]
-    if np.max(ocean_hsv[:, 1]) >= 20:
+    if blue_ocean and np.max(ocean_hsv[:, 1]) >= 20:
         candidate = np.zeros(barriers.shape, bool)
         for hue, saturation, _value in ocean_hsv:
             dh = np.abs(hsv[..., 0] - hue)
             dh = np.minimum(dh, 180 - dh)
-            candidate |= (dh <= 3 + sensitivity * 0.07) & (hsv[..., 1] >= max(6, saturation * 0.35))
+            candidate |= ((dh <= 3 + sensitivity * 0.07)
+                          & (hsv[..., 1] >= max(6, saturation * 0.35))
+                          & (hsv[..., 2] >= _value * 0.55))
     else:
         candidate = distance <= (3 + sensitivity * 0.12) ** 2
+    if cleanup:
+        # Grid lines and rivers must not connect a pale blue political fill
+        # to the outside ocean. Opening closes these one-pixel tunnels.
+        candidate = cv2.morphologyEx(candidate.astype(np.uint8), cv2.MORPH_OPEN,
+                                    np.ones((3, 3), np.uint8)) != 0
     land = ~candidate
     # Thin disconnected neutral ink is decoration; coloured compact islets
     # keep their full mask. This never applies to explicit alpha/flat masks.
@@ -230,7 +232,7 @@ def _line_land(gray, edges, samples, gap):
     ids = np.unique(labels[edge & ~barriers])
     water_samples = [(x, y) for x, y, kind in samples if kind == "water"]
     if water_samples:
-        ids = np.array([labels[y, x] for x, y in water_samples])
+        ids = np.append(ids, [labels[y, x] for x, y in water_samples])
     elif count > 1:
         # A decorative rectangular frame can disconnect the ocean from the
         # image border. Include the largest bright region as a second cue.
@@ -288,7 +290,13 @@ def _png(array):
     return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
 
 
-def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
+def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
+                 options: dict[str, Any] | None = None) -> tuple[np.ndarray, dict]:
+    """Shared coastline reader. RGB/alpha are bounded uint8 working pixels.
+
+    Explicit light/dark modes preserve mask polarity; auto infers polarity
+    from the border. Heightfields are deliberately handled by the importer.
+    """
     options = options or {}
     mode = options.get("mode", "auto")
     if mode not in MODES:
@@ -296,11 +304,14 @@ def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
     sensitivity = _number(options, "sensitivity", 35, 0, 100)
     gap = int(_number(options, "close_gaps", 1, 0, 3))
     minimum = int(_number(options, "min_area", 4, 1, 1000))
-    width = int(_number(options, "width", 1024, 1, 3072))
-    height = int(_number(options, "height", 512, 1, 1536))
-    if (width, height) not in CANVAS_SIZES:
-        raise ValueError("Choose one of the drawing canvas sizes.")
-    rgb, alpha, original = _read(raw)
+    rgb = np.ascontiguousarray(rgb, dtype=np.uint8)
+    if alpha is None:
+        alpha = np.full(rgb.shape[:2], 255, np.uint8)
+    elif np.any(alpha < 255):
+        # Hidden transparent RGB is arbitrary; every entry point sees the
+        # same composited colours that the reference viewer displays.
+        rgb = (rgb.astype(np.float32) * (alpha[..., None] / 255)
+               + 255 - alpha[..., None]).astype(np.uint8)
     samples = _samples(options, rgb.shape[1], rgb.shape[0])
     smooth, gray, edges = _edges(rgb, sensitivity, gap)
     warnings = []
@@ -316,7 +327,9 @@ def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
             count, labels, stats, _ = _components(~dark)
             outside = set(np.unique(labels[_border(dark, 1)]).tolist())
             enclosed_light = sum(int(stats[i, cv2.CC_STAT_AREA]) for i in range(1, count) if i not in outside)
-            mode = "line-art" if dark.mean() < 0.24 and border_dark < 0.5 and enclosed_light > dark.size * 0.005 else (
+            thickness = cv2.distanceTransform(dark.astype(np.uint8), cv2.DIST_L2, 3)
+            thin_ink = not dark.any() or np.percentile(thickness[dark], 90) <= max(3, min(dark.shape) * 0.008)
+            mode = "line-art" if thin_ink and dark.mean() < 0.24 and border_dark < 0.5 and enclosed_light > dark.size * 0.005 else (
                 "light-land" if border_dark > 0.5 else "dark-land")
         else:
             mode = "colour"
@@ -333,6 +346,7 @@ def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
     else:
         land, lab, blue = _colour_land(smooth, edges, samples, sensitivity,
                                       cleanup=options.get("cleanup", True) is not False)
+        land[alpha < 128] = False
         if not blue:
             warnings.append("Water was inferred from edge colours. Mark a water area if the map has a border or unusual colours.")
         land = _correct_samples(land, lab, edges, samples, sensitivity)
@@ -342,6 +356,19 @@ def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
     if options.get("invert"):
         land = ~land
     land, removed = _drop_small(land, minimum)
+    return land, {"method": mode, "removed_regions": removed, "warnings": warnings}
+
+
+def detect_outline(raw: bytes, options: dict[str, Any] | None = None) -> dict:
+    options = options or {}
+    width = int(_number(options, "width", 1024, 8, 4096))
+    height = int(_number(options, "height", 512, 8, 4096))
+    if width * height > 4_718_592:
+        raise ValueError("Use a detection canvas with at most 4.7 million pixels.")
+    rgb, alpha, original = _read(raw)
+    land, details = segment_land(rgb, alpha, options)
+    mode, warnings = details["method"], details["warnings"]
+    removed = details["removed_regions"]
     land, preserved = _resize_mask(land, width, height)
     if mode == "colour" and options.get("cleanup", True) is not False:
         count, labels, stats, _ = _components(~land)

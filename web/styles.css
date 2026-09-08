@@ -7908,7 +7908,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .coast-detect-panel .coast-detect-check { display: flex; align-items: center; }
 .coast-detect-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .coast-detect-actions [aria-pressed=true] { color: var(--accent-hi); background: var(--accent-dim); border-color: var(--accent-line); }
-.coast-detect-panel.is-marking > :not(.coast-detect-heading):not(.coast-detect-actions):not(#coast-detect-status) { display: none; }
+.coast-detect-panel.is-marking:not(.is-painting) > :not(.coast-detect-heading):not(.coast-detect-actions):not(#coast-detect-status):not(#import-coast-status) { display: none; }
+.coast-detect-panel.is-painting > :not(.coast-detect-heading):not(details):not([role="status"]) { display: none; }
+.coast-detect-panel.is-painting > details:not(:has([id$="paint-land"])) { display: none; }
 @media (max-width: 700px) {
   .coast-detect-panel { top: auto; bottom: 8px; left: 8px; right: 8px; width: auto; max-height: 42%; padding: 10px; }
 }
@@ -8463,8 +8465,10 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .import-viewer-toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
   padding: 8px 14px; border-bottom: 1px solid var(--line);
-  background: var(--bg-panel);
+  background: var(--bg-panel); max-height: 26vh; overflow: auto; flex-shrink: 0;
 }
+#import-viewer-trace-tools { flex-wrap: wrap; width: 100%; }
+#import-viewer-trace-tools label { font-size: 0.75rem; display: inline-flex; align-items: center; gap: 5px; }
 .import-viewer-group { display: inline-flex; align-items: center; gap: 6px; }
 .import-viewer-group span, .import-viewer-group .switch-text { font-size: 0.7rem; color: var(--ink-3); }
 .import-viewer-zoom { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -8881,3 +8885,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-art-list { width:100%; }
 .render-caption-row select { width:100%; min-width:0; }
 .render-caption-path { grid-column:1 / -1; }
+
+@media (max-width: 700px) {
+  .import-viewer-content { height: 94dvh; }
+  .import-viewer-foot #import-viewer-help { display: none; }
+  .import-viewer-stage { min-height: 220px; }
+}

@@ -425,3 +425,35 @@ def test_viewer_loads_before_the_workshop_and_the_modal_exists():
         assert f'id="{identifier}"' in index
     assert "window.AtlasImportViewer.create({" in app
     assert "viewer: importViewerDomain," in app
+
+
+def test_magnetic_tracing_follows_a_bent_edge_and_falls_back_on_blank_paper():
+    result = _run("""
+      const w=100,h=80,cost=new Float32Array(w*h).fill(16);
+      // A bent coastline: the direct diagonal cuts across featureless land.
+      for(let x=20;x<=70;x++)cost[20*w+x]=1;
+      for(let y=20;y<=60;y++)cost[y*w+70]=1;
+      const path=viewerModule.magneticPath({cost,width:w,height:h},[20,20],[70,60],w,h);
+      const blank=viewerModule.magneticPath({cost:new Float32Array(w*h).fill(16),width:w,height:h},[20,20],[70,60],w,h);
+      process.stdout.write(JSON.stringify({path,blank}));
+    """)
+    assert any(abs(x - 70) <= 2 and abs(y - 20) <= 2 for x, y in result["path"])
+    assert result["path"][0] == [20, 20] and result["path"][-1] == [70, 60]
+    assert result["blank"] == [[20, 20], [70, 60]]
+
+
+def test_trace_keeps_archipelagos_above_the_old_limit_and_reports_removed_features():
+    result = _run("""
+      const w=240,h=120,mask=new Uint8Array(w*h);
+      for(let y=4;y<116;y+=7)for(let x=4;x<236;x+=7)
+        for(let dy=0;dy<3;dy++)for(let dx=0;dx<3;dx++)mask[(y+dy)*w+x+dx]=1;
+      let fineReport,coarseReport,limitedReport;
+      const fine=viewerModule.traceMask(mask,w,h,{tolerance:.25,minArea:1,onSummary:s=>fineReport=s});
+      const coarse=viewerModule.traceMask(mask,w,h,{minArea:20,onSummary:s=>coarseReport=s});
+      viewerModule.traceMask(mask,w,h,{minArea:1,maxPolygons:10,onSummary:s=>limitedReport=s});
+      process.stdout.write(JSON.stringify({fine:fine.length,coarse:coarse.length,fineReport,coarseReport,limitedReport}));
+    """)
+    assert result["fine"] > 240
+    assert result["fineReport"]["removed"] == 0
+    assert result["coarse"] == 0 and result["coarseReport"]["removed"] == result["fine"]
+    assert result["limitedReport"]["limited"] is True

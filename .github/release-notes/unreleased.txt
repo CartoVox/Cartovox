@@ -96,6 +96,14 @@ These changes are in development and have not been assigned to a published relea
 - Restore books and chapters from the manuscript Trash panel. Atlas keeps the prose, planning card, order and chapter history together and never empties manuscript trash automatically.
 - Search world pages beside the text, read them without leaving the draft and insert a selected page as a portable `[[wiki link]]` at the caret.
 
+## Coastline detection and assisted tracing
+
+- Import and Draw now share the same coastline reader. Fixed pale-blue oceans reading as all land, dark continents with lakes being mistaken for line drawings, sepia maps losing their land, and lake marks turning the outside ocean into land.
+- Paint land or water directly on either detection preview. Protect finished regions, undo corrections, and retain edits through another detection pass.
+- Import traces use the detailed working mask, with selectable smoothing, a minimum island area and a report of removed outlines. Large archipelagos can exceed the former 240-outline limit.
+- Magnetic tracing follows nearby image edges between anchors in the import editor and Draw's Outline tool. Manual tracing remains available.
+- Auto-detected mask polarity is retained when a confirmed import is prepared for generation.
+
 ## Automatic coastlines in Draw your world
 
 - Loading a reference image now previews detected land boundaries and islands. Apply the coastline as one undoable change, then continue sculpting and tracing.

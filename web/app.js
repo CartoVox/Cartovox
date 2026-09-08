@@ -646,6 +646,9 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
 
 const importViewerDomain = window.AtlasImportViewer.create({
   document,
+  coastlineDetection: window.AtlasCoastlineDetection,
+  fetch: (...args) => window.fetch(...args),
+  AbortController: window.AbortController,
   escapeHtml,
   requestConfirmation,
   Image: window.Image,
@@ -657,6 +660,7 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
   document,
   fetch: (...args) => window.fetch(...args),
   coastlineDetection: window.AtlasCoastlineDetection,
+  tracing: window.AtlasImportViewer,
   AbortController: window.AbortController,
   storage: localStorage,
   Image: window.Image,

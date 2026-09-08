@@ -381,7 +381,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         source_bytes,
         supplied_name,
         operations,
-        kind=str(interpretation.get("kind") or ""),
+        kind=str(interpretation.get("requested_kind", interpretation.get("kind")) or ""),
         sea_level=float(interpretation.get("sea_level", 0.5)),
         ocean_sensitivity=float(interpretation.get(
             "ocean_sensitivity", 0.22)),

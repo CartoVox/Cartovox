@@ -158,7 +158,7 @@ def test_exif_orientation_matches_reference_display():
     assert mask[150, 850] and not mask[150, 150]
 
 
-@pytest.mark.parametrize("options", [{"sensitivity": float("nan")}, {"width": 1500},
+@pytest.mark.parametrize("options", [{"sensitivity": float("nan")}, {"width": 4097},
                                      {"min_area": -1}, {"samples": [{"x": 2, "y": 0, "kind": "water"}]},
                                      {"mode": "imaginary"}])
 def test_invalid_options_are_rejected(options):
@@ -176,3 +176,42 @@ def test_api_rejects_bad_upload_and_returns_a_local_preview():
         "options": {"mode": "light-land"}}, context={})
     assert response.status == 200
     assert response.body["mask_data_url"].startswith("data:image/png;base64,")
+
+
+def test_marking_a_line_art_lake_preserves_the_outside_ocean():
+    image = Image.new("RGB", (1024, 512), "white")
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((250, 90, 650, 430), outline="black", width=3)
+    pen.ellipse((400, 180, 500, 280), outline="black", width=3)
+    result = detector.detect_outline(encoded(image), {"mode": "line-art", "samples": [
+        {"x": 450 / 1024, "y": 230 / 512, "kind": "water"}]})
+    mask = mask_of(result)
+    assert not mask[50, 50] and not mask[230, 450]
+    assert mask[150, 450]
+    assert 0.15 < result["land_share"] < 0.25
+
+
+def test_solid_dark_continent_with_a_lake_is_not_mistaken_for_ink():
+    image = Image.new("RGB", (1024, 512), "white")
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((300, 140, 620, 400), fill="black")
+    pen.ellipse((400, 210, 520, 310), fill="white")
+    result = detector.detect_outline(encoded(image))
+    assert result["method"] == "dark-land"
+    mask = mask_of(result)
+    assert mask[175, 450] and not mask[260, 450] and not mask[50, 50]
+
+
+def test_sepia_land_and_water_are_distinguished_by_more_than_hue():
+    image = Image.new("RGB", (1024, 512), (225, 205, 170))
+    ImageDraw.Draw(image).ellipse((300, 140, 620, 400), fill=(120, 85, 50))
+    mask = mask_of(detector.detect_outline(encoded(image)))
+    assert mask[260, 450] and not mask[50, 50]
+
+
+def test_reference_detection_keeps_portrait_aspect_and_rejects_unbounded_output():
+    raw = encoded(Image.new("RGB", (80, 120), "white"))
+    result = detector.detect_outline(raw, {"width": 80, "height": 120})
+    assert mask_of(result).shape == (120, 80)
+    with pytest.raises(ValueError, match="million pixels"):
+        detector.detect_outline(raw, {"width": 4096, "height": 4096})

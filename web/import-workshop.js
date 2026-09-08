@@ -189,6 +189,7 @@
             .filter(([question, option]) => interviewApi?.option(upload.interview, question, option)));
           upload.interpretation = {
             kind: data.using_kind,
+            requested_kind: cleanup.kind,
             sea_level: seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
             complete_world: cleanup.complete_world,
@@ -623,7 +624,7 @@
         if (upload.traced && typeof upload.traced === 'object') {
           state.terrainImportUpload.traced = { ...upload.traced };
         }
-        cleanup.kind = interpretation.kind || 'auto';
+        cleanup.kind = interpretation.requested_kind || interpretation.kind || 'auto';
         cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
           ? Number(interpretation.sea_level) : null;
         cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))

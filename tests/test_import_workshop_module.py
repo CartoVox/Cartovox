@@ -77,6 +77,7 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         html:nodes['import-workshop'].innerHTML,original:original.src}));
     """)
     assert result["inspected"] is True
+    assert result["interpretation"]["requested_kind"] == "auto"
     assert result["calls"][0]["url"] == "/api/import-workshop/inspect"
     assert result["calls"][0]["method"] == "POST"
     assert result["calls"][0]["body"] == {

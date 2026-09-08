@@ -1568,6 +1568,7 @@
         islandSeed: 1,
         trace: null,          // reference image drawn over the canvas
         traceOpacity: 0.5,
+        traceEdges: null,
         selected: null,       // { kind: 'river' | 'label', index }
         labelEditor: null,    // { index } for an existing label, { x, y } for a new one
         lastLabelKind: 'place',
@@ -1583,7 +1584,7 @@
       let initialized = false;
       let traceLoadId = 0;
       const coastline = context.coastlineDetection?.create({
-        document: doc, Image: ImageClass, AbortController: context.AbortController,
+        document: doc, Image: ImageClass, createCanvas, AbortController: context.AbortController,
         fetch: (...args) => context.fetch(...args),
         getSize: () => ({ width: state.width, height: state.height }),
         isHd: () => Boolean(state.hd), redraw: requestDraw,
@@ -2830,6 +2831,10 @@
           requestDraw();
           return false;
         }
+        if (node('world-canvas-magnetic')?.checked && state.traceEdges) {
+          const path = context.tracing.magneticPath(state.traceEdges, outline.points.at(-1), outline.points[0], state.width, state.height);
+          outline.points.push(...path.slice(1, -1));
+        }
         pushHistory();
         state.outlines.push({ points: decimatePoints(outline.points, MAX_OUTLINE_POINTS) });
         state.selected = { kind: 'outline', index: state.outlines.length - 1 };
@@ -3461,6 +3466,7 @@
             if (loadId !== traceLoadId) return;
             if (state.hd) leaveHd();
             state.trace = image;
+            state.traceEdges = context.tracing?.imageEdges(image, createCanvas);
             setGroup('reference');
             coastline?.setReference(String(reader.result || ''));
             requestDraw();
@@ -3736,7 +3742,10 @@
         }
         if (event.button !== 0) return;
         const point = screenToCanvas(state.view, sx, sy);
-        if (coastline?.sample(point[0], point[1])) { event.preventDefault?.(); return; }
+        if (coastline?.sample(point[0], point[1])) {
+          if (Number.isInteger(event.pointerId)) node('world-canvas-stage')?.setPointerCapture?.(event.pointerId);
+          event.preventDefault?.(); return;
+        }
         if (!TOOLS[state.tool]) return;
         if (COVER_TOOL_IDS.includes(state.tool)) {
           if (state.hd) return;
@@ -3927,7 +3936,11 @@
               event.preventDefault?.();
               return;
             }
-            state.activeOutline.points.push(point);
+            if (node('world-canvas-magnetic')?.checked && state.traceEdges) {
+              const path = context.tracing.magneticPath(state.traceEdges,
+                state.activeOutline.points.at(-1), point, state.width, state.height);
+              state.activeOutline.points.push(...path.slice(1));
+            } else state.activeOutline.points.push(point);
           } else {
             const hit = outlineAt(sx, sy);
             if (hit >= 0) {
@@ -3972,6 +3985,8 @@
       }
 
       function onPointerMove(event) {
+        const coastPoint = screenToCanvas(state.view, ...pointerPosition(event));
+        if (coastline?.move(coastPoint[0], coastPoint[1])) return;
         if (!state.open) return;
         const [sx, sy] = pointerPosition(event);
         state.pointer = screenToCanvas(state.view, sx, sy);
@@ -4131,6 +4146,7 @@
       }
 
       function onPointerUp() {
+        coastline?.endStroke();
         if ((state.drag?.kind === 'vertex' || state.drag?.kind === 'moveVector') && state.drag.moved) {
           const { editable, before } = state.drag;
           state.drag = null;
@@ -4664,7 +4680,7 @@
           confirmLabel: 'Remove picture',
         }, () => {
           traceLoadId += 1;
-          state.trace = null;
+          state.trace = null; state.traceEdges = null;
           coastline?.setReference(null);
           requestDraw();
         }));

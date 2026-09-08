@@ -376,7 +376,7 @@ class PreviewTests(unittest.TestCase):
         self.assertGreater(intersection / union, 0.86)
         self.assertEqual(result["using_kind"], "colour-map")
         self.assertEqual(result["interpretation"]["method"],
-                         "edge-connected ocean palette")
+                         "shared coastline reader")
 
     def test_despeckling_removes_specks_without_moving_the_coast(self):
         rng = np.random.default_rng(5)
@@ -489,7 +489,9 @@ class InspectTests(unittest.TestCase):
         self.assertTrue(url.startswith("data:image/png;base64,"))
         with Image.open(io.BytesIO(base64.b64decode(url.partition(",")[2]))) as image:
             decoded = np.asarray(image.convert("L")) >= 128
-        land = np.asarray(result["_land"], dtype=bool)
+        source = iw.read_source(png_bytes(reference_map()), "t.png")
+        land = iw.preview(source, width=source["field"].shape[1],
+                          height=source["field"].shape[0])["land_mask"]
         self.assertEqual(decoded.shape, land.shape)
         self.assertTrue(np.array_equal(decoded, land))
 

@@ -215,7 +215,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         transparent_mask = requested_mode == "transparent-mask" or (
             requested_mode == "auto" and detected_kind == "transparent-mask")
         categorical = colour_map or transparent_mask \
-            or requested_mode == "land-water" or (
+            or requested_mode == "land-water" or detected_kind == "land-water" or (
             requested_mode == "auto"
             and float(whiteness.mean()) > 0.03
             and float(blue_water.mean()) > 0.03)
@@ -241,12 +241,12 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 applied_mode = ("contour-map" if requested_mode == "contour-map"
                                 else "colour-map")
         elif categorical:
-            # Dark neutral border ink is intentionally land, not a trench. It
-            # stays land when it touches the white interior, while isolated
-            # labels or marks in the ocean do not become islands.
-            near_white = grid.smooth(
-                whiteness.astype(float), passes=3, weight=0.8) > 0.05
-            categorical_land = (~blue_water) & (whiteness | near_white)
+            from .import_workshop import _land_for_kind
+            luminance = rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
+            categorical_land, interpretation = _land_for_kind(
+                {"rgb": rgb, "field": luminance}, "land-water",
+                float(cfg.terrain_sea_level_fraction), 0.22, (),
+                auto_mask=requested_mode == "auto")
             normalized = np.where(categorical_land, 0.72, 0.16).astype(np.float32)
             applied_mode = "land-water"
         else:

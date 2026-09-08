@@ -21,9 +21,9 @@
     const MIDPOINT_RADIUS_PX = 6;
     /* Auto trace reads the coastline mask at this width at most: enough for
        every bay, few enough points to edit by hand. */
-    const MAX_TRACE_EDGE = 1024;
-    const MAX_TRACE_POLYGONS = 240;
-    const MAX_TRACE_POINTS = 600;
+    const MAX_TRACE_EDGE = 2048;
+    const MAX_TRACE_POLYGONS = 4096;
+    const MAX_TRACE_POINTS = 4096;
 
     /* ---- pure geometry, shared with the node tests ---------------------- */
 
@@ -114,14 +114,6 @@
       return first.concat(second.slice(1, -1));
     }
 
-    function decimateRing(points, limit) {
-      if (points.length <= limit) return points;
-      const step = points.length / limit;
-      const out = [];
-      for (let i = 0; i < limit; i += 1) out.push(points[Math.floor(i * step)]);
-      return out;
-    }
-
     /* Marching squares over a land mask: every coastline as a closed ring
        of edge midpoints, walked with land on one fixed side, so a ring's
        turning direction says whether it encloses land or water. Rings are
@@ -197,11 +189,13 @@
         if (ring.length >= 3) rings.push(ring);
       }
       const shaped = rings
-        .map(ring => decimateRing(simplifyRing(ring, tolerance), maxPoints))
+        .map(ring => simplifyRing(ring, tolerance))
         .map(points => ({ points, area: signedArea(points) }))
         .filter(ring => ring.points.length >= 3 && Math.abs(ring.area) >= minArea)
-        .sort((a, b) => Math.abs(b.area) - Math.abs(a.area))
-        .slice(0, maxPolygons);
+        .sort((a, b) => Math.abs(b.area) - Math.abs(a.area));
+      options.onSummary?.({ found: rings.length, kept: Math.min(shaped.length, maxPolygons),
+        removed: rings.length - shaped.length, limited: shaped.length > maxPolygons || shaped.some(ring => ring.points.length > maxPoints) });
+      shaped.splice(maxPolygons);
       if (!shaped.length) return [];
       // The largest ring is an outer coast: it cannot sit inside anything.
       const landSign = Math.sign(shaped[0].area) || 1;
@@ -262,6 +256,87 @@
 
     /* ---- the browser controller ----------------------------------------- */
 
+    function edgeField(pixels, width, height) {
+      const cost = new Float32Array(width * height).fill(16);
+      for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        let strength = 0;
+        for (let c = 0; c < 3; c++) strength += Math.abs(pixels[(i + 1) * 4 + c] - pixels[(i - 1) * 4 + c])
+          + Math.abs(pixels[(i + width) * 4 + c] - pixels[(i - width) * 4 + c]);
+        cost[i] = 1 + 15 * (1 - Math.min(1, strength / 220));
+      }
+      return { cost, width, height };
+    }
+
+    function imageEdges(image, createCanvas) {
+      const scratch = createCanvas?.();
+      if (!scratch?.getContext) return null;
+      const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
+      const scale = Math.min(1, 1024 / Math.max(w, h));
+      scratch.width = Math.max(2, Math.round(w * scale)); scratch.height = Math.max(2, Math.round(h * scale));
+      const ctx = scratch.getContext('2d');
+      ctx.drawImage(image, 0, 0, scratch.width, scratch.height);
+      const pixels = ctx.getImageData(0, 0, scratch.width, scratch.height)?.data;
+      return pixels?.length ? edgeField(pixels, scratch.width, scratch.height) : null;
+    }
+
+    function magneticPath(field, from, to, imageWidth, imageHeight) {
+      if (!field) return [from, to];
+      const { cost, width, height } = field;
+      const sx = width / imageWidth, sy = height / imageHeight;
+      const point = p => [Math.max(0, Math.min(width - 1, Math.round(p[0] * sx))),
+        Math.max(0, Math.min(height - 1, Math.round(p[1] * sy)))];
+      const a = point(from), b = point(to);
+      const snap = p => {
+        let chosen = p[1] * width + p[0], best = cost[chosen];
+        for (let y = Math.max(0, p[1] - 8); y <= Math.min(height - 1, p[1] + 8); y++) {
+          for (let x = Math.max(0, p[0] - 8); x <= Math.min(width - 1, p[0] + 8); x++) {
+            const score = cost[y * width + x] + Math.hypot(x - p[0], y - p[1]) * 0.8;
+            if (score < best) { best = score; chosen = y * width + x; }
+          }
+        }
+        return chosen;
+      };
+      const start = snap(a), end = snap(b);
+      if (cost[start] > 10 || cost[end] > 10) return [from, to];
+      const left = Math.max(0, Math.min(a[0], b[0]) - 48), right = Math.min(width - 1, Math.max(a[0], b[0]) + 48);
+      const top = Math.max(0, Math.min(a[1], b[1]) - 48), bottom = Math.min(height - 1, Math.max(a[1], b[1]) + 48);
+      const distance = new Float32Array(cost.length).fill(Infinity), previous = new Int32Array(cost.length).fill(-1);
+      const heap = [];
+      const push = row => {
+        let i = heap.length; heap.push(row);
+        while (i > 0) { const parent = (i - 1) >> 1; if (heap[parent][0] <= row[0]) break;
+          heap[i] = heap[parent]; i = parent; } heap[i] = row;
+      };
+      const pop = () => {
+        const best = heap[0], last = heap.pop();
+        if (heap.length) { let i = 0;
+          while (2 * i + 1 < heap.length) { let child = 2 * i + 1;
+            if (child + 1 < heap.length && heap[child + 1][0] < heap[child][0]) child++;
+            if (heap[child][0] >= last[0]) break; heap[i] = heap[child]; i = child;
+          } heap[i] = last; } return best;
+      };
+      distance[start] = 0; push([0, start, 0]);
+      let remaining = 180000;
+      while (heap.length && remaining-- > 0) {
+        const [, i, travelled] = pop(); if (travelled > distance[i] + 0.001) continue;
+        if (i === end) break;
+        const x = i % width, y = Math.floor(i / width);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy || x + dx < left || x + dx > right || y + dy < top || y + dy > bottom) continue;
+          const next = (y + dy) * width + x + dx;
+          const step = Math.fround(travelled + Math.hypot(dx, dy) * (cost[i] + cost[next]) / 2);
+          if (step < distance[next]) { distance[next] = step; previous[next] = i;
+            push([step + Math.hypot(x + dx - end % width, y + dy - Math.floor(end / width)), next, step]); }
+        }
+      }
+      if (previous[end] < 0 || remaining <= 0) return [from, to];
+      const path = []; let i = end;
+      while (i >= 0) { path.push([i % width / sx, Math.floor(i / width) / sy]); if (i === start) break; i = previous[i]; }
+      path.reverse();
+      return [from, ...simplifyRun(path, 0.8 / Math.max(sx, sy)), to];
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const escapeHtml = context.escapeHtml || (value => String(value));
@@ -277,6 +352,9 @@
         open: false,
         mode: 'inspect',          // 'inspect' | 'trace'
         tool: 'pan',              // 'pan' | 'edit' | 'land' | 'water'
+        edges: null,
+        detectionSize: { width: 1024, height: 512 },
+        traceSummary: null,
         landMask: '',             // the coastline Atlas read, as a mask data URL
         view: { zoom: 1, x: 0, y: 0 },
         source: null,
@@ -298,6 +376,14 @@
       };
       const removeListeners = [];
       let initialized = false;
+      let revision = 0;
+      const coast = context.coastlineDetection?.create({
+        document: doc, Image: ImageClass, prefix: 'import-coast', createCanvas,
+        AbortController: context.AbortController, fetch: (...args) => context.fetch(...args),
+        requestConfirmation: context.requestConfirmation,
+        getSize: () => state.detectionSize, redraw: requestDraw,
+        applyMask: (image, result) => traceImage(image, result.width, result.height),
+      });
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -539,6 +625,8 @@
         ctx.strokeStyle = 'rgba(255,255,255,0.35)';
         ctx.lineWidth = 1;
         ctx.strokeRect(ox + 0.5, oy + 0.5, drawWidth, drawHeight);
+        coast?.draw(ctx, state.view.x, state.view.y,
+          state.sourceWidth * state.view.zoom, state.sourceHeight * state.view.zoom);
         state.polygons.forEach((polygon, index) => drawPolygon(ctx, polygon, true,
           { selected: index === state.selected }));
         if (state.active) drawPolygon(ctx, state.active, false);
@@ -630,49 +718,50 @@
          replaces what is drawn; Undo brings that back. */
       async function autoTrace() {
         if (!state.landMask || state.tracing) return false;
+        const request = revision;
         state.tracing = true;
         syncControls();
         try {
           const image = await loadImage(state.landMask);
+          if (request !== revision) return false;
           const scratch = createCanvas();
           const ctx = scratch?.getContext?.('2d');
           if (!image || !scratch || !ctx) {
             setStatusOnce('The coastline mask could not be read.');
             return false;
           }
-          const sourceWidth = image.naturalWidth || image.width;
-          const sourceHeight = image.naturalHeight || image.height;
-          const scale = Math.min(1, MAX_TRACE_EDGE / Math.max(1, sourceWidth));
-          const mw = Math.max(1, Math.round(sourceWidth * scale));
-          const mh = Math.max(1, Math.round(sourceHeight * scale));
-          scratch.width = mw; scratch.height = mh;
-          ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(image, 0, 0, mw, mh);
-          const pixels = ctx.getImageData(0, 0, mw, mh).data;
-          const mask = new Uint8Array(mw * mh);
-          for (let i = 0; i < mask.length; i += 1) mask[i] = pixels[i * 4] >= 128 ? 1 : 0;
-          const sx = state.sourceWidth / mw; const sy = state.sourceHeight / mh;
-          const polygons = traceMask(mask, mw, mh, { tolerance: 1.0, minArea: 6 })
-            .map(polygon => ({ kind: polygon.kind,
-              points: polygon.points.map(point => editablePoint([point[0] * sx, point[1] * sy])) }));
-          if (!polygons.length) {
-            setStatusOnce('Atlas found no coastline to trace in this map.');
-            return false;
-          }
-          rememberPolygons();
-          state.polygons = polygons;
-          state.active = null;
-          state.selected = -1;
-          const counts = polygonCounts(polygons);
-          state.tool = 'edit';
-          requestDraw();
-          setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outline${
-            counts.land + counts.water === 1 ? '' : 's'} from the coastline Atlas read. Drag their points to correct them; Undo brings back what was drawn before.`);
-          return true;
+          return traceImage(image, image.naturalWidth || image.width, image.naturalHeight || image.height);
         } finally {
-          state.tracing = false;
-          syncControls();
+          if (request === revision) { state.tracing = false; syncControls(); }
         }
+      }
+
+      function traceImage(image, sourceWidth, sourceHeight) {
+        const scratch = createCanvas(), ctx = scratch?.getContext?.('2d');
+        if (!ctx) return false;
+        const scale = Math.min(1, MAX_TRACE_EDGE / Math.max(sourceWidth, sourceHeight));
+        const mw = Math.max(1, Math.round(sourceWidth * scale)), mh = Math.max(1, Math.round(sourceHeight * scale));
+        scratch.width = mw; scratch.height = mh; ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, 0, 0, mw, mh);
+        const pixels = ctx.getImageData(0, 0, mw, mh).data, mask = new Uint8Array(mw * mh);
+        for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4] >= 128 ? 1 : 0;
+        const sx = state.sourceWidth / mw, sy = state.sourceHeight / mh;
+        const polygons = traceMask(mask, mw, mh, {
+          tolerance: Number(node('import-viewer-detail')?.value || 0.75),
+          minArea: Number(node('import-viewer-min-area')?.value || 1),
+          onSummary: summary => { state.traceSummary = summary; },
+        }).map(polygon => ({ kind: polygon.kind,
+          points: polygon.points.map(point => editablePoint([point[0] * sx, point[1] * sy])) }));
+        if (state.traceSummary?.limited) {
+          setStatusOnce('Too many outlines or points to edit safely. Increase smoothing or the minimum island size and trace again. Your existing outlines are kept.'); return false;
+        }
+        if (!polygons.length) { setStatusOnce('No coastline remains at this detail. Lower the minimum island size.'); return false; }
+        rememberPolygons(); state.polygons = polygons; state.active = null; state.selected = -1; state.tool = 'edit';
+        const counts = polygonCounts(polygons);
+        state.landMask = scratch.toDataURL?.('image/png') || state.landMask;
+        requestDraw();
+        setStatusOnce(`Auto-traced ${counts.land} land and ${counts.water} water outlines at ${mw} × ${mh}. ${state.traceSummary.removed} small outlines removed. Drag points to correct them; Undo restores your earlier outlines.`);
+        return true;
       }
 
       /* A message that stays until the next action replaces it. */
@@ -721,6 +810,10 @@
       function closeActive() {
         if (!state.active) return false;
         if (state.active.points.length >= 3) {
+          if (node('import-viewer-magnetic')?.checked && state.edges) {
+            const path = magneticPath(state.edges, state.active.points.at(-1), state.active.points[0], state.sourceWidth, state.sourceHeight);
+            state.active.points.push(...path.slice(1, -1));
+          }
           rememberPolygons();
           state.polygons = [...state.polygons, state.active];
         }
@@ -741,6 +834,7 @@
 
       function setTool(tool) {
         if (!TOOL_IDS.includes(tool)) return false;
+        coast?.stopMarking();
         // Pan pauses the outline being traced; the coast continues from the
         // same point once Land (or Water) is chosen again. Only a change of
         // kind, land to water or back, closes it: an outline is one kind
@@ -856,6 +950,7 @@
 
       function onPointerDown(event) {
         if (!state.open) return;
+        if (event.target?.closest?.('#import-coast-panel')) return;
         state.statusOverride = '';
         const [sx, sy] = pointerPosition(event);
         if (panning(event)) {
@@ -869,6 +964,11 @@
         }
         if (state.mode !== 'trace' || event.button !== 0) return;
         const point = screenToImage(state.view, sx, sy);
+        if (coast?.sample(point[0] / state.sourceWidth * state.detectionSize.width,
+          point[1] / state.sourceHeight * state.detectionSize.height)) {
+          if (Number.isInteger(event.pointerId)) node('import-viewer-stage')?.setPointerCapture?.(event.pointerId);
+          event.preventDefault?.(); return;
+        }
         if (state.tool === 'edit') {
           const selected = state.polygons[state.selected];
           if (selected) {
@@ -909,7 +1009,10 @@
           return;
         }
         if (!state.active) beginPolygon(state.tool, point);
-        else addPoint(point);
+        else if (node('import-viewer-magnetic')?.checked && state.edges) {
+          const path = magneticPath(state.edges, state.active.points.at(-1), point, state.sourceWidth, state.sourceHeight);
+          path.slice(1).forEach(p => addPoint(p));
+        } else addPoint(point);
         state.drag = { kind: 'draw', startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
         event.preventDefault?.();
         requestDraw();
@@ -917,6 +1020,9 @@
 
       function onPointerMove(event) {
         const [sx, sy] = pointerPosition(event);
+        const p = screenToImage(state.view, sx, sy);
+        if (coast?.move(p[0] / state.sourceWidth * state.detectionSize.width,
+          p[1] / state.sourceHeight * state.detectionSize.height)) return;
         if (!state.drag) {
           if (state.active && state.tool !== 'pan') {
             // Track the pointer so the first point lights up when it can
@@ -968,6 +1074,7 @@
       }
 
       function onPointerUp() {
+        coast?.endStroke();
         const drag = state.drag;
         state.drag = null;
         if (drag?.kind === 'pan' && drag.select && !drag.moved) {
@@ -982,6 +1089,7 @@
       }
 
       function onWheel(event) {
+        if (event.target?.closest?.('#import-coast-panel')) return;
         if (!state.open) return;
         event.preventDefault?.();
         const [sx, sy] = pointerPosition(event);
@@ -989,6 +1097,7 @@
       }
 
       function onDoubleClick(event) {
+        if (event.target?.closest?.('#import-coast-panel')) return;
         if (!state.open) return;
         event.preventDefault?.();
         if (state.mode === 'trace' && state.tool === 'edit') {
@@ -1057,6 +1166,9 @@
         const modal = node('import-viewer');
         if (!modal) return false;
         init();
+        const opening = ++revision;
+        state.tracing = false;
+        coast?.setReference(null);
         state.mode = options.mode === 'trace' ? 'trace' : 'inspect';
         state.tool = state.mode === 'trace' ? 'land' : 'pan';
         state.onTrace = options.onTrace || null;
@@ -1081,11 +1193,22 @@
         if (stage?.style) stage.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
         const [source, preview] = await Promise.all([
           loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
+        if (opening !== revision) return false;
         state.source = source;
         state.preview = preview;
         state.sourceWidth = source?.naturalWidth || source?.width || 0;
         state.sourceHeight = source?.naturalHeight || source?.height || 0;
         if (!state.sourceWidth || !state.sourceHeight) return false;
+        state.edges = state.mode === 'trace' ? imageEdges(source, createCanvas) : null;
+        if (coast && state.mode === 'trace') {
+          const working = createCanvas();
+          const ratio = Math.min(1, 2048 / Math.max(state.sourceWidth, state.sourceHeight));
+          working.width = Math.max(8, Math.round(state.sourceWidth * ratio));
+          working.height = Math.max(8, Math.round(state.sourceHeight * ratio));
+          working.getContext('2d').drawImage(source, 0, 0, working.width, working.height);
+          state.detectionSize = { width: working.width, height: working.height };
+          coast.setReference(working.toDataURL('image/png'));
+        }
         const title = node('import-viewer-title');
         if (title) {
           title.textContent = state.mode === 'trace'
@@ -1102,11 +1225,13 @@
         }
         modal.classList.remove('hidden');
         state.open = true;
+        syncControls();
         fit();
         return true;
       }
 
       function close() {
+        revision++; coast?.setReference(null);
         const modal = node('import-viewer');
         modal?.classList.add('hidden');
         state.open = false;
@@ -1180,6 +1305,7 @@
       }
 
       function dispose() {
+        revision++; coast?.dispose();
         removeListeners.splice(0).forEach(remove => remove());
         initialized = false;
         state.open = false;
@@ -1214,7 +1340,7 @@
       maskSize,
       rasterizeLandMask,
       traceMask,
-      simplifyRing,
+      simplifyRing, edgeField, imageEdges, magneticPath,
       signedArea,
       maskSummary,
       polygonCounts,

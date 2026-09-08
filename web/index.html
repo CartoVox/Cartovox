@@ -4209,7 +4209,11 @@
             <span class="switch-text"><strong>Interpreted coastline</strong></span>
           </label>
           <div class="import-viewer-group hidden" id="import-viewer-trace-tools" role="group" aria-label="Tracing tools">
+            <button type="button" class="btn btn-ghost btn-sm" id="import-coast-run">Detect coastline</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-auto-trace" disabled title="Start from the coastline Atlas read: every land and water outline it found, ready to edit. Replaces what is drawn; Undo brings it back.">Auto trace</button>
+            <label>Trace smoothing <select id="import-viewer-detail"><option value="0.25">Fine</option><option value="0.75" selected>Balanced</option><option value="2">Smooth</option></select></label>
+            <label>Minimum island area <input type="number" id="import-viewer-min-area" min="1" max="1000" value="1" style="width:5em"></label>
+            <label><input type="checkbox" id="import-viewer-magnetic">Magnetic tracing</label>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-pan" aria-pressed="false" title="Pan (P): move the map; an outline in progress waits. Click an outline to select it.">Pan</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-edit" aria-pressed="false" title="Edit (E): click an outline, then drag its points, pull new points from the hollow midpoints, double-click a point to remove it, or drag inside to move the whole outline.">Edit</button>
             <button type="button" class="btn btn-ghost btn-sm import-viewer-land" id="import-viewer-tool-land" aria-pressed="true" title="Land (L): outline a coast; click for corners, drag for detail">Land <b id="import-viewer-outline-count" class="world-canvas-count" hidden></b></button>
@@ -4223,6 +4227,52 @@
         </div>
         <div id="import-viewer-stage" class="import-viewer-stage" tabindex="0">
           <canvas id="import-viewer-canvas" aria-label="Uploaded map"></canvas>
+          <section id="import-coast-panel" class="coast-detect-panel" aria-labelledby="import-coast-title" hidden>
+            <div class="coast-detect-heading">
+              <h3 id="import-coast-title">Coastline preview</h3>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-coast-close" aria-label="Dismiss coastline preview">×</button>
+            </div>
+            <p class="side-note">Green follows detected land. Review the islands and coast before applying.</p>
+            <label>Map reading <select id="import-coast-mode">
+              <option value="auto">Auto</option><option value="colour">Colour map</option>
+              <option value="line-art">Line drawing</option><option value="light-land">Light land / dark water</option>
+              <option value="dark-land">Dark land / light water</option><option value="alpha">Transparent water</option>
+            </select></label>
+            <details>
+              <summary>Refine detection</summary>
+              <label>Water tolerance <input type="range" id="import-coast-sensitivity" min="0" max="100" value="35"></label>
+              <label>Close ink gaps <select id="import-coast-gaps">
+                <option value="0">Off · finest channels</option><option value="1" selected>Small gaps</option>
+                <option value="2">Medium gaps</option><option value="3">Larger gaps</option>
+              </select></label>
+              <label>Smallest island (image pixels) <input type="number" id="import-coast-minimum" min="1" max="1000" value="4"></label>
+              <label class="coast-detect-check"><input type="checkbox" id="import-coast-invert">Swap land and water</label>
+              <label class="coast-detect-check"><input type="checkbox" id="import-coast-cleanup" checked>Reduce labels and texture</label>
+              <p class="side-note">Turn cleanup off to keep ambiguous tiny marks. A small island and map lettering can look alike.</p>
+            </details>
+            <div class="coast-detect-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="import-coast-mark-water" aria-pressed="false">Mark water</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-coast-mark-land" aria-pressed="false">Mark land</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-coast-clear-samples" disabled>Clear marks</button>
+            </div>
+            <details>
+              <summary>Correct and protect</summary>
+              <div class="coast-detect-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="import-coast-paint-land" aria-pressed="false">Paint land</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="import-coast-paint-water" aria-pressed="false">Paint water</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="import-coast-protect" aria-pressed="false">Protect region</button>
+              </div>
+              <label>Correction radius <input id="import-coast-brush-size" type="range" min="1" max="80" value="12"></label>
+              <div class="coast-detect-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="import-coast-undo-edit" disabled>Undo correction</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="import-coast-reset-edit" disabled>Reset corrections</button>
+              </div>
+              <p class="side-note">Paint to fix the preview. Protect a finished region to keep it and its coastline through detection changes. Gold marks show protection.</p>
+            </details>
+            <p id="import-coast-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
+            <button type="button" class="btn btn-primary btn-sm" id="import-coast-apply" disabled>Use detection for tracing</button>
+            <p class="side-note">Creates editable outlines from this preview. Undo restores your previous outlines. Detection runs locally.</p>
+          </section>
         </div>
         <div class="modal-foot import-viewer-foot">
           <p id="import-viewer-help" class="side-note"></p>
@@ -4321,6 +4371,7 @@
               <input type="range" id="world-canvas-trace-opacity" min="0" max="1" step="0.05" value="0.5" aria-label="Reference image opacity" title="Reference image opacity">
               <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-trace-clear" disabled title="Remove the reference image">Clear</button>
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-run" disabled>Detect coastline</button>
+              <label title="With the Outline tool, click anchors to follow nearby reference-image edges. Drag for freehand control."><input type="checkbox" id="world-canvas-magnetic">Magnetic outlines</label>
             </div>
             </div>
             <div class="wc-brush" id="world-canvas-brush">
@@ -4372,6 +4423,20 @@
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-mark-land" aria-pressed="false">Mark land</button>
               <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-clear-samples" disabled>Clear marks</button>
             </div>
+            <details>
+              <summary>Correct and protect</summary>
+              <div class="coast-detect-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-paint-land" aria-pressed="false">Paint land</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-paint-water" aria-pressed="false">Paint water</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-protect" aria-pressed="false">Protect region</button>
+              </div>
+              <label>Correction radius <input id="coast-detect-brush-size" type="range" min="1" max="80" value="12"></label>
+              <div class="coast-detect-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-undo-edit" disabled>Undo correction</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="coast-detect-reset-edit" disabled>Reset corrections</button>
+              </div>
+              <p class="side-note">Paint to fix the preview. Protect a finished region to keep it and its coastline through detection changes. Gold marks show protection.</p>
+            </details>
             <p id="coast-detect-status" class="side-note" role="status" aria-live="polite" data-keep-note></p>
             <button type="button" class="btn btn-primary btn-sm" id="coast-detect-apply" disabled>Apply coastline</button>
             <p class="side-note">Sets land and water, keeping existing land elevations. Undo restores your drawing. Detection runs locally.</p>
