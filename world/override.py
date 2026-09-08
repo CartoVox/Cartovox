@@ -34,7 +34,7 @@ from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
 from .hydrology_export import write_hydrology_graph
-from .styles import STYLE_RENDERERS
+from .styles import STYLE_RENDERERS, PreparedStyleFields
 from .manager import register_world, worlds_dir
 import world.render as render
 import world.atlas as atlas
@@ -965,12 +965,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     step("rendering visual styles and vector exports", phase="styles")
     styles_dir = os.path.join(o, "styles")
     os.makedirs(styles_dir, exist_ok=True)
+    prepared_styles = PreparedStyleFields()
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
         sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
                        biome_id=biome_id, canopy=canopy, fantasy=fant,
-                       settle=settle)
+                       settle=settle, _prepared=prepared_styles)
         sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
 
+    del prepared_styles
     # Render Vector & GIS Bundle
     export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,
                          elevation=elev)

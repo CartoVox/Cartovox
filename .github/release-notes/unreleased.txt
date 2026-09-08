@@ -122,3 +122,9 @@ These changes are in development and have not been assigned to a published relea
 - Journey weather follows the actual wind-adjusted trip through arrival. Pending or failed weather requests cannot reuse an older departure's weather when saving a campaign journey. Changing Weather Year's frame count preserves the current seed and storm controls.
 - Manuscript map/link removal confirmations remain reachable above the editing UI, cancellation restores the panel, and removing a link keeps its visible words with Undo support.
 - Windows generation uses bounded NumPy buffer reuse inside the actual simulation/render worker, with matching local-build packaging and a reproducible Windows comparison tool. Solver settings are unchanged. On one tested Windows machine, Quick generation used 56% less time and Full generation with one world plate used 40% less time; compared arrays and rendered pixels matched. Full runs used the same memory-adjusted atlas quality in every mode.
+
+## Portable generation and saved-cell performance
+
+- Generation reuses identical hydrology topology, fixed climate forcing and style geometry while preserving simulation resolution, solver budgets, precision, seasonal calculations and all rendered styles. Naming retains the same alternatives and conflict scores while rejecting impossible matches earlier.
+- Cell inspection reuses small exact data tiles, with content checks before and after reading to detect edits even when timestamps are preserved. Cached tiles are bounded in memory; names and other report metadata remain freshly read.
+- A portable comparison mode measures previous/current generation with the same platform allocator and checks saved arrays and rendered pixels across seeds and repeated runs.

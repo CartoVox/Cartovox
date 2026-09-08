@@ -888,19 +888,21 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     step("rendering visual styles and vector exports",
          phase="styles")
-    from world.styles import STYLE_RENDERERS
+    from world.styles import STYLE_RENDERERS, PreparedStyleFields
     from world.export import export_vector_bundle
     styles_dir = os.path.join(o, "styles")
     os.makedirs(styles_dir, exist_ok=True)
+    prepared_styles = PreparedStyleFields()
     for skey, (sname, renderer) in STYLE_RENDERERS.items():
         step(f"rendering visual style: {sname}")
         try:
             sim = renderer(grid, elev, land, hyd, names=named, width_px=1440,
                            biome_id=biome_id, canopy=canopy, fantasy=fant,
-                           settle=settle)
+                           settle=settle, _prepared=prepared_styles)
             sim.save(os.path.join(styles_dir, f"style_{skey}.png"))
         except Exception as e:
             print(f"Warning: Failed to render style {skey}: {e}")
+    del prepared_styles
     step("writing vector exports")
     try:
         export_vector_bundle(o, grid, land, hyd, civ, fant, settle, named,

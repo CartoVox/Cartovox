@@ -358,8 +358,13 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             # of X" and "The Sea of Y" do not confuse a reader; X and Y might.
             left_word = left.get("stem") or left["canonical"]
             right_word = right.get("stem") or right["canonical"]
-            score = similarity(left_word, right_word)
             same_opening = _letters(left_word)[:5] == _letters(right_word)[:5]
+            # Preserve exact scores for every retained conflict, including the
+            # same-opening rule. Reject only mathematically impossible matches.
+            if not (same_opening and len(_letters(left_word)) >= 5):
+                if not similar_at_least(left_word, right_word, 0.72):
+                    continue
+            score = similarity(left_word, right_word)
             if score >= 0.72 or (same_opening and len(_letters(left_word)) >= 5):
                 severity = "high" if score >= 0.82 or same_opening else "medium"
                 left["conflicts"].append({"with": right["id"], "name": right["canonical"],

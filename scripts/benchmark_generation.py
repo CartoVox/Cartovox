@@ -37,6 +37,8 @@ def arguments():
     parser.add_argument('--experiment', choices=('none', 'omit-styles'), default='none',
                         help='diagnostic only; omitted styles are not a product feature')
     parser.add_argument('--implementation', choices=('reference', 'buffers', 'cache'), default='buffers')
+    parser.add_argument('--portable-reference', action='store_true',
+                        help='benchmark the previous portable implementation with identical settings')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     return parser.parse_args()
 
@@ -47,10 +49,12 @@ def write_json(path, data):
 
 def provenance():
     source_hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
-                     for name in ('generate.py', 'world/sphere.py', 'world/climate.py',
-                                  'world/atlas.py', 'world/allocator.py', 'world/generation_policy.py',
+                     for name in ('generate.py',
+                                  *(p.relative_to(ROOT).as_posix()
+                                    for p in sorted((ROOT / 'world').glob('*.py'))),
                                   'native/atlas_alloc/atlas_alloc.c',
-                                  'scripts/generation_reference.py')}
+                                  'scripts/generation_reference.py',
+                                  'scripts/portable_generation_reference.py')}
     def git(*args):
         return subprocess.check_output(
             ['git', *args], cwd=ROOT, text=True, encoding='utf-8',
@@ -69,6 +73,9 @@ def worker(args):
     from concurrent.futures import ThreadPoolExecutor
     from world import allocator
     os.environ[allocator.ENV] = '1' if args.implementation == 'cache' else '0'
+    if getattr(args, 'portable_reference', False):
+        from scripts.portable_generation_reference import install
+        install()
     if args.implementation == 'reference':
         from scripts.generation_reference import install
         install()
@@ -126,6 +133,7 @@ def worker(args):
     result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
               'experiment': args.experiment, 'profiled': args.profile,
               'implementation': args.implementation,
+              'portable_reference': bool(getattr(args, 'portable_reference', False)),
               'grid': [cfg.width, cfg.height], 'quality_adjustments': adjustments,
               'brief_messages': messages, 'world_plate': args.world_plate}
     try:
@@ -206,6 +214,8 @@ def main():
             command.extend([f'--{name}', str(path.resolve())])
     if args.profile:
         command.append('--profile')
+    if args.portable_reference:
+        command.append('--portable-reference')
     info = {'source': provenance(), 'python': sys.version,
             'machine': {'platform': platform.platform(), 'architecture': platform.machine(),
                         'processor': platform.processor(), 'logical_cpus': os.cpu_count()},

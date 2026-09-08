@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from .cell_data import open_cell_data
 from .biomes import BIOME_NAMES
 from .surface import BEDROCK_NAMES, SOIL_NAMES
 from .resources import RESOURCE_NAMES
@@ -150,24 +151,24 @@ def inspect_world_cell(world_dir: str, latitude: float,
     if not os.path.isfile(data_path):
         raise FileNotFoundError("This world has no saved cell data")
 
-    summary = _read_json(os.path.join(world_dir, "world_summary.json"))
-    names = summary.get("names") or {}
-    realm_names = names.get("realms") or {}
-    city_names = names.get("cities") or {}
-    physiography = _read_json(os.path.join(world_dir, "physiography.json"))
-    natural_regions = physiography.get("regions") or []
-    domestication_report = _read_json(
-        os.path.join(world_dir, "domestication.json"))
-    farming_centres = domestication_report.get("centres") or []
-    crop_names = {
-        str(crop.get("id")): str(crop.get("name") or crop.get("id"))
-        for crop in (domestication_report.get("crops") or [])
-        if isinstance(crop, dict) and crop.get("id")
-    }
-    aquifer_report = _read_json(os.path.join(world_dir, "aquifers.json"))
-    aquifer_bodies = aquifer_report.get("aquifers") or []
+    with open_cell_data(data_path) as data:
+        summary = _read_json(os.path.join(world_dir, "world_summary.json"))
+        names = summary.get("names") or {}
+        realm_names = names.get("realms") or {}
+        city_names = names.get("cities") or {}
+        physiography = _read_json(os.path.join(world_dir, "physiography.json"))
+        natural_regions = physiography.get("regions") or []
+        domestication_report = _read_json(
+            os.path.join(world_dir, "domestication.json"))
+        farming_centres = domestication_report.get("centres") or []
+        crop_names = {
+            str(crop.get("id")): str(crop.get("name") or crop.get("id"))
+            for crop in (domestication_report.get("crops") or [])
+            if isinstance(crop, dict) and crop.get("id")
+        }
+        aquifer_report = _read_json(os.path.join(world_dir, "aquifers.json"))
+        aquifer_bodies = aquifer_report.get("aquifers") or []
 
-    with np.load(data_path, allow_pickle=False) as data:
         if "elevation" not in data.files or data["elevation"].ndim != 2:
             raise ValueError("world_data.npz has no two-dimensional elevation grid")
         height, width = data["elevation"].shape

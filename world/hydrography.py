@@ -88,7 +88,8 @@ def _coastal_land(grid, land: np.ndarray) -> np.ndarray:
 
 
 def _priority_flood_core(grid, elevation: np.ndarray,
-                         land: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                         land: np.ndarray, *, neighbours=None
+                         ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Fill land depressions outward from the ocean using a stable min-heap.
 
     Returns the filled elevation and a parent pointer for every routed land
@@ -100,7 +101,8 @@ def _priority_flood_core(grid, elevation: np.ndarray,
     z = np.asarray(elevation, dtype=np.float64)
     L = np.asarray(land, dtype=bool)
     n = grid.h * grid.w
-    neighbours = _neighbour_indices(grid)
+    if neighbours is None:
+        neighbours = _neighbour_indices(grid)
     zf = z.reshape(-1)
     landf = L.reshape(-1)
     filled = zf.copy()
@@ -150,10 +152,12 @@ def priority_flood(grid, elevation: np.ndarray,
 
 
 def _spill_edge(grid, cells: np.ndarray, mask: np.ndarray,
-                elevation: np.ndarray, filled: np.ndarray) -> tuple[int, int, float]:
+                elevation: np.ndarray, filled: np.ndarray, *, neighbours=None
+                ) -> tuple[int, int, float]:
     """Return the lowest inside/outside edge connecting a depression onward."""
 
-    neighbours = _neighbour_indices(grid)
+    if neighbours is None:
+        neighbours = _neighbour_indices(grid)
     flat_mask = mask.reshape(-1)
     z = elevation.reshape(-1)
     f = filled.reshape(-1)
@@ -194,7 +198,11 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
 
     z = np.asarray(elevation, dtype=np.float64)
     L = np.asarray(land, dtype=bool)
-    filled, parent, flat_distance = _priority_flood_core(grid, z, L)
+    # Topology depends only on this grid, never on basin shape or rainfall.
+    # Keep the table local: a later call may use a different grid or terrain.
+    neighbours = _neighbour_indices(grid)
+    filled, parent, flat_distance = _priority_flood_core(
+        grid, z, L, neighbours=neighbours)
     depth = np.where(L, np.maximum(filled - z, 0.0), 0.0)
     candidate = L & (depth > float(cfg.hydro_depression_epsilon_m))
     labels, components = label_components(grid, candidate, min_area_km2=0.0)
@@ -211,7 +219,8 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         pit_local = int(np.argmin(z[ys, xs]))
         pit = int(flat[pit_local])
         spill_cell, outlet_cell, spill_elevation = _spill_edge(
-            grid, cells, depression_id == int(component["id"]), z, filled)
+            grid, cells, depression_id == int(component["id"]), z, filled,
+            neighbours=neighbours)
 
         # The Priority-Flood parent chain is also the least-fill escape path.
         # Its length determines whether a shallow obstruction is best treated as

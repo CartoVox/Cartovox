@@ -1,0 +1,172 @@
+"""Exact saved-cell reads with bounded, content-addressed numeric tiles.
+
+Every request hashes the current archive bytes. Only decompression is reused:
+no assumption about file timestamps, world identity, adjacent values or terrain
+patterns decides whether a tile is current. JSON reports remain fresh reads.
+"""
+from collections import OrderedDict
+from contextlib import contextmanager
+import hashlib
+import os
+import threading
+
+import numpy as np
+
+TILE_SIZE = 32
+MAX_CACHE_BYTES = 16 * 1024 * 1024
+MAX_CACHE_ENTRIES = 4096
+_tiles = OrderedDict()
+_cache_bytes = 0
+_lock = threading.Lock()
+
+
+def clear_cache():
+    global _cache_bytes
+    with _lock:
+        _tiles.clear()
+        _cache_bytes = 0
+
+
+def cache_info():
+    with _lock:
+        return {'bytes': _cache_bytes, 'entries': len(_tiles)}
+
+
+def _get(key):
+    with _lock:
+        tile = _tiles.get(key)
+        if tile is not None:
+            _tiles.move_to_end(key)
+        return tile
+
+
+def _put(key, tile):
+    global _cache_bytes
+    if tile.nbytes > MAX_CACHE_BYTES:
+        return
+    tile.flags.writeable = False
+    with _lock:
+        old = _tiles.pop(key, None)
+        if old is not None:
+            _cache_bytes -= old.nbytes
+        _tiles[key] = tile
+        _cache_bytes += tile.nbytes
+        while _cache_bytes > MAX_CACHE_BYTES or len(_tiles) > MAX_CACHE_ENTRIES:
+            _, removed = _tiles.popitem(last=False)
+            _cache_bytes -= removed.nbytes
+
+
+def _stamp(stat):
+    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+def _digest(stream):
+    stream.seek(0)
+    hasher = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        hasher.update(chunk)
+    return hasher.digest()
+
+
+class _Field:
+    def __init__(self, owner, name):
+        self.owner, self.name = owner, name
+        with owner.saved.zip.open(name + '.npy') as stream:
+            version = np.lib.format.read_magic(stream)
+            if version == (1, 0):
+                self.shape, _, dtype = np.lib.format.read_array_header_1_0(stream)
+            elif version == (2, 0):
+                self.shape, _, dtype = np.lib.format.read_array_header_2_0(stream)
+            else:
+                # Unusual archive formats retain NumPy's normal reader.
+                array = owner.saved[name]
+                self.shape, dtype = array.shape, array.dtype
+        if dtype.hasobject:
+            raise ValueError('Object arrays cannot be loaded when allow_pickle=False')
+        self.ndim = len(self.shape)
+
+    def __getitem__(self, position):
+        row, col = map(int, position)
+        height, width = self.shape
+        if not (0 <= row < height and 0 <= col < width):
+            raise IndexError('cell is outside the saved field')
+        y, x = row // TILE_SIZE * TILE_SIZE, col // TILE_SIZE * TILE_SIZE
+        key = (*self.owner.key, self.name, y, x)
+        tile = self.owner.pending.get(key)
+        if tile is None:
+            tile = _get(key)
+        if tile is None:
+            # Decode the exact field, retaining only a small, exact tile.
+            # Copy avoids keeping the full grid alive through a NumPy view.
+            tile = self.owner.saved[self.name][y:y + TILE_SIZE, x:x + TILE_SIZE].copy()
+            # Publish only after the entire archive read passes its consistency
+            # check. A concurrent writer must not poison the old content key.
+            self.owner.remember(key, tile)
+        return tile[row - y, col - x]
+
+
+class _CellData:
+    def __init__(self, saved, key):
+        self.saved, self.key = saved, key
+        self.files = saved.files
+        self._fields = {}
+        self.pending = OrderedDict()
+        self.pending_bytes = 0
+
+    def remember(self, key, tile):
+        if tile.nbytes > MAX_CACHE_BYTES:
+            return
+        self.pending[key] = tile
+        self.pending_bytes += tile.nbytes
+        while (self.pending_bytes > MAX_CACHE_BYTES
+               or len(self.pending) > MAX_CACHE_ENTRIES):
+            _, removed = self.pending.popitem(last=False)
+            self.pending_bytes -= removed.nbytes
+
+    def __getitem__(self, name):
+        if name not in self.files:
+            raise KeyError(name)
+        if name not in self._fields:
+            self._fields[name] = _Field(self, name)
+        return self._fields[name]
+
+
+def _revision_bytes(path):
+    try:
+        with open(os.path.join(os.path.dirname(path), 'world.json'), 'rb') as stream:
+            return stream.read()
+    except FileNotFoundError:
+        return None
+
+
+@contextmanager
+def open_cell_data(path):
+    """Pin one archive; refuse a result if it or the revision changes mid-read."""
+    # Preserve the selected world's metadata location even for linked archives.
+    path = os.path.abspath(path)
+    revision = _revision_bytes(path)
+    # A buffered reader may satisfy the second digest from bytes retained before
+    # an in-place rewrite, especially for small archives. Always reread the file.
+    with open(path, 'rb', buffering=0) as stream:
+        before = _stamp(os.fstat(stream.fileno()))
+        digest = _digest(stream)
+        if _stamp(os.fstat(stream.fileno())) != before:
+            raise ValueError('The world changed while reading cell data. Try again.')
+        stream.seek(0)
+        with np.load(stream, allow_pickle=False) as saved:
+            data = _CellData(saved, (path, digest))
+            yield data
+        # Windows ctime can mean creation time. Check content again so even an
+        # in-place edit that preserves all timestamps cannot poison a cache key.
+        content_unchanged = _digest(stream) == digest
+        try:
+            unchanged = (content_unchanged
+                         and _stamp(os.fstat(stream.fileno())) == before
+                         and _stamp(os.stat(path)) == before
+                         and _revision_bytes(path) == revision)
+        except FileNotFoundError:
+            unchanged = False
+        if not unchanged:
+            raise ValueError('The world changed while reading cell data. Try again.')
+        for key, tile in data.pending.items():
+            _put(key, tile)

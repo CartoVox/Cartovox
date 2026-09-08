@@ -163,11 +163,15 @@ def build_tectonic_provenance(grid, tectonics, elevation: np.ndarray,
     stable_ocean = (~land) & (distance_to_boundary >= 700.0)
     stable_land = land & (distance_to_boundary >= 700.0)
 
+    boundary_distances = {}
+
     def near_boundary(boundary_type: int, reach_km: float) -> np.ndarray:
         source = tectonics.btype == boundary_type
         if not source.any():
             return np.zeros(elev.shape, dtype=bool)
-        distance, _ = jump_flood_distance(grid, source)
+        if boundary_type not in boundary_distances:
+            boundary_distances[boundary_type] = jump_flood_distance(grid, source)[0]
+        distance = boundary_distances[boundary_type]
         return distance <= reach_km
 
     ridge_near = near_boundary(RIDGE, 260.0) & ~land

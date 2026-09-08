@@ -78,12 +78,12 @@ def test_seasonal_rainfall_receives_finite_ocean_temperatures(monkeypatch):
     original = climate.precipitation
     samples = []
 
-    def observed(u, v, temperature, sst):
+    def observed(u, v, temperature, sst, **kwargs):
         assert np.isfinite(sst).all()
         assert not sst[climate.land].any()
         np.testing.assert_array_equal(sst[climate.ocean], temperature[climate.ocean])
         samples.append(1)
-        return original(u, v, temperature, sst)
+        return original(u, v, temperature, sst, **kwargs)
 
     monkeypatch.setattr(climate, 'precipitation', observed)
     climate.run()

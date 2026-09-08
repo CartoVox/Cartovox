@@ -31,6 +31,7 @@ line specified in pixels then holds its weight at any output size, and offshore
 hachures can be laid at fixed spacings instead of by repeated dilation.
 """
 
+import hashlib
 import json
 import math
 import os
@@ -89,11 +90,34 @@ def _hillshade(grid: Grid, elev, vert_exag=4.5, az_deg=315.0, alt_deg=42.0):
     return np.clip(sh, 0.0, 1.0)
 
 
+class PreparedStyleFields:
+    """One batch's immutable geometry, keyed by exact numeric inputs.
+
+    No world/process cache: callers discard this after the style batch. Content
+    keys also protect against a caller changing an input in place between styles.
+    Random generators and label placement remain private to each drawing.
+    """
+    def __init__(self):
+        self.key = None
+        self.fields = {}
+
+    def signature(self, grid, elev, land, hydro, width):
+        digest = hashlib.sha256()
+        digest.update(repr((width, grid.dlat_km)).encode())
+        for value in (elev, land, grid.dlon_km,
+                      getattr(hydro, "is_river", np.zeros_like(land)),
+                      getattr(hydro, "lake", np.zeros_like(land))):
+            array = np.ascontiguousarray(value)
+            digest.update(repr((array.shape, array.dtype.str)).encode())
+            digest.update(memoryview(array).cast('B'))
+        return digest.digest()
+
+
 class _Sheet:
     """The fields every style needs, computed once at output resolution."""
 
     def __init__(self, grid, elev, land, hydro, width_px, biome_id=None,
-                 canopy=None):
+                 canopy=None, prepared=None):
         self.grid = grid
         self.rng = np.random.default_rng(20240818)
         h, w = elev.shape
@@ -107,6 +131,13 @@ class _Sheet:
                               .resize((self.W, self.H), mode), np.float32)
 
         self.up = up
+        self.hydro = hydro
+        self.biome = biome_id
+        self.canopy = canopy
+        key = prepared.signature(grid, elev, land, hydro, self.W) if prepared is not None else None
+        if prepared is not None and prepared.key == key:
+            self.__dict__.update(prepared.fields)
+            return
         self.elev = up(elev)
 
         # Land as something a pen could have drawn: bicubic plus a sub-cell
@@ -134,6 +165,12 @@ class _Sheet:
         self.hydro = hydro
         self.biome = biome_id
         self.canopy = canopy
+        if prepared is not None:
+            fields = {name: getattr(self, name) for name in
+                      ("elev", "lf", "mask", "sd", "hill", "hill2", "river", "lake")}
+            for value in fields.values():
+                value.flags.writeable = False
+            prepared.key, prepared.fields = key, fields
 
     # -- drawing helpers ------------------------------------------------
 
@@ -340,7 +377,8 @@ def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
     the old version shaded every slope that faced away from the sun, which on a
     continent is most of it, and the landmasses came out as black blobs.
     """
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     PAPER = (238, 227, 201)
     LAND = (243, 233, 209)
     INK = (58, 44, 30)
@@ -422,7 +460,8 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     The land is left a blank silhouette on purpose. A pilot's chart says
     nothing about what is inland because nothing inland can sink you.
     """
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     VELLUM = (240, 231, 206)
     SEA = (196, 214, 214)
     INK = (52, 44, 34)
@@ -558,7 +597,8 @@ SEA_COLOR_RAMP = [
 def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
                         biome_id=None, canopy=None, **_kw):
     """Hypsometric tint, multidirectional relief, graticule and a legend."""
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     rgb = np.where(sh.mask[..., None],
                    _ramp(LAND_COLOR_RAMP, sh.elev),
                    _ramp(SEA_COLOR_RAMP, sh.elev))
@@ -615,7 +655,8 @@ def render_political_base_style(grid, elev, land, hydro, names=None,
                                 width_px=1440, biome_id=None, canopy=None,
                                 settle=None, **_kw):
     """Minimal editable base map with no internal marks of any kind."""
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     img = Image.new("RGBA", (sh.W, sh.H), (70, 137, 184, 255))
     img = sh.tint(img, sh.mask.astype(np.float32), (255, 255, 255, 255))
     img = sh.coast(
@@ -657,7 +698,8 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
                                  width_px=1440, biome_id=None, canopy=None,
                                  settle=None, **_kw):
     """Render the simulated polities separately from the clean authoring base."""
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     img = Image.new("RGBA", (sh.W, sh.H), (74, 132, 171, 255))
     img = sh.tint(img, sh.mask.astype(np.float32), (241, 238, 226, 255))
 
@@ -692,7 +734,8 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
 def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
                      biome_id=None, canopy=None, **_kw):
     """High-contrast linework for printing, annotation, and photocopying."""
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     img = Image.new("RGBA", (sh.W, sh.H), (255, 255, 255, 255))
 
     # Keep tonal ink scarce. Land is only just off-white; the coast, named
@@ -755,7 +798,8 @@ def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
     blighted, and supernaturally dangerous ground gets it. Political frontiers
     belong to the separate realm-territory map.
     """
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     img = Image.new("RGBA", (sh.W, sh.H), (12, 14, 19, 255))
 
     # Water: near-black, lifting a little on the shelf.
@@ -870,7 +914,8 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
       high ground keeps its full contrast, so the crests come forward and the
       plains lie back.
     """
-    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy)
+    sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
+                prepared=_kw.get("_prepared"))
     north = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=0.0))
     west = sh.up(_hillshade(grid, elev, vert_exag=5.0, az_deg=270.0))
     light = 0.5 * sh.hill + 0.2 * north + 0.18 * west + 0.12 * sh.hill2

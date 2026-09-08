@@ -539,9 +539,10 @@ class Climate:
 
     def _noise_field(self, offset):
         """Smooth large-scale random field on the sphere, for storm wander."""
-        if not hasattr(self, "_noise"):
+        if getattr(self, "_noise_seed", None) != self.cfg.seed:
             from .sphere import Noise3D
             self._noise = Noise3D(self.cfg.seed + 5077)
+            self._noise_seed = self.cfg.seed
         return self._noise.fbm(self.g.xyz, 3, 5.0, 2.0, 0.5, offset=offset)
 
     def _eddy_mix(self, field, strength, length_km):
@@ -673,7 +674,23 @@ class Climate:
     # Precipitation
     # ------------------------------------------------------------------
 
-    def precipitation(self, u, v, temp, sst):
+    def _storm_wander(self):
+        """Build this run's seeded perturbations; no seasonal state is reused."""
+        cfg = self.cfg
+        wander = []
+        if cfg.storm_wander_ms > 0:
+            for k in range(6):
+                pe = self.g.smooth(
+                    self._noise_field(41.0 + 13.0 * k), passes=6, weight=0.5)
+                pn = self.g.smooth(
+                    self._noise_field(97.0 + 13.0 * k), passes=6, weight=0.5)
+                s = max(np.percentile(np.abs(pn), 90), 1e-9)
+                wander.append((pe / s * cfg.storm_wander_ms,
+                               pn / s * cfg.storm_wander_ms))
+
+        return wander
+
+    def precipitation(self, u, v, temp, sst, *, _wander=None):
         """
         Moisture is picked up over warm water, carried by the wind, and
         dropped where the air is forced to rise: over mountains (orographic),
@@ -753,16 +770,20 @@ class Climate:
         # storms that wander a few degrees either side of the mean track, which
         # is what smears those streaks out. These slowly-varying perturbations
         # stand in for that wander.
-        wander = []
-        if cfg.storm_wander_ms > 0:
-            for k in range(6):
-                pe = self.g.smooth(
-                    self._noise_field(41.0 + 13.0 * k), passes=6, weight=0.5)
-                pn = self.g.smooth(
-                    self._noise_field(97.0 + 13.0 * k), passes=6, weight=0.5)
-                s = max(np.percentile(np.abs(pn), 90), 1e-9)
-                wander.append((pe / s * cfg.storm_wander_ms,
-                               pn / s * cfg.storm_wander_ms))
+        if _wander is None:
+            _wander = self._storm_wander()
+        wander = _wander
+
+        # Inputs below stay fixed during this precipitation call. Humidity,
+        # saturation, transport and tracer budgets still advance every step.
+        upslope = np.maximum(u * dhe + v * dhn, 0.0) / 1000.0
+        base_lift = (
+            cfg.rainout_base
+            + cfg.orographic_gain * upslope * 3.0e-3
+            + cfg.convergence_gain * conv_n * 0.02
+            + cfg.convective_gain * convective * 0.012
+        ) * suppress
+        recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
 
         dt = 3.0e4
         for it in range(cfg.moisture_iterations):
@@ -786,17 +807,10 @@ class Climate:
             # Uplift terms. Rain needs air to rise: over flat open ocean with
             # no convergence there is little forcing, so parcels keep their
             # moisture and carry it to the coast instead of dumping it at sea.
-            upslope = np.maximum(u * dhe + v * dhn, 0.0) / 1000.0
-            lift = (
-                cfg.rainout_base
-                + cfg.orographic_gain * upslope * 3.0e-3
-                + cfg.convergence_gain * conv_n * 0.02
-                + cfg.convective_gain * convective * 0.012
-            ) * suppress
             # Backstop saturation, against the smoothed capacity. The ceiling is
             # generous because the moisture in transit sits in a deep column,
             # not in a thin film at the surface temperature.
-            lift = lift + np.maximum(q - qsat_cap, 0.0) * 0.30
+            lift = base_lift + np.maximum(q - qsat_cap, 0.0) * 0.30
 
             p = np.minimum(q, q * np.clip(lift, 0.0, 0.9))
             attributed = sum(source_q.values())
@@ -828,7 +842,6 @@ class Climate:
             # wetter cell, more moisture, wetter still -- and coupling that to
             # advection produces Turing-style banding right across every
             # continent at the scale of the mixing length.
-            recycle = cfg.land_recycle * np.clip((temp - 2.0) / 22.0, 0.0, 1.0)
             returned = p * np.where(self.land, recycle, 0.0)
             returned = g.smooth(returned, passes=3, weight=0.55)
             q = q + returned
@@ -904,6 +917,11 @@ class Climate:
         # mild well past the shoreline and continental interiors are not.
         coastal_reach = smoothstep(900.0, 0.0, self.dist_to_sea)
 
+        # Local to this invocation, rebuilt for every run/configuration. Only
+        # seeded spatial perturbations are shared; each season retains its
+        # own winds, temperature, rainfall and moisture accounting.
+        wander = self._storm_wander()
+
         # Pass 2: the real seasons.
         #
         # Rainfall may be solved at more points around the orbit than there are
@@ -944,7 +962,7 @@ class Climate:
                 # magnus_qsat, and a NaN there would propagate into the
                 # evaporation term for every cell the wind touches.
                 sst = np.where(self.ocean, t, 0.0)
-                pr = self.precipitation(uu, vv, t, sst)
+                pr = self.precipitation(uu, vv, t, sst, _wander=wander)
                 rainfall = (pr * weights[offset] if rainfall is None
                             else rainfall + pr * weights[offset])
                 diagnostic = self._last_moisture_diagnostic
