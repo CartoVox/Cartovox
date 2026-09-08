@@ -125,6 +125,8 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
         "complete_world": complete_world,
         "coverage_fraction": float(
             completion.get("requested_longitude_fraction") or 0.68),
+        "centre_latitude": float(completion.get("centre_latitude") or 0.0),
+        "completion_fill": str(completion.get("fill") or "generated"),
         "confirmed": False,
     }
     interview = report.get("interview")
@@ -161,6 +163,9 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
     }
     drawn = report.get("drawn_canvas")
     if isinstance(drawn, Mapping):
+        geometry = drawn.get("source_geometry") if original else None
+        if not isinstance(geometry, Mapping):
+            geometry = drawn
         terrain["drawn"] = {
             "width": drawn.get("canvas_width"),
             "height": drawn.get("canvas_height"),
@@ -168,8 +173,8 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             "tools": list(drawn.get("tools_used") or []),
             "starter_seed": drawn.get("starter_seed"),
             "land_share": drawn.get("land_share"),
-            "rivers": list(drawn.get("rivers") or []),
-            "labels": list(drawn.get("labels") or []),
+            **{key: list(geometry.get(key) or []) for key in
+               ("rivers", "labels", "realms", "cities", "roads")},
         }
     traced = report.get("traced_outline")
     if isinstance(traced, Mapping):
@@ -354,6 +359,10 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         coverage = float(interpretation_raw.get("coverage_fraction", 0.68))
     except (TypeError, ValueError):
         coverage = 0.68
+    try:
+        latitude = float(interpretation_raw.get("centre_latitude", 0.0))
+    except (TypeError, ValueError):
+        latitude = 0.0
     operations = [dict(step) for step in interpretation_raw.get("operations") or []
                   if isinstance(step, Mapping) and isinstance(step.get("op"), str)]
     terrain: Dict[str, Any] = {
@@ -366,7 +375,9 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
             "ocean_sensitivity": min(0.45, max(0.08, ocean)),
             "operations": operations,
             "complete_world": bool(interpretation_raw.get("complete_world", False)),
-            "coverage_fraction": min(0.9, max(0.2, coverage)),
+            "coverage_fraction": min(0.9, max(0.05, coverage)),
+            "centre_latitude": min(60.0, max(-60.0, latitude)),
+            "completion_fill": "ocean" if interpretation_raw.get("completion_fill") == "ocean" else "generated",
             # The person building this world confirms the coastline again.
             "confirmed": False,
         },

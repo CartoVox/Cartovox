@@ -26,7 +26,7 @@ def _run(script):
         addEventListener(name,handler){{this.listeners[name]=handler;}},
         removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
         querySelector:()=>null}};}}
-      const ids=['btn-settings-generate','import-workshop','terrain-heightfield-status',
+      const ids=['btn-settings-generate','btn-import-generate','import-workshop','terrain-heightfield-status',
         'terrain-heightfield-file','btn-clear-heightfield','heightfield-drop'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
       const original=node('original');const readiness=node('readiness');const note=node('note');
@@ -91,6 +91,10 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         "legend": [],
         "drawn": False,
         "painted_classes": [],
+        "complete_world": None,
+        "coverage_fraction": 0.68,
+        "centre_latitude": 0,
+        "completion_fill": "generated",
     }
     assert result["interpretation"]["confirmed"] is False
     assert result["interpretation"]["complete_world"] is False
@@ -127,6 +131,27 @@ def test_confirmation_is_explicit_and_reenables_generation():
     assert "interpreted coastline" in result["note"]
     assert result["status"] == "coast.png · coastline confirmed"
     assert result["overrides"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_review_generation_requires_confirmation_and_respects_running_jobs():
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
+      let generated=0;
+      const controller=workshopModule.create({...base,generateWorld:()=>generated++});
+      controller.init();
+      const click=()=>nodes['import-workshop'].listeners.click({target:{
+        closest:selector=>selector==='[data-import-generate]' ? nodes['btn-import-generate'] : null}});
+      click(); const before=generated;
+      controller.confirmImport(node('confirm'));
+      click(); const after=generated;
+      nodes['btn-import-generate'].classList.add('is-blocked-by-job');
+      controller.syncImportGenerateAvailability();
+      click();
+      process.stdout.write(JSON.stringify({before,after,blocked:generated,
+        disabled:nodes['btn-import-generate'].disabled}));
+    """)
+    assert result == {"before": 0, "after": 1, "blocked": 1, "disabled": True}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -222,6 +247,7 @@ def test_the_reader_suggests_region_or_planet_and_the_author_has_the_last_word()
       const afterChoice=state.terrainImportUpload.interpretation.complete_world;
       panel.listeners.change({target:{dataset:{importExtent:''},value:'region',closest:()=>null}});
       panel.listeners.input({target:{dataset:{importLatitude:''},value:'45'}});
+      await controller.inspectImportSource();
       process.stdout.write(JSON.stringify({first,afterChoice,
         final:state.terrainImportUpload.interpretation,overrides}));
     """)

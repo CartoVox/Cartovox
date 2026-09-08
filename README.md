@@ -17,8 +17,9 @@ editable atlas, naming system, history, and writing workspace.
 - Offers a blank-canvas world builder: an empty, east-west wrapping ocean with
   Land, Water, Raise, Lower, Smooth and Flatten brushes, undo, a seeded
   starting shape to sculpt, and save/reopen of the drawing. The drawing is
-  handed to the import workshop as a heightfield, so its coastline is checked,
-  its provenance recorded as author-drawn, and every downstream system is
+  handed to the import workshop for coastline confirmation. Coastline-only
+  detections default to generated relief; sculpted drawings keep their heights.
+  In both cases, its provenance is recorded as author-drawn, and every downstream system is
   simulated on it.
 - Uses one local coastline reader for imported maps and drawing references.
   Pale oceans, dark silhouettes with lakes and sepia maps are distinguished
@@ -740,6 +741,24 @@ fraction, and scientific scope. The plate layer remains available as a
 diagnostic overlay for a true heightfield, while a land/water mask records that
 tectonics supplied relief but did not supply the authored coastline. An import and a selected Deep Time era cannot
 be used together because they are competing terrain foundations.
+
+**Resize a traced map within the world.** In the coastline review, choose
+**A region of a larger planet**, then adjust **Map width in the world** from
+5% to 90%. A smaller width makes the world larger around the imported map;
+it does not add image detail. The placement preview accounts for latitude and
+reports imported land as a percentage of the planet, separately from land
+within the source image. Choose generated continents and oceans or **Ocean
+only** for the surroundings. Purple in the preview means terrain that has not
+been generated yet, whose additional land is not included in that percentage.
+
+For detected drawings, **Generate mountains, valleys and sea depths** keeps
+the coastline and supplies relief with coastal slopes and shelves. **Keep my
+elevations** preserves a sculpted drawing's heights. Regional completion joins
+the map to its surroundings through an exterior transition while protecting
+the imported cells. Placement, surroundings, and the chosen interpretation
+travel with saved recipes; drawing annotations follow the resized map.
+Small features remain limited by the selected simulation resolution. Earlier
+worlds need regeneration to receive these terrain changes.
 
 The CLI also accepts a two-dimensional `.npy` array whose values are elevations
 in metres. Imported files and completed worlds stay under ignored output

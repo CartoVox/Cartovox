@@ -1153,7 +1153,11 @@ def inspect(data: bytes, filename: str = "",
             legend: Optional[Sequence[Mapping[str, Any]]] = None,
             max_source_bytes: int = MAX_SOURCE_BYTES,
             drawn: bool = False,
-            painted_classes: Sequence[str] = ()) -> Dict[str, Any]:
+            painted_classes: Sequence[str] = (),
+            complete_world: Optional[bool] = None,
+            coverage_fraction: float = 0.68,
+            centre_latitude: float = 0.0,
+            completion_fill: str = "generated") -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
     Returns nothing but JSON-safe values — the rasters stay here, because a
@@ -1179,7 +1183,12 @@ def inspect(data: bytes, filename: str = "",
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
     # The coastline as a plain mask, so the trace viewer can start from it.
-    result["land_mask_data_url"] = render_mask_data_url(result.pop("_trace_land"))
+    trace_land = result.pop("_trace_land")
+    result["land_mask_data_url"] = render_mask_data_url(trace_land)
+    regional = (result["world_extent"]["suggested"] == "region"
+                if complete_world is None else bool(complete_world))
+    result["placement"] = preview_world_placement(
+        trace_land, regional, coverage_fraction, centre_latitude, completion_fill)
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -1258,7 +1267,7 @@ def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
     """
     source = np.asarray(array)
     canvas_height, canvas_width = 512, 1024
-    fraction = float(np.clip(coverage_fraction, 0.20, 0.90))
+    fraction = float(np.clip(coverage_fraction, 0.05, 0.90))
     target_width = max(32, int(round(canvas_width * fraction)))
     target_height = max(16, int(round(
         target_width * source.shape[0] / max(source.shape[1], 1))))
@@ -1300,12 +1309,41 @@ def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
     }
 
 
+def preview_world_placement(land, regional, fraction, latitude, fill):
+    """Preview the same placed mask generation uses, with spherical area."""
+    if fill not in {"generated", "ocean"}:
+        raise ValueError("World surroundings must be generated terrain or ocean")
+    if not np.isfinite(fraction) or not np.isfinite(latitude):
+        raise ValueError("Map size and latitude must be finite numbers")
+    if regional:
+        mask, coverage, report = _place_on_world_canvas(
+            land, fraction, categorical=True, centre_latitude=latitude)
+    else:
+        mask = np.asarray(Image.fromarray(np.asarray(land, np.uint8)).resize(
+            (1024, 512), Image.Resampling.NEAREST), dtype=bool)
+        coverage = np.ones(mask.shape, bool)
+        report = {}
+    weights = np.cos(np.pi * ((np.arange(mask.shape[0]) + 0.5) / mask.shape[0] - 0.5))[:, None]
+    share = float((mask * weights).sum() / (weights.sum() * mask.shape[1]))
+    pixels = np.empty((*mask.shape, 3), np.uint8)
+    pixels[:] = (28, 62, 104)
+    pixels[mask] = (244, 230, 162)
+    if regional and fill == "generated":
+        pixels[~coverage] = (89, 85, 104)
+    output = io.BytesIO()
+    Image.fromarray(pixels).save(output, format="PNG", optimize=True)
+    return {**report, "enabled": regional, "fill": fill,
+            "imported_land_fraction": round(share, 6),
+            "preview_data_url": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")}
+
+
 def prepare_generation(data: bytes, filename: str = "",
                        operations: Sequence[Mapping[str, Any]] = (),
                        *, kind: str = "", sea_level: float = 0.5,
                        ocean_sensitivity: float = 0.22,
                        max_source_bytes: int = MAX_SOURCE_BYTES,
                        complete_world: bool = False,
+                       completion_fill: str = "generated",
                        coverage_fraction: float = 0.68,
                        centre_latitude: float = 0.0,
                        legend: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -1322,6 +1360,10 @@ def prepare_generation(data: bytes, filename: str = "",
     """
     source = read_source(
         data, filename, max_source_bytes=max_source_bytes)
+    if completion_fill not in {"generated", "ocean"}:
+        raise ValueError("World surroundings must be generated terrain or ocean")
+    if not np.isfinite(coverage_fraction) or not np.isfinite(centre_latitude):
+        raise ValueError("Map size and latitude must be finite numbers")
     detected = detect_kind(source)
     resolved = kind if kind in (
         "heightfield", "land-water", "colour-map", "elevation-metres",
@@ -1447,11 +1489,12 @@ def prepare_generation(data: bytes, filename: str = "",
             "interview": interview,
             "world_completion": {
                 "enabled": bool(complete_world),
+                "fill": completion_fill,
                 **(completion or {}),
                 "outside_import": (
-                    "Generated tectonic terrain supplies all cells outside "
-                    "the placed source; the confirmed source is unchanged "
-                    "inside its coverage."
+                    ("Generated terrain" if completion_fill == "generated" else "Ocean")
+                    + " surrounds the placed source with an exterior transition; "
+                    "the confirmed source is unchanged inside its coverage."
                     if complete_world else
                     "The confirmed source covers the complete planet."),
             },

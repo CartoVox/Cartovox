@@ -18,7 +18,7 @@
   'use strict';
 
   const CONFLICTING_CONTROLS = Object.freeze([
-    'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview',
+    'btn-generate-full', 'btn-settings-generate', 'btn-import-generate', 'btn-quick-preview',
   ]);
 
   function create(context = {}) {

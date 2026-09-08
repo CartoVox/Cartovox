@@ -82,6 +82,7 @@ class PlanetConfig:
     terrain_ocean_depth_m: float = 8000.0     # darkest image pixel
     terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
     terrain_complete_world: bool = False      # generated terrain outside placed import
+    terrain_completion_fill: str = "generated"  # generated terrain or ocean around a region
     terrain_relief_placement: str = "tectonic"  # where borrowed relief gathers in a mask
     terrain_range_height_m: float = 2000.0    # painted or drawn ranges rise this far
     terrain_class_steer: float = 1.0          # how far climate follows painted classes
@@ -891,7 +892,7 @@ def clamp_field(name, value):
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
     "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
-    "terrain_heightmap_path", "terrain_complete_world", "tectonic_intent_path",
+    "terrain_heightmap_path", "terrain_complete_world", "terrain_completion_fill", "tectonic_intent_path",
     # Studio owns these through its explicit Preview, Quick, and Full quality
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.
@@ -1078,7 +1079,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 15 adds story_seed (-1 follows the world seed) and the import interview's
 #:    fields terrain_relief_placement, terrain_range_height_m and
 #:    terrain_class_steer, each defaulting to what the build did before.
-CONFIG_SCHEMA_VERSION = 15
+#: 16 adds terrain_completion_fill for regional maps with ocean-only surroundings.
+CONFIG_SCHEMA_VERSION = 16
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

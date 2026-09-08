@@ -9,6 +9,101 @@ from PIL import Image, ImageDraw
 pytestmark = pytest.mark.e2e
 
 
+def test_detected_drawing_can_generate_directly_from_visible_review_actions(atlas_page, tmp_path):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    if not page.locator("#btn-create-draw-world").is_visible():
+        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Writing and world building").click()
+    page.locator("#btn-create-draw-world").click()
+    page.locator("#world-canvas-rail-reference").click()
+    image = Image.new("RGB", (1024, 512), (70, 130, 180))
+    ImageDraw.Draw(image).ellipse((250, 100, 550, 430), fill=(190, 175, 90))
+    stream = io.BytesIO()
+    image.save(stream, format="PNG")
+    page.locator("#world-canvas-trace-file").set_input_files({
+        "name": "coast.png", "mimeType": "image/png", "buffer": stream.getvalue()})
+    page.wait_for_function("!document.getElementById('coast-detect-apply').disabled")
+    page.locator("#coast-detect-apply").click()
+    page.locator("#world-canvas-apply").click()
+    page.locator("[data-confirm-import]").wait_for()
+    # Visibility alone does not prove the next step is inside the viewport.
+    # Assert before Playwright's click can scroll a buried button into view.
+    for selector in ("[data-confirm-import]", "#btn-import-generate"):
+        assert page.locator(selector).evaluate("""el => {
+          const r=el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
+        }""")
+    assert page.locator("#btn-import-generate").is_disabled()
+    page.locator("[data-confirm-import]").click()
+    assert page.locator("#btn-import-generate").is_enabled()
+    assert page.locator("[data-import-relief]").input_value() == "land-water"
+    # Real elevation preservation remains an explicit choice, and changing
+    # the source interpretation requires a fresh coastline confirmation.
+    with page.expect_response("**/api/import-workshop/inspect"):
+        page.locator("[data-import-relief]").select_option("heightfield")
+    page.wait_for_function("state.terrainImportUpload.interpretation?.kind === 'heightfield'")
+    assert page.locator("#btn-import-generate").is_disabled()
+    with page.expect_response("**/api/import-workshop/inspect"):
+        page.locator("[data-import-relief]").select_option("land-water")
+    page.wait_for_function("state.terrainImportUpload.interpretation?.kind === 'land-water'")
+    with page.expect_response("**/api/import-workshop/inspect"):
+        page.locator("[data-import-fill]").select_option("ocean")
+    page.wait_for_function("state.terrainImportUpload.interpretation?.completion_fill === 'ocean'")
+    with page.expect_response("**/api/import-workshop/inspect") as scaled:
+        page.locator("[data-import-coverage]").evaluate("""el => {
+          el.value='0.15'; el.dispatchEvent(new Event('input',{bubbles:true}));
+          el.dispatchEvent(new Event('change',{bubbles:true}));
+        }""")
+    assert scaled.value.json()["placement"]["imported_land_fraction"] < 0.01
+    page.wait_for_function("state.terrainImportUpload.interpretation?.coverage_fraction === 0.15")
+    assert "% of the planet" in page.locator("[data-import-world-share]").inner_text()
+    page.locator("[data-confirm-import]").click()
+    original = page.evaluate("state.terrainImportUpload.data_url")
+    controls = page.get_by_role("region", name="Coastline options")
+    if atlas_page.viewport["name"] != "compact":
+        controls.evaluate("el => el.scrollTop=0")
+        assert controls.evaluate("el => el.scrollHeight > el.clientHeight")
+        before = page.locator(".import-preview-pair").bounding_box()
+        controls.hover()
+        page.mouse.wheel(0, 500)
+        page.wait_for_function("document.querySelector('.import-controls').scrollTop > 0")
+        after = page.locator(".import-preview-pair").bounding_box()
+        assert abs(before["y"] - after["y"]) < 1
+        controls.focus()
+        page.keyboard.press("End")
+        page.wait_for_function("""() => {
+          const el=document.querySelector('.import-controls');
+          return el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+        }""")
+    else:
+        assert controls.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    # The action stays reachable while the author reads the optional controls.
+    page.locator(".import-guidance summary").scroll_into_view_if_needed()
+    assert page.locator("#btn-import-generate").evaluate("""el => {
+      const r=el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight;
+    }""")
+    page.locator(".import-workshop-head").scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / "coastline-generate-actions.png"))
+    # Exercise the actual generation bridge and payload without launching an
+    # expensive simulation in a browser layout regression.
+    page.route("**/api/generate", lambda route: route.fulfill(
+        json={"world_id": "coastline-browser-test"}))
+    page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
+        "world_id": "coastline-browser-test", "status": "queued", "kind": "generation",
+        "logs": [], "log_from": 0, "log_total": 0, "progress": 0}))
+    with page.expect_request("**/api/generate") as request:
+        page.locator("#btn-import-generate").click()
+    payload = request.value.post_data_json
+    assert payload["terrain_import"]["data_url"] == original
+    assert payload["terrain_import"]["interpretation"]["confirmed"] is True
+    assert payload["terrain_import"]["interpretation"]["kind"] == "land-water"
+    assert payload["terrain_import"]["interpretation"]["coverage_fraction"] == 0.15
+    assert payload["terrain_import"]["interpretation"]["completion_fill"] == "ocean"
+    assert payload["terrain_import"]["drawn"]["strokes"] >= 1
+    assert 0.1 < payload["terrain_import"]["drawn"]["land_share"] < 0.2
+
+
 def test_reference_detects_previews_applies_and_undoes(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")

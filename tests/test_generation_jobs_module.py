@@ -94,7 +94,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
                           'btn-dock-open', 'btn-dock-details',
                           'btn-dock-dismiss', 'dock-reassurance',
                           'btn-generate-full', 'btn-settings-generate',
-                          'btn-quick-preview']) ids[id] = node();
+                          'btn-import-generate', 'btn-quick-preview']) ids[id] = node();
         const body = node();
         const disabled = [];
         const controller = jobs.create({
@@ -126,7 +126,7 @@ def test_running_job_render_preserves_progress_copy_and_narrow_conflicts():
         "width": "42%",
         "state": "loading",
         "body": ["has-generation-dock", "hidden"],
-        "conflicts": [True, True, True],
+        "conflicts": [True, True, True, True],
     }
 
 

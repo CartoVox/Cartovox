@@ -108,6 +108,9 @@ These changes are in development and have not been assigned to a published relea
 - Import traces use the detailed working mask, with selectable smoothing, a minimum island area and a report of removed outlines. Large archipelagos can exceed the former 240-outline limit.
 - Magnetic tracing follows nearby image edges between anchors in the import editor and Draw's Outline tool. Manual tracing remains available.
 - Auto-detected mask polarity is retained when a confirmed import is prepared for generation.
+- The coastline review keeps confirmation and Generate world in a visible action bar above the optional questions, with a separate route to change generation settings.
+- Coastline-only drawings generate terrain relief by default, with a separate Keep my elevations option. Regional world completion now matches terrain across an exterior transition instead of making a hard rectangular join.
+- Resize an imported or traced map to 5–90% of the world's width, preview its planetary land coverage, and choose generated surroundings or ocean only. Saved recipes retain these choices, and drawing annotations follow the resized map.
 
 ## Automatic coastlines in Draw your world
 

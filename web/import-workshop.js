@@ -33,6 +33,7 @@
         sea_level: null,
         ocean_sensitivity: 0.22,
         complete_world: false,
+        completion_fill: 'generated',
         coverage_fraction: 0.68,
         centre_latitude: 0,
         extent_chosen: false,
@@ -66,6 +67,7 @@
         cleanup.sea_level = null;
         cleanup.ocean_sensitivity = 0.22;
         cleanup.complete_world = false;
+        cleanup.completion_fill = 'generated';
         cleanup.coverage_fraction = 0.68;
         cleanup.centre_latitude = 0;
         cleanup.extent_chosen = false;
@@ -103,12 +105,13 @@
 
       function syncImportGenerateAvailability() {
         const button = node('btn-settings-generate');
-        if (!button) return;
         const waiting = !!state.terrainImportUpload
           && !state.terrainImportUpload.interpretation?.confirmed;
-        button.disabled = waiting;
-        button.title = waiting
-          ? 'Confirm the interpreted coastline first' : '';
+        for (const control of [button, node('btn-import-generate')]) {
+          if (!control) continue;
+          control.disabled = waiting || control.classList.contains('is-blocked-by-job');
+          control.title = waiting ? 'Confirm the interpreted coastline first' : '';
+        }
       }
 
       function formatLatitude(value) {
@@ -138,6 +141,7 @@
           return false;
         }
 
+        const controlsScroll = panel.querySelector('.import-controls')?.scrollTop || 0;
         panel.classList.remove('hidden');
         panel.innerHTML = '<div class="import-reading"><span class="spinner"></span>'
           + '<div><h5>Reading your map…</h5><p>Separating coastline from labels, borders and illustration.</p></div></div>';
@@ -163,6 +167,10 @@
               // A drawing's painted cover counts like a colour map's classes
               // when the interview decides which questions to ask.
               drawn: Boolean(upload.drawn),
+              complete_world: cleanup.extent_chosen ? cleanup.complete_world : null,
+              completion_fill: cleanup.completion_fill,
+              coverage_fraction: cleanup.coverage_fraction,
+              centre_latitude: cleanup.centre_latitude,
               painted_classes: Array.isArray(upload.drawn?.cover?.classes)
                 ? upload.drawn.cover.classes.filter(c => typeof c === 'string') : [],
             }),
@@ -193,6 +201,7 @@
             sea_level: seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
             complete_world: cleanup.complete_world,
+            completion_fill: cleanup.completion_fill,
             coverage_fraction: cleanup.coverage_fraction,
             centre_latitude: cleanup.centre_latitude,
             operations: importOperations(),
@@ -206,6 +215,8 @@
             confirmed: false,
           };
           renderImportWorkshop(panel, data);
+          const controls = panel.querySelector('.import-controls');
+          if (controls) controls.scrollTop = controlsScroll;
           const status = node('terrain-heightfield-status');
           if (status) {
             status.textContent = `${upload.name} · preview ready · not generated yet`;
@@ -250,15 +261,33 @@
               <h5>Check what Atlas will use</h5></div>
             <span class="import-uncommitted">Not generated</span>
           </div>
+          <div class="import-generation-actions" aria-label="Generate from this coastline">
+            <div class="import-generation-copy">
+              <strong>Your coastline → a simulated world</strong>
+              <p class="side-note import-confirm-note">Confirm the preview, then generate with your current Create settings. The questions below are optional.</p>
+            </div>
+            <div class="import-generation-buttons">
+              <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
+              <button type="button" class="btn btn-primary" id="btn-import-generate" data-import-generate disabled>Generate world</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled>Change generation settings</button>
+            </div>
+          </div>
           <div class="import-review-layout">
           <div class="import-visuals">
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
               upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in"><figcaption>${
               state.terrainImportTrace ? 'Uploaded map (under your trace)'
-                : upload?.drawn ? 'Your drawing (heights as grey)' : 'Uploaded map'}</figcaption></figure>
-            <figure><img src="${data.preview_data_url || ''}" data-import-zoom alt="The coastline Atlas inferred" title="Zoom in"><figcaption>Interpreted coastline</figcaption></figure>
+                : upload?.drawn ? (cleanup.kind === 'land-water' ? 'Your coastline drawing' : 'Your drawing (heights as grey)') : 'Uploaded map'}</figcaption></figure>
+            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" data-world-placement><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
           </div>
+          ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
+            Imported land: <strong>${(data.placement.imported_land_fraction * 100).toFixed(2)}% of the planet</strong>.
+            ${cleanup.complete_world && cleanup.completion_fill === 'generated'
+              ? 'Purple shows the area Atlas will generate. Its additional land is not included in this percentage.'
+              : 'Blue shows ocean.'}
+            ${cleanup.complete_world ? 'Reduce map width to make the world larger around your coastline.' : ''}
+          </p>` : ''}
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong>Drawn on the blank canvas</strong> · ${
               upload.drawn.strokes} stroke${upload.drawn.strokes === 1 ? '' : 's'}${
@@ -293,8 +322,14 @@
           </div>
           ${renderReading(data.reading)}
           </div>
-          <div class="import-controls">
-          <label class="composer-field import-kind"><span>How should Atlas read it?</span>
+          <div class="import-controls" role="region" aria-label="Coastline options" tabindex="0">
+          ${upload?.drawn ? `<label class="composer-field"><span>Terrain inside your coastline</span>
+            <select data-import-relief>
+              <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''}>Generate mountains, valleys and sea depths</option>
+              <option value="heightfield" ${cleanup.kind !== 'land-water' ? 'selected' : ''}>Keep my elevations</option>
+            </select>
+            <small>Generated relief keeps your land and water outline. Keep elevations preserves the heights you sculpted.</small>
+          </label>` : `<label class="composer-field import-kind"><span>How should Atlas read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
@@ -304,13 +339,13 @@
               <option value="hypsometric-map" ${cleanup.kind === 'hypsometric-map' ? 'selected' : ''}>Hypsometric / physical relief map</option>
               <option value="contour-map" ${cleanup.kind === 'contour-map' ? 'selected' : ''}>Scanned contour / topographic map (coastline)</option>
             </select>
-          </label>
+          </label>`}
           ${upload?.drawn
-            ? reading('read as', 'Your drawing, heights as grey, sea level 0.50')
+            ? reading('read as', cleanup.kind === 'land-water' ? 'Your coastline with generated relief' : 'Your drawing, heights as grey, sea level 0.50')
             : reading('detected as', `${
               kindLabels[data.detected?.kind] || data.detected?.kind || 'Unknown map type'} (suggested reading)`)}
           ${upload?.drawn ? '' : `<p class="side-note">${escapeHtml(data.detected?.reason || '')}</p>`}
-          ${reading('land', `${(share * 100).toFixed(1)}%`)}
+          ${reading('land within source image', `${(share * 100).toFixed(1)}%`)}
           ${reading('separate landmasses', after.landmasses ?? '—')}
           ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
@@ -324,14 +359,13 @@
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
-          ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true }) : ''}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
               <input type="radio" name="import-extent" value="region" data-import-extent
                 ${cleanup.complete_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong>A region of a larger planet</strong>
-                <em>Your map keeps its shape and size; Atlas generates the rest of the world around it.</em></span>
+                <em>Resize your map within the world and choose what surrounds it.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.complete_world ? '' : 'is-selected'}">
               <input type="radio" name="import-extent" value="planet" data-import-extent
@@ -344,10 +378,16 @@
             <div class="import-extent-placement ${cleanup.complete_world ? '' : 'hidden'}"
                  data-import-coverage-field>
               <label class="composer-field">
-                <span>Imported map width · <b data-import-coverage-label>${
+                <span>Map width in the world · <b data-import-coverage-label>${
                   Math.round(cleanup.coverage_fraction * 100)}%</b> of the world</span>
-                <input type="range" min="0.20" max="0.90" step="0.01"
+                <input type="range" min="0.05" max="0.90" step="0.01"
                        data-import-coverage value="${cleanup.coverage_fraction}">
+              </label>
+              <label class="composer-field"><span>Outside your map</span>
+                <select data-import-fill>
+                  <option value="generated" ${cleanup.completion_fill === 'generated' ? 'selected' : ''}>Generate more continents and oceans</option>
+                  <option value="ocean" ${cleanup.completion_fill === 'ocean' ? 'selected' : ''}>Ocean only</option>
+                </select>
               </label>
               <label class="composer-field">
                 <span>Centre latitude · <b data-import-latitude-label>${
@@ -356,17 +396,13 @@
                        data-import-latitude value="${cleanup.centre_latitude}">
                 <small>Where the map sits between the equator and the poles: a temperate north at 45°N, a tropical realm near 0°.</small>
               </label>
-              <small>The confirmed map stays unchanged inside its area; generated terrain fills everything outside it.</small>
+              <small>The confirmed coastline is protected. Surrounding terrain joins it through a gradual transition. Very small islands can disappear when the map is shrunk below the simulation's resolution.</small>
             </div>
           </fieldset>
+          ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true }) : ''}
           ${(data.applied || []).length
             ? `<p class="side-note">Applied: ${data.applied.map(step =>
               escapeHtml(step.op)).join(', ')}.</p>` : ''}
-          <button type="button" class="btn btn-primary btn-block" data-confirm-import>
-            Use this coastline
-          </button>
-          <p class="side-note import-confirm-note">Nothing expensive runs until you confirm this preview and choose Generate.</p>
-          <button type="button" class="btn btn-ghost btn-block" data-import-continue disabled>Continue to Create</button>
           <details class="import-corrections"><summary>Adjust coastline detection</summary>
           <h5>Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
@@ -589,7 +625,11 @@
               ? { data_url: result.cover.data_url, classes: result.cover.classes || [] } : null,
           },
         };
-        cleanup.kind = 'heightfield';
+        const coastOnly = result.tools?.includes('detect-coast')
+          && Number(result.highest || 0) <= 0.581
+          && !result.tools.some(tool => ['raise', 'lower', 'smooth', 'flatten', 'range', 'river'].includes(tool));
+        cleanup.kind = coastOnly ? 'land-water' : 'heightfield';
+        cleanup.complete_world = coastOnly;
         cleanup.sea_level = 0.5;
         cleanup.despeckle = false;
         cleanup.invert = false;
@@ -630,6 +670,7 @@
         cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))
           ? Number(interpretation.ocean_sensitivity) : 0.22;
         cleanup.complete_world = Boolean(interpretation.complete_world);
+        cleanup.completion_fill = interpretation.completion_fill === 'ocean' ? 'ocean' : 'generated';
         cleanup.coverage_fraction = Number.isFinite(Number(interpretation.coverage_fraction))
           ? Number(interpretation.coverage_fraction) : 0.68;
         cleanup.centre_latitude = Number.isFinite(Number(interpretation.centre_latitude))
@@ -743,7 +784,7 @@
         if (readiness) readiness.textContent = 'Ready to generate';
         const note = panel?.querySelector('.import-confirm-note');
         if (note) {
-          note.textContent = 'Generation will use this interpreted coastline, not the original map pixels.';
+          note.textContent = 'Ready. Generate world uses this interpreted coastline and your current Create settings.';
         }
         const status = node('terrain-heightfield-status');
         if (status) {
@@ -862,6 +903,23 @@
         listen(drop, 'drop', event => readImportFile(
           event.dataTransfer?.files?.[0]));
         listen(panel, 'change', event => {
+          if (event.target.dataset.importRelief !== undefined) {
+            cleanup.kind = event.target.value === 'land-water' ? 'land-water' : 'heightfield';
+            inspectImportSource();
+            return;
+          }
+          if (event.target.dataset.importFill !== undefined) {
+            cleanup.completion_fill = event.target.value === 'ocean' ? 'ocean' : 'generated';
+            inspectImportSource();
+            return;
+          }
+          if (event.target.dataset.importCoverage !== undefined || event.target.dataset.importLatitude !== undefined) {
+            if (event.target.dataset.importCoverage !== undefined) cleanup.coverage_fraction = Number(event.target.value);
+            else cleanup.centre_latitude = Number(event.target.value);
+            cleanup.extent_chosen = true;
+            inspectImportSource();
+            return;
+          }
           if (event.target.dataset.importExtent !== undefined) {
             cleanup.complete_world = event.target.value === 'region';
             cleanup.extent_chosen = true;
@@ -876,6 +934,7 @@
                 'is-selected', choice.querySelector('input')?.checked === true);
             });
             updateOverrideCount();
+            inspectImportSource();
             return;
           }
           if (event.target.dataset.importKind !== undefined) {
@@ -913,15 +972,18 @@
             cleanup.centre_latitude = Number(event.target.value) || 0;
             cleanup.extent_chosen = true;
             if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.confirmed = false;
               state.terrainImportUpload.interpretation.centre_latitude =
                 cleanup.centre_latitude;
             }
             const label = panel.querySelector?.('[data-import-latitude-label]');
             if (label) label.textContent = formatLatitude(cleanup.centre_latitude);
+            syncImportGenerateAvailability();
             return;
           } else if (event.target.dataset.importCoverage !== undefined) {
             cleanup.coverage_fraction = Number(event.target.value);
             if (state.terrainImportUpload?.interpretation) {
+              state.terrainImportUpload.interpretation.confirmed = false;
               state.terrainImportUpload.interpretation.coverage_fraction =
                 cleanup.coverage_fraction;
             }
@@ -930,6 +992,7 @@
               label.textContent = `${Math.round(
                 cleanup.coverage_fraction * 100)}%`;
             }
+            syncImportGenerateAvailability();
             return;
           } else return;
           scheduleInspection();
@@ -941,6 +1004,11 @@
         }, true);
         listen(panel, 'click', event => {
           const target = event.target;
+          if (target.closest?.('[data-import-generate]')) {
+            if (state.terrainImportUpload?.interpretation?.confirmed
+                && !node('btn-import-generate')?.disabled) context.generateWorld?.();
+            return;
+          }
           if (target.closest?.('[data-import-continue]')) {
             if (state.terrainImportUpload?.interpretation?.confirmed) context.continueToCreate?.();
             return;

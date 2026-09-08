@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 
@@ -127,6 +128,28 @@ class BuildRecipeTests(unittest.TestCase):
 
 
 class NormaliseRecipeTests(unittest.TestCase):
+    def test_regional_scale_surroundings_and_source_annotations_round_trip(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _saved_world(world_dir)
+            path = Path(world_dir) / "terrain_import_recipe.json"
+            report = json.loads(path.read_text())
+            report["using_kind"] = "land-water"
+            report["world_completion"] = {"enabled": True, "fill": "ocean",
+                                          "requested_longitude_fraction": 0.08,
+                                          "centre_latitude": 35}
+            report["drawn_canvas"]["source_geometry"] = {
+                "labels": [{"text": "Source port", "lon": 20, "lat": -10}]}
+            path.write_text(json.dumps(report))
+            exported = wr.build_recipe(world_dir)
+        result = wr.normalise_recipe(json.dumps(exported))
+        self.assertEqual(result["problems"], [])
+        terrain = result["recipe"]["terrain_import"]
+        self.assertEqual(terrain["interpretation"]["kind"], "land-water")
+        self.assertEqual(terrain["interpretation"]["completion_fill"], "ocean")
+        self.assertEqual(terrain["interpretation"]["coverage_fraction"], 0.08)
+        self.assertEqual(terrain["interpretation"]["centre_latitude"], 35)
+        self.assertEqual(terrain["drawn"]["labels"][0]["lat"], -10)
+
     def test_an_exported_recipe_round_trips_through_the_studio_normalisers(self):
         with tempfile.TemporaryDirectory() as world_dir:
             _saved_world(world_dir)

@@ -146,6 +146,37 @@ def place_relief(land_shape: np.ndarray, land: np.ndarray, placement: str,
     return np.where(land, steered, shape), report
 
 
+def complete_terrain(elevation: np.ndarray, coverage: np.ndarray,
+                     reference: np.ndarray) -> tuple[np.ndarray, dict]:
+    """Match the imported boundary through an exterior transition belt.
+
+    Author cells are exact constraints. Extend their height difference from
+    the generated terrain outwards, fading smoothly to zero. Longitude wraps;
+    the latitude edges do not connect. No averaging crosses a protected coast.
+    """
+    import cv2
+
+    coverage = np.asarray(coverage, dtype=bool)
+    if not coverage.any() or coverage.all():
+        raise ValueError("World completion needs both imported and surrounding cells")
+    rows, cols = np.nonzero(coverage)
+    radius = max(3, min(round(min(coverage.shape) * 0.12),
+                        round(min(np.ptp(rows) + 1, np.ptp(cols) + 1) * 0.25)))
+    padded = np.pad(coverage, ((0, 0), (radius, radius)), mode="wrap")
+    distance, labels = cv2.distanceTransformWithLabels(
+        (~padded).astype(np.uint8), cv2.DIST_L2, 5,
+        labelType=cv2.DIST_LABEL_PIXEL)
+    delta = np.pad(np.asarray(elevation) - reference,
+                   ((0, 0), (radius, radius)), mode="wrap")[padded]
+    correction = delta[labels[:, radius:-radius] - 1]
+    unit = np.clip(1 - distance[:, radius:-radius] / radius, 0, 1)
+    weight = unit * unit * (3 - 2 * unit)
+    combined = reference + correction * weight
+    result = np.where(coverage, elevation, combined).astype(np.float32)
+    return result, {"method": "exterior height matching", "width_cells": int(radius),
+                    "protected_cells_unchanged": True}
+
+
 def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield."""
     source = _resolve_source(cfg)
@@ -243,10 +274,16 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         elif categorical:
             from .import_workshop import _land_for_kind
             luminance = rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114
-            categorical_land, interpretation = _land_for_kind(
-                {"rgb": rgb, "field": luminance}, "land-water",
-                float(cfg.terrain_sea_level_fraction), 0.22, (),
-                auto_mask=requested_mode == "auto")
+            if requested_mode == "land-water":
+                # Prepared masks are explicit white land / blue water. Their
+                # transparent placement margin must never be relearned as
+                # the ocean palette, turning the real ocean into land.
+                categorical_land = luminance > float(cfg.terrain_sea_level_fraction)
+                interpretation = {"method": "explicit light-land mask"}
+            else:
+                categorical_land, interpretation = _land_for_kind(
+                    {"rgb": rgb, "field": luminance}, "land-water",
+                    float(cfg.terrain_sea_level_fraction), 0.22, (), auto_mask=True)
             normalized = np.where(categorical_land, 0.72, 0.16).astype(np.float32)
             applied_mode = "land-water"
         else:
@@ -283,6 +320,13 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                 str(getattr(cfg, "terrain_relief_placement", "tectonic")),
                 km_per_cell=2.0 * np.pi * float(grid.radius_km) / float(grid.w))
             ocean_shape = scaled(reference, ~land, reverse=True)
+            # A silhouette supplies no coastal heights. Build low shores and
+            # shallow shelves before rising into the borrowed tectonic relief.
+            shore_cells = max(2, int(round(grid.w / 180)))
+            inland = np.clip(coast_distance_cells(land, shore_cells) / shore_cells, 0, 1)
+            offshore = np.clip(coast_distance_cells(~land, shore_cells * 2) / (shore_cells * 2), 0, 1)
+            land_shape *= inland * inland * (3 - 2 * inland)
+            ocean_shape *= offshore * offshore * (3 - 2 * offshore)
             elevation = np.where(
                 land,
                 30.0 + np.power(land_shape, gamma)
@@ -327,14 +371,24 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         reference = np.asarray(reference_elevation, dtype=np.float32)
         if reference.shape != elevation.shape:
             reference = _resize_float(reference, grid.w, grid.h)
-        generated_land = reference > float(cfg.sea_level_m)
-        elevation = np.where(coverage, elevation, reference).astype(np.float32)
-        land = np.where(coverage, land, generated_land).astype(bool)
+        fill = str(getattr(cfg, "terrain_completion_fill", "generated"))
+        if fill not in {"generated", "ocean"}:
+            raise ValueError("World surroundings must be generated terrain or ocean")
+        if fill == "ocean":
+            magnitude = np.abs(reference)
+            depth = np.clip(magnitude / max(float(np.percentile(magnitude, 97)), 1.0), 0, 1)
+            reference = -80.0 - depth * (float(cfg.terrain_ocean_depth_m) - 80.0)
+        elevation, transition = complete_terrain(elevation, coverage, reference)
+        if fill == "ocean":
+            elevation[~coverage] = np.clip(elevation[~coverage], -float(cfg.terrain_ocean_depth_m), -5.0)
+        land = np.where(coverage, land, elevation > float(cfg.sea_level_m)).astype(bool)
         mapping["world_completion"] = {
             "enabled": True,
             "imported_canvas_share": round(float(coverage.mean()), 6),
-            "outside_import": "generated tectonic terrain",
+            "outside_import": "generated tectonic terrain" if fill == "generated" else "ocean",
             "inside_import": "confirmed author terrain",
+            "fill": fill,
+            "transition": transition,
         }
 
     # The map's classes, when the import wrote them: painted ranges and ice
@@ -371,7 +425,7 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
         }
 
     land_share = float(grid.cell_area_km2[land].sum() / grid.total_area_km2)
-    if land_share < 0.005 or land_share > 0.995:
+    if not land.any() or land.all():
         raise ValueError(
             f"Imported heightfield produces {land_share:.1%} land; adjust the "
             "terrain sea-level fraction so both land and water remain")

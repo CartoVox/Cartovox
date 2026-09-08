@@ -280,7 +280,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             terrain_sea_level_fraction=terrain_preparation[
                 "terrain_sea_level_fraction"],
             terrain_complete_world=bool(
-                terrain_preparation["report"]["world_completion"]["enabled"]))
+                terrain_preparation["report"]["world_completion"]["enabled"]),
+            terrain_completion_fill=str(
+                terrain_preparation["report"]["world_completion"].get("fill", "generated")))
     # Reseeds already carry the effective grid and solver budgets. Applying
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}

@@ -77,6 +77,7 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     report = dict(report)
     completion = dict(report.get("world_completion") or {})
     completion.setdefault("enabled", bool(saved.get("terrain_complete_world")))
+    completion.setdefault("fill", str(saved.get("terrain_completion_fill", "generated")))
     report["world_completion"] = completion
     return {
         "bytes": prepared_bytes,

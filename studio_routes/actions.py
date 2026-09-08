@@ -209,6 +209,10 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             legend=body.get("legend") or [],
             max_source_bytes=source_limit,
             drawn=bool(body.get("drawn")),
+            complete_world=body.get("complete_world"),
+            coverage_fraction=float(body.get("coverage_fraction", 0.68)),
+            centre_latitude=float(body.get("centre_latitude", 0.0)),
+            completion_fill=str(body.get("completion_fill", "generated")),
             painted_classes=(body.get("painted_classes")
                              if isinstance(body.get("painted_classes"), list)
                              else []))
@@ -219,7 +223,15 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
 
 def post_outline_detect(body: Body, _params: Mapping[str, str],
                         _context: Context) -> JsonResponse:
-    from world.outline_detection import MAX_BYTES, detect_outline
+    try:
+        from world.outline_detection import MAX_BYTES, detect_outline
+    except ModuleNotFoundError as exc:
+        if exc.name != "cv2":
+            raise
+        return JsonResponse({"error": (
+            "Coastline detection needs OpenCV, which is missing from this Atlas installation. "
+            "For a source checkout, install requirements.txt using the Python that runs Atlas, "
+            "then retry. For the desktop app, reinstall Atlas.")}, 503)
 
     data_url = body.get("data_url")
     if not isinstance(data_url, str) or not data_url.startswith("data:image/"):

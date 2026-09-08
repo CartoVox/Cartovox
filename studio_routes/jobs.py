@@ -387,6 +387,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "ocean_sensitivity", 0.22)),
         max_source_bytes=source_limit,
         complete_world=bool(interpretation.get("complete_world", False)),
+        completion_fill=str(interpretation.get("completion_fill", "generated")),
         coverage_fraction=float(interpretation.get(
             "coverage_fraction", 0.68)),
         centre_latitude=float(interpretation.get("centre_latitude", 0.0) or 0.0),
@@ -427,8 +428,15 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         realms = normalise_realms(drawn.get("realms"))
         cities = normalise_cities(drawn.get("cities"))
         roads = normalise_roads(drawn.get("roads"))
+        source_geometry = {"rivers": rivers, "labels": labels, "realms": realms,
+                           "cities": cities, "roads": roads}
+        geometry = _place_drawn_geometry(source_geometry, preparation)
+        rivers, labels, realms, cities, roads = (geometry[key] for key in
+                                                ("rivers", "labels", "realms", "cities", "roads"))
         cover = _drawn_cover(drawn.get("cover"), preparation) or None
         preparation["report"]["drawn_canvas"] = {
+            **({"source_geometry": source_geometry}
+               if preparation["report"]["world_completion"]["enabled"] else {}),
             "rivers": rivers,
             "labels": labels,
             "realms": realms,
@@ -460,6 +468,31 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     }
 
 
+def _place_drawn_geometry(geometry: dict, preparation: dict) -> dict:
+    """Keep drawing annotations registered with a resized regional map."""
+    placement = preparation["report"].get("world_completion") or {}
+    if not placement.get("enabled"):
+        return geometry
+    top, left, bottom, right = placement["placed_bounds_pixels"]
+    height, width = placement["canvas_shape"]
+
+    def point(lon: float, lat: float) -> list[float]:
+        return [round((left + (float(lon) + 180) / 360 * (right - left)) / width * 360 - 180, 6),
+                round(90 - (top + (90 - float(lat)) / 180 * (bottom - top)) / height * 180, 6)]
+
+    output = {}
+    for key, rows in geometry.items():
+        output[key] = []
+        for row in rows:
+            placed = dict(row)
+            if "points" in row:
+                placed["points"] = [point(*p) for p in row["points"]]
+            if "lon" in row and "lat" in row:
+                placed["lon"], placed["lat"] = point(row["lon"], row["lat"])
+            output[key].append(placed)
+    return output
+
+
 def _drawn_cover(cover: Any, preparation: dict) -> dict:
     """Painted ground cover from the canvas becomes the class raster the
     climate steer reads, exactly as a coloured import's reading would."""
@@ -489,6 +522,13 @@ def _drawn_cover(cover: Any, preparation: dict) -> dict:
     class_index = lookup[painted]
     if not bool((class_index != NO_READING).any()):
         return {}
+    placement = preparation["report"].get("world_completion") or {}
+    if placement.get("enabled"):
+        top, left, bottom, right = placement["placed_bounds_pixels"]
+        resized = np.asarray(Image.fromarray(class_index).resize(
+            (right - left, bottom - top), Image.Resampling.NEAREST))
+        class_index = np.full(placement["canvas_shape"], NO_READING, dtype=np.uint8)
+        class_index[top:bottom, left:right] = resized
     if preparation.get("class_index") is None:
         preparation["class_index"] = class_index
     total = class_index.size

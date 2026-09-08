@@ -675,6 +675,7 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
   continueToCreate: () => switchTab('explorer'),
+  generateWorld: () => document.getElementById('btn-settings-generate')?.click(),
   document,
   state,
   fetch: (...args) => window.fetch(...args),

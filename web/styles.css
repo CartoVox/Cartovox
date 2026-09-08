@@ -6480,7 +6480,25 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   gap: 24px; align-items: start;
 }
 .import-visuals { min-width: 0; position: sticky; top: 16px; }
-.import-controls { min-width: 0; }
+.import-controls {
+  min-width: 0;
+  /* Leave room for the app header, review title and generation actions. */
+  max-height: max(12rem, calc(100dvh - 20rem));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-right: 8px;
+}
+.import-generation-actions {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  padding: 12px; margin: 12px 0 20px;
+  background: var(--bg-panel); border: 1px solid var(--line); border-radius: 8px;
+}
+.import-generation-copy { flex: 1 1 240px; min-width: 0; }
+.import-generation-copy .side-note { margin: 4px 0 0; }
+.import-generation-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-generation-buttons .btn { white-space: normal; }
 .import-corrections { margin: 16px 0; }
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
@@ -6494,6 +6512,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 @media (max-width: 1000px) {
   .import-review-layout { grid-template-columns: minmax(0, 1fr); }
   .import-visuals { position: static; }
+  .import-controls {
+    max-height: none; overflow-y: visible; overscroll-behavior-y: auto;
+    scrollbar-gutter: auto; padding-right: 0;
+  }
 }
 @media (max-width: 600px) {
   #tab-settings > .import-workshop { padding: 12px; }

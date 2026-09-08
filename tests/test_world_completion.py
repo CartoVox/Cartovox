@@ -1,0 +1,131 @@
+"""Regional coastlines keep their shape, gain relief and join a larger world."""
+
+import base64
+from dataclasses import replace
+import io
+
+import numpy as np
+from PIL import Image, ImageDraw
+import pytest
+
+from world.config import CONFIG
+from world.import_workshop import inspect, prepare_generation, _place_on_world_canvas
+from world.sphere import Grid
+from world.terrain_import import complete_terrain, import_heightfield
+
+
+def drawing():
+    image = Image.new("L", (256, 128), 76)
+    ImageDraw.Draw(image).ellipse((75, 30, 170, 105), fill=148)
+    stream = io.BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def test_transition_preserves_author_heights_and_removes_boundary_step():
+    h, w = 128, 256
+    y, x = np.mgrid[:h, :w]
+    reference = (2500 + x * 2 + y).astype(np.float32)
+    coverage = np.zeros((h, w), bool)
+    coverage[32:96, 60:196] = True
+    imported = np.full((h, w), -3200, np.float32)
+    imported[48:80, 100:150] = 800
+    result, report = complete_terrain(imported, coverage, reference)
+    assert np.array_equal(result[coverage], imported[coverage])
+    assert np.array_equal(result[:, :30], reference[:, :30])
+    old_jump = abs(reference[64, 196] - imported[64, 195])
+    assert abs(result[64, 196] - result[64, 195]) < old_jump * 0.05
+    assert np.max(np.abs(np.diff(result[64, 195:]))) < old_jump * 0.2
+    assert report["protected_cells_unchanged"]
+
+
+@pytest.mark.parametrize("mode", ["land-water", "heightfield"])
+def test_coastline_gets_relief_but_keep_elevations_is_exact(mode, tmp_path):
+    prepared = prepare_generation(drawing(), "drawing.png", kind=mode)
+    path = tmp_path / "source.png"
+    path.write_bytes(prepared["data"])
+    cfg = replace(CONFIG, out_dir=str(tmp_path), width=256, height=128,
+                  terrain_heightmap_path=str(path), terrain_image_mode=mode)
+    grid = Grid(256, 128, cfg.radius_km)
+    y, x = np.mgrid[:128, :256]
+    reference = 2800 * np.sin(x / 13) * np.cos(y / 19) - 500
+    result = import_heightfield(cfg, grid, reference)
+    expected = np.asarray(Image.open(io.BytesIO(drawing()))) > 127
+    assert np.array_equal(result.land, expected)
+    if mode == "land-water":
+        assert np.std(result.elevation[expected]) > 300
+        assert np.std(result.elevation[~expected]) > 300
+    else:
+        assert np.ptp(result.elevation[expected]) < 0.01
+        assert np.ptp(result.elevation[~expected]) < 0.01
+
+
+def test_size_preview_matches_prepared_mask_and_ocean_only_has_no_extra_land(tmp_path):
+    shares = []
+    for fraction in (0.68, 0.15, 0.05):
+        seen = inspect(drawing(), kind="land-water", complete_world=True,
+                       coverage_fraction=fraction, completion_fill="ocean", centre_latitude=35)
+        prepared = prepare_generation(drawing(), kind="land-water", complete_world=True,
+                                      coverage_fraction=fraction, completion_fill="ocean", centre_latitude=35)
+        pixels = np.asarray(Image.open(io.BytesIO(prepared["data"])))
+        mask = (pixels[..., 0] > 127) & (pixels[..., 3] > 127)
+        weights = np.cos(np.pi * ((np.arange(512) + 0.5) / 512 - 0.5))[:, None]
+        share = float((mask * weights).sum() / (weights.sum() * 1024))
+        assert seen["placement"]["imported_land_fraction"] == pytest.approx(share, abs=1e-6)
+        preview = np.asarray(Image.open(io.BytesIO(base64.b64decode(
+            seen["placement"]["preview_data_url"].split(",")[1]))))
+        assert np.array_equal(preview[..., 0] > 127, mask)
+        shares.append(share)
+        if fraction == 0.05:
+            path = tmp_path / "small-map.png"
+            path.write_bytes(prepared["data"])
+            cfg = replace(CONFIG, out_dir=str(tmp_path), width=1024, height=512,
+                          terrain_heightmap_path=str(path), terrain_image_mode="land-water",
+                          terrain_complete_world=True, terrain_completion_fill="ocean")
+            y, x = np.mgrid[:512, :1024]
+            result = import_heightfield(cfg, Grid(1024, 512, cfg.radius_km),
+                                        3000 * np.sin(x / 41) * np.cos(y / 37))
+            assert np.array_equal(result.land, mask)
+            assert result.report["realized_land_fraction"] < 0.005
+    assert shares[0] > shares[1] > shares[2] > 0
+
+
+def test_regional_annotations_follow_the_same_placement():
+    from studio_routes.jobs import _place_drawn_geometry
+    _, _, placement = _place_on_world_canvas(np.ones((128, 256), bool), 0.15,
+                                            categorical=True, centre_latitude=30)
+    placement["enabled"] = True
+    source = {"labels": [{"text": "Port", "lon": 0, "lat": 0}],
+              "rivers": [{"points": [[-90, 45], [0, 0]]}]}
+    result = _place_drawn_geometry(source, {"report": {"world_completion": placement}})
+    top, left, bottom, right = placement["placed_bounds_pixels"]
+    assert result["labels"][0]["lon"] == pytest.approx((left + right) / 2 / 1024 * 360 - 180)
+    assert result["labels"][0]["lat"] == pytest.approx(90 - (top + bottom) / 2 / 512 * 180)
+    assert result["rivers"][0]["points"][-1] == [result["labels"][0]["lon"], result["labels"][0]["lat"]]
+    assert source["labels"][0]["lat"] == 0
+
+
+@pytest.mark.parametrize("fill", ["generated", "ocean"])
+def test_resized_transparent_placement_never_reinterprets_the_confirmed_water(fill, tmp_path):
+    prepared = prepare_generation(drawing(), kind="land-water", complete_world=True,
+                                  coverage_fraction=0.68, completion_fill=fill)
+    path = tmp_path / "prepared.png"
+    path.write_bytes(prepared["data"])
+    pixels = np.asarray(Image.open(path).convert("RGBA").resize(
+        (256, 128), Image.Resampling.BILINEAR))
+    coverage = pixels[..., 3] >= 128
+    expected = (pixels[..., :3] @ np.array([.299, .587, .114])) > 127.5
+    cfg = replace(CONFIG, out_dir=str(tmp_path), width=256, height=128,
+                  terrain_heightmap_path=str(path), terrain_image_mode="land-water",
+                  terrain_complete_world=True, terrain_completion_fill=fill)
+    y, x = np.mgrid[:128, :256]
+    result = import_heightfield(cfg, Grid(256, 128, cfg.radius_km),
+                                3500 * np.sin(x / 19) * np.cos(y / 15))
+    assert np.array_equal(result.land[coverage], expected[coverage])
+    assert (coverage & ~result.land).sum() > coverage.sum() * 0.7
+
+
+@pytest.mark.parametrize("options", [{"completion_fill": "invalid"}, {"coverage_fraction": float("nan")}])
+def test_invalid_placement_is_rejected(options):
+    with pytest.raises(ValueError):
+        prepare_generation(drawing(), kind="land-water", complete_world=True, **options)

@@ -178,6 +178,23 @@ def test_api_rejects_bad_upload_and_returns_a_local_preview():
     assert response.body["mask_data_url"].startswith("data:image/png;base64,")
 
 
+def test_api_explains_missing_coastline_dependency(monkeypatch):
+    import builtins
+
+    original_import = builtins.__import__
+
+    def without_opencv(name, *args, **kwargs):
+        if name == "world.outline_detection":
+            raise ModuleNotFoundError("No module named 'cv2'", name="cv2")
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_opencv)
+    response = dispatch_action_route("/api/world-canvas/detect-outline", body={}, context={})
+    assert response.status == 503
+    assert "OpenCV" in response.body["error"]
+    assert "requirements.txt" in response.body["error"]
+
+
 def test_marking_a_line_art_lake_preserves_the_outside_ocean():
     image = Image.new("RGB", (1024, 512), "white")
     pen = ImageDraw.Draw(image)
