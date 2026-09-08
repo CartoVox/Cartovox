@@ -192,6 +192,12 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "required_fields": ("elevation", "land", "bedrock_id"),
         "primary_field": "bedrock_id", "dynamic_filter": True,
     },
+    "geological_survey": {
+        "output": "__scaled_geological_survey.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land", "bedrock_id"),
+        "primary_field": "bedrock_id", "dynamic_filter": True,
+        "recipe_version": 1,
+    },
     "resources": {
         "output": "__scaled_resources.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"),
@@ -891,6 +897,7 @@ FIELD_RESAMPLING = MappingProxyType({
     "resource_primary_id": "categorical",
     "soil_id": "categorical",
     "bedrock_id": "categorical",
+    "boundary_type": "categorical",
     "biome_id": "categorical",
     "realm": "categorical",
     "channel_regime_id": "categorical",

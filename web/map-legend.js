@@ -236,13 +236,14 @@
                  class="map-filter-options ${filter.expanded ? 'is-expanded' : ''} ${classesCollapsed ? 'is-collapsed' : ''}"
                  role="group" aria-label="Visible ${escape(view.title)} classes">
               ${categories.map(category => `
-                <label class="map-filter-chip">
+                <label class="map-filter-chip" title="${escape(category.description || category.label)}">
                   <input type="checkbox" data-map-class="${escape(category.key)}"
                          ${filter.selected.has(category.key) ? 'checked' : ''}>
                   <i style="--swatch:${escape(category.color)}"></i>
                   <span>${escape(category.label)}</span>
                 </label>`).join('')}
             </div>
+            ${view.dynamic.reading_note ? `<p class="map-reading-note">${escape(view.dynamic.reading_note)}</p>` : ''}
             ${overlays.length ? `
               <div class="map-filter-overlays" role="group" aria-label="Context overlays">
                 <strong>Context</strong>

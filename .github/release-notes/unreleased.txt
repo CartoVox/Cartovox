@@ -2,6 +2,11 @@ Upcoming — in development
 
 These changes are in development and have not been assigned to a published release yet. Details may change before release.
 
+## Geological survey map
+
+- Terrain & geology adds a Geological survey view with muted bedrock colors, unit contact lines, letter codes, and independently filterable saved tectonic boundaries. It supports the existing projection, drawing-density, inspector, and PNG download controls.
+- The reading key explains the eight broad parent-material provinces and distinguishes modelled tectonic traces from surveyed faults or dated formations. Existing worlds with saved bedrock data work immediately; structural traces are omitted when tectonic data is absent.
+
 ## Render Studio: recipes, layers and appearance
 
 - Render Studio adds eight map recipes: Physical atlas, Pastel kingdoms, Banded heightmap, Biome atlas, Antique parchment, Survey blueprint, Print outline and Pure landmass. Save named recipes on this device or share them as Atlas recipe JSON files.

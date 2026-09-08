@@ -44,7 +44,7 @@ from .upsample import (
 )
 
 
-DYNAMIC_MAP_SCHEMA_VERSION = 7
+DYNAMIC_MAP_SCHEMA_VERSION = 8
 DYNAMIC_VIEW_IDS = frozenset(
     view_id for view_id, spec in SCALED_VIEW_REGISTRY.items()
     if spec.get("dynamic_filter")
@@ -280,6 +280,9 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id == "bedrock":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(BEDROCKS) if row[0] != "water"]
+    if view_id == "geological_survey":
+        from .geological_survey import categories
+        return categories("boundary_type" in data.files)
     if view_id == "resources":
         return [_category(row[0], row[1], row[2], index)
                 for index, row in enumerate(RESOURCES) if row[0] != "none"]
@@ -604,7 +607,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
             "key": "rivers", "label": "Rivers",
             "default": view_id not in {
                 "river_regimes", "stream_order", "domestication", "koppen",
-                "sea_ice", "groundwater"},
+                "sea_ice", "groundwater", "geological_survey"},
         })
     if "lake" in fields:
         overlays.append({
@@ -614,6 +617,10 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id == "natural_regions":
         overlays.append({
             "key": "labels", "label": "Region names", "default": True,
+        })
+    if view_id == "geological_survey":
+        overlays.append({
+            "key": "labels", "label": "Rock unit codes", "default": True,
         })
     overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
     return {
@@ -633,6 +640,9 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     from .map_appearance import grade_hex
     style = load_presentation(world_dir)["map_style"]
     spec["map_style"] = style
+    if view_id == "geological_survey":
+        from .geological_survey import READING_NOTE
+        spec["reading_note"] = READING_NOTE
     for row in spec.get("categories", []):
         row["color"] = grade_hex(row["color"], style)
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):
@@ -1318,6 +1328,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         # a high-density redraw from changing the scientific class boundary.
         wanted = {"elevation", "land"}
     wanted.update({"is_river", "drainage_km2", "lake"})
+    if view_id == "geological_survey":
+        wanted.add("boundary_type")
     fields: dict[str, np.ndarray] = {}
 
     elevation = np.asarray(data["elevation"], dtype=float)
@@ -1466,6 +1478,9 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         elif view_id == "precipitation":
             rgb = _paint_precipitation(
                 rgb, render_data, categories, selected, land)
+        elif view_id == "geological_survey":
+            from .geological_survey import paint
+            rgb = paint(shade, render_data, categories, selected, land)
         elif view_id == "domestication":
             rgb = _paint_domestication(
                 rgb, shade, render_data, categories, selected, land,
@@ -1516,6 +1531,14 @@ def _render_cached(data_path: str, data_mtime_ns: int,
         if view_id == "natural_regions" and label_enabled:
             _draw_natural_region_labels(
                 image, values, selected, world_dir, scale)
+        if view_id == "geological_survey" and label_enabled:
+            from .geological_survey import draw_unit_labels
+            exposed = land.copy()
+            if lake_enabled and "lake" in render_data.files:
+                exposed &= ~np.asarray(render_data["lake"], dtype=bool)
+            draw_unit_labels(image, render_data["bedrock_id"], exposed,
+                             categories, selected, scale,
+                             _region_label_font(max(10, 9 * scale)))
         if view_id == "groundwater" and label_enabled:
             _draw_groundwater_labels(
                 image, values, selected, world_dir, scale)

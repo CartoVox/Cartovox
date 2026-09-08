@@ -54,7 +54,8 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
-MAP_CATALOG_SCHEMA_VERSION = 28
+# Schema 29 adds the geological survey and its optional structural evidence.
+MAP_CATALOG_SCHEMA_VERSION = 29
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -157,6 +158,7 @@ MAP_EVIDENCE_CLASS_BY_ID = {
     "soils": "deterministic_derivative",
     "soil_properties": "deterministic_derivative",
     "bedrock": "deterministic_derivative",
+    "geological_survey": "deterministic_derivative",
     "glacial": "simulated_field",
     "resources": "proxy",
     "natural_regions": "heuristic",
@@ -213,6 +215,9 @@ EVIDENCE_CLASS_LIMITATIONS = {
 }
 
 MAP_SPECIFIC_LIMITATIONS = {
+    "geological_survey": (
+        "Broad parent-material provinces and modelled tectonic boundaries; "
+        "no surveyed faults, formation stratigraphy, or depositional ages."),
     "sea_level_scenario": (
         "Only the coastline is reclassified from saved elevation; climate, "
         "rivers, lakes, settlements, routes, realms, and ecology are not "
@@ -274,6 +279,11 @@ STATIC_MAP_VIEWS = (
         "id": "bedrock", "group": "terrain", "title": "Bedrock",
         "filename": "17_bedrock.png", "inspectable": True,
         "description": "Isolate shields, basins, orogens, volcanic belts, rifts, and carbonate platforms.",
+    },
+    {
+        "id": "geological_survey", "group": "terrain", "title": "Geological survey",
+        "filename": "__dynamic_geological_survey.png", "inspectable": True,
+        "description": "Survey-style bedrock colors, unit codes, contacts, and saved tectonic boundaries. Broad modelled provinces, not surveyed formations or depositional ages.",
     },
     {
         "id": "glacial", "group": "terrain", "title": "Glacial legacy",
@@ -691,6 +701,7 @@ VIEW_INVALIDATION_STAGES = {
     "soils": ("surface", "render"),
     "soil_properties": ("surface", "render"),
     "bedrock": ("surface", "render"),
+    "geological_survey": ("tectonics", "surface", "render"),
     "glacial": ("glaciation", "render"),
     "resources": ("resources", "render"),
     "natural_regions": ("physiography", "render"),
@@ -1260,7 +1271,12 @@ def _domestication_interaction_points(world_dir: str) -> list[dict]:
 def _source_field_names(view: dict) -> tuple[str, ...]:
     view_id = str(view.get("id") or "")
     if view_id in SCALED_VIEW_REGISTRY:
-        return tuple(sorted(scaled_view_required_fields(view_id)))
+        fields = set(scaled_view_required_fields(view_id))
+        if view_id == "geological_survey" and any(
+                row["key"].startswith("boundary_")
+                for row in (view.get("dynamic") or {}).get("categories", [])):
+            fields.add("boundary_type")
+        return tuple(sorted(fields))
     if view_id in STATIC_VIEW_SOURCE_FIELDS:
         return tuple(STATIC_VIEW_SOURCE_FIELDS[view_id])
     if view_id.startswith("style_"):

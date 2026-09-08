@@ -220,6 +220,7 @@ class ResolutionContractTests(unittest.TestCase):
             "season_autumn_wind_v": "continuous",
             "soil_id": "categorical",
             "bedrock_id": "categorical",
+            "boundary_type": "categorical",
             "biome_id": "categorical",
             "realm": "categorical",
             "channel_regime_id": "categorical",

@@ -532,6 +532,13 @@ fields, including seasonal flow, snowmelt, groundwater, lake depth/outlet,
 channel form and bankfull dimensions. Worlds created before those fields were
 saved continue to show their static maps until they are re-simulated.
 
+**World → Terrain & geology → Geological survey** combines muted bedrock
+colors, unit contacts, letter codes, and filterable saved tectonic boundaries.
+It works with existing worlds that contain bedrock data and supports the usual
+projection, drawing-density, inspector, and PNG download controls. Its legend
+describes broad parent-material provinces; these are not surveyed faults or
+dated stratigraphic formations. See [the geological survey guide](docs/geological-survey.md).
+
 Use **World → 3D terrain** to explore a saved world as a **smooth landscape**,
 **spherical planet**, or **voxel model**. Natural terrain colors blend biomes,
 rock and snow; biome, elevation, realm, temperature and rainfall layers remain

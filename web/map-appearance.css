@@ -7,3 +7,9 @@
   .map-appearance-control { max-width: 100%; }
   .map-style-swatches { display: none; }
 }
+.map-reading-note {
+  margin: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
