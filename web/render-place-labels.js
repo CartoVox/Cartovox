@@ -38,11 +38,13 @@
     })};
   }
 
-  function create({document: doc, studio, state, changed, message, renderLayers}) {
+  function create({document: doc, studio, state, changed, message, renderLayers,
+                   requestConfirmation}) {
 
     /* Ask before throwing work away; without a dialog, just do it. */
     function confirmThen(options, action) {
-      const ask = typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null;
+      const ask = requestConfirmation
+        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
       if (typeof ask !== 'function') { action(); return; }
       Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
     }
@@ -87,12 +89,18 @@
       if ([...select.options].some(o => o.value === previous)) select.value = previous;
       form();
     }
+    function showCatalogStatus() {
+      const status = node('render-place-status');
+      if (status) status.textContent = catalog
+        ? [catalog.note, `${catalog.places.length} of ${catalog.total} saved names available.`,
+          'Edits affect this composition only.'].filter(Boolean).join(' ')
+        : '';
+    }
     function setCatalog(value) {
       catalog = value || null;
       const next = JSON.stringify([catalog?.world, catalog?.places]);
       if (next !== signature) { signature = next; render(); }
-      const status = node('render-place-status');
-      if (status) status.textContent = catalog ? [catalog.note, `${catalog.places.length} of ${catalog.total} saved names available.`, 'Edits affect this composition only.'].filter(Boolean).join(' ') : '';
+      showCatalogStatus();
     }
     function save(position) {
       const place = selected(); if (!place) { message('Choose a saved place in Place label editing first.'); return; }
@@ -116,8 +124,13 @@
       listen('btn-render-place-apply', 'click', () => save());
       listen('btn-render-place-clear', 'click', () => {
         if (!studio.appearance) return;
-        const count = edits().length;
-        if (!count) { message('No place label has been changed.'); return; }
+        const count = Array.isArray(studio.appearance.label_edits?.items)
+          ? studio.appearance.label_edits.items.length : 0;
+        if (!count) {
+          showCatalogStatus();
+          message('No place label has been changed.');
+          return;
+        }
         confirmThen({
           eyebrow: 'Place labels',
           title: `Reset ${count} edited place label${count === 1 ? '' : 's'}?`,
@@ -125,7 +138,8 @@
           confirmLabel: 'Reset all labels',
         }, () => {
           studio.appearance.label_edits = {world: state.activeWorldId, items: []};
-          form(); changed(); message('All place labels use their saved names and automatic lettering again.');
+          form(); showCatalogStatus(); changed();
+          message('All place labels use their saved names and automatic lettering again.');
         });
       });
       listen('btn-render-place-reset', 'click', () => {

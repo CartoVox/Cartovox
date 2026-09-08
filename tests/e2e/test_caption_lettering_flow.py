@@ -52,6 +52,8 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     page.locator('#btn-caption-undo').click()
     # Copied geometry survives deleting its source drawing.
     page.locator('#btn-object-delete').click()
+    page.locator('#text-input-modal').get_by_role(
+        'button', name='Delete object', exact=True).click()
     assert page.locator('#render-object-list option').count()==0
     assert page.get_by_role('button',name='Caption 2 use drawing path',exact=True).is_disabled()
     assert page.get_by_label('Caption 2 curve (°)',exact=True).is_disabled()

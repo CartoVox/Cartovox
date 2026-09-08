@@ -62,6 +62,10 @@ def test_critical_control_contract_is_complete_and_reachable(atlas_page):
         if control.count() != 1:
             problems.append(f"{contract.selector}: missing")
             continue
+        if not control.is_visible() and contract.surface == "map":
+            tools = page.locator("#map-tools-menu")
+            if tools.count():
+                tools.evaluate("details => { details.open = true; }")
         control.scroll_into_view_if_needed()
         if not control.is_visible():
             problems.append(f"{contract.selector}: not visible on {contract.surface}")

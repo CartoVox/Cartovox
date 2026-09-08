@@ -815,6 +815,7 @@ const renderStudioDomain = window.AtlasRenderStudio.create({
   setWorkbenchOpen,
   selectMapView,
   mapDetailSelect: elements.mapDetailSelect,
+  requestConfirmation,
   URL: window.URL,
   setInterval: (...args) => window.setInterval(...args),
   clearInterval: timer => window.clearInterval(timer),

@@ -240,6 +240,8 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     page.locator('#btn-render-place-apply').click()
     page.locator('#render-warnings').get_by_text('1 hidden', exact=False).wait_for()
     page.locator('#btn-render-place-reset').click()
+    page.locator('#text-input-modal').get_by_role(
+        'button', name='Reset label', exact=True).click()
     assert page.locator('#render-place-text').input_value() == original
     assert not page.locator('#render-place-hidden').is_checked()
     page.locator('#render-import-recipe').set_input_files(path)
@@ -260,5 +262,7 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     page.locator('#render-place-status').get_by_text('1 place label edits were ignored', exact=False).wait_for()
     assert page.locator('#render-place-text').input_value() == original
     page.locator('#btn-render-place-clear').click()
+    page.locator('#text-input-modal').get_by_role(
+        'button', name='Reset all labels', exact=True).click()
     page.wait_for_function("!document.querySelector('#render-place-status').textContent.includes('ignored')")
     assert page.locator('#render-place-text').input_value() == original

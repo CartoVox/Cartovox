@@ -374,8 +374,17 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         days = float(travel_days)
     except (TypeError, ValueError) as exc:
         raise ValueError("travel_days must be a number") from exc
-    if not math.isfinite(days) or days <= 0 or days > MAX_TRAVEL_DAYS:
-        raise ValueError(f"travel_days must be between 0 and {MAX_TRAVEL_DAYS:g}")
+    if not math.isfinite(days) or days <= 0:
+        raise ValueError("travel_days must be greater than 0")
+    if days > MAX_TRAVEL_DAYS:
+        return {
+            "schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
+            "available": False,
+            "note": (
+                f"Weather planning is available for journeys up to "
+                f"{MAX_TRAVEL_DAYS:g} days; this route takes {days:g} days."
+            ),
+        }
     mode = str(mode or "ship")
     try:
         sweep_count = int(sweep)

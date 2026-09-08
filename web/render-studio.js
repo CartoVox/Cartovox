@@ -34,7 +34,9 @@
       };
       const recipes = globalThis.AtlasRenderRecipes?.create({
         document: doc, studio, state, changed: () => { renderTextures(); refreshPlan(); },
-        storage: context.storage, URL: objectUrl, Blob: context.Blob || globalThis.Blob, request, settings: payload,
+        storage: context.storage, URL: objectUrl,
+        Blob: context.Blob || globalThis.Blob, request,
+        requestConfirmation: context.requestConfirmation, settings: payload,
       });
       const ownedListeners = [];
       let initialized = false;

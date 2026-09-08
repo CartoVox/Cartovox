@@ -94,7 +94,8 @@
     return result;
   }
 
-  function create({document: doc, studio, state, changed, renderLayers, message, request, settings, URL: urls}) {
+  function create({document: doc, studio, state, changed, renderLayers, message,
+                   request, requestConfirmation, settings, URL: urls}) {
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
@@ -452,7 +453,7 @@
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
     function confirmThen(options, action) {
-      const ask = context.requestConfirmation
+      const ask = requestConfirmation
         || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
       if (typeof ask !== 'function') { action(); return; }
       Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });

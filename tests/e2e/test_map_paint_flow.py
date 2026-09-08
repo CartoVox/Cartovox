@@ -43,6 +43,8 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     page.locator('#btn-object-redo').click()
     assert page.locator('#render-mask-status').inner_text().startswith('2 / 32')
     page.locator('#btn-mask-clear').click()
+    page.locator('#text-input-modal').get_by_role(
+        'button', name='Clear masks', exact=True).click()
     assert canvas.locator(f'mask[id="paint-mask-{target}"]').count()==0
     page.locator('#btn-object-undo').click()
     page.locator('#render-object-angle').fill('35')

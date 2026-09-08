@@ -145,19 +145,24 @@
         detail: number(input.detail || 0, 0, 1), textures: {}}};
   }
 
-  function create({document: doc, studio, state, changed, storage, URL: urls, Blob: BlobType, request, settings}) {
+  function create({document: doc, studio, state, changed, storage, URL: urls,
+                   Blob: BlobType, request, requestConfirmation, settings}) {
 
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
     function confirmThen(options, action) {
-      const ask = typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null;
+      const ask = requestConfirmation
+        || (typeof globalThis !== 'undefined' ? globalThis.requestConfirmation : null);
       if (typeof ask !== 'function') { action(); return; }
       Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
     }
     const node = id => doc.getElementById(id);
     const listeners = [];
-    const placeEditor = placeLabels.create({document: doc, studio, state, changed: update, message, renderLayers});
-    const objectEditor = objectTools.create({document: doc, studio, state, changed: update, message, renderLayers, request, settings, URL: urls});
+    const placeEditor = placeLabels.create({document: doc, studio, state,
+      changed: update, message, renderLayers, requestConfirmation});
+    const objectEditor = objectTools.create({document: doc, studio, state,
+      changed: update, message, renderLayers, request, requestConfirmation,
+      settings, URL: urls});
     const captionUndo=[],captionRedo=[];
     let captionWorld=null,captionSignature='';
     function captionHistoryControls(){

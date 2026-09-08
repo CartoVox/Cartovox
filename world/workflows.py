@@ -51,7 +51,8 @@ LATE_MAP_VIEWS = (
 )
 
 MAP_LIBRARY_VIEWS = (
-    "relief", "globes", "tectonics", "soils", "bedrock", "glacial",
+    "relief", "globes", "tectonics", "soils", "bedrock",
+    "geological_survey", "glacial",
     "resources", "temperature", "precipitation", "seasonal_range",
     "aridity", "seasonal_temperature", "seasonal_precipitation",
     "drainage", "drainage_basins", "stream_order", "river_regimes",

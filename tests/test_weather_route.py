@@ -250,6 +250,10 @@ class Refusals(Fixture):
             wr.route_weather(self.world, EASTBOUND, "soon")
         with self.assertRaises(ValueError):
             wr.route_weather(self.world, EASTBOUND, 0)
+        too_long = wr.route_weather(
+            self.world, EASTBOUND, wr.MAX_TRAVEL_DAYS + 1)
+        self.assertFalse(too_long["available"])
+        self.assertIn("up to 400 days", too_long["note"])
         with self.assertRaises(ValueError):
             wr.route_weather(self.world, EASTBOUND, 5, departure_day="dawn")
         with self.assertRaises(ValueError):
