@@ -36,6 +36,7 @@ def arguments():
     parser.add_argument('--profile', action='store_true', help='profile Python calls; adds timing overhead')
     parser.add_argument('--experiment', choices=('none', 'omit-styles'), default='none',
                         help='diagnostic only; omitted styles are not a product feature')
+    parser.add_argument('--implementation', choices=('reference', 'buffers', 'cache'), default='buffers')
     parser.add_argument('--worker', action='store_true', help=argparse.SUPPRESS)
     return parser.parse_args()
 
@@ -45,19 +46,34 @@ def write_json(path, data):
 
 
 def provenance():
+    source_hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+                     for name in ('generate.py', 'world/sphere.py', 'world/climate.py',
+                                  'world/atlas.py', 'world/allocator.py', 'world/generation_policy.py',
+                                  'native/atlas_alloc/atlas_alloc.c',
+                                  'scripts/generation_reference.py')}
     def git(*args):
-        return subprocess.check_output(['git', *args], cwd=ROOT, text=True).strip()
+        return subprocess.check_output(
+            ['git', *args], cwd=ROOT, text=True, encoding='utf-8',
+            errors='replace', stderr=subprocess.DEVNULL).strip()
     try:
-        return {'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain')),
+        return {'source_hashes': source_hashes, 'commit': git('rev-parse', 'HEAD'), 'dirty': bool(git('status', '--porcelain')),
                 'tracked_diff_sha256': hashlib.sha256(git('diff', '--binary').encode()).hexdigest(),
                 'benchmark_script_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     except (OSError, subprocess.CalledProcessError):
-        return {'commit': None, 'dirty': None}
+        return {'source_hashes': source_hashes, 'commit': None, 'dirty': None}
 
 
 def worker(args):
     # Imports belong inside the measured child, after the parent starts its clock.
     import dataclasses
+    from concurrent.futures import ThreadPoolExecutor
+    from world import allocator
+    os.environ[allocator.ENV] = '1' if args.implementation == 'cache' else '0'
+    if args.implementation == 'reference':
+        from scripts.generation_reference import install
+        install()
+    if args.implementation == 'cache' and allocator._extension() is None:
+        raise RuntimeError('Build native/atlas_alloc first; refusing to time a missing cache')
     from world.brief import compile_brief, starter_brief
     from world.generation_quality import apply_atlas_finish, enforce_studio_quality
     from world.process_memory import peak_rss_mb
@@ -68,7 +84,7 @@ def worker(args):
     output = args.output.resolve()
     world_dir = output / 'data' / 'worlds' / 'benchmark'
     world_dir.mkdir(parents=True)
-    brief = json.loads(args.brief.read_text()) if args.brief else starter_brief()
+    brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
     cfg, brief, messages = compile_brief(brief, seed=args.seed)
     cfg, adjustments = enforce_studio_quality(cfg, quick=args.tier == 'quick')
     cfg = dataclasses.replace(cfg, out_dir=str(world_dir))
@@ -81,9 +97,11 @@ def worker(args):
 
     phase_peaks = {}
     current_phase = None
+    worker_allocator = {}
 
     def progress(fraction, label):
         nonlocal current_phase
+        worker_allocator.update(allocator.stats())
         phase = next((key for key, title, _weight in FULL_PIPELINE if label.startswith(title)), None)
         peak = round(peak_rss_mb(), 2)
         if current_phase:
@@ -107,16 +125,28 @@ def worker(args):
     started = time.perf_counter()
     result = {'status': 'failed', 'tier': args.tier, 'seed': args.seed,
               'experiment': args.experiment, 'profiled': args.profile,
+              'implementation': args.implementation,
               'grid': [cfg.width, cfg.height], 'quality_adjustments': adjustments,
               'brief_messages': messages, 'world_plate': args.world_plate}
     try:
-        if profiler:
-            profiler.enable()
-        stats = build_world(cfg, atlas_enabled=args.world_plate != 'none',
-                            prepare_deferred_atlas=True, progress_callback=progress,
-                            atlas_plan={'include_world': True, 'include_continents': False,
-                                        'include_regions': False, 'label_output': 'named',
-                                        'quality': args.world_plate})
+        def generate_in_worker():
+            if profiler:
+                profiler.enable()
+            try:
+                return build_world(cfg, atlas_enabled=args.world_plate != 'none',
+                    prepare_deferred_atlas=True, progress_callback=progress,
+                    atlas_plan={'include_world': True, 'include_continents': False,
+                                'include_regions': False, 'label_output': 'named',
+                                'quality': args.world_plate})
+            finally:
+                if profiler:
+                    profiler.disable()
+        # The desktop runs generation on a job thread. Exercise that path's
+        # NumPy execution context instead of measuring only the main thread.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            stats = pool.submit(generate_in_worker).result()
+        if args.implementation == 'cache' and not worker_allocator.get('active'):
+            raise RuntimeError('The cache was not active in the generation worker')
         style_files = sorted(p.name for p in (world_dir / 'styles').glob('*.png'))
         missing_styles = sorted(set(expected_styles) - set(style_files))
         atlas_complete = (args.world_plate == 'none'
@@ -135,8 +165,26 @@ def worker(args):
         result.update(build_call_seconds=round(time.perf_counter() - started, 3),
                       peak_rss_mib=round(peak_rss_mb(), 2),
                       process_high_water_at_phase_end_mib=phase_peaks,
-                      output_bytes=directory_size(str(world_dir)))
+                      output_bytes=directory_size(str(world_dir)),
+                      worker_allocator=worker_allocator)
         write_json(output / 'worker-result.json', result)
+    if result['status'] == 'complete':
+        import numpy as np
+        from PIL import Image
+        fingerprints = {}
+        for archive in sorted(world_dir.rglob('*.npz')):
+            with np.load(archive, allow_pickle=False) as data:
+                for key in sorted(data.files):
+                    array = data[key]
+                    digest = hashlib.sha256()
+                    digest.update(str((array.dtype.str, array.shape)).encode())
+                    digest.update(array.tobytes())
+                    fingerprints[f'{archive.relative_to(world_dir).as_posix()}:{key}'] = digest.hexdigest()
+        for path in sorted(world_dir.rglob('*.png')):
+            with Image.open(path) as picture:
+                digest = hashlib.sha256(str((picture.mode, picture.size)).encode() + picture.tobytes()).hexdigest()
+                fingerprints[path.relative_to(world_dir).as_posix()] = digest
+        write_json(output / 'output-fingerprints.json', fingerprints)
     return 0 if result['status'] == 'complete' else 1
 
 
@@ -150,7 +198,8 @@ def main():
                MPLCONFIGDIR=str(output / 'matplotlib'), PYTHONUNBUFFERED='1')
     command = [sys.executable, '-m', 'scripts.benchmark_generation',
                '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),
-               '--world-plate', args.world_plate, '--experiment', args.experiment, '--worker']
+               '--world-plate', args.world_plate, '--experiment', args.experiment,
+               '--implementation', args.implementation, '--worker']
     for name in ('brief', 'heightmap'):
         path = getattr(args, name)
         if path:
@@ -172,7 +221,7 @@ def main():
                 exit_code=completed.returncode)
     result_path = output / 'worker-result.json'
     if result_path.exists():
-        info['result'] = json.loads(result_path.read_text())
+        info['result'] = json.loads(result_path.read_text(encoding='utf-8'))
     write_json(output / 'benchmark.json', info)
     print(json.dumps({'report': str(output / 'benchmark.json'),
                       'seconds': info['process_wall_seconds'], 'exit_code': completed.returncode}))

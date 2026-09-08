@@ -10,9 +10,11 @@ from typing import Any, Callable, Mapping
 import numpy as np
 
 from . import atlas
+from .atlas_stages import stage_summary
 from .config import CONFIG, apply_dict_overrides
 from .manifest import atomic_write_json, read_json
 from .plate_memory import deferred_plate, out_of_memory_note
+from .allocator import trim as allocator_trim, allocation_scope
 from .plates import (WORLD_UNLABELLED_FILENAME, choose_plates,
                      normalise_label_output, plate_output_paths,
                      plate_progress_label, plate_variant_records,
@@ -197,6 +199,7 @@ def _saved_atlas_inputs(world_dir: str, quality: str = "") -> dict:
         }
 
 
+@allocation_scope()
 def render_deferred_atlas(
         world_dir: str,
         *,
@@ -259,6 +262,7 @@ def render_deferred_atlas(
 
     resolved = [dict(plate, width_px=plate_width(plate))
                 for plate in requested_deferred]
+    allocator_trim()
     memory = atlas.atlas_memory_report(grid, cfg, resolved)
     if log_callback:
         for line in memory["lines"]:
@@ -271,10 +275,16 @@ def render_deferred_atlas(
             still_deferred.extend(
                 deferred_plate(plate) for plate in requested_deferred[index:])
             break
+        heading = (f"Rendering the atlas plates — plate {index + 1} of {total}, "
+                   f"{plate_progress_label(plate)}")
         if progress_callback:
-            progress_callback(index / max(total, 1),
-                              f"Rendering the atlas plates — plate {index + 1} of {total}, "
-                              f"{plate_progress_label(plate)}")
+            progress_callback(index / max(total, 1), heading)
+
+        def plate_progress(fraction, stage_label, index=index, heading=heading):
+            if progress_callback:
+                progress_callback((index + fraction) / max(total, 1),
+                                  f"{heading} — {stage_label}")
+
         paths = plate_output_paths(plate, plates_dir)
         output_path = paths["named"] or paths["unlabelled"]
         companion_path = paths["unlabelled"] if paths["named"] else None
@@ -294,6 +304,7 @@ def render_deferred_atlas(
                 title=plate.get("title"), mode=plate.get("mode"), seed=cfg.seed,
                 label_mode="full" if paths["named"] else "none",
                 companion_path=companion_path,
+                progress=plate_progress,
             )
         except MemoryError as exc:
             # Keep it deferred rather than losing it, and say why. The other
@@ -310,6 +321,9 @@ def render_deferred_atlas(
         completed.extend(plate_variant_records(
             plate, world_dir, paths["named"], atlas.PLATE_AUDITS,
             paths["unlabelled"]))
+        timing = stage_summary(atlas.PLATE_AUDITS.get(str(output_path)))
+        if log_callback and timing:
+            log_callback(f"{plate['file']} drawn in {timing}")
         if progress_callback:
             progress_callback((index + 1) / max(total, 1),
                               f"Rendering the atlas plates — completed plate "
@@ -452,11 +466,16 @@ def render_saved_atlas_variants(
                     "named" if missing_named else "unlabelled")
                 paths = plate_output_paths(plate, plates_dir)
 
+        heading = (f"Rendering current atlas lettering — plate {index + 1} of "
+                   f"{total}, {plate_progress_label(plate)}")
         if progress_callback:
-            progress_callback(
-                index / max(total, 1),
-                f"Rendering current atlas lettering — plate {index + 1} of "
-                f"{total}, {plate_progress_label(plate)}")
+            progress_callback(index / max(total, 1), heading)
+
+        def plate_progress(fraction, stage_label, index=index, heading=heading):
+            if progress_callback:
+                progress_callback((index + fraction) / max(total, 1),
+                                  f"{heading} — {stage_label}")
+
         output_path = paths["named"] or paths["unlabelled"]
         companion_path = paths["unlabelled"] if paths["named"] else None
         if log_callback:
@@ -475,6 +494,7 @@ def render_saved_atlas_variants(
             seed=inputs["cfg"].seed,
             label_mode="full" if paths["named"] else "none",
             companion_path=companion_path,
+            progress=plate_progress,
         )
         completed.extend(plate_variant_records(
             plate, world_dir, paths["named"], atlas.PLATE_AUDITS,
@@ -548,10 +568,15 @@ def render_unlabelled_world_plate(
     plates_dir = os.path.join(world_dir, "plates")
     os.makedirs(plates_dir, exist_ok=True)
     output_path = os.path.join(plates_dir, WORLD_UNLABELLED_FILENAME)
+    heading = "Rendering the no-label world plate from saved fields"
     if progress_callback:
-        progress_callback(0.0, "Rendering the no-label world plate from saved fields…")
+        progress_callback(0.0, heading + "…")
     if log_callback:
         log_callback("rendering the no-label world plate without re-simulating the world")
+
+    def plate_progress(fraction, stage_label):
+        if progress_callback:
+            progress_callback(float(fraction), f"{heading} — {stage_label}")
 
     atlas.render_atlas(
         inputs["grid"], cfg, inputs["elevation"], inputs["land"],
@@ -561,7 +586,7 @@ def render_unlabelled_world_plate(
         names=inputs["names"],
         region=tuple(plate.get("region") or (-90, 90, -180, 180)),
         width_px=width, title=plate.get("title"), mode="world", seed=cfg.seed,
-        label_mode="none",
+        label_mode="none", progress=plate_progress,
     )
 
     named_path = os.path.join(plates_dir, "00-world.png")

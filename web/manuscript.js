@@ -1221,6 +1221,7 @@
         const selected = editor.state.doc.textBetween(selection.from, selection.to, ' ');
         const node = selection.node;
         const mark = selection.$from.marks().find(mark => mark.type.name === 'link');
+        insertTarget.hasLink = Boolean(mark);
         if (node?.type.name === 'wikilink') {
           insertTarget.existing = { node, pos: selection.from };
           el('manuscript-link-kind').value = 'vault';
@@ -1244,6 +1245,7 @@
           el('manuscript-link-label').value = selected || editor.state.doc.textBetween(insertTarget.from, insertTarget.to, ' ');
         }
       }
+      el('manuscript-insert-remove').hidden = !(insertTarget.existing || insertTarget.hasLink);
       dialog.showModal();
       el(kind === 'figure' ? 'manuscript-caption' : 'manuscript-link-label')?.focus?.();
     }
@@ -1255,8 +1257,16 @@
       }
       const editor = surface.view, kit = editorKit;
       let tr = editor.state.tr;
-      if (remove && target.existing) {
-        tr = tr.delete(target.existing.pos, target.existing.pos + target.existing.node.nodeSize);
+      if (remove) {
+        if (target.kind === 'figure' && target.existing) {
+          tr = tr.delete(target.existing.pos, target.existing.pos + target.existing.node.nodeSize);
+        } else if (target.existing?.node.type.name === 'wikilink') {
+          const node = target.existing.node;
+          tr = tr.replaceWith(target.existing.pos, target.existing.pos + node.nodeSize,
+            kit.schema.text(node.attrs.alias || node.attrs.target));
+        } else {
+          tr = tr.removeMark(target.from, target.to, kit.schema.marks.link);
+        }
       } else if (target.kind === 'figure') {
         const alias = Design.figureAlias(el('manuscript-caption').value, el('manuscript-figure-width').value, el('manuscript-figure-align').value);
         if (target.existing) tr = tr.setNodeMarkup(target.existing.pos, undefined, { ...target.existing.node.attrs, alias });
@@ -3138,15 +3148,23 @@
       listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
       listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
       listen(el('manuscript-insert-remove'), 'click', async () => {
-        const kind = insertTarget?.kind === 'figure' ? 'map' : 'link';
-        if (!await requestConfirmation({
+        const target = insertTarget;
+        if (!target) return;
+        const dialog = el('manuscript-insert-dialog');
+        const kind = target.kind === 'figure' ? 'map' : 'link';
+        // Native modal dialogs make the shared confirmation overlay inert.
+        dialog.close();
+        const confirmed = await requestConfirmation({
           eyebrow: 'Manuscript',
           title: `Remove this ${kind} from the chapter?`,
           description: kind === 'map'
             ? 'The figure and its caption leave the text. Undo in the editor brings it back.'
             : 'The link leaves the text; the words stay. Undo in the editor brings it back.',
           confirmLabel: kind === 'map' ? 'Remove map' : 'Remove link',
-        })) return;
+        });
+        if (insertTarget !== target || target.world !== view.worldId
+            || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) return;
+        if (!confirmed) { dialog.showModal(); return; }
         applyInsertPanel(true);
       });
       listen(el('manuscript-insert-cancel'), 'click', () => { el('manuscript-insert-dialog').close(); surface?.focus?.(); });

@@ -68,6 +68,7 @@ def new_job(world_id: str, seed: Any, preset: Any, first_line: str,
         "progress": 0.0,
         "current_step": first_step,
         "started_at": time.time(),
+        "last_activity_at": time.time(),
         "elapsed": 0.0,
         "eta": None,
         "cancellable": bool(cancellable),
@@ -358,6 +359,51 @@ def memory_budget(estimate_bytes: int | None) -> dict[str, Any]:
     }
 
 
+_MACHINE_MEMORY_CACHE: tuple[float, tuple[int, int]] = (0.0, (0, 0))
+_MACHINE_MEMORY_TTL_SECONDS = 2.0
+
+
+def _machine_memory_cached() -> tuple[int, int]:
+    """``(available, total)`` bytes, re-read at most every couple of seconds.
+
+    Reading free memory on macOS runs ``vm_stat``; the status route is polled
+    about once a second by every open dashboard, so the reading is shared.
+    """
+    global _MACHINE_MEMORY_CACHE
+    now = time.time()
+    stamp, reading = _MACHINE_MEMORY_CACHE
+    if now - stamp < _MACHINE_MEMORY_TTL_SECONDS:
+        return reading
+    from .plate_memory import machine_memory
+
+    try:
+        reading = tuple(int(v) for v in machine_memory())  # type: ignore[assignment]
+    except Exception:  # platform readers are best-effort by design
+        reading = (0, 0)
+    _MACHINE_MEMORY_CACHE = (now, reading)
+    return reading
+
+
+def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
+    """What the process running this job looks like right now.
+
+    A bar that has not moved for a while cannot say whether the machine is
+    working, paging, or stalled.  The worker's resident memory, the machine's
+    free memory, and the seconds since the job last reported anything let the
+    author, and the report they send, tell those apart.
+    """
+    from .process_memory import current_rss_bytes
+
+    available, total = _machine_memory_cached()
+    last = float(job.get("last_activity_at") or job.get("started_at") or time.time())
+    return {
+        "rss_bytes": int(current_rss_bytes() or 0),
+        "available_bytes": int(available),
+        "total_bytes": int(total),
+        "idle_seconds": round(max(0.0, time.time() - last), 1),
+    }
+
+
 # ---------------------------------------------------------------------------
 # Launch specification and handle
 # ---------------------------------------------------------------------------
@@ -622,6 +668,7 @@ class JobRegistry:
                     and snapshot.get("started_at")):
                 snapshot["elapsed"] = round(
                     time.time() - snapshot["started_at"], 1)
+                snapshot["worker"] = worker_health(snapshot)
         return snapshot
 
     def running(self, world_id: str) -> bool:
@@ -648,6 +695,7 @@ class JobRegistry:
                         raise GenerationCancelled("Cancelled by the author")
                     job["logs"].append(line)
                     job["elapsed"] = time.time() - job["started_at"]
+                    job["last_activity_at"] = time.time()
 
         def progress_cb(fraction: float, label: str) -> None:
             with lock:
@@ -662,6 +710,7 @@ class JobRegistry:
                 elapsed = time.time() - job["started_at"]
                 job["elapsed"] = round(elapsed, 1)
                 now = time.time()
+                job["last_activity_at"] = now
                 plate = re.search(r"(?<!completed )plate (\d+) of (\d+)", label)
                 completed_plate = re.search(
                     r"completed plate (\d+) of (\d+)", label)
@@ -817,6 +866,9 @@ class JobRegistry:
         handle = JobHandle(self, spec.world_id, checkpoint)
         handle.started = time.time()
 
+        from .allocator import allocation_scope
+
+        @allocation_scope()
         def run() -> None:
             try:
                 spec.runner(handle)
@@ -835,6 +887,11 @@ class JobRegistry:
             if job is not None and job.get("status") == "running":
                 return
         self.gate.release(self.name, world_id)
+        # A finished job leaves nothing parked in the NumPy buffer cache, so
+        # the next memory reading sees what the machine really has.
+        from .allocator import trim as allocator_trim
+
+        allocator_trim()
 
 
 REGISTRY = JobRegistry("generation")
@@ -906,6 +963,9 @@ class RenderJobRegistry:
                     job["progress"] = int(done * 100 / max(total, 1))
                     job["current_step"] = message
 
+        from .allocator import allocation_scope
+
+        @allocation_scope()
         def run() -> None:
             try:
                 manifest = runner(report)

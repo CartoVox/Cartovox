@@ -87,7 +87,7 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 WEATHER_VERDICTS = ("fair", "unsettled", "dangerous")
-WEATHER_TIMELINE_LIMIT = 420
+WEATHER_TIMELINE_LIMIT = 500  # 400 baseline days / 0.82 worst headwind, plus arrival
 WEATHER_ENCOUNTER_LIMIT = 60
 WEATHER_TIDE_LIMIT = 4
 WEATHER_FLAG_LIMIT = 8
@@ -125,7 +125,7 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
         if not isinstance(row, Mapping):
             continue
         timeline.append({
-            "day": int(_number(row.get("day"), 0, 100000)),
+            "day": round(_number(row.get("day"), 0, 100000), 3),
             "date": _text(row.get("date"), 80),
             "at_sea": bool(row.get("at_sea", False)),
             "wind_ms": _number(row.get("wind_ms"), 0, 200),
@@ -141,7 +141,7 @@ def _normalise_weather(value: Any) -> Dict[str, Any] | None:
             "name": _text(row.get("name"), 80),
             "kind": _text(row.get("kind"), 20) or "cyclone",
             "category": _text(row.get("category"), 40),
-            "day": int(_number(row.get("day"), 0, 100000)),
+            "day": round(_number(row.get("day"), 0, 100000), 3),
             "distance_km": int(_number(row.get("distance_km"), 0, 100000)),
         })
     tides = []

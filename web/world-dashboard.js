@@ -472,7 +472,7 @@
               ? 'New relief inside your coastline, new land beyond your map if Atlas completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.'
               : 'New continents, climate, rivers, hearths, names and lore built the same way.'],
           ['story', 'The story only',
-            'The land, climate and rivers stay identical; places of power, names, realms and lore are drawn again from a new story seed.'],
+            'Rebuilds from the saved physical seed and settings, with a new seed for places of power, names, realms and lore. Model updates can change the physical result. Worlds with sculpt or feature edits cannot be reseeded.'],
           ['terrain', 'The land only',
             imported
               ? 'New relief and generated land under the same story seed, so names and lore stay as close as the new land allows.'

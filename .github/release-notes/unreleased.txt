@@ -107,3 +107,10 @@ These changes are in development and have not been assigned to a published relea
 - Browse previous and current release notes in App settings → Release notes, with a version selector and Older / Newer navigation.
 - Read bundled history offline. Check for newer notes to fetch future published releases from GitHub, and keep those notes available offline too.
 - See which notes describe the running version, an older version, a newer published version, or upcoming work.
+
+## Reliability and Windows generation follow-up
+
+- Re-simulation honors the saved story seed and painted climate strength. Reseeding carries the latest effective simulation settings and preserves imported foundations when their original image is missing. Worlds with sculpt or feature edits receive an explanation instead of silently losing those edits during reseeding.
+- Journey weather follows the actual wind-adjusted trip through arrival. Pending or failed weather requests cannot reuse an older departure's weather when saving a campaign journey. Changing Weather Year's frame count preserves the current seed and storm controls.
+- Manuscript map/link removal confirmations remain reachable above the editing UI, cancellation restores the panel, and removing a link keeps its visible words with Undo support.
+- Windows generation uses bounded NumPy buffer reuse inside the actual simulation/render worker, with matching local-build packaging and a reproducible Windows comparison tool. Solver settings are unchanged. On one tested Windows machine, Quick generation used 56% less time and Full generation with one world plate used 40% less time; compared arrays and rendered pixels matched. Full runs used the same memory-adjusted atlas quality in every mode.

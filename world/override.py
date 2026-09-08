@@ -29,6 +29,7 @@ from .settlement import Settlements
 from .fantasy import Fantasy
 from .names import NameForge
 from .plate_memory import deferred_plate, out_of_memory_note
+from .allocator import trim as allocator_trim, allocation_scope
 from .lore import LoreForge
 from .codex import build_codex_vault
 from .export import export_vector_bundle
@@ -322,6 +323,7 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     return out
 
 
+@allocation_scope()
 def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               overrides_data: Dict[str, Any],
                               log_callback=None,
@@ -395,6 +397,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     migration: Dict[str, Any] = {}
     cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
+    from .generation_policy import story_config
+    story_cfg = story_config(cfg)
+    story_seed = int(story_cfg.seed)
     note = describe_config_migration(migration)
     if note:
         step(note)
@@ -461,13 +466,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
     if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
-        from .map_intent import apply_climate_intent
-        terrain_import.report["climate_steer"] = apply_climate_intent(clim, {
-            "moisture": tec.map_moisture_intent,
-            "moisture_confidence": tec.map_moisture_confidence,
-            "temperature": tec.map_temperature_intent,
-            "temperature_confidence": tec.map_temperature_confidence,
-        }, land)
+        from .map_intent import apply_configured_climate_intent
+        terrain_import.report["climate_steer"] = apply_configured_climate_intent(
+            clim, tec, land, cfg)
         atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"),
                           terrain_import.report)
 
@@ -580,8 +581,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     if cfg.fantasy_enabled:
         step("fantasy: placing magical anomalies and custom story pins...",
              phase="fantasy")
-        fant = Fantasy(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
-                       aridity, civ, np.random.default_rng(seed + 4242), tec=tec).run()
+        fant = Fantasy(grid, story_cfg, elev, land, clim, hyd, biome_id, canopy,
+                       aridity, civ, np.random.default_rng(story_seed + 4242), tec=tec).run()
     feature_edit_report["fantasy"] = apply_fantasy_feature_changes(
         grid, land, fant, feature_removals)
 
@@ -636,7 +637,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # 8. Naming & Lore Forge
     step("naming & lore: forging updated chronicles and Obsidian vault...",
          phase="names")
-    forge = NameForge(grid, cfg, civ, seed, nation_brief=nation_brief)
+    forge = NameForge(grid, cfg, civ, story_seed, nation_brief=nation_brief)
     # The natural regions are named in the language spoken where they sit, the
     # same way the build names them.
     name_regions(forge, physiography["regions"], grid)
@@ -662,7 +663,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             print(f"Warning: brief names were not locked: {exc}")
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
-    name_registry = write_name_registry(out_dir, named, seed)
+    name_registry = write_name_registry(out_dir, named, story_seed)
     named = apply_name_choices(named, load_name_choices(out_dir))
     try:
         from .drawn_rivers import evaluate_realms_from_recipe
@@ -748,7 +749,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         stats["realm_geography"], stats.get("cradles") or [],
         stats.get("secondary_centres") or [])
 
-    lore_forge = LoreForge(seed, named, civ, hyd, fant, settle, stats)
+    lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats)
     lore_data = lore_forge.generate_all_lore()
     # The author's lore edits survive re-simulation too.
     from .lore_override import (get_lore_overrides, apply_lore_overrides,
@@ -763,7 +764,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         out_dir, names=named, cradles=list(stats.get("cradles") or civ.cradles),
         secondary=list(stats.get("secondary_centres") or civ.secondary),
         realms=list(lore_data.get("realms") or []),
-        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=seed)
+        fields=fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km), seed=story_seed)
     build_codex_vault(out_dir, lore_data, stats)
 
     build_handbooks(out_dir, lore_data, stats)
@@ -871,6 +872,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 plates = [dict(plate, label_output=selected_label_output)
                           for plate in plates]
             pdir = reset_plate_dir(os.path.join(o, "plates"))
+            allocator_trim()
             atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
             for line in atlas_memory["lines"]:
                 step(f"  {line}")
@@ -882,6 +884,12 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 path = paths["named"] or paths["unlabelled"]
                 companion_path = (paths["unlabelled"]
                                   if paths["named"] else None)
+
+                def plate_progress(fraction, stage_label, i=i, pl=pl):
+                    prog.sub(i + fraction, len(plates),
+                             f"plate {i + 1} of {len(plates)}, "
+                             f"{plate_progress_label(pl)} — {stage_label}")
+
                 try:
                     atlas.render_atlas(grid, cfg, elev, land, hyd, biome_id, canopy,
                                        path, civ=civ, fantasy=fant, settle=settle,
@@ -890,7 +898,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                        mode=pl["mode"], seed=cfg.seed,
                                        label_mode=(
                                            "full" if paths["named"] else "none"),
-                                       companion_path=companion_path)
+                                       companion_path=companion_path,
+                                       progress=plate_progress)
                 except MemoryError as exc:
                     # One plate, not the rest of them. The outer handler used
                     # to catch this and abandon every remaining sheet with a

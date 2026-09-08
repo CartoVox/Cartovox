@@ -62,6 +62,34 @@ class Grid:
             out[n:] = np.roll(np.flip(a[n:], axis=0), half, axis=1)
         return out
 
+    def roll_x_into(self, a, n, out):
+        """``roll_x`` written into ``out`` instead of a fresh array."""
+        w = a.shape[1]
+        n = int(n) % w if w else 0
+        if n == 0:
+            np.copyto(out, a)
+        else:
+            out[:, n:] = a[:, :w - n]
+            out[:, :n] = a[:, w - n:]
+        return out
+
+    def roll_y_into(self, a, n, out):
+        """``roll_y`` written into ``out``; the same pole reflection."""
+        h = a.shape[0]
+        n = int(n)
+        shift = n % h if h else 0
+        if shift == 0:
+            np.copyto(out, a)
+        else:
+            out[shift:] = a[:h - shift]
+            out[:shift] = a[h - shift:]
+        half = self.w // 2
+        if n > 0:
+            out[:n] = np.roll(np.flip(a[:n], axis=0), half, axis=1)
+        elif n < 0:
+            out[n:] = np.roll(np.flip(a[n:], axis=0), half, axis=1)
+        return out
+
     def neighbors8(self, a):
         """Stack of the 8 neighbours in fixed order (N,NE,E,SE,S,SW,W,NW)."""
         n = self.roll_y(a, 1)
@@ -94,15 +122,50 @@ class Grid:
         return due + dvn / np.maximum(cl, 1e-3)
 
     def smooth(self, field, passes=1, weight=0.5):
-        """Cheap diffusive smoothing that respects sphere topology."""
+        """Cheap diffusive smoothing that respects sphere topology.
+
+        Written into five scratch planes rather than the two dozen temporaries
+        the plain expression made per pass.  The arithmetic is performed in
+        exactly the same order, so the result is bit for bit what the
+        expression form produced:
+
+            avg = (n + e + s + w) * 0.175 + (ne + se + sw + nw) * 0.075
+            out = out * (1 - weight) + avg * weight
+
+        On Windows every temporary of a full grid is a fresh page-faulted
+        allocation, and this routine runs thousands of times per climate.
+        """
         out = field.astype(np.float64, copy=True)
+        if passes <= 0:
+            return out
+        north = np.empty_like(out)
+        south = np.empty_like(out)
+        card = np.empty_like(out)
+        diag = np.empty_like(out)
+        tmp = np.empty_like(out)
+        keep = 1.0 - weight
         for _ in range(passes):
-            nb = self.neighbors8(out)
+            self.roll_y_into(out, 1, north)
+            self.roll_y_into(out, -1, south)
             # weight cardinal neighbours more than diagonals
-            avg = (nb[0] + nb[2] + nb[4] + nb[6]) * 0.175 + (
-                nb[1] + nb[3] + nb[5] + nb[7]
-            ) * 0.075
-            out = out * (1.0 - weight) + avg * weight
+            self.roll_x_into(out, -1, tmp)
+            np.add(north, tmp, out=card)
+            np.add(card, south, out=card)
+            self.roll_x_into(out, 1, tmp)
+            np.add(card, tmp, out=card)
+            np.multiply(card, 0.175, out=card)
+            self.roll_x_into(north, -1, diag)
+            self.roll_x_into(south, -1, tmp)
+            np.add(diag, tmp, out=diag)
+            self.roll_x_into(south, 1, tmp)
+            np.add(diag, tmp, out=diag)
+            self.roll_x_into(north, 1, tmp)
+            np.add(diag, tmp, out=diag)
+            np.multiply(diag, 0.075, out=diag)
+            np.add(card, diag, out=card)
+            np.multiply(out, keep, out=tmp)
+            np.multiply(card, weight, out=card)
+            np.add(tmp, card, out=out)
         return out
 
     def smooth_km(self, field, length_km):

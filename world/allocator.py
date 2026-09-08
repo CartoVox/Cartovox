@@ -1,0 +1,141 @@
+"""Route NumPy's large buffers through the caching allocator where it helps.
+
+Large temporary arrays can be expensive on Windows. The optional extension
+keeps a bounded free list; the benchmark measures whether that helps on the
+actual machine. NumPy's handler is execution-context local, so each worker
+must install it for its own simulation or render scope.
+
+Environment:
+    ATLAS_ALLOC=1   use the cache on every platform (measurement, testing)
+    ATLAS_ALLOC=0   never use it, even on Windows (troubleshooting)
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any
+
+ENV = "ATLAS_ALLOC"
+MIN_CACHE_BYTES = 512 * 1024 * 1024
+MAX_CACHE_BYTES = 6 * 1024 * 1024 * 1024
+CACHE_SHARE_OF_MEMORY = 0.25
+MAX_BLOCKS = 48
+MIN_BLOCK_BYTES = 1 << 20
+
+_state = ContextVar("atlas_allocator_state", default={"active": False, "reason": "not installed"})
+_previous = ContextVar("atlas_allocator_previous", default=None)
+
+
+def _extension():
+    try:
+        import atlas_alloc  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return atlas_alloc
+
+
+def wanted(platform: str | None = None, env: str | None = None) -> bool:
+    """Whether this platform pays the allocation tax the cache removes."""
+    value = (os.environ.get(ENV, "") if env is None else env).strip().lower()
+    if value in {"0", "false", "no", "off"}:
+        return False
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    return (platform or sys.platform).startswith("win")
+
+
+def cache_limit_bytes(total_memory_bytes: int) -> int:
+    """A quarter of the machine, within fixed bounds: enough for every plane
+    of a plate, never enough to squeeze the simulation itself."""
+    if total_memory_bytes <= 0:
+        return MIN_CACHE_BYTES * 4
+    share = int(total_memory_bytes * CACHE_SHARE_OF_MEMORY)
+    return max(MIN_CACHE_BYTES, min(MAX_CACHE_BYTES, share))
+
+
+def install(*, force: bool = False) -> dict[str, Any]:
+    """Install the cache if the platform wants it and the extension is built.
+
+    Returns a record with ``active`` and a ``reason`` an author can read in a
+    log line.  Safe to call more than once.
+    """
+    extension = _extension()
+    if extension is not None and extension.active():
+        return status()
+    if not (force or wanted()):
+        record = {"active": False, "reason": "not needed on this platform"}
+    elif extension is None:
+        record = {"active": False, "reason": "the atlas_alloc extension is not built"}
+    else:
+        from .plate_memory import machine_memory
+        try:
+            available, total = machine_memory()
+        except Exception:
+            available = total = 0
+        limit = cache_limit_bytes(int(total))
+        if available > 0:
+            limit = min(limit, int(available * CACHE_SHARE_OF_MEMORY))
+        try:
+            previous = extension.install(max_bytes=limit, max_blocks=MAX_BLOCKS,
+                                         min_block=MIN_BLOCK_BYTES)
+            _previous.set(previous)
+            record = {"active": bool(extension.active()), "max_bytes": limit,
+                      "reason": f"caching freed NumPy buffers up to {limit / 1e9:.1f} GB"}
+        except Exception as exc:
+            record = {"active": False, "reason": f"could not install: {exc}"}
+    _state.set(record)
+    return dict(record)
+
+
+def uninstall() -> None:
+    extension = _extension()
+    if extension is not None and extension.active():
+        previous = _previous.get()
+        if previous is not None:
+            extension.restore(previous)
+        else:
+            extension.uninstall()
+    _previous.set(None)
+    _state.set({"active": False, "reason": "not installed"})
+    trim()
+
+
+def trim() -> None:
+    """Release process-wide cached blocks, including those freed by other workers."""
+    extension = _extension()
+    if extension is not None:
+        extension.trim()
+
+
+def stats() -> dict[str, Any]:
+    extension = _extension()
+    record = status()
+    if extension is not None:
+        record.update(extension.stats())
+    return record
+
+
+def status() -> dict[str, Any]:
+    """Report the real handler of the calling execution context."""
+    record = dict(_state.get())
+    extension = _extension()
+    active = bool(extension is not None and extension.active())
+    if not active and record.get("active"):
+        record = {"reason": "not installed in this execution context"}
+    record["active"] = active
+    return record
+
+
+@contextmanager
+def allocation_scope():
+    """Install in the actual worker, restore its prior handler on every exit."""
+    already_active = status()["active"]
+    record = install()
+    try:
+        yield record
+    finally:
+        if not already_active and record["active"]:
+            uninstall()

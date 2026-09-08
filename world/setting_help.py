@@ -144,6 +144,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "geologic_history": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
+    "map_intent": "climate",
     "orbit": "orbit",
     "climate": "climate",
     "tides": "tides",
@@ -220,7 +221,7 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
 #: reach to them would say "magic_source affects the build script", which is
 #: true and useless. Where each field they read actually lands is declared
 #: below, and a test fails if one of these grows an undeclared read.
-DRIVERS = ("generate", "override", "studio")
+DRIVERS = ("generate", "override", "studio", "generation_policy")
 
 #: Where a driver-read field is handed on to. Declared because a parameter
 #: passed by position cannot be measured from the source the way an attribute

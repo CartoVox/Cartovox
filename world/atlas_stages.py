@@ -164,14 +164,53 @@ class Canvas:
 # Diagnostics
 # ---------------------------------------------------------------------------
 
-class StageTimer:
-    """Per-stage wall time and peak-resident-memory estimate."""
+# (stage key, what the author is told, share of a plate's wall clock)
+#
+# The shares are measured from full 1440x720 publication runs. They only
+# steer a bar, and a bar that moves eleven times inside a plate that takes a
+# minute -- or an hour, on a machine that is struggling -- is the difference
+# between a run that looks alive and one that looks stuck.
+PLATE_STAGES: tuple[tuple[str, str, float], ...] = (
+    ("preflight", "checking the plate fits in memory", 0.0),
+    ("fields", "resampling the world onto the plate", 4.0),
+    ("base_paint", "laying the base paint", 5.0),
+    ("terrain_wash", "washing the terrain", 5.0),
+    ("coast_and_sea", "drawing the coast and the sea", 12.0),
+    ("realms", "tinting realms and breaking their frontiers", 14.0),
+    ("hydrography", "drawing rivers, deltas and lakes", 12.0),
+    ("roads", "drawing roads", 1.0),
+    ("symbols", "stamping mountains, forests and towns", 28.0),
+    ("leylines", "drawing leylines", 1.0),
+    ("finalize", "lettering and finishing the sheet", 18.0),
+)
+STAGE_LABELS = {key: label for key, label, _w in PLATE_STAGES}
+_STAGE_STARTS: dict[str, float] = {}
+_acc = 0.0
+for _key, _label, _weight in PLATE_STAGES:
+    _STAGE_STARTS[_key] = _acc / 100.0
+    _acc += _weight
+del _acc, _key, _label, _weight
 
-    def __init__(self) -> None:
+# The no-label companion is a second finalize from the same painted base; it
+# is short, so it is reported as the last stretch of the plate.
+COMPANION_FRACTION = 0.92
+COMPANION_LABEL = "finishing the no-label companion sheet"
+
+
+class StageTimer:
+    """Per-stage wall time and peak-resident-memory estimate.
+
+    ``progress(fraction, label)``, if given, is told when each stage begins,
+    with ``fraction`` in ``0..1`` across the whole plate.
+    """
+
+    def __init__(self, progress: Any = None) -> None:
         self.rows: list[dict[str, Any]] = []
+        self._progress = progress
 
     @contextmanager
     def stage(self, name: str) -> Iterator[None]:
+        self._announce(name)
         started = time.perf_counter()
         try:
             yield
@@ -182,12 +221,60 @@ class StageTimer:
                 "peak_rss_mb": round(_peak_rss_mb(), 1),
             })
 
+    def _announce(self, name: str) -> None:
+        if self._progress is None:
+            return
+        seen_before = any(row["stage"] == name for row in self.rows)
+        if seen_before:
+            fraction, label = COMPANION_FRACTION, COMPANION_LABEL
+        else:
+            fraction = _STAGE_STARTS.get(name, 0.0)
+            label = STAGE_LABELS.get(name, name.replace("_", " "))
+        try:
+            self._progress(float(fraction), label)
+        except Exception as error:
+            from .jobs import GenerationCancelled
+            if isinstance(error, GenerationCancelled):
+                raise
+            # A broken display is optional; cooperative cancellation is not.
+            pass
+
     def total_seconds(self) -> float:
         return float(sum(row["seconds"] for row in self.rows))
 
     def report(self) -> dict[str, Any]:
         return {"stages": [dict(row) for row in self.rows],
                 "stage_total_seconds": round(self.total_seconds(), 4)}
+
+
+def stage_summary(report: dict[str, Any] | None, top: int = 3) -> str:
+    """One line for the generation log: how long a plate took, and where.
+
+    ``"55s — realms 16s, symbols 11s, lettering 10s"``.  Written for the
+    author who is wondering whether a plate is slow or stuck, and for the
+    report they send when it is.
+    """
+    stages = list((report or {}).get("stages") or [])
+    if not stages:
+        return ""
+    short = {"fields": "fields", "base_paint": "base paint",
+             "terrain_wash": "terrain wash", "coast_and_sea": "coast",
+             "realms": "realms", "hydrography": "rivers", "roads": "roads",
+             "symbols": "symbols", "leylines": "leylines",
+             "finalize": "lettering", "preflight": "preflight"}
+    merged: dict[str, float] = {}
+    for row in stages:
+        merged[row["stage"]] = merged.get(row["stage"], 0.0) + float(row["seconds"])
+    total = sum(merged.values())
+    parts = sorted(merged.items(), key=lambda kv: kv[1], reverse=True)[:top]
+    detail = ", ".join(f"{short.get(k, k)} {v:.0f}s" for k, v in parts if v >= 0.5)
+    line = f"{total:.0f}s"
+    if detail:
+        line += f" — {detail}"
+    peak = max((float(row.get("peak_rss_mb") or 0.0) for row in stages), default=0.0)
+    if peak >= 1024:
+        line += f" (peak {peak / 1024:.1f} GB)"
+    return line
 
 
 # ---------------------------------------------------------------------------

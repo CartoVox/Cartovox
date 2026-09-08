@@ -200,6 +200,9 @@ def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_
     def fake_render(*args, **kwargs):
         output = Path(args[7])
         Image.new("RGB", (8, 4)).save(output)
+        # In-plate stage progress is a closure the loop makes per plate; the
+        # rest of the call is what this test pins.
+        assert callable(kwargs.pop("progress"))
         calls.append({"path": output.name, **kwargs})
         deferred_atlas.atlas.PLATE_AUDITS[str(output)] = {
             "label_mode": kwargs["label_mode"]}

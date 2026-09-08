@@ -796,6 +796,7 @@ async function createCampaignProfile() {
 }
 
 async function saveTravelRouteToCampaign() {
+  const worldId = state.activeWorldId;
   const result = state.travelResult;
   if (!result?.route?.coordinates?.length) return;
   try {
@@ -807,7 +808,12 @@ async function saveTravelRouteToCampaign() {
       initial: suggested, confirmLabel: 'Save journey',
     });
     if (!title) return;
-    const weather = trackWeatherFromRoute(state.travelWeather);
+    if (state.activeWorldId !== worldId || state.travelResult !== result) {
+      setCampaignStatus("The journey changed. Save the current route again.", true);
+      return;
+    }
+    const weather = state.travelWeatherRoute === result
+      ? trackWeatherFromRoute(state.travelWeather) : null;
     await campaignCommand({
       action: 'save_track', campaign_id: campaign.id,
       track: {

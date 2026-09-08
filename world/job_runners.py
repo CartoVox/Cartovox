@@ -219,6 +219,7 @@ class GenerationSpec:
     tectonic_intent: Mapping[str, Any] | None
     #: Where this build came from when it is a reseed of a saved world.
     lineage: Mapping[str, Any] | None = None
+    resolved_config: Mapping[str, Any] | None = None
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
@@ -237,7 +238,14 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     atlas_options = dict(spec.atlas_options)
     user_overrides = dict(spec.user_overrides)
     t0 = time.time()
-    if spec.world_brief:
+    if spec.resolved_config:
+        from .config import load_saved_config
+        cfg, _migration = load_saved_config(dict(spec.resolved_config))
+        cfg = dataclasses.replace(cfg, seed=seed)
+        resolved_brief = spec.world_brief
+        brief_messages = []
+        preset_name = spec.preset
+    elif spec.world_brief:
         cfg, resolved_brief, brief_messages = compile_brief(
             spec.world_brief, seed=seed, expert_overrides=user_overrides)
         preset_name = resolved_brief["topology"]["archetype"]
@@ -273,7 +281,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 "terrain_sea_level_fraction"],
             terrain_complete_world=bool(
                 terrain_preparation["report"]["world_completion"]["enabled"]))
-    cfg, quality_adjustments = enforce_studio_quality(cfg, quick=spec.quick)
+    # Reseeds already carry the effective grid and solver budgets. Applying
+    # Quick again would shrink the saved grid a second time.
+    quality_adjustments = {}
+    if not spec.resolved_config:
+        cfg, quality_adjustments = enforce_studio_quality(cfg, quick=spec.quick)
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(
@@ -311,9 +323,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             from .map_intent import sidecar_path, write_sidecar
             write_sidecar(sidecar_path(terrain_path), class_raster)
         source_path = os.path.join(out_dir, spec.terrain_source_filename)
-        with open(source_path + ".tmp", "wb") as handle_file:
-            handle_file.write(spec.terrain_source_bytes or b"")
-        os.replace(source_path + ".tmp", source_path)
+        if os.path.normcase(os.path.abspath(source_path)) != os.path.normcase(os.path.abspath(terrain_path)) and spec.terrain_source_bytes:
+            with open(source_path + ".tmp", "wb") as handle_file:
+                handle_file.write(spec.terrain_source_bytes)
+            os.replace(source_path + ".tmp", source_path)
         atomic_write_json(
             os.path.join(out_dir, "terrain_import_recipe.json"),
             terrain_preparation["report"])

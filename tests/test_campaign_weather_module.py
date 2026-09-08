@@ -102,6 +102,7 @@ def test_saving_a_journey_carries_its_weather_and_the_list_offers_the_download()
           mode_label: 'Sailing ship', season_label: 'Typical year', profile_label: 'Balanced', distance_km: 1200, travel_days: 7 },
         travelWeather: routeWeather,
         campaignData: { campaigns: [{ id: 'c1', name: 'Table', tracks: [], regions: [], revealed_feature_ids: [], visible_map_views: [] }], active_id: 'c1', worldId: 'w1' } };
+      state.travelWeatherRoute = state.travelResult;
       const blobs = [];
       const domain = campaign.create({ document: doc, state,
         fetch: async (url, options) => { const body = JSON.parse(options.body); commands.push(body);

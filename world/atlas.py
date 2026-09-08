@@ -349,6 +349,12 @@ def _box(a, k):
     """
     out = np.asarray(a, np.float32)
     win = 2 * k + 1
+    # Scratch: one padded running-sum plane per axis, reused by the second
+    # pass, and two result planes used alternately, so the four axis passes
+    # cost four allocations rather than eight. Each is a full plate.
+    scratch = {}
+    results = [None, None]
+    step = 0
     for _ in range(2):
         for axis in (0, 1):
             n = out.shape[axis]
@@ -356,7 +362,9 @@ def _box(a, k):
             # the running sum needs neither a pad nor a stack.
             shape = ((n + 2 * k + 1, out.shape[1]) if axis == 0
                      else (out.shape[0], n + 2 * k + 1))
-            c = np.empty(shape, np.float32)
+            c = scratch.get(axis)
+            if c is None:
+                c = scratch[axis] = np.empty(shape, np.float32)
             if axis == 0:
                 c[0] = 0.0
                 c[1:k + 1] = out[0]
@@ -368,12 +376,16 @@ def _box(a, k):
                 c[:, k + 1:k + 1 + n] = out
                 c[:, k + 1 + n:] = out[:, -1:]
             np.cumsum(c, axis=axis, out=c)
+            result = results[step % 2]
+            if result is None:
+                result = results[step % 2] = np.empty(out.shape, np.float32)
             if axis == 0:
-                out = c[win:] - c[:-win]
+                np.subtract(c[win:], c[:-win], out=result)
             else:
-                out = c[:, win:] - c[:, :-win]
+                np.subtract(c[:, win:], c[:, :-win], out=result)
+            out = result
             out /= win
-            del c
+            step += 1
     return out
 
 
@@ -1033,7 +1045,8 @@ def _preflight(cfg, width_px, nrow, ncol, report=None):
 def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
-                 memory_report=None, label_mode="full", companion_path=None):
+                 memory_report=None, label_mode="full", companion_path=None,
+                 progress=None):
     """
     region: (lat_min, lat_max, lon_min, lon_max), or None for the whole world.
 
@@ -1052,6 +1065,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     companion_path: when supplied with ``label_mode="full"``, finalize a
     no-label companion from the same expensive painted/stamped base.  This is
     intentionally a finalization pass, not a second atlas render.
+
+    progress: called with ``(fraction, label)`` as each drawing stage begins,
+    ``fraction`` in 0..1 across this plate, so a caller can move a bar inside
+    a plate that takes a minute or more.
     """
     label_mode = str(label_mode or "full").lower()
     if label_mode not in LABEL_MODES:
@@ -1073,7 +1090,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         stage_leylines, stage_realms, stage_roads, stage_symbols,
         stage_terrain_wash)
 
-    timer = StageTimer()
+    timer = StageTimer(progress=progress)
     with timer.stage("preflight"):
         # ---- window -------------------------------------------------------
         r0, r1, c0, c1 = plate_window(grid, region)

@@ -327,3 +327,43 @@ def test_module_loads_before_app_and_app_keeps_private_compatibility_shims():
     assert "/api/generate/status?world_id=" in source
     assert "version !== operationVersion" in source
     assert "token === pollVersion" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_worker_health_line_reads_memory_and_idleness():
+    result = _run("""
+      nodes['generation-health']=node('generation-health');
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:async()=>({ok:false}),setInterval,clearInterval});
+      controller.init();
+      const fine=controller.describeHealth({idle_seconds:2,rss_bytes:7.9e9,
+        available_bytes:6.1e9,total_bytes:34e9});
+      const paging=controller.describeHealth({idle_seconds:2,rss_bytes:14e9,
+        available_bytes:0.4e9,total_bytes:16e9});
+      const stalled=controller.describeHealth({idle_seconds:600,rss_bytes:1e9,
+        available_bytes:20e9,total_bytes:34e9});
+      const unknown=controller.describeHealth({idle_seconds:1,rss_bytes:0,
+        available_bytes:0,total_bytes:0});
+      controller.setHealth({idle_seconds:600,rss_bytes:1e9,available_bytes:20e9,
+        total_bytes:34e9}, true);
+      const shown={text:nodes['generation-health'].textContent,
+        warning:nodes['generation-health'].classList.contains('is-warning'),
+        hidden:nodes['generation-health'].classList.contains('hidden')};
+      controller.setHealth(null, false);
+      console.log(JSON.stringify({fine,paging,stalled,unknown,shown,
+        hiddenAfter:nodes['generation-health'].classList.contains('hidden'),
+        none:controller.describeHealth(undefined)}));
+    """)
+    assert result["fine"] == {
+        "text": "Worker active now · using 7.9 GB · 6.1 GB free of 34 GB",
+        "warning": False,
+    }
+    assert result["paging"]["warning"] is True
+    assert "paging" in result["paging"]["text"]
+    assert result["stalled"]["warning"] is True
+    assert result["stalled"]["text"].startswith("Worker last reported ")
+    assert " ago · using 1.0 GB · 20 GB free of 34 GB. Nothing has been reported" in result["stalled"]["text"]
+    assert result["unknown"] == {"text": "Worker active now", "warning": False}
+    assert result["shown"]["warning"] is True and result["shown"]["hidden"] is False
+    assert result["hiddenAfter"] is True
+    assert result["none"] is None

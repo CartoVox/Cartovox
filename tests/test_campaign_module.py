@@ -145,3 +145,25 @@ def test_campaign_module_owns_persistence_routes_and_fail_safe_player_mode():
     assert "saved.worldId !== state.activeWorldId" in source
     assert "setCampaignPlayerUnavailable(" in source
     assert "if (state.campaignPlayerMode) return;" in source
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
+@pytest.mark.parametrize('change', ['world', 'route'])
+def test_saving_a_journey_refuses_a_world_or_route_change_during_the_title_prompt(change):
+    result = _run_campaign("""
+      const state = { activeWorldId: 'w1', campaignData: { active_id: 'c1', campaigns: [{id:'c1'}] },
+        travelResult: { route: {coordinates:[[0,0],[1,1]]}, start:{name:'A'}, end:{name:'B'} } };
+      let finish;
+      const requests = [];
+      const controller = campaign.create({ state, document: {getElementById:()=>null},
+        requestTextInput: () => new Promise(resolve => finish = resolve),
+        fetch: async (...args) => { requests.push(args); throw Error('must not write'); } });
+      return (async () => {
+        const pending = controller.saveTravelRoute();
+        await Promise.resolve();
+    """ + ("state.activeWorldId = 'w2';" if change == 'world' else "state.travelResult = {...state.travelResult};") + """
+        finish('Trip'); await pending;
+        return requests;
+      })();
+    """)
+    assert result == []

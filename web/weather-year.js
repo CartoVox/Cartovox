@@ -178,10 +178,12 @@
         const dateHost = node('weather-year-date');
         if (!worldId || !dateHost) return;
         const version = ++loadVersion;
-        if (year.worldId !== worldId) {
+        const enteringWorld = year.worldId !== worldId;
+        if (enteringWorld) {
           // A fresh world must not inherit the last world's weather seed.
           const seedInput = node('weather-year-seed');
           if (seedInput) seedInput.value = '';
+          applySheet({ saved: false, frequency: 1, intensity: 1, variability: 0.5, steps: 12 }, true);
         }
         year.worldId = worldId;
         year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
@@ -191,7 +193,7 @@
         year.events = null;
         dateHost.textContent = 'Reading the year…';
         try {
-          await loadSheet(version, worldId);
+          if (enteringWorld) await loadSheet(version, worldId);
           if (!currentWorld(version, worldId)) return;
           year.steps = Number(node('weather-year-steps')?.value || 12) || 12;
           const response = await request(worldPath(`?steps=${year.steps}`));

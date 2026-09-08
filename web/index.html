@@ -4149,6 +4149,10 @@
             <span id="generation-step-text" class="step-text">Initialising…</span>
             <span id="generation-clock" class="progress-clock"></span>
           </div>
+          <!-- Whether the machine is working, paging, or stalled: the worker's
+               memory, the machine's free memory, and how long since the run
+               last said anything. A bar alone cannot tell those apart. -->
+          <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
           <p id="generation-operation-note" class="interaction-progress-note">
             Atlas will report the current stage, elapsed time, estimate confidence,
             cancellation boundary, and saved output state here.

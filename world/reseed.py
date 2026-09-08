@@ -13,7 +13,7 @@ Three scopes decide which seed moves:
   relief borrowed inside a coastline mask, any generated land beyond the
   placed map, climate detail, rivers, hearths, names and lore.
 * ``story`` -- only the story seed (``story_seed``). The land, climate and
-  rivers stay identical; places of power, names and lore are drawn again.
+  rivers are rebuilt from the saved settings; places of power, names and lore are drawn again.
 * ``terrain`` -- the world seed moves while the story seed stays where it
   was, so names and lore draw from the same stream as far as the new land
   allows.
@@ -81,8 +81,8 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
     return {
         "bytes": prepared_bytes,
         "filename": os.path.basename(prepared),
-        "source_bytes": original_bytes,
-        "source_filename": original_name or os.path.basename(prepared),
+        "source_bytes": original_bytes or prepared_bytes,
+        "source_filename": original_name or ("source_map_original" + os.path.splitext(prepared)[1]),
         "preparation": {
             "terrain_image_mode": str(saved.get("terrain_image_mode") or "auto"),
             "terrain_sea_level_fraction": float(
@@ -117,9 +117,9 @@ def _keeps(recipe: Mapping[str, Any], terrain: Optional[Mapping[str, Any]],
         if terrain["completed"]:
             keeps.append("where the map sits on the planet")
         if scope == "story":
-            keeps.append("every height, river and biome exactly as it is")
+            keeps.append("the saved physical seed and simulation settings")
     elif scope == "story":
-        keeps.append("the land, climate and rivers exactly as they are")
+        keeps.append("the saved physical seed and simulation settings")
     keeps.append(f"the {recipe.get('preset') or 'balanced'} preset")
     count = len(recipe.get("overrides") or {})
     if count:
@@ -173,6 +173,14 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
             "This world does not record the seed it was built with, so it "
             "cannot be reseeded.")
     saved = recipe.get("resolved_config") or {}
+    if not saved:
+        raise ValueError("This world has no saved simulation settings. Replicate it instead.")
+    edits = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    if any(edits.get(key) for key in ("elevation_nudges", "feature_removals", "custom_pois")):
+        raise ValueError(
+            "This world has sculpt or feature edits that reseeding cannot replay. "
+            "Reseed an unedited revision or use Replicate to choose a new foundation. "
+            "The source world and its edits are unchanged.")
     overrides = dict(recipe.get("overrides") or {})
     old_story = saved.get("story_seed", overrides.get("story_seed", -1))
     try:
@@ -199,6 +207,7 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
         world_seed = new_seed
         overrides["story_seed"] = old_story
         story_seed = old_story
+    resolved_config = dict(saved, seed=world_seed, story_seed=story_seed)
     terrain = _terrain_from_world(world_dir, saved)
     source = dict(recipe.get("source_world") or {})
     lineage = {
@@ -232,6 +241,7 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
                           in (recipe.get("atlas_options") or {}).items()
                           if value is not None},
         "overrides": overrides,
+        "resolved_config": resolved_config,
         "brief": recipe.get("brief"),
         "nation_brief": recipe.get("nation_brief"),
         "tectonic_intent": recipe.get("tectonic_intent"),
@@ -241,12 +251,12 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
         "changes": changes,
         "summary": (
             f"Builds a new world beside {source.get('name') or 'this one'} "
-            + (f"with story seed {new_seed} on the same land"
+            + (f"with story seed {new_seed} using the saved physical settings"
                if scope == "story" else
                f"with seed {new_seed}"
                + (" and the same story seed" if scope == "terrain" else ""))
             + ". Keeps " + ", ".join(keeps) + ". Changes "
-            + ", ".join(changes) + ". The source world is untouched."),
+            + ", ".join(changes) + ". Physical simulation is rebuilt; model updates can change the result. The source world is untouched."),
     }
 
 
@@ -254,7 +264,7 @@ def public_plan(plan: Mapping[str, Any]) -> Dict[str, Any]:
     """The plan without the foundation bytes, for a browser."""
     terrain = plan.get("terrain")
     return {
-        key: value for key, value in plan.items() if key != "terrain"
+        key: value for key, value in plan.items() if key not in {"terrain", "resolved_config"}
     } | {
         "terrain": None if not terrain else {
             "filename": terrain["filename"],

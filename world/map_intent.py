@@ -533,3 +533,17 @@ def apply_climate_intent(climate, fields: Mapping[str, Any], land: np.ndarray,
                  "factor per cell applied to every season. Unclassed land and "
                  "the sea are the model's own."),
     }
+
+
+def apply_configured_climate_intent(climate, tectonics, land, cfg):
+    """Use the same author-selected class strength on every simulation path."""
+    strength = float(cfg.terrain_class_steer)
+    report = apply_climate_intent(climate, {
+        "moisture": tectonics.map_moisture_intent,
+        "moisture_confidence": tectonics.map_moisture_confidence,
+        "temperature": tectonics.map_temperature_intent,
+        "temperature_confidence": tectonics.map_temperature_confidence,
+    }, land, precip_steer=min(0.95, PRECIP_STEER * strength),
+        temp_steer=min(0.95, TEMP_STEER * strength))
+    report["class_steer"] = strength
+    return report

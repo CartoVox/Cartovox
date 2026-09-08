@@ -189,3 +189,38 @@ def test_the_travel_tab_carries_the_weather_section_disabled_until_a_route_exist
     for control in ("travel-departure-day", "travel-weather-seed", "btn-travel-weather-randomize"):
         assert f'id="{control}" disabled' in index
     assert 'data-no-hints' in index[index.index('id="travel-weather"') - 80:index.index('id="travel-weather"') + 80]
+
+
+@pytest.mark.skipif(not NODE, reason="node required")
+def test_pending_and_failed_weather_cannot_be_saved_as_the_previous_departure():
+    fixture = FAKE_DOM.replace("const fetchImpl = async (url, options) => {", "let fail = false; const fetchImpl = async (url, options) => { if (fail) throw Error('offline');")
+    result = _run(fixture + """
+      controller.init();
+      return (async () => {
+        await controller.loadWeather();
+        const matched = state.travelWeatherRoute === state.travelResult;
+        nodes.get('travel-departure-day').value = '200';
+        fire('travel-departure-day', 'input');
+        const pending = state.travelWeather;
+        fail = true;
+        await controller.loadWeather();
+        return { matched, pending, failed: state.travelWeather, route: state.travelWeatherRoute,
+          summary: nodes.get('travel-weather-summary').innerHTML };
+      })();
+    """)
+    assert result == dict(matched=True, pending=None, failed=None, route=None, summary="")
+
+
+@pytest.mark.skipif(not NODE, reason="node required")
+def test_late_weather_does_not_attach_to_a_replaced_route():
+    fixture = FAKE_DOM.replace("const fetchImpl = async (url, options) => {", "let release; const fetchImpl = async (url, options) => { await new Promise(resolve => release = resolve);")
+    result = _run(fixture + """
+      controller.init();
+      return (async () => {
+        const request = controller.loadWeather();
+        state.travelResult = { ...state.travelResult, travel_days: 80 };
+        release(); await request;
+        return { weather: state.travelWeather, route: state.travelWeatherRoute };
+      })();
+    """)
+    assert result == dict(weather=None, route=None)

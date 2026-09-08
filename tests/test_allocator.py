@@ -1,0 +1,185 @@
+"""The NumPy buffer cache: optional, bounded, and invisible to array values."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+
+import numpy as np
+import pytest
+
+from world import allocator
+
+
+def _extension():
+    try:
+        return importlib.import_module("atlas_alloc")
+    except ImportError:
+        return None
+
+
+EXTENSION = _extension()
+needs_extension = pytest.mark.skipif(
+    EXTENSION is None, reason="the atlas_alloc extension is not built here")
+
+
+def test_the_cache_is_wanted_on_windows_and_switchable_by_environment():
+    assert allocator.wanted(platform="win32", env="") is True
+    assert allocator.wanted(platform="darwin", env="") is False
+    assert allocator.wanted(platform="linux", env="") is False
+    assert allocator.wanted(platform="darwin", env="1") is True
+    assert allocator.wanted(platform="win32", env="0") is False
+    assert allocator.wanted(platform="win32", env="off") is False
+
+
+def test_cache_limit_is_a_bounded_share_of_the_machine():
+    gigabyte = 1024 ** 3
+    assert allocator.cache_limit_bytes(0) == 4 * allocator.MIN_CACHE_BYTES
+    assert allocator.cache_limit_bytes(8 * gigabyte) == 2 * gigabyte
+    assert allocator.cache_limit_bytes(1 * gigabyte) == allocator.MIN_CACHE_BYTES
+    assert allocator.cache_limit_bytes(128 * gigabyte) == allocator.MAX_CACHE_BYTES
+
+
+def test_install_without_the_extension_or_platform_reports_why(monkeypatch):
+    monkeypatch.setenv(allocator.ENV, "0")
+    allocator.uninstall()
+    record = allocator.install()
+    assert record == {"active": False, "reason": "not needed on this platform"}
+    allocator.trim()  # a no-op when inactive
+    assert allocator.status()["active"] is False
+
+
+@pytest.fixture
+def cache(monkeypatch):
+    if EXTENSION is None:
+        pytest.skip("the atlas_alloc extension is not built here")
+    monkeypatch.setenv(allocator.ENV, "1")
+    allocator.uninstall()
+    record = allocator.install()
+    assert record["active"] is True
+    assert EXTENSION.active() is True
+    yield EXTENSION
+    allocator.uninstall()
+    assert EXTENSION.active() is False
+
+
+@needs_extension
+def test_large_buffers_are_reused_and_zeroed_on_request(cache):
+    cache.trim()
+    before = cache.stats()
+    first = np.ones(3_000_000)          # 24 MB: above min_block
+    address = first.__array_interface__["data"][0]
+    del first
+    again = np.zeros(3_000_000)
+    assert again.__array_interface__["data"][0] == address
+    assert not again.any()
+    after = cache.stats()
+    assert after["hits"] == before["hits"] + 1
+    assert after["reused_bytes"] >= before["reused_bytes"] + 24_000_000
+    del again
+    cache.trim()
+    assert cache.stats()["cached_blocks"] == 0
+
+
+@needs_extension
+def test_small_buffers_bypass_the_cache(cache):
+    cache.trim()
+    before = cache.stats()
+    for _ in range(50):
+        np.ones(1000)
+    after = cache.stats()
+    assert after["hits"] == before["hits"]
+    assert after["cached_blocks"] == 0
+
+
+@needs_extension
+def test_resize_keeps_data_and_grows_in_place_or_moves(cache):
+    array = np.arange(2_000_000, dtype=np.float64)
+    array.resize(2_500_000, refcheck=False)
+    assert array[1_999_999] == 1_999_999
+    assert array[2_000_000:].sum() == 0
+    array.resize(1_000, refcheck=False)
+    assert array[999] == 999
+
+
+@needs_extension
+def test_the_cache_respects_its_byte_and_block_limits(cache):
+    cache.configure(max_bytes=50_000_000, max_blocks=3, min_block=1 << 20)
+    kept = [np.ones(2_000_000) for _ in range(6)]   # 16 MB each
+    del kept
+    stats = cache.stats()
+    assert stats["cached_blocks"] <= 3
+    assert stats["cached_bytes"] <= 50_000_000
+    assert stats["frees_released"] >= 3
+    cache.configure(max_bytes=1 << 30, max_blocks=48, min_block=1 << 20)
+
+
+@needs_extension
+def test_values_are_untouched_under_churn(cache):
+    """Random sizes, freed and reallocated in every order, with checksums."""
+    rng = np.random.default_rng(5)
+    live = {}
+    for step in range(400):
+        if live and (rng.random() < 0.45 or len(live) > 12):
+            key = rng.choice(list(live))
+            array, digest = live.pop(key)
+            assert hashlib.sha256(array.tobytes()).hexdigest() == digest
+            del array
+            continue
+        size = int(rng.integers(200_000, 4_000_000))
+        array = rng.integers(0, 1 << 30, size=size, dtype=np.int64)
+        if rng.random() < 0.3:
+            array = np.zeros(size)
+            assert not array.any()
+        live[step] = (array, hashlib.sha256(array.tobytes()).hexdigest())
+    for array, digest in live.values():
+        assert hashlib.sha256(array.tobytes()).hexdigest() == digest
+    assert cache.stats()["hits"] > 0
+
+
+@needs_extension
+def test_an_ordinary_expression_chain_hits_the_cache(cache):
+    cache.trim()
+    a = np.ones((720, 1440))
+    b = np.ones((720, 1440)) * 2
+    before = cache.stats()["hits"]
+    for _ in range(20):
+        c = a * b + a
+        c = c * 0.5 - b
+    assert cache.stats()["hits"] > before + 20
+    assert c[0, 0] == 0.5 * 3 - 2
+
+
+@needs_extension
+def test_each_worker_installs_its_own_numpy_handler_and_restores_it(cache):
+    from concurrent.futures import ThreadPoolExecutor
+    def run():
+        assert not allocator.status()["active"]
+        with allocator.allocation_scope() as record:
+            assert record["active"] and EXTENSION.active()
+            for _ in range(3):
+                array = np.ones(2_000_000)
+                assert array.sum() == 2_000_000
+                del array
+            with allocator.allocation_scope():
+                assert EXTENSION.active()
+            assert EXTENSION.active()
+        return allocator.status()["active"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: run(), range(4))) == [False] * 4
+    assert EXTENSION.active(), "a worker must not uninstall its caller's handler"
+
+
+@needs_extension
+def test_scope_restores_after_cancellation_and_arrays_outlive_the_handler(monkeypatch):
+    monkeypatch.setenv(allocator.ENV, "1")
+    allocator.uninstall()
+    with pytest.raises(RuntimeError):
+        with allocator.allocation_scope():
+            array = np.arange(2_000_000)
+            raise RuntimeError("cancelled")
+    assert not EXTENSION.active()
+    assert array[-1] == 1_999_999
+    del array
+    allocator.trim()
+    assert EXTENSION.stats()["cached_bytes"] == 0

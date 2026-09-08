@@ -373,3 +373,55 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
     expected_abort = f"GET {download.value.url}: net::ERR_ABORTED"
     atlas_page.failures.request_failures[:] = [
         failure for failure in atlas_page.failures.request_failures if failure != expected_abort]
+
+
+def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
+    """Native insert dialogs must not make the shared confirmation inert."""
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Removal book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+    command({'action': 'create_book', 'title': book})
+    figure = page.request.get(base + '/manuscript/figures').json()['figures'][0]['path']
+    command({'action': 'create_chapter', 'book': book, 'title': 'One',
+             'markdown': f'Hello [words stay](https://example.com).\n\n![[{figure}|Reference map]]\n'})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        editor = page.locator('.manuscript-prose')
+        editor.wait_for(state='visible')
+        editor.get_by_role('button', name='Edit map & caption').click()
+        panel = page.locator('#manuscript-insert-dialog')
+        panel.get_by_role('button', name='Remove map', exact=True).click()
+        confirm = page.locator('#text-input-modal')
+        expect(confirm).to_be_visible()
+        expect(confirm.get_by_role('button', name='Remove map', exact=True)).to_be_focused()
+        assert not panel.evaluate("node => node.matches(':modal')")
+        confirm.get_by_role('button', name='Cancel', exact=True).last.click()
+        assert panel.evaluate("node => node.matches(':modal')")
+        expect(panel.locator('#manuscript-caption')).to_have_value('Reference map')
+        panel.get_by_role('button', name='Remove map', exact=True).click()
+        confirm.get_by_role('button', name='Remove map', exact=True).click()
+        expect(editor.locator('figure')).to_have_count(0)
+        page.get_by_role('button', name='Undo', exact=True).click()
+        expect(editor.locator('figure')).to_have_count(1)
+        editor.get_by_role('link', name='words stay', exact=True).click()
+        page.locator('#manuscript-link-edit').click()
+        panel.get_by_role('button', name='Remove link', exact=True).click()
+        confirm.get_by_role('button', name='Remove link', exact=True).click()
+        expect(editor.get_by_role('link', name='words stay')).to_have_count(0)
+        expect(editor).to_contain_text('Hello words stay.')
+        page.get_by_role('button', name='Undo', exact=True).click()
+        expect(editor.get_by_role('link', name='words stay')).to_have_count(1)
+        page.locator('#manuscript-status').filter(has_text='Saved').wait_for(state='visible')
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)

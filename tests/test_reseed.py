@@ -137,10 +137,10 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["seed"], 4471)
         self.assertEqual(plan["story_seed"], 77)
         self.assertEqual(plan["overrides"]["story_seed"], 77)
-        self.assertIn("every height, river and biome exactly as it is", plan["keeps"])
+        self.assertIn("the saved physical seed and simulation settings", plan["keeps"])
         self.assertEqual(plan["changes"][0], "places of power")
         self.assertNotIn("the relief inside your coastline", plan["changes"])
-        self.assertIn("story seed 77 on the same land", plan["summary"])
+        self.assertIn("story seed 77 using the saved physical settings", plan["summary"])
 
     def test_the_terrain_scope_keeps_the_story_seed_the_world_already_had(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -294,3 +294,70 @@ class RouteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_missing_original_never_collides_with_prepared_foundation(tmp_path):
+    _saved_world(str(tmp_path))
+    (tmp_path / "source_map_original.jpg").unlink()
+    terrain = reseed.plan_reseed(str(tmp_path), seed=12)["terrain"]
+    assert terrain["filename"] != terrain["source_filename"]
+    assert terrain["source_bytes"] == terrain["bytes"] == _mask_png()
+
+
+def test_reseed_preserves_latest_effective_settings(tmp_path):
+    _saved_world(str(tmp_path), with_terrain=False)
+    path = tmp_path / "world_config.json"
+    saved = json.loads(path.read_text())
+    saved.update(width=960, height=480, relief_scale=2.0, moisture_iterations=175)
+    path.write_text(json.dumps(saved))
+    plan = reseed.plan_reseed(str(tmp_path), seed=78, scope="story")
+    assert plan["resolved_config"] == dict(saved, story_seed=78)
+    assert "resolved_config" not in reseed.public_plan(plan)
+
+
+def test_reseed_refuses_to_silently_drop_sculpt_or_feature_edits(tmp_path):
+    import pytest
+    _saved_world(str(tmp_path), with_terrain=False)
+    path = tmp_path / "overrides.json"
+    for key in ("elevation_nudges", "feature_removals", "custom_pois"):
+        path.write_text(json.dumps({key: [{"id": "author-edit"}]}))
+        before = path.read_bytes()
+        with pytest.raises(ValueError, match="cannot replay"):
+            reseed.plan_reseed(str(tmp_path), seed=7)
+        assert path.read_bytes() == before
+
+
+def test_generation_runner_uses_effective_config_without_applying_quick_twice(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from world.job_runners import GenerationSpec, run_generation
+    from studio_routes.jobs import _atlas_options
+    import generate
+    from world import manager
+    captured = {}
+    class StopAtBuild(Exception):
+        pass
+    def build(cfg, **kwargs):
+        captured['config'] = cfg
+        raise StopAtBuild()
+    monkeypatch.setattr(generate, 'build_world', build)
+    monkeypatch.setattr(manager, 'rebuild_index', lambda: None)
+    options, error = _atlas_options({})
+    assert error is None
+    spec = GenerationSpec(
+        world_id='new', out_dir=str(tmp_path / 'new'), seed=99, preset='balanced',
+        atlas=False, atlas_options=options, quick=True, world_name='',
+        user_overrides={'relief_scale': 1.3}, world_brief={'topology': {'archetype': 'inland_sea'}},
+        foundation_history_id='', foundation_path='', terrain_bytes=None,
+        terrain_filename='', terrain_source_bytes=None, terrain_source_filename='',
+        terrain_preparation=None, nation_brief=None, tectonic_intent=None,
+        resolved_config={'seed': 99, 'story_seed': 7, 'width': 960, 'height': 480,
+                         'relief_scale': 2.0, 'moisture_iterations': 175})
+    failed = []
+    handle = SimpleNamespace(log=lambda *a: None, checkpoint=SimpleNamespace(),
+                             progress=lambda *a: None, cancel=lambda: None,
+                             skip_atlas_requested=lambda: False, fail=lambda *a: failed.append(a))
+    run_generation(handle, spec)
+    cfg = captured['config']
+    assert (cfg.width, cfg.height, cfg.moisture_iterations) == (960, 480, 175)
+    assert (cfg.seed, cfg.story_seed, cfg.relief_scale) == (99, 7, 2.0)
+    assert isinstance(failed[0][0], StopAtBuild)

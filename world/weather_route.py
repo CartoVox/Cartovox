@@ -206,21 +206,20 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
     """One departure: the day-by-day weather and its summary."""
     year_days = clock.year_days
     from .calendar import date_for_day
-    total_days = max(1, int(math.ceil(travel_days)))
+    elapsed = fraction = 0.0
     rain_reference = _rain_reference(year)
     ship = mode == "ship"
 
     timeline: List[Dict[str, Any]] = []
-    alignments: List[float] = []
-    fuel_at_sea: List[float] = []
+    alignment_days = fuel_days = 0.0
     ice_days = wet_days = headwind_days = sea_days = 0
     encounters: Dict[str, Dict[str, Any]] = {}
     worst_wind = 0.0
 
-    for k in range(total_days + 1):
-        fraction = min(1.0, k / travel_days) if travel_days > 0 else 1.0
+    while True:
+        k = round(elapsed, 3)
         lat, lon, east, north = walk.position(fraction)
-        day = (departure_day + k) % year_days
+        day = (departure_day + elapsed) % year_days
         phase = clock.phase_for_day(day)
         row, col = _cell(year, lat, lon)
         at_sea = not bool(year.land[row, col])
@@ -238,18 +237,20 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
             if key not in encounters or hit["distance_km"] < encounters[key]["distance_km"]:
                 encounters[key] = {**hit, "day": k, "lat": round(lat, 2), "lon": round(lon, 2)}
             worst_wind = max(worst_wind, hit["wind"])
-        if k < total_days:
-            if ship:
-                alignments.append(alignment)
+        speed_factor = 1.0 + (alignment * WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT / 100.0 if ship else 0.0)
+        remaining = max(0.0, (1.0 - fraction) * travel_days / speed_factor)
+        duration = min(1.0, remaining)
+        if duration > 0:
+            alignment_days += alignment * duration if ship else 0.0
             if at_sea:
-                sea_days += 1
-                fuel_at_sea.append(fuel)
+                sea_days += duration
+                fuel_days += fuel * duration
             if ice:
-                ice_days += 1
+                ice_days += duration
             if rain >= WET_DAY_SHARE:
-                wet_days += 1
+                wet_days += duration
             if ship and alignment < -0.2:
-                headwind_days += 1
+                headwind_days += duration
         if detail:
             date = date_for_day(year.calendar, round(day, 3))
             timeline.append({
@@ -268,13 +269,18 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
                 "storms": near,
             })
 
-    mean_alignment = float(np.mean(alignments)) if alignments else 0.0
-    wind_effect = mean_alignment * WIND_SPEED_EFFECT_PCT_PER_ALIGNMENT if ship else 0.0
-    adjusted_days = travel_days / max(0.4, 1.0 + wind_effect / 100.0)
-    storm_mean = float(np.mean(fuel_at_sea)) if fuel_at_sea else 0.0
-    ice_share = ice_days / total_days
-    headwind_share = headwind_days / total_days
-    wet_share = wet_days / total_days
+        if fraction >= 1.0:
+            break
+        elapsed += duration
+        fraction = 1.0 if remaining <= 1.0 else min(1.0, fraction + duration * speed_factor / travel_days)
+
+    adjusted_days = elapsed
+    mean_alignment = alignment_days / elapsed if elapsed else 0.0
+    wind_effect = (travel_days / elapsed - 1.0) * 100.0 if ship and elapsed else 0.0
+    storm_mean = fuel_days / sea_days if sea_days else 0.0
+    ice_share = ice_days / elapsed if elapsed else 0.0
+    headwind_share = headwind_days / elapsed if elapsed else 0.0
+    wet_share = wet_days / elapsed if elapsed else 0.0
     cyclones = [row for row in encounters.values() if row["kind"] == "cyclone"]
     fronts = [row for row in encounters.values() if row["kind"] == "frontal"]
     risk = min(1.0, 0.55 * storm_mean + 0.3 * ice_share
@@ -295,8 +301,8 @@ def walk_departure(year: YearData, clock: DayClock, walk: RouteWalk,
         "wind_effect_pct": round(wind_effect, 1),
         "mean_alignment": round(mean_alignment, 3),
         "headwind_share": round(headwind_share, 3),
-        "sea_days": sea_days,
-        "ice_days": ice_days,
+        "sea_days": round(sea_days, 1),
+        "ice_days": round(ice_days, 1),
         "wet_share": round(wet_share, 3),
         "storm_index_mean": round(storm_mean, 3),
         "cyclones": len(cyclones),

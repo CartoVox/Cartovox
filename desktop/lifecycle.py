@@ -7,6 +7,7 @@ world simulator.
 
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
@@ -180,6 +181,101 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     return create_server(port, host)
 
 
+class LoggerStream(io.TextIOBase):
+    """A ``sys.stdout`` that hands whole lines to a logger.
+
+    The worker inherits its stdout from the window process as a pipe whose
+    only reader takes the port announcement and stops.  Every generation step
+    is printed, so the pipe filled -- after roughly 4 KB on Windows -- and the
+    next ``print`` blocked for good.  A tester saw that as a world stuck on the
+    first atlas plate for an hour with the clock still running.  Lines go to
+    the bounded server log instead, which is also where a report of a slow run
+    should be able to find them.
+    """
+
+    def __init__(self, logger: logging.Logger, level: int = logging.INFO):
+        super().__init__()
+        self._logger = logger
+        self._level = level
+        self._pending = ""
+
+    def writable(self) -> bool:
+        return True
+
+    def write(self, text: str) -> int:
+        if not isinstance(text, str):
+            text = str(text)
+        self._pending += text
+        while "\n" in self._pending:
+            line, self._pending = self._pending.split("\n", 1)
+            self._emit(line)
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+    def close(self) -> None:
+        if self._pending:
+            self._emit(self._pending)
+            self._pending = ""
+        super().close()
+
+    def _emit(self, line: str) -> None:
+        line = line.rstrip("\r")
+        if not line.strip():
+            return
+        try:
+            self._logger.log(self._level, "%s", line)
+        except Exception:
+            # Logging must never take down the run it is describing.
+            pass
+
+
+def detach_worker_stdout(logger: logging.Logger) -> None:
+    """Stop the worker writing to the window process's pipe.
+
+    Called once the port has been announced, which is the only line the
+    window process ever reads.  Python-level output is forwarded to the
+    server log; the file descriptor itself is pointed at the null device so
+    that nothing written below Python can block on the pipe either.
+    """
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    sys.stdout = LoggerStream(logger)
+    try:
+        null_fd = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(null_fd, 1)
+        finally:
+            os.close(null_fd)
+    except OSError:
+        logger.exception("Could not detach the worker's stdout from the pipe")
+
+
+def drain_stream(stream, name: str = "atlas-worker-stdout-drain") -> threading.Thread:
+    """Read a child's stream to end-of-file on a background thread.
+
+    The worker detaches its own stdout right after announcing the port, so
+    this normally reads nothing.  It is the backstop that keeps a pipe from
+    ever filling: whatever does arrive is consumed and dropped.
+    """
+
+    def run() -> None:
+        try:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+        except (OSError, ValueError):
+            pass
+
+    thread = threading.Thread(target=run, name=name, daemon=True)
+    thread.start()
+    return thread
+
+
 def worker_command() -> list[str]:
     """The command that re-enters this program as the server worker."""
     if getattr(sys, "frozen", False):
@@ -211,6 +307,7 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
         directory = Path(os.environ[WORKER_LOG_DIR_ENV])
     configure_logging(directory, filename=SERVER_LOG_FILENAME)
     logger = logging.getLogger(LOGGER_NAME)
+    logger.info("NumPy buffer cache is configured in each simulation/render worker")
     factory = server_factory or _default_server_factory
     server, actual_port = factory(int(port), host)
     announced = json.dumps({"port": int(actual_port), "pid": os.getpid()}) + "\n"
@@ -220,6 +317,8 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
         logger.exception("Could not announce the worker port")
         server.server_close()
         return 2
+    # From here on the window process never reads stdout again.
+    detach_worker_stdout(logger)
     logger.info("Server worker %s serving on port %s", os.getpid(), actual_port)
 
     stopped = threading.Event()
@@ -442,6 +541,10 @@ class DesktopSession:
             raise TimeoutError(
                 "The server worker did not announce its port in time")
         self._port = int(announced["port"])
+        # Nothing else is expected on this pipe, and nothing may be allowed
+        # to accumulate in it: a full pipe blocks the worker mid-print.
+        if self._process.stdout is not None:
+            drain_stream(self._process.stdout)
 
     def _serve(self) -> None:
         assert self._server is not None

@@ -97,6 +97,54 @@
         }
       }
 
+      // "Worker active 3s ago · using 7.9 GB · 6.1 GB free of 32 GB" — and a
+      // warning when free memory has run out (every step is then many times
+      // slower) or when the run has said nothing for minutes.
+      const HEALTH_IDLE_WARNING_SECONDS = 180;
+
+      function formatGigabytes(bytes) {
+        const value = Number(bytes || 0) / 1e9;
+        return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} GB`;
+      }
+
+      function describeHealth(worker) {
+        if (!worker || typeof worker !== 'object') return null;
+        const idle = Math.max(0, Number(worker.idle_seconds || 0));
+        const rss = Number(worker.rss_bytes || 0);
+        const available = Number(worker.available_bytes || 0);
+        const total = Number(worker.total_bytes || 0);
+        const parts = [
+          idle < 5 ? 'Worker active now'
+            : `Worker last reported ${formatDuration(Math.round(idle))} ago`,
+        ];
+        if (rss > 0) parts.push(`using ${formatGigabytes(rss)}`);
+        if (total > 0) {
+          parts.push(`${formatGigabytes(available)} free of ${formatGigabytes(total)}`);
+        }
+        let warning = '';
+        if (total > 0 && available < Math.max(1e9, total * 0.04)) {
+          warning = 'Memory is nearly full, so the machine may be paging; every step is then many times slower. Close other applications or choose Draft plates.';
+        } else if (idle >= HEALTH_IDLE_WARNING_SECONDS) {
+          warning = 'Nothing has been reported for a while. If the worker is also idle in the system monitor, the run may be stalled: copy the log from this dialog into a report.';
+        }
+        return { text: parts.join(' · ') + (warning ? `. ${warning}` : ''), warning: Boolean(warning) };
+      }
+
+      function setHealth(worker, running = true) {
+        const line = node('generation-health');
+        if (!line) return;
+        const health = running ? describeHealth(worker) : null;
+        if (!health) {
+          line.classList?.add('hidden');
+          line.textContent = '';
+          line.classList?.remove('is-warning');
+          return;
+        }
+        line.textContent = health.text;
+        line.classList?.toggle('is-warning', health.warning);
+        line.classList?.remove('hidden');
+      }
+
       function setCancellationAvailable(available, atlasPhase = false) {
         const button = elements.btnCancelGeneration;
         if (available && elements.generationModal) {
@@ -240,6 +288,7 @@
         if (elements.generationClock) {
           elements.generationClock.textContent = '0%  ·  elapsed 0s';
         }
+        setHealth(null, false);
         if (elements.generationLogTerminal) {
           elements.generationLogTerminal.innerHTML = '';
         }
@@ -363,6 +412,7 @@
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
             setClock(percent, elapsed, eta);
+            setHealth(data.worker, data.status === 'running');
             context.showDock?.({
               kind,
               outputs: data.outputs,
@@ -500,6 +550,8 @@
         formatDuration,
         appendLogLines,
         setClock,
+        setHealth,
+        describeHealth,
         setCancellationAvailable,
         presentJob,
         start,

@@ -568,12 +568,36 @@ class Climate:
         out = field
         offs = [o for o in (k, max(1, k // 2), max(1, k // 4), max(1, k // 8))]
         s = 1.0 - (1.0 - strength) ** (1.0 / len(offs))
+        if not (isinstance(field, np.ndarray) and field.dtype == np.float64):
+            for o in offs:
+                wide = (
+                    g.roll_x(out, o) + g.roll_x(out, -o)
+                    + g.roll_y(out, o) + g.roll_y(out, -o)
+                ) * 0.25
+                out = out * (1.0 - s) + wide * s
+            return out
+        # The same sums in the same order, into three scratch planes instead
+        # of eleven fresh temporaries per offset: this runs for every tracer
+        # on every one of hundreds of transport steps.
+        wide = np.empty_like(field)
+        tmp = np.empty_like(field)
+        result = None
+        keep = 1.0 - s
         for o in offs:
-            wide = (
-                g.roll_x(out, o) + g.roll_x(out, -o)
-                + g.roll_y(out, o) + g.roll_y(out, -o)
-            ) * 0.25
-            out = out * (1.0 - s) + wide * s
+            g.roll_x_into(out, o, wide)
+            g.roll_x_into(out, -o, tmp)
+            np.add(wide, tmp, out=wide)
+            g.roll_y_into(out, o, tmp)
+            np.add(wide, tmp, out=wide)
+            g.roll_y_into(out, -o, tmp)
+            np.add(wide, tmp, out=wide)
+            np.multiply(wide, 0.25, out=wide)
+            np.multiply(out, keep, out=tmp)
+            np.multiply(wide, s, out=wide)
+            if result is None:
+                result = np.empty_like(field)
+            np.add(tmp, wide, out=result)
+            out = result
         return out
 
     def _advection_sampler(self, u, v, dt):
@@ -621,12 +645,27 @@ class Climate:
 
         def sample(field):
             flat = np.ascontiguousarray(field).reshape(-1)
-            return (
-                flat[i00] * gx * gy
-                + flat[i01] * fx * gy
-                + flat[i10] * gx * fy
-                + flat[i11] * fx * fy
-            )
+            if flat.dtype != np.float64:
+                return (
+                    flat[i00] * gx * gy
+                    + flat[i01] * fx * gy
+                    + flat[i10] * gx * fy
+                    + flat[i11] * fx * fy
+                )
+            # The expression above, term by term in the same order, gathered
+            # and multiplied in place: two planes instead of fifteen for each
+            # of the four tracers on every transport step.
+            acc = np.empty(i00.shape, np.float64)
+            tmp = np.empty(i00.shape, np.float64)
+            np.take(flat, i00, out=acc)
+            np.multiply(acc, gx, out=acc)
+            np.multiply(acc, gy, out=acc)
+            for index, wx, wy in ((i01, fx, gy), (i10, gx, fy), (i11, fx, fy)):
+                np.take(flat, index, out=tmp)
+                np.multiply(tmp, wx, out=tmp)
+                np.multiply(tmp, wy, out=tmp)
+                np.add(acc, tmp, out=acc)
+            return acc
 
         return sample
 

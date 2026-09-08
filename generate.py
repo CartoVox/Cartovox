@@ -38,6 +38,8 @@ from world.resources import GeologicalResources
 from world.civilization import Civilization
 from world import render, analysis, atlas
 from world.atlas import atlas_memory_report
+from world.atlas_stages import stage_summary
+from world.allocator import trim as allocator_trim, allocation_scope
 from world.plate_memory import deferred_plate, out_of_memory_note
 from world.plates import (choose_plates, normalise_label_output,
                           plate_output_paths, plate_progress_label,
@@ -113,6 +115,7 @@ def list_config(cfg):
     print("  python3 generate.py --set n_cratons=16 --set axial_tilt_deg=32")
 
 
+@allocation_scope()
 def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 progress_callback=None, cancel_callback=None,
                 atlas_plan=None, atlas_stop_callback=None,
@@ -164,9 +167,9 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # The story seed follows the world seed unless set on its own; then
     # places of power, names, lore and city plans draw from their own stream
     # while every physical field stays exactly what the world seed made.
-    story_seed = int(cfg.story_seed) if int(cfg.story_seed) >= 0 else int(cfg.seed)
-    story_cfg = (cfg if story_seed == int(cfg.seed)
-                 else dataclasses.replace(cfg, seed=story_seed))
+    from world.generation_policy import story_config
+    story_cfg = story_config(cfg)
+    story_seed = int(story_cfg.seed)
     if story_seed != int(cfg.seed):
         step(f"  story seed {story_seed} for places of power, names and lore")
 
@@ -244,19 +247,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         grid, cfg, elev, land, orbital_state=selected_orbit).run(
             progress=prog.subfn())
     if terrain_import is not None and getattr(tec, "map_moisture_intent", None) is not None:
-        from world.map_intent import apply_climate_intent
-        from world.map_intent import PRECIP_STEER, TEMP_STEER
-        # How far the solved climate follows the painted classes is the
-        # author's call; 1.0 is the standard part-way steer.
-        class_steer = float(cfg.terrain_class_steer)
-        steer = apply_climate_intent(clim, {
-            "moisture": tec.map_moisture_intent,
-            "moisture_confidence": tec.map_moisture_confidence,
-            "temperature": tec.map_temperature_intent,
-            "temperature_confidence": tec.map_temperature_confidence,
-        }, land, precip_steer=min(0.95, PRECIP_STEER * class_steer),
-            temp_steer=min(0.95, TEMP_STEER * class_steer))
-        steer["class_steer"] = class_steer
+        from world.map_intent import apply_configured_climate_intent
+        steer = apply_configured_climate_intent(clim, tec, land, cfg)
         terrain_import.report["climate_steer"] = steer
         from world.manifest import atomic_write_json as _write_import
         _write_import(f"{cfg.out_dir}/terrain_import.json", terrain_import.report)
@@ -619,6 +611,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         # plate dies in the middle of it. A tester lost a complete 1440x720
         # world this way: forty-three minutes in, the second continent plate
         # asked for 1.89 GiB it could not have and took the run with it.
+        allocator_trim()
         atlas_memory = atlas_memory_report(grid, cfg, plates)
         for line in atlas_memory["lines"]:
             step(f"  {line}")
@@ -646,6 +639,14 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 path = paths["named"] or paths["unlabelled"]
                 companion_path = (paths["unlabelled"]
                                   if paths["named"] else None)
+
+                def plate_progress(fraction, stage_label, i=i, pl=pl):
+                    # The bar moves inside the plate, stage by stage, so a
+                    # slow machine can be told apart from a stuck one.
+                    prog.sub(i + fraction, len(plates),
+                             f"plate {i + 1} of {len(plates)}, "
+                             f"{plate_progress_label(pl)} — {stage_label}")
+
                 try:
                     atlas.render_atlas(
                         grid, cfg, elev, land, hyd, biome_id, canopy, path,
@@ -654,7 +655,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                         width_px=pl["width_px"], title=pl["title"],
                         mode=pl["mode"], seed=cfg.seed,
                         label_mode="full" if paths["named"] else "none",
-                        companion_path=companion_path)
+                        companion_path=companion_path,
+                        progress=plate_progress)
                 except MemoryError as exc:
                     # One plate, not the whole generation. The world is
                     # finished and saved; this sheet is marked for a later,
@@ -673,6 +675,9 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 plates_meta.extend(records)
                 variants = " + no labels" if len(records) == 2 else ""
                 step(f"  {pl['kind']:<9} {pl['file']}{variants}")
+                timing = stage_summary(atlas.PLATE_AUDITS.get(str(path)))
+                if timing:
+                    step(f"    drawn in {timing}")
                 prog.sub(i + 1, len(plates),
                          f"completed plate {i + 1} of {len(plates)}: "
                          f"{plate_progress_label(pl)}")
@@ -1128,6 +1133,11 @@ def main():
     ap.add_argument("--mercator", action="store_true",
                     help="also export clean relief and biome maps in Web Mercator")
     args = ap.parse_args()
+
+    from world.allocator import install as install_allocator
+    allocator = install_allocator()
+    if allocator.get("active"):
+        print(f"numpy buffer cache: {allocator['reason']}", flush=True)
 
     cfg = CONFIG
     if args.seed is not None:

@@ -429,3 +429,25 @@ def test_saving_patches_the_current_seed_and_dials():
     assert result["patch"] == {"seed": "77", "frequency": "2", "intensity": "1", "variability": "0.5", "steps": "12"}
     assert "Saved sheet: seed 77" in result["status"]
     assert result["sheet"]["saved"] is True and result["forgetDisabled"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node required")
+def test_changing_steps_keeps_session_choices_instead_of_reloading_the_saved_sheet():
+    result = _run(FAKE_DOM + """
+      sheet = { ...sheet, saved: true, seed: 777 };
+      const controller = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
+        escapeHtml: value => String(value ?? ''), window: {} });
+      controller.init();
+      return (async () => {
+        await controller.load();
+        nodes.get('weather-year-steps').value = '48';
+        nodes.get('weather-year-seed').value = '888';
+        nodes.get('weather-year-frequency').value = '3';
+        await controller.load();
+        return { steps: nodes.get('weather-year-steps').value,
+          seed: nodes.get('weather-year-seed').value,
+          frequency: nodes.get('weather-year-frequency').value,
+          sheets: requests.filter(url => url.endsWith('/sheet')).length };
+      })();
+    """)
+    assert result == dict(steps="48", seed="888", frequency="3", sheets=1)

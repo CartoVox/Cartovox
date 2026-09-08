@@ -282,6 +282,10 @@ def prepare_windows_build_output() -> None:
 def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
+    if sys.platform.startswith("win"):
+        # Local builds must include the same accelerator as CI builds.
+        run([sys.executable, "-m", "pip", "install", "--no-deps",
+             "--no-build-isolation", str(ROOT / "native" / "atlas_alloc")])
     # Keep release-tag validation dependency-free in the publishing job.
     from desktop.build.make_icons import generate_icons
 

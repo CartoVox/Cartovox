@@ -339,3 +339,60 @@ def test_render_registry_queues_behind_generation_and_reports_failure_class():
     assert status == 200
     assert _wait(lambda: renders.snapshot("world_b")["status"] == "failed")
     assert renders.snapshot("world_b")["failure"]["kind"] == "memory"
+
+
+def test_running_status_reports_worker_health_and_last_activity():
+    """The status a dashboard polls says whether the process is alive."""
+    registry = _registry()
+    release = threading.Event()
+
+    def runner(handle):
+        handle.progress(0.2, "Climate — winds")
+        release.wait(timeout=5)
+        handle.complete("Finished")
+
+    payload, status = _launch(registry, "world_health", runner)
+    assert (payload["status"], status) == ("started", 200)
+    assert _wait(lambda: registry.jobs["world_health"]["progress"] >= 20)
+    snapshot = registry.status_snapshot("world_health", "", 0)
+    worker = snapshot["worker"]
+    assert set(worker) == {"rss_bytes", "available_bytes", "total_bytes",
+                           "idle_seconds"}
+    assert worker["rss_bytes"] > 0
+    assert 0 <= worker["idle_seconds"] < 5
+    with registry.lock:
+        registry.jobs["world_health"]["last_activity_at"] -= 400
+    stale = registry.status_snapshot("world_health", "", 0)["worker"]
+    assert stale["idle_seconds"] >= 400
+    release.set()
+    assert _wait(lambda: registry.jobs["world_health"]["status"] == "completed")
+    assert "worker" not in registry.status_snapshot("world_health", "", 0)
+
+
+def test_stage_progress_inside_a_plate_keeps_the_plate_clock():
+    """A stage suffix must not restart the per-plate timer the ETA reads."""
+    registry = _registry()
+    seen = {}
+
+    def runner(handle):
+        handle.progress(0.40, "Rendering the atlas plates — plate 1 of 2, world")
+        with handle.lock:
+            seen["started"] = handle.job()["atlas_plate_started_at"]
+        time.sleep(0.06)
+        handle.progress(
+            0.45, "Rendering the atlas plates — plate 1 of 2, world — "
+            "stamping mountains, forests and towns")
+        with handle.lock:
+            seen["after_stage"] = handle.job()["atlas_plate_started_at"]
+            seen["active"] = handle.job()["atlas_active_plate"]
+        handle.progress(
+            0.50, "Rendering the atlas plates — completed plate 1 of 2: world")
+        with handle.lock:
+            seen["times"] = list(handle.job()["atlas_plate_times"])
+        handle.complete("Finished")
+
+    _launch(registry, "world_stage", runner)
+    assert _wait(lambda: registry.jobs["world_stage"]["status"] == "completed")
+    assert seen["after_stage"] == seen["started"]
+    assert seen["active"] == 1
+    assert len(seen["times"]) == 1 and seen["times"][0] >= 0.05

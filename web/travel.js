@@ -71,6 +71,7 @@
       const el = travelElements();
       weatherVersion += 1;
       state.travelWeather = null;
+      state.travelWeatherRoute = null;
       if (weatherTimer !== null) {
         (win?.clearTimeout || clearTimeout)(weatherTimer);
         weatherTimer = null;
@@ -108,6 +109,12 @@
       if (!body || !el.weather || !state.activeWorldId) return;
       const worldId = state.activeWorldId;
       const version = ++weatherVersion;
+      const routeResult = state.travelResult;
+      state.travelWeather = null;
+      state.travelWeatherRoute = null;
+      [el.weatherSummary, el.weatherSweep, el.weatherTides, el.weatherTimeline]
+        .forEach(host => { if (host) host.innerHTML = ""; });
+      doc.querySelector?.("#travel-route-overlay .travel-weather-marks")?.remove();
       el.weather.classList.remove('hidden');
       [el.departure, el.weatherSeed, el.weatherRandomize]
         .forEach(control => { if (control) control.disabled = false; });
@@ -120,13 +127,15 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not read the weather for this journey');
-        if (version !== weatherVersion || state.activeWorldId !== worldId) return;
+        if (version !== weatherVersion || state.activeWorldId !== worldId || state.travelResult !== routeResult) return;
         if (!data.available) {
           state.travelWeather = null;
+          state.travelWeatherRoute = null;
           if (el.weatherNote) el.weatherNote.textContent = data.note || 'This world has no year to read.';
           return;
         }
         state.travelWeather = data;
+        state.travelWeatherRoute = routeResult;
         if (el.departure) el.departure.max = String(Math.max(1, Math.ceil(data.year_days) - 1));
         if (el.weatherSeed && el.weatherSeed.value === '') el.weatherSeed.value = String(data.seed);
         if (el.weatherNote) el.weatherNote.textContent = data.note || '';
@@ -137,6 +146,9 @@
     }
 
     function scheduleRouteWeather() {
+      weatherVersion += 1;
+      state.travelWeather = null;
+      state.travelWeatherRoute = null;
       const el = travelElements();
       if (el.departureDate && el.departure) {
         el.departureDate.textContent = `Day ${Number(el.departure.value) + 1} · reading…`;

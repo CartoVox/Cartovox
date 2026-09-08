@@ -687,7 +687,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
         terrain_preparation=terrain["preparation"] if terrain else None,
         nation_brief=plan["nation_brief"],
         tectonic_intent=plan["tectonic_intent"],
-        lineage=plan["lineage"])
+        lineage=plan["lineage"], resolved_config=plan["resolved_config"])
     return _launch(context, JobLaunch(
         world_id=new_world_id, seed=plan["seed"], preset=plan["preset"],
         first_line=opening, first_step="Preparing the simulation…",

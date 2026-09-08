@@ -206,3 +206,108 @@ def test_worker_shuts_down_when_the_lifeline_closes(tmp_path, monkeypatch):
     finally:
         if process.poll() is None:
             process.kill()
+
+
+def test_logger_stream_forwards_whole_lines_to_the_logger():
+    from desktop.lifecycle import LoggerStream
+
+    records = []
+
+    class Sink(logging.Handler):
+        def emit(self, record):
+            records.append(record.getMessage())
+
+    logger = logging.getLogger("atlas_studio.test.logger_stream")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    logger.addHandler(Sink())
+    stream = LoggerStream(logger)
+    print("[   0.1s] tectonics", file=stream)
+    stream.write("partial ")
+    stream.write("line\nsecond\n\n")
+    assert records == ["[   0.1s] tectonics", "partial line", "second"]
+    stream.close()
+    assert not stream.writable() or stream.closed
+
+
+def test_worker_keeps_serving_after_printing_more_than_a_pipe_holds(tmp_path):
+    """The port line is all the window process reads; nothing else may block.
+
+    Before the worker detached its stdout, a run that printed a few kilobytes
+    of generation log blocked on Windows' 4 KB pipe and never finished.
+    """
+    import subprocess
+    import sys
+
+    from desktop.lifecycle import DATA_DIR_ENV
+
+    script = """
+import sys, threading
+sys.path.insert(0, %r)
+from desktop.lifecycle import run_server_worker
+
+class Server:
+    server_address = ("127.0.0.1", 43125)
+    def serve_forever(self, poll_interval=0.5):
+        for i in range(4000):
+            print("[%%6.1fs] generation step %%d %%s" %% (i / 10.0, i, "x" * 60), flush=True)
+        print("LAST-LINE-PRINTED", flush=True)
+    def shutdown(self):
+        pass
+    def server_close(self):
+        pass
+
+raise SystemExit(run_server_worker(
+    port=43125, log_dir=%r,
+    server_factory=lambda port, host: (Server(), port)))
+""" % (str(Path(__file__).resolve().parents[1]), str(tmp_path / "logs"))
+    process = subprocess.Popen(
+        [sys.executable, "-c", script],
+        env=dict(os.environ, **{DATA_DIR_ENV: str(tmp_path / "data")}),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL)
+    try:
+        line = process.stdout.readline().decode("utf-8")
+        assert '"port"' in line
+        # Deliberately never read stdout again: this is the window process.
+        assert process.wait(timeout=30) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+    log_text = (tmp_path / "logs" / "atlas-studio-server.log").read_text(
+        encoding="utf-8")
+    assert "generation step 3999" in log_text
+    assert "LAST-LINE-PRINTED" in log_text
+
+
+def test_window_process_drains_whatever_the_worker_still_writes(tmp_path):
+    """Even a worker that keeps using the pipe cannot fill it."""
+    import sys
+    import time
+
+    marker = tmp_path / "printed-everything"
+    script = """
+import os, sys, time
+os.write(1, b'{"port": 43126, "pid": %%d}\\n' %% os.getpid())
+for i in range(3000):
+    os.write(1, ("line %%d " %% i + "y" * 100 + "\\n").encode())
+open(%r, "w").write("done")
+while os.read(0, 4096):
+    pass
+""" % str(marker)
+    session = DesktopSession(
+        app_data_dir=tmp_path,
+        server_mode="process",
+        worker_command_override=[sys.executable, "-c", script],
+        readiness_probe=lambda url: True,
+        active_work_probe=lambda url: [],
+        startup_timeout=20,
+    )
+    session.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert marker.exists(), "the worker blocked on a pipe nobody was reading"
+    finally:
+        session.stop()

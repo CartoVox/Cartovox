@@ -476,3 +476,61 @@ class PlateHeightTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InPlateProgressTests(unittest.TestCase):
+    """A plate that takes a minute, or an hour, must keep the bar moving."""
+
+    def test_every_stage_is_announced_in_order_with_a_rising_fraction(self):
+        from world.atlas_stages import PLATE_STAGES, stage_summary
+
+        grid, elevation, land, hydrology = _tiny_world()
+        seen = []
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "plate.png")
+            companion = os.path.join(folder, "plate-unlabelled.png")
+            atlas.render_atlas(
+                grid, CONFIG, elevation, land, hydrology,
+                np.zeros(land.shape, np.int16), np.zeros(land.shape),
+                path, width_px=400, seed=1, companion_path=companion,
+                progress=lambda fraction, label: seen.append((fraction, label)))
+            audit = atlas.PLATE_AUDITS[path]
+        labels = [label for _fraction, label in seen]
+        expected = [label for _key, label, _weight in PLATE_STAGES]
+        self.assertEqual(labels[:len(expected)], expected)
+        self.assertEqual(labels[-1], "finishing the no-label companion sheet")
+        fractions = [fraction for fraction, _label in seen]
+        self.assertEqual(fractions, sorted(fractions))
+        self.assertGreaterEqual(fractions[0], 0.0)
+        self.assertLess(fractions[-1], 1.0)
+        # The log line an author reads when a plate is slow: total, then the
+        # stages that took the time.
+        summary = stage_summary(audit)
+        self.assertRegex(summary, r"^\d+s")
+        self.assertEqual(stage_summary({}), "")
+
+    def test_a_failing_progress_callback_cannot_fail_the_render(self):
+        grid, elevation, land, hydrology = _tiny_world()
+
+        def explode(_fraction, _label):
+            raise RuntimeError("display is broken")
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "plate.png")
+            atlas.render_atlas(
+                grid, CONFIG, elevation, land, hydrology,
+                np.zeros(land.shape, np.int16), np.zeros(land.shape),
+                path, width_px=300, seed=1, progress=explode)
+            self.assertTrue(os.path.isfile(path))
+
+
+def test_plate_stage_progress_preserves_cooperative_cancellation():
+    from world.atlas_stages import StageTimer
+    from world.jobs import GenerationCancelled
+    import pytest
+    def cancel(*args):
+        raise GenerationCancelled("cancelled")
+    timer = StageTimer(progress=cancel)
+    with pytest.raises(GenerationCancelled):
+        with timer.stage("paper"):
+            pytest.fail("cancelled stages must not execute")

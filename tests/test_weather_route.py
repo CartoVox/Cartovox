@@ -101,11 +101,13 @@ class Walking(Fixture):
         result = wr.route_weather(self.world, EASTBOUND, 20, mode="ship",
                                   departure_day=10, seed=1, variability=0)
         timeline = result["chosen"]["timeline"]
-        self.assertEqual(len(timeline), 21)
+        self.assertLess(len(timeline), 21)
+        summary = result["chosen"]["summary"]
+        self.assertAlmostEqual(timeline[-1]["day"], summary["adjusted_days"], delta=0.051)
         self.assertEqual(timeline[0]["day_of_year"], 10.0)
-        self.assertEqual(timeline[20]["day_of_year"], 30.0)
+        self.assertEqual(timeline[-1]["day_of_year"], summary["arrival_day"])
         self.assertEqual(timeline[0]["lon"], -60.0)
-        self.assertEqual(timeline[20]["lon"], 30.0)
+        self.assertEqual(timeline[-1]["lon"], 30.0)
         self.assertTrue(all(row["at_sea"] for row in timeline))
         self.assertTrue(all(row["wind_ms"] == 8.0 for row in timeline))
         self.assertTrue(all(row["wind_toward"] == "E" for row in timeline))
@@ -269,3 +271,16 @@ class Refusals(Fixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_headwind_timeline_reaches_the_actual_arrival_including_extra_days(tmp_path):
+    build_world(tmp_path)
+    result = wr.route_weather(str(tmp_path), WESTBOUND, 20, mode="ship",
+                              departure_day=360, seed=1, frequency=0)
+    chosen = result["chosen"]
+    timeline = chosen["timeline"]
+    assert len(timeline) > 21
+    assert timeline[-1]["day"] > 24
+    assert timeline[-1]["lon"] == WESTBOUND[-1][0]
+    assert timeline[-1]["day_of_year"] == chosen["summary"]["arrival_day"]
+    assert timeline[-1]["date"] == chosen["summary"]["arrival_date"]
