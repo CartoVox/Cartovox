@@ -130,7 +130,7 @@
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null;
-    let referenceLoad = 0, placingReference = false;
+    let referenceLoad = 0, placingReference = false, referenceAlignment = null;
     let groupScope = [], groupOwner = null;
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
@@ -163,7 +163,7 @@
       objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
     const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers(), referenceFingerprint()]);
-    function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1)]:null;}
+    function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1)]:null;}
 
     function listen(id, type, fn) {
       const el = node(id);
@@ -177,6 +177,7 @@
       redo.length = 0;
     }
     function commit() {
+      referenceAlignment=null;
       if (node('render-arrange-status')) node('render-arrange-status').textContent='';
       if (transformDrag) finishTransform(true);
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
@@ -367,8 +368,8 @@
       svg('rect', {width: 1000, height: canvasHeight(), fill: '#e8e3d6'}, stage);
       if (studio.layers.includes('scene')) drawScene(stage, true);
       else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
-      const ref=studio.appearance.reference;
-      if(ref?.visible)svg('image',{href:ref.data,...referenceTools.bounds(ref,canvasHeight()),opacity:ref.opacity,'data-reference-map':'','pointer-events':'none'},stage);
+      const ref=referenceAlignment?.preview||studio.appearance.reference;
+      if(ref?.visible)svg('image',{href:ref.data,...referenceTools.bounds(ref,canvasHeight()),transform:referenceTools.transform(ref,canvasHeight()),opacity:ref.opacity,'data-reference-map':'','pointer-events':'none'},stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs = svg('defs', {}, stage);
       const used = artTools.usedIds(objects().filter(visible));
@@ -399,6 +400,7 @@
           fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
       }
       drawTransformHandles(stage, pixelScale);
+      drawReferenceAlignment(stage,pixelScale);
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
       }
@@ -441,7 +443,7 @@
       if(!ready)pickingPivot=false;
       for(const id of ['btn-pivot-pick','btn-pivot-selection','btn-pivot-canvas','btn-pivot-apply','render-pivot-x','render-pivot-y'])if(node(id))node(id).disabled=!ready;
       if(node('btn-pivot-reset'))node('btn-pivot-reset').disabled=!customPivot&&!pickingPivot;
-      canvas().style.cursor=pickingPivot||placingReference?'crosshair':'';
+      canvas().style.cursor=pickingPivot||placingReference||referenceAlignment?'crosshair':'';
     }
     function pivotPoint(){return customPivot?{x:customPivot.x*10,y:customPivot.y*yScale()}:null;}
     function setPivot(point){
@@ -457,13 +459,13 @@
     function pickPivot(){
       if(!transformable()||mode()!=='select')return;
       if(transformDrag)finishTransform(true);
-      placingReference=false;pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
+      cancelReferenceAlignment(false);placingReference=false;pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
       canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});
     }
     function drawTransformHandles(stage, pixelScale) {
       syncPivot();
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent='';
-      if (mode() !== 'select' || !transformable() || maskDrag || drawing) return;
+      if (referenceAlignment || mode() !== 'select' || !transformable() || maskDrag || drawing) return;
       const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
       const frame = transforms.frame(values, canvasHeight());
       const geometry = {...frame};
@@ -760,7 +762,7 @@
       if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
         groupOwner = studio.appearance;
         undo.length = redo.length = 0;
-        selected = ''; groupScope = []; referenceLoad++; placingReference=false;
+        selected = ''; groupScope = []; referenceLoad++; placingReference=false; referenceAlignment=null;
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         transformDrag = null; transformStatus('');
@@ -915,12 +917,61 @@
     }
 
     function referenceStatus(text){node('render-reference-status').textContent=text;}
+    function cancelReferenceAlignment(announce=true){
+      if(!referenceAlignment)return;
+      referenceAlignment=null;syncReference();draw();
+      if(announce)referenceStatus('Reference alignment cancelled. The saved transform is unchanged.');
+    }
+    function startReferenceAlignment(){
+      const ref=studio.appearance.reference;if(!ref)return;
+      if(!ref.visible||ref.opacity===0){referenceStatus('Show the reference in the editor with opacity above zero before aligning it.');return;}
+      finishTransform(true);cancelDrawing();placingReference=false;pickingPivot=false;
+      referenceAlignment={original:ref,points:[],preview:null,cursor:{x:500,y:canvasHeight()/2}};
+      syncReference();referenceAlignmentStatus();draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
+    }
+    function referenceAlignmentStatus(error=''){
+      if(!referenceAlignment)return;
+      const {points,preview,cursor}=referenceAlignment;
+      const steps=['Choose landmark 1 on the reference image.','Choose landmark 2 on the reference image.','Choose the canvas destination for landmark 1.','Choose the canvas destination for landmark 2.'];
+      node('render-reference-alignment-status').textContent=error||(preview?`Preview: ${preview.rotation.toFixed(2)}° clockwise, width ${preview.width_percent.toFixed(2)}% of sheet. Apply to keep this alignment.`:steps[points.length]||'Go back and choose different destination points.');
+      node('btn-reference-align-back').disabled=!points.length;
+      node('btn-reference-align-apply').disabled=!preview;
+      canvas().setAttribute('aria-description',`Reference alignment. ${steps[points.length]||'Preview ready.'} Crosshair ${ (cursor.x/10).toFixed(1)}% from left, ${(cursor.y/yScale()).toFixed(1)}% from top.`);
+    }
+    function chooseReferencePoint(point){
+      if(!referenceAlignment||referenceAlignment.points.length===4)return;
+      const session=referenceAlignment;
+      if(point.x<0||point.x>1000||point.y<0||point.y>canvasHeight()){referenceAlignmentStatus('Choose a point inside the canvas.');return;}
+      if(session.points.length<2){const local=referenceTools.imagePoint(session.original,canvasHeight(),point);if(local.x<0||local.x>1||local.y<0||local.y>1){referenceAlignmentStatus('Choose a landmark inside the reference image.');return;}}
+      if(session.points.length===1&&Math.hypot(point.x-session.points[0].x,point.y-session.points[0].y)<2){referenceAlignmentStatus('Choose a different second landmark, at least 2 canvas units away.');return;}
+      session.points.push({...point});session.cursor={...point};
+      let error='';if(session.points.length===4){try{session.preview=referenceTools.align(session.original,canvasHeight(),session.points);}catch(e){error=e.message;}}
+      draw();referenceAlignmentStatus(error);
+    }
+    function backReferencePoint(){if(!referenceAlignment)return;referenceAlignment.points.pop();referenceAlignment.preview=null;draw();referenceAlignmentStatus();canvas().focus({preventScroll:true});}
+    function applyReferenceAlignment(){
+      const session=referenceAlignment;if(!session?.preview)return;
+      if(session.original!==studio.appearance.reference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
+      const preview=session.preview;referenceAlignment=null;
+      if(JSON.stringify(preview)===JSON.stringify(studio.appearance.reference)){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
+      if(change(()=>{studio.appearance.reference=preview;}))referenceStatus('Reference aligned. Undo restores its previous position, rotation and scale.');
+    }
+    function drawReferenceAlignment(stage,pixelScale){
+      if(!referenceAlignment){stage.removeAttribute('aria-description');return;}
+      const group=svg('g',{'data-reference-alignment-guide':'','pointer-events':'none'},stage);
+      referenceAlignment.points.forEach((p,i)=>{const colour=i<2?'#2680bc':'#c44722';svg('circle',{cx:p.x,cy:p.y,r:5/pixelScale,fill:'#fff',stroke:colour,'stroke-width':2/pixelScale},group);const label=svg('text',{x:p.x,y:clamp(p.y+(i<2?-12:20)/pixelScale,14/pixelScale,canvasHeight()-4/pixelScale),fill:colour,'text-anchor':'middle','font-size':12/pixelScale,'font-weight':'bold','paint-order':'stroke',stroke:'#fff','stroke-width':2/pixelScale},group);label.textContent=String(i%2+1);});
+      const p=referenceAlignment.cursor;svg('path',{d:`M ${p.x-8/pixelScale} ${p.y} H ${p.x+8/pixelScale} M ${p.x} ${p.y-8/pixelScale} V ${p.y+8/pixelScale}`,stroke:'#a32323','stroke-width':1.5/pixelScale},group);
+      referenceAlignmentStatus();
+    }
+    function rotateReference(amount){const ref=studio.appearance.reference;if(!ref)return;change(()=>{studio.appearance.reference={...ref,rotation:((ref.rotation||0)+amount+540)%360-180};});referenceStatus('Reference rotated. Undo restores its previous angle.');}
+
     function syncReference(){
       const ref=studio.appearance.reference;
-      for(const id of ['render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=!ref;
+      for(const id of ['render-reference-import','render-reference-rotation','btn-reference-left','btn-reference-right','btn-reference-align','render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=!!referenceAlignment||(!ref&&id!=='render-reference-import');
+      node('render-reference-alignment').hidden=!referenceAlignment;
       node('render-reference-info').textContent=ref?`${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers, georeferencing and terrain remain image pixels.`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
-      if(!ref){placingReference=false;return;}
-      for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['opacity','opacity']])node('render-reference-'+id).value=ref[key];
+      if(!ref){placingReference=false;referenceAlignment=null;return;}
+      for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']])node('render-reference-'+id).value=ref[key]??0;
       node('render-reference-visible').checked=ref.visible;node('render-reference-export').checked=ref.export;
     }
     async function importReference(event){
@@ -939,7 +990,7 @@
       if(!studio.appearance.reference)return;
       try{
         const spec={...studio.appearance.reference};
-        for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error('Complete the reference position, width and opacity.');spec[key]=Number(value);}
+        for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error('Complete the reference position, width, rotation and opacity.');spec[key]=Number(value);}
         spec.visible=node('render-reference-visible').checked;spec.export=node('render-reference-export').checked;
         referenceTools.validate(spec);
         if(JSON.stringify(spec)===JSON.stringify(studio.appearance.reference)){referenceStatus('Reference unchanged.');return;}
@@ -1049,6 +1100,7 @@
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
       if (transformDrag || drag || maskDrag) return;
+      if(referenceAlignment){chooseReferencePoint(transformPoint(event));return;}
       if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...studio.appearance.reference,x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
       if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
       if(event.target.closest('[data-transform-pivot]')){pickPivot();return;}
@@ -1184,6 +1236,13 @@
       if (transformDrag) {
         if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
         return;
+      }
+      if(referenceAlignment){
+        if(event.key==='Escape')cancelReferenceAlignment();
+        else if(event.key==='Backspace')backReferencePoint();
+        else if(event.key==='Enter'){if(referenceAlignment.preview)applyReferenceAlignment();else chooseReferencePoint(referenceAlignment.cursor);}
+        else {const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta)return;const step=event.shiftKey?5:1;referenceAlignment.cursor={x:clamp(referenceAlignment.cursor.x+delta[0]*step*10,0,1000),y:clamp(referenceAlignment.cursor.y+delta[1]*step*yScale(),0,canvasHeight())};draw();}
+        event.preventDefault();event.stopPropagation();return;
       }
       if(placingReference&&event.key==='Escape'){placingReference=false;draw();referenceStatus('Reference placement cancelled.');event.preventDefault();event.stopPropagation();return;}
       if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus('Pivot placement cancelled. Current origin unchanged.');event.preventDefault();event.stopPropagation();return;}
@@ -1633,7 +1692,7 @@
         draw();
       });
       listen('render-object-snap', 'change', draw);
-      listen('render-object-mode', 'change', () => { finishTransform(true); cancelDrawing(); structureStatus(); });
+      listen('render-object-mode', 'change', () => { cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -1690,6 +1749,13 @@
         if(blocked()||!chosen().some(o=>groupTools.key(o,groupScope.length)))return;
         change(()=>{studio.appearance.objects=groupTools.ungroup(objects(),chosen(),groupScope);});
       });
+      listen('btn-reference-left','click',()=>rotateReference(-90));
+      listen('btn-reference-right','click',()=>rotateReference(90));
+      listen('btn-reference-align','click',startReferenceAlignment);
+      listen('btn-reference-align-back','click',backReferencePoint);
+      listen('btn-reference-align-apply','click',applyReferenceAlignment);
+      listen('btn-reference-align-cancel','click',()=>cancelReferenceAlignment());
+      listen('render-reference-alignment','keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelReferenceAlignment();canvas().focus({preventScroll:true});}});
       listen('render-reference-import','change',importReference);
       listen('btn-reference-apply','click',applyReference);
       listen('btn-reference-fit','click',()=>{if(studio.appearance.reference)change(()=>{studio.appearance.reference=referenceTools.fit(studio.appearance.reference,canvasHeight());});});
@@ -1739,7 +1805,7 @@
       transformDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
-      alive = false; referenceLoad++; placingReference=false;
+      alive = false; referenceLoad++; placingReference=false; referenceAlignment=null;
       structure = null; structureLoad++;
       cancelFrame();
       drawn.clear();

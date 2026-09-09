@@ -36,7 +36,7 @@ def test_full_dimensions_and_fit_agree_between_client_and_server():
         assert box['y']+box['height']/2==height/2
 
 
-@pytest.mark.parametrize('updates',[{'width':1},{'data':'data:image/png;base64,a==='},{'data':{}},{'opacity':True},{'opacity':2},{'x':-1},{'width_percent':0},{'visible':0},{'source_format':'svg'},{'name':'bad\x00name'},{'unexpected':1}])
+@pytest.mark.parametrize('updates',[{'width':1},{'data':'data:image/png;base64,a==='},{'data':{}},{'opacity':True},{'opacity':2},{'x':-1},{'width_percent':0},{'visible':0},{'source_format':'svg'},{'name':'bad\x00name'},{'unexpected':1},{'rotation':True},{'rotation':181},{'rotation':'90'}])
 def test_invalid_references_rejected_by_both_validators(updates):
     value={**sample(),**updates}
     with pytest.raises(ValueError):ref.clean(value)
@@ -70,11 +70,12 @@ def test_reference_blob_versions_copy_and_scene_backup(tmp_path,monkeypatch):
     with pytest.raises(ValueError,match='damaged'):docs.read_document(folder,'composition',saved['revision'])
 
 
+@pytest.mark.parametrize('rotation',[0,37,90,-135])
 @pytest.mark.parametrize('canvas',['wide','square','portrait'])
-def test_reference_export_tiles_and_svg_preserve_aspect_and_guide_exclusion(tmp_path,monkeypatch,canvas):
+def test_reference_export_tiles_and_svg_preserve_aspect_and_guide_exclusion(tmp_path,monkeypatch,canvas,rotation):
     monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
     scene=scenes.create('Render reference');folder=scenes.resolve(scene['id'])
-    value={**sample(64,32),'width_percent':73,'x':43,'y':55,'opacity':.7,'export':True,'visible':False}
+    value={**sample(64,32),'width_percent':73,'x':43,'y':55,'opacity':.7,'export':True,'visible':False,'rotation':rotation}
     appearance={'reference':value,'objects':[],'scene':{'space':'local','canvas':canvas}}
     plan=rs.plan(str(folder),resolution=512,layers=['objects'],appearance=appearance)
     width,height=(plan['resolution'][k] for k in ('width','height'))
@@ -87,6 +88,7 @@ def test_reference_export_tiles_and_svg_preserve_aspect_and_guide_exclusion(tmp_
     svg=ET.fromstring(map_objects.svg_document(plan['appearance'],width,height))
     image=svg.find(".//*[@id='reference-map']");assert image is not None
     assert float(image.attrib['width'])/float(image.attrib['height'])==2
+    assert image.attrib['transform'].startswith(f'rotate({rotation} ')
     appearance['reference']={**value,'export':False,'visible':True}
     excluded=rs.plan(str(folder),resolution=512,layers=['objects'],appearance=appearance)
     assert not rs.render_tile(None,excluded,'objects',rs.tile_grid(width,max(width,height),height=height)[0])[...,3].any()
@@ -132,3 +134,45 @@ def test_browser_presets_deduplicate_reference_and_round_trip():
     assert.deepEqual(recipes.unpackStore(packed.store,packed.art),store);
     assert.equal(store.recipes[0].settings.appearance.reference.data,value.data);
     """,sample())
+
+
+
+def test_legacy_reference_defaults_to_zero_rotation():
+    value=sample();value.pop('rotation')
+    assert ref.clean(value)['rotation']==0
+    js('assert.equal(api.validate(value).rotation,0);',value)
+
+
+@pytest.mark.parametrize('height',[500,1000,2000])
+def test_landmark_alignment_geometry_and_rotated_fit(height):
+    value=sample();value['rotation']=17
+    js("""
+    const height="""+str(height)+""";
+    const original=JSON.stringify(value),center={x:500,y:height/2};
+    const points=[{x:400,y:center.y},{x:600,y:center.y},{x:450,y:center.y-50},{x:450,y:center.y+50}];
+    const result=api.align(value,height,points);
+    assert.ok(Math.abs(result.rotation-107)<1e-8);
+    assert.ok(Math.abs(result.width_percent-50)<1e-8);
+    for(let i=0;i<2;i++){
+      const a=api.imagePoint(value,height,points[i]),b=api.imagePoint(result,height,points[i+2]);
+      assert.ok(Math.abs(a.x-b.x)<1e-8&&Math.abs(a.y-b.y)<1e-8);
+    }
+    assert.equal(JSON.stringify(value),original);
+    for(const angle of [0,37,90,-135]){
+      const spec=api.fit({...value,rotation:angle},height),box=api.bounds(spec,height),a=angle*Math.PI/180;
+      assert.ok(Math.abs(Math.cos(a))*box.width+Math.abs(Math.sin(a))*box.height<=1000+1e-9);
+      assert.ok(Math.abs(Math.sin(a))*box.width+Math.abs(Math.cos(a))*box.height<=height+1e-9);
+    }
+    assert.throws(()=>api.align(value,height,[points[0],points[0],...points.slice(2)]),/distinct/);
+    assert.throws(()=>api.align(value,height,[...points.slice(0,2),points[2],points[2]]),/distinct/);
+    assert.throws(()=>api.align(value,height,[{x:-1,y:0},...points.slice(1)]),/inside/);
+    assert.throws(()=>api.align(value,height,[{x:499,y:height/2},{x:501,y:height/2},{x:0,y:height/2},{x:1000,y:height/2}]),/limits/);
+    """,value)
+
+
+def test_clockwise_quarter_turn_samples_expected_quadrant():
+    value={**sample(80,40),'export':True,'opacity':1,'rotation':90}
+    pixels=ref.render(value,200,200,(200,200),(0,0),{})
+    # Orange upper-left source quadrant becomes upper-right after clockwise rotation.
+    assert pixels.getpixel((125,50))==(240,120,30,255)
+    assert pixels.getpixel((75,150))==pytest.approx((180,200,220,180),abs=1)  # premultiplied-alpha resampling rounding

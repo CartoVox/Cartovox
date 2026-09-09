@@ -18,14 +18,29 @@
   }
   function validate(raw){
     if(raw==null)return null;
-    if(typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='data,export,height,name,opacity,source_format,visible,width,width_percent,x,y')throw Error('Invalid reference-map options.');
+    if(typeof raw==='object'&&!Array.isArray(raw))raw={rotation:0,...raw};
+    if(typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y')throw Error('Invalid reference-map options.');
     if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>120||/[\x00-\x1f]/.test(raw.name))throw Error('Use a printable reference name up to 120 characters.');
     if(!['png','jpeg'].includes(raw.source_format)||typeof raw.visible!=='boolean'||typeof raw.export!=='boolean')throw Error('Invalid reference format or flags.');
-    for(const [key,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400],['opacity',0,1]])if(typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<lo||raw[key]>hi)throw Error('Invalid reference '+key+'.');
+    for(const [key,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400],['opacity',0,1],['rotation',-180,180]])if(typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<lo||raw[key]>hi)throw Error('Invalid reference '+key+'.');
     const size=inspect(raw.data);if(size.width!==raw.width||size.height!==raw.height)throw Error('Reference dimensions do not match its image.');
     return {...raw,name:raw.name.trim()};
   }
-  function fit(spec,height){return {...spec,x:50,y:50,width_percent:Math.min(100,height/10*spec.width/spec.height)};}
+  function fit(spec,height){const a=(spec.rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),ratio=spec.height/spec.width;return {...spec,x:50,y:50,width_percent:Math.min(100/(c+ratio*s),height/10/(s+ratio*c))};}
+  function transform(spec,height){return `rotate(${spec.rotation||0} ${spec.x*10} ${spec.y*height/100})`;}
+  function imagePoint(spec,height,p){const a=-(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=p.x-spec.x*10,dy=p.y-spec.y*height/100,b=bounds(spec,height);return {x:(c*dx-s*dy)/b.width+.5,y:(s*dx+c*dy)/b.height+.5};}
+  function align(spec,height,points){
+    if(!Array.isArray(points)||points.length!==4||points.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1000||p.y<0||p.y>height))throw Error('Choose four points inside the canvas.');
+    for(const p of points.slice(0,2)){const q=imagePoint(spec,height,p);if(q.x<0||q.x>1||q.y<0||q.y>1)throw Error('Choose the first two landmarks inside the reference image.');}
+    const [a,b,u,v]=points,dx=b.x-a.x,dy=b.y-a.y,ex=v.x-u.x,ey=v.y-u.y;
+    const before=Math.hypot(dx,dy),after=Math.hypot(ex,ey);
+    if(before<2||after<2)throw Error('Choose distinct landmarks at least 2 canvas units apart.');
+    const scale=after/before,angle=Math.atan2(ey,ex)-Math.atan2(dy,dx),c=Math.cos(angle),s=Math.sin(angle),cx=spec.x*10-a.x,cy=spec.y*height/100-a.y;
+    const result={...spec,x:(u.x+scale*(c*cx-s*cy))/10,y:(u.y+scale*(s*cx+c*cy))/height*100,width_percent:spec.width_percent*scale,rotation:((spec.rotation||0)+angle*180/Math.PI+540)%360-180};
+    // Numerical noise at an exact sheet boundary must not reject a valid fit.
+    for(const key of ['x','y'])if(result[key]>-1e-9&&result[key]<100+1e-9)result[key]=Math.max(0,Math.min(100,result[key]));
+    try{return validate(result);}catch(error){throw Error('Alignment exceeds reference position or size limits. Choose different destination points. '+error.message);}
+  }
   function bounds(spec,height){const width=spec.width_percent*10,h=width*spec.height/spec.width;return {x:spec.x*10-width/2,y:spec.y*height/100-h/2,width,height:h};}
   async function verify(spec){if(!spec)return;let bitmap;try{bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(spec.data.slice(PREFIX.length)),c=>c.charCodeAt(0))],{type:'image/png'}));if(bitmap.width!==spec.width||bitmap.height!==spec.height)throw Error();}catch(_){throw Error('Reference image could not be decoded.');}finally{bitmap?.close();}}
   function jpegSize(bytes){
@@ -50,9 +65,9 @@
       bitmap=await createImageBitmap(file);
       if(bitmap.width>MAX_SIDE||bitmap.height>MAX_SIDE||bitmap.width*bitmap.height>MAX_PIXELS)throw Error('Reference supports up to 8192 pixels per side and 16 million pixels.');
       const canvas=doc.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);
-      const spec=fit({name:file.name.slice(0,120)||'Reference map',data:canvas.toDataURL('image/png'),width:bitmap.width,height:bitmap.height,source_format:file.type==='image/jpeg'?'jpeg':'png',x:50,y:50,width_percent:100,opacity:.5,visible:true,export:false},height);
+      const spec=fit({name:file.name.slice(0,120)||'Reference map',data:canvas.toDataURL('image/png'),width:bitmap.width,height:bitmap.height,source_format:file.type==='image/jpeg'?'jpeg':'png',x:50,y:50,width_percent:100,rotation:0,opacity:.5,visible:true,export:false},height);
       return validate(spec);
     }finally{bitmap?.close();}
   }
-  return {validate,inspect,jpegSize,fit,bounds,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
+  return {validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
 }));

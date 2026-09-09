@@ -28,7 +28,8 @@ def exact(page):
 
 def test_reference_full_dimensions_place_save_backup_and_recipe(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
-    spec=read_recipe(page,tmp_path)['reference']
+    exact(page);page.locator('#render-reference-rotation').fill('37');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    spec=read_recipe(page,tmp_path)['reference'];assert spec['rotation']==37
     assert (spec['width'],spec['height'])==(1200,600) and spec['export'] is False
     expect(page.locator('#render-reference-info')).to_contain_text('1200 × 600 pixels retained')
     page.get_by_role('button',name='Place reference center',exact=True).click()
@@ -97,3 +98,76 @@ def test_pending_reference_import_cannot_replace_another_map(atlas_page,tmp_path
     page.wait_for_function('window.referenceFinished')
     result=read_recipe(page,tmp_path)['reference'];assert (result['width'],result['height'])==(1200,600)
     assert 'late' not in result['name']
+
+
+
+def canvas_point(page,x,y):
+    canvas=page.locator('#render-object-canvas');canvas.scroll_into_view_if_needed();box=canvas.bounding_box()
+    canvas.click(position={'x':box['width']*x,'y':box['height']*y})
+
+
+def test_reference_landmark_preview_apply_undo_and_reload(atlas_page,tmp_path):
+    page=open_scene(atlas_page);imported(page,image_file(tmp_path))
+    original=read_recipe(page,tmp_path)['reference']
+    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    for x,y in [(.25,.5),(.75,.5),(.5,.25),(.5,.75)]:canvas_point(page,x,y)
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
+    assert read_recipe(page,tmp_path,'preview.json')['reference']==original
+    expect(page.locator('[data-reference-alignment-guide]')).to_have_count(1)
+    page.get_by_role('button',name='Apply reference alignment',exact=True).click()
+    expect(page.locator('#render-reference-status')).to_contain_text('Reference aligned')
+    aligned=read_recipe(page,tmp_path,'aligned.json')['reference']
+    assert aligned['rotation']==pytest.approx(90,abs=1)
+    assert aligned['width_percent']==pytest.approx(100,abs=2)
+    assert aligned['data']==original['data']
+    expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
+    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    assert read_recipe(page,tmp_path,'undo-alignment.json')['reference']==original
+    page.get_by_role('button',name='Redo object edit',exact=True).click()
+    assert read_recipe(page,tmp_path,'redo-alignment.json')['reference']==aligned
+    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open My scene',exact=True).click()
+    assert read_recipe(page,tmp_path,'reload-alignment.json')['reference']==aligned
+    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'aligned-reference.png'))
+
+
+def test_reference_rotation_fit_and_alignment_cancel(atlas_page,tmp_path):
+    page=open_scene(atlas_page);imported(page,image_file(tmp_path))
+    original=read_recipe(page,tmp_path)['reference']
+    page.get_by_role('button',name='Rotate reference right 90°',exact=True).click()
+    assert read_recipe(page,tmp_path,'right.json')['reference']['rotation']==90
+    page.get_by_role('button',name='Rotate reference left 90°',exact=True).click()
+    assert read_recipe(page,tmp_path,'left.json')['reference']==original
+    exact(page);page.locator('#render-reference-rotation').fill('37');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    page.get_by_role('button',name='Fit reference to canvas',exact=True).click()
+    fitted=read_recipe(page,tmp_path,'rotated-fit.json')['reference'];assert fitted['rotation']==37
+    page.locator('#render-reference-rotation').fill('181');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    expect(page.locator('#render-reference-status')).to_contain_text('Invalid reference rotation')
+    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    canvas=page.locator('#render-object-canvas');canvas.press('Enter');canvas.press('Shift+ArrowRight');canvas.press('Enter');canvas.press('Shift+ArrowDown');canvas.press('Enter');canvas.press('Shift+ArrowDown');canvas.press('Enter')
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
+    canvas.press('Escape')
+    expect(page.locator('#render-reference-status')).to_contain_text('cancelled')
+    assert read_recipe(page,tmp_path,'cancel.json')['reference']==fitted
+    expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
+
+
+def test_reference_alignment_rejects_repeated_points_and_clears_on_map_switch(atlas_page,tmp_path):
+    page=open_scene(atlas_page);imported(page,image_file(tmp_path))
+    original=read_recipe(page,tmp_path)['reference']
+    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    canvas_point(page,.5,.1)
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('inside the reference')
+    canvas_point(page,.5,.5);canvas_point(page,.5,.5)
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('different second landmark')
+    canvas_point(page,.75,.5);canvas_point(page,.5,.25);canvas_point(page,.5,.25)
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('distinct landmarks')
+    expect(page.get_by_role('button',name='Apply reference alignment',exact=True)).to_be_disabled()
+    page.get_by_role('button',name='Back one alignment point',exact=True).click();canvas_point(page,.5,.75)
+    expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
+    page.locator('#map-document-name').fill('Alignment copy');page.locator('#btn-map-document-copy').click()
+    page.wait_for_function("document.querySelector('#map-document-name').value==='Alignment copy (copy)'")
+    assert read_recipe(page,tmp_path,'different-map.json')['reference']==original
+    expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
