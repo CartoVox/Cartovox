@@ -12,6 +12,7 @@
   const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
   const artTools = isNode ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
+  const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
     'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur'];
@@ -125,6 +126,7 @@
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
+    let transformDrag = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
@@ -168,6 +170,7 @@
       redo.length = 0;
     }
     function commit() {
+      if (transformDrag) finishTransform(true);
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint();
       render(); revealSelected(); renderLayers(); changed();
@@ -331,6 +334,9 @@
             if (entry) entry.element.setAttribute('transform',
               `translate(${(item.x - entry.x) * 10} ${(item.y - entry.y) * yScale()})`);
           }
+          const overlay = canvas().querySelector('[data-transform-overlay]');
+          const first = drag.originals[0], item = drag.items.get(first.id);
+          overlay?.setAttribute('transform', `translate(${(item.x-first.x)*10} ${(item.y-first.y)*yScale()})`);
         } else draw();
       });
     }
@@ -369,16 +375,91 @@
         stage.append(group);
       }
       for (const item of ordered()) {
-        if (item.visible) drawObject(item, group, defs, spec, pixelScale);
+        if (item.visible) drawObject(transformDrag?.preview.get(item.id) || item, group, defs, spec, pixelScale);
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (draft.length) {
         svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
           fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
       }
+      drawTransformHandles(stage, pixelScale);
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
       }
+    }
+
+    function completeGroups() {
+      const groups = new Set(chosen().map(item => item.group).filter(Boolean));
+      return objects().every(item => !groups.has(item.group) || selection.has(item.id));
+    }
+    function transformable() {
+      return completeGroups() && !!selection.size && chosen().length === selection.size && chosen().every(item => visible(item) && !locked(item));
+    }
+    function transformStatus(text) {
+      if (node('render-transform-status')) node('render-transform-status').textContent = text;
+    }
+    function drawTransformHandles(stage, pixelScale) {
+      if (mode() !== 'select' || !transformable() || maskDrag || drawing) return;
+      const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
+      const frame = transforms.bounds(values, canvasHeight());
+      const pad = 24 / pixelScale;
+      // Keep small objects operable without changing their stored geometry.
+      frame.left = Math.min(frame.left, frame.cx-pad); frame.right = Math.max(frame.right, frame.cx+pad);
+      frame.top = Math.min(frame.top, frame.cy-pad); frame.bottom = Math.max(frame.bottom, frame.cy+pad);
+      const overlay = svg('g', {'data-transform-overlay': '', 'pointer-events': 'none'}, stage);
+      svg('rect', {x:frame.left,y:frame.top,width:frame.right-frame.left,height:frame.bottom-frame.top,
+        fill:'none',stroke:'#2879cd','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);
+      const inset = 13/pixelScale, fitX = x => clamp(x,inset,1000-inset), fitY = y => clamp(y,inset,canvasHeight()-inset);
+      const rx=fitX(frame.cx), ry=fitY(frame.top-34/pixelScale);
+      svg('line',{x1:rx,y1:fitY(frame.top),x2:rx,y2:ry,stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},overlay);
+      for (const [handle,x,y,label] of [['nw',frame.left,frame.top,'upper-left'],['ne',frame.right,frame.top,'upper-right'],
+        ['sw',frame.left,frame.bottom,'lower-left'],['se',frame.right,frame.bottom,'lower-right'],['rotate',rx,ry,'rotation']]) {
+        const grip=svg('g', {'data-transform-handle':handle,transform:`translate(${fitX(x)} ${fitY(y)})`,
+          'pointer-events':'all',tabindex:'0',role:'button','aria-label':handle==='rotate'?'Rotate selection':'Resize selection '+label,
+          style:`cursor:${handle==='rotate'?'grab':handle==='nw'||handle==='se'?'nwse-resize':'nesw-resize'}`},overlay);
+        svg('circle',{r:13/pixelScale,fill:'transparent'},grip);
+        svg(handle==='rotate'?'circle':'rect',handle==='rotate'?{r:6/pixelScale,fill:'#2879cd',stroke:'#ffffff','stroke-width':1.5,'vector-effect':'non-scaling-stroke'}:
+          {x:-5/pixelScale,y:-5/pixelScale,width:10/pixelScale,height:10/pixelScale,rx:1/pixelScale,fill:'#ffffff',stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},grip);
+        grip.dataset.frame=JSON.stringify(frame);
+      }
+    }
+    function transformPoint(event) {
+      const rect=canvas().getBoundingClientRect();
+      return {x:(event.clientX-rect.left)/rect.width*1000,y:(event.clientY-rect.top)/rect.height*canvasHeight()};
+    }
+    function startTransform(event,grip) {
+      if (!transformable()) return;
+      const originals=clone(chosen());
+      transformDrag={id:event.pointerId,handle:grip.dataset.transformHandle,frame:JSON.parse(grip.dataset.frame),
+        start:transformPoint(event),originals,owner:studio.appearance,signature:fingerprint(),
+        selection:[...selection].sort().join(','),preview:new Map(originals.map(item=>[item.id,item]))};
+      canvas().setPointerCapture(event.pointerId);
+      transformStatus('Drag to transform. Shift snaps rotation to 15°. Escape cancels.');
+    }
+    function moveTransform(event) {
+      if (transformDrag.id !== event.pointerId) return;
+      try {
+        const result=transforms.gesture(transformDrag.originals,transformDrag.frame,transformDrag.handle,
+          transformDrag.start,transformPoint(event),canvasHeight(),event.shiftKey);
+        const clean=validate(result.objects,studio.catalog,assets());
+        transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
+        transformStatus(result.degrees!==undefined?`Rotate selection: ${result.degrees.toFixed(1)}°`:
+          `Selection size: ${(result.scale*100).toFixed(1)}%${result.limited?' · size or canvas limit reached':''}`);
+        scheduleDraw();
+      } catch(error) { transformStatus(error.message+' Last valid preview kept.'); }
+    }
+    function finishTransform(cancel=false) {
+      if (!transformDrag) return;
+      const held=transformDrag;transformDrag=null;
+      if (canvas().hasPointerCapture?.(held.id)) canvas().releasePointerCapture(held.id);
+      if (cancel) { draw();transformStatus('Transform cancelled. Map unchanged.');return; }
+      if (held.owner!==studio.appearance || held.signature!==fingerprint() || held.selection!==[...selection].sort().join(',') || !transformable()) {
+        draw();transformStatus('Map or selection changed during the gesture. Transform cancelled.');return;
+      }
+      const values=[...held.preview.values()];
+      if (JSON.stringify(values)===JSON.stringify(held.originals)) { draw();transformStatus('No transform applied.');return; }
+      const applied=change(()=>values.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)));
+      transformStatus(applied?'Selection transformed. Undo restores the previous map.':'Transform could not be applied.');
     }
 
     function fields() {
@@ -598,6 +679,7 @@
         undo.length = redo.length = 0;
         selected = '';
         selection.clear();
+        transformDrag = null; transformStatus('');
         draft = []; drag = null; maskDrag = null; listPage = 0;
         clearStructure(); activeLayer = 'base';
         node('render-art-status').textContent = '';
@@ -652,6 +734,7 @@
     }
 
     function select(id, extend = false) {
+      if (transformDrag) finishTransform(true);
       const item = objects().find(o => o.id === id);
       if (!item) return;
       if (!extend) selection.clear();
@@ -844,7 +927,10 @@
       event.preventDefault();
       event.stopPropagation();
       if (event.button !== 0 || !studio.appearance) return;
-      canvas().focus?.();
+      canvas().focus?.({preventScroll:true});
+      if (transformDrag || drag || maskDrag) return;
+      const grip = event.target.closest('[data-transform-handle]');
+      if (grip && mode() === 'select') { startTransform(event,grip); return; }
       const p = point(event), tool = mode();
       if (tool === 'structure') {
         placeStructure(p.x, p.y);
@@ -879,7 +965,7 @@
       const handle = event.target.getAttribute('data-curve-handle');
       const anchor = event.target.getAttribute('data-curve-anchor');
       const extend = event.shiftKey || node('render-object-multi').checked;
-      if (!selection.has(id) || extend) select(id, extend);
+      if (!selection.has(id) || extend || !completeGroups()) select(id, extend);
       else { selected = id; revealSelected(); }
       const onVertex = tool === 'vertices' && (vertex !== null || anchor !== null);
       if (onVertex) activeVertex = Number(vertex ?? anchor);
@@ -897,6 +983,7 @@
 
     function onPointerMove(event) {
       event.stopPropagation();
+      if (transformDrag) { moveTransform(event); return; }
       if (!maskDrag && !drawing && !drag) return;
       const p = point(event);
       if (maskDrag) {
@@ -940,6 +1027,7 @@
 
     function endDrag(event, cancel = false) {
       event.stopPropagation();
+      if (transformDrag) { if(transformDrag.id===event.pointerId) finishTransform(cancel); return; }
       if (maskDrag) {
         finishMask(event.pointerId, cancel);
         return;
@@ -970,6 +1058,26 @@
     function onKeyDown(event) {
       // The canvas is focusable: the pointer tools have keyboard equivalents.
       if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
+      if (transformDrag) {
+        if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
+        return;
+      }
+      const grip=event.target.closest('[data-transform-handle]');
+      if (grip && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) && transformable()) {
+        event.preventDefault();event.stopPropagation();
+        const handle=grip.dataset.transformHandle, items=chosen(), frame=transforms.bounds(items,canvasHeight());
+        const pivot={x:frame.cx,y:frame.cy},positive=['ArrowRight','ArrowUp'].includes(event.key);
+        try {
+          const values=handle==='rotate'?transforms.rotate(items,pivot,(positive?1:-1)*(event.shiftKey?15:5),canvasHeight()):
+            transforms.resize(items,pivot,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight()).objects;
+          const clean=validate(values,studio.catalog,assets());
+          const changed = JSON.stringify(clean)!==JSON.stringify(items);
+          if (changed) change(()=>clean.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)));
+          canvas().querySelector(`[data-transform-handle="${handle}"]`)?.focus();
+          transformStatus(changed?'Selection transformed. Undo restores the previous map.':'Size limit reached. No transform applied.');
+        } catch(error) { transformStatus(error.message); }
+        return;
+      }
       const step = event.shiftKey ? 2 : .5;
       const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
       if (event.key === 'Escape') {
@@ -1329,7 +1437,7 @@
         draw();
       });
       listen('render-object-snap', 'change', draw);
-      listen('render-object-mode', 'change', () => { cancelDrawing(); structureStatus(); });
+      listen('render-object-mode', 'change', () => { finishTransform(true); cancelDrawing(); structureStatus(); });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -1419,9 +1527,11 @@
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
       listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
       listen('render-object-canvas', 'keydown', onKeyDown);
+      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); });
     }
 
     function dispose() {
+      transformDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
       alive = false;

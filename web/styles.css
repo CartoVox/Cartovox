@@ -8940,3 +8940,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #artwork-library-preview[hidden] { display: none; }
 #artwork-library-info, #artwork-library-status { overflow-wrap: anywhere; }
 #artwork-library-list { min-height: 90px; }
+
+[data-transform-handle]:focus { outline: none; }
+[data-transform-handle]:focus > :last-child { stroke: #ffb648; stroke-width: 3px; }
+#render-transform-status { overflow-wrap: anywhere; }

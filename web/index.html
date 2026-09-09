@@ -2476,8 +2476,9 @@
                     <p id="render-layer-status" role="status"></p>
                     <p class="side-note">Top layer first. Layers organize Stamps and shapes; raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layers and their objects. Blends and erasers affect earlier artwork across drawing layers.</p>
                   </details>
-                  <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status"></svg></div>
-                  <p class="side-note">Place or drag objects here. Use Preview composition for final layer order and color filters. Exact positions and transforms are available below.</p>
+                  <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
+                  <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, or the circular handle to rotate. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Exact positions and transforms are available below.</p>
+                  <p id="render-transform-status" role="status" aria-live="polite"></p>
                   <div class="btn-row">
                     <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>
                     <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm">Undo object edit</button>
@@ -5031,7 +5032,7 @@
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
-  <script src="render-objects.js"></script>
+  <script src="render-transforms.js"></script><script src="render-objects.js"></script>
   <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
