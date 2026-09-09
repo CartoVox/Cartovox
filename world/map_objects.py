@@ -320,7 +320,13 @@ def render_objects(window, cache):
         if item["opacity"] < 1:
             sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
         map_paint.composite(image, sprite, (left - ox, top - oy), item["blend"])
-    return np.asarray(image)
+    spec = window.plan["appearance"].get("reference")
+    if not spec or not spec["export"]:
+        return np.asarray(image)
+    from . import map_reference
+    reference = map_reference.render(spec,width,height,window.size,window.origin,cache)
+    reference.alpha_composite(image)
+    return np.asarray(reference)
 
 
 def _svg_transform(item, width, height):
@@ -377,6 +383,11 @@ def svg_document(appearance, width, height):
         ET.SubElement(tint, "feFlood", {"flood-color": style["color"], "result": "ink"})
         ET.SubElement(tint, "feComposite", {"in": "ink", "in2": "SourceGraphic", "operator": "in"})
         parent.set("filter", "url(#layer-tint)")
+    from . import map_reference
+    reference = appearance.get("reference")
+    if reference and reference["export"]:
+        map_reference.svg(parent,reference,width,height)
+        parent = ET.SubElement(parent,"g",{"style":"isolation:isolate"})
     layer_names = {layer["id"]: layer["name"] for layer in appearance.get("object_layers", DEFAULT_LAYERS)}
     for item in layered_objects(appearance):
         group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),

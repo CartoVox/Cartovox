@@ -19,6 +19,7 @@ DEFAULTS = {
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [], "assets": [], "scene": {},
+    "reference": None,
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False}],
 }
 
@@ -136,6 +137,8 @@ def clean_appearance(value, layer_ids):
     result["assets"] = clean_assets(result["assets"])
     result["objects"] = clean_objects(result["objects"], result["assets"])
     result["object_layers"] = clean_layers(result["object_layers"], result["objects"])
+    from .map_reference import clean as clean_reference
+    result["reference"] = clean_reference(result["reference"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
     return result
 

@@ -161,6 +161,9 @@ def _pack(world_dir, settings):
     packed, pending = copy.deepcopy(settings), {}
     for art in packed["appearance"]["assets"]:
         art["data"] = _blob(base64.b64decode(art["data"].split(",", 1)[1]), "art", "png", pending)
+    reference = packed["appearance"].get("reference")
+    if reference:
+        reference["data"] = _blob(base64.b64decode(reference["data"].split(",", 1)[1]), "document", "png", pending)
     for spec in packed["textures"].values():
         if spec["name"].startswith("document-"):
             resolve_texture(world_dir, spec["name"])
@@ -189,6 +192,10 @@ def _unpack(world_dir, filename):
     for art in raw["appearance"]["assets"]:
         data = _verified_bytes(world_dir, art["data"], "art", "png", 256 * 1024)
         art["data"] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+    reference = raw["appearance"].get("reference")
+    if reference:
+        data = _verified_bytes(world_dir, reference["data"], "document", "png", 8 * 1024 * 1024)
+        reference["data"] = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
     # A backup acquires a fresh world ID; label identities still belong to it.
     labels = raw["appearance"].get("label_edits", {})
     if labels.get("world"):
@@ -232,6 +239,8 @@ def _prune(world_dir):
                 settings = json.loads(_verified_bytes(world_dir, row["file"], "snapshot", "json", MAX_SNAPSHOT_BYTES))
                 keep.update(art["data"] for art in settings["appearance"]["assets"])
                 keep.update(spec["name"] for spec in settings["textures"].values())
+                if settings["appearance"].get("reference"):
+                    keep.add(settings["appearance"]["reference"]["data"])
         for path in _folder(world_dir).iterdir():
             if (re.fullmatch(r"(?:snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)", path.name)
                     and path.name not in keep and not path.is_symlink()):

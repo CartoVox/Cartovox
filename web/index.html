@@ -2476,6 +2476,27 @@
                     <p id="render-layer-status" role="status"></p>
                     <p class="side-note">Top layer first. Layers organize Stamps and shapes; raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layers and their objects. Blends and erasers affect earlier artwork across drawing layers.</p>
                   </details>
+                  <details id="render-reference-controls"><summary>Reference map image</summary>
+                    <p>Trace or annotate a full-detail raster image. This reference is saved with the map, separate from smaller stamp artwork.</p>
+                    <label>Import reference map <input id="render-reference-import" type="file" accept="image/png,image/jpeg"></label>
+                    <p id="render-reference-info" role="status"></p>
+                    <div class="render-row">
+                      <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm">Place reference center</button>
+                      <button id="btn-reference-fit" type="button" class="btn btn-ghost btn-sm">Fit reference to canvas</button>
+                      <button id="btn-reference-remove" type="button" class="btn btn-ghost btn-sm">Remove reference</button>
+                    </div>
+                    <label><input id="render-reference-visible" type="checkbox"> Show reference in editor</label>
+                    <label><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
+                    <div class="render-row"><label>Reference opacity <input id="render-reference-opacity" type="number" min="0" max="1" step="0.05" value="0.5"></label></div>
+                    <details><summary>Exact reference placement (optional)</summary><div class="render-row">
+                      <label>Reference center from left (%) <input id="render-reference-x" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label>Reference center from top (%) <input id="render-reference-y" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label>Reference width (% of sheet) <input id="render-reference-width" type="number" min="0.001" max="400" step="any" value="100"></label>
+                    </div></details>
+                    <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm">Apply reference settings</button>
+                    <p id="render-reference-status" role="status" aria-live="polite"></p>
+                    <p>One image, up to 8 MiB before and after PNG conversion, 8192 pixels per side and 16 million pixels. Aspect ratio and transparency are preserved. Image metadata and editable source layers are not imported. Export inclusion uses the Stamps and shapes layer; its filters and opacity apply. Editor visibility and export inclusion are independent. Recipes, backups and render manifests always retain the reference; the export checkbox controls rendered PNG/SVG artwork.</p>
+                  </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <p id="render-side-handle-help" role="status"></p>
                   <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Choose a custom origin under Transform pivot below. Exact positions and transforms are also available.</p>
@@ -5087,7 +5108,7 @@
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
-  <script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-objects.js"></script>
+  <script src="render-reference.js"></script><script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-objects.js"></script>
   <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>

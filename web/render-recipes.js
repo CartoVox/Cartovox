@@ -9,6 +9,7 @@
   const lettering = typeof module !== 'undefined' && module.exports ? require('./render-lettering.js') : globalThis.AtlasRenderLettering;
   const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
+  const referenceTools = typeof module !== 'undefined' && module.exports ? require('./render-reference.js') : globalThis.AtlasRenderReference;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
@@ -39,6 +40,8 @@
     for (const entry of [...recipes, ...recent.map(x => x?.recipe)]) {
       const assets = entry?.settings?.appearance?.assets;
       if (Array.isArray(assets)) assets.forEach((asset, index) => { if (asset && typeof asset === 'object') assets[index] = fn(asset); });
+      const appearance=entry?.settings?.appearance;
+      if(appearance?.reference)appearance.reference=fn(appearance.reference);
     }
   }
   function packStore(store, art = {}) {
@@ -133,6 +136,7 @@
     }
     appearance.page_labels = lettering.validate(appearance.page_labels);
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
+    appearance.reference = referenceTools.validate(appearance.reference);
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
     appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
@@ -540,7 +544,8 @@
       listen(node('btn-render-export-recipe'), 'click', () => {
         try {
           const recipe = checked(record(node('render-recipe-name').value.trim() || 'My map style'));
-          const url = urls.createObjectURL(new BlobType([JSON.stringify(recipe, null, 2)], {type: 'application/json'}));
+          const text=JSON.stringify(recipe,null,2);if(new TextEncoder().encode(text).length>32*1048576)throw Error('This recipe exceeds 32 MiB. Export a scene or project backup instead.');
+          const url = urls.createObjectURL(new BlobType([text], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
           message('Recipe exported with custom artwork. Map-layer texture files remain in your local library.');
@@ -550,10 +555,11 @@
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > artTools.LIMITS.fileBytes) throw new Error('Recipe files must be smaller than 16 MiB.');
+          if (file.size > 32*1048576) throw new Error('Recipe files must be smaller than 32 MiB.');
           const raw = JSON.parse(await file.text());
           const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);
+          await referenceTools.verify(safe.settings.appearance.reference);
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
           apply(raw); node('render-recipe-name').value = String(raw.name || '').slice(0, 80);

@@ -747,7 +747,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         source = None
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
-        have['objects']['available'] = any(item['visible'] for item in appearance['objects'])
+        have['objects']['available'] = any(item['visible'] for item in appearance['objects']) or bool(appearance.get('reference') and appearance['reference']['export'])
         have['captions']['available'] = bool(appearance['page_labels'])
         label_editor = dict(world='', places=[], total=0, ignored=0, hidden=0, note='Local scenes have no geographic place labels.')
     else:
@@ -773,7 +773,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                    source=f"{len(records)} saved features")
         have["captions"].update(available=bool(appearance["page_labels"]),
             reason="add a title or caption to this composition", source="composition recipe")
-        have["objects"].update(available=any(item["visible"] for item in appearance["objects"]),
+        have["objects"].update(available=any(item["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
         edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,

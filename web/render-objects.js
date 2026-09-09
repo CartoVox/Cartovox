@@ -13,6 +13,7 @@
   const artTools = isNode ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
   const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
+  const referenceTools = isNode ? require('./render-reference.js') : globalThis.AtlasRenderReference;
   const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
@@ -129,6 +130,7 @@
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null;
+    let referenceLoad = 0, placingReference = false;
     let groupScope = [], groupOwner = null;
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
@@ -157,10 +159,11 @@
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
     };
     const snapshot = () => ({
-      objects: clone(objects()), assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
+      objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
       objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
-    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers()]);
+    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers(), referenceFingerprint()]);
+    function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1)]:null;}
 
     function listen(id, type, fn) {
       const el = node(id);
@@ -185,6 +188,7 @@
       studio.appearance.object_layers = value.objectLayers; activeLayer = value.activeLayer;
       studio.layers = value.layers;
       studio.layerOrder = value.order;
+      studio.appearance.reference = value.reference;
       studio.appearance.objects = value.objects;
       studio.appearance.assets = value.assets;
       groupScope = value.groupScope || [];
@@ -197,6 +201,7 @@
       try {
         fn();
         studio.appearance.objects = validate(objects(), studio.catalog, assets());
+        referenceTools.validate(studio.appearance.reference);
         studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
         const existing = new Set(before.objects.map(item => item.id));
         if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
@@ -362,6 +367,8 @@
       svg('rect', {width: 1000, height: canvasHeight(), fill: '#e8e3d6'}, stage);
       if (studio.layers.includes('scene')) drawScene(stage, true);
       else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
+      const ref=studio.appearance.reference;
+      if(ref?.visible)svg('image',{href:ref.data,...referenceTools.bounds(ref,canvasHeight()),opacity:ref.opacity,'data-reference-map':'','pointer-events':'none'},stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs = svg('defs', {}, stage);
       const used = artTools.usedIds(objects().filter(visible));
@@ -434,7 +441,7 @@
       if(!ready)pickingPivot=false;
       for(const id of ['btn-pivot-pick','btn-pivot-selection','btn-pivot-canvas','btn-pivot-apply','render-pivot-x','render-pivot-y'])if(node(id))node(id).disabled=!ready;
       if(node('btn-pivot-reset'))node('btn-pivot-reset').disabled=!customPivot&&!pickingPivot;
-      canvas().style.cursor=pickingPivot?'crosshair':'';
+      canvas().style.cursor=pickingPivot||placingReference?'crosshair':'';
     }
     function pivotPoint(){return customPivot?{x:customPivot.x*10,y:customPivot.y*yScale()}:null;}
     function setPivot(point){
@@ -450,7 +457,7 @@
     function pickPivot(){
       if(!transformable()||mode()!=='select')return;
       if(transformDrag)finishTransform(true);
-      pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
+      placingReference=false;pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
       canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});
     }
     function drawTransformHandles(stage, pixelScale) {
@@ -753,7 +760,8 @@
       if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
         groupOwner = studio.appearance;
         undo.length = redo.length = 0;
-        selected = ''; groupScope = [];
+        selected = ''; groupScope = []; referenceLoad++; placingReference=false;
+        if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
@@ -797,6 +805,7 @@
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
       structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
       fields();
+      syncReference();
       draw();
     }
 
@@ -905,6 +914,39 @@
       }
     }
 
+    function referenceStatus(text){node('render-reference-status').textContent=text;}
+    function syncReference(){
+      const ref=studio.appearance.reference;
+      for(const id of ['render-reference-x','render-reference-y','render-reference-width','render-reference-opacity','render-reference-visible','render-reference-export','btn-reference-apply','btn-reference-fit','btn-reference-place','btn-reference-remove'])node(id).disabled=!ref;
+      node('render-reference-info').textContent=ref?`${ref.name} · ${ref.width} × ${ref.height} pixels retained. Normalized to PNG without resizing. Labels, layers, georeferencing and terrain remain image pixels.`:'No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.';
+      if(!ref){placingReference=false;return;}
+      for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['opacity','opacity']])node('render-reference-'+id).value=ref[key];
+      node('render-reference-visible').checked=ref.visible;node('render-reference-export').checked=ref.export;
+    }
+    async function importReference(event){
+      const file=event.target.files?.[0];if(!file)return;
+      const ticket=++referenceLoad,owner=studio.appearance,height=canvasHeight(),before=studio.appearance.reference;
+      referenceStatus('Reading reference image…');
+      try{
+        const spec=await referenceTools.importImage(file,doc,height);
+        if(!alive||ticket!==referenceLoad||owner!==studio.appearance)return;
+        if(before!==studio.appearance.reference||height!==canvasHeight()){referenceStatus('Reference or canvas changed while reading. Import the image again to replace it.');return;}
+        if(change(()=>{studio.appearance.reference=spec;}))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
+      }catch(error){if(alive&&ticket===referenceLoad&&owner===studio.appearance)referenceStatus(error.message);}
+      finally{event.target.value='';}
+    }
+    function applyReference(){
+      if(!studio.appearance.reference)return;
+      try{
+        const spec={...studio.appearance.reference};
+        for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['opacity','opacity']]){const value=node('render-reference-'+id).value;if(!value.trim())throw Error('Complete the reference position, width and opacity.');spec[key]=Number(value);}
+        spec.visible=node('render-reference-visible').checked;spec.export=node('render-reference-export').checked;
+        referenceTools.validate(spec);
+        if(JSON.stringify(spec)===JSON.stringify(studio.appearance.reference)){referenceStatus('Reference unchanged.');return;}
+        if(change(()=>{studio.appearance.reference=spec;}))referenceStatus('Reference updated. Undo restores its previous settings.');
+      }catch(error){referenceStatus(error.message);}
+    }
+
     async function loadBackground() {
       if (!state.activeWorldId || !studio.appearance) return;
       const id = ++loading, worldId = state.activeWorldId, options = backdropOptions();
@@ -1007,6 +1049,7 @@
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
       if (transformDrag || drag || maskDrag) return;
+      if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...studio.appearance.reference,x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
       if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
       if(event.target.closest('[data-transform-pivot]')){pickPivot();return;}
       const grip = event.target.closest('[data-transform-handle]');
@@ -1142,6 +1185,7 @@
         if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
         return;
       }
+      if(placingReference&&event.key==='Escape'){placingReference=false;draw();referenceStatus('Reference placement cancelled.');event.preventDefault();event.stopPropagation();return;}
       if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus('Pivot placement cancelled. Current origin unchanged.');event.preventDefault();event.stopPropagation();return;}
       if(event.target.closest('[data-transform-pivot]')){
         const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -1646,6 +1690,11 @@
         if(blocked()||!chosen().some(o=>groupTools.key(o,groupScope.length)))return;
         change(()=>{studio.appearance.objects=groupTools.ungroup(objects(),chosen(),groupScope);});
       });
+      listen('render-reference-import','change',importReference);
+      listen('btn-reference-apply','click',applyReference);
+      listen('btn-reference-fit','click',()=>{if(studio.appearance.reference)change(()=>{studio.appearance.reference=referenceTools.fit(studio.appearance.reference,canvasHeight());});});
+      listen('btn-reference-remove','click',()=>{referenceLoad++;placingReference=false;if(studio.appearance.reference)change(()=>{studio.appearance.reference=null;});referenceStatus('Reference removed. Undo restores it.');});
+      listen('btn-reference-place','click',()=>{if(!studio.appearance.reference)return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-object-add', 'click', () => add());
       listen('render-object-list', 'change', event => {
@@ -1690,7 +1739,7 @@
       transformDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
-      alive = false;
+      alive = false; referenceLoad++; placingReference=false;
       structure = null; structureLoad++;
       cancelFrame();
       drawn.clear();
