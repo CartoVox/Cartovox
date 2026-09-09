@@ -267,6 +267,7 @@ def commit(root, files, token, selected):
     total = sum(path.stat().st_size for row in batches for _,path in tree_files(batch_folder(root,row['id'],row['trash'])))
     report.update(id=identifier, selected=selected, created=int(time.time()), source_digest=digest(encoded(files)))
     metadata = encoded(report)
+    if len(metadata)>4*MAX_BYTES: raise ValueError('The saved report is too large; split this import into smaller batches')
     originals = encoded(files)
     written = [page for page in report['pages'] if page['id'] in selected]
     size = len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
