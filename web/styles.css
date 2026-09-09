@@ -8972,3 +8972,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-location-viewport svg:focus { outline: 2px solid #77caba; outline-offset: -2px; }
 .lore-location label { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 8px 10px 8px 0; }
 .lore-location input { width: 120px; }
+
+/* Native group hierarchy remains keyboard-operable within narrow editor panels. */
+#render-group-tree { width: 100%; max-width: 100%; min-height: 180px; }
+#render-group-search, #render-group-name { width: 100%; min-width: 0; }
+#render-group-controls { overflow-wrap: anywhere; }

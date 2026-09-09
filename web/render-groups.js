@@ -6,16 +6,20 @@
   const path=item=>item.group_path?.length?[...item.group_path]:item.group?[item.group]:[];
   const inside=(item,scope=[])=>scope.every((id,i)=>path(item)[i]===id);
   const key=(item,depth=0)=>path(item)[depth]||'';
-  function assign(item,value){item.group=value[0]||'';item.group_path=value.length>1?[...value]:[];return item;}
+  const names=item=>path(item).map((_,i)=>item.group_names?.[i]||'');
+  function assign(item,value){const labels=new Map(path(item).map((id,i)=>[id,names(item)[i]]));item.group=value[0]||'';item.group_path=value.length>1?[...value]:[];const result=value.map(id=>labels.get(id)||'');item.group_names=result.some(Boolean)?result:[];return item;}
   function validate(items){
-    const parents=new Map();
+    const parents=new Map(),labels=new Map();
     for(const item of items){
       const raw=item.group_path===undefined?[]:item.group_path;
       if(!Array.isArray(raw)||raw.length>MAX_DEPTH||raw.some(id=>typeof id!=='string'||! /^[a-zA-Z0-9_-]{1,80}$/.test(id))
         ||new Set(raw).size!==raw.length||(raw.length&&raw[0]!==item.group))throw Error('Invalid group ancestry. Use at most eight levels with matching outer groups.');
-      const chain=path(item);
+      const chain=path(item),titles=item.group_names===undefined?[]:item.group_names;
+      if(!Array.isArray(titles)||(titles.length&&titles.length!==chain.length)||titles.some(v=>typeof v!=='string'||v.length>80||/[\x00-\x1f]/.test(v)))throw Error('Invalid group names. Use one printable name up to 80 characters per ancestor.');
+      chain.forEach((id,i)=>{const title=(titles[i]||'').trim();if(title){if(labels.has(id)&&labels.get(id)!==title)throw Error('A group cannot have conflicting names.');labels.set(id,title);}});
       chain.forEach((id,i)=>{const parent=JSON.stringify(chain.slice(0,i));if(parents.has(id)&&parents.get(id)!==parent)throw Error('A group cannot have conflicting parents.');parents.set(id,parent);});
     }
+    for(const item of items){const titles=path(item).map(id=>labels.get(id)||'');item.group_names=titles.some(Boolean)?titles:[];}
     return items;
   }
   function members(items,item,scope=[]){const group=key(item,scope.length);return items.filter(o=>inside(o,scope)&&(group?key(o,scope.length)===group:o.id===item.id));}
@@ -37,6 +41,16 @@
     const ids=new Set(selected.map(o=>o.id));
     return validate(items.map(o=>ids.has(o.id)?assign({...o},[...scope,...path(o).slice(scope.length+1)]):o));
   }
-  function remap(items,uuid,depth=0){const ids=new Map();return items.map(o=>assign({...o},path(o).map((id,i)=>{if(i<depth)return id;if(!ids.has(id))ids.set(id,uuid());return ids.get(id);})));}
-  return {MAX_DEPTH,path,inside,key,assign,validate,members,complete,group,ungroup,remap};
+  function remap(items,uuid,depth=0){const ids=new Map();return items.map(o=>{const labels=names(o),copy=assign({...o},path(o).map((id,i)=>{if(i<depth)return id;if(!ids.has(id))ids.set(id,uuid());return ids.get(id);}));copy.group_names=labels.some(Boolean)?labels:[];return copy;});}
+  function rename(items,id,title){
+    if(typeof title!=='string'||title.length>80||/[\x00-\x1f]/.test(title))throw Error('Use a printable group name up to 80 characters.');
+    if(!items.some(o=>path(o).includes(id)))throw Error('Choose an existing group.');
+    return validate(items.map(o=>{const chain=path(o),labels=names(o),index=chain.indexOf(id);if(index<0)return {...o};labels[index]=title.trim();return {...o,group_names:labels.some(Boolean)?labels:[]};}));
+  }
+  function catalogue(items){
+    const rows=new Map(),children=new Map();
+    for(const item of items)path(item).forEach((id,i)=>{if(!rows.has(id)){const chain=path(item).slice(0,i+1),row={id,path:chain,name:names(item)[i],index:rows.size+1,items:[]};rows.set(id,row);const parent=chain.at(-2)||'';if(!children.has(parent))children.set(parent,[]);children.get(parent).push(row);}rows.get(id).items.push(item);});
+    const result=[];function visit(parent){for(const row of children.get(parent)||[]){row.title=row.name||'Group '+row.index;row.breadcrumb=row.path.map(id=>rows.get(id).name||'Group '+rows.get(id).index).join(' › ');result.push(row);visit(row.id);}}visit('');return result;
+  }
+  return {MAX_DEPTH,path,names,inside,key,assign,validate,members,complete,group,ungroup,remap,rename,catalogue};
 }));

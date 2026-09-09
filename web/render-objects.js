@@ -131,7 +131,7 @@
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null;
     let referenceLoad = 0, placingReference = false, referenceAlignment = null;
-    let groupScope = [], groupOwner = null;
+    let groupScope = [], groupOwner = null, groupPage = 0;
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
@@ -414,7 +414,44 @@
       node('btn-group-enter').disabled=!canEnter;
       node('btn-group-parent').disabled=!groupScope.length;
       node('btn-group-root').disabled=!groupScope.length;
-      node('render-group-status').textContent=groupScope.length?`Editing group contents · level ${groupScope.length} of 8. Select an object outside this group to return to the whole map.`:'Whole map. Selecting an object also selects its outer group.';
+      renderGroupNavigator();
+      const trail=groupTools.catalogue(objects()).find(row=>row.id===groupScope.at(-1))?.breadcrumb||'';
+      node('render-group-status').textContent=groupScope.length?`Editing group contents · level ${groupScope.length} of 8 · ${trail}. Select an object outside this group to return to the whole map.`:'Whole map. Selecting an object also selects its outer group.';
+    }
+    function selectedGroupId(){
+      const keys=new Set(chosen().map(o=>groupTools.key(o,groupScope.length)));
+      return completeGroups()&&keys.size===1?[...keys][0]||'':'';
+    }
+    function renderGroupNavigator(){
+      const rows=groupTools.catalogue(objects()),id=selectedGroupId(),query=node('render-group-search').value.trim().toLowerCase();
+      const matches=rows.filter(row=>row.breadcrumb.toLowerCase().includes(query));
+      groupPage=clamp(groupPage,0,Math.max(0,Math.ceil(matches.length/100)-1));
+      const list=node('render-group-tree');list.replaceChildren();
+      for(const row of matches.slice(groupPage*100,groupPage*100+100)){
+        const option=doc.createElement('option');option.value=row.id;
+        const hidden=row.items.filter(o=>!visible(o)).length,locks=row.items.filter(locked).length;
+        option.textContent=`${row.index}. ${row.breadcrumb} · ${row.items.length} objects${hidden?' · '+hidden+' hidden':''}${locks?' · '+locks+' locked':''}`;
+        list.append(option);
+      }
+      list.value=id;
+      node('btn-group-prev').disabled=groupPage===0;node('btn-group-next').disabled=(groupPage+1)*100>=matches.length;
+      node('render-group-list-status').textContent=matches.length?`${groupPage*100+1}–${Math.min((groupPage+1)*100,matches.length)} of ${matches.length} matching groups · ${rows.length} total. Rows show parent paths and all descendant objects.`:rows.length?'No matching groups. Clear the search to see all groups.':'No artwork groups yet. Select two objects and use Group selection.';
+      const row=rows.find(row=>row.id===id);node('render-group-name').disabled=!row;node('btn-group-name').disabled=!row;
+      node('render-group-name').value=row?.name||'';
+      node('render-group-selection-status').textContent=row?`Selected: ${row.breadcrumb} · ${row.items.length} objects · ${row.items.filter(o=>!visible(o)).length} hidden · ${row.items.filter(locked).length} locked.`:'Select one complete group to rename it.';
+    }
+    function selectNamedGroup(id){
+      const row=groupTools.catalogue(objects()).find(row=>row.id===id);if(!row)return;
+      cancelReferenceAlignment(false);groupScope=row.path.slice(0,-1);select(row.items[0].id);render();
+      node('render-group-name-status').textContent='Selected '+row.breadcrumb+'.';
+    }
+    function renameSelectedGroup(){
+      const id=selectedGroupId();if(!id)return;
+      try{
+        const value=groupTools.rename(objects(),id,node('render-group-name').value);
+        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-name-status').textContent='Group name unchanged.';return;}
+        if(change(()=>{studio.appearance.objects=value;}))node('render-group-name-status').textContent='Group renamed. Undo restores its previous name.';
+      }catch(error){node('render-group-name-status').textContent=error.message;}
     }
     function enterGroup(){
       if(!completeGroups())return;
@@ -717,7 +754,7 @@
     function filteredObjects() {
       const search = (node('render-object-search')?.value || '').trim().toLowerCase();
       const visibility = node('render-object-filter')?.value || 'all';
-      return ordered().filter(item => `${item.name} ${item.kind} ${item.group} ${layerOf(item)?.name || ''}`.toLowerCase().includes(search)
+      return ordered().filter(item => `${item.name} ${item.kind} ${item.group} ${groupTools.names(item).join(" ")} ${layerOf(item)?.name || ''}`.toLowerCase().includes(search)
         && (visibility === 'all' || (visibility === 'hidden' ? !item.visible : visibility === 'locked' ? locked(item) : item.visible))).reverse();
     }
 
@@ -741,7 +778,7 @@
       for (const item of matches.slice(start, start + PAGE_SIZE)) {
         const option = doc.createElement('option');
         option.value = item.id;
-        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [group${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
+        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [${groupTools.names(item).filter(Boolean).join(' / ')||'group'}${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
         fragment.append(option);
       }
       list.replaceChildren(fragment);
@@ -762,7 +799,7 @@
       if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
         groupOwner = studio.appearance;
         undo.length = redo.length = 0;
-        selected = ''; groupScope = []; referenceLoad++; placingReference=false; referenceAlignment=null;
+        selected = ''; groupScope = []; groupPage=0;node('render-group-search').value='';node('render-group-name-status').textContent=''; referenceLoad++; placingReference=false; referenceAlignment=null;
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         transformDrag = null; transformStatus('');
@@ -1738,6 +1775,12 @@
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
       for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y'])listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
+      listen('render-group-search','input',()=>{groupPage=0;renderGroupNavigator();});
+      listen('render-group-tree','change',event=>selectNamedGroup(event.target.value));
+      listen('btn-group-prev','click',()=>{groupPage--;renderGroupNavigator();});
+      listen('btn-group-next','click',()=>{groupPage++;renderGroupNavigator();});
+      listen('btn-group-name','click',renameSelectedGroup);
+      listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-group-enter','click',enterGroup);
       listen('btn-group-parent','click',()=>leaveGroup());
       listen('btn-group-root','click',()=>leaveGroup(true));

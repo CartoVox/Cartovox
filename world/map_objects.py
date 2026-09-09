@@ -5,6 +5,7 @@ expressed around an object's center and transformed in absolute sheet space.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -37,7 +38,7 @@ SYMBOLS = {
 
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
-           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "layer": "base",
+           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
 
@@ -102,6 +103,12 @@ def clean_object(entry, seen, assets):
             or len(set(chain)) != len(chain) or (chain and chain[0] != item["group"])):
         raise ValueError("invalid group ancestry; use at most eight levels with matching outer groups")
     item["group_path"] = list(chain)
+    labels=item['group_names']
+    depth=len(chain) or bool(item['group'])
+    if (not isinstance(labels,list) or (labels and len(labels)!=depth)
+            or any(not isinstance(label,str) or len(label)>80 or any(ord(c)<32 for c in label) for label in labels)):
+        raise ValueError('invalid group names; use one printable name up to 80 characters per ancestor')
+    item['group_names']=[label.strip() for label in labels] if any(labels) else []
     if item["dash"] not in ("solid", "dashed", "dotted"):
         raise ValueError("unknown object line pattern")
     item["points"] = _clean_points(item["points"])
@@ -126,6 +133,7 @@ def clean_objects(value, assets=None):
     seen = set()
     result = [clean_object(entry, seen, assets) for entry in value]
     parents = {}
+    names = {}
     for item in result:
         chain = item["group_path"] or ([item["group"]] if item["group"] else [])
         for depth, identifier in enumerate(chain):
@@ -133,6 +141,14 @@ def clean_objects(value, assets=None):
             if identifier in parents and parents[identifier] != parent:
                 raise ValueError("a group cannot have conflicting parents")
             parents[identifier] = parent
+            name=(item['group_names'] or ['']*len(chain))[depth]
+            if name:
+                if identifier in names and names[identifier]!=name:raise ValueError('a group cannot have conflicting names')
+                names[identifier]=name
+    for item in result:
+        chain=item['group_path'] or ([item['group']] if item['group'] else [])
+        labels=[names.get(identifier,'') for identifier in chain]
+        item['group_names']=labels if any(labels) else []
     if sum(len(item["masks"]) for item in result) > MAX_MASK_STROKES:
         raise ValueError(f"composition masks are limited to {MAX_MASK_STROKES} strokes")
     if sum(len(stroke["points"]) for item in result for stroke in item["masks"]) > MAX_MASK_POINTS:
@@ -391,7 +407,7 @@ def svg_document(appearance, width, height):
     layer_names = {layer["id"]: layer["name"] for layer in appearance.get("object_layers", DEFAULT_LAYERS)}
     for item in layered_objects(appearance):
         group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
-                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-layer": item.get("layer", "base"),
+                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-group-names": json.dumps(item.get("group_names", []),ensure_ascii=False), "data-layer": item.get("layer", "base"),
                                             "data-layer-name": layer_names[item.get("layer", "base")], "data-locked": str(item["locked"]).lower()})
         ET.SubElement(group, "title").text = item["name"]
         transform = _svg_transform(item, width, height)

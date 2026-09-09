@@ -98,3 +98,78 @@ def test_alignment_uses_children_at_the_entered_group_level():
     """,[item(id='a',group='room',group_path=['room','table'],x=35,y=35),
           item(id='b',group='room',group_path=['room','table'],x=45,y=40),
           item(id='c',group='room',x=65,y=60)])
+
+
+
+def named():
+    return [{**o,'group_names':['Great hall','Dining tables'] if len(o['group_path'])==2 else ['Great hall']} for o in nested()]
+
+
+def test_names_follow_grouping_ungrouping_copy_and_added_members():
+    values=named()
+    result=js("""
+    const before=JSON.stringify(items);
+    const renamed=api.rename(items,'table','Tables & chairs');
+    assert.equal(renamed[0].group_names[1],'Tables & chairs');
+    assert.equal(renamed[1].group_names[1],'Tables & chairs');
+    assert.equal(JSON.stringify(items),before);
+    const grouped=api.group(renamed,renamed,['room'],'furniture');
+    assert.deepEqual(grouped[0].group_names,['Great hall','','Tables & chairs']);
+    assert.deepEqual(api.ungroup(grouped,grouped,['room']),renamed);
+    let n=0;const copied=api.remap(renamed,()=>`copy-${++n}`);
+    assert.deepEqual(copied[0].group_names,renamed[0].group_names);
+    assert.notEqual(copied[0].group,renamed[0].group);
+    const added=api.assign({...items[2],id:'new',group:'',group_path:[],group_names:[]},['room','table']);
+    const inherited=api.validate([...renamed,added]);
+    assert.deepEqual(inherited.at(-1).group_names,['Great hall','Tables & chairs']);
+    const cleared=api.rename(inherited,'table','');
+    assert.deepEqual(cleared[0].group_names,['Great hall','']);
+    const catalog=api.catalogue(renamed);assert.deepEqual(catalog.map(r=>r.breadcrumb),['Great hall','Great hall › Tables & chairs']);
+    process.stdout.write(JSON.stringify(inherited));
+    """,values)
+    assert map_objects.clean_objects(result)==result
+
+
+@pytest.mark.parametrize('labels',[None,'name',['a','b','c'],['bad\nname','x'],['x'*81,'x'],[True,'x']])
+def test_invalid_group_names_rejected(labels):
+    values=named();values[0]['group_names']=labels
+    with pytest.raises(ValueError,match='names'):map_objects.clean_objects(values)
+    js('assert.throws(()=>api.validate(items),/names/i);',values)
+
+
+def test_conflicting_names_are_rejected_and_missing_names_inherit():
+    values=named();values[1]['group_names']=['Other hall','Dining tables']
+    with pytest.raises(ValueError,match='conflicting names'):map_objects.clean_objects(values)
+    js('assert.throws(()=>api.validate(items),/conflicting names/);',values)
+    values[1].pop('group_names')
+    assert map_objects.clean_objects(values)[1]['group_names']==['Great hall','Dining tables']
+    js("api.validate(items);assert.deepEqual(items[1].group_names,['Great hall','Dining tables']);",values)
+
+
+def test_named_structure_placements_keep_independent_names(tmp_path):
+    spec=dict(format='atlas-map-structure',version=1,name='Room',canvas_height=1000,assets=[],objects=named())
+    result=structures_run(tmp_path,"""
+      const first=api.place(spec,[],[],{x:50,y:50,height:1000},catalog,uuid);
+      const second=api.place(spec,first.objects,[],{x:50,y:50,height:1000},catalog,uuid);
+      const groups=require(process.argv[1].replace('render-structures.js','render-groups.js'));
+      const renamed=groups.rename(second.objects,second.objects[3].group,'Copy hall');
+      assert.equal(renamed[0].group_names[0],'Great hall');assert.equal(renamed[3].group_names[0],'Copy hall');
+      assert.equal(renamed[3].group_names[1],'Dining tables');
+      process.stdout.write(JSON.stringify(renamed));
+    """,spec)
+    assert map_objects.clean_objects(result)==result
+
+
+def test_group_names_roundtrip_saved_versions_backup_and_svg(tmp_path,monkeypatch):
+    import base64
+    import xml.etree.ElementTree as ET
+    from world import scene_projects as scenes,map_documents as docs
+    monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
+    scene=scenes.create('Named room');folder=scenes.resolve(scene['id'])
+    value=docs.read_document(folder,'composition');value['settings']['appearance']['objects']=named()
+    saved=docs.save_document(folder,value)
+    restored=scenes.import_backup(base64.b64encode(scenes.export_backup(scene['id'])).decode())
+    actual=docs.read_document(scenes.resolve(restored['id']),'composition')['settings']['appearance']['objects']
+    assert actual==named()
+    svg=ET.fromstring(map_objects.svg_document(saved['settings']['appearance'],1000,1000))
+    assert json.loads(svg.find(".//*[@id='object-a']").attrib['data-group-names'])==['Great hall','Dining tables']

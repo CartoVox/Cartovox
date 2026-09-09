@@ -99,3 +99,66 @@ def test_depth_limit_and_locked_descendants(atlas_page,tmp_path):
     assert rotated[0]['angle']==0 and rotated[1]['angle']==5
     select(page,'outside');expect(page.locator('#render-group-status')).to_contain_text('Whole map')
     count(page,1)
+
+
+
+def named_items():
+    return [item(id='a',kind='rectangle',group='room',group_path=['room','table'],group_names=['Great hall','Dining tables'],x=35,y=40,size=6),item(id='b',kind='rectangle',group='room',group_path=['room','table'],group_names=['Great hall','Dining tables'],x=45,y=40,size=6),item(id='c',kind='rectangle',group='room',group_names=['Great hall'],x=65,y=65,size=6)]
+
+
+def test_group_navigator_rename_history_and_backup(atlas_page,tmp_path):
+    page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
+    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table');count(page,2)
+    expect(page.locator('#render-group-status')).to_contain_text('Great hall')
+    page.get_by_label('Selected group name',exact=True).fill('Banquet tables');page.get_by_role('button',name='Rename selected group',exact=True).click()
+    result=read_recipe(page,tmp_path)['objects'];assert result[0]['group_names']==['Great hall','Banquet tables']
+    assert result[2]['group_names']==['Great hall']
+    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    assert read_recipe(page,tmp_path,'undo-name.json')['objects']==named_items()
+    page.get_by_role('button',name='Redo object edit',exact=True).click()
+    page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with page.expect_download() as download:page.locator('#scene-backup').click()
+    backup=tmp_path/'named.atlas-scene';download.value.save_as(backup)
+    page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)
+    page.locator('#scene-title').get_by_text('My scene (Imported)',exact=True).wait_for()
+    assert read_recipe(page,tmp_path,'named-backup.json')['objects']==result
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open My scene (Imported)',exact=True).click()
+    assert read_recipe(page,tmp_path,'named-reload.json')['objects']==result
+
+
+def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_path):
+    values=named_items();values[1]['locked']=True;values[1]['visible']=False
+    page,_=setup(atlas_page,tmp_path,values,'portrait');controls(page)
+    page.get_by_label('Find artwork groups',exact=True).fill('Dining')
+    expect(page.locator('#render-group-tree option')).to_have_count(1)
+    expect(page.locator('#render-group-tree option')).to_contain_text('1 hidden · 1 locked')
+    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table');count(page,2)
+    assert page.locator('[data-transform-handle]').count()==0
+    page.get_by_label('Selected group name',exact=True).fill('Locked tables');page.get_by_label('Selected group name',exact=True).press('Enter')
+    renamed=read_recipe(page,tmp_path)['objects'];assert renamed[1]['locked'] and not renamed[1]['visible']
+    assert renamed[0]['group_names'][1]=='Locked tables'
+    page.get_by_label('Find artwork groups',exact=True).fill('no match')
+    expect(page.locator('#render-group-list-status')).to_contain_text('No matching groups')
+    page.get_by_label('Find artwork groups',exact=True).fill('')
+    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table')
+    enter(page);select(page,'a');count(page,1)
+    # Additions inside a named group inherit its full name path.
+    page.get_by_role('button',name='Add at center',exact=True).click()
+    added=read_recipe(page,tmp_path,'named-add.json')['objects'][-1]
+    assert added['group_names']==['Great hall','Locked tables']
+    page.locator('#render-group-controls').screenshot(path=str(tmp_path/'named-groups.png'))
+
+
+def test_group_pagination_and_name_search(atlas_page,tmp_path):
+    values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],x=50,size=1) for i in range(105)]
+    page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
+    expect(page.locator('#render-group-tree option')).to_have_count(100)
+    page.get_by_role('button',name='Next groups',exact=True).click()
+    expect(page.locator('#render-group-tree option')).to_have_count(5)
+    page.get_by_label('Artwork group hierarchy',exact=True).select_option('g104');count(page,1)
+    page.get_by_label('Selected group name',exact=True).fill('Upper tower');page.get_by_role('button',name='Rename selected group',exact=True).click()
+    page.get_by_label('Find artwork groups',exact=True).fill('Upper tower')
+    expect(page.locator('#render-group-tree option')).to_have_count(1)
+    expect(page.locator('#render-group-tree option')).to_contain_text('Upper tower')
+    assert read_recipe(page,tmp_path)['objects'][104]['group_names']==['Upper tower']
