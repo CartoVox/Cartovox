@@ -43,16 +43,67 @@
     objects.forEach(item=>{item.x=Math.max(0,Math.min(100,item.x));item.y=Math.max(0,Math.min(100,item.y));});
     return objects;
   }
+  function turn(point,degrees){
+    const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    return {x:point.x*c-point.y*s,y:point.x*s+point.y*c};
+  }
+  function worldPoint(frame,point){return turn(point,frame.angle||0);}
+  function frame(items,height){
+    if(!items.length)return null;
+    const angle=items[0].angle;
+    const stretchable=items.every(item=>Math.abs(Math.sin((item.angle-angle)*Math.PI/90))<1e-8);
+    if(!stretchable)return {...bounds(items,height),angle:0,stretchable:false};
+    const local=items.map(item=>{const point=turn({x:item.x*10,y:item.y*height/100},-angle);
+      return {...item,x:point.x/10,y:point.y*100/height,angle:item.angle-angle};});
+    return {...bounds(local,height),angle,stretchable:true};
+  }
+  function stretch(items,frame,handle,factor,height){
+    if(!frame.stretchable || !['n','s','e','w'].includes(handle))throw Error('Side resizing requires objects with shared axes. Use corner handles for mixed rotations.');
+    if(!Number.isFinite(factor))throw Error('Invalid scale.');
+    const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
+    const pivot=horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
+    let low=0,high=Infinity;
+    const prepared=items.map(item=>{
+      const local=turn({x:item.x*10,y:item.y*height/100},-(frame.angle||0));
+      const odd=Math.abs(Math.sin((item.angle-(frame.angle||0))*Math.PI/180))>.5;
+      const growsSize=horizontal?odd:!odd;
+      if(growsSize){low=Math.max(low,.25/item.size,item.aspect/4);high=Math.min(high,100/item.size,item.aspect/.25);}
+      else {low=Math.max(low,.25/item.aspect);high=Math.min(high,4/item.aspect);}
+      const origin=worldPoint(frame,{...local,[axis]:pivot});
+      const center={x:item.x*10,y:item.y*height/100};
+      for(const [key,max] of [['x',1000],['y',height]]){
+        const delta=center[key]-origin[key];if(Math.abs(delta)<1e-10)continue;
+        const ends=[-origin[key]/delta,(max-origin[key])/delta].sort((a,b)=>a-b);
+        low=Math.max(low,ends[0]);high=Math.min(high,ends[1]);
+      }
+      return {item,local,growsSize};
+    });
+    const scale=Math.max(low,Math.min(high,factor));
+    if(Math.abs(scale-1)<1e-12)return {objects:items.map(item=>({...item})),scale:1,limited:Math.abs(scale-factor)>1e-8,axis:horizontal?'Width':'Height'};
+    const objects=prepared.map(({item,local,growsSize})=>{
+      const point=worldPoint(frame,{...local,[axis]:pivot+(local[axis]-pivot)*scale});
+      return {...item,x:Math.max(0,Math.min(100,point.x/10)),y:Math.max(0,Math.min(100,point.y*100/height)),
+        size:Math.max(.25,Math.min(100,item.size*(growsSize?scale:1))),
+        aspect:Math.max(.25,Math.min(4,item.aspect*(growsSize?1/scale:scale)))};
+    });
+    return {objects,scale,limited:Math.abs(scale-factor)>1e-8,axis:horizontal?'Width':'Height'};
+  }
   function gesture(items,frame,handle,start,point,height,snap=false){
-    const pivot=handle==='rotate'?{x:frame.cx,y:frame.cy}:{
-      x:handle.endsWith('w')?frame.right:frame.left,y:handle.startsWith('n')?frame.bottom:frame.top};
     if(handle==='rotate'){
+      const pivot=worldPoint(frame,{x:frame.cx,y:frame.cy});
       let degrees=(Math.atan2(point.y-pivot.y,point.x-pivot.x)-Math.atan2(start.y-pivot.y,start.x-pivot.x))*180/Math.PI;
       degrees=((degrees+180)%360+360)%360-180;if(snap)degrees=Math.round(degrees/15)*15;
       return {objects:rotate(items,pivot,degrees,height),degrees};
     }
+    start=turn(start,-(frame.angle||0));point=turn(point,-(frame.angle||0));
+    if(['n','s','e','w'].includes(handle)){
+      const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
+      const pivot=horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
+      return stretch(items,frame,handle,(point[axis]-pivot)/(start[axis]-pivot),height);
+    }
+    const pivot={x:handle.endsWith('w')?frame.right:frame.left,y:handle.startsWith('n')?frame.bottom:frame.top};
     const dx=start.x-pivot.x,dy=start.y-pivot.y;
-    return resize(items,pivot,((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
+    return resize(items,worldPoint(frame,pivot),((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
   }
   function units(items,height){
     const groups=new Map();
@@ -89,5 +140,5 @@
       return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
     });
   }
-  return {bounds,resize,rotate,gesture,units,arrange};
+  return {bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch};
 }));

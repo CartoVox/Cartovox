@@ -68,3 +68,84 @@ def test_transformed_masks_art_and_curves_survive_document_and_svg(tmp_path,monk
     svg=map_objects.svg_document(appearance,400,600)
     assert 'data-transform-handle' not in svg and 'data-transform-overlay' not in svg
     assert 'rotate(25' in svg and 'data:image/png;base64,' in svg
+
+
+@pytest.mark.parametrize('height,angle',[(500,0),(1000,37),(1500,-73),(2000,160)])
+@pytest.mark.parametrize('handle',['n','s','e','w'])
+def test_side_resize_is_exact_affine_for_rotated_quarter_turn_members(height,angle,handle):
+    objects=[item(id='a',x=45,y=45,size=8,aspect=1.2,angle=angle,flip=True,group='room'),
+             item(id='b',x=55,y=55,size=6,aspect=.8,angle=angle-90,group='room')]
+    run(f"""
+      const h={height},frame=api.frame(items,h),handle='{handle}',factor=1.2;
+      assert.equal(frame.stretchable,true);
+      const result=api.stretch(items,frame,handle,factor,h);assert.equal(result.limited,false);
+      const horizontal=['e','w'].includes(handle),axis=horizontal?'x':'y';
+      const pivot=horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
+      function localPoint(item,p){{const a=item.angle*Math.PI/180,x=p[0]*item.size*5*item.aspect*(item.flip?-1:1),y=p[1]*item.size*5;
+        return {{x:item.x*10+x*Math.cos(a)-y*Math.sin(a),y:item.y*h/100+x*Math.sin(a)+y*Math.cos(a)}};}}
+      for(let i=0;i<items.length;i++)for(const sample of [[0,0],[-1,-1],[.7,-.2],[1,1]]){{
+        const before=localPoint(items[i],sample),local=api.worldPoint({{angle:-frame.angle}},before);
+        local[axis]=pivot+(local[axis]-pivot)*factor;
+        const expected=api.worldPoint(frame,local),actual=localPoint(result.objects[i],sample);
+        close(actual.x,expected.x);close(actual.y,expected.y);
+      }}
+      result.objects.forEach((item,i)=>{{assert.equal(item.angle,items[i].angle);assert.equal(item.flip,items[i].flip);assert.equal(item.group,'room');}});
+      const restored=api.stretch(result.objects,api.frame(result.objects,h),handle,1/factor,h);
+      restored.objects.forEach((item,i)=>{{for(const key of ['x','y','size','aspect'])close(item[key],items[i][key]);}});
+    """,objects)
+
+
+def test_side_limits_use_one_factor_and_mixed_axes_are_rejected():
+    run("""
+      let frame=api.frame(items,1000),result=api.stretch(items,frame,'e',20,1000);
+      close(result.scale,2);assert.ok(result.limited);close(result.objects[0].aspect,4);
+      const mixed=[items[0],{...items[1],angle:22}];
+      assert.equal(api.frame(mixed,1000).stretchable,false);
+      assert.throws(()=>api.stretch(mixed,api.frame(mixed,1000),'e',1.2,1000),/shared axes/);
+      assert.throws(()=>api.stretch(items,frame,'e',NaN,1000),/Invalid/);
+      result=api.stretch(items,frame,'s',-5,1000);assert.ok(result.scale>0);assert.ok(result.objects.every(v=>v.aspect<=4&&v.size>=.25));
+      assert.deepEqual(api.stretch(items,frame,'e',1,1000).objects,items);
+      const edge=[{...items[0],x:98,size:1,aspect:1}];
+      result=api.stretch(edge,api.frame(edge,1000),'e',1000,1000);
+      assert.ok(result.limited);assert.ok(result.objects[0].x<=100);assert.ok(result.objects[0].aspect<=4);
+    """,[item(id='a',x=45,size=8,aspect=2),item(id='b',x=55,size=6,aspect=1)])
+
+
+def test_side_geometry_survives_saved_document_recipe_and_scene_backup(tmp_path,monkeypatch):
+    import base64
+    objects=[item(id='a',kind='polygon',points=[[-1,-1],[1,-1],[0,1]],
+      handles=[[[-1,-1],[-.4,-1]],[[.4,-1],[1,-.4]],[[.4,1],[-.4,1]]],
+      x=45,y=45,size=8,aspect=1.2,angle=33,texture='art-1',group='room',
+      masks=[dict(mode='erase',points=[[0,0]],width=.2,feather=.1,opacity=.5)]),
+      item(id='b',kind='art',asset='art-1',x=55,y=55,size=6,angle=123,flip=True,group='room')]
+    result=run("process.stdout.write(JSON.stringify(api.stretch(items,api.frame(items,1500),'e',1.3,1500).objects));",objects)
+    appearance=cartography.clean_appearance(dict(objects=result,assets=[png_asset()],scene=dict(space='local',canvas='portrait')),render_studio.LAYER_IDS)
+    for before,after in zip(objects,appearance['objects']):
+        for key in ['handles','masks','points','angle','flip','group','asset','texture']:assert before[key]==after[key]
+    monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
+    scene=scenes.create('Stretched');folder=scenes.resolve(scene['id'])
+    document=docs.read_document(folder,'composition');document['settings']['appearance']=appearance
+    saved=docs.save_document(folder,document)
+    imported=scenes.import_backup(base64.b64encode(scenes.export_backup(scene['id'])).decode())
+    assert docs.read_document(scenes.resolve(imported['id']),'composition')==saved
+    svg=map_objects.svg_document(appearance,400,600)
+    assert 'rotate(33' in svg and 'rotate(123' in svg and 'data:image/png;base64,' in svg
+    assert 'data-transform-handle' not in svg
+    output=tmp_path/'side-render'
+    rendered=render_studio.render(str(folder),str(output),**saved['settings'])
+    assert render_studio.flatten(rendered,str(output)).getbbox() is not None
+
+
+def test_oriented_side_and_corner_gestures_keep_their_opposite_anchor():
+    run("""
+      const h=1500,frame=api.frame(items,h);
+      const start=api.worldPoint(frame,{x:frame.right,y:frame.cy});
+      const point=api.worldPoint(frame,{x:frame.left+(frame.right-frame.left)*1.2,y:frame.cy+100});
+      const result=api.gesture(items,frame,'e',start,point,h);
+      close(result.scale,1.2);const after=api.frame(result.objects,h);close(after.left,frame.left);close(after.top,frame.top);close(after.bottom,frame.bottom);
+      const corner=api.worldPoint(frame,{x:frame.right,y:frame.bottom});
+      const moved=api.worldPoint(frame,{x:frame.left+(frame.right-frame.left)*1.1,y:frame.top+(frame.bottom-frame.top)*1.1});
+      const scaled=api.gesture(items,frame,'se',corner,moved,h);close(scaled.scale,1.1);
+      const bounds=api.frame(scaled.objects,h);close(bounds.left,frame.left);close(bounds.top,frame.top);
+      assert.deepEqual(items.map(row=>row.size),[8,6]);
+    """,[item(id='a',x=45,y=45,size=8,angle=33),item(id='b',x=55,y=55,size=6,angle=123)])

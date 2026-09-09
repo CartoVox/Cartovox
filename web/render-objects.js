@@ -400,28 +400,40 @@
       if (node('render-transform-status')) node('render-transform-status').textContent = text;
     }
     function drawTransformHandles(stage, pixelScale) {
+      if(node('render-side-handle-help'))node('render-side-handle-help').textContent='';
       if (mode() !== 'select' || !transformable() || maskDrag || drawing) return;
       const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
-      const frame = transforms.bounds(values, canvasHeight());
-      const pad = 24 / pixelScale;
+      const frame = transforms.frame(values, canvasHeight());
+      const geometry = {...frame};
+      const pad = 28 / pixelScale;
       // Keep small objects operable without changing their stored geometry.
       frame.left = Math.min(frame.left, frame.cx-pad); frame.right = Math.max(frame.right, frame.cx+pad);
       frame.top = Math.min(frame.top, frame.cy-pad); frame.bottom = Math.max(frame.bottom, frame.cy+pad);
       const overlay = svg('g', {'data-transform-overlay': '', 'pointer-events': 'none'}, stage);
-      svg('rect', {x:frame.left,y:frame.top,width:frame.right-frame.left,height:frame.bottom-frame.top,
+      const corners=[[frame.left,frame.top],[frame.right,frame.top],[frame.right,frame.bottom],[frame.left,frame.bottom]];
+      svg('polygon', {points:corners.map(([x,y])=>{const point=transforms.worldPoint(frame,{x,y});return `${point.x},${point.y}`;}).join(' '),
         fill:'none',stroke:'#2879cd','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);
       const inset = 13/pixelScale, fitX = x => clamp(x,inset,1000-inset), fitY = y => clamp(y,inset,canvasHeight()-inset);
-      const rx=fitX(frame.cx), ry=fitY(frame.top-34/pixelScale);
-      svg('line',{x1:rx,y1:fitY(frame.top),x2:rx,y2:ry,stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},overlay);
-      for (const [handle,x,y,label] of [['nw',frame.left,frame.top,'upper-left'],['ne',frame.right,frame.top,'upper-right'],
-        ['sw',frame.left,frame.bottom,'lower-left'],['se',frame.right,frame.bottom,'lower-right'],['rotate',rx,ry,'rotation']]) {
-        const grip=svg('g', {'data-transform-handle':handle,transform:`translate(${fitX(x)} ${fitY(y)})`,
+      const anchor=transforms.worldPoint(frame,{x:frame.cx,y:frame.top});
+      const rotation=transforms.worldPoint(frame,{x:frame.cx,y:frame.top-34/pixelScale});
+      svg('line',{x1:fitX(anchor.x),y1:fitY(anchor.y),x2:fitX(rotation.x),y2:fitY(rotation.y),stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},overlay);
+      const handles=[['nw',frame.left,frame.top,'upper-left'],['ne',frame.right,frame.top,'upper-right'],
+        ['sw',frame.left,frame.bottom,'lower-left'],['se',frame.right,frame.bottom,'lower-right']];
+      if(frame.stretchable)handles.push(['n',frame.cx,frame.top,'height from top'],['s',frame.cx,frame.bottom,'height from bottom'],
+        ['w',frame.left,frame.cy,'width from left'],['e',frame.right,frame.cy,'width from right']);
+      handles.push(['rotate',frame.cx,frame.top-34/pixelScale,'rotation']);
+      if(node('render-side-handle-help'))node('render-side-handle-help').textContent=frame.stretchable?
+        'Side handles change width or height along the selection axes. Opposite edges stay fixed.':
+        'This selection mixes rotations. Corner handles keep its proportions; side handles appear when objects share axes (including quarter turns).';
+      for (const [handle,x,y,label] of handles) {
+        const point=transforms.worldPoint(frame,{x,y});
+        const grip=svg('g', {'data-transform-handle':handle,transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
           'pointer-events':'all',tabindex:'0',role:'button','aria-label':handle==='rotate'?'Rotate selection':'Resize selection '+label,
-          style:`cursor:${handle==='rotate'?'grab':handle==='nw'||handle==='se'?'nwse-resize':'nesw-resize'}`},overlay);
+          style:`cursor:${handle==='rotate'?'grab':['n','s'].includes(handle)?'ns-resize':['e','w'].includes(handle)?'ew-resize':handle==='nw'||handle==='se'?'nwse-resize':'nesw-resize'}`},overlay);
         svg('circle',{r:13/pixelScale,fill:'transparent'},grip);
         svg(handle==='rotate'?'circle':'rect',handle==='rotate'?{r:6/pixelScale,fill:'#2879cd',stroke:'#ffffff','stroke-width':1.5,'vector-effect':'non-scaling-stroke'}:
           {x:-5/pixelScale,y:-5/pixelScale,width:10/pixelScale,height:10/pixelScale,rx:1/pixelScale,fill:'#ffffff',stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},grip);
-        grip.dataset.frame=JSON.stringify(frame);
+        grip.dataset.frame=JSON.stringify(['n','s','e','w'].includes(handle)?geometry:frame);
       }
     }
     function transformPoint(event) {
@@ -445,7 +457,7 @@
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
         transformStatus(result.degrees!==undefined?`Rotate selection: ${result.degrees.toFixed(1)}°`:
-          `Selection size: ${(result.scale*100).toFixed(1)}%${result.limited?' · size or canvas limit reached':''}`);
+          `${result.axis||'Selection size'}: ${(result.scale*100).toFixed(1)}%${result.limited?' · size, aspect or canvas limit reached':''}`);
         scheduleDraw();
       } catch(error) { transformStatus(error.message+' Last valid preview kept.'); }
     }
@@ -1067,10 +1079,11 @@
       const grip=event.target.closest('[data-transform-handle]');
       if (grip && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) && transformable()) {
         event.preventDefault();event.stopPropagation();
-        const handle=grip.dataset.transformHandle, items=chosen(), frame=transforms.bounds(items,canvasHeight());
-        const pivot={x:frame.cx,y:frame.cy},positive=['ArrowRight','ArrowUp'].includes(event.key);
+        const handle=grip.dataset.transformHandle, items=chosen(), frame=transforms.frame(items,canvasHeight());
+        const pivot=transforms.worldPoint(frame,{x:frame.cx,y:frame.cy}),positive=['ArrowRight','ArrowUp'].includes(event.key);
         try {
           const values=handle==='rotate'?transforms.rotate(items,pivot,(positive?1:-1)*(event.shiftKey?15:5),canvasHeight()):
+            ['n','s','e','w'].includes(handle)?transforms.stretch(items,frame,handle,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight()).objects:
             transforms.resize(items,pivot,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight()).objects;
           const clean=validate(values,studio.catalog,assets());
           const changed = JSON.stringify(clean)!==JSON.stringify(items);
