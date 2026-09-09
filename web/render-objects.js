@@ -127,6 +127,7 @@
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null;
+    let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
@@ -399,7 +400,38 @@
     function transformStatus(text) {
       if (node('render-transform-status')) node('render-transform-status').textContent = text;
     }
+    function pivotStatus(text){if(node('render-pivot-status'))node('render-pivot-status').textContent=text;}
+    function syncPivot(){
+      const key=JSON.stringify([state.activeWorldId,[...selection].sort(),canvasHeight()]);
+      if(key!==pivotScope || pivotOwner!==studio.appearance){
+        customPivot=null;pickingPivot=false;pivotScope=key;pivotOwner=studio.appearance;
+        pivotStatus('Automatic origins. Choose a complete visible, unlocked selection to set a pivot.');
+      }
+      const ready=transformable()&&mode()==='select';
+      if(!ready)pickingPivot=false;
+      for(const id of ['btn-pivot-pick','btn-pivot-selection','btn-pivot-canvas','btn-pivot-apply','render-pivot-x','render-pivot-y'])if(node(id))node(id).disabled=!ready;
+      if(node('btn-pivot-reset'))node('btn-pivot-reset').disabled=!customPivot&&!pickingPivot;
+      canvas().style.cursor=pickingPivot?'crosshair':'';
+    }
+    function pivotPoint(){return customPivot?{x:customPivot.x*10,y:customPivot.y*yScale()}:null;}
+    function setPivot(point){
+      if(!transformable()||mode()!=='select'){pivotStatus('Select a complete visible, unlocked selection first.');return;}
+      try{transforms.checkPivot({x:point.x*10,y:point.y*yScale()},canvasHeight());}
+      catch(error){pivotStatus(error.message);return;}
+      if(transformDrag)finishTransform(true);
+      customPivot={...point};pickingPivot=false;
+      node('render-pivot-x').value=point.x;node('render-pivot-y').value=point.y;
+      pivotStatus(`Fixed pivot: ${point.x.toFixed(2)}% from left, ${point.y.toFixed(2)}% from top. Reset pivot restores automatic origins.`);
+      draw();
+    }
+    function pickPivot(){
+      if(!transformable()||mode()!=='select')return;
+      if(transformDrag)finishTransform(true);
+      pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
+      canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});
+    }
     function drawTransformHandles(stage, pixelScale) {
+      syncPivot();
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent='';
       if (mode() !== 'select' || !transformable() || maskDrag || drawing) return;
       const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
@@ -423,7 +455,7 @@
         ['w',frame.left,frame.cy,'width from left'],['e',frame.right,frame.cy,'width from right']);
       handles.push(['rotate',frame.cx,frame.top-34/pixelScale,'rotation']);
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent=frame.stretchable?
-        'Side handles change width or height along the selection axes. Opposite edges stay fixed.':
+        (customPivot?'Side handles stretch along an axis through the fixed pivot.':'Side handles change width or height along the selection axes. Opposite edges stay fixed.'):
         'This selection mixes rotations. Corner handles keep its proportions; side handles appear when objects share axes (including quarter turns).';
       for (const [handle,x,y,label] of handles) {
         const point=transforms.worldPoint(frame,{x,y});
@@ -435,6 +467,12 @@
           {x:-5/pixelScale,y:-5/pixelScale,width:10/pixelScale,height:10/pixelScale,rx:1/pixelScale,fill:'#ffffff',stroke:'#2879cd','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},grip);
         grip.dataset.frame=JSON.stringify(['n','s','e','w'].includes(handle)?geometry:frame);
       }
+      if(customPivot){
+        const point=pivotPoint(),marker=svg('g',{'data-transform-pivot':'',transform:`translate(${fitX(point.x)} ${fitY(point.y)})`,
+          role:'button',tabindex:'0','aria-label':'Custom transform pivot','pointer-events':'all',style:'cursor:crosshair'},stage);
+        svg('circle',{r:12/pixelScale,fill:'#ffcc66',stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
+        svg('path',{d:`M ${-8/pixelScale} 0 H ${8/pixelScale} M 0 ${-8/pixelScale} V ${8/pixelScale}`,stroke:'#332b20','stroke-width':1.5,'vector-effect':'non-scaling-stroke'},marker);
+      }
     }
     function transformPoint(event) {
       const rect=canvas().getBoundingClientRect();
@@ -444,7 +482,7 @@
       if (!transformable()) return;
       const originals=clone(chosen());
       transformDrag={id:event.pointerId,handle:grip.dataset.transformHandle,frame:JSON.parse(grip.dataset.frame),
-        start:transformPoint(event),originals,owner:studio.appearance,signature:fingerprint(),
+        start:transformPoint(event),pivot:pivotPoint(),originals,owner:studio.appearance,signature:fingerprint(),
         selection:[...selection].sort().join(','),preview:new Map(originals.map(item=>[item.id,item]))};
       canvas().setPointerCapture(event.pointerId);
       transformStatus('Drag to transform. Shift snaps rotation to 15°. Escape cancels.');
@@ -453,7 +491,7 @@
       if (transformDrag.id !== event.pointerId) return;
       try {
         const result=transforms.gesture(transformDrag.originals,transformDrag.frame,transformDrag.handle,
-          transformDrag.start,transformPoint(event),canvasHeight(),event.shiftKey);
+          transformDrag.start,transformPoint(event),canvasHeight(),event.shiftKey,transformDrag.pivot);
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
         transformStatus(result.degrees!==undefined?`Rotate selection: ${result.degrees.toFixed(1)}°`:
@@ -943,6 +981,8 @@
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
       if (transformDrag || drag || maskDrag) return;
+      if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
+      if(event.target.closest('[data-transform-pivot]')){pickPivot();return;}
       const grip = event.target.closest('[data-transform-handle]');
       if (grip && mode() === 'select') { startTransform(event,grip); return; }
       const p = point(event), tool = mode();
@@ -1076,14 +1116,21 @@
         if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
         return;
       }
+      if(pickingPivot&&event.key==='Escape'){pickingPivot=false;draw();pivotStatus('Pivot placement cancelled. Current origin unchanged.');event.preventDefault();event.stopPropagation();return;}
+      if(event.target.closest('[data-transform-pivot]')){
+        const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+        if(delta&&customPivot){const step=event.shiftKey?20:5;setPivot({x:clamp(customPivot.x+delta[0]*step/10,0,100),y:clamp(customPivot.y+delta[1]*step/yScale(),0,100)});canvas().querySelector('[data-transform-pivot]')?.focus();}
+        else if(event.key==='Enter'||event.key===' ')pickPivot();
+        if(event.key!=='Tab'){event.preventDefault();event.stopPropagation();}return;
+      }
       const grip=event.target.closest('[data-transform-handle]');
       if (grip && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key) && transformable()) {
         event.preventDefault();event.stopPropagation();
         const handle=grip.dataset.transformHandle, items=chosen(), frame=transforms.frame(items,canvasHeight());
-        const pivot=transforms.worldPoint(frame,{x:frame.cx,y:frame.cy}),positive=['ArrowRight','ArrowUp'].includes(event.key);
+        const pivot=pivotPoint()||transforms.worldPoint(frame,{x:frame.cx,y:frame.cy}),positive=['ArrowRight','ArrowUp'].includes(event.key);
         try {
           const values=handle==='rotate'?transforms.rotate(items,pivot,(positive?1:-1)*(event.shiftKey?15:5),canvasHeight()):
-            ['n','s','e','w'].includes(handle)?transforms.stretch(items,frame,handle,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight()).objects:
+            ['n','s','e','w'].includes(handle)?transforms.stretch(items,frame,handle,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight(),pivotPoint()).objects:
             transforms.resize(items,pivot,Math.pow(event.shiftKey?1.1:1.05,positive?1:-1),canvasHeight()).objects;
           const clean=validate(values,studio.catalog,assets());
           const changed = JSON.stringify(clean)!==JSON.stringify(items);
@@ -1137,7 +1184,7 @@
     }
 
     function transformSelection() {
-      if (!selection.size || blocked()) {
+      if (!selection.size || blocked() || (customPivot&&!transformable())) {
         message('Select unlocked objects to transform.');
         return;
       }
@@ -1146,9 +1193,11 @@
         message('Use a scale from 0.25 to 4 and rotation from −180 to 180.');
         return;
       }
+      if(factor===1&&degrees===0){message('No transform applied.');return;}
       const items = chosen();
-      const cx = items.reduce((sum, o) => sum + o.x * 10, 0) / items.length;
-      const cy = items.reduce((sum, o) => sum + o.y * yScale(), 0) / items.length;
+      const origin=pivotPoint();
+      const cx = origin?.x ?? items.reduce((sum, o) => sum + o.x * 10, 0) / items.length;
+      const cy = origin?.y ?? items.reduce((sum, o) => sum + o.y * yScale(), 0) / items.length;
       const r = degrees * Math.PI / 180;
       const updates = items.map(o => {
         const dx = (o.x * 10 - cx) * factor, dy = (o.y * yScale() - cy) * factor;
@@ -1556,6 +1605,11 @@
         selected = [...selection].at(-1) || '';
         render();
       });
+      listen('btn-pivot-pick','click',pickPivot);
+      listen('btn-pivot-selection','click',()=>{const box=transforms.frame(chosen(),canvasHeight());if(box){const at=transforms.worldPoint(box,{x:box.cx,y:box.cy});setPivot({x:at.x/10,y:at.y/yScale()});}});
+      listen('btn-pivot-canvas','click',()=>setPivot({x:50,y:50}));
+      listen('btn-pivot-apply','click',()=>{const x=node('render-pivot-x').value,y=node('render-pivot-y').value;if(!x.trim()||!y.trim()){pivotStatus('Enter both pivot percentages.');return;}setPivot({x:Number(x),y:Number(y)});});
+      listen('btn-pivot-reset','click',()=>{if(transformDrag)finishTransform(true);customPivot=null;pickingPivot=false;draw();pivotStatus('Automatic origins restored.');});
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
       for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y'])listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));

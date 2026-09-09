@@ -2478,7 +2478,7 @@
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <p id="render-side-handle-help" role="status"></p>
-                  <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Exact positions and transforms are available below.</p>
+                  <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Choose a custom origin under Transform pivot below. Exact positions and transforms are also available.</p>
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
                   <div class="btn-row">
                     <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>
@@ -2581,6 +2581,22 @@
                       <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
                     </details>
                     <p class="side-note">Copies keep hidden objects and locks. Uncheck grouping to preserve the original groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
+                  </details>
+                  <details id="render-pivot-controls"><summary>Transform pivot</summary>
+                    <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection, map or canvas shape resets it.</p>
+                    <div class="render-row">
+                      <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm">Pick pivot on canvas</button>
+                      <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm">Use selection center</button>
+                      <button id="btn-pivot-canvas" type="button" class="btn btn-ghost btn-sm">Use canvas center</button>
+                      <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm">Reset pivot</button>
+                    </div>
+                    <details><summary>Exact pivot position (optional)</summary><div class="render-row">
+                      <label>Pivot from left (%) <input id="render-pivot-x" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label>Pivot from top (%) <input id="render-pivot-y" type="number" min="0" max="100" step="any" value="50"></label>
+                      <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm">Apply pivot</button>
+                    </div></details>
+                    <p id="render-pivot-status" role="status">Automatic origins: opposite edges for pointer resize, selection center for rotation.</p>
+                    <p>The pivot is an editor guide, excluded from saved artwork and exports. Focus its crosshair and use arrow keys to move it; Shift moves farther. Escape cancels canvas placement. Object Undo restores transformed artwork.</p>
                   </details>
                   <div class="render-row">
                     <label>Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.05" value="1"></label>

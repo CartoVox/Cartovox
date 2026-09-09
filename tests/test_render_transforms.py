@@ -149,3 +149,40 @@ def test_oriented_side_and_corner_gestures_keep_their_opposite_anchor():
       const bounds=api.frame(scaled.objects,h);close(bounds.left,frame.left);close(bounds.top,frame.top);
       assert.deepEqual(items.map(row=>row.size),[8,6]);
     """,[item(id='a',x=45,y=45,size=8,angle=33),item(id='b',x=55,y=55,size=6,angle=123)])
+
+
+@pytest.mark.parametrize('height',[500,1000,1500,2000])
+def test_custom_pivot_rotation_corner_and_side_geometry(height):
+    run(f"""
+      const h={height},frame=api.frame(items,h),pivot={{x:350,y:h*.4}};
+      let start={{x:pivot.x+100,y:pivot.y}},point={{x:pivot.x,y:pivot.y+100}};
+      let result=api.gesture(items,frame,'rotate',start,point,h,false,pivot);
+      close(result.degrees,90);assert.deepEqual(result.objects,api.rotate(items,pivot,90,h));
+      start={{x:pivot.x+200,y:pivot.y+200}};point={{x:pivot.x+240,y:pivot.y+240}};
+      result=api.gesture(items,frame,'se',start,point,h,false,pivot);
+      close(result.scale,1.2);result.objects.forEach((item,i)=>{{const expected=api.resize(items,pivot,1.2,h).objects[i];for(const key of ['x','y','size','aspect'])close(item[key],expected[key]);}});
+      const local=api.worldPoint({{angle:-frame.angle}},pivot);
+      start=api.worldPoint(frame,{{x:local.x+200,y:local.y+100}});
+      point=api.worldPoint(frame,{{x:local.x+240,y:local.y-70}});
+      result=api.gesture(items,frame,'e',start,point,h,false,pivot);
+      close(result.scale,1.2);result.objects.forEach((item,i)=>{{const expected=api.stretch(items,frame,'e',1.2,h,pivot).objects[i];for(const key of ['x','y','size','aspect'])close(item[key],expected[key]);}});
+      const original=api.stretch(result.objects,api.frame(result.objects,h),'e',1/1.2,h,pivot).objects;
+      original.forEach((item,i)=>{{for(const key of ['x','y','size','aspect'])close(item[key],items[i][key]);}});
+    """,[item(id='a',x=45,y=45,size=8,angle=30),item(id='b',x=55,y=50,size=6,angle=120)])
+
+
+def test_custom_pivot_rejects_invalid_or_singular_gestures():
+    run("""
+      const frame=api.frame(items,1000),pivot={x:500,y:500};
+      for(const invalid of [{x:-1,y:500},{x:0,y:1001},{x:NaN,y:1},{x:1,y:Infinity}]){
+        assert.throws(()=>api.gesture(items,frame,'se',{x:600,y:600},{x:700,y:700},1000,false,invalid),/inside/);
+      }
+      assert.throws(()=>api.gesture(items,frame,'se',pivot,{x:700,y:700},1000,false,pivot),/on the pivot/);
+      assert.throws(()=>api.gesture(items,frame,'rotate',pivot,{x:700,y:700},1000,false,pivot),/on the pivot/);
+      assert.throws(()=>api.gesture(items,frame,'e',{x:500,y:600},{x:600,y:600},1000,false,pivot),/pivot axis/);
+      const bounded=api.stretch(items,frame,'e',1000,1000,{x:0,y:500});assert.ok(bounded.limited);
+      assert.ok(bounded.objects.every(item=>item.x<=100&&item.aspect<=4));
+      assert.deepEqual(api.resize(items,pivot,1,1000).objects,items);
+      assert.deepEqual(api.rotate(items,pivot,0,1000),items);
+      assert.equal(items[0].x,50);
+    """,[item(id='a',kind='rectangle',x=50,y=50,size=8)])

@@ -1,0 +1,121 @@
+"""Custom origins integrate with map editing while staying transient guides."""
+import pytest
+from playwright.sync_api import expect
+from test_transform_handles_flow import setup,grip,begin,status
+from test_map_objects import item
+from test_map_structures_flow import read_recipe
+from test_standalone_scene_flow import navigating
+
+pytestmark=pytest.mark.e2e
+
+
+def controls(page):
+    if not page.locator('#render-pivot-controls').evaluate('el=>el.open'):
+        page.get_by_text('Transform pivot',exact=True).click()
+
+
+def exact(page,x,y):
+    controls(page)
+    if not page.get_by_label('Pivot from left (%)',exact=True).is_visible():
+        page.get_by_text('Exact pivot position (optional)',exact=True).click()
+    page.get_by_label('Pivot from left (%)',exact=True).fill(str(x))
+    page.get_by_label('Pivot from top (%)',exact=True).fill(str(y))
+    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    expect(page.locator('#render-pivot-status')).to_contain_text('Fixed pivot:')
+
+
+def test_pivot_pick_rotation_numeric_scale_undo_and_reload(atlas_page,tmp_path):
+    page,original=setup(atlas_page,tmp_path,[item(id='a',kind='rectangle',x=55,y=50,size=8)],'portrait')
+    controls(page);page.get_by_role('button',name='Pick pivot on canvas',exact=True).click()
+    canvas=page.locator('#render-object-canvas');box=canvas.bounding_box()
+    canvas.click(position={'x':box['width']*.4,'y':box['height']*.5})
+    expect(page.locator('#render-pivot-status')).to_contain_text('Fixed pivot:')
+    assert float(page.locator('#render-pivot-x').input_value())==pytest.approx(40,abs=.5)
+    assert float(page.locator('#render-pivot-y').input_value())==pytest.approx(50,abs=.5)
+    exact(page,40,50)
+    grip(page,'rotate').press('Shift+ArrowRight')
+    result=read_recipe(page,tmp_path)['objects'][0]
+    import math
+    assert result['x']==pytest.approx(40+15*math.cos(math.pi/12))
+    assert result['y']==pytest.approx(50+10*math.sin(math.pi/12))
+    assert result['angle']==15
+    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    assert read_recipe(page,tmp_path,'undo.json')['objects']==original
+    assert page.locator('[data-transform-pivot]').count()==1
+    page.locator('#render-selection-scale').fill('1.2')
+    page.locator('#render-selection-angle').fill('0')
+    page.get_by_role('button',name='Transform selection',exact=True).click()
+    scaled=read_recipe(page,tmp_path,'scaled.json')['objects'][0]
+    assert scaled['x']==pytest.approx(58) and scaled['y']==50 and scaled['size']==pytest.approx(9.6)
+    assert 'pivot' not in read_recipe(page,tmp_path,'guide.json')
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with page.expect_download() as download:page.locator('#scene-backup').click()
+    backup=tmp_path/'pivot.atlas-scene';download.value.save_as(backup)
+    page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)
+    page.locator('#scene-title').get_by_text('My scene (Imported)',exact=True).wait_for()
+    assert page.locator('[data-transform-pivot]').count()==0
+    assert read_recipe(page,tmp_path,'restored.json')['objects'][0]==scaled
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open My scene (Imported)',exact=True).click()
+    page.wait_for_function("document.querySelectorAll('#render-object-list option').length===1")
+    assert page.locator('[data-transform-pivot]').count()==0
+    assert read_recipe(page,tmp_path,'reopen.json')['objects'][0]==scaled
+
+
+def test_side_pivot_nudge_reset_cancel_and_selection_scope(atlas_page,tmp_path):
+    objects=[item(id='a',kind='rectangle',x=50,y=50,size=8),item(id='b',kind='rectangle',x=75,y=65,size=6)]
+    page,_=setup(atlas_page,tmp_path,objects,'square')
+    exact(page,40,50)
+    grip(page,'e').press('Shift+ArrowUp')
+    widened=read_recipe(page,tmp_path)['objects'][0]
+    assert widened['x']==pytest.approx(51) and widened['size']==8 and widened['aspect']==pytest.approx(1.1)
+    page.get_by_role('button',name='Custom transform pivot',exact=True).press('Shift+ArrowLeft')
+    assert float(page.locator('#render-pivot-x').input_value())==38
+    assert page.get_by_role('button',name='Custom transform pivot',exact=True).evaluate('el=>el===document.activeElement')
+    marker=page.locator('[data-transform-pivot]');anchor=marker.get_attribute('transform')
+    shape=page.locator('[data-object-id=a]').first;shape.scroll_into_view_if_needed();box=shape.bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
+    page.mouse.move(box['x']+box['width']/2+15,box['y']+box['height']/2+10,steps=3)
+    assert marker.get_attribute('transform')==anchor
+    page.mouse.up();assert marker.get_attribute('transform')==anchor
+    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    before=read_recipe(page,tmp_path,'before.json')
+    controls(page);page.get_by_role('button',name='Pick pivot on canvas',exact=True).click()
+    page.keyboard.press('Escape')
+    expect(page.locator('#render-pivot-status')).to_contain_text('cancelled')
+    assert float(page.locator('#render-pivot-x').input_value())==38
+    assert read_recipe(page,tmp_path,'cancel.json')==before
+    page.locator('#render-object-list').select_option('b')
+    assert page.locator('[data-transform-pivot]').count()==0
+    controls(page);page.get_by_role('button',name='Use selection center',exact=True).click()
+    assert float(page.locator('#render-pivot-x').input_value())==pytest.approx(75)
+    page.get_by_role('button',name='Use canvas center',exact=True).click()
+    assert float(page.locator('#render-pivot-x').input_value())==50
+    page.get_by_role('button',name='Reset pivot',exact=True).click()
+    assert page.locator('[data-transform-pivot]').count()==0
+    page.locator('#render-object-lock').check()
+    expect(page.get_by_role('button',name='Pick pivot on canvas',exact=True)).to_be_disabled()
+
+
+def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
+    page,original=setup(atlas_page,tmp_path,[item(id='a',kind='rectangle',x=50,y=50,size=10)],'square')
+    exact(page,35,40)
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    from world import map_documents as docs
+    folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'));before=docs.read_document(folder,'composition')
+    x,y=begin(page,'se');page.mouse.move(x+20,y+25,steps=4);status(page,'Selection size')
+    page.wait_for_timeout(850);assert docs.read_document(folder,'composition')==before
+    page.keyboard.press('Escape');page.mouse.up();status(page,'Transform cancelled')
+    assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
+    page.get_by_label('Pivot from left (%)',exact=True).fill('101')
+    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    expect(page.locator('#render-pivot-status')).to_contain_text('inside the canvas')
+    page.get_by_label('Pivot from left (%)',exact=True).fill('')
+    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    expect(page.locator('#render-pivot-status')).to_contain_text('Enter both')
+    # An invalid draft does not change the active origin.
+    grip(page,'rotate').press('ArrowUp')
+    assert read_recipe(page,tmp_path,'rotated.json')['objects'][0]['angle']==5
+    page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'custom-pivot.png'))

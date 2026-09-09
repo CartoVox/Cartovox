@@ -26,6 +26,7 @@
       }
     }
     const scale=Math.max(low,Math.min(high,factor));
+    if(Math.abs(scale-1)<1e-12)return {objects:items.map(item=>({...item})),scale:1,limited:Math.abs(scale-factor)>1e-8};
     const objects=items.map(item=>({...item,size:Math.max(.25,Math.min(100,item.size*scale)),
       x:Math.max(0,Math.min(100,(pivot.x+(item.x*10-pivot.x)*scale)/10)),
       y:Math.max(0,Math.min(100,(pivot.y+(item.y*height/100-pivot.y)*scale)*100/height))}));
@@ -33,6 +34,7 @@
   }
   function rotate(items,pivot,degrees,height){
     if(!Number.isFinite(degrees))throw Error('Invalid rotation.');
+    if(Math.abs(degrees)<1e-12)return items.map(item=>({...item}));
     const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     const objects=items.map(item=>{
       const x=item.x*10-pivot.x,y=item.y*height/100-pivot.y;
@@ -57,11 +59,11 @@
       return {...item,x:point.x/10,y:point.y*100/height,angle:item.angle-angle};});
     return {...bounds(local,height),angle,stretchable:true};
   }
-  function stretch(items,frame,handle,factor,height){
+  function stretch(items,frame,handle,factor,height,origin=null){
     if(!frame.stretchable || !['n','s','e','w'].includes(handle))throw Error('Side resizing requires objects with shared axes. Use corner handles for mixed rotations.');
     if(!Number.isFinite(factor))throw Error('Invalid scale.');
     const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
-    const pivot=horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
+    const pivot=origin?turn(checkPivot(origin,height),-(frame.angle||0))[axis]:horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
     let low=0,high=Infinity;
     const prepared=items.map(item=>{
       const local=turn({x:item.x*10,y:item.y*height/100},-(frame.angle||0));
@@ -88,9 +90,15 @@
     });
     return {objects,scale,limited:Math.abs(scale-factor)>1e-8,axis:horizontal?'Width':'Height'};
   }
-  function gesture(items,frame,handle,start,point,height,snap=false){
+  function checkPivot(point,height){
+    if(!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x<0 || point.x>1000 || point.y<0 || point.y>height)throw Error('Choose a pivot inside the canvas.');
+    return point;
+  }
+  function gesture(items,frame,handle,start,point,height,snap=false,origin=null){
+    if(origin)checkPivot(origin,height);
     if(handle==='rotate'){
-      const pivot=worldPoint(frame,{x:frame.cx,y:frame.cy});
+      const pivot=origin||worldPoint(frame,{x:frame.cx,y:frame.cy});
+      if(Math.hypot(start.x-pivot.x,start.y-pivot.y)<1e-8)throw Error('The rotation handle is on the pivot. Choose another pivot position.');
       let degrees=(Math.atan2(point.y-pivot.y,point.x-pivot.x)-Math.atan2(start.y-pivot.y,start.x-pivot.x))*180/Math.PI;
       degrees=((degrees+180)%360+360)%360-180;if(snap)degrees=Math.round(degrees/15)*15;
       return {objects:rotate(items,pivot,degrees,height),degrees};
@@ -98,11 +106,13 @@
     start=turn(start,-(frame.angle||0));point=turn(point,-(frame.angle||0));
     if(['n','s','e','w'].includes(handle)){
       const horizontal=handle==='e'||handle==='w',axis=horizontal?'x':'y';
-      const pivot=horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
-      return stretch(items,frame,handle,(point[axis]-pivot)/(start[axis]-pivot),height);
+      const pivot=origin?turn(origin,-(frame.angle||0))[axis]:horizontal?(handle==='w'?frame.right:frame.left):(handle==='n'?frame.bottom:frame.top);
+      if(Math.abs(start[axis]-pivot)<1e-8)throw Error('The handle is on the pivot axis. Choose another pivot position.');
+      return stretch(items,frame,handle,(point[axis]-pivot)/(start[axis]-pivot),height,origin);
     }
-    const pivot={x:handle.endsWith('w')?frame.right:frame.left,y:handle.startsWith('n')?frame.bottom:frame.top};
+    const pivot=origin?turn(origin,-(frame.angle||0)):{x:handle.endsWith('w')?frame.right:frame.left,y:handle.startsWith('n')?frame.bottom:frame.top};
     const dx=start.x-pivot.x,dy=start.y-pivot.y;
+    if(dx*dx+dy*dy<1e-16)throw Error('The handle is on the pivot. Choose another pivot position.');
     return resize(items,worldPoint(frame,pivot),((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
   }
   function units(items,height){
@@ -140,5 +150,5 @@
       return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
     });
   }
-  return {bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch};
+  return {bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
 }));
