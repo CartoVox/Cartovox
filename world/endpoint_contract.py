@@ -256,6 +256,7 @@ SERVICE_OWNER_RULES = (
     ("/preview", "world.preview"),
     ("/creation-checklist", "world.creation_checklist"),
     ("/world-canvas/detect-outline", "world.outline_detection"),
+    ("/world-canvas/export", "world.terrain_interchange"),
     ("/edit-plan", "world.edit_plan"),
     ("/settings-help", "world.setting_help"),
     ("/setting-preview", "world.setting_preview"),
@@ -294,6 +295,10 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/render-studio/preview"):
         media_type, shape = "image/png", "binary"
+    elif pattern.endswith("/export/stl"):
+        media_type, shape = "model/stl", "binary"
+    elif pattern.endswith("/export/obj"):
+        media_type, shape = "text/plain", "binary"
     elif pattern.endswith("/export/svg"):
         media_type, shape = "image/svg+xml", "binary"
     elif pattern.endswith("/export/geojson"):
@@ -327,6 +332,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/preview", "/api/variations", "/api/import-workshop/inspect",
     "/api/recipe/inspect", "/api/brief/reading",
     "/api/world-canvas/detect-outline",
+    "/api/world-canvas/export",
 })
 READ_COMPUTE_SUFFIXES = (
     "/climate-compare", "/erosion-lab/preview",
@@ -393,7 +399,7 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
         accepts_body = method in {"POST", "PATCH"}
         max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
-        if accepts_body and pattern == "/api/world-canvas/detect-outline":
+        if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
         contracts.append({
             "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,

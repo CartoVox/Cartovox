@@ -955,11 +955,14 @@ BIOMES (Köppen) → BEDROCK + SOIL PROFILES → RESOURCE PROSPECTIVITY
 | `hydrology_graph.json` | depression hierarchy, outlet-defined basins, lake water balances, and the directed reach graph |
 | `simulation_health.json` | scored, evidence-backed checks with locations, revision-to-revision changes, and honest model limits |
 | `scientific_data_bundle.zip` | numeric GeoTIFFs with TFW/PRJ georeferencing, data dictionary, provenance, GeoJSON, and native NPZ; created from Studio's Export menu |
+| `exports/terrain.stl`, `exports/terrain.obj` | terrain surface downloads; also available from Draw your world in v0.8.2 |
 | `project_backup.atlas` | complete round-trip project backup containing simulation fields, ordinary rendered products, revisions, lore, campaigns, Chronicle, and regional author state; rebuildable high-density display caches are excluded; import from World Library |
 | `terrain_import.json` | source checksum, height mapping and causal scope for imported terrain |
 | `tectonic_provenance.json` | plate Euler poles, primary ridge anchors, motion alignment, boundary response, and measured coastal-relief signals; identifies either the default snapshot model or the selected deep-time era |
 | `orbital_forcing.json` | exact orbit, seasonal distance/flux samples, atmosphere/ice response, tidal statistics, and model limitations |
 | `projections/mercator/` | square Web Mercator relief and biome exports (`--mercator`) |
+
+GeoJSON land outlines and STL/OBJ terrain can also be imported through Create and saved from Draw your world. See the [terrain interchange guide](docs/terrain-interchange.md) for supported geometry, units, resolutions, and complete `.atlas` backups.
 
 Load the raw data with:
 

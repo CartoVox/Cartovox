@@ -10,6 +10,7 @@ outputs/
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
+!/docs/terrain-interchange.md
 !/docs/manuscript-design.md
 !/docs/map-appearance.md
 !/docs/geological-survey.md

@@ -57,7 +57,7 @@ MAX_SOURCE_BYTES = 24 * 1024 * 1024
 
 SUPPORTED_SOURCE_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
-    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc",
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".stl", ".obj",
 )
 NUMERIC_SOURCE_EXTENSIONS = (".npy", ".npz", ".csv", ".tsv", ".txt", ".asc")
 
@@ -153,6 +153,14 @@ def read_source(data: bytes, filename: str = "", *,
             "MB limit")
 
     extension = os.path.splitext(str(filename or ""))[1].lower()
+    if extension in (".geojson", ".json", ".stl", ".obj"):
+        from world.terrain_interchange import geojson_field, mesh_field
+        is_geojson = extension in {".geojson", ".json"}
+        field = geojson_field(data) if is_geojson else mesh_field(data, extension)
+        return {"kind": "numeric-grid" if is_geojson else "elevation-metres",
+                "field": field, "rgb": None, "shape": list(field.shape),
+                "working_shape": list(field.shape),
+                "units": "land mask" if is_geojson else "mesh source units (Z up; assumed metres)"}
     if extension in (".npy", ".npz"):
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)

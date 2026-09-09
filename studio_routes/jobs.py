@@ -273,7 +273,7 @@ MIME_EXTENSIONS = {
     "data:text/plain;base64": ".txt",
 }
 TEXT_OR_ARRAY_EXTENSIONS = frozenset({
-    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc"})
+    ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".stl", ".obj"})
 
 
 def _atlas_options(body: Body) -> tuple[dict[str, Any] | None, JsonResponse | None]:
@@ -353,7 +353,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     if extension not in SUPPORTED_SOURCE_EXTENSIONS:
         raise ValueError(
             "map must be PNG, JPEG, TIFF, WebP, BMP, GIF, NPY, "
-            "NPZ, CSV, TSV, TXT, or ESRI ASCII Grid")
+            "NPZ, CSV, TSV, TXT, ESRI ASCII Grid, GeoJSON, STL, or OBJ")
     source_bytes = base64.b64decode(encoded, validate=True)
     source_limit_report = import_limit(worlds_root)
     source_limit = int(source_limit_report["source_bytes"])

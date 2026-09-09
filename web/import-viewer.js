@@ -930,8 +930,8 @@
         if (state.mode !== 'trace' || !polygonCounts(state.polygons).land) return false;
         const result = traceResult();
         const callback = state.onTrace;
-        close();
-        if (typeof callback === 'function') callback(result);
+        if (typeof callback === 'function' && callback(result) === false) return false;
+        setStatusOnce('Coastline applied. Keep editing, or close this preview when ready.');
         return true;
       }
 

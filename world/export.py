@@ -48,7 +48,8 @@ def _route_length_km(grid: Grid, points: np.ndarray) -> float:
 def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                    civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
     """Generate a standard GeoJSON FeatureCollection."""
-    features = []
+    from world.terrain_interchange import land_features
+    features = [land_features(land)]
     named = names or {}
 
     # 1. Hearth Cities & Capitals

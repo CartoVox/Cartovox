@@ -185,6 +185,34 @@ def post_recipe_inspect(body: Body, _params: Mapping[str, str],
     return JsonResponse(result, 200 if result["recipe"] else 422)
 
 
+def post_world_canvas_export(body: Body, _params: Mapping[str, str],
+                             _context: Context) -> JsonResponse:
+    from world.import_workshop import read_source, _elevation_from
+    from world.terrain_interchange import land_features, mesh_bytes
+    import json
+    kind = body.get("format")
+    if kind not in {"geojson", "stl", "obj"}:
+        return JsonResponse({"error": "Choose GeoJSON, STL or OBJ"}, 400)
+    try:
+        header, encoded = str(body.get("data_url") or "").split(",", 1)
+        if header != "data:image/png;base64":
+            raise ValueError("Supply the drawing as a PNG heightmap")
+        source = read_source(base64.b64decode(encoded, validate=True), "drawing.png")
+        field = source["field"]
+        land = field > 0.5
+        if kind == "geojson":
+            data = json.dumps({"type": "FeatureCollection", "features": [land_features(land)]}).encode()
+            mime = "application/geo+json"
+        else:
+            elevation = _elevation_from(field, "heightfield", 0.5, land)
+            data = mesh_bytes(elevation, kind)
+            mime = "model/stl" if kind == "stl" else "text/plain"
+    except (OSError, ValueError, binascii.Error) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse({"name": f"drawn-world.{kind}",
+                         "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
+
+
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                                  context: Context) -> JsonResponse:
     # A data URL, the same shape the heightfield picker already produces.
@@ -353,6 +381,7 @@ ACTION_ROUTES = (
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),
     _exact("/api/recipe/inspect", post_recipe_inspect),
     _exact("/api/tectonic-director/preflight",

@@ -4489,10 +4489,31 @@
         return true;
       }
 
-      function download() {
+      async function download() {
         if (state.hd) leaveHd();
-        const result = drawingResult();
+        let result = drawingResult();
         if (!result.data_url) return false;
+        const format = node('world-canvas-save-format')?.value || 'png';
+        if (format !== 'png') {
+          const button = node('world-canvas-download');
+          if (button) button.disabled = true;
+          try {
+            const fetch = context.fetch || win.fetch.bind(win);
+            const response = await fetch('/api/world-canvas/export', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ format, data_url: result.data_url }),
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Could not save this drawing.');
+            result = data;
+          } catch (error) {
+            const status = node('world-canvas-status');
+            if (status) status.textContent = error.message;
+            return false;
+          } finally {
+            if (button) button.disabled = false;
+          }
+        }
         if (typeof context.download === 'function') {
           context.download(result.name, result.data_url);
           return true;

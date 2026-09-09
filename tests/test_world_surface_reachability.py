@@ -301,6 +301,8 @@ HOME = {
     "btn-dl-svg": "MODE:export",
     "btn-dl-vector-zip": "MODE:export",
     "btn-dl-geojson": "MODE:export",
+    "btn-dl-stl": "MODE:export",
+    "btn-dl-obj": "MODE:export",
     "btn-dl-scientific-zip": "MODE:export",
     "btn-dl-tectonics": "MODE:export",
     "btn-dl-orbit": "MODE:export",

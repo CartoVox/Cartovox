@@ -31,7 +31,7 @@ def _run(script):
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
-        'btn-dl-geojson','btn-dl-vector-zip','btn-dl-scientific-zip',
+        'btn-dl-geojson','btn-dl-stl','btn-dl-obj','btn-dl-vector-zip','btn-dl-scientific-zip',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
       const created=[];let lastBlob=null;
@@ -52,7 +52,7 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_init_is_idempotent_and_dispose_removes_all_seventeen_listeners():
+def test_init_is_idempotent_and_dispose_removes_all_listeners():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();controller.init();
       const owned=[document,...ids.map(id=>nodes.get(id))];
@@ -65,7 +65,7 @@ def test_init_is_idempotent_and_dispose_removes_all_seventeen_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 17, "after": 0, "calls": [["catalog"]],
+        "before": 19, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -198,3 +198,24 @@ def test_module_loads_before_app_and_keeps_the_setup_shim_and_literal_routes():
     assert "btn-download-map-provenance" in index
     assert "removeEventListener?.(" in source
     assert 'aria-controls="export-dropdown-menu"' in index
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_terrain_export_controls_use_the_active_world_and_require_one():
+    result = _run("""
+      const controller=exportsModule.create(base);controller.init();
+      const event={preventDefault(){}};
+      for (const id of ['btn-dl-geojson','btn-dl-stl','btn-dl-obj']) {
+        [...nodes.get(id).listeners.get('click')][0](event);
+      }
+      state.activeWorldId=null;
+      for (const id of ['btn-dl-stl','btn-dl-obj']) {
+        [...nodes.get(id).listeners.get('click')][0](event);
+      }
+      process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open')));
+    """)
+    assert result == [
+        ["open", "/api/worlds/world-a/export/geojson", "_blank"],
+        ["open", "/api/worlds/world-a/export/stl", "_blank"],
+        ["open", "/api/worlds/world-a/export/obj", "_blank"],
+    ]

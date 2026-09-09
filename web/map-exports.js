@@ -49,6 +49,8 @@
           downloadMapProvenance);
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
+        listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
+        listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
         listen(node('btn-dl-vector-zip'), 'click', exportVectorBundle);
         listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
         listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
@@ -282,6 +284,16 @@
           'SVG export needs a saved world',
           'Open or generate a committed world before exporting it.');
         if (worldId) openExternal(`/api/worlds/${worldId}/export/svg`, '_blank');
+      }
+
+      function exportTerrainMesh(event, kind) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('Terrain export needs a saved world',
+          'Open or generate a committed world before exporting terrain.');
+        if (worldId) {
+          if (kind === 'stl') openExternal(`/api/worlds/${worldId}/export/stl`, '_blank');
+          else openExternal(`/api/worlds/${worldId}/export/obj`, '_blank');
+        }
       }
 
       function exportGeoJson(event) {

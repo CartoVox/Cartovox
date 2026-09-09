@@ -141,10 +141,56 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
 
 def get_geojson(world_id: str, world_dir: str, _query: Query,
                 _params: Mapping[str, str]) -> RouteResponse:
+    import numpy as np
+    from world.terrain_interchange import land_features
+    path = os.path.join(world_dir, "world_features.geojson")
+    terrain = os.path.join(world_dir, "world_data.npz")
+    if os.path.isfile(terrain):
+        try:
+            try:
+                with open(path, encoding="utf-8") as stream:
+                    document = json.load(stream)
+            except FileNotFoundError:
+                document = {"type": "FeatureCollection", "features": []}
+            with np.load(terrain, allow_pickle=False) as saved:
+                land = saved["land"] if "land" in saved else saved["elevation"] > 0
+                features = [feature for feature in document.get("features", [])
+                            if (feature.get("properties") or {}).get("type") != "Land"]
+                document["features"] = [land_features(land), *features]
+            import tempfile
+            directory = os.path.join(world_dir, 'exports')
+            os.makedirs(directory, exist_ok=True)
+            target = os.path.join(directory, 'world_features.geojson')
+            fd, temporary = tempfile.mkstemp(dir=directory, suffix='.tmp')
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+                    json.dump(document, stream, allow_nan=False)
+                os.replace(temporary, target)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            return FileResponse(target, download_name=f"{world_id}_features.geojson",
+                                content_type="application/geo+json")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return JsonResponse({"error": f"Could not export GeoJSON: {exc}"}, 400)
     return _saved_file(
         world_id, world_dir, "world_features.geojson",
         download_name=f"{world_id}_features.geojson",
         content_type="application/geo+json", missing_message="GeoJSON not found")
+
+
+def get_mesh(world_id: str, world_dir: str, _query: Query,
+             params: Mapping[str, str]) -> RouteResponse:
+    from world.terrain_interchange import export_mesh
+    kind = params["kind"]
+    try:
+        path = export_mesh(world_dir, kind)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return FileResponse(path, download_name=f"{world_id}_terrain.{kind}",
+                        content_type="model/stl" if kind == "stl" else "text/plain")
 
 
 def get_vector_zip(world_id: str, world_dir: str, _query: Query,
@@ -255,6 +301,8 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),
+    _world_route("/api/worlds/{world_id}/export/obj", r"export/(?P<kind>obj)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/mercator",
                  r"export/(?P<kind>mercator)", get_projection),
     _world_route("/api/worlds/{world_id}/export/projection",

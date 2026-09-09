@@ -1,3 +1,10 @@
-Upcoming — in development
+Upcoming — v0.8.2 (in development)
 
-No changes have been recorded after Atlas Studio 0.8.1 yet.
+- Fixed the More menu beside Compare on candidate world cards being clipped by the card.
+- Drawing tool options and brush controls now scroll within their own rows on smaller screens; history, Close, and save controls remain reachable.
+- Coastline review keeps open correction and reading sections and their scroll position while recalculating. Applying a traced coastline keeps the preview open for further editing.
+- Added GeoJSON land-outline import and ASCII/binary STL and OBJ terrain import through the coastline review workflow.
+- GeoJSON export now includes land outlines, including for existing saved worlds. Added saved-world STL and OBJ terrain-surface downloads.
+- Draw your world can save PNG, GeoJSON, STL, and OBJ. Complete project saves remain available as .atlas backups.
+
+Terrain interchange transfers outlines or elevation surfaces; simulation and project content are preserved by .atlas backups. STL/OBJ exports are open Z-up surfaces in metres. See docs/terrain-interchange.md for supported geometry, working resolutions, and printing preparation.

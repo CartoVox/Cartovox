@@ -141,10 +141,16 @@
           return false;
         }
 
-        const controlsScroll = panel.querySelector('.import-controls')?.scrollTop || 0;
         panel.classList.remove('hidden');
-        panel.innerHTML = '<div class="import-reading"><span class="spinner"></span>'
-          + '<div><h5>Reading your map…</h5><p>Separating coastline from labels, borders and illustration.</p></div></div>';
+        panel.setAttribute?.('aria-busy', 'true');
+        const readingStatus = panel.querySelector('.import-uncommitted');
+        if (readingStatus) readingStatus.textContent = 'Updating preview…';
+        const confirmation = panel.querySelector('[data-confirm-import]');
+        if (confirmation) confirmation.disabled = true;
+        if (!panel.querySelector('.import-controls')) {
+          panel.innerHTML = '<div class="import-reading"><span class="spinner"></span>'
+            + '<div><h5>Reading your map…</h5><p>Preparing the coastline preview.</p></div></div>';
+        }
         upload.interpretation = null;
         syncImportGenerateAvailability();
         const requestId = ++cleanup.request_id;
@@ -214,7 +220,16 @@
             answers: { ...cleanup.answers },
             confirmed: false,
           };
+          const controlsScroll = panel.querySelector('.import-controls')?.scrollTop || 0;
+          const panelScroll = panel.scrollTop || 0;
+          const openSections = Array.from(panel.querySelectorAll?.('details[open]') || [])
+            .map(section => section.className);
           renderImportWorkshop(panel, data);
+          panel.removeAttribute?.('aria-busy');
+          Array.from(panel.querySelectorAll?.('details') || []).forEach(section => {
+            if (openSections.includes(section.className)) section.open = true;
+          });
+          panel.scrollTop = panelScroll;
           const controls = panel.querySelector('.import-controls');
           if (controls) controls.scrollTop = controlsScroll;
           const status = node('terrain-heightfield-status');
@@ -224,9 +239,14 @@
           syncImportGenerateAvailability();
           return true;
         } catch (error) {
-          if (requestId !== cleanup.request_id) return false;
-          panel.innerHTML = '<h5>Reading your map</h5>'
-            + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+          if (requestId !== cleanup.request_id || upload !== state.terrainImportUpload) return false;
+          panel.removeAttribute?.('aria-busy');
+          if (!panel.querySelector('.import-controls')) {
+            panel.innerHTML = '<h5>Reading your map</h5>'
+              + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
+          }
+          const status = node('terrain-heightfield-status');
+          if (status) status.textContent = `Could not update the preview: ${error.message}`;
           syncImportGenerateAvailability();
           return false;
         }
@@ -429,6 +449,8 @@
               <li><strong>Finished colour maps:</strong> Atlas follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
               <li><strong>Land/water masks:</strong> use one clear land colour and one clear water colour.</li>
               <li><strong>Heightmaps:</strong> grayscale only, with dark low ground and bright high ground.</li>
+              <li><strong>GeoJSON:</strong> longitude/latitude land polygons; holes become lakes. Points and lines do not define terrain.</li>
+              <li><strong>STL / OBJ:</strong> terrain with Z up in metres and sea level at zero. Rotate or rescale other meshes first; materials are not imported.</li>
               <li>Use an edge-to-edge world map near a 2:1 ratio. Crop legends, frames and blank margins first.</li>
             </ul>
           </details>
@@ -436,7 +458,8 @@
           </div>`;
         const original = panel.querySelector('[data-import-original]');
         if (original && upload) {
-          original.src = state.terrainImportOriginal?.data_url || upload.data_url;
+          const source = state.terrainImportOriginal?.data_url || upload.data_url;
+          original.src = /^data:image\//i.test(source) ? source : (upload.preview_data_url || '');
         }
       }
 
@@ -509,7 +532,8 @@
         return viewer.open({
           mode,
           name: original.name || upload.name,
-          sourceDataUrl: original.data_url,
+          sourceDataUrl: /^data:image\//i.test(original.data_url) ? original.data_url
+            : (original.preview_data_url || upload.preview_data_url || ''),
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
           // The coastline Atlas read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
