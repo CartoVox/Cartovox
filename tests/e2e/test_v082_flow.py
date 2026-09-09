@@ -103,3 +103,46 @@ def test_drawing_save_formats_download(atlas_page):
         with page.expect_download() as pending:
             page.locator('#world-canvas-download').click()
         assert pending.value.suggested_filename == 'drawn-world.' + kind
+
+
+def test_import_review_can_replace_map_and_reselect_same_file(atlas_page):
+    page = open_create(atlas_page)
+    page.locator('#btn-advanced-settings').click()
+    data = {'type': 'Polygon', 'coordinates': [[[-90, -40], [90, -40], [90, 40], [-90, 40], [-90, -40]]]}
+    first = {'name': 'first.geojson', 'mimeType': 'application/geo+json', 'buffer': json.dumps(data).encode()}
+    second = dict(first, name='replacement.geojson')
+    page.locator('#terrain-heightfield-file').set_input_files(first)
+    page.locator('[data-confirm-import]').wait_for()
+    page.locator('[data-import-trace]').click()
+    page.locator('#import-viewer-auto-trace').click()
+    page.wait_for_function("!document.querySelector('#import-viewer-apply').disabled")
+    page.locator('#import-viewer-apply').click()
+    page.locator('#import-viewer-close').click()
+    page.wait_for_function('state.terrainImportUpload.interpretation !== null')
+    page.locator('[data-confirm-import]').click()
+    assert page.locator('#btn-import-generate').is_enabled()
+    assert page.evaluate('!!state.terrainImportTrace')
+
+    # Cancelling the chooser must keep the existing trace and confirmation.
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role('button', name='Change map', exact=True).click()
+    chooser.value.set_files([])
+    assert page.locator('#btn-import-generate').is_enabled()
+    assert page.evaluate('!!state.terrainImportTrace')
+
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role('button', name='Change map', exact=True).click()
+    chooser.value.set_files(second)
+    page.wait_for_function("state.terrainImportUpload.name === 'replacement.geojson' && state.terrainImportUpload.interpretation !== null")
+    assert page.locator('.import-source-name').inner_text() == 'replacement.geojson'
+    assert page.locator('#btn-import-generate').is_disabled()
+    assert page.evaluate('state.terrainImportTrace === null && state.terrainImportOriginal === null')
+    page.locator('[data-confirm-import]').click()
+
+    # Choosing the same file again also starts an unconfirmed review.
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role('button', name='Change map', exact=True).click()
+    with page.expect_response('**/api/import-workshop/inspect'):
+        chooser.value.set_files(second)
+    page.wait_for_function("document.querySelector('#import-workshop').getAttribute('aria-busy') !== 'true'")
+    assert page.locator('#btn-import-generate').is_disabled()

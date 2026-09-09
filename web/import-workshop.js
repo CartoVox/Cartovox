@@ -130,6 +130,13 @@
         return operations;
       }
 
+      function importSourceControls() {
+        return `<div class="import-source-actions">
+          <span class="import-source-name">${escapeHtml(state.terrainImportUpload?.name || 'Imported map')}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-import-replace>Change map</button>
+        </div>`;
+      }
+
       async function inspectImportSource() {
         const panel = node('import-workshop');
         const upload = state.terrainImportUpload;
@@ -148,7 +155,7 @@
         const confirmation = panel.querySelector('[data-confirm-import]');
         if (confirmation) confirmation.disabled = true;
         if (!panel.querySelector('.import-controls')) {
-          panel.innerHTML = '<div class="import-reading"><span class="spinner"></span>'
+          panel.innerHTML = importSourceControls() + '<div class="import-reading"><span class="spinner"></span>'
             + '<div><h5>Reading your map…</h5><p>Preparing the coastline preview.</p></div></div>';
         }
         upload.interpretation = null;
@@ -242,7 +249,7 @@
           if (requestId !== cleanup.request_id || upload !== state.terrainImportUpload) return false;
           panel.removeAttribute?.('aria-busy');
           if (!panel.querySelector('.import-controls')) {
-            panel.innerHTML = '<h5>Reading your map</h5>'
+            panel.innerHTML = importSourceControls() + '<h5>Reading your map</h5>'
               + `<p class="cell-error">${escapeHtml(error.message)}</p>`;
           }
           const status = node('terrain-heightfield-status');
@@ -281,6 +288,7 @@
               <h5>Check what Atlas will use</h5></div>
             <span class="import-uncommitted">Not generated</span>
           </div>
+          ${importSourceControls()}
           <div class="import-generation-actions" aria-label="Generate from this coastline">
             <div class="import-generation-copy">
               <strong>Your coastline → a simulated world</strong>
@@ -852,6 +860,10 @@
               (file.size / 1024 / 1024).toFixed(1)} MB · reading the coastline…`;
           }
           clearButton?.classList.remove('hidden');
+          // A new source starts a fresh review; only adjustments to the same
+          // source preserve the previous preview and open controls.
+          const panel = node('import-workshop');
+          if (panel) panel.innerHTML = '';
           updateOverrideCount();
           inspectImportSource();
         };
@@ -1028,6 +1040,13 @@
         }, true);
         listen(panel, 'click', event => {
           const target = event.target;
+          if (target.closest?.('[data-import-replace]')) {
+            // Reset only the picker, so reselecting the same file works and
+            // cancelling leaves the current map and its confirmation intact.
+            input.value = '';
+            input.click?.();
+            return;
+          }
           if (target.closest?.('[data-import-generate]')) {
             if (state.terrainImportUpload?.interpretation?.confirmed
                 && !node('btn-import-generate')?.disabled) context.generateWorld?.();
