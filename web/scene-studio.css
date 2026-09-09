@@ -33,3 +33,21 @@
 
 #scene-editor > .scene-header .btn-row { flex-wrap:wrap; }
 .scene-backup-help { margin-bottom:12px; }
+
+#scene-hotspots { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+#scene-hotspots p, .hotspot-row { overflow-wrap:anywhere; }
+#scene-hotspots .btn-row { flex-wrap:wrap; }
+#scene-hotspots .scene-create { align-items:end; justify-content:flex-start; margin:12px 0; }
+#scene-hotspots .scene-create label { min-width:0; flex:1; }
+#scene-hotspots .btn { white-space:normal; }
+.hotspot-row { padding:8px 0; border-bottom:1px solid var(--line); }
+.hotspot-row .btn-row { margin-top:6px; }
+.hotspot-stage { position:relative; max-width:760px; margin:8px 0; }
+.hotspot-stage #render-preview-img { margin:0; max-width:100%; }
+.hotspot-overlay { position:absolute; inset:0; pointer-events:none; }
+.hotspot-pin { position:absolute; width:36px; height:36px; min-width:0; padding:0; border:2px solid white; border-radius:50%; background:#174f75; color:white; font:bold 16px sans-serif; pointer-events:auto; cursor:pointer; box-shadow:0 2px 5px #0008; }
+.hotspot-pin:focus-visible { outline:3px solid #ffcf58; outline-offset:2px; }
+.hotspot-pin:disabled { background:#5b5b5b; cursor:default; }
+.placing-hotspot .hotspot-pin { pointer-events:none; }
+.placing-hotspot #render-preview-img { cursor:crosshair; }
+.hotspot-draft { position:absolute; transform:translate(-50%,-50%); font:bold 24px sans-serif; color:#ffcf58; text-shadow:0 1px 3px #000; }

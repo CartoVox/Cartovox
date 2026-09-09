@@ -19,6 +19,7 @@ FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'scene_grid', 'captions')
 MAX_ARCHIVE = 24 * 1024 * 1024
 MAX_FILES = 10000
+BACKUP_OVERHEAD = 4096 + 65536
 
 
 def root():
@@ -152,12 +153,16 @@ def export_folder(folder):
     if folder.is_symlink() or (folder / 'map_documents').is_symlink():
         raise ValueError('Scene folders must not be symbolic links')
     metadata(folder)
+    from . import scene_hotspots
+    scene_hotspots.read_folder(folder)
     output = io.BytesIO()
     paths = [folder / 'scene.json', *sorted((folder / 'map_documents').iterdir())]
+    if (folder / 'hotspots.json').exists():
+        paths.append(folder / 'hotspots.json')
     paths = [p for p in paths if not p.name.startswith('.tmp-')]
     if len(paths) > MAX_FILES:
         raise ValueError('This scene has too many history assets for one backup')
-    if sum(path.stat().st_size for path in paths) > documents.MAX_STORE_BYTES + 4096:
+    if sum(path.stat().st_size for path in paths) > documents.MAX_STORE_BYTES + BACKUP_OVERHEAD:
         raise ValueError('This scene exceeds the supported backup size')
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in paths:
@@ -186,11 +191,11 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
             items = archive.infolist()
             names = [item.filename for item in items]
             if (len(items) > MAX_FILES or len(names) != len(set(names))
-                    or sum(item.file_size for item in items) > documents.MAX_STORE_BYTES + 4096):
+                    or sum(item.file_size for item in items) > documents.MAX_STORE_BYTES + BACKUP_OVERHEAD):
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name == 'scene.json' or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -206,6 +211,10 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
             doc = documents.read_document(staged, row['id'])
             for revision in doc['history']:
                 require_local(documents.read_document(staged, row['id'], revision['revision'])['settings'])
+        from . import scene_hotspots
+        for pin in scene_hotspots.read_folder(staged)['pins']:
+            documents.read_document(staged, pin['document'])
+        scene_hotspots.detach(staged)
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
         if item.get('link'):
             if world_rebind:

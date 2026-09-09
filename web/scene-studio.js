@@ -8,6 +8,7 @@ let renderStudioDomain;
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
+  let hotspots;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
   let linkSaving = null;
   const linkStatus = text => { node('scene-link-status').textContent = text; };
@@ -213,7 +214,7 @@ let renderStudioDomain;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls();
-      await Promise.all([loadLink(),loadHierarchy()]);
+      await Promise.all([loadLink(),loadHierarchy(),hotspots.load()]);
       status('Maps, artwork and recent versions are stored with this scene.');
     } finally {navigationBusy=false;}
   }
@@ -274,8 +275,17 @@ let renderStudioDomain;
         node('scene-output').hidden = false;
       }});
     renderStudioDomain.init();
+    hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview()});
     const flushDocuments = renderStudioDomain.flush;
-    renderStudioDomain = {...renderStudioDomain, flush: async () => await saveLink() && await flushDocuments()};
+    renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
+    node('scene-map-open').addEventListener('click', async () => {
+      const button = node('scene-map-open'); button.disabled = true;
+      try {
+        await renderStudioDomain.preview();
+        const image = node('render-preview-img');
+        if (!image.classList.contains('hidden')) image.scrollIntoView({block:'center'});
+      } finally {button.disabled = false;}
+    });
     node('scene-parent').addEventListener('change',()=>parentStatus('Parent choice is not applied. Choose Save parent to move this scene.'));
     node('scene-parent-save').addEventListener('click',saveParent);
     node('scene-parent-refresh').addEventListener('click',loadHierarchy);

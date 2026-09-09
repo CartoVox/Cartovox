@@ -86,7 +86,7 @@ def validate_tree(rows, root_id):
 def inspect_scene(data):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = archive.infolist()
-        if len(entries) > scenes.MAX_FILES or sum(row.file_size for row in entries) > scenes.documents.MAX_STORE_BYTES + 4096:
+        if len(entries) > scenes.MAX_FILES or sum(row.file_size for row in entries) > scenes.documents.MAX_STORE_BYTES + scenes.BACKUP_OVERHEAD:
             raise ValueError('A scene exceeds its supported contents')
         if 'scene.json' not in archive.namelist() or archive.getinfo('scene.json').file_size > 4096:
             raise ValueError('Scene tree has invalid scene metadata')
@@ -168,18 +168,22 @@ def import_backup(encoded):
     if len(list(folder.glob('scene_*')))+len(payloads)>100:
         raise ValueError('The imported tree would exceed 100 active scenes. No scenes were imported.')
     staged=Path(tempfile.mkdtemp(prefix='.tree-import-',dir=folder));ready=staged/'ready';ready.mkdir()
-    imported={}
+    imported={}; original_pins={}
     try:
         for old_id,packed in payloads.items():
             item=scenes.import_backup(base64.b64encode(packed).decode(),destination_root=ready)
             if old_id!=manifest['root_id']:
                 item['name']=originals[old_id]['name']
             imported[old_id]=item
+            with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+                original_pins[old_id] = json.loads(archive.read('hotspots.json'))['pins'] if 'hotspots.json' in archive.namelist() else []
         for old_id,item in imported.items():
             if old_id!=manifest['root_id']:
                 item['parent']=hierarchy.reference(imported[originals[old_id]['parent']['id']])
                 item.pop('source_parent',None)
             target=ready/item['id']
+            from .scene_hotspots import rebind
+            rebind(target, originals, imported, original_pins[old_id])
             atomic_write_json(str(target/'scene.json'),item)
             (target/MARKER).write_text(staged.name)
             if (folder/item['id']).exists():

@@ -4,7 +4,7 @@ import zipfile
 from .parsers import JsonResponse, BinaryResponse
 from . import world_actions, world_tools, jobs
 from world import scene_projects as scenes
-from world import scene_links, scene_hierarchy, scene_tree
+from world import scene_links, scene_hierarchy, scene_tree, scene_hotspots
 from world.map_documents import DocumentConflict
 
 GET = {'map-documents': world_tools.get_map_documents,
@@ -18,7 +18,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
@@ -39,6 +39,9 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
         if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
         identifier, suffix = match.groups()
+        if suffix == 'hotspots':
+            if method == 'GET': return JsonResponse(scene_hotspots.read(identifier))
+            if method == 'POST': return JsonResponse(scene_hotspots.save(identifier, body))
         if suffix == 'hierarchy':
             if method == 'GET': return JsonResponse(scene_hierarchy.read(identifier))
             if method == 'POST': return JsonResponse(scene_hierarchy.save(identifier, body))
