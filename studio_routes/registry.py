@@ -36,6 +36,7 @@ from studio_routes.jobs import (
     GLOBAL_JOB_ROUTES, WORLD_JOB_ROUTES, dispatch_job_route,
 )
 from studio_routes.library import LIBRARY_ROUTES, dispatch_library_route
+from studio_routes.scenes import SCENE_ROUTES
 from studio_routes.world_actions import (
     WORLD_ACTION_ROUTES, dispatch_world_action_route,
 )
@@ -141,6 +142,8 @@ def route_inventory() -> list[dict[str, str]]:
         "identity": "POST /api/project-backup/import",
         "method": "POST", "pattern": "/api/project-backup/import",
     })
+    routes.extend({'identity': f'{method} {path}', 'method': method, 'pattern': path}
+                  for method, path in SCENE_ROUTES)
     return sorted(routes, key=lambda row: row["identity"])
 
 

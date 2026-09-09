@@ -1,0 +1,15 @@
+.scene-page { overflow: auto; }
+.scene-page main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.scene-header, .scene-create { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.scene-create label { display: grid; gap: 6px; }
+.scene-create input, .scene-create select { max-width: 100%; }
+.scene-page input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="color"]), .scene-page select { min-width: 0; max-width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg-sunken); color: var(--ink); font: inherit; }
+.scene-list { display: grid; gap: 12px; margin: 20px 0; }
+.scene-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
+.scene-page #render-studio { width: 100%; margin: 0; }
+.scene-page #render-studio > summary { pointer-events: none; }
+.scene-page #render-object-viewport { max-height: 65vh; }
+.scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }
+.scene-page [hidden] { display: none !important; }
+.scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: 24px; }
+@media (max-width: 600px) { .scene-page main { padding: 12px; } .scene-create label { width: 100%; } }

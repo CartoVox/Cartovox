@@ -183,6 +183,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
     ("/tester-report", "world.tester_report"),
@@ -480,6 +481,8 @@ def _normalise_frontend_path(raw: str, bases: dict[str, str]) -> str | None:
         previous = parts[index - 1] if index else ""
         if previous == "worlds":
             parts[index] = "{world_id}"
+        elif previous == "scenes":
+            parts[index] = "{scene_id}"
         elif previous == "geologic-history":
             parts[index] = "{history_id}"
         elif previous == "trash":
@@ -531,11 +534,21 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
             *( (match, "window.open") for match in alias_opens),
             *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
         ]
+        # The standalone scene page wraps its authenticated transport: json's
+        # optional second argument is a POST body; request retains fetch options.
+        if path.name == 'scene-studio.js':
+            for helper in ('json', 'request'):
+                helper_re = re.compile(
+                    rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
+                matches.extend((match, 'scene-json' if helper == 'json' else 'fetch')
+                               for match in helper_re.finditer(source))
         for match, transport in matches:
             pattern = _normalise_frontend_path(match.group("url"), bases)
             if not pattern:
                 continue
             method = "GET"
+            if transport == 'scene-json' and source[match.end():].lstrip().startswith(','):
+                method = 'POST'
             if transport == "fetch":
                 tail = source[match.end():match.end() + 500]
                 tail = tail.split(");", 1)[0]

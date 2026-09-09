@@ -37,9 +37,11 @@
         storage: context.storage, URL: objectUrl,
         Blob: context.Blob || globalThis.Blob, request,
         durable: Boolean(globalThis.AtlasMapDocuments),
+        sceneOnly: Boolean(context.sceneOnly),
         requestConfirmation: context.requestConfirmation, settings: payload,
       });
       const documents = globalThis.AtlasMapDocuments?.create({
+        ownerLabel: context.sceneOnly ? 'scene' : 'world',
         document: doc, window: context.window || globalThis, fetch: request,
         worldId: () => state.activeWorldId, snapshot: payload,
         confirm: context.requestConfirmation || (async () => false),
@@ -522,6 +524,7 @@
             download.textContent = 'Download .zip';
             download.href = `/api/worlds/${encodeURIComponent(worldId)}`
               + `/render-studio/download?name=${encodeURIComponent(entry.name)}`;
+            if (context.url) download.href = context.url(download.getAttribute('href') || download.href);
             const actions = doc.createElement('div');
             actions.className = 'render-list-actions';
             if (entry.viewable) {
@@ -561,6 +564,7 @@
       }
 
       function viewOutput(entry) {
+        if (context.viewOutput) return context.viewOutput(entry);
         if (!state.activeWorldId || !entry?.name || !entry.viewable) return;
         const encodedWorld = encodeURIComponent(state.activeWorldId);
         const encodedName = encodeURIComponent(entry.name);

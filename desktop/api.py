@@ -147,7 +147,7 @@ class DesktopApi:
         }
 
     def change_data_folder(self) -> dict:
-        """Choose a new installed-app library root and safely copy worlds."""
+        """Choose a new installed-app library root and copy worlds and scenes."""
         if not getattr(sys, "frozen", False):
             return {
                 "ok": False,
@@ -170,7 +170,7 @@ class DesktopApi:
             if result.get("changed"):
                 message = (
                     f"Save folder changed. Copied {copied} "
-                    f"world{'s' if copied != 1 else ''}; the old files were "
+                    f"world{'s' if copied != 1 else ''} and the scene library; the old files were "
                     "kept as a safety copy.")
             else:
                 message = "That folder is already Atlas Studio's save folder."

@@ -1,0 +1,54 @@
+"""Scene library and shared authoring routes, rooted outside simulated worlds."""
+import re
+import zipfile
+from .parsers import JsonResponse, BinaryResponse
+from . import world_actions, world_tools, jobs
+from world import scene_projects as scenes
+
+GET = {'map-documents': world_tools.get_map_documents,
+       'render-studio/renders': world_tools.get_render_list,
+       'render-studio/job': world_tools.get_render_job,
+       'render-studio/view': world_tools.get_render_view,
+       'render-studio/download': world_tools.get_render_download}
+POST = {'map-documents': world_actions.post_map_document,
+        'render-studio/plan': world_actions.post_render_studio_plan,
+        'render-studio/preview': world_actions.post_render_studio_preview,
+        'render-studio/render': jobs.post_render_studio_render}
+SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import')]
+SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
+    [('GET', [*GET, 'backup']), ('POST', [*POST, 'trash', 'restore'])] for suffix in suffixes]
+
+
+def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
+    if path != '/api/scenes' and not path.startswith('/api/scenes/'):
+        return None
+    body, query, context = body or {}, query or {}, context or {}
+    try:
+        if path == '/api/scenes':
+            if method == 'GET': return JsonResponse(scenes.listing())
+            if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'))}, 201)
+        if path == '/api/scenes/import' and method == 'POST':
+            return JsonResponse({'scene': scenes.import_backup(body.get('archive'))}, 201)
+        match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
+        if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
+        identifier, suffix = match.groups()
+        if method == 'POST' and suffix in ('trash', 'restore'):
+            job = context.get('render_job', lambda _: {})(identifier) or {}
+            if job.get('status') in ('running', 'queued'):
+                return JsonResponse({'error': 'Wait for this scene render to finish before moving the project'}, 409)
+            scenes.move(identifier, restore=suffix == 'restore')
+            return JsonResponse({'ok': True})
+        folder = str(scenes.resolve(identifier))
+        scenes.metadata(scenes.resolve(identifier))
+        if method == 'GET' and suffix == 'backup':
+            return BinaryResponse(scenes.export_backup(identifier), content_type='application/zip')
+        if method == 'GET' and suffix in GET:
+            return GET[suffix](identifier, folder, query, {}, context)
+        if method == 'POST' and suffix in POST:
+            scenes.require_local(body.get('settings') if suffix == 'map-documents' else body)
+            return POST[suffix](identifier, folder, body, context)
+        return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
+    except FileNotFoundError as error:
+        return JsonResponse({'error': str(error)}, 404)
+    except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
+        return JsonResponse({'error': str(error)}, 400)

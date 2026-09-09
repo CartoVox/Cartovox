@@ -146,7 +146,17 @@
   }
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
-                   Blob: BlobType, request, requestConfirmation, settings, durable = false}) {
+                   Blob: BlobType, request, requestConfirmation, settings, durable = false, sceneOnly = false}) {
+    const localLayer = id => ['scene', 'objects', 'scene_grid', 'captions'].includes(id);
+    const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
+    function checked(raw, catalog = studio.catalog) {
+      const safe = validate(raw, catalog);
+      if (sceneOnly && (safe.settings.appearance.scene.space !== 'local' || !safe.settings.layers.length ||
+          safe.settings.layers.some(id => !localLayer(id)))) {
+        throw Error('This workspace accepts local scene recipes. World maps can be opened in the World Library.');
+      }
+      return safe;
+    }
 
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
@@ -228,7 +238,7 @@
       objectEditor.refresh(); refreshCaptionPaths(); changed();
     }
     function apply(recipe) {
-      const safe = validate(recipe, studio.catalog);
+      const safe = checked(recipe);
       captionUndo.length=captionRedo.length=0;
       Object.assign(studio, {base: safe.settings.base, layers: safe.settings.layers,
         layerOrder: safe.settings.layer_order, appearance: safe.settings.appearance,
@@ -249,14 +259,14 @@
         const saved = readStore();
         recipes = [];
         for (const value of (Array.isArray(saved.recipes) ? saved.recipes : []).slice(0, 50)) {
-          try { recipes.push(validate(value, catalog)); } catch (_) { message('An incompatible saved recipe was skipped.'); }
+          try { recipes.push(checked(value, catalog)); } catch (_) { message('An incompatible saved recipe was skipped.'); }
         }
         const recent = (Array.isArray(saved.recent) ? saved.recent : []).find(x => x && x.world === loadedWorld);
         // Every world starts with its own last composition, or the full-color defaults.
         let settings = {base: 'full', layers: catalog.bases.find(x => x.id === 'full').layers,
           appearance: clone(catalog.appearance_defaults), layer_order: catalog.layers.map(x => x.id), detail: 0};
         if (recent) {
-          try { settings = validate(recent.recipe, catalog).settings; } catch (_) { message('The last composition could not be restored; using defaults.'); }
+          try { settings = checked(recent.recipe, catalog).settings; } catch (_) { message('The last composition could not be restored; using defaults.'); }
         }
         Object.assign(studio, {base: settings.base, layers: [...settings.layers], appearance: settings.appearance,
           layerOrder: settings.layer_order, detail: settings.detail, textures: {}});
@@ -281,7 +291,7 @@
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
-      const order = studio.layerOrder;
+      const order = visibleOrder();
       [...order].reverse().forEach((id, position) => {
         const layer = studio.catalog.layers.find(x => x.id === id);
         if (!layer) return;
@@ -486,8 +496,9 @@
         const move = e.target.closest('[data-move-layer]');
         const reset = e.target.closest('[data-reset-layer]');
         if (move) {
-          const from = studio.layerOrder.indexOf(move.dataset.moveLayer), to = from + Number(move.dataset.delta);
-          if (to < 0 || to >= studio.layerOrder.length) return;
+          const order = visibleOrder(), position = order.indexOf(move.dataset.moveLayer) + Number(move.dataset.delta);
+          if (position < 0 || position >= order.length) return;
+          const from = studio.layerOrder.indexOf(move.dataset.moveLayer), to = studio.layerOrder.indexOf(order[position]);
           [studio.layerOrder[from], studio.layerOrder[to]] = [studio.layerOrder[to], studio.layerOrder[from]];
           renderLayers(); update();
           node('render-layers').querySelector(`[data-move-layer="${move.dataset.moveLayer}"][data-delta="${move.dataset.delta}"]`)?.focus();
@@ -504,7 +515,7 @@
         const name = node('render-recipe-name').value.trim();
         if (!name) { message('Give your recipe a name first.'); node('render-recipe-name').focus(); return; }
         try {
-          const recipe = validate(record(name), studio.catalog);
+          const recipe = checked(record(name));
           const next = [...recipes.filter(x => x.name !== name), recipe].slice(-50);
           if (!saveStore({...readStore(), recipes: next})) return;
           recipes = next; current = `saved:${recipes.length - 1}`; render(); message(`Saved ${name} on this device. Custom art is embedded; map-layer texture files stay in your local library.`);
@@ -527,7 +538,7 @@
       });
       listen(node('btn-render-export-recipe'), 'click', () => {
         try {
-          const recipe = validate(record(node('render-recipe-name').value.trim() || 'My map style'), studio.catalog);
+          const recipe = checked(record(node('render-recipe-name').value.trim() || 'My map style'));
           const url = urls.createObjectURL(new BlobType([JSON.stringify(recipe, null, 2)], {type: 'application/json'}));
           const link = doc.createElement('a'); link.href = url; link.download = 'atlas-map-style.json';
           doc.body.append(link); link.click(); link.remove(); setTimeout(() => urls.revokeObjectURL(url), 1000);
@@ -540,7 +551,7 @@
         try {
           if (file.size > 4194304) throw new Error('Recipe files must be smaller than 4 MiB.');
           const raw = JSON.parse(await file.text());
-          const safe = validate(raw, studio.catalog);
+          const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);
           if (!alive) return;
           if (state.activeWorldId !== worldId) { message('The active world changed; import the recipe again for this world.'); return; }
@@ -551,7 +562,7 @@
       });
     }
     function loadDocument(settings) {
-      const safe = validate({format: FORMAT, version: 1, settings}, studio.catalog).settings;
+      const safe = checked({format: FORMAT, version: 1, settings}).settings;
       captionUndo.length = captionRedo.length = 0;
       Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
         layerOrder: safe.layer_order, detail: safe.detail, resolution: settings.resolution,

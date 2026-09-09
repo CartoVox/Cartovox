@@ -71,7 +71,7 @@
       if (!owns(session)) return;
       context.apply(clone(session.settings));
       controls(session); busy(false);
-      status(session.revision ? `Saved with this world · version ${session.revision}` : 'Saving this map with its world…');
+      status(session.revision ? `Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}` : `Saving this map with its ${context.ownerLabel || 'world'}…`);
     }
     function queue(session) {
       if (session.timer) cancel(session.timer);
@@ -106,7 +106,7 @@
           }
           if (owns(session)) {
             controls(session);
-            status(dirty(session) ? 'Saving latest map edits…' : `Saved with this world · version ${session.revision}`);
+            status(dirty(session) ? 'Saving latest map edits…' : `Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
           }
           return true;
         } catch (error) {

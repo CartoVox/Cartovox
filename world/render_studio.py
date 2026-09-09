@@ -740,39 +740,48 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
-    source = Source(world_dir)
-    from .presentation import load_presentation
-    map_style = load_presentation(world_dir)["map_style"]
-    if appearance["map_style"] != "world":
-        map_style = appearance["map_style"]
+    local_only = scene_canvas and not set(chosen) - {'scene', 'scene_grid', 'objects', 'captions'}
     tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
     single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
-    have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
-        appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
-    symbols, omitted = cartography.settlement_records(source, width,
-        appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
-    if symbols:
-        have["settlements"]["source"] = f"{len(symbols)} saved settlement positions; {omitted} omitted for spacing or density"
-    have["contours"].update(
-        available=float(np.max(source.elevation)) >= appearance["contour_interval"],
-        reason="no land reaches the selected contour interval",
-        source=f"saved elevation, {appearance['contour_interval']:g} m interval")
-    for layer in ("roads", "sea_lanes", "landmarks"):
-        if layer in chosen:
-            records = cartography.lore_records(source, layer)
-            have[layer].update(available=bool(records), reason="no matching saved features",
-                               source=f"{len(records)} saved features")
-    have["captions"].update(available=bool(appearance["page_labels"]),
-        reason="add a title or caption to this composition", source="composition recipe")
-    have["objects"].update(available=any(item["visible"] for item in appearance["objects"]),
-        reason="add a stamp or shape in the decoration editor", source="author composition artwork")
-    edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
-    placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
-        sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
-        font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
-        halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1))
-    have["labels"].update(available=bool(placed), reason="no visible place labels in this composition",
-        source=f"{len(placed)} names; {label_editor['hidden']} hidden; {collisions + label_dropped} omitted for spacing or density")
+    if local_only:
+        source = None
+        map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
+        have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
+        have['objects']['available'] = any(item['visible'] for item in appearance['objects'])
+        have['captions']['available'] = bool(appearance['page_labels'])
+        label_editor = dict(world='', places=[], total=0, ignored=0, hidden=0, note='Local scenes have no geographic place labels.')
+    else:
+        source = Source(world_dir)
+        from .presentation import load_presentation
+        map_style = load_presentation(world_dir)["map_style"]
+        if appearance["map_style"] != "world":
+            map_style = appearance["map_style"]
+        have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
+            appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
+        symbols, omitted = cartography.settlement_records(source, width,
+            appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1))
+        if symbols:
+            have["settlements"]["source"] = f"{len(symbols)} saved settlement positions; {omitted} omitted for spacing or density"
+        have["contours"].update(
+            available=float(np.max(source.elevation)) >= appearance["contour_interval"],
+            reason="no land reaches the selected contour interval",
+            source=f"saved elevation, {appearance['contour_interval']:g} m interval")
+        for layer in ("roads", "sea_lanes", "landmarks"):
+            if layer in chosen:
+                records = cartography.lore_records(source, layer)
+                have[layer].update(available=bool(records), reason="no matching saved features",
+                                   source=f"{len(records)} saved features")
+        have["captions"].update(available=bool(appearance["page_labels"]),
+            reason="add a title or caption to this composition", source="composition recipe")
+        have["objects"].update(available=any(item["visible"] for item in appearance["objects"]),
+            reason="add a stamp or shape in the decoration editor", source="author composition artwork")
+        edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
+        placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
+            sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
+            font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
+            halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1))
+        have["labels"].update(available=bool(placed), reason="no visible place labels in this composition",
+            source=f"{len(placed)} names; {label_editor['hidden']} hidden; {collisions + label_dropped} omitted for spacing or density")
     empty = [entry["label"] for entry in LAYERS
              if entry["id"] in chosen and not have[entry["id"]]["available"]]
 
@@ -780,7 +789,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # a great deal on the ink layers, and never by a predictable factor.
     layer_bytes = width * height * 4
     estimate = layer_bytes * len(chosen)
-    report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail)
+    report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail) if source else None
     if scene_canvas:
         spec = appearance["scene"]
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
@@ -788,7 +797,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                   "statement": f"Flat author scene at {width} x {height} pixels. {spec['columns']:g} grid columns, {map_scene.scale_label(spec)}. Scene scale is chosen by the author; this sheet has no geographic coordinates."}
 
     return {
-        "world_dir": source.world_dir,
+        "world_dir": str(world_dir),
+        "_local_scene": local_only,
         "base": base,
         "map_style": map_style,
         "appearance": appearance,
@@ -853,6 +863,10 @@ class _Window:
         self.size = (int(tile["width"]) + 2 * self.halo,
                      int(tile["height"]) + 2 * self.halo)
         self.origin = (int(tile["x"]) - self.halo, int(tile["y"]) - self.halo)
+
+        if source is None:
+            self.noise = None
+            return
 
         sx = source.columns / float(width)
         sy = source.rows / float(height)
@@ -1726,7 +1740,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
     plan_data = options.pop("plan", None)
     if plan_data is None:
         plan_data = plan(world_dir, **options)
-    source = Source(plan_data["world_dir"])
+    source = None if plan_data.get("_local_scene") else Source(plan_data["world_dir"])
 
     width = plan_data["resolution"]["width"]
     height = plan_data["resolution"]["height"]
@@ -1736,7 +1750,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
     single = plan_data["writes_single_images"]
 
     noise = None
-    if plan_data["detail"] > 0.0:
+    if source is not None and plan_data["detail"] > 0.0:
         noise = detail_field(
             source.seed,
             (source.rows * DETAIL_BASE_SCALE, source.columns * DETAIL_BASE_SCALE))

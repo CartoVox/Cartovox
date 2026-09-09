@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
+<title>Scenes · Atlas Studio</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="scene-studio.css">
+</head><body class="scene-page"><main>
+<header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter. No generated world needed.</p></div>
+<a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></header>
+<p id="scene-status" role="status" class="side-note">Opening scene library…</p>
+<section id="scene-library" aria-label="Scene library">
+<form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
+<label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
+<button type="submit" class="btn btn-primary">Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label></form>
+<div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
+</section>
+<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button></div></header>
+<div id="scene-editor-host"></div><img id="scene-output" hidden alt="Finished scene composition"></section>
+<dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost">Cancel</button><button value="confirm" class="btn btn-primary">Continue</button></div></form></dialog>
+</main>
+<script src="render-scenes.js"></script><script src="render-art.js"></script><script src="render-paint.js"></script><script src="render-curves.js"></script><script src="render-objects.js"></script><script src="render-place-labels.js"></script><script src="render-lettering.js"></script><script src="render-recipes.js"></script><script src="map-documents.js"></script><script src="render-studio.js"></script><script src="scene-studio.js"></script>
+</body></html>

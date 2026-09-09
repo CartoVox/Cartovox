@@ -12,6 +12,27 @@ MODULE = Path(__file__).resolve().parents[1] / "web" / "render-recipes.js"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
+def test_scene_workspace_rejects_geographic_document_before_mutating_editor():
+    script = """
+      const api = require(process.argv[1]), catalog = JSON.parse(process.argv[2]);
+      const studio = {catalog, base: 'original', layers: ['scene'], appearance: {}};
+      const editor = api.create({document: {getElementById: () => null}, studio,
+        state: {}, changed() {}, sceneOnly: true});
+      const before = JSON.stringify(studio);
+      let rejected = false;
+      try {editor.loadDocument(catalog.recipes[0]);} catch (error) {
+        rejected = error.message.includes('local scene recipes');
+      }
+      if (!rejected || JSON.stringify(studio) !== before) throw Error('Geographic recipe changed the scene');
+      editor.dispose();
+      process.stdout.write('ok');
+    """
+    result = subprocess.run([NODE, '-e', script, str(MODULE), json.dumps(rs.catalog())],
+                            capture_output=True, text=True, check=True)
+    assert result.stdout == 'ok'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
 def test_browser_accepts_builtins_and_rejects_unsafe_or_incompatible_imports():
     script = """
       const api = require(process.argv[1]);

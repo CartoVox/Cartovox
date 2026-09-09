@@ -92,16 +92,18 @@ def preferred_data_root() -> Path | None:
 
 
 def _copy_world_library(source: Path, destination: Path) -> int:
-    """Copy, never move or overwrite, worlds when changing save location."""
-    source_worlds = source / "worlds"
-    destination_worlds = destination / "worlds"
-    if not source_worlds.is_dir():
-        destination_worlds.mkdir(parents=True, exist_ok=True)
-        return 0
-    destination_worlds.mkdir(parents=True, exist_ok=True)
-    children = list(source_worlds.iterdir())
-    conflicts = [child.name for child in children
-                 if (destination_worlds / child.name).exists()]
+    """Copy world and scene projects; return the number of copied worlds."""
+    entries = []
+    for library in ('worlds', 'scenes'):
+        source_library, destination_library = source / library, destination / library
+        if source_library.is_symlink() or destination_library.is_symlink():
+            raise ValueError('Library folders must not be symbolic links')
+        destination_library.mkdir(parents=True, exist_ok=True)
+        if source_library.is_dir():
+            entries.extend((child, destination_library / child.name, library)
+                           for child in source_library.iterdir())
+    conflicts = [f'{library}/{child.name}' for child, target, library in entries
+                 if target.exists() or target.is_symlink()]
     if conflicts:
         raise ValueError(
             "The selected folder already contains matching Atlas library "
@@ -109,16 +111,15 @@ def _copy_world_library(source: Path, destination: Path) -> int:
     copied = 0
     created: list[Path] = []
     try:
-        for child in children:
-            target = destination_worlds / child.name
+        for child, target, library in entries:
+            # Register partial copies too, so a failed copy cannot block retry.
+            created.append(target)
             if child.is_dir():
                 shutil.copytree(child, target)
-                created.append(target)
-                if not child.name.startswith("."):
+                if library == 'worlds' and not child.name.startswith("."):
                     copied += 1
             elif child.is_file():
                 shutil.copy2(child, target)
-                created.append(target)
     except (OSError, shutil.Error):
         for target in reversed(created):
             if target.is_dir():
@@ -149,10 +150,10 @@ def set_data_root_preference(target: Path, *, copy_worlds: bool = True) -> dict:
     if destination == current:
         return {"data_root": str(destination), "copied_worlds": 0,
                 "changed": False}
-    current_worlds = current / "worlds"
-    if destination == current_worlds or current_worlds in destination.parents:
+    if any(destination == current / library or current / library in destination.parents
+           for library in ('worlds', 'scenes')):
         raise ValueError(
-            "Choose a folder outside the current Worlds folder")
+            "Choose a folder outside the current Worlds and Scenes folders")
     copied = _copy_world_library(current, destination) if copy_worlds else 0
     pointer = storage_preference_path()
     pointer.parent.mkdir(parents=True, exist_ok=True)

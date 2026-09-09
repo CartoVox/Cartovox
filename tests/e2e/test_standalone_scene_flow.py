@@ -1,0 +1,73 @@
+"""Create, export, reopen and restore a scene without opening any world."""
+import shutil
+from contextlib import contextmanager
+import pytest
+
+pytestmark=pytest.mark.e2e
+
+
+@contextmanager
+def navigating(atlas_page):
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        yield
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+
+
+def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
+    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
+    page=atlas_page.page
+    with navigating(atlas_page):
+        page.get_by_role('link',name='Scenes and encounter maps',exact=True).click()
+        page.wait_for_url('**/scene-studio.html')
+    page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    page.locator('#scene-name').fill('Quiet tower')
+    page.locator('#scene-canvas').select_option('tall')
+    page.get_by_role('button',name='Create scene',exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    assert page.locator('#render-object-canvas').get_attribute('viewBox')=='0 0 1000 2000'
+    assert page.locator('[data-render-layer]').count() == 4
+    assert not page.locator('#render-palette').is_visible()
+    # Layer moves must cross hidden geographic entries in the stored order.
+    before = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
+    page.get_by_role('button',name='Move Scene paper up',exact=True).click()
+    after = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
+    assert after.index('scene') == before.index('scene') - 1
+    page.screenshot(path=str(tmp_path/'standalone-scene.png'),full_page=True)
+    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    page.locator('#render-object-kind').select_option('rectangle')
+    page.locator('#btn-object-add').click()
+    page.locator('#render-object-y').fill('75')
+    page.locator('#btn-object-apply').click()
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with page.expect_download() as downloaded:page.locator('#scene-backup').click()
+    backup=tmp_path/'tower.atlas-scene';downloaded.value.save_as(backup)
+    page.locator('#btn-render-bundle').click()
+    page.locator('#scene-output').wait_for(state='visible',timeout=60000)
+    assert page.locator('#scene-output').evaluate('el=>el.naturalHeight/el.naturalWidth')==2
+    scene_folder=next((atlas_page.server.data_root/'scenes').glob('scene_*'))
+    assert not list(scene_folder.rglob('*.npz')) and not (scene_folder/'world.json').exists()
+    page.locator('#scene-back').click()
+    page.get_by_role('button',name='Open Quiet tower',exact=True).wait_for()
+    with navigating(atlas_page):
+        page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open Quiet tower',exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    assert page.locator('#render-object-list option').count()==1
+    page.locator('#scene-back').click()
+    page.get_by_role('button',name='Move to trash',exact=True).click()
+    page.locator('#scene-confirm').get_by_role('button',name='Move to trash').click()
+    page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
+    page.get_by_text('Scene trash',exact=True).click()
+    page.get_by_role('button',name='Restore Quiet tower',exact=True).click()
+    page.get_by_role('button',name='Open Quiet tower',exact=True).wait_for()
+    page.locator('#scene-import').set_input_files(backup)
+    page.locator('#scene-title').get_by_text('Quiet tower (Imported)',exact=True).wait_for()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    assert page.locator('#render-object-list option').count()==1
+    assert len(list((atlas_page.server.data_root/'scenes').glob('scene_*')))==2
+    with navigating(atlas_page):
+        page.locator('#scene-world-library').click()
+        page.get_by_role('heading',name='World Library',exact=True).wait_for()

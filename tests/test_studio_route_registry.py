@@ -1,4 +1,5 @@
 from pathlib import Path
+from studio_routes.scenes import SCENE_ROUTES
 
 from studio_routes.registry import (
     ACTION_ROUTES, EXACT_ROUTES, GLOBAL_JOB_ROUTES, HISTORY_ROUTES,
@@ -30,6 +31,7 @@ def test_exact_registry_is_unique_and_inventory_matches_runtime():
         for route in (*ACTION_ROUTES, *WORLD_ACTION_ROUTES,
                       *GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES))
     dynamic.append(("POST", "/api/project-backup/import"))
+    dynamic.extend(SCENE_ROUTES)
     assert len(dynamic) == len(set(dynamic))
     assert {(row["method"], row["pattern"]) for row in route_inventory()} == (
         set(keys) | set(dynamic))

@@ -1,0 +1,179 @@
+"""Independent local scenes: no terrain archive, seed or simulated world."""
+import base64
+import io
+import json
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import time
+from uuid import uuid4
+import zipfile
+
+from .paths import data_root
+from .manifest import atomic_write_json
+from . import map_documents as documents
+
+FORMAT = 'atlas-scene-project'
+LAYERS = ('scene', 'objects', 'scene_grid', 'captions')
+MAX_ARCHIVE = 24 * 1024 * 1024
+MAX_FILES = 10000
+
+
+def root():
+    folder = Path(data_root()) / 'scenes'
+    if folder.is_symlink():
+        raise ValueError('Scene projects must stay inside their library')
+    return folder
+
+
+def resolve(identifier, *, trashed=False):
+    if not isinstance(identifier, str) or not re.fullmatch(r'scene_[0-9a-f]{32}', identifier):
+        raise ValueError('Invalid scene project ID')
+    parent = root() / '.trash' if trashed else root()
+    folder = parent / identifier
+    if parent.is_symlink() or root().is_symlink() or folder.is_symlink():
+        raise ValueError('Scene projects must stay inside their library')
+    if not folder.is_dir():
+        raise FileNotFoundError('Scene project not found')
+    return folder
+
+
+def metadata(folder):
+    path = folder / 'scene.json'
+    if path.is_symlink() or path.stat().st_size > 4096:
+        raise ValueError('Invalid scene project metadata')
+    value = json.loads(path.read_text())
+    if (not isinstance(value, dict) or value.get('format') != FORMAT or value.get('version') != 1
+            or not isinstance(value.get('name'), str) or not 1 <= len(value['name']) <= 80):
+        raise ValueError('Damaged or unsupported scene project')
+    return value
+
+
+def require_local(settings):
+    appearance = settings.get('appearance') if isinstance(settings, dict) else None
+    scene = appearance.get('scene') if isinstance(appearance, dict) else None
+    if (not isinstance(scene, dict) or scene.get('space') != 'local'
+            or not isinstance(settings.get('layers'), list) or not settings['layers']
+            or any(layer not in LAYERS for layer in settings['layers'])):
+        raise ValueError('Standalone scenes require Local scene units and scene paper, grid, objects or captions. Import a scene recipe or create a scene layout.')
+
+
+def require_capacity():
+    if len(list(root().glob('scene_*'))) >= 100:
+        raise ValueError('The scene library holds up to 100 projects. Move an unused scene to trash first.')
+
+
+@documents.synchronized
+def listing():
+    result = {'scenes': [], 'trash': [], 'damaged': []}
+    for category, parent in (('scenes', root()), ('trash', root() / '.trash')):
+        for folder in sorted(parent.glob('scene_*')):
+            try:
+                resolve(folder.name, trashed=category == 'trash')
+                item = metadata(folder)
+                result[category].append({**item, 'id': folder.name})
+            except (OSError, ValueError, TypeError):
+                result['damaged'].append(folder.name)
+    return result
+
+
+@documents.synchronized
+def create(name, canvas='square'):
+    from .map_scene import clean
+    if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
+        raise ValueError('Give the scene a name of 1–80 printable characters')
+    scene = clean({'canvas': canvas, 'space': 'local'})
+    require_capacity()
+    root().mkdir(parents=True, exist_ok=True)
+    identifier = 'scene_' + uuid4().hex
+    staged = Path(tempfile.mkdtemp(prefix='.create-', dir=root()))
+    try:
+        item = dict(format=FORMAT, version=1, id=identifier, name=name.strip(), created_at=time.time())
+        atomic_write_json(str(staged / 'scene.json'), item)
+        documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene}}))
+        staged.rename(root() / identifier)
+    except Exception:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise
+    return item
+
+
+@documents.synchronized
+def move(identifier, *, restore=False):
+    folder = resolve(identifier, trashed=restore)
+    if restore:
+        require_capacity()
+    destination = root() / identifier if restore else root() / '.trash' / identifier
+    if destination.parent.is_symlink():
+        raise ValueError('Scene trash must stay inside its library')
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.exists():
+        raise ValueError('A scene with this identity already exists')
+    folder.rename(destination)
+
+
+@documents.synchronized
+def export_backup(identifier):
+    folder = resolve(identifier)
+    metadata(folder)
+    output = io.BytesIO()
+    paths = [folder / 'scene.json', *sorted((folder / 'map_documents').iterdir())]
+    paths = [p for p in paths if not p.name.startswith('.tmp-')]
+    if len(paths) > MAX_FILES:
+        raise ValueError('This scene has too many history assets for one backup')
+    if sum(path.stat().st_size for path in paths) > documents.MAX_STORE_BYTES + 4096:
+        raise ValueError('This scene exceeds the supported backup size')
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for path in paths:
+            if path.is_symlink() or not path.is_file():
+                raise ValueError('The scene contains an unsupported asset')
+            archive.write(path, path.relative_to(folder).as_posix())
+    if output.tell() > MAX_ARCHIVE:
+        raise ValueError('Scene backups support up to 24 MiB compressed. Export individual recipes for larger projects.')
+    return output.getvalue()
+
+
+@documents.synchronized
+def import_backup(encoded):
+    require_capacity()
+    if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE * 4 // 3 + 4:
+        raise ValueError('Scene backups must be at most 24 MiB')
+    data = base64.b64decode(encoded, validate=True)
+    if len(data) > MAX_ARCHIVE:
+        raise ValueError('Scene backups must be at most 24 MiB')
+    root().mkdir(parents=True, exist_ok=True)
+    staged = Path(tempfile.mkdtemp(prefix='.import-', dir=root()))
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            items = archive.infolist()
+            names = [item.filename for item in items]
+            if (len(items) > MAX_FILES or len(names) != len(set(names))
+                    or sum(item.file_size for item in items) > documents.MAX_STORE_BYTES + 4096):
+                raise ValueError('Scene backup exceeds its supported contents')
+            for item in items:
+                name = item.filename
+                valid = name == 'scene.json' or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
+                if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError('Scene backup contains an unsafe path or link')
+                target = staged / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(item) as source, target.open('wb') as destination:
+                    shutil.copyfileobj(source, destination, 1024*1024)
+        item = metadata(staged)
+        index = documents.list_documents(staged)
+        if (index['damaged'] or not any(row['id'] == 'composition' for row in index['documents'])
+                or len(index['documents']) > documents.MAX_DOCUMENTS):
+            raise ValueError('Scene backup has missing or damaged documents')
+        for row in index['documents']:
+            doc = documents.read_document(staged, row['id'])
+            for revision in doc['history']:
+                require_local(documents.read_document(staged, row['id'], revision['revision'])['settings'])
+        item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
+        atomic_write_json(str(staged / 'scene.json'), item)
+        staged.rename(root() / item['id'])
+        return item
+    except Exception:
+        shutil.rmtree(staged, ignore_errors=True)
+        raise

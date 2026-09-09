@@ -418,9 +418,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return None
         return candidate
 
-    def _send_index(self):
+    def _send_index(self, filename="index.html"):
         """Serve the dashboard with this process's unguessable write token."""
-        index_path = os.path.join(WEB_DIR, "index.html")
+        index_path = os.path.join(WEB_DIR, filename)
         try:
             with open(index_path, "r", encoding="utf-8") as handle:
                 source = handle.read()
@@ -536,6 +536,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         if response is not None:
             return self._send_registered_response(response)
 
+        from studio_routes.scenes import dispatch_scene_route
+        response = dispatch_scene_route('GET', path, query=query,
+                                        context={'render_job': render_job_snapshot})
+        if response is not None:
+            return self._send_registered_response(response)
+
         response = dispatch_world_read_route(
             path, query=query, worlds_root=worlds_dir())
         if response is not None:
@@ -573,6 +579,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         if path == "/" or path == "/index.html":
             return self._send_index()
+        elif path == "/scene-studio.html":
+            return self._send_index('scene-studio.html')
         elif path.startswith("/"):
             web_root = os.path.realpath(WEB_DIR)
             static_file = os.path.realpath(os.path.join(
@@ -642,6 +650,12 @@ class StudioHandler(BaseHTTPRequestHandler):
         body, ok = self._read_json_body(json_limit)
         if not ok:
             return
+
+        from studio_routes.scenes import dispatch_scene_route
+        response = dispatch_scene_route('POST', path, body=body,
+            context={'render_job': render_job_snapshot, 'launch_render': _launch_render_job})
+        if response is not None:
+            return self._send_registered_response(response)
 
         response = dispatch_exact_route("POST", path, body=body)
         if response is not None:
