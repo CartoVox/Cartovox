@@ -14,6 +14,7 @@ from studio_routes.create import (
 from studio_routes.creation import (
     get_creation_checklist, post_creation_checklist,
 )
+from studio_routes.structures import get_structures, post_structures, get_structure_preview
 from studio_routes.parsers import JsonResponse
 from studio_routes.read import (
     get_app_info, get_app_state, get_build_history, get_erosion_lab_catalog,
@@ -67,6 +68,9 @@ class ExactRoute:
 
 
 EXACT_ROUTES = (
+    ExactRoute("GET", "/api/structure-library", get_structures, "query"),
+    ExactRoute("POST", "/api/structure-library", post_structures, "body"),
+    ExactRoute("GET", "/api/structure-library/preview", get_structure_preview, "query"),
     ExactRoute("GET", "/api/health", get_health),
     ExactRoute("GET", "/api/app-state", get_app_state,
                "context", "active_jobs"),

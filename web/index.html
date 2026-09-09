@@ -2493,6 +2493,36 @@
                       <button id="btn-structure-clear" type="button" class="text-btn" disabled>Unload structure</button>
                     </div>
                     <p id="render-structure-status" role="status"></p>
+                    <details id="structure-library-panel" class="structure-library"><summary>Saved structure library</summary>
+                      <p class="side-note">Shared by all worlds and scenes on this device. Save a selection using Structure name above, or save the loaded structure. Library copies include their artwork and survive reloads.</p>
+                      <label>Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland"></label>
+                      <div class="btn-row">
+                        <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm">Save selection to library</button>
+                        <button id="btn-library-save-loaded" type="button" class="btn btn-ghost btn-sm" disabled>Save loaded structure to library</button>
+                      </div>
+                      <div class="render-row">
+                        <label>Find saved structures <input id="structure-library-search" type="search" placeholder="Name, tags or source"></label>
+                        <label>Library view <select id="structure-library-filter"><option value="active">Saved structures</option><option value="trash">Trash</option></select></label>
+                      </div>
+                      <button id="btn-library-refresh" type="button" class="btn btn-ghost btn-sm">Refresh structure library</button>
+                      <label>Saved structure <select id="structure-library-list" size="4"></select></label>
+                      <img id="structure-library-preview" alt="Saved structure preview" hidden>
+                      <p id="structure-library-info"></p>
+                      <div class="render-row">
+                        <label>Saved structure name <input id="structure-library-name" maxlength="80"></label>
+                        <label>Saved structure tags <input id="structure-library-tags" maxlength="160"></label>
+                      </div>
+                      <div class="btn-row">
+                        <button id="btn-library-metadata" type="button" class="btn btn-ghost btn-sm">Save name and tags</button>
+                        <button id="btn-library-load" type="button" class="btn btn-ghost btn-sm">Load saved structure</button>
+                        <button id="btn-library-export" type="button" class="btn btn-ghost btn-sm">Export saved structure</button>
+                        <button id="btn-library-trash" type="button" class="text-btn">Move structure to trash</button>
+                        <button id="btn-library-restore" type="button" class="btn btn-ghost btn-sm" hidden>Restore structure</button>
+                        <button id="btn-library-delete" type="button" class="text-btn" hidden>Remove permanently</button>
+                      </div>
+                      <p id="structure-library-status" role="status"></p>
+                      <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
+                    </details>
                     <p class="side-note">Copies keep hidden objects and locks. Uncheck grouping to preserve the original groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded files are session-only until placed or exported.</p>
                   </details>
                   <div class="render-row">
@@ -4976,7 +5006,7 @@
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
   <script src="render-objects.js"></script>
-  <script src="render-structures.js"></script>
+  <script src="render-structures.js"></script><script src="render-structure-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
   <script src="render-recipes.js"></script>

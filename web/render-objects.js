@@ -130,7 +130,7 @@
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0, activeLayer = 'base';
+    let structure = null, structureLoad = 0, activeLayer = 'base', structureLibrary = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const chosen = () => objects().filter(item => selection.has(item.id));
@@ -561,6 +561,7 @@
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
       node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
+      structureLibrary?.sync();
     }
 
     function render() {
@@ -607,6 +608,7 @@
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
+      structureLibrary?.sync();
       fields();
       draw();
     }
@@ -1124,6 +1126,7 @@
       if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
       if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
       if (node('btn-structure-clear')) node('btn-structure-clear').disabled = !structure;
+      structureLibrary?.sync();
       const option = node('render-object-mode')?.querySelector('option[value="structure"]');
       if (option) option.disabled = !structure;
     }
@@ -1197,6 +1200,13 @@
     }
 
     function init() {
+      const libraryTools = isNode ? require('./render-structure-library.js') : globalThis.AtlasStructureLibrary;
+      structureLibrary = libraryTools.create({document: doc, request, URL: urls, catalog: () => studio.catalog,
+        capture: () => structureTools.capture(node('render-structure-name').value, ordered().filter(item => selection.has(item.id)), assets(), canvasHeight(), studio.catalog),
+        loaded: () => structure, owner: () => studio.appearance, loadVersion: () => structureLoad, canCapture: () => !!selection.size,
+        confirm: requestConfirmation,
+        onLoad: value => { structureLoad++; structure = value; structureStatus(); }});
+      structureLibrary.init();
       initDrawingLayers();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
@@ -1377,6 +1387,7 @@
     }
 
     function dispose() {
+      structureLibrary?.dispose(); structureLibrary = null;
       alive = false;
       structure = null; structureLoad++;
       cancelFrame();

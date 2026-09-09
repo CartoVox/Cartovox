@@ -1,0 +1,113 @@
+/* Shared on-disk structure catalog; maps retain independent placed copies. */
+(function(root,factory){const api=factory();
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  if(root)root.AtlasStructureLibrary=api;
+}(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  function create({document:doc,request,URL:urls,catalog,capture,loaded,onLoad,owner,loadVersion,confirm,canCapture}) {
+    const node=id=>doc.getElementById(id), listeners=[];
+    let entries=[], selected='', ready=false, busy=false, alive=true, metadataKey='';
+    const status=text=>{if(alive)node('structure-library-status').textContent=text;};
+    const current=()=>entries.find(entry=>entry.id===selected);
+    const tools=()=>globalThis.AtlasRenderStructures;
+    const images=()=>globalThis.AtlasRenderArt;
+    function listen(id,event,fn){const el=node(id);if(!el)return;el.addEventListener(event,fn);listeners.push([el,event,fn]);}
+    async function json(url,body){
+      const response=await request(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+      const value=await response.json();if(!response.ok)throw Error(value.error||'Structure library request failed.');return value;
+    }
+    function sync(){
+      if(!node('structure-library-panel'))return;
+      const entry=current();
+      for(const id of ['btn-library-refresh','structure-library-search','structure-library-filter','structure-library-list'])node(id).disabled=busy;
+      node('btn-library-save-selection').disabled=busy||!canCapture();
+      node('btn-library-save-loaded').disabled=busy||!loaded();
+      for(const id of ['btn-library-load','btn-library-export','btn-library-metadata','structure-library-name','structure-library-tags'])node(id).disabled=busy||!entry;
+      node('btn-library-trash').hidden=!entry||entry.trashed;node('btn-library-trash').disabled=busy||!entry;
+      node('btn-library-restore').hidden=!entry?.trashed;node('btn-library-restore').disabled=busy||!entry;
+      node('btn-library-delete').hidden=!entry?.trashed;node('btn-library-delete').disabled=busy||!entry;
+    }
+    function render(){
+      if(!alive)return;
+      const query=node('structure-library-search').value.trim().toLowerCase(), trash=node('structure-library-filter').value==='trash';
+      const matches=entries.filter(entry=>entry.trashed===trash&&`${entry.name} ${entry.tags} ${entry.source.name}`.toLowerCase().includes(query));
+      if(!matches.some(entry=>entry.id===selected))selected=matches[0]?.id||'';
+      const list=node('structure-library-list');list.replaceChildren();
+      for(const entry of matches){const option=doc.createElement('option');option.value=entry.id;option.textContent=`${entry.name} · ${entry.objects} objects`;list.append(option);}
+      list.value=selected;
+      const entry=current(), key=entry?`${entry.id}:${entry.revision}`:'';
+      if(key!==metadataKey){
+        metadataKey=key;
+        node('structure-library-name').value=entry?.name||'';node('structure-library-tags').value=entry?.tags||'';
+        const preview=node('structure-library-preview');preview.hidden=!entry;
+        if(entry)preview.src=`/api/structure-library/preview?id=${encodeURIComponent(entry.id)}&revision=${entry.revision}`;
+        else preview.removeAttribute('src');
+      }
+      node('structure-library-info').textContent=entry
+        ? `${entry.objects} objects · ${entry.images} images · ${entry.source.kind==='selection'?'Selection from':'Loaded structure:'} ${entry.source.name} · saved ${new Date(entry.created_at*1000).toLocaleDateString()}. Preview omits hidden objects.`
+        : ready?'No matching saved structures. Save a selection, or load a file above and save it to the library.':'Open this library to read saved structures.';
+      sync();
+    }
+    async function refreshData(preferred=''){
+      const result=await json('/api/structure-library');if(!alive)return;
+      entries=result.entries;ready=true;if(preferred)selected=preferred;render();
+      status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
+    }
+    async function run(action){
+      if(busy||!alive)return;busy=true;sync();
+      try{await action();}catch(error){status(error.message+' Refresh the library to retry.');}
+      finally{busy=false;if(alive)sync();}
+    }
+    async function read(entry){
+      const result=await json(`/api/structure-library?id=${encodeURIComponent(entry.id)}`);
+      const value=tools().validate(result.structure,catalog());
+      await images().verifyImages(value.assets);return value;
+    }
+    function download(value){
+      const url=urls.createObjectURL(new Blob([tools().encode(value)],{type:'application/json'}));
+      const link=doc.createElement('a');link.href=url;link.download=`${value.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.atlas-structure.json`;
+      doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
+    }
+    function save(fromSelection){return run(async()=>{
+      const structure=fromSelection?capture():loaded();if(!structure)throw Error('Load a structure file first.');
+      const source={kind:fromSelection?'selection':'loaded',name:fromSelection?(node('map-document-name')?.value||'Map selection').slice(0,120):structure.name};
+      const tags=node('structure-library-save-tags').value;
+      status('Saving structure to this device…');
+      const result=await json('/api/structure-library',{action:'save',structure,tags,source});
+      if(!alive)return;
+      node('structure-library-filter').value='active';node('structure-library-search').value='';
+      await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared structure library. Map artwork is unchanged.`);
+    });}
+    function mutate(action){return run(async()=>{
+      const entry=current();if(!entry)return;
+      const body={action,id:entry.id,revision:entry.revision,name:node('structure-library-name').value,tags:node('structure-library-tags').value};
+      if(action==='delete'){
+        if(!confirm||!await confirm({eyebrow:'Structure library',title:`Permanently remove “${entry.name}”?`,description:'This removes the saved library entry and cannot be undone. Export it first to keep a portable copy. Objects already placed on maps are unaffected.',confirmLabel:'Remove permanently'}))return;
+        if(!alive)return;
+      }
+      status('Updating library…');await json('/api/structure-library',body);if(!alive)return;
+      await refreshData();
+      status(action==='trash'?'Moved to library trash. Choose Trash to restore it. Placed copies are unaffected.':action==='restore'?'Restored. Choose Saved structures to use it.':action==='delete'?'Library entry permanently removed. Placed copies are unaffected.':'Saved library name and tags. Existing placements and already loaded copies keep their own names.');
+    });}
+    function init(){
+      if(!node('structure-library-panel'))return;
+      listen('structure-library-panel','toggle',()=>{if(node('structure-library-panel').open&&!ready)run(()=>refreshData());});
+      listen('btn-library-refresh','click',()=>run(()=>refreshData()));
+      listen('structure-library-search','input',render);listen('structure-library-filter','change',render);
+      listen('structure-library-list','change',event=>{selected=event.target.value;render();});
+      listen('btn-library-save-selection','click',()=>save(true));listen('btn-library-save-loaded','click',()=>save(false));
+      listen('btn-library-load','click',()=>run(async()=>{
+        const entry=current(), previousOwner=owner(), previousLoad=loadVersion();if(!entry)return;status('Loading saved structure…');
+        const value=await read(entry);if(!alive)return;
+        if(owner()!==previousOwner||loadVersion()!==previousLoad){status('Map or loaded structure changed during loading. Choose Load saved structure again in this map.');return;}
+        onLoad(value);status(`Loaded ${value.name}. Use Place on canvas or Place at center above.`);
+      }));
+      listen('btn-library-export','click',()=>run(async()=>{const entry=current();if(!entry)return;const value=await read(entry);if(alive){download(value);status(`Exported ${value.name} as a portable structure file.`);}}));
+      for(const action of ['metadata','trash','restore','delete'])listen('btn-library-'+action,'click',()=>mutate(action));
+      listen('structure-library-preview','error',()=>{node('structure-library-preview').hidden=true;status('Preview unavailable. Refresh or export the saved structure to inspect it.');});
+      render();
+    }
+    return {init,sync,dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
+  }
+  return {create};
+}));

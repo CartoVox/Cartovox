@@ -1,6 +1,7 @@
 # Private author material and generated worlds
 worlds/
 /scenes/
+/structure-library/
 *.atlas-scene
 tracing-drafts/
 out/
