@@ -2,6 +2,7 @@
 import base64
 import io
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -45,9 +46,18 @@ def metadata(folder):
         raise ValueError('Invalid scene project metadata')
     value = json.loads(path.read_text())
     if (not isinstance(value, dict) or value.get('format') != FORMAT or value.get('version') != 1
-            or not isinstance(value.get('name'), str) or not 1 <= len(value['name']) <= 80):
+            or not isinstance(value.get('name'), str) or not 1 <= len(value['name']) <= 80
+            or not value['name'].strip() or any(ord(c) < 32 for c in value['name'])
+            or type(value.get('created_at')) not in (int, float)
+            or not math.isfinite(value['created_at'])):
         raise ValueError('Damaged or unsupported scene project')
     from .scene_links import clean
+    from .scene_hierarchy import clean as clean_parent
+    if type(value.get('parent_revision', 0)) is not int or value.get('parent_revision', 0) < 0:
+        raise ValueError('Invalid parent scene revision')
+    for key in ('parent', 'source_parent'):
+        if value.get(key) is not None:
+            value[key] = clean_parent(value[key])
     if type(value.get('link_revision', 0)) is not int or value.get('link_revision', 0) < 0:
         raise ValueError('Invalid scene link revision')
     for key in ('link', 'source_link'):
@@ -88,7 +98,7 @@ def listing(world_id=None, region_id=None, feature_id=None):
 
 
 @documents.synchronized
-def create(name, canvas='square'):
+def create(name, canvas='square', parent_id=''):
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
@@ -99,6 +109,8 @@ def create(name, canvas='square'):
     staged = Path(tempfile.mkdtemp(prefix='.create-', dir=root()))
     try:
         item = dict(format=FORMAT, version=1, id=identifier, name=name.strip(), created_at=time.time())
+        from .scene_hierarchy import attach_new
+        attach_new(item, parent_id)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
             'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene}}))
@@ -114,6 +126,8 @@ def move(identifier, *, restore=False):
     folder = resolve(identifier, trashed=restore)
     if restore:
         require_capacity()
+        from .scene_hierarchy import active_rows, validate_forest
+        validate_forest({**active_rows(), identifier: {**metadata(folder), 'id': identifier}})
     destination = root() / identifier if restore else root() / '.trash' / identifier
     if destination.parent.is_symlink():
         raise ValueError('Scene trash must stay inside its library')
@@ -199,6 +213,9 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
                 item['source_link'] = item.pop('link')
         elif world_rebind:
             raise ValueError('The embedded scene has no world link')
+        if item.get('parent'):
+            item['source_parent'] = item.pop('parent')
+        item['parent_revision'] = 0
         item['link_revision'] = 0
         atomic_write_json(str(staged / 'scene.json'), item)
         staged.rename(destination_root / item['id'])

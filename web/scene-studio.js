@@ -93,6 +93,53 @@ let renderStudioDomain;
     })();
     return linkSaving;
   }
+  let hierarchyEpoch=0, hierarchyRevision=0, hierarchyBusy=false, navigationBusy=false, hierarchyReady=false;
+  const parentStatus=text=>{node('scene-parent-status').textContent=text;};
+  function hierarchyControls(disabled) {
+    for(const id of ['scene-parent','scene-parent-save','scene-child-submit']) node(id).disabled=disabled||!hierarchyReady;
+    node('scene-parent-refresh').disabled=disabled;
+  }
+  function sceneButton(scene, host) {
+    const button=document.createElement('button');button.type='button';button.className='btn btn-ghost';
+    button.textContent=scene.name;button.setAttribute('aria-label','Open scene '+scene.name);
+    button.addEventListener('click',async()=>{
+      if(navigationBusy)return;
+      button.disabled=true;
+      try{await openScene(scene);}catch(error){parentStatus(error.message);}finally{button.disabled=false;}
+    });host.append(button);
+  }
+  function showHierarchy(data) {
+    hierarchyRevision=data.revision;hierarchyReady=true;
+    choices('scene-parent',data.choices,data.parent?.id,data.parent?.name);
+    parentStatus(data.message);
+    const source=node('scene-parent-source');source.hidden=!data.source_parent;
+    source.textContent=data.source_parent?'Original parent: '+data.source_parent.name:'';
+    const ancestors=node('scene-ancestors');ancestors.replaceChildren();
+    for(const scene of data.ancestors)sceneButton(scene,ancestors);
+    const current=document.createElement('span');current.textContent=node('scene-title').textContent;current.setAttribute('aria-current','page');ancestors.append(current);
+    const children=node('scene-children');children.replaceChildren();
+    for(const scene of data.children)sceneButton(scene,children);
+    if(!data.children.length)children.textContent='No child scenes yet.';
+  }
+  async function loadHierarchy() {
+    const identifier=state.activeWorldId,epoch=++hierarchyEpoch;
+    hierarchyReady=false;hierarchyControls(true);parentStatus('Opening scene navigation…');
+    node('scene-ancestors').replaceChildren();node('scene-children').replaceChildren();
+    choices('scene-parent',[]);node('scene-parent-source').hidden=true;
+    try{const data=await json(`/api/scenes/${identifier}/hierarchy`);if(epoch===hierarchyEpoch)showHierarchy(data);}
+    catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message+'. Refresh scene navigation to retry.');}
+    finally{if(epoch===hierarchyEpoch)hierarchyControls(false);}
+  }
+  async function saveParent() {
+    if(hierarchyBusy||!hierarchyReady)return;
+    hierarchyBusy=true;hierarchyControls(true);
+    const identifier=state.activeWorldId,epoch=hierarchyEpoch;
+    try {
+      const data=await json(`/api/scenes/${identifier}/hierarchy`,{revision:hierarchyRevision,parent_id:node('scene-parent').value});
+      if(epoch===hierarchyEpoch)showHierarchy(data);
+    } catch(error){if(epoch===hierarchyEpoch)parentStatus(error.message);}
+    finally{hierarchyBusy=false;if(epoch===hierarchyEpoch)hierarchyControls(false);}
+  }
   const endpoint = value => {
     const url = new URL(value, location.href);
     if (url.origin !== location.origin) throw Error('Scene requests must stay on this Atlas server.');
@@ -154,16 +201,20 @@ let renderStudioDomain;
     node('render-textures').previousElementSibling.hidden = true;
   }
   async function openScene(scene) {
-    if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
-    state.activeWorldId = scene.id;
-    node('scene-title').textContent = scene.name;
-    node('scene-library').hidden = true; node('scene-editor').hidden = false;
-    node('scene-filter').hidden = true;
-    node('scene-output').hidden = true;
-    node('render-studio').open = true;
-    await renderStudioDomain.open(); hideWorldControls();
-    await loadLink();
-    status('Maps, artwork and recent versions are stored with this scene.');
+    if(navigationBusy || hierarchyBusy) throw Error('Wait for the current scene operation to finish.');
+    navigationBusy=true;
+    try {
+      if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
+      state.activeWorldId = scene.id;
+      node('scene-title').textContent = scene.name;
+      node('scene-library').hidden = true; node('scene-editor').hidden = false;
+      node('scene-filter').hidden = true;
+      node('scene-output').hidden = true;
+      node('render-studio').open = true;
+      await renderStudioDomain.open(); hideWorldControls();
+      await Promise.all([loadLink(),loadHierarchy()]);
+      status('Maps, artwork and recent versions are stored with this scene.');
+    } finally {navigationBusy=false;}
   }
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}`);
@@ -171,11 +222,20 @@ let renderStudioDomain;
     node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
-      for (const scene of data[key]) {
+      const rows=new Map(data[key].map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
+      function parentInView(scene){const parent=rows.get(scene.parent?.id);return parent&&parent.created_at===scene.parent.created_at?parent:null;}
+      function visit(scene,depth){if(visited.has(scene.id))return;visited.add(scene.id);ordered.push({...scene,depth});
+        for(const child of data[key])if(parentInView(child)?.id===scene.id)visit(child,depth+1);}
+      for(const scene of data[key])if(!parentInView(scene))visit(scene,0);
+      for(const scene of data[key])visit(scene,0);
+      for (const scene of ordered) {
         const row = document.createElement('article'); row.className = 'scene-card';
+        row.style.marginInlineStart=`${Math.min(scene.depth,3)*12}px`;
         const name = document.createElement('strong'); name.textContent = scene.name; row.append(name);
         const context = document.createElement('p'); context.className = 'side-note';
         context.textContent = scene.link ? [scene.link.world_name, scene.link.region_name, scene.link.feature_name].filter(Boolean).join(' → ') : 'Independent scene';
+        if(scene.parent)context.textContent+=' · Inside '+scene.parent.name+(parentInView(scene)?'':' (outside this view or unavailable)');
+        if(scene.source_parent&&!scene.parent)context.textContent+=' · Original parent: '+scene.source_parent.name;
         row.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         function button(label, callback) {
@@ -186,7 +246,7 @@ let renderStudioDomain;
         if (key === 'scenes') {
           button('Open ' + scene.name, () => openScene(scene));
           button('Move to trash', async () => {
-            if (!await confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later.`, confirmLabel: 'Move to trash'})) return;
+            if (!await confirmation({title: 'Move scene to trash?', description: `${scene.name} and its documents can be restored later. Child scenes stay in the library and keep their parent reference.`, confirmLabel: 'Move to trash'})) return;
             await json(`/api/scenes/${scene.id}/trash`, {}); await refresh();
           });
         } else button('Restore ' + scene.name, async () => { await json(`/api/scenes/${scene.id}/restore`, {}); await refresh(); });
@@ -215,6 +275,20 @@ let renderStudioDomain;
     renderStudioDomain.init();
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => await saveLink() && await flushDocuments()};
+    node('scene-parent').addEventListener('change',()=>parentStatus('Parent choice is not applied. Choose Save parent to move this scene.'));
+    node('scene-parent-save').addEventListener('click',saveParent);
+    node('scene-parent-refresh').addEventListener('click',loadHierarchy);
+    node('scene-child-create').addEventListener('submit',async event=>{
+      event.preventDefault();if(hierarchyBusy||navigationBusy)return;
+      hierarchyBusy=true;hierarchyControls(true);
+      const parent=state.activeWorldId;
+      try {
+        if(!await renderStudioDomain.flush())throw Error('Save the current map before creating a child scene.');
+        const result=await json('/api/scenes',{name:node('scene-child-name').value,canvas:node('scene-child-canvas').value,parent_id:parent});
+        node('scene-child-name').value='';hierarchyBusy=false;await openScene(result.scene);
+      }catch(error){parentStatus(error.message);}
+      finally{hierarchyBusy=false;hierarchyControls(false);}
+    });
     node('scene-link-world').addEventListener('change', async () => {
       linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
       await linkTargets(node('scene-link-world').value, {}, ++linkEpoch);
@@ -248,9 +322,10 @@ let renderStudioDomain;
     });
     node('scene-back').addEventListener('click', async () => {
       try {
+        if(navigationBusy||hierarchyBusy)throw Error('Wait for the current scene operation to finish.');
         if (!await renderStudioDomain.flush()) throw Error('The scene has unsaved edits. Retry saving or export a recipe.');
         state.activeWorldId = null;
-        ++linkEpoch;
+        ++linkEpoch; ++hierarchyEpoch;
         node('scene-editor').hidden = true; node('scene-library').hidden = false; await refresh();
       } catch (e) { status(e.message); }
     });

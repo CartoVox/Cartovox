@@ -14,6 +14,22 @@
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button></div></header>
+<section id="scene-navigation" aria-label="Scene navigation">
+<nav id="scene-ancestors" aria-label="Parent scenes"></nav>
+<p id="scene-parent-status" role="status">Opening scene navigation…</p>
+<p id="scene-parent-source" hidden></p>
+<details id="scene-parent-options"><summary>Change parent scene</summary>
+<div class="scene-create"><label>Parent scene<select id="scene-parent"></select></label>
+<button id="scene-parent-save" class="btn btn-ghost" type="button">Save parent</button>
+<button id="scene-parent-refresh" class="btn btn-ghost" type="button">Refresh scene navigation</button></div>
+<p class="side-note">Choose a parent to organize this scene. Up to eight levels; world links and artwork stay independent. Save parent applies the choice. Refresh discards an unapplied choice.</p></details>
+<h3>Child scenes</h3><div id="scene-children" class="btn-row"></div>
+<details id="scene-child-options"><summary>Create a child scene</summary>
+<form id="scene-child-create" class="scene-create"><label>Child scene name<input id="scene-child-name" maxlength="80" placeholder="Tavern interior" required></label>
+<label>Child canvas<select id="scene-child-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
+<button id="scene-child-submit" class="btn btn-primary" type="submit">Create child scene</button></form>
+<p class="side-note">Export scene backup includes only this scene and its parent reference. Export child scenes separately. Imported scenes need an explicit parent choice to reconnect.</p></details>
+</section>
 <details id="scene-context" open><summary>World, region and place</summary>
 <p id="scene-link-status" class="side-note" role="status">Opening saved link…</p>
 <p id="scene-link-source" class="side-note" hidden></p>

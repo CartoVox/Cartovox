@@ -19,3 +19,14 @@
 
 .scene-context-actions { flex-wrap: wrap; }
 .scene-context-actions .btn { white-space: normal; }
+
+#scene-navigation { margin-bottom:20px; padding:12px; border:1px solid var(--line); border-radius:8px; }
+#scene-ancestors, #scene-children { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+#scene-ancestors > :not(:last-child)::after { content:' →'; }
+#scene-navigation .btn { white-space:normal; overflow-wrap:anywhere; }
+#scene-navigation p, .scene-card { overflow-wrap:anywhere; }
+#scene-navigation .scene-create { align-items:end; justify-content:flex-start; }
+#scene-navigation .scene-create label { min-width:0; }
+
+#scene-navigation details { margin:10px 0; }
+#scene-navigation details > .scene-create { margin-top:12px; }
