@@ -61,5 +61,86 @@
     const clean=objects.validate([...existing,...placed],catalog,assets);
     return {objects:clean,assets,ids:placed.map(o=>o.id),adjusted:cx!==x||cy!==y};
   }
-  return {validate,capture,encode,place,FILE_BYTES};
+  // Original top-down vector assemblies. Every visible detail is an ordinary
+  // editable object; no external images, catalog entries or runtime links.
+  const kitPalettes = {
+    clay: {name:'Clay and linen', roof:'#a35d43', light:'#c98660', dark:'#754b3a', cloth:'#ead9b5', leaves:'#829367'},
+    slate: {name:'Slate and blue', roof:'#586e7b', light:'#8799a0', dark:'#3c505d', cloth:'#d3dfdf', leaves:'#75937e'},
+    moss: {name:'Moss and cream', roof:'#647857', light:'#91a079', dark:'#465b41', cloth:'#e4dfbe', leaves:'#91a079'},
+  };
+  function starterKit(catalog, palette='clay') {
+    if (!Object.hasOwn(kitPalettes,palette)) throw Error('Choose a village kit palette.');
+    const p=kitPalettes[palette], ink='#493f35', stone='#b9b09c', wood='#ad8555';
+    const entries=[];
+    function piece(id,name,category,description,build) {
+      const items=[];
+      function add(kind,label,x,y,w,h,fill,extra={}) {
+        items.push({...clone(catalog.object_defaults),id:`kit-${id}-${items.length+1}`,
+          kind,name:label,x:50+x/10,y:50+y/10,size:h/10,aspect:w/h,
+          fill,stroke:ink,width:2,group:'kit-'+id,layer:'base',...extra});
+      }
+      const rect=(label,x,y,w,h,fill,extra)=>add('rectangle',label,x,y,w,h,fill,extra);
+      const oval=(label,x,y,w,h,fill,extra)=>add('ellipse',label,x,y,w,h,fill,extra);
+      const line=(label,x,y,length,angle=0,color=ink,width=2)=>add('line',label,x,y,length,length,'none',{angle,stroke:color,width});
+      function roof(label,x,y,w,h) {
+        rect(label+' stone footing',x,y,w+20,h+20,stone);
+        add('polygon',label+' sunlit roof',x,y,w,h,p.light,{points:[[-1,-1],[0,-1],[0,1],[-1,1]]});
+        add('polygon',label+' shaded roof',x,y,w,h,p.roof,{points:[[0,-1],[1,-1],[1,1],[0,1]]});
+        line(label+' ridge',x,y,h,90,p.dark,4);
+        for(const offset of [-.28,0,.28]) line(label+' roof course',x,y+offset*h,w,0,p.dark,1);
+        rect(label+' chimney',x+w*.25,y-h*.27,30,35,stone);
+        rect(label+' chimney opening',x+w*.25,y-h*.27,25,25,p.dark);
+      }
+      build({rect,oval,line,roof,add});
+      const structure=validate({format:'atlas-map-structure',version:1,
+        name:`${name} — ${p.name}`,canvas_height:1000,assets:[],objects:items},catalog);
+      entries.push({id,name,category,description,structure});
+    }
+    piece('cottage','Timber cottage','buildings','Pitched roof, chimney and a small front step.',({roof,rect})=>{
+      rect('Cottage front step',0,88,70,30,stone); roof('Cottage',0,0,170,140);
+    });
+    piece('longhouse','Village longhouse','buildings','A long roof with an entrance porch.',({roof,rect,line})=>{
+      rect('Longhouse porch',100,25,60,80,wood);line('Porch boards',100,25,60,0,p.dark,3);
+      roof('Longhouse',0,0,160,220);
+    });
+    piece('workshop','Awning workshop','buildings','A compact workshop with a striped working canopy.',({roof,rect,line})=>{
+      roof('Workshop',0,-25,180,160);rect('Workshop canopy',0,90,180,60,p.cloth);
+      for(const x of [-60,0,60])rect('Canopy stripe',x,90,25,60,p.roof);
+      line('Canopy front beam',0,120,190,0,wood,5);
+    });
+    piece('shrine','Wayside shrine','buildings','Stone steps, an apsidal roof and a ridge finial.',({roof,rect,oval,line})=>{
+      rect('Shrine lower step',0,108,100,30,stone);rect('Shrine upper step',0,86,80,25,'#d5cbb5');
+      oval('Shrine apse footing',0,-65,145,125,stone);oval('Shrine apse roof',0,-65,125,105,p.roof);
+      roof('Shrine',0,0,125,150);line('Shrine finial crossbar',0,-20,45,0,p.cloth,4);
+      line('Shrine finial upright',0,-20,65,90,p.cloth,4);
+    });
+    piece('market','Market stall','street','Striped canopy, produce baskets and a wooden counter.',({rect,oval,line})=>{
+      rect('Market counter',0,55,150,40,wood);rect('Market canopy',0,-10,170,95,p.cloth);
+      for(const x of [-60,0,60])rect('Market canopy stripe',x,-10,25,95,p.roof);
+      line('Market canopy beam',0,37.5,180,0,p.dark,4);
+      for(const [x,color]of [[-45,'#ad6650'],[0,'#829367'],[45,'#d8b55c']])oval('Produce basket',x,57,30,25,color);
+    });
+    piece('well','Stone well','street','A circular stone curb, water and a crossbeam.',({oval,line})=>{
+      oval('Well paved apron',0,0,145,145,'#d5cbb5');oval('Well stone curb',0,0,110,110,stone);
+      oval('Well water',0,0,70,70,'#638a95');
+      for(const angle of [0,90,180,-90]) {const r=angle*Math.PI/180;line('Well stone joint',45*Math.cos(r),45*Math.sin(r),25,angle,ink,1);}
+      line('Well crossbeam',0,0,130,0,wood,8);line('Well rope',0,17,35,90,p.cloth,2);
+    });
+    piece('garden','Kitchen garden','landscape','Four planted beds with a central path.',({rect,oval})=>{
+      rect('Garden enclosure',0,0,190,160,wood);rect('Garden gravel path',0,0,175,145,'#d5cbb5');
+      for(const x of [-47,47])for(const y of [-37,37]){
+        rect('Garden soil bed',x,y,70,50,'#79624c');
+        for(const dx of [-20,20])oval('Leafy crop',x+dx,y,25,30,p.leaves,{stroke:'#465b41'});
+      }
+    });
+    piece('cart','Handcart','street','Wooden boards, two wheels and long handles.',({rect,oval,line})=>{
+      line('Cart left handle',-28,60,80,90,wood,6);line('Cart right handle',28,60,80,90,wood,6);
+      oval('Cart left wheel',-58,0,25,65,p.dark);oval('Cart right wheel',58,0,25,65,p.dark);
+      rect('Cart bed',0,0,95,100,wood);
+      for(const x of [-30,0,30])line('Cart board seam',x,0,90,90,p.dark,1);
+      rect('Cart cargo',0,-10,50,45,p.cloth);
+    });
+    return entries;
+  }
+  return {validate,capture,encode,place,FILE_BYTES,starterKit,kitPalettes};
 }));

@@ -8948,3 +8948,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-arrangement .btn-row { flex-wrap: wrap; }
 .render-arrangement select { max-width: 100%; }
 .render-arrangement p { overflow-wrap: anywhere; }
+
+.render-kit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; margin:12px 0; }
+.render-kit-card { display:flex; flex-direction:column; align-items:stretch; gap:7px; padding:10px; min-width:0; border:1px solid var(--line); border-radius:8px; color:inherit; background:var(--panel); text-align:left; cursor:pointer; }
+.render-kit-card:hover { border-color:var(--accent); }
+.render-kit-card:focus-visible { outline:3px solid #2879cd; outline-offset:2px; }
+.render-kit-card svg { width:100%; height:125px; background:#e8e3d6; border-radius:5px; }
+.render-kit-card span { font-size:12px; line-height:1.45; }
+.render-kit select { max-width:100%; }
+.render-kit p, .render-kit-card { overflow-wrap:anywhere; }

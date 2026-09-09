@@ -2524,6 +2524,16 @@
                   </details>
                   <details class="render-structures"><summary>Reusable structures</summary>
                     <p class="side-note">Select a building, room or collection of objects and save it as a portable structure. Load the file in any map, then place copies. Only referenced art is included; map backgrounds, captions and lore stay with their map.</p>
+                    <details id="render-kit-panel" class="render-kit"><summary>Original village kit</summary>
+                      <p>Eight top-down buildings and street features made from editable vector parts. Choose a palette, load a piece, then use Place on canvas or Place at center below. Loading and browsing leave your map unchanged.</p>
+                      <div class="render-row">
+                        <label>Kit category <select id="render-kit-category"><option value="all">All pieces</option><option value="buildings">Buildings</option><option value="street">Street features</option><option value="landscape">Landscape</option></select></label>
+                        <label>Kit palette <select id="render-kit-palette"><option value="clay">Clay and linen</option><option value="slate">Slate and blue</option><option value="moss">Moss and cream</option></select></label>
+                      </div>
+                      <div id="render-kit-grid" class="render-kit-grid"></div>
+                      <p id="render-kit-status" role="status"></p>
+                      <p>Palette changes affect previews until you load a piece again. Placed copies keep their colors. Ungroup a copy to recolor or reshape its parts; save your variant to the structure library. These are map illustrations, with no automatic interiors or building lore.</p>
+                    </details>
                     <label>Structure name <input id="render-structure-name" maxlength="80" value="My structure"></label>
                     <div class="btn-row">
                       <button id="btn-structure-export" type="button" class="btn btn-ghost btn-sm" disabled>Export selected structure</button>
@@ -2569,7 +2579,7 @@
                       <p id="structure-library-status" role="status"></p>
                       <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
                     </details>
-                    <p class="side-note">Copies keep hidden objects and locks. Uncheck grouping to preserve the original groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded files are session-only until placed or exported.</p>
+                    <p class="side-note">Copies keep hidden objects and locks. Uncheck grouping to preserve the original groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
                   </details>
                   <div class="render-row">
                     <label>Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.05" value="1"></label>

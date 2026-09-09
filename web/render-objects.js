@@ -1279,11 +1279,50 @@
       }
     }
 
+    function renderStarterKit() {
+      const grid=node('render-kit-grid');
+      if (!grid || !studio.catalog || !node('render-kit-panel').open) return;
+      const category=node('render-kit-category').value;
+      const entries=structureTools.starterKit(studio.catalog,node('render-kit-palette').value)
+        .filter(entry=>category==='all'||entry.category===category);
+      grid.replaceChildren();
+      for (const entry of entries) {
+        const button=doc.createElement('button');button.type='button';button.className='render-kit-card';
+        button.dataset.kitId=entry.id;button.setAttribute('aria-label',`Load ${entry.name}`);
+        const bounds=transforms.bounds(entry.structure.objects,1000), padding=20;
+        const preview=svg('svg',{viewBox:`${bounds.left-padding} ${bounds.top-padding} ${bounds.right-bounds.left+padding*2} ${bounds.bottom-bounds.top+padding*2}`,
+          'aria-hidden':'true',focusable:'false'},button);
+        for (const item of entry.structure.objects) {
+          const group=svg('g',{transform:`translate(${item.x*10} ${item.y*10}) rotate(${item.angle}) scale(${item.size*5*item.aspect} ${item.size*5})`},preview);
+          for (const path of paths(item,studio.catalog)) svg(path.closed?'polygon':'polyline',{
+            points:path.points.map(point=>point.join(',')).join(' '),fill:path.fill?item.fill:'none',stroke:item.stroke,
+            'stroke-width':item.width/(item.size*5),'stroke-linejoin':'round'},group);
+        }
+        const title=doc.createElement('strong');title.textContent=entry.name;button.append(title);
+        const detail=doc.createElement('span');detail.textContent=`${entry.description} ${entry.structure.objects.length} editable parts.`;button.append(detail);
+        grid.append(button);
+      }
+    }
+    function loadStarterKit(event) {
+      const id=event.target.closest('[data-kit-id]')?.dataset.kitId;
+      if (!id) return;
+      try {
+        const entry=structureTools.starterKit(studio.catalog,node('render-kit-palette').value).find(value=>value.id===id);
+        if (!entry) return;
+        finishTransform(true); cancelDrawing();
+        structureLoad++; structure=entry.structure;
+        node('render-object-mode').value='select';
+        node('render-structure-name').value=structure.name;
+        structureStatus(`Loaded ${structure.name}. Use Place on canvas or Place at center below. Your map is unchanged.`);
+      } catch (error) { structureStatus(error.message); }
+    }
+
     function structureStatus(note = '') {
       const status = node('render-structure-status');
       if (status) status.textContent = note || (structure
         ? `${structure.name} · ${structure.objects.length} objects · ${structure.assets.length} images. ${mode() === 'structure' ? 'Click the canvas to place a copy. Escape exits placement.' : 'Ready to place.'}`
-        : 'Load a structure file to reuse it here. Loading does not change your map.');
+        : 'Load a kit piece, saved structure or structure file. Loading does not change your map.');
+      if (node('render-kit-status')) node('render-kit-status').textContent = status?.textContent || '';
       if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
       if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
       if (node('btn-structure-clear')) node('btn-structure-clear').disabled = !structure;
@@ -1380,6 +1419,11 @@
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
         resizeObserver.observe(canvas());
       }
+      listen('render-kit-panel', 'toggle', renderStarterKit);
+      listen('render-kit-category', 'change', renderStarterKit);
+      listen('render-kit-palette', 'change', renderStarterKit);
+      listen('render-kit-grid', 'click', loadStarterKit);
+      renderStarterKit();
       listen('render-structure-import', 'change', loadStructure);
       listen('btn-structure-export', 'click', exportStructure);
       listen('btn-structure-clear', 'click', clearStructure);
