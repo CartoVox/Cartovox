@@ -224,3 +224,24 @@ def test_world_exploration_owns_routes_escaping_and_stale_load_guard():
         assert f"escapeHtml({value})" in source
     assert re.search(r"escapeHtml\(feature\.summary\s*\|\|", source)
     assert "version !== loadVersion || state.activeWorldId !== worldId" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_region_loading_disables_creation_and_ignores_out_of_order_responses():
+    result = _run("""
+      return (async()=>{
+        const controls=new Map(),pending=[],state={activeWorldId:'world-one',activeRegion:{title:'Old',center:{lat:0,lon:0}}};
+        const get=id=>{if(!controls.has(id))controls.set(id,{disabled:false,hidden:false,value:'900',options:[{value:'900'}]});return controls.get(id);};
+        const controller=exploration.create({state,document:{getElementById:get},fetch:()=>new Promise(resolve=>pending.push(resolve))});
+        const first=controller.loadRegion(10,20,900,'First');
+        const blocked=state.activeRegion===null&&get('btn-promote-region-project').disabled&&get('btn-save-region-campaign').disabled;
+        const second=controller.loadRegion(30,40,900,'Second');
+        pending[1]({ok:true,json:async()=>({center:{lat:30,lon:40},radius_km:900})});await second;
+        pending[0]({ok:true,json:async()=>({center:{lat:10,lon:20},radius_km:900})});await first;
+        const newest=state.activeRegion.title==='Second'&&state.activeRegion.center.lat===30&&!get('btn-promote-region-project').disabled;
+        const failed=controller.loadRegion(50,60,900,'Failed');
+        pending[2]({ok:false,json:async()=>({error:'Unavailable'})});await failed;
+        return {blocked,newest,failed:state.activeRegion===null&&get('btn-promote-region-project').disabled,pending:state.pendingRegion};
+      })();
+    """)
+    assert result == dict(blocked=True,newest=True,failed=True,pending=None)

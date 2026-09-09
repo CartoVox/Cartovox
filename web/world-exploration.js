@@ -59,7 +59,7 @@
       || ((text, value) => ({ text, value }));
     const logWarn = context.logWarn || (() => {});
     const ownedListeners = [];
-    let initialized = false;
+    let initialized = false, regionRequest = 0;
     let loadVersion = 0;
 
     function listen(target, type, handler, options) {
@@ -326,13 +326,20 @@
       return `/api/worlds/${encodeURIComponent(state.activeWorldId)}/region/image?${params}`;
     }
 
+    function regionActions(ready) {
+      for (const id of ['btn-promote-region-project', 'btn-save-region-campaign']) {
+        const control = doc.getElementById(id); if (control) control.disabled = !ready;
+      }
+    }
+
     function renderRegionalBrief(region) {
       if (!region) return;
       state.activeRegion = region;
+      regionActions(true);
       doc.getElementById('region-title').textContent =
         region.title || 'Regional lens';
       const image = doc.getElementById('region-map-image');
-      if (image) image.src = regionImageUrl(region);
+      if (image) { image.hidden = false; image.src = regionImageUrl(region); }
       const stats = region.stats || {};
       const percent = value => value == null
         ? '—' : `${Math.round(Number(value) * 100)}%`;
@@ -367,6 +374,12 @@
 
     async function loadRegionAt(lat, lon, radius = null, title = null) {
       if (!state.activeWorldId) return;
+      const ticket = ++regionRequest, worldId = state.activeWorldId;
+      const owns = () => ticket === regionRequest && state.activeWorldId === worldId;
+      state.activeRegion = null; state.pendingRegion = {center: {lat, lon}, title};
+      regionActions(false);
+      const image = doc.getElementById('region-map-image'); if (image) image.hidden = true;
+      const nearby = doc.getElementById('region-nearby'); if (nearby) nearby.innerHTML = '';
       const radiusControl = doc.getElementById('region-radius');
       const radiusKm = Number(radius || radiusControl?.value || 1400);
       claimWorldPanel('region-explorer');
@@ -376,7 +389,6 @@
       doc.getElementById('region-summary').innerHTML =
         '<p class="region-narrative">Summarising terrain, climate, water, society, and nearby lore…</p>';
       try {
-        const worldId = state.activeWorldId;
         const params = new URLSearchParams({
           lat, lon, radius_km: radiusKm,
         });
@@ -386,7 +398,7 @@
         if (!response.ok) {
           throw new Error(region.error || 'Could not read this region');
         }
-        if (state.activeWorldId !== worldId) return;
+        if (!owns()) return;
         if (title) region.title = title;
         if (radiusControl) {
           const exact = String(region.radius_km);
@@ -399,9 +411,10 @@
         }
         renderRegionalBrief(region);
       } catch (error) {
+        if (!owns()) return;
         doc.getElementById('region-summary').innerHTML =
           `<p class="region-narrative">${escapeHtml(error.message)}</p>`;
-      }
+      } finally { if (owns()) state.pendingRegion = null; }
     }
 
     function renderRegionCatalog() {
@@ -527,10 +540,11 @@
         if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title);
       });
       listen(doc.getElementById('region-radius'), 'change', event => {
-        if (state.activeRegion) {
+        const region = state.activeRegion || state.pendingRegion;
+        if (region) {
           loadRegionAt(
-            state.activeRegion.center.lat, state.activeRegion.center.lon,
-            Number(event.target.value), state.activeRegion.title);
+            region.center.lat, region.center.lon,
+            Number(event.target.value), region.title);
         }
       });
       listen(doc.getElementById('region-view'), 'change', () => {
@@ -553,6 +567,7 @@
     }
 
     function dispose() {
+      regionRequest++; state.pendingRegion = null;
       loadVersion += 1;
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();

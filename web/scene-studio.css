@@ -16,3 +16,6 @@
 .scene-page [hidden] { display: none !important; }
 .scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: 24px; }
 @media (max-width: 600px) { .scene-page main { padding: 12px; } .scene-create label { width: 100%; } }
+
+.scene-context-actions { flex-wrap: wrap; }
+.scene-context-actions .btn { white-space: normal; }

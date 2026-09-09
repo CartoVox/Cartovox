@@ -1,5 +1,6 @@
 Upcoming — v0.8.2 (in development)
 
+- Scene links explain empty regional-map choices, provide a Create a regional map shortcut, and refresh map/place choices without discarding selections. Regional child-map creation waits for the latest lens summary, preventing stale locations after quick region changes.
 - Save selected artwork as reusable structure files and place copies in other maps by clicking the canvas or choosing Place at center. Copies preserve masks, curves, hidden objects and locks; use fresh IDs, reuse matching images and undo together. Spacing survives canvas-shape changes, with adjustable placement scale.
 - Map compositions support 1,000 objects, searchable and filtered object pages, and faster ordinary dragging that retains existing SVG artwork. Group edits work across pages; add and copy actions explain capacity limits. Deep eraser stacks export without recursive serialization, and undoing back to a saved composition clears stale saving feedback.
 - Custom art libraries support 96 assets and 8 MiB of PNG data, with batch image import, pack/usage filters, capacity feedback and undoable unused-art cleanup. Repeated SVG stamps share their embedded image, and undo avoids copying PNG strings. Recipe and art-pack imports accept up to 16 MiB.

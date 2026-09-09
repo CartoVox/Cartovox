@@ -1604,7 +1604,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       regionalProjectsDomain.render();
       switchTab('region-project');
     }
-    for (const key of ['scene_world', 'scene_feature', 'scene_region']) sceneNavigation.delete(key);
+    if (sceneNavigation.get('scene_create_region') === '1') {
+      switchTab('studio'); setRegionLensArmed(true);
+    }
+    for (const key of ['scene_world', 'scene_feature', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
     history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
   }
   window.dispatchEvent(new Event('atlas:ready'));

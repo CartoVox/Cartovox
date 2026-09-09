@@ -19,10 +19,13 @@
 <p id="scene-link-source" class="side-note" hidden></p>
 <fieldset id="scene-link-fields" class="scene-create" disabled>
 <label>World<select id="scene-link-world" aria-label="Linked world"></select></label>
-<label>Regional map (optional)<select id="scene-link-region" aria-label="Linked regional map"></select></label>
+<label>Regional map (optional)<select id="scene-link-region" aria-label="Linked regional map" aria-describedby="scene-region-help"></select></label>
 <label>Mapped lore place (optional)<select id="scene-link-feature" aria-label="Linked lore place"></select></label>
 <button id="scene-link-save" class="btn btn-primary" type="button">Save link</button>
-</fieldset><div class="btn-row"><button id="scene-link-reload" class="btn btn-ghost" type="button">Reload saved link</button><a id="scene-link-open" class="btn btn-ghost" hidden>Open linked world</a></div></details>
+</fieldset>
+<p id="scene-region-help" role="status"></p>
+<div class="btn-row scene-context-actions"><button id="scene-link-refresh" class="btn btn-ghost" type="button">Refresh map and place choices</button><a id="scene-region-create" class="btn btn-ghost" hidden>Create a regional map</a></div>
+<div class="btn-row scene-context-actions"><button id="scene-link-reload" class="btn btn-ghost" type="button">Reload saved link</button><a id="scene-link-open" class="btn btn-ghost" hidden>Open linked world</a></div></details>
 <div id="scene-editor-host"></div><img id="scene-output" hidden alt="Finished scene composition"></section>
 <dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost">Cancel</button><button value="confirm" class="btn btn-primary">Continue</button></div></form></dialog>
 </main>

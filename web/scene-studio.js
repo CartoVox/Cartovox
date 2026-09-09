@@ -19,19 +19,30 @@ let renderStudioDomain;
   }
   async function linkTargets(world, selection = {}, epoch = linkEpoch) {
     linkReady = false; node('scene-link-fields').disabled = true;
+    node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
+    node('scene-region-help').textContent = world ? 'Reading saved regional maps…' : 'Choose a world to see its saved regional maps.';
     try {
       const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: []};
       if (epoch !== linkEpoch) return;
       choices('scene-link-region', data.regions, selection.region_id, selection.region_name);
       choices('scene-link-feature', data.features, selection.feature_id, selection.feature_name);
+      node('scene-link-region').disabled = !data.regions.length && !selection.region_id;
+      node('scene-link-feature').disabled = !data.features.length && !selection.feature_id;
+      node('scene-region-help').textContent = !world ? 'Choose a world to see its saved regional maps.'
+        : data.regions.length ? `${data.regions.length} saved regional map${data.regions.length === 1 ? '' : 's'} available. Refresh choices after creating one in another tab.`
+        : 'No saved regional maps in this world. Use Regional lens on the world map, choose a location, then Open as child map. Generated realms and map layers are not saved regional maps.';
+      const create = node('scene-region-create'); create.hidden = !world;
+      if (world) create.href = '/?' + new URLSearchParams({scene_world: world, scene_create_region: '1'});
       linkReady = true;
     } catch (error) {
       if (epoch !== linkEpoch) return;
       choices('scene-link-region', [], selection.region_id, selection.region_name);
       choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
       linkStatus(error.message + '. Choose another world or None to unlink.');
+      node('scene-region-help').textContent = 'Regional maps could not be read. Refresh choices to retry.';
+      node('scene-link-region').disabled = node('scene-link-feature').disabled = false;
       // Keep the world selector usable even when this target was removed.
-    } finally { if (epoch === linkEpoch) node('scene-link-fields').disabled = false; }
+    } finally { if (epoch === linkEpoch) { node('scene-link-fields').disabled = false; node('scene-link-refresh').disabled = false; } }
   }
   function showLink(data) {
     linkRevision = data.revision; linkStatus(data.message);
@@ -48,6 +59,7 @@ let renderStudioDomain;
   async function loadLink() {
     const identifier = state.activeWorldId, epoch = ++linkEpoch;
     linkReady = false; node('scene-link-fields').disabled = true; node('scene-link-open').hidden = true;
+    node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
     linkStatus('Opening saved link…'); node('scene-link-source').hidden = true;
     try {
       const [saved, available] = await Promise.all([
@@ -209,6 +221,15 @@ let renderStudioDomain;
     });
     for (const id of ['scene-link-region', 'scene-link-feature']) node(id).addEventListener('change', () => {
       linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
+    });
+    node('scene-link-refresh').addEventListener('click', async () => {
+      if (linkSaving) await linkSaving;
+      const selection = {region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value};
+      await linkTargets(node('scene-link-world').value, selection, ++linkEpoch);
+    });
+    node('scene-region-create').addEventListener('click', async event => {
+      event.preventDefault();
+      if (await renderStudioDomain.flush() && !node('scene-region-create').hidden) location.href = node('scene-region-create').href;
     });
     node('scene-link-save').addEventListener('click', () => { linkDirty = true; saveLink(); });
     node('scene-link-reload').addEventListener('click', async () => {

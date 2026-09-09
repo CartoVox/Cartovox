@@ -424,14 +424,17 @@ function setRegionalProjectTool(tool) {
 }
 
 async function createRegionalProjectFromLens() {
-  const region = state.activeRegion;
-  if (!region?.center || !state.activeWorldId) return;
+  const region = state.activeRegion, worldId = state.activeWorldId;
+  if (!region?.center || !worldId || state.pendingRegion) return;
   const title = await requestTextInput({
     title: 'Create regional child map',
     description: 'The child keeps this lens scale, parent feature IDs and world coordinates, while gaining its own notes, pins and routes.',
     initial: region.title || 'Child map', confirmLabel: 'Create child map',
   });
   if (!title) return;
+  if (state.activeWorldId !== worldId || state.activeRegion !== region || state.pendingRegion) {
+    setRegionalProjectStatus('The regional lens changed. Review its location and create the child map again.', true); return;
+  }
   try {
     await regionalProjectCommand({
       action: 'create', title,

@@ -69,3 +69,71 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     assert page.locator('#scene-link-world').input_value() == ''
     assert not page.locator('#scene-link-open').is_visible()
     assert page.locator('#scene-link-source').text_content() == 'Original context: Meridian Test World → Keep district'
+
+
+def test_empty_regions_explain_creation_and_refresh_keeps_unsaved_place(atlas_page,tmp_path):
+    from test_art_capacity_flow import open_scene
+    page=open_scene(atlas_page)
+    world=atlas_page.server.world_dir
+    (world/'regional_projects.json').unlink(missing_ok=True)
+    page.locator('#scene-link-world').select_option(world.name)
+    page.locator('#scene-region-help').get_by_text('No saved regional maps in this world.',exact=False).wait_for()
+    assert page.locator('#scene-link-region').is_disabled()
+    assert page.locator('#scene-region-create').is_visible()
+    assert 'scene_create_region=1' in page.locator('#scene-region-create').get_attribute('href')
+    feature=next(value for value in page.locator('#scene-link-feature option').evaluate_all('rows=>rows.map(row=>row.value)') if value)
+    page.locator('#scene-link-feature').select_option(feature)
+    # Another tab may add a saved region while these unsaved link choices stay open.
+    (world/'regional_projects.json').write_text(json.dumps({'projects':[{'id':'regional_added','title':'New district','center':{'lat':5,'lon':10}}]}))
+    page.locator('#scene-link-refresh').click()
+    page.locator('#scene-region-help').get_by_text('1 saved regional map available.',exact=False).wait_for()
+    assert page.locator('#scene-link-feature').input_value()==feature
+    assert not page.locator('#scene-link-region').is_disabled()
+    page.locator('#scene-link-region').select_option('regional_added')
+    page.locator('#scene-link-save').click()
+    page.locator('#scene-link-status').get_by_text('Meridian Test World → New district',exact=False).wait_for()
+    page.locator('#scene-link-refresh').click()
+    page.wait_for_function('!document.querySelector("#scene-link-fields").disabled')
+    assert page.locator('#scene-link-region').input_value()=='regional_added'
+    page.screenshot(path=str(tmp_path/'region-choice-guidance.png'))
+    with navigating(atlas_page):page.locator('#scene-region-create').click()
+    page.wait_for_function('document.querySelector("#btn-region-lens")?.getAttribute("aria-pressed")==="true"')
+    assert 'scene_create_region' not in page.url
+
+
+def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
+    page=atlas_page.page
+    atlas_page.open_fixture_world()
+    page.get_by_text('Tools',exact=True).click()
+    page.locator('#btn-region-lens').click()
+    held=[]
+    page.route('**/region?*',lambda route:held.append(route))
+    page.get_by_role('img',name='Physical relief map for the active world',exact=True).click()
+    page.wait_for_function('document.querySelector("#btn-promote-region-project").disabled')
+    assert page.locator('#btn-promote-region-project').is_disabled()
+    assert len(held)==1
+    choices=page.locator('#region-preset option').evaluate_all('rows=>rows.map(row=>({value:row.value,name:row.textContent}))')
+    chosen=next(row for row in choices if row['value'])
+    page.locator('#region-preset').select_option(chosen['value'])
+    assert len(held)==2
+    with page.expect_response(lambda response:'/region?' in response.url) as latest:
+        held[1].continue_()
+    center=latest.value.json()['center']
+    page.wait_for_function('!document.querySelector("#btn-promote-region-project").disabled')
+    with page.expect_response(lambda response:'/region?' in response.url):held[0].continue_()
+    assert page.locator('#region-title').inner_text()==chosen['name']
+    page.locator('#btn-promote-region-project').click()
+    dialog=page.get_by_role('dialog',name='Create regional child map')
+    assert dialog.get_by_role('textbox').input_value()==chosen['name']
+    dialog.get_by_role('textbox').fill('UI created region')
+    dialog.get_by_role('button',name='Create child map',exact=True).click()
+    page.locator('#region-project-heading').get_by_text('UI created region',exact=True).wait_for()
+    saved=json.loads((atlas_page.server.world_dir/'regional_projects.json').read_text())
+    created=next(row for row in saved['projects'] if row['title']=='UI created region')
+    assert created['center']==center
+    with navigating(atlas_page):page.locator('#region-project-scenes').click()
+    page.locator('#scene-name').fill('UI region scene')
+    page.get_by_role('button',name='Create scene',exact=True).click()
+    page.wait_for_function('(id)=>document.querySelector("#scene-link-region").value===id',arg=created['id'])
+    page.locator('#scene-link-save').click()
+    page.locator('#scene-link-status').get_by_text('Meridian Test World → UI created region',exact=True).wait_for()
