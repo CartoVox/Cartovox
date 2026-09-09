@@ -4306,6 +4306,30 @@
       </div>
     </div>
 
+    <div id="nation-pin-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nation-pin-title">
+      <div class="modal-content nation-pin-content">
+        <div class="modal-head"><h2 id="nation-pin-title">Pin homeland</h2>
+          <button type="button" class="close-modal" id="nation-pin-close" aria-label="Close homeland map">×</button>
+        </div>
+        <p id="nation-pin-map-note"></p>
+        <svg id="nation-pin-map" viewBox="0 0 1000 500" tabindex="0" role="img" aria-label="Homeland map. Click or tap to place a pin; arrow keys move it, Shift moves farther.">
+          <rect width="1000" height="500" fill="#20354a"/>
+          <image id="nation-pin-image" width="1000" height="500" preserveAspectRatio="none"/>
+          <path d="M0 250H1000 M500 0V500" stroke="#ffffff55" stroke-dasharray="6 6" fill="none"/>
+          <g fill="white" stroke="#162432" stroke-width="3" paint-order="stroke" font-size="16" pointer-events="none">
+            <text x="500" y="24" text-anchor="middle">North</text><text x="500" y="485" text-anchor="middle">South</text>
+            <text x="12" y="245">West · Equator</text><text x="988" y="245" text-anchor="end">East</text>
+          </g>
+          <g id="nation-pin-overlay" pointer-events="none"></g>
+        </svg>
+        <label>Where to look around the pin <select id="nation-pin-area" aria-label="Pinned homeland search area"></select></label>
+        <p class="nation-pin-help">This is a starting area, not the realm’s final borders. Atlas chooses a suitable place within the gold outline.</p>
+        <p id="nation-pin-status" role="status"></p>
+        <div class="modal-foot"><button type="button" class="btn btn-ghost" id="nation-pin-cancel">Cancel</button>
+          <button type="button" class="btn btn-primary" id="nation-pin-apply" disabled>Use this homeland</button></div>
+      </div>
+    </div>
+
     <!-- Blank canvas: an empty ocean the author raises land out of. -->
     <div id="world-canvas" class="modal world-canvas hidden" role="dialog" aria-modal="true"
          aria-labelledby="world-canvas-title">

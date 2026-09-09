@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Nations now offer a homeland map pin with a visible search area and plain-language size choices. Exact latitude, longitude and distance fields are optional, with explanations.
+
 - Fixed the More menu beside Compare on candidate world cards being clipped by the card.
 - Drawing tool options and brush controls now scroll within their own rows on smaller screens; history, Close, and save controls remain reachable.
 - Added a visible Change map action in the import review, including while reading a file or after an import error.

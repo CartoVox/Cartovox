@@ -305,7 +305,7 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             "homeland", "compromised",
             "No homeland was given, so this realm is placed wherever the "
             "settlement model prefers.",
-            "Give a point or a region to pin it."))
+            "Choose Pin homeland on map, then click where this realm should begin."))
     else:
         measured = ground.describe(homeland)
         if not measured.get("land_cells"):
@@ -338,7 +338,7 @@ def reconcile_realm(realm: Mapping[str, Any], ground: Ground) -> Dict[str, Any]:
             f"identity:{identity}", "compromised",
             f"{IDENTITIES[identity]['label']} cannot be checked without a "
             "homeland, so it is taken on trust.",
-            "Pin a homeland to have it answered against the ground."))
+            "Use Pin homeland on map to choose its starting area, then check again."))
 
     language_family = realm.get("language_family")
     language_mode = realm.get("language_family_mode")

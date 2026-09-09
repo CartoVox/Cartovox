@@ -207,6 +207,7 @@
           }
           upload.source_data_url = data.source_data_url || '';
           upload.preview_data_url = data.preview_data_url || '';
+          upload.placement_data_url = data.placement?.preview_data_url || '';
           upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.interview = data.interview || null;
           // Answers only count for questions this reading still asks.

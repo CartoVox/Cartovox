@@ -186,3 +186,29 @@ def test_module_loads_before_app_and_keeps_private_shims():
     assert source.count("target.addEventListener(") == 1
     assert source.count("listener.target.removeEventListener?.(") == 1
     assert "state.activeWorldId !== worldId" in source
+
+
+@pytest.mark.skipif(not NODE, reason='node is required')
+def test_map_coordinates_and_search_circle_use_the_same_geography():
+    result = _run('''
+      console.log(JSON.stringify({middle:nationBrief.homelandPoint(500,250),
+        corner:nationBrief.homelandPoint(1000,0),outside:nationBrief.homelandPoint(-1,30),
+        invalid:nationBrief.homelandPoint(NaN,30),
+        ring:nationBrief.homelandRing(45,179,600,6100)}));
+    ''')
+    assert result['middle'] == {'lat': 0, 'lon': 0}
+    assert result['corner'] == {'lat': 90, 'lon': 180}
+    assert result['outside'] is None and result['invalid'] is None
+    import math
+    import re
+    previous = None
+    for command, sx, sy in re.findall(r'([ML])([\d.]+),([\d.]+)', result['ring']):
+        x, y = float(sx), float(sy)
+        latitude, longitude = math.radians(90-y/500*180), math.radians(x/1000*360-180)
+        cosine = (math.sin(math.radians(45))*math.sin(latitude)
+                  + math.cos(math.radians(45))*math.cos(latitude)*math.cos(longitude-math.radians(179)))
+        assert abs(math.acos(min(1, max(-1, cosine)))*6100 - 600) < 1
+        if previous is not None and command == 'L':
+            assert abs(x-previous) <= 500, 'A search circle must not draw across the map seam'
+        previous = x
+    assert result['ring'].count('M') >= 2

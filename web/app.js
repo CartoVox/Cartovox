@@ -852,6 +852,23 @@ const tectonicDirectorDomain = window.AtlasTectonicDirector.create({
 });
 
 const nationBriefDomain = window.AtlasNationBrief.create({
+  homelandMap: () => {
+    if (state.activeWorldId) return {
+      url: `/api/worlds/${encodeURIComponent(state.activeWorldId)}/file/01_relief.png?projection=equirectangular&caption=0`,
+      radius: state.activeWorldData?.planet_radius_km,
+      note: 'Showing the open world. Click or tap the land where this realm should begin.',
+    };
+    const upload = state.terrainImportUpload;
+    if (upload?.placement_data_url) return {
+      url: upload.placement_data_url, radius: state.settingsValues?.radius_km,
+      note: 'Showing your imported coastline positioned within the whole world. Unfilled surroundings have no terrain yet.',
+    };
+    if (state.activeWorldData?.thumbnail) return {
+      url: state.activeWorldData.thumbnail, radius: state.settingsValues?.radius_km,
+      note: 'Showing the candidate preview. Small coast details may change when the world is generated.',
+    };
+    return { radius: state.settingsValues?.radius_km };
+  },
   document,
   state,
   storage: localStorage,
