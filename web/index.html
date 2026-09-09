@@ -2393,6 +2393,32 @@
                     </div>
                     <label>Import Atlas art pack <input id="render-art-import" type="file" accept="application/json,.json"></label>
                     <p id="render-art-status" class="side-note" role="status"></p>
+                    <details id="artwork-library-panel" class="structure-library artwork-library"><summary>Shared artwork across maps</summary>
+                      <p>Save the selected map artwork for other worlds and scenes. Imports above belong to this map; saved copies here are shared on this device.</p>
+                      <button id="artwork-library-save" type="button" class="btn btn-ghost btn-sm">Save selected artwork to shared library</button>
+                      <label>Find shared artwork <input id="artwork-library-search" type="search" placeholder="Name, pack, tags or source"></label>
+                      <label>Artwork library view <select id="artwork-library-filter"><option value="active">Saved artwork</option><option value="trash">Trash</option></select></label>
+                      <button id="artwork-library-refresh" type="button" class="btn btn-ghost btn-sm">Refresh artwork library</button>
+                      <label>Shared artwork <select id="artwork-library-list" size="4"></select></label>
+                      <img id="artwork-library-preview" alt="Shared artwork preview" hidden>
+                      <p id="artwork-library-info"></p>
+                      <label>Shared artwork name <input id="artwork-library-name" maxlength="80"></label>
+                      <label>Shared artwork pack <input id="artwork-library-pack" maxlength="40"></label>
+                      <label>Shared artwork tags <input id="artwork-library-tags" maxlength="160"></label>
+                      <div class="btn-row">
+                        <button id="artwork-library-metadata" type="button" class="btn btn-ghost btn-sm">Save shared artwork details</button>
+                        <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm">Add artwork to this map</button>
+                        <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm">Place saved artwork at center</button>
+                        <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm">Texture selected shapes</button>
+                        <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm">Export shared artwork</button>
+                        <button id="artwork-library-trash" type="button" class="text-btn">Move artwork to trash</button>
+                        <button id="artwork-library-restore" type="button" class="btn btn-ghost btn-sm" hidden>Restore artwork</button>
+                        <button id="artwork-library-delete" type="button" class="text-btn" hidden>Remove artwork permanently</button>
+                      </div>
+                      <p id="artwork-library-status" role="status"></p>
+                      <p>Texture selected shapes needs visible, unlocked, filled shapes. Identical images in this map are reused. Add, stamp and texture actions support Undo. Each map still allows 96 images / 8 MiB.</p>
+                      <p>500 saved entries / 128 MiB including trash. Export individual entries to transfer them; world and scene backups include map copies, not this shared catalog. Images remain reduced PNGs, at most 512 pixels per side. Source labels describe where a copy was saved, not its license.</p>
+                    </details>
                   </details>
                   <div class="render-row">
                     <label>Canvas zoom <select id="render-object-zoom"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
@@ -5006,7 +5032,7 @@
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
   <script src="render-objects.js"></script>
-  <script src="render-structures.js"></script><script src="render-structure-library.js"></script>
+  <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
   <script src="render-recipes.js"></script>

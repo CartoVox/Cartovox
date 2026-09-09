@@ -183,6 +183,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/api/artwork-library", "world.artwork_library"),
     ("/api/structure-library", "world.structure_library"),
     ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
@@ -298,7 +299,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/export/mercator", "/export/projection",
             "/render-studio/view")):
         media_type, shape = "image/png", "binary"
-    elif pattern.endswith(("/render-studio/preview", "/structure-library/preview")):
+    elif pattern.endswith(("/render-studio/preview", "/structure-library/preview", "/artwork-library/preview")):
         media_type, shape = "image/png", "binary"
     elif pattern.endswith("/export/stl"):
         media_type, shape = "model/stl", "binary"
@@ -535,9 +536,9 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
             *( (match, "window.open") for match in alias_opens),
             *( (match, "image.src") for match in SOURCE_RE.finditer(source)),
         ]
-        # Scene and structure-library pages wrap authenticated transport: json's
+        # Scene and shared-library pages wrap authenticated transport: json's
         # optional second argument is a POST body; request retains fetch options.
-        if path.name in ('scene-studio.js', 'render-structure-library.js'):
+        if path.name in ('scene-studio.js', 'render-structure-library.js', 'render-artwork-library.js'):
             for helper in ('json', 'request'):
                 helper_re = re.compile(
                     rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)

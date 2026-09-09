@@ -2,6 +2,7 @@
 worlds/
 /scenes/
 /structure-library/
+/artwork-library/
 *.atlas-scene
 tracing-drafts/
 out/

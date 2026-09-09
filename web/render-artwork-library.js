@@ -1,0 +1,113 @@
+/* Shared artwork stays independent from the assets embedded in each map. */
+(function(root,factory){const api=factory();
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  if(root)root.AtlasArtworkLibrary=api;
+}(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  function create({document:doc,request,URL:urls,capture,owner,selectionKey,canTexture,onUse,confirm}){
+    const node=id=>doc.getElementById(id), listeners=[];
+    let entries=[],selected='',ready=false,busy=false,alive=true,metadataKey='';
+    const current=()=>entries.find(entry=>entry.id===selected);
+    const status=text=>{if(alive)node('artwork-library-status').textContent=text;};
+    function listen(id,event,fn){const el=node(id);if(el){el.addEventListener(event,fn);listeners.push([el,event,fn]);}}
+    async function json(url,body){
+      const response=await request(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+      const value=await response.json();if(!response.ok)throw Error(value.error||'Artwork library request failed.');return value;
+    }
+    function sync(){
+      if(!node('artwork-library-panel'))return;
+      const entry=current();
+      for(const id of ['refresh','search','filter','list'])node('artwork-library-'+id).disabled=busy;
+      node('artwork-library-save').disabled=busy||!capture();
+      for(const id of ['add','stamp','export','metadata','name','tags','pack'])node('artwork-library-'+id).disabled=busy||!entry;
+      node('artwork-library-texture').disabled=busy||!entry||!canTexture();
+      for(const action of ['trash','restore','delete']){
+        node('artwork-library-'+action).hidden=!entry||(action==='trash'?entry.trashed:!entry.trashed);
+        node('artwork-library-'+action).disabled=busy||!entry;
+      }
+    }
+    function render(){
+      if(!alive)return;
+      const query=node('artwork-library-search').value.trim().toLowerCase(),trash=node('artwork-library-filter').value==='trash';
+      const matches=entries.filter(entry=>entry.trashed===trash&&`${entry.name} ${entry.tags} ${entry.pack} ${entry.source.name}`.toLowerCase().includes(query));
+      if(!matches.some(entry=>entry.id===selected))selected=matches[0]?.id||'';
+      const list=node('artwork-library-list');list.replaceChildren();
+      for(const entry of matches){const option=doc.createElement('option');option.value=entry.id;option.textContent=entry.pack?`${entry.pack} / ${entry.name}`:entry.name;list.append(option);}
+      list.value=selected;
+      const entry=current(),key=entry?`${entry.id}:${entry.revision}`:'';
+      if(key!==metadataKey){
+        metadataKey=key;
+        for(const field of ['name','tags','pack'])node('artwork-library-'+field).value=entry?.[field]||'';
+        const preview=node('artwork-library-preview');preview.hidden=!entry;
+        if(entry)preview.src=`/api/artwork-library/preview?id=${encodeURIComponent(entry.id)}&revision=${entry.revision}`;
+        else preview.removeAttribute('src');
+      }
+      node('artwork-library-info').textContent=entry?`From ${entry.source.name} · saved ${new Date(entry.created_at*1000).toLocaleDateString()}.`:
+        ready?'No matching artwork. Import an image above, select it, then save it here.':'Open this library to read saved artwork.';
+      sync();
+    }
+    async function refreshData(preferred=''){
+      const result=await json('/api/artwork-library');if(!alive)return;
+      entries=result.entries;ready=true;if(preferred)selected=preferred;render();
+      status(`${result.count} / ${result.max_entries} entries · ${(result.bytes/1048576).toFixed(1)} / ${Math.round(result.max_bytes/1048576)} MiB, including trash.${result.damaged.length?' Damaged entries: '+result.damaged.join(', ')+'. They have not been removed.':''}`);
+    }
+    async function run(action){
+      if(busy||!alive)return;busy=true;sync();
+      try{await action();}catch(error){status(error.message+' Refresh the library to retry.');}
+      finally{busy=false;if(alive)sync();}
+    }
+    async function read(entry){
+      const result=await json(`/api/artwork-library?id=${encodeURIComponent(entry.id)}`);
+      const assets=globalThis.AtlasRenderArt.validate([result.artwork]);
+      await globalThis.AtlasRenderArt.verifyImages(assets);return assets[0];
+    }
+    function use(mode){return run(async()=>{
+      const entry=current(),previousOwner=owner(),previousSelection=selectionKey();if(!entry)return;
+      status('Loading saved artwork…');const asset=await read(entry);if(!alive)return;
+      if(owner()!==previousOwner||(mode==='texture'&&selectionKey()!==previousSelection)){
+        status('Map or selection changed during loading. Choose the artwork action again.');return;
+      }
+      const result=onUse(asset,mode);
+      status(result);
+    });}
+    function mutate(action){return run(async()=>{
+      const entry=current();if(!entry)return;
+      const body={action,id:entry.id,revision:entry.revision};
+      for(const field of ['name','tags','pack'])body[field]=node('artwork-library-'+field).value;
+      if(action==='delete'){
+        if(!confirm||!await confirm({eyebrow:'Shared artwork',title:`Permanently remove “${entry.name}”?`,description:'This removes the saved library entry and cannot be undone. Export it first to keep a portable copy. Artwork already copied to maps is unaffected.',confirmLabel:'Remove permanently'}))return;
+        if(!alive)return;
+      }
+      await json('/api/artwork-library',body);if(!alive)return;await refreshData();
+      status(action==='trash'?'Moved to artwork trash. Choose Trash to restore it.':action==='restore'?'Restored. Choose Saved artwork to use it.':action==='delete'?'Artwork entry permanently removed. Map copies are unaffected.':'Saved library details. Existing map copies keep their own details.');
+    });}
+    function init(){
+      if(!node('artwork-library-panel'))return;
+      listen('artwork-library-panel','toggle',()=>{if(node('artwork-library-panel').open&&!ready)run(()=>refreshData());});
+      listen('artwork-library-refresh','click',()=>run(()=>refreshData()));
+      listen('artwork-library-search','input',render);listen('artwork-library-filter','change',render);
+      listen('artwork-library-list','change',event=>{selected=event.target.value;render();});
+      listen('artwork-library-save','click',()=>run(async()=>{
+        const artwork=capture();if(!artwork)throw Error('Select artwork from this map first.');
+        const source={kind:'map',name:(node('map-document-name')?.value||'Map artwork').slice(0,120)};
+        const result=await json('/api/artwork-library',{action:'save',artwork,source});if(!alive)return;
+        node('artwork-library-search').value='';node('artwork-library-filter').value='active';
+        await refreshData(result.entry.id);status(`Saved ${result.entry.name} to the shared artwork library.`);
+      }));
+      for(const action of ['add','stamp','texture'])listen('artwork-library-'+action,'click',()=>use(action));
+      for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
+      listen('artwork-library-export','click',()=>run(async()=>{
+        const entry=current();if(!entry)return;const asset=await read(entry);if(!alive)return;
+        const pack={format:'atlas-art-pack',version:1,assets:[asset]};
+        const url=urls.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));
+        const link=doc.createElement('a');link.href=url;link.download=`${asset.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.atlas-art-pack.json`;
+        doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
+        status(`Exported ${asset.name}. Import Atlas art pack restores the image and its name, pack and tags.`);
+      }));
+      listen('artwork-library-preview','error',()=>{node('artwork-library-preview').hidden=true;status('Preview unavailable. Refresh or export this artwork to inspect it.');});
+      render();
+    }
+    return {init,sync,dispose(){alive=false;listeners.splice(0).forEach(([el,event,fn])=>el.removeEventListener(event,fn));}};
+  }
+  return {create};
+}));

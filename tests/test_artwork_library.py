@@ -1,0 +1,108 @@
+"""Shared artwork is portable, bounded, recoverable and independent of maps."""
+import io
+import json
+import pytest
+from PIL import Image
+from world import artwork_library as lib
+from studio_routes.registry import dispatch_exact_route
+from test_map_objects import png_asset
+
+@pytest.fixture
+def library(tmp_path,monkeypatch):
+    monkeypatch.setattr(lib,'data_root',lambda:tmp_path)
+    return tmp_path
+
+@pytest.mark.parametrize('patch',[{'data':'https://example.com/art.png'},{'id':'../escape'},{'name':''},{'pack':'x'*41},{'tags':'\n'},{'extra':1},{'data':'data:image/png;base64,AAAA'}])
+def test_invalid_art_is_rejected_before_storage(library,patch):
+    with pytest.raises(ValueError):lib.create({**png_asset(),**patch})
+    assert not list(library.rglob('entry.json'))
+
+def test_save_preview_edit_transfer_and_trash(library):
+    asset=png_asset();saved=lib.create(asset,{'kind':'map','name':'Original map'})
+    assert lib.listing()['entries']==[saved]
+    assert lib.read(saved['id'])['artwork']==asset
+    image=Image.open(io.BytesIO(lib.preview(saved['id'])))
+    assert max(image.size)<=240 and image.getbbox()
+    updated=lib.update(dict(action='metadata',id=saved['id'],revision=1,name='Moss',pack='Forest',tags='green'))['entry']
+    assert updated['source']==saved['source'] and updated['digest']==saved['digest']
+    exported=lib.read(saved['id'])['artwork']
+    assert exported=={**asset,'name':'Moss','pack':'Forest','tags':'green'}
+    copy=lib.create(exported);assert lib.read(copy['id'])['artwork']==exported
+    lib.update(dict(action='trash',id=saved['id'],revision=2))
+    assert lib.metadata(saved['id'])['trashed'] and lib.listing()['count']==2
+    lib.update(dict(action='restore',id=saved['id'],revision=3))
+    assert not lib.metadata(saved['id'])['trashed']
+
+def test_conflicts_failures_and_quota_preserve_entries(library,monkeypatch):
+    saved=lib.create(png_asset());identifier=saved['id']
+    with pytest.raises(lib.Conflict):lib.update(dict(action='trash',id=identifier,revision=True))
+    with pytest.raises(ValueError,match='trash'):lib.update(dict(action='delete',id=identifier,revision=1))
+    lib.update(dict(action='trash',id=identifier,revision=1))
+    with pytest.raises(lib.Conflict):lib.update(dict(action='restore',id=identifier,revision=1))
+    monkeypatch.setattr(lib,'MAX_ENTRIES',1)
+    with pytest.raises(ValueError,match='full'):lib.create(png_asset())
+    lib.update(dict(action='delete',id=identifier,revision=2));assert lib.listing()['count']==0
+    monkeypatch.setattr(lib,'MAX_BYTES',1)
+    with pytest.raises(ValueError,match='full'):lib.create(png_asset())
+    assert lib.listing()['count']==0
+
+def test_atomic_failure_preserves_previous_entries(library,monkeypatch):
+    saved=lib.create(png_asset())
+    def fail(*args,**kwargs):raise OSError('interrupted')
+    monkeypatch.setattr(lib,'atomic_write_json',fail)
+    with pytest.raises(OSError):lib.create(png_asset())
+    with pytest.raises(OSError):lib.update(dict(action='trash',id=saved['id'],revision=1))
+    assert lib.listing()['entries']==[saved] and not list(lib.root().glob('.new-*'))
+
+def test_integrity_path_safety_and_damaged_listing(library):
+    saved=lib.create(png_asset());folder=lib.folder(saved['id'])
+    (folder/'artwork.json').write_text('{}')
+    with pytest.raises(ValueError,match='damaged'):lib.read(saved['id'])
+    (folder/'preview.png').write_bytes(b'bad')
+    with pytest.raises(ValueError,match='damaged'):lib.preview(saved['id'])
+    (folder/'entry.json').write_text('{}')
+    assert lib.listing()['damaged']==[saved['id']]
+    for identifier in ('../escape','artwork_../foo',''):
+        with pytest.raises(ValueError):lib.read(identifier)
+
+def test_symlinks_never_followed(library):
+    saved=lib.create(png_asset());folder=lib.folder(saved['id'])
+    outside=library/'outside';outside.write_text('keep')
+    (folder/'artwork.json').unlink();(folder/'artwork.json').symlink_to(outside)
+    with pytest.raises(ValueError):lib.read(saved['id'])
+    with pytest.raises(ValueError):lib.create(png_asset())
+    lib.update(dict(action='trash',id=saved['id'],revision=1))
+    with pytest.raises(ValueError):lib.update(dict(action='delete',id=saved['id'],revision=2))
+    assert outside.read_text()=='keep'
+
+def test_save_folder_copy_includes_trash_and_blocks_nesting(library,monkeypatch):
+    from world import paths
+    saved=lib.create(png_asset());lib.update(dict(action='trash',id=saved['id'],revision=1))
+    monkeypatch.setattr(paths,'data_root',lambda:library)
+    monkeypatch.setattr(paths,'storage_preference_path',lambda:library/'pref.json')
+    target=library/'new-location';paths.set_data_root_preference(target)
+    assert json.loads((target/'artwork-library'/saved['id']/'entry.json').read_text())['trashed']
+    with pytest.raises(ValueError,match='outside'):paths.set_data_root_preference(library/'artwork-library'/'nested')
+    assert not (library/'artwork-library'/'nested').exists()
+
+def test_deletion_keeps_saved_scene_artwork(library,monkeypatch):
+    from world import scene_projects as scenes,map_documents as docs
+    monkeypatch.setattr(scenes,'data_root',lambda:library)
+    saved=lib.create(png_asset());asset=lib.read(saved['id'])['artwork']
+    scene=scenes.create('Independent');folder=scenes.resolve(scene['id'])
+    document=docs.read_document(folder,'composition');document['settings']['appearance']['assets']=[asset]
+    acknowledged=docs.save_document(folder,document)
+    lib.update(dict(action='trash',id=saved['id'],revision=1));lib.update(dict(action='delete',id=saved['id'],revision=2))
+    assert docs.read_document(folder,'composition')==acknowledged
+
+def test_routes(library):
+    url='/api/artwork-library'
+    result=dispatch_exact_route('POST',url,body={'action':'save','artwork':png_asset()})
+    assert result.status==201;identifier=result.body['entry']['id']
+    assert dispatch_exact_route('GET',url).body['count']==1
+    assert dispatch_exact_route('GET',url,query={'id':[identifier]}).body['artwork']==png_asset()
+    image=dispatch_exact_route('GET',url+'/preview',query={'id':[identifier]})
+    assert image.content_type=='image/png' and image.body.startswith(b'\x89PNG')
+    assert dispatch_exact_route('POST',url,body={'action':'trash','id':identifier,'revision':0}).status==409
+    assert dispatch_exact_route('POST',url,body={'action':'save','artwork':{}}).status==400
+    assert dispatch_exact_route('GET',url,query={'id':['artwork_'+'0'*32]}).status==404

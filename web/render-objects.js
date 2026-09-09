@@ -130,7 +130,7 @@
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0, activeLayer = 'base', structureLibrary = null;
+    let structure = null, structureLoad = 0, activeLayer = 'base', structureLibrary = null, artworkLibrary = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const chosen = () => objects().filter(item => selection.has(item.id));
@@ -520,7 +520,34 @@
       }
       texture.value = previous;
       if (node('render-art-capacity')) node('render-art-capacity').textContent = `${assets().length} / ${artTools.LIMITS.assets} assets · ${(artTools.bytes(assets()) / 1048576).toFixed(2)} / 8 MiB · ${list.options.length} shown`;
+      artworkLibrary?.sync();
       if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
+    }
+
+    function canTextureArtwork() {
+      return !!selection.size && chosen().every(item => visible(item) && !locked(item)
+        && item.kind !== 'art' && !['line','arrow','path'].includes(item.kind) && item.fill !== 'none' && item.blend !== 'erase');
+    }
+
+    function useLibraryArtwork(asset, action) {
+      if (action === 'texture' && !canTextureArtwork()) throw Error('Select visible, unlocked, filled shapes first.');
+      if (action === 'stamp' && objects().length >= MAX_OBJECTS) throw Error(`A composition can contain up to ${MAX_OBJECTS} objects.`);
+      const previous = assets().find(value => value.data === asset.data);
+      const incoming = previous || {...asset, id: crypto.randomUUID()};
+      const next = previous ? assets() : [...assets(), incoming];
+      artTools.validate(next);
+      if (action === 'add' && previous) {
+        artId = previous.id; node('render-art-search').value = ''; node('render-art-pack-filter').value = ''; node('render-art-usage').value = 'all'; renderArt();
+        return 'This image is already in this map. Its existing name, pack and tags were kept.';
+      }
+      const applied = change(() => {
+        studio.appearance.assets = next; artId = incoming.id;
+        if (action === 'stamp') selectNewObject(newObject('art', {asset: incoming.id, name: incoming.name, size: 8}));
+        if (action === 'texture') chosen().forEach(item => { item.texture = incoming.id; });
+      });
+      if (!applied) throw Error('Artwork was not added. Check the map limits and choose a visible, unlocked drawing layer.');
+      node('render-art-search').value = ''; node('render-art-pack-filter').value = ''; node('render-art-usage').value = 'all'; artId = incoming.id; renderArt();
+      return `${action === 'stamp' ? 'Placed saved artwork at center.' : action === 'texture' ? 'Textured selected shapes.' : 'Added artwork to this map.'} ${previous ? 'Existing image and details reused. ' : ''}Undo restores the previous map.`;
     }
 
     function filteredObjects() {
@@ -561,7 +588,7 @@
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
       node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
-      structureLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync();
     }
 
     function render() {
@@ -573,6 +600,7 @@
         selection.clear();
         draft = []; drag = null; maskDrag = null; listPage = 0;
         clearStructure(); activeLayer = 'base';
+        node('render-art-status').textContent = '';
         if (node('render-object-search')) node('render-object-search').value = '';
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
         if (world !== state.activeWorldId) {
@@ -608,7 +636,7 @@
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
-      structureLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync();
       fields();
       draw();
     }
@@ -1069,7 +1097,7 @@
         });
         node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.`;
       } catch (error) {
-        if (alive) node('render-art-status').textContent = error.message;
+        if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {
         event.target.value = '';
       }
@@ -1080,6 +1108,7 @@
       if (!file) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
+        node('render-art-status').textContent = 'Reading art pack…';
         if (file.size > artTools.LIMITS.fileBytes) throw Error('Art packs must be smaller than 16 MiB.');
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
@@ -1096,7 +1125,7 @@
         change(() => { studio.appearance.assets = next; });
         node('render-art-status').textContent = 'Art pack imported. Identical images already in the library were reused.';
       } catch (error) {
-        if (alive) node('render-art-status').textContent = error.message;
+        if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
       } finally {
         event.target.value = '';
       }
@@ -1126,7 +1155,7 @@
       if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
       if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
       if (node('btn-structure-clear')) node('btn-structure-clear').disabled = !structure;
-      structureLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync();
       const option = node('render-object-mode')?.querySelector('option[value="structure"]');
       if (option) option.disabled = !structure;
     }
@@ -1207,6 +1236,12 @@
         confirm: requestConfirmation,
         onLoad: value => { structureLoad++; structure = value; structureStatus(); }});
       structureLibrary.init();
+      const artworkTools = isNode ? require('./render-artwork-library.js') : globalThis.AtlasArtworkLibrary;
+      artworkLibrary = artworkTools.create({document: doc, request, URL: urls,
+        capture: () => assets().find(asset => asset.id === artId), owner: () => studio.appearance,
+        selectionKey: () => [...selection].sort().join(','), canTexture: canTextureArtwork,
+        onUse: useLibraryArtwork, confirm: requestConfirmation});
+      artworkLibrary.init();
       initDrawingLayers();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
@@ -1387,6 +1422,7 @@
     }
 
     function dispose() {
+      artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
       alive = false;
       structure = null; structureLoad++;

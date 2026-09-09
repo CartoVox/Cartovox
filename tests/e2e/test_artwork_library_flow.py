@@ -1,0 +1,142 @@
+"""Shared artwork reuse, recovery, undo and asynchronous navigation safety."""
+import json
+import shutil
+import pytest
+from test_art_capacity_flow import open_scene
+from test_map_structures_flow import read_recipe
+from test_map_objects import png_asset, item
+from test_standalone_scene_flow import navigating
+
+pytestmark=pytest.mark.e2e
+
+def open_library(page):
+    for name in ('Stamps and shapes','Custom art library','Shared artwork across maps'):
+        summary=page.locator('summary').filter(has_text=name)
+        if not summary.evaluate('el=>el.parentElement.open'):summary.click()
+    page.wait_for_function("!document.querySelector('#artwork-library-refresh').disabled")
+
+def setup(atlas_page,tmp_path):
+    shutil.rmtree(atlas_page.server.data_root/'artwork-library',ignore_errors=True)
+    page=open_scene(atlas_page);open_library(page)
+    path=tmp_path/'one-art.json';path.write_text(json.dumps(dict(format='atlas-art-pack',version=1,assets=[{**png_asset(),'name':'Moss tile','pack':'Nature','tags':'green'}])))
+    page.locator('#render-art-import').set_input_files(path)
+    page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
+    page.locator('#artwork-library-save').click()
+    page.locator('#artwork-library-status').get_by_text('Saved Moss tile',exact=False).wait_for()
+    return page
+
+def new_scene(page,name):
+    page.locator('#scene-back').click();page.locator('#scene-name').fill(name)
+    page.get_by_role('button',name='Create scene',exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    open_library(page)
+
+def status(page,text):page.locator('#artwork-library-status').get_by_text(text,exact=False).wait_for()
+
+def test_cross_scene_stamps_textures_undo_reload_and_export(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path);new_scene(page,'Artwork destination')
+    page.locator('#artwork-library-search').fill('Nature')
+    assert page.locator('#artwork-library-list option').count()==1
+    page.wait_for_function("document.querySelector('#artwork-library-preview').naturalWidth>0")
+    page.locator('#artwork-library-stamp').click();status(page,'Placed saved artwork')
+    assert page.locator('#render-object-list option').count()==1 and page.locator('#render-art-list option').count()==1
+    page.locator('#btn-object-undo').click()
+    assert page.locator('#render-object-list option').count()==0 and page.locator('#render-art-list option').count()==0
+    page.locator('#btn-object-redo').click()
+    page.locator('#render-art-name').fill('Local moss');page.locator('#btn-art-update').click()
+    page.locator('#artwork-library-add').click();status(page,'already in this map')
+    assert page.locator('#render-art-name').input_value()=='Local moss'
+    page.locator('#render-object-kind').select_option('rectangle');page.locator('#btn-object-add').click()
+    page.locator('#artwork-library-texture').click();status(page,'Textured selected shapes')
+    before=read_recipe(page,tmp_path)
+    assert len(before['assets'])==1 and len(before['objects'])==2
+    assert before['objects'][1]['texture']==before['assets'][0]['id']
+    page.locator('#btn-object-undo').click()
+    assert read_recipe(page,tmp_path,'undo.json')['objects'][1]['texture']==''
+    page.locator('#btn-object-redo').click()
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open Artwork destination',exact=True).click()
+    page.wait_for_function("document.querySelectorAll('#render-object-list option').length===2")
+    open_library(page)
+    recovered=read_recipe(page,tmp_path,'reload.json');assert recovered['objects']==before['objects'] and recovered['assets']==before['assets']
+    with page.expect_download() as download:page.locator('#artwork-library-export').click()
+    path=tmp_path/'export.json';download.value.save_as(path)
+    exported=json.loads(path.read_text());assert exported['format']=='atlas-art-pack' and exported['assets'][0]['name']=='Moss tile'
+    assert exported['assets'][0]['pack']=='Nature' and exported['assets'][0]['tags']=='green'
+    panel=page.locator('#artwork-library-panel');panel.scroll_into_view_if_needed()
+    assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.screenshot(path=str(tmp_path/'artwork-library.png'))
+
+def test_metadata_trash_restore_purge_preserves_map(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path)
+    for field,value in [('name','Forest floor'),('pack','Woodland'),('tags','mossy')]:page.locator('#artwork-library-'+field).fill(value)
+    page.locator('#artwork-library-metadata').click();status(page,'Saved library details')
+    page.locator('#artwork-library-search').fill('missing');assert page.locator('#artwork-library-list option').count()==0
+    page.locator('#artwork-library-search').fill('woodland');assert page.locator('#artwork-library-list option').count()==1
+    original=read_recipe(page,tmp_path)
+    page.locator('#artwork-library-trash').click();status(page,'Moved to artwork trash')
+    page.locator('#artwork-library-filter').select_option('trash')
+    page.locator('#artwork-library-restore').click();status(page,'Restored.')
+    page.locator('#artwork-library-filter').select_option('active')
+    assert page.locator('#artwork-library-name').input_value()=='Forest floor'
+    page.locator('#artwork-library-trash').click();status(page,'Moved to artwork trash')
+    page.locator('#artwork-library-filter').select_option('trash')
+    page.locator('#artwork-library-delete').click();page.locator('#scene-confirm').get_by_role('button',name='Cancel',exact=True).click()
+    assert page.locator('#artwork-library-list option').count()==1
+    page.locator('#artwork-library-delete').click();page.locator('#scene-confirm').get_by_role('button',name='Remove permanently',exact=True).click()
+    status(page,'Artwork entry permanently removed')
+    after=read_recipe(page,tmp_path,'after.json');assert after['assets']==original['assets'] and after['objects']==original['objects']
+
+def test_late_texture_load_does_not_follow_selection(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path)
+    page.locator('#render-object-kind').select_option('rectangle');page.locator('#btn-object-add').click()
+    first=page.locator('#render-object-list').input_value()
+    page.locator('#btn-object-add').click();second=page.locator('#render-object-list').input_value()
+    assert first!=second
+    pending=[];page.route('**/api/artwork-library?id=*',lambda route:pending.append(route))
+    page.locator('#artwork-library-texture').click();page.wait_for_timeout(100);assert pending
+    page.locator('#render-object-list').select_option(first)
+    pending[0].continue_();status(page,'selection changed during loading')
+    page.unroute('**/api/artwork-library?id=*')
+    assert all(not row['texture'] for row in read_recipe(page,tmp_path)['objects'])
+
+def test_capacity_and_locked_layer_reject_without_partial_import(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path);new_scene(page,'Protected destination')
+    # Lock the destination drawing layer: stamp must not import artwork as a side effect.
+    page.locator('#render-layer-locked').check()
+    page.locator('#artwork-library-stamp').click();status(page,'Artwork was not added')
+    assert page.locator('#render-art-list option').count()==0 and page.locator('#render-object-list option').count()==0
+    page.locator('#render-layer-locked').uncheck()
+    # 96 distinct IDs/images are valid; a new saved image must fail atomically.
+    from test_art_capacity import art_assets
+    pack=tmp_path/'full.json';pack.write_text(json.dumps(dict(format='atlas-art-pack',version=1,assets=art_assets())))
+    page.locator('#render-art-import').set_input_files(pack)
+    page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
+    page.wait_for_function("document.querySelectorAll('#render-art-list option').length===96")
+    page.locator('#artwork-library-stamp').click();status(page,'at most 96')
+    assert page.locator('#render-art-list option').count()==96 and page.locator('#render-object-list option').count()==0
+
+def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_page,tmp_path):
+    page=setup(atlas_page,tmp_path)
+    pending=[];page.route('**/api/artwork-library?id=*',lambda route:pending.append(route))
+    page.locator('#artwork-library-add').click();page.wait_for_timeout(100);assert pending
+    # Navigation stays available while a read is pending. Avoid waiting for library idle.
+    page.locator('#scene-back').click();page.locator('#scene-name').fill('Late-load destination')
+    page.get_by_role('button',name='Create scene',exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    pending[0].continue_();status(page,'Map or selection changed during loading')
+    page.unroute('**/api/artwork-library?id=*')
+    assert page.locator('#render-art-list option').count()==0
+    from test_cartography_flow import _open_render
+    with navigating(atlas_page):page.goto(atlas_page.server.url,wait_until='domcontentloaded')
+    page=_open_render(atlas_page);open_library(page)
+    page.locator('#artwork-library-search').fill('Moss tile')
+    assert page.locator('#artwork-library-list option').count()==1
+    count=page.locator('#render-object-list option').count()
+    page.locator('#artwork-library-stamp').click();status(page,'Placed saved artwork')
+    assert page.locator('#render-object-list option').count()==count+1
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    assert list((atlas_page.server.world_dir/'map_documents').glob('art-*.png'))
