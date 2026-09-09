@@ -8898,6 +8898,12 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 #render-object-canvas { display: block; width: 100%; aspect-ratio: 2; border: 1px solid var(--line); border-radius: 6px; touch-action: none; user-select: none; }
 #render-object-fields { border: 0; padding: 10px 0; margin: 0; min-width: 0; }
+/* File controls and reusable structures stay inside narrow editor panels. */
+.render-structures .btn-row, .render-selection-actions { flex-wrap: wrap; }
+.render-structures label { min-width: 0; max-width: 100%; }
+.render-structures .btn-row > label { flex: 1 1 200px; }
+.render-structures .btn-row > button { white-space: normal; }
+.render-structures input[type="file"] { width: 100%; min-width: 0; max-width: 100%; }
 #render-object-list { width: 100%; min-width: 0; margin-bottom: 8px; }
 .render-object-editor .btn-row { margin-top: 8px; }
 #render-object-viewport { width:100%; max-height:480px; overflow:auto; border:1px solid var(--line); border-radius:8px; }

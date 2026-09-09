@@ -96,6 +96,7 @@
 
   function create({document: doc, studio, state, changed, renderLayers, message,
                    request, requestConfirmation, settings, URL: urls}) {
+    const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
@@ -105,6 +106,7 @@
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
     const drawn = new Map();
+    let structure = null, structureLoad = 0;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const chosen = () => objects().filter(item => selection.has(item.id));
@@ -464,6 +466,7 @@
       if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
       node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
+      if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
     }
 
     function render() {
@@ -474,6 +477,7 @@
         selected = '';
         selection.clear();
         draft = []; drag = null; maskDrag = null; listPage = 0;
+        clearStructure();
         if (node('render-object-search')) node('render-object-search').value = '';
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
         if (world !== state.activeWorldId) {
@@ -507,6 +511,7 @@
         : 'Scene paper is not selected.';
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
+      if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
       fields();
       draw();
     }
@@ -715,6 +720,10 @@
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.();
       const p = point(event), tool = mode();
+      if (tool === 'structure') {
+        placeStructure(p.x, p.y);
+        return;
+      }
       if (tool === 'place') {
         add(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10);
         return;
@@ -838,6 +847,7 @@
       const step = event.shiftKey ? 2 : .5;
       const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
       if (event.key === 'Escape') {
+        if (mode() === 'structure') { node('render-object-mode').value = 'select'; structureStatus(); event.preventDefault(); event.stopPropagation(); return; }
         if (!draft.length && !drawing && !maskDrag) return;
         cancelDrawing();
       } else if (event.key === 'Enter') {
@@ -1009,6 +1019,68 @@
       }
     }
 
+    function structureStatus(note = '') {
+      const status = node('render-structure-status');
+      if (status) status.textContent = note || (structure
+        ? `${structure.name} · ${structure.objects.length} objects · ${structure.assets.length} images. ${mode() === 'structure' ? 'Click the canvas to place a copy. Escape exits placement.' : 'Ready to place.'}`
+        : 'Load a structure file to reuse it here. Loading does not change your map.');
+      if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
+      if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
+      if (node('btn-structure-clear')) node('btn-structure-clear').disabled = !structure;
+      const option = node('render-object-mode')?.querySelector('option[value="structure"]');
+      if (option) option.disabled = !structure;
+    }
+
+    function clearStructure() {
+      structure = null; structureLoad++;
+      if (mode() === 'structure') node('render-object-mode').value = 'select';
+      structureStatus();
+    }
+
+    async function loadStructure(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const ticket = ++structureLoad, owner = state.activeWorldId, appearance = studio.appearance;
+      const owns = () => alive && ticket === structureLoad && owner === state.activeWorldId && appearance === studio.appearance;
+      try {
+        structureStatus('Reading structure…');
+        if (file.size > structureTools.FILE_BYTES) throw Error('Choose a structure file smaller than 16 MiB.');
+        const value = structureTools.validate(JSON.parse(await file.text()), studio.catalog);
+        await artTools.verifyImages(value.assets);
+        if (!owns()) return;
+        structure = value;
+        structureStatus();
+      } catch (error) {
+        if (owns()) structureStatus(`${error.message}${structure ? ' Previously loaded structure is still available.' : ''}`);
+      } finally { event.target.value = ''; }
+    }
+
+    function exportStructure() {
+      try {
+        const value = structureTools.capture(node('render-structure-name').value, chosen(), assets(), canvasHeight(), studio.catalog);
+        const text = structureTools.encode(value);
+        const url = urls.createObjectURL(new Blob([text], {type: 'application/json'}));
+        const link = doc.createElement('a');
+        link.href = url; link.download = `${value.name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 60) || 'atlas'}.atlas-structure.json`;
+        doc.body.append(link); link.click(); link.remove();
+        setTimeout(() => urls.revokeObjectURL(url), 1000);
+        structureStatus(`Structure exported: ${value.name}. Includes ${value.objects.length} objects and ${value.assets.length} referenced images.`);
+      } catch (error) { structureStatus(error.message); }
+    }
+
+    function placeStructure(x, y) {
+      if (!structure) { structureStatus(); return; }
+      try {
+        const value = structureTools.place(structure, objects(), assets(), {x, y, height: canvasHeight(),
+          scale: Number(node('render-structure-scale').value) / 100, group: node('render-structure-group').checked}, studio.catalog);
+        change(() => {
+          studio.appearance.objects = value.objects; studio.appearance.assets = value.assets;
+          selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
+        });
+        structureStatus(`Placed ${structure.name}. Undo removes this copy and its newly added images.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
+      } catch (error) { structureStatus(`Nothing placed: ${error.message}`); }
+    }
+
     function createScene() {
       const layout = sceneTools.layout(node('render-scene-template').value, studio.catalog.object_defaults);
       if (objects().length + layout.length > MAX_OBJECTS) {
@@ -1033,6 +1105,15 @@
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
         resizeObserver.observe(canvas());
       }
+      listen('render-structure-import', 'change', loadStructure);
+      listen('btn-structure-export', 'click', exportStructure);
+      listen('btn-structure-clear', 'click', clearStructure);
+      listen('btn-structure-center', 'click', () => placeStructure(50, 50));
+      listen('btn-structure-place', 'click', () => {
+        if (!structure) return;
+        cancelDrawing(); node('render-object-mode').value = 'structure'; structureStatus();
+        canvas().scrollIntoView({block: 'center', behavior: 'instant'}); canvas().focus();
+      });
       listen('render-object-search', 'input', () => { listPage = 0; renderObjectList(); });
       listen('render-object-filter', 'change', () => { listPage = 0; renderObjectList(); });
       listen('btn-object-prev', 'click', () => { listPage--; renderObjectList(); });
@@ -1105,7 +1186,7 @@
         draw();
       });
       listen('render-object-snap', 'change', draw);
-      listen('render-object-mode', 'change', cancelDrawing);
+      listen('render-object-mode', 'change', () => { cancelDrawing(); structureStatus(); });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -1199,6 +1280,7 @@
 
     function dispose() {
       alive = false;
+      structure = null; structureLoad++;
       cancelFrame();
       drawn.clear();
       loading++;
