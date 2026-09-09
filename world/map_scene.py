@@ -4,7 +4,20 @@ import re
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw
 
-DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft'}
+CANVASES = {'wide': (2, 1), 'landscape': (3, 2), 'square': (1, 1), 'portrait': (2, 3), 'tall': (1, 2)}
+DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft', 'canvas':'wide', 'space':'auto'}
+
+
+def dimensions(spec, long_edge):
+    x, y = CANVASES[spec['canvas']]
+    return max(1, round(long_edge*x/max(x,y))), max(1, round(long_edge*y/max(x,y)))
+
+
+def coordinates(spec, width, height):
+    extent = spec['columns'] * spec['cell_size']
+    return {'space': 'local', 'origin': 'top-left', 'x_direction': 'right',
+            'y_direction': 'down', 'unit': spec['unit'],
+            'width': extent, 'height': extent*height/width}
 
 
 def clean(value):
@@ -12,6 +25,10 @@ def clean(value):
     if not isinstance(value,dict) or set(value)-set(DEFAULT):
         raise ValueError('invalid scene settings')
     result={**DEFAULT,**value}
+    if not isinstance(result['canvas'], str) or result['canvas'] not in CANVASES:
+        raise ValueError('invalid scene canvas proportions')
+    if result['space'] not in ('auto', 'local'):
+        raise ValueError('invalid scene coordinate space')
     for key in ('background','color'):
         if not isinstance(result[key],str) or not re.fullmatch(r'#[a-fA-F0-9]{6}',result[key]):
             raise ValueError('scene colors must be six-digit hex colors')

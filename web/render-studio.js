@@ -280,6 +280,12 @@
       }
 
       async function refreshPlan() {
+        const scene = studio.appearance?.scene?.space === 'local' || studio.layers?.some(id => id === 'scene' || id === 'scene_grid');
+        const resolution = doc.getElementById?.('render-resolution');
+        if (resolution && studio.catalog) for (const option of resolution.options) {
+          const entry = studio.catalog.resolutions.find(item => item.id === option.value);
+          if (entry) option.textContent = scene ? `${entry.id.toUpperCase()} long edge` : entry.label;
+        }
         recipes?.persist();
         documents?.changed();
         if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
@@ -549,7 +555,7 @@
         const base = (studio.catalog?.bases || [])
           .find(item => item.id === entry.base)?.label
           || entry.base || 'Custom';
-        const width = Number(entry.resolution?.width || 0);
+        const width = Math.max(Number(entry.resolution?.width || 0), Number(entry.resolution?.height || 0));
         const size = width >= 1024 ? `${Math.round(width / 1024)}K` : `${width}px`;
         return `Render Studio · ${base} · ${size}`;
       }
@@ -569,7 +575,9 @@
           description: entry.statement
             || 'A finished Render Studio composition.',
           kind: 'render',
-          layout: 'world-map',
+          layout: entry.coordinates?.space === 'local' || entry.layers?.some(id => id === 'scene' || id === 'scene_grid')
+            ? 'scene-sheet' : 'world-map',
+          coordinates: entry.coordinates || null,
           inspectable: false,
           available: true,
           url,

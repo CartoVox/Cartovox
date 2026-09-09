@@ -543,10 +543,11 @@ class Source:
 # Tiles
 # ---------------------------------------------------------------------------
 
-def tile_grid(width: int, tile: int = TILE_SIZE) -> List[Dict[str, Any]]:
-    """Every tile of an equirectangular sheet, with pixel and degree bounds."""
+def tile_grid(width: int, tile: int = TILE_SIZE, *, height: Optional[int] = None,
+              geographic: bool = True) -> List[Dict[str, Any]]:
+    """Sheet tiles with pixel bounds, plus degree bounds for geographic maps."""
     width = int(width)
-    height = width // 2
+    height = width // 2 if height is None else int(height)
     tile = max(int(tile), 64)
     tiles: List[Dict[str, Any]] = []
     for row, y0 in enumerate(range(0, height, tile)):
@@ -560,6 +561,9 @@ def tile_grid(width: int, tile: int = TILE_SIZE) -> List[Dict[str, Any]]:
                 "north_deg": round(90.0 - y0 / height * 180.0, 6),
                 "south_deg": round(90.0 - y1 / height * 180.0, 6),
             })
+            if not geographic:
+                for key in ('west_deg', 'east_deg', 'north_deg', 'south_deg'):
+                    tiles[-1].pop(key)
     return tiles
 
 
@@ -728,6 +732,11 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     chosen = _clean_layers(layers, base)
     chosen = cartography.ordered_layers(chosen, layer_order, LAYER_IDS)
     appearance = cartography.clean_appearance(appearance, LAYER_IDS)
+    scene_canvas = appearance['scene']['space'] == 'local' or 'scene' in chosen or 'scene_grid' in chosen
+    if scene_canvas:
+        width, height = map_scene.dimensions(appearance['scene'], width)
+        if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - {'scene', 'scene_grid', 'objects', 'captions'}:
+            raise ValueError('Local scenes support scene paper, grid, objects and captions. Remove geographic layers or apply a world-map recipe.')
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
@@ -736,8 +745,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     map_style = load_presentation(world_dir)["map_style"]
     if appearance["map_style"] != "world":
         map_style = appearance["map_style"]
-    tiles = tile_grid(width, tile)
-    single = width <= SINGLE_IMAGE_MAX_WIDTH
+    tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
+    single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
     have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
         appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
     symbols, omitted = cartography.settlement_records(source, width,
@@ -772,7 +781,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     layer_bytes = width * height * 4
     estimate = layer_bytes * len(chosen)
     report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail)
-    if "scene" in chosen or "scene_grid" in chosen:
+    if scene_canvas:
         spec = appearance["scene"]
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
                   "invented_detail": None,
@@ -813,6 +822,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             key: value for key, value in RESAMPLING_RULES.items()
         },
         "honesty": report,
+        "coordinates": (map_scene.coordinates(appearance['scene'], width, height) if scene_canvas
+                        else {"space": "geographic", "projection": "equirectangular", "unit": "degrees"}),
         "_resolved_textures": resolved_textures,
     }
 
@@ -1719,7 +1730,8 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
 
     width = plan_data["resolution"]["width"]
     height = plan_data["resolution"]["height"]
-    tiles = tile_grid(width, plan_data["tile_size"])
+    tiles = tile_grid(width, plan_data["tile_size"], height=height,
+                      geographic=plan_data['coordinates']['space'] == 'geographic')
     layer_ids = plan_data["layer_ids"]
     single = plan_data["writes_single_images"]
 
@@ -1771,7 +1783,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
             sheet.save(os.path.join(layers_dir, filename),
                        pnginfo=_png_metadata(plan_data, layer_id))
             entry["file"] = f"layers/{filename}"
-            if "scene" not in layer_ids and "scene_grid" not in layer_ids:
+            if plan_data['coordinates']['space'] == 'geographic':
                 with open(os.path.join(layers_dir, filename[:-4] + ".pgw"),
                           "w", encoding="utf-8") as handle:
                     handle.write(world_file_text(width, height))
@@ -1799,6 +1811,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "detail": plan_data["detail"],
         "resampling": plan_data["resampling"],
         "honesty": plan_data["honesty"],
+        "coordinates": plan_data["coordinates"],
         "tiles": tiles if not single else [],
         "georeferencing": {
             "projection": "equirectangular (plate carree), WGS84 degrees",
@@ -1808,7 +1821,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         },
     }
 
-    if "scene" in layer_ids or "scene_grid" in layer_ids:
+    if plan_data['coordinates']['space'] == 'local':
         manifest["georeferencing"] = {"projection":"flat author scene; no geographic projection", "note":"No geographic world files. Grid spacing and author units are stored in appearance.scene."}
     if "objects" in layer_ids:
         with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
@@ -2062,6 +2075,7 @@ def list_renders(world_dir: str) -> List[Dict[str, Any]]:
             "layers": [entry["id"] for entry in manifest.get("layers", [])],
             "statement": (manifest.get("honesty") or {}).get("statement", ""),
             "simulation": (manifest.get("honesty") or {}).get("simulation", {}),
+            "coordinates": manifest.get("coordinates"),
             "viewable": not bool(manifest.get("tiled")),
             "bytes": total,
             "modified": os.path.getmtime(manifest_path),

@@ -169,6 +169,8 @@ HOME = {
 
     # --- render studio ---------------------------------------------------
     "map-document-select": "MODE:render",
+    "render-scene-canvas": "MODE:render",
+    "render-scene-space": "MODE:render",
     "map-document-name": "MODE:render",
     "map-document-history": "MODE:render",
     "btn-map-document-save": "MODE:render",

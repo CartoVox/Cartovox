@@ -1,9 +1,15 @@
 /* Original encounter layouts. Scene units never alter a world's coordinates. */
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderScenes=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const canvases={wide:[2,1],landscape:[3,2],square:[1,1],portrait:[2,3],tall:[1,2]};
+  function aspect(spec){const [x,y]=canvases[spec.canvas||'wide'];return x/y;}
   function validate(value,defaults){
     if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(defaults,k)))throw Error('Invalid scene settings.');
     const item={...defaults,...value};
+    if(!Object.hasOwn(item,'canvas'))item.canvas='wide';
+    if(typeof item.canvas!=='string'||!Object.hasOwn(canvases,item.canvas))throw Error('Invalid scene canvas proportions.');
+    if(!Object.hasOwn(item,'space'))item.space='auto';
+    if(!['auto','local'].includes(item.space))throw Error('Invalid scene coordinate space.');
     for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error('Invalid scene color.');item[key]=item[key].toLowerCase();}
     if(!['none','square','hex'].includes(item.grid)||!['ft','m','squares'].includes(item.unit))throw Error('Invalid scene grid or unit.');
     for(const [key,lo,hi]of [['columns',10,100],['opacity',0,1],['cell_size',1,100]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error(`Invalid scene ${key}.`);item[key]=Number(v);}
@@ -40,5 +46,5 @@
     }
     return objects;
   }
-  return {validate,templates,layout,scaleLabel};
+  return {validate,templates,layout,scaleLabel,aspect};
 }));

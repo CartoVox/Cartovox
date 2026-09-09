@@ -459,7 +459,7 @@ def test_render_studio_explains_its_scope_before_the_controls():
         panel.index('class="render-scope"'):
         panel.index('id="render-honesty"')
     ]
-    assert "One custom whole-world composition per render" in scope
+    assert "One custom map or scene per render" in scope
     assert "does not use whichever Map Library view" in scope
     assert "Creates" in scope and "Does not" in scope
     assert "does not render every Map Library map" in scope

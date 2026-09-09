@@ -2279,9 +2279,9 @@
                 </section>
                 <fieldset id="render-composition-controls" class="render-composition-controls">
                 <section class="render-scope" aria-labelledby="render-scope-title">
-                  <strong id="render-scope-title">One custom whole-world composition per render</strong>
+                  <strong id="render-scope-title">One custom map or scene per render</strong>
                   <p data-hint>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.
-                    Creates: a viewable whole-world composition
+                    Creates: a viewable map or scene
                     at the chosen size, plus separate editable PNG layers for every checked
                     ingredient. Does not: it does not render every Map Library map, overwrite those
                     maps, re-run the world, or add simulation detail below a saved cell.</p>
@@ -2351,11 +2351,13 @@
                   </div>
                   <details class="render-scene-controls">
                     <summary>Scenes and encounter layouts</summary>
-                    <p class="side-note">Compose a flat encounter or interior on a 2:1 sheet. Scene paper replaces the geographic background; an independent grid layer stays above floors. Scene exports have no geographic coordinates. Existing artwork is kept.</p>
+                    <p class="side-note">Compose a flat encounter or interior on a wide, square or portrait canvas. Scene paper replaces the geographic background; an independent grid layer stays above floors. Output size sets the longest edge. Positions stay at the same canvas percentages when proportions change. Scene exports use author units from the top-left corner, with no geographic coordinates. Existing artwork is kept.</p>
                     <label>Starting layout <select id="render-scene-template"><option value="blank">Scene paper</option><option value="hall">Keep interior</option><option value="camp">Woodland encounter</option><option value="village">Village square</option></select></label>
                     <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm">Use scene paper and add layout</button>
                     <div class="render-row">
                       <label>Paper <input id="render-scene-background" type="color" value="#ddd3bd"></label>
+                      <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
+                      <label>Coordinates <select id="render-scene-space"><option value="auto">Follow map layers</option><option value="local">Local scene units</option></select></label>
                       <label>Grid <select id="render-scene-grid"><option value="square">Square</option><option value="hex">Hex</option><option value="none">None</option></select></label>
                       <label>Columns <input id="render-scene-columns" type="number" min="10" max="100" step="1" value="40"></label>
                       <label>Grid ink <input id="render-scene-color" type="color" value="#6f6657"></label>

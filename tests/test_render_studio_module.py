@@ -240,6 +240,22 @@ def test_finished_render_becomes_a_map_catalog_view_without_losing_resolution_tr
     assert result["title"] == "Render Studio · full · 8K"
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_finished_scene_uses_local_view_and_long_edge_title():
+    result = _run("""
+      const state={activeWorldId:'world',mapCatalog:[]};
+      const controller=renderStudio.create({state});
+      const entry={name:'tower',viewable:true,base:'full',layers:['scene','objects'],
+        resolution:{width:512,height:1024},simulation:null,
+        coordinates:{space:'local',unit:'ft',width:200,height:400}};
+      controller.viewOutput(entry);
+      return {view:state.mapCatalog[0],title:controller.viewTitle(entry)};
+    """)
+    assert result['view']['layout'] == 'scene-sheet'
+    assert result['view']['coordinates']['space'] == 'local'
+    assert result['title'].endswith('1K')
+
+
 def test_render_studio_module_loads_before_app_and_keeps_private_shims():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")
@@ -269,4 +285,3 @@ def test_render_studio_module_loads_before_app_and_keeps_private_shims():
     assert "listener.target.removeEventListener?.(" in source
     assert "stopInterval(studio.polling)" in source
     assert ".innerHTML = `<strong>${entry.name}" not in source
-

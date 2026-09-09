@@ -1,0 +1,100 @@
+"""Scene proportions agree across tiles, saved documents, SVG and previews."""
+import json
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import render_studio as rs, map_scene, map_documents
+from test_map_objects import item, png_asset
+from test_render_studio import world
+
+
+@pytest.mark.parametrize('canvas,size', [('wide',(512,256)),('square',(512,512)),
+    ('landscape',(512,341)),('portrait',(341,512)),('tall',(256,512))])
+def test_scene_dimensions_tiles_and_coordinates(world, canvas, size):
+    appearance={'scene':{'canvas':canvas,'columns':20,'cell_size':10,'unit':'m'},
+        'assets':[png_asset()], 'objects':[item(kind='art',asset='art-1',size=60,y=75,
+        angle=34,masks=[{'points':[[-.8,0],[.8,.3]],'width':.5,'feather':.2,'opacity':1,'mode':'erase'}])]}
+    plan=rs.plan(world,resolution=512,layers=['scene_grid','objects'],appearance=appearance)
+    assert tuple(plan['resolution'][k] for k in ('width','height'))==size
+    assert plan['coordinates']=={'space':'local','origin':'top-left','x_direction':'right',
+        'y_direction':'down','unit':'m','width':200,'height':200*size[1]/size[0]}
+    source=rs.Source(world)
+    for layer in ('scene_grid','objects'):
+        whole=rs.render_tile(source,plan,layer,rs.tile_grid(size[0],1024,height=size[1],geographic=False)[0])
+        tiled=np.zeros_like(whole)
+        for tile in rs.tile_grid(size[0],128,height=size[1],geographic=False):
+            assert not any(key.endswith('_deg') for key in tile)
+            pixels=rs.render_tile(source,plan,layer,tile)
+            tiled[tile['y']:tile['y']+tile['height'],tile['x']:tile['x']+tile['width']]=pixels
+        assert np.array_equal(whole,tiled)
+        assert whole[...,3].any()
+
+
+def test_portrait_document_preview_and_export_preserve_proportions(world,tmp_path,monkeypatch):
+    root=tmp_path/'world';shutil.copytree(world,root)
+    settings=dict(base='full',resolution='1k',layers=['scene','objects','captions'],
+        appearance={'scene':{'canvas':'tall'},'objects':[item(y=75)]})
+    doc=map_documents.save_document(root,dict(id='portrait',revision=0,name='Tower',settings=settings))
+    restored=map_documents.read_document(root,'portrait')['settings']
+    assert restored['appearance']['scene']['canvas']=='tall'
+    rs.preview(str(root),str(tmp_path/'preview.png'),width=512,
+        **{k:v for k,v in restored.items() if k!='resolution'})
+    assert Image.open(tmp_path/'preview.png').size==(256,512)
+    manifest=rs.render(str(root),str(tmp_path/'bundle'),**restored)
+    assert manifest['resolution']=={'width':512,'height':1024}
+    assert manifest['coordinates']['space']=='local'
+    assert not list((tmp_path/'bundle').rglob('*.pgw'))
+    for filename in ('objects.svg','captions.svg'):
+        assert ET.parse(tmp_path/'bundle'/filename).getroot().get('viewBox')=='0 0 512 1024'
+    assert rs.flatten(manifest,str(tmp_path/'bundle')).size==(512,1024)
+    monkeypatch.setattr(rs,'SINGLE_IMAGE_MAX_WIDTH',256)
+    tiled=rs.render(str(root),str(tmp_path/'tiles'),resolution=512,
+        **{k:v for k,v in restored.items() if k!='resolution'})
+    assert tiled['tiled'] and all('west_deg' not in tile for tile in tiled['tiles'])
+
+
+def test_geographic_maps_keep_the_world_ratio_and_reject_mixed_portraits(world):
+    plan=rs.plan(world,resolution=512,layers=['land'],appearance={'scene':{'canvas':'tall'}})
+    assert plan['resolution']=={'width':512,'height':256}
+    assert plan['coordinates']['space']=='geographic'
+    with pytest.raises(ValueError,match='geographic layers'):
+        rs.plan(world,layers=['scene','land'],appearance={'scene':{'canvas':'square'}})
+
+
+def test_transparent_local_canvas_keeps_its_proportions_and_units(world,tmp_path):
+    manifest=rs.render(world,str(tmp_path/'transparent'),resolution=512,layers=['objects'],
+        appearance={'scene':{'canvas':'tall','space':'local'},'objects':[item()]})
+    assert manifest['resolution']=={'width':256,'height':512}
+    assert manifest['honesty']['simulation'] is None
+    assert manifest['coordinates']['space']=='local'
+    assert not list((tmp_path/'transparent').rglob('*.pgw'))
+    pixels=np.asarray(rs.flatten(manifest,str(tmp_path/'transparent')))
+    assert pixels[0,0,3]==0 and pixels[...,3].any()
+
+
+def test_browser_canvas_and_mask_geometry_match_output_contract():
+    node=shutil.which('node')
+    if not node:pytest.skip('node required')
+    web=Path(__file__).resolve().parents[1]/'web'
+    script='''const assert=require('node:assert/strict'),path=require('node:path');
+      const scenes=require(path.join(process.argv[1],'render-scenes.js'));
+      const paint=require(path.join(process.argv[1],'render-paint.js'));
+      const defaults=JSON.parse(process.argv[2]);
+      for(const [canvas,ratio] of [['wide',2],['square',1],['portrait',2/3],['tall',.5]]){
+        const spec=scenes.validate({canvas},defaults),height=1000/scenes.aspect(spec);
+        assert.equal(scenes.aspect(spec),ratio);
+        const item={x:30,y:70,size:20,aspect:1.3,angle:34,flip:true};
+        const position={x:35,y:75},local=paint.local(item,position,height);
+        const [point]=paint.geometry(item,{points:[local]},height);
+        assert.ok(Math.abs(point[0]-350)<1e-8);assert.ok(Math.abs(point[1]-height*.75)<1e-8);
+      }
+      assert.throws(()=>scenes.validate({canvas:'unknown'},defaults));
+      assert.equal(scenes.validate({},defaults).canvas,'wide');
+    '''
+    subprocess.run([node,'-e',script,str(web),json.dumps(map_scene.DEFAULT)],check=True,capture_output=True,text=True)

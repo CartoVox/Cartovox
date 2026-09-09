@@ -110,6 +110,9 @@
     const current = () => objects().find(item => item.id === selected);
     const mode = () => node('render-object-mode').value;
     const canvas = () => node('render-object-canvas');
+    const canvasHeight = () => (studio.appearance.scene.space === 'local' || studio.layers.includes('scene') || studio.layers.includes('scene_grid'))
+      ? 1000 / sceneTools.aspect(studio.appearance.scene) : 500;
+    const yScale = () => canvasHeight() / 100;
     const snapStep = () => {
       const value = Number(node('render-object-snap').value);
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
@@ -185,18 +188,18 @@
 
     function drawScene(stage, background = false) {
       const spec = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
-      const step = 1000 / spec.columns;
+      const step = 1000 / spec.columns, height = canvasHeight();
       if (background) {
-        svg('rect', {width: 1000, height: 500, fill: spec.background}, stage);
+        svg('rect', {width: 1000, height: canvasHeight(), fill: spec.background}, stage);
         return;
       }
       const grid = svg('g', {'pointer-events': 'none', stroke: spec.color, 'stroke-opacity': spec.opacity, 'stroke-width': 1, fill: 'none'}, stage);
       if (spec.grid === 'square') {
-        for (let x = 0; x <= 1000; x += step) svg('line', {x1: x, x2: x, y1: 0, y2: 500}, grid);
-        for (let y = 0; y <= 500; y += step) svg('line', {x1: 0, x2: 1000, y1: y, y2: y}, grid);
+        for (let x = 0; x <= 1000; x += step) svg('line', {x1: x, x2: x, y1: 0, y2: canvasHeight()}, grid);
+        for (let y = 0; y <= canvasHeight(); y += step) svg('line', {x1: 0, x2: 1000, y1: y, y2: y}, grid);
       } else if (spec.grid === 'hex') {
         const radius = step / Math.sqrt(3);
-        for (let row = -1; row < Math.ceil(500 / (radius * 1.5)) + 2; row++) {
+        for (let row = -1; row < Math.ceil(height / (radius * 1.5)) + 2; row++) {
           for (let col = -1; col < spec.columns + 2; col++) {
             const x = (col + ((row % 2 + 2) % 2) * .5) * step, y = row * radius * 1.5;
             const points = Array.from({length: 6}, (_, i) => {
@@ -208,7 +211,7 @@
         }
       }
       if (spec.grid !== 'none') {
-        svg('text', {x: 12, y: 488, fill: spec.color, stroke: spec.background, 'stroke-width': 3, 'paint-order': 'stroke',
+        svg('text', {x: 12, y: height - 12, fill: spec.color, stroke: spec.background, 'stroke-width': 3, 'paint-order': 'stroke',
           'font-size': 12, 'font-family': 'serif', 'pointer-events': 'none'}, stage).textContent = sceneTools.scaleLabel(spec);
       }
     }
@@ -217,9 +220,9 @@
       const scale = 5 * item.size;
       const outer = svg('g', {'data-object-id': item.id}, group);
       const art = svg('g', {opacity: item.opacity}, outer);
-      const transform = `translate(${item.x * 10} ${item.y * 5}) rotate(${item.angle}) scale(${scale * item.aspect * (item.flip ? -1 : 1)} ${scale})`;
+      const transform = `translate(${item.x * 10} ${item.y * yScale()}) rotate(${item.angle}) scale(${scale * item.aspect * (item.flip ? -1 : 1)} ${scale})`;
       const painted = maskDrag?.item.id === item.id ? {...item, masks: [...item.masks, maskDrag.stroke]} : item;
-      const g = svg('g', {transform}, paintTools.content(svg, defs, art, painted));
+      const g = svg('g', {transform}, paintTools.content(svg, defs, art, painted, canvasHeight()));
       svg('title', {}, g).textContent = item.name;
       const strokeWidth = item.width * pixelScale;
       let ink = spec.color || item.stroke, fill = spec.color || item.fill;
@@ -271,10 +274,12 @@
       const stage = canvas();
       if (!stage || !studio.catalog) return;
       stage.replaceChildren();
+      stage.setAttribute('viewBox', `0 0 1000 ${canvasHeight()}`);
+      stage.style.aspectRatio = String(1000 / canvasHeight());
       const pixelScale = (stage.getBoundingClientRect().width || 1000) / 1000;
-      svg('rect', {width: 1000, height: 500, fill: '#e8e3d6'}, stage);
+      svg('rect', {width: 1000, height: canvasHeight(), fill: '#e8e3d6'}, stage);
       if (studio.layers.includes('scene')) drawScene(stage, true);
-      else if (background) svg('image', {href: background, width: 1000, height: 500, preserveAspectRatio: 'none'}, stage);
+      else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs = svg('defs', {}, stage);
       const group = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
@@ -287,8 +292,8 @@
       const step = snapStep();
       if (step > 0) {
         const guide = {stroke: '#668099', 'stroke-opacity': .25, 'stroke-width': .5};
-        for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: 500, ...guide}, stage);
-        for (let y = 0; y <= 500; y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
+        for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: canvasHeight(), ...guide}, stage);
+        for (let y = 0; y <= canvasHeight(); y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
         stage.append(group);
       }
       for (const item of objects()) {
@@ -296,7 +301,7 @@
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (draft.length) {
-        svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * 5}`).join(' '),
+        svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
           fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
       }
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
@@ -418,7 +423,7 @@
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
       for (const key of Object.keys(scene)) node(`render-scene-${key}`).value = scene[key];
       node('render-scene-status').textContent = studio.layers.includes('scene')
-        ? `${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
+        ? `${scene.canvas} canvas · ${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
         : 'Scene paper is not selected.';
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
@@ -493,13 +498,13 @@
         message('A composition can contain up to 200 objects.');
         return;
       }
-      const xs = draft.map(p => p.x * 10), ys = draft.map(p => p.y * 5);
+      const xs = draft.map(p => p.x * 10), ys = draft.map(p => p.y * yScale());
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
       const scale = Math.max(1.25, (Math.max(...xs) - Math.min(...xs)) / 2, (Math.max(...ys) - Math.min(...ys)) / 2);
       const item = newObject(draftKind, {
         name: draftKind === 'polygon' ? 'Drawn polygon' : 'Drawn path',
-        x: cx / 10, y: cy / 5, size: scale / 5,
-        points: draft.map(p => [(p.x * 10 - cx) / scale, (p.y * 5 - cy) / scale].map(clampUnit)),
+        x: cx / 10, y: cy / yScale(), size: scale / 5,
+        points: draft.map(p => [(p.x * 10 - cx) / scale, (p.y * yScale() - cy) / scale].map(clampUnit)),
         width: Number(node('render-object-brush-width').value),
         fill: draftKind === 'polygon' ? '#eee0bb' : 'none',
       });
@@ -565,7 +570,7 @@
       const rect = canvas().getBoundingClientRect();
       const step = snapStep();
       const snap = (v, s) => clamp(s ? Math.round(v / s) * s : v, 0, 100);
-      return {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 2)};
+      return {x: snap((event.clientX - rect.left) / rect.width * 100, step), y: snap((event.clientY - rect.top) / rect.height * 100, step * 1000 / canvasHeight())};
     }
     function cancelMask() {
       if (!maskDrag) return;
@@ -578,7 +583,7 @@
         message('Select an unlocked object before painting its mask.');
         return;
       }
-      const local = paintTools.local(item, p);
+      const local = paintTools.local(item, p, canvasHeight());
       if (local.some(v => Math.abs(v) > 4)) {
         message('Paint closer to the selected object.');
         return;
@@ -599,7 +604,7 @@
     }
     function moveMask(p, id) {
       if (maskDrag.id !== id) return;
-      const {item, stroke} = maskDrag, local = paintTools.local(item, p), last = stroke.points.at(-1);
+      const {item, stroke} = maskDrag, local = paintTools.local(item, p, canvasHeight()), last = stroke.points.at(-1);
       if (local.some(v => Math.abs(v) > 4) || stroke.points.length >= 128 || Math.hypot(local[0] - last[0], local[1] - last[1]) < .02) return;
       stroke.points.push(local);
       draw();
@@ -683,13 +688,13 @@
       }
       if (drawing) {
         const last = draft.at(-1);
-        if (draft.length < 256 && Math.hypot((p.x - last.x) * 2, p.y - last.y) > .35) draft.push(p);
+        if (draft.length < 256 && Math.hypot((p.x - last.x) * 1000 / canvasHeight(), p.y - last.y) > .35) draft.push(p);
         draw();
         return;
       }
       if (!drag || drag.id !== event.pointerId) return;
       if (drag.vertex !== null) {
-        const item = current(), a = -item.angle * Math.PI / 180, dx = (p.x - item.x) * 10, dy = (p.y - item.y) * 5, scale = item.size * 5;
+        const item = current(), a = -item.angle * Math.PI / 180, dx = (p.x - item.x) * 10, dy = (p.y - item.y) * yScale(), scale = item.size * 5;
         const target = [
           clampUnit((dx * Math.cos(a) - dy * Math.sin(a)) / (scale * item.aspect * (item.flip ? -1 : 1))),
           clampUnit((dx * Math.sin(a) + dy * Math.cos(a)) / scale),
@@ -780,11 +785,11 @@
       }
       const items = chosen();
       const cx = items.reduce((sum, o) => sum + o.x * 10, 0) / items.length;
-      const cy = items.reduce((sum, o) => sum + o.y * 5, 0) / items.length;
+      const cy = items.reduce((sum, o) => sum + o.y * yScale(), 0) / items.length;
       const r = degrees * Math.PI / 180;
       const updates = items.map(o => {
-        const dx = (o.x * 10 - cx) * factor, dy = (o.y * 5 - cy) * factor;
-        return {...o, x: (cx + dx * Math.cos(r) - dy * Math.sin(r)) / 10, y: (cy + dx * Math.sin(r) + dy * Math.cos(r)) / 5,
+        const dx = (o.x * 10 - cx) * factor, dy = (o.y * yScale() - cy) * factor;
+        return {...o, x: (cx + dx * Math.cos(r) - dy * Math.sin(r)) / 10, y: (cy + dx * Math.sin(r) + dy * Math.cos(r)) / yScale(),
           size: o.size * factor, angle: ((o.angle + degrees + 540) % 360) - 180};
       });
       try {
@@ -914,6 +919,7 @@
       const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
       change(() => {
         objects().push(...layout);
+        studio.appearance.scene.space = 'local';
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
         selection.clear();
