@@ -1,5 +1,6 @@
 Upcoming — v0.8.2 (in development)
 
+- Map compositions support 1,000 objects, searchable and filtered object pages, and faster ordinary dragging that retains existing SVG artwork. Group edits work across pages; add and copy actions explain capacity limits. Deep eraser stacks export without recursive serialization, and undoing back to a saved composition clears stale saving feedback.
 - Custom art libraries support 96 assets and 8 MiB of PNG data, with batch image import, pack/usage filters, capacity feedback and undoable unused-art cleanup. Repeated SVG stamps share their embedded image, and undo avoids copying PNG strings. Recipe and art-pack imports accept up to 16 MiB.
 - Link standalone scenes to worlds, regional maps and mapped lore places. Open linked scenes from the world or place, return to their context, and keep references when targets disappear. World backups include linked scenes and reconnect imported copies; standalone scene imports retain their source context for explicit reconnection.
 - Create scenes and encounter maps directly from the World Library without generating a world. Standalone scenes have saved documents and versions, PNG/SVG rendering, portable scene backups, and recoverable trash. Their workspace shows local scene controls and rejects geographic recipes.

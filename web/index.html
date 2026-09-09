@@ -2438,7 +2438,18 @@
                     <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm">Redo object edit</button>
                   </div>
                   <p id="render-object-count" class="side-note"></p>
-                  <label>Selected object <select id="render-object-list" size="4"></select></label>
+                  <div class="render-row">
+                    <label>Find objects <input id="render-object-search" type="search" placeholder="Name, symbol or group"></label>
+                    <label>Show objects <select id="render-object-filter"><option value="all">All objects</option><option value="visible">Visible</option><option value="hidden">Hidden</option><option value="locked">Locked</option></select></label>
+                  </div>
+                  <label>Selected object <select id="render-object-list" size="4" aria-describedby="render-object-page"></select></label>
+                  <p id="render-object-page" role="status"></p>
+                  <div class="btn-row">
+                    <button id="btn-object-prev" type="button" class="btn btn-ghost btn-sm">Previous objects</button>
+                    <button id="btn-object-next" type="button" class="btn btn-ghost btn-sm">Next objects</button>
+                    <button id="btn-object-reveal" type="button" class="text-btn">Show active object</button>
+                  </div>
+                  <p class="side-note">Search and paging only change this list. Selection actions also include selected objects on other pages.</p>
                   <label><input id="render-object-multi" type="checkbox"> Add to selection (or Shift-click)</label>
                   <div class="btn-row">
                     <button id="btn-object-group" type="button" class="btn btn-ghost btn-sm">Group selection</button>

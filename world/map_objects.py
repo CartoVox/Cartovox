@@ -46,7 +46,7 @@ NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .
                   ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20))
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
-MAX_OBJECTS = 200
+MAX_OBJECTS = 1000
 MAX_POINTS = 256
 MAX_MASK_STROKES = 512
 
@@ -279,6 +279,34 @@ def _svg_transform(item, width, height):
             f'scale({scale * item["aspect"] * (-1 if item["flip"] else 1)} {scale})')
 
 
+def _svg_text(root):
+    """Stream deep eraser stacks without Python's recursive XML serializer."""
+    from io import StringIO
+    from xml.sax.saxutils import XMLGenerator
+    output = StringIO()
+    writer = XMLGenerator(output, encoding="utf-8", short_empty_elements=True)
+
+    def start(element):
+        writer.startElement(element.tag, element.attrib)
+        if element.text:
+            writer.characters(element.text)
+
+    start(root)
+    stack = [(root, iter(root))]
+    while stack:
+        element, children = stack[-1]
+        child = next(children, None)
+        if child is not None:
+            start(child)
+            stack.append((child, iter(child)))
+        else:
+            writer.endElement(element.tag)
+            if element.tail:
+                writer.characters(element.tail)
+            stack.pop()
+    return output.getvalue()
+
+
 def svg_document(appearance, width, height):
     """Editable drawing layer with self-contained raster art and safe SVG geometry."""
     from . import map_paint
@@ -334,4 +362,4 @@ def svg_document(appearance, width, height):
                 else:
                     ET.SubElement(drawing, "polygon" if spec["closed"] else "polyline", attrs)
         map_paint.svg_erase(parent, group, defs, item, width, height)
-    return ET.tostring(root, encoding="unicode")
+    return _svg_text(root)

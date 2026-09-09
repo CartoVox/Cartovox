@@ -6,6 +6,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
+  const MAX_OBJECTS = 1000, PAGE_SIZE = 200;
   const NS = 'http://www.w3.org/2000/svg';
   const isNode = typeof module !== 'undefined' && module.exports;
   const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
@@ -31,8 +32,8 @@
   }
 
   function validate(value, catalog, assets) {
-    if (!Array.isArray(value) || value.length > 200) throw new Error('Use at most 200 map objects.');
-    const ids = new Set();
+    if (!Array.isArray(value) || value.length > MAX_OBJECTS) throw new Error(`Use at most ${MAX_OBJECTS} map objects.`);
+    const ids = new Set(), known = assets ? new Set(assets.map(a => a.id)) : null;
     const result = value.map(raw => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)
           || Object.keys(raw).some(k => k !== 'id' && !Object.hasOwn(catalog.object_defaults, k))) {
@@ -81,7 +82,6 @@
       }
       item.handles = curves.validate(item.handles, item.kind, item.points);
       if (assets) {
-        const known = new Set(assets.map(a => a.id));
         if ((item.kind === 'art' && !known.has(item.asset)) || (item.texture && !known.has(item.texture))) {
           throw Error('Drawing references missing custom artwork.');
         }
@@ -102,7 +102,9 @@
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
-    let loading = 0, alive = true, drag = null;
+    let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
+    const view = doc.defaultView;
+    const drawn = new Map();
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const chosen = () => objects().filter(item => selection.has(item.id));
@@ -137,7 +139,7 @@
     function commit() {
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint();
-      render(); renderLayers(); changed();
+      render(); revealSelected(); renderLayers(); changed();
     }
     function restore(value) {
       studio.appearance.scene = value.scene;
@@ -219,6 +221,7 @@
     function drawObject(item, group, defs, spec, pixelScale) {
       const scale = 5 * item.size;
       const outer = svg('g', {'data-object-id': item.id}, group);
+      drawn.set(item.id, {element: outer, x: item.x, y: item.y});
       const art = svg('g', {opacity: item.opacity}, outer);
       const transform = `translate(${item.x * 10} ${item.y * yScale()}) rotate(${item.angle}) scale(${scale * item.aspect * (item.flip ? -1 : 1)} ${scale})`;
       const painted = maskDrag?.item.id === item.id ? {...item, masks: [...item.masks, maskDrag.stroke]} : item;
@@ -270,7 +273,32 @@
         'stroke-width': 1, 'vector-effect': 'non-scaling-stroke'}, hit));
     }
 
+    function cancelFrame() {
+      if (frame !== null) view?.cancelAnimationFrame(frame);
+      frame = null;
+    }
+
+    function scheduleDraw() {
+      if (frame !== null || !alive) return;
+      if (!view?.requestAnimationFrame) { draw(); return; }
+      frame = view.requestAnimationFrame(() => {
+        frame = null;
+        if (!alive) return;
+        if (drag?.translateOnly) {
+          // Geometry stays in place; only selected outer groups travel. Masks
+          // and erasers use absolute coordinates and take the full draw path.
+          for (const item of drag.items.values()) {
+            const entry = drawn.get(item.id);
+            if (entry) entry.element.setAttribute('transform',
+              `translate(${(item.x - entry.x) * 10} ${(item.y - entry.y) * yScale()})`);
+          }
+        } else draw();
+      });
+    }
+
     function draw() {
+      cancelFrame();
+      drawn.clear();
       const stage = canvas();
       if (!stage || !studio.catalog) return;
       stage.replaceChildren();
@@ -399,6 +427,45 @@
       if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
     }
 
+    function filteredObjects() {
+      const search = (node('render-object-search')?.value || '').trim().toLowerCase();
+      const visibility = node('render-object-filter')?.value || 'all';
+      return objects().filter(item => `${item.name} ${item.kind} ${item.group}`.toLowerCase().includes(search)
+        && (visibility === 'all' || (visibility === 'hidden' ? !item.visible : visibility === 'locked' ? item.locked : item.visible))).reverse();
+    }
+
+    function revealSelected() {
+      let matches = filteredObjects();
+      if (selected && !matches.some(item => item.id === selected)) {
+        if (node('render-object-search')) node('render-object-search').value = '';
+        if (node('render-object-filter')) node('render-object-filter').value = 'all';
+        matches = filteredObjects();
+      }
+      listPage = Math.floor(Math.max(0, matches.findIndex(item => item.id === selected)) / PAGE_SIZE);
+      renderObjectList();
+    }
+
+    function renderObjectList() {
+      const list = node('render-object-list'), matches = filteredObjects();
+      listPage = clamp(listPage, 0, Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1));
+      const start = listPage * PAGE_SIZE;
+      const fragment = doc.createDocumentFragment();
+      for (const item of matches.slice(start, start + PAGE_SIZE)) {
+        const option = doc.createElement('option');
+        option.value = item.id;
+        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''}${item.locked ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
+        fragment.append(option);
+      }
+      list.replaceChildren(fragment);
+      list.value = selected;
+      if (node('render-object-page')) node('render-object-page').textContent = matches.length
+        ? `${start + 1}–${Math.min(start + PAGE_SIZE, matches.length)} of ${matches.length} matches · top object first`
+        : 'No matching objects';
+      if (node('btn-object-prev')) node('btn-object-prev').disabled = listPage === 0;
+      if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
+      node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
+    }
+
     function render() {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
@@ -406,7 +473,9 @@
         undo.length = redo.length = 0;
         selected = '';
         selection.clear();
-        draft = []; drag = null; maskDrag = null;
+        draft = []; drag = null; maskDrag = null; listPage = 0;
+        if (node('render-object-search')) node('render-object-search').value = '';
+        if (node('render-object-filter')) node('render-object-filter').value = 'all';
         if (world !== state.activeWorldId) {
           if (background) urls.revokeObjectURL(background);
           background = null; backgroundSettings = ''; loading += 1;
@@ -425,18 +494,11 @@
         kind.append(option);
       }
       if (previous) kind.value = previous;
-      const list = node('render-object-list');
-      list.replaceChildren();
-      for (const item of [...objects()].reverse()) {
-        const option = doc.createElement('option');
-        option.value = item.id;
-        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''}${item.locked ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
-        list.append(option);
-      }
-      if (!objects().some(item => item.id === selected)) selected = objects().at(-1)?.id || '';
-      for (const id of selection) if (!objects().some(o => o.id === id)) selection.delete(id);
+      const ids = new Set(objects().map(item => item.id));
+      if (!ids.has(selected)) selected = objects().at(-1)?.id || '';
+      for (const id of selection) if (!ids.has(id)) selection.delete(id);
       if (selected && !selection.size) selection.add(selected);
-      list.value = selected;
+      renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
       for (const key of Object.keys(scene)) node(`render-scene-${key}`).value = scene[key];
@@ -445,14 +507,13 @@
         : 'Scene paper is not selected.';
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
-      node('render-object-count').textContent = `${objects().length} / 200 objects · ${selection.size} selected · top object first`;
       fields();
       draw();
     }
 
     function add(x = 50, y = 50) {
-      if (objects().length >= 200) {
-        message('A composition can contain up to 200 objects.');
+      if (objects().length >= MAX_OBJECTS) {
+        message(`A composition can contain up to ${MAX_OBJECTS} objects.`);
         return;
       }
       const kind = node('render-object-kind').value;
@@ -469,8 +530,7 @@
       else members.forEach(o => selection.add(o.id));
       activeVertex = 0;
       selected = selection.has(id) ? id : [...selection].at(-1) || '';
-      fields();
-      draw();
+      revealSelected();
     }
 
     /* Ask before throwing work away. Without a dialog to ask through (a
@@ -512,8 +572,8 @@
         message('Add at least two points for a path or three for a polygon.');
         return;
       }
-      if (objects().length >= 200) {
-        message('A composition can contain up to 200 objects.');
+      if (objects().length >= MAX_OBJECTS) {
+        message(`A composition can contain up to ${MAX_OBJECTS} objects.`);
         return;
       }
       const xs = draft.map(p => p.x * 10), ys = draft.map(p => p.y * yScale());
@@ -625,7 +685,7 @@
       const {item, stroke} = maskDrag, local = paintTools.local(item, p, canvasHeight()), last = stroke.points.at(-1);
       if (local.some(v => Math.abs(v) > 4) || stroke.points.length >= 128 || Math.hypot(local[0] - last[0], local[1] - last[1]) < .02) return;
       stroke.points.push(local);
-      draw();
+      scheduleDraw();
     }
     function finishMask(id, cancel) {
       if (maskDrag.id !== id) return;
@@ -685,7 +745,7 @@
       const anchor = event.target.getAttribute('data-curve-anchor');
       const extend = event.shiftKey || node('render-object-multi').checked;
       if (!selection.has(id) || extend) select(id, extend);
-      else selected = id;
+      else { selected = id; revealSelected(); }
       const onVertex = tool === 'vertices' && (vertex !== null || anchor !== null);
       if (onVertex) activeVertex = Number(vertex ?? anchor);
       fields();
@@ -693,12 +753,16 @@
       const item = current();
       if (!item || blocked()) return;
       drag = {before: snapshot(), start: p, x: item.x, y: item.y, id: event.pointerId,
-        vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null};
+        vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null,
+        items: new Map(chosen().map(o => [o.id, o])),
+        originals: objects().filter(o => selection.has(o.id)).map(o => ({id: o.id, x: o.x, y: o.y})),
+        translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase')};
       canvas().setPointerCapture(event.pointerId);
     }
 
     function onPointerMove(event) {
       event.stopPropagation();
+      if (!maskDrag && !drawing && !drag) return;
       const p = point(event);
       if (maskDrag) {
         moveMask(p, event.pointerId);
@@ -707,7 +771,7 @@
       if (drawing) {
         const last = draft.at(-1);
         if (draft.length < 256 && Math.hypot((p.x - last.x) * 1000 / canvasHeight(), p.y - last.y) > .35) draft.push(p);
-        draw();
+        scheduleDraw();
         return;
       }
       if (!drag || drag.id !== event.pointerId) return;
@@ -727,16 +791,16 @@
           if (item.handles.length) item.handles[drag.vertex] = original.handles[drag.vertex].map(pair => pair.map((v, k) => clampUnit(v + delta[k])));
         }
       } else {
-        const before = drag.before.objects.filter(o => selection.has(o.id));
+        const before = drag.originals;
         const dx = Math.max(-Math.min(...before.map(o => o.x)), Math.min(100 - Math.max(...before.map(o => o.x)), p.x - drag.start.x));
         const dy = Math.max(-Math.min(...before.map(o => o.y)), Math.min(100 - Math.max(...before.map(o => o.y)), p.y - drag.start.y));
         for (const original of before) {
-          const item = objects().find(o => o.id === original.id);
+          const item = drag.items.get(original.id);
           item.x = Math.round((original.x + dx) * 10) / 10;
           item.y = Math.round((original.y + dy) * 10) / 10;
         }
       }
-      draw();
+      scheduleDraw();
     }
 
     function endDrag(event, cancel = false) {
@@ -765,7 +829,7 @@
       if (JSON.stringify(before.objects) !== JSON.stringify(objects())) {
         remember(before);
         commit();
-      } else fields();
+      } else { fields(); draw(); }
     }
 
     function onKeyDown(event) {
@@ -819,7 +883,10 @@
     }
 
     function copySelection() {
-      if (!current() || blocked() || objects().length + selection.size > 200) return;
+      if (!current() || blocked()) return;
+      if (objects().length + selection.size > MAX_OBJECTS) {
+        message(`Copying this selection would exceed ${MAX_OBJECTS} objects.`); return;
+      }
       change(() => {
         const groups = new Map();
         const copies = chosen().map(item => {
@@ -944,8 +1011,8 @@
 
     function createScene() {
       const layout = sceneTools.layout(node('render-scene-template').value, studio.catalog.object_defaults);
-      if (objects().length + layout.length > 200) {
-        message('This layout would exceed 200 objects.');
+      if (objects().length + layout.length > MAX_OBJECTS) {
+        message(`This layout would exceed ${MAX_OBJECTS} objects.`);
         return;
       }
       const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
@@ -966,6 +1033,11 @@
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
         resizeObserver.observe(canvas());
       }
+      listen('render-object-search', 'input', () => { listPage = 0; renderObjectList(); });
+      listen('render-object-filter', 'change', () => { listPage = 0; renderObjectList(); });
+      listen('btn-object-prev', 'click', () => { listPage--; renderObjectList(); });
+      listen('btn-object-next', 'click', () => { listPage++; renderObjectList(); });
+      listen('btn-object-reveal', 'click', revealSelected);
       listen('btn-scene-create', 'click', createScene);
       listen('btn-scene-apply', 'click', () => {
         const value = {};
@@ -1022,7 +1094,10 @@
       });
       listen('btn-art-place', 'click', () => {
         const art = assets().find(a => a.id === artId);
-        if (!art || objects().length >= 200) return;
+        if (!art) return;
+        if (objects().length >= MAX_OBJECTS) {
+          message(`A composition can contain up to ${MAX_OBJECTS} objects.`); return;
+        }
         change(() => selectNewObject(newObject('art', {asset: art.id, name: art.name, size: 8})));
       });
       listen('render-object-zoom', 'change', event => {
@@ -1124,6 +1199,8 @@
 
     function dispose() {
       alive = false;
+      cancelFrame();
+      drawn.clear();
       loading++;
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -1135,5 +1212,5 @@
     return {init, render, refresh: render, resetHistory() { signature = ''; }, dispose};
   }
 
-  return {validate, create, CAPTION_PATH_KINDS};
+  return {validate, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));

@@ -70,7 +70,7 @@ def test_svg_and_manifest_preserve_safe_editable_objects_without_touching_world(
     [item(id='../bad')],[item(kind='external.svg')],[item(fill='url(https://example.com)')],
     [item(x=-1)],[item(angle=181)],[item(size=0)],[item(visible='yes')],
     [item(opacity=float('nan'))],[item(width=True)],[item(name='')],
-    [item(),item()],[item(id=f'stamp-{i}') for i in range(201)],{},
+    [item(),item()],[item(id=f'stamp-{i}') for i in range(objects.MAX_OBJECTS + 1)],{},
 ])
 def test_invalid_objects_are_rejected(value):
     with pytest.raises(ValueError):

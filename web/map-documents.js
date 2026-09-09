@@ -84,6 +84,11 @@
       if (!active?.ready || !owns(active)) return;
       active.settings = clone(context.snapshot());
       if (dirty(active)) { status('Unsaved changes · saving…'); queue(active); }
+      else if (!active.task) {
+        if (active.timer) cancel(active.timer);
+        active.timer = null;
+        status(`Saved with this ${context.ownerLabel || 'world'} · version ${active.revision}`);
+      }
     }
     async function flushSession(session) {
       if (session.timer) cancel(session.timer);
@@ -92,7 +97,10 @@
         if (!await session.task) return false;
         return flushSession(session);
       }
-      if (!dirty(session)) return true;
+      if (!dirty(session)) {
+        if (owns(session)) status(`Saved with this ${context.ownerLabel || 'world'} · version ${session.revision}`);
+        return true;
+      }
       const sent = text(session), settings = clone(session.settings), name = session.name;
       if (owns(session)) status('Saving map document…');
       session.task = (async () => {

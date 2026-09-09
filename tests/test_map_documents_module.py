@@ -112,3 +112,27 @@ def test_failed_editor_application_cannot_overwrite_loaded_document_on_close():
       assert.equal(stored.get('first/composition').settings.detail,0);
       assert.equal(calls.length,2);
     ''')
+
+
+def test_undo_to_saved_values_clears_pending_status_without_extra_write():
+    run('''
+      const label={textContent:''};context.document.getElementById=id=>id==='map-document-status'?label:null;
+      await editor.open();settings.detail=.3;editor.changed();
+      assert.match(label.textContent,/Unsaved/);
+      settings.detail=0;editor.changed();
+      assert.match(label.textContent,/Saved with/);
+      assert.equal(await editor.flush(),true);assert.equal(calls.length,1);
+    ''')
+
+
+def test_undo_during_inflight_save_waits_for_restoring_write():
+    run('''
+      const label={textContent:''};context.document.getElementById=id=>id==='map-document-status'?label:null;
+      await editor.open();settings.detail=.3;editor.changed();
+      let release;hold=new Promise(resolve=>release=resolve);
+      const saving=editor.flush();await Promise.resolve();await Promise.resolve();
+      settings.detail=0;editor.changed();assert.doesNotMatch(label.textContent,/^Saved with/);
+      release();assert.equal(await saving,true);
+      assert.equal(stored.get('first/composition').settings.detail,0);
+      assert.equal(calls.length,3);assert.match(label.textContent,/^Saved with/);
+    ''')
