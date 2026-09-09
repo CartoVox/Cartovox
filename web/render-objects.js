@@ -170,6 +170,7 @@
       redo.length = 0;
     }
     function commit() {
+      if (node('render-arrange-status')) node('render-arrange-status').textContent='';
       if (transformDrag) finishTransform(true);
       if (!studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint();
@@ -669,7 +670,7 @@
       if (node('btn-object-next')) node('btn-object-next').disabled = start + PAGE_SIZE >= matches.length;
       node('render-object-count').textContent = `${objects().length} / ${MAX_OBJECTS} objects · ${selection.size} selected`;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
-      structureLibrary?.sync(); artworkLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
     }
 
     function render() {
@@ -680,6 +681,7 @@
         selected = '';
         selection.clear();
         transformDrag = null; transformStatus('');
+        if(node('render-arrange-status'))node('render-arrange-status').textContent='';
         draft = []; drag = null; maskDrag = null; listPage = 0;
         clearStructure(); activeLayer = 'base';
         node('render-art-status').textContent = '';
@@ -718,7 +720,7 @@
       node('btn-object-undo').disabled = !undo.length;
       node('btn-object-redo').disabled = !redo.length;
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
-      structureLibrary?.sync(); artworkLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
       fields();
       draw();
     }
@@ -1099,6 +1101,28 @@
       event.stopPropagation();
     }
 
+    function syncArrangement() {
+      if (!node('render-arrange-target')) return;
+      const count=transforms.units(chosen(),canvasHeight()).length,ready=transformable();
+      const target=node('render-arrange-target').value;
+      for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y']) {
+        node('btn-arrange-'+action).disabled=!ready || count<(action.startsWith('space-')?3:target==='canvas'?1:2);
+      }
+      node('render-arrange-count').textContent=ready?`${count} selected items; each complete group counts as one. Alignment needs two items, or choose Canvas for a single selection. Equal spacing needs three.`:
+        'Select visible, unlocked objects, including every member of their groups, to arrange them.';
+    }
+    function arrangeSelection(action) {
+      finishTransform(true);
+      if(!transformable())return;
+      try {
+        const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected);
+        const clean=validate(values,studio.catalog,assets());
+        if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
+        const targets=new Map(objects().map(item=>[item.id,item]));
+        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value))))node('render-arrange-status').textContent='Selection arranged. Undo restores the previous positions.';
+      } catch(error) {node('render-arrange-status').textContent=error.message;}
+    }
+
     function transformSelection() {
       if (!selection.size || blocked()) {
         message('Select unlocked objects to transform.');
@@ -1263,7 +1287,7 @@
       if (node('btn-structure-place')) node('btn-structure-place').disabled = !structure;
       if (node('btn-structure-center')) node('btn-structure-center').disabled = !structure;
       if (node('btn-structure-clear')) node('btn-structure-clear').disabled = !structure;
-      structureLibrary?.sync(); artworkLibrary?.sync();
+      structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
       const option = node('render-object-mode')?.querySelector('option[value="structure"]');
       if (option) option.disabled = !structure;
     }
@@ -1476,6 +1500,8 @@
         render();
       });
       listen('btn-selection-transform', 'click', transformSelection);
+      listen('render-arrange-target','change',syncArrangement);
+      for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y'])listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
       listen('btn-object-group', 'click', () => {
         if (selection.size < 2 || blocked()) {
           message('Select at least two unlocked objects to group.');

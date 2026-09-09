@@ -54,5 +54,40 @@
     const dx=start.x-pivot.x,dy=start.y-pivot.y;
     return resize(items,pivot,((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
   }
-  return {bounds,resize,rotate,gesture};
+  function units(items,height){
+    const groups=new Map();
+    for(const item of items){const key=item.group?'group:'+item.group:'object:'+item.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
+    return [...groups.values()].map(members=>({members,...bounds(members,height)}));
+  }
+  function arrange(items,height,action,target='selection',active=''){
+    if(!['left','cx','right','top','cy','bottom','space-x','space-y'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
+    const parts=units(items,height),spacing=action.startsWith('space-');
+    if(parts.length<(spacing?3:target==='canvas'?1:2))throw Error(spacing?'Select at least three objects or complete groups for equal spacing.':'Select at least two objects or complete groups, or align one selection to the canvas.');
+    const shifts=new Map();
+    const place=(part,dx,dy)=>part.members.forEach(item=>shifts.set(item.id,{dx,dy}));
+    if(spacing){
+      const horizontal=action==='space-x',lo=horizontal?'left':'top',hi=horizontal?'right':'bottom';
+      const ordered=[...parts].sort((a,b)=>a[lo]-b[lo]||a[hi]-b[hi]||a.members[0].id.localeCompare(b.members[0].id));
+      const start=ordered[0][lo],end=ordered.at(-1)[hi];
+      const gap=(end-start-ordered.reduce((sum,part)=>sum+part[hi]-part[lo],0))/(ordered.length-1);
+      if(gap < -1e-8)throw Error('Not enough space for equal gaps. Move the outer items farther apart first.');
+      let cursor=start;
+      ordered.forEach((part,index)=>{const delta=index===0||index===ordered.length-1?0:cursor-part[lo];place(part,horizontal?delta:0,horizontal?0:delta);cursor+=part[hi]-part[lo]+Math.max(0,gap);});
+    }else{
+      const horizontal=['left','cx','right'].includes(action);
+      const source=bounds(items,height);
+      const reference=target==='canvas'?{left:0,cx:500,right:1000,top:0,cy:height/2,bottom:height}:
+        target==='active'?parts.find(part=>part.members.some(item=>item.id===active)):source;
+      if(!reference)throw Error('Choose an active object within the selection.');
+      if(target==='canvas'){
+        const delta=reference[action]-source[action];parts.forEach(part=>place(part,horizontal?delta:0,horizontal?0:delta));
+      }else parts.forEach(part=>{const delta=reference[action]-part[action];place(part,horizontal?delta:0,horizontal?0:delta);});
+    }
+    return items.map(item=>{
+      const shift=shifts.get(item.id),x=item.x+shift.dx/10,y=item.y+shift.dy*100/height;
+      if(x < -1e-8 || x > 100+1e-8 || y < -1e-8 || y > 100+1e-8)throw Error('Alignment would move an object center outside the canvas. No objects were changed.');
+      return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
+    });
+  }
+  return {bounds,resize,rotate,gesture,units,arrange};
 }));

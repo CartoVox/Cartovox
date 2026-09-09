@@ -2503,6 +2503,25 @@
                     <button id="btn-object-ungroup" type="button" class="btn btn-ghost btn-sm">Ungroup selection</button>
                     <button id="btn-object-select-all" type="button" class="btn btn-ghost btn-sm">Select all visible</button>
                   </div>
+                  <details id="render-arrange-panel" class="render-arrangement"><summary>Align and space selection</summary>
+                    <label>Align to <select id="render-arrange-target"><option value="selection">Selection bounds</option><option value="active">Active object or group</option><option value="canvas">Canvas (move selection together)</option></select></label>
+                    <p id="render-arrange-count"></p>
+                    <div class="btn-row">
+                      <button id="btn-arrange-left" type="button" class="btn btn-ghost btn-sm">Align left edges</button>
+                      <button id="btn-arrange-cx" type="button" class="btn btn-ghost btn-sm">Align horizontal centers</button>
+                      <button id="btn-arrange-right" type="button" class="btn btn-ghost btn-sm">Align right edges</button>
+                      <button id="btn-arrange-top" type="button" class="btn btn-ghost btn-sm">Align top edges</button>
+                      <button id="btn-arrange-cy" type="button" class="btn btn-ghost btn-sm">Align vertical centers</button>
+                      <button id="btn-arrange-bottom" type="button" class="btn btn-ghost btn-sm">Align bottom edges</button>
+                    </div>
+                    <div class="btn-row">
+                      <button id="btn-arrange-space-x" type="button" class="btn btn-ghost btn-sm">Equal horizontal gaps</button>
+                      <button id="btn-arrange-space-y" type="button" class="btn btn-ghost btn-sm">Equal vertical gaps</button>
+                    </div>
+                    <p id="render-arrange-status" role="status"></p>
+                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps always use the selection and keep the two outer items fixed. Spread them farther apart if there is not enough room.</p>
+                    <p>Edges use rotated object bounds, without handle padding, shadows or stroke widths. Undo restores the entire arrangement. To arrange objects within a group, ungroup them first.</p>
+                  </details>
                   <details class="render-structures"><summary>Reusable structures</summary>
                     <p class="side-note">Select a building, room or collection of objects and save it as a portable structure. Load the file in any map, then place copies. Only referenced art is included; map backgrounds, captions and lore stay with their map.</p>
                     <label>Structure name <input id="render-structure-name" maxlength="80" value="My structure"></label>
