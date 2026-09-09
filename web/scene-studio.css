@@ -30,3 +30,6 @@
 
 #scene-navigation details { margin:10px 0; }
 #scene-navigation details > .scene-create { margin-top:12px; }
+
+#scene-editor > .scene-header .btn-row { flex-wrap:wrap; }
+.scene-backup-help { margin-bottom:12px; }

@@ -176,7 +176,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 147
+    assert len(actions) == 149
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {
@@ -186,7 +186,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         'POST /api/scenes/{scene_id}/trash', 'POST /api/scenes/{scene_id}/restore',
         'GET /api/scenes/{scene_id}/backup', 'GET /api/scenes/{scene_id}/render-studio/view',
         'GET /api/scenes/targets', 'GET /api/scenes/{scene_id}/link', 'POST /api/scenes/{scene_id}/link',
-        'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy'}
+        'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy',
+        'GET /api/scenes/{scene_id}/tree-backup', 'POST /api/scenes/import-tree'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
     assert document_actions == {'GET /api/worlds/{world_id}/map-documents',
                                 'POST /api/worlds/{world_id}/map-documents'}

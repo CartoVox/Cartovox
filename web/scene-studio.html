@@ -10,10 +10,12 @@
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" class="btn btn-primary">Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label></form>
+<button type="submit" class="btn btn-primary">Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
-<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button></div></header>
+<section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>
+<p id="scene-transfer-status" role="status"></p>
+<details class="scene-backup-help"><summary>Backup contents and limits</summary><p class="side-note">Export scene tree includes this scene and descendants connected through active parents. Trash and branches behind a trashed parent are excluded. Save other open scenes before exporting. Tree backups support 24 MiB and restore internal parents; world links need reconnection.</p></details>
 <section id="scene-navigation" aria-label="Scene navigation">
 <nav id="scene-ancestors" aria-label="Parent scenes"></nav>
 <p id="scene-parent-status" role="status">Opening scene navigation…</p>
@@ -28,7 +30,7 @@
 <form id="scene-child-create" class="scene-create"><label>Child scene name<input id="scene-child-name" maxlength="80" placeholder="Tavern interior" required></label>
 <label>Child canvas<select id="scene-child-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
 <button id="scene-child-submit" class="btn btn-primary" type="submit">Create child scene</button></form>
-<p class="side-note">Export scene backup includes only this scene and its parent reference. Export child scenes separately. Imported scenes need an explicit parent choice to reconnect.</p></details>
+<p class="side-note">Export scene backup includes only this scene and its parent reference. Use Export scene tree to include connected active descendants. Single-scene imports need an explicit parent choice; tree imports reconnect parents within their package.</p></details>
 </section>
 <details id="scene-context" open><summary>World, region and place</summary>
 <p id="scene-link-status" class="side-note" role="status">Opening saved link…</p>

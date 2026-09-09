@@ -4,7 +4,7 @@ import zipfile
 from .parsers import JsonResponse, BinaryResponse
 from . import world_actions, world_tools, jobs
 from world import scene_projects as scenes
-from world import scene_links, scene_hierarchy
+from world import scene_links, scene_hierarchy, scene_tree
 from world.map_documents import DocumentConflict
 
 GET = {'map-documents': world_tools.get_map_documents,
@@ -16,9 +16,9 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/plan': world_actions.post_render_studio_plan,
         'render-studio/preview': world_actions.post_render_studio_preview,
         'render-studio/render': jobs.post_render_studio_render}
-SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('GET', '/api/scenes/targets')]
+SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'link', 'hierarchy']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
@@ -30,6 +30,8 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
             if method == 'GET': return JsonResponse(scenes.listing(**{
                 key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id')}))
             if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''))}, 201)
+        if path == '/api/scenes/import-tree' and method == 'POST':
+            return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)
         if path == '/api/scenes/import' and method == 'POST':
             return JsonResponse({'scene': scenes.import_backup(body.get('archive'))}, 201)
         if path == '/api/scenes/targets' and method == 'GET':
@@ -51,6 +53,8 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
             return JsonResponse({'ok': True})
         folder = str(scenes.resolve(identifier))
         scenes.metadata(scenes.resolve(identifier))
+        if method == 'GET' and suffix == 'tree-backup':
+            return BinaryResponse(scene_tree.export_backup(identifier), content_type='application/zip')
         if method == 'GET' and suffix == 'backup':
             return BinaryResponse(scenes.export_backup(identifier), content_type='application/zip')
         if method == 'GET' and suffix in GET:

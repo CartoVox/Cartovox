@@ -93,7 +93,7 @@ let renderStudioDomain;
     })();
     return linkSaving;
   }
-  let hierarchyEpoch=0, hierarchyRevision=0, hierarchyBusy=false, navigationBusy=false, hierarchyReady=false;
+  let hierarchyEpoch=0, hierarchyRevision=0, hierarchyBusy=false, navigationBusy=false, hierarchyReady=false, transferBusy=false;
   const parentStatus=text=>{node('scene-parent-status').textContent=text;};
   function hierarchyControls(disabled) {
     for(const id of ['scene-parent','scene-parent-save','scene-child-submit']) node(id).disabled=disabled||!hierarchyReady;
@@ -131,7 +131,7 @@ let renderStudioDomain;
     finally{if(epoch===hierarchyEpoch)hierarchyControls(false);}
   }
   async function saveParent() {
-    if(hierarchyBusy||!hierarchyReady)return;
+    if(hierarchyBusy||transferBusy||!hierarchyReady)return;
     hierarchyBusy=true;hierarchyControls(true);
     const identifier=state.activeWorldId,epoch=hierarchyEpoch;
     try {
@@ -201,7 +201,7 @@ let renderStudioDomain;
     node('render-textures').previousElementSibling.hidden = true;
   }
   async function openScene(scene) {
-    if(navigationBusy || hierarchyBusy) throw Error('Wait for the current scene operation to finish.');
+    if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
     navigationBusy=true;
     try {
       if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
@@ -210,6 +210,7 @@ let renderStudioDomain;
       node('scene-library').hidden = true; node('scene-editor').hidden = false;
       node('scene-filter').hidden = true;
       node('scene-output').hidden = true;
+      node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
       await renderStudioDomain.open(); hideWorldControls();
       await Promise.all([loadLink(),loadHierarchy()]);
@@ -279,7 +280,7 @@ let renderStudioDomain;
     node('scene-parent-save').addEventListener('click',saveParent);
     node('scene-parent-refresh').addEventListener('click',loadHierarchy);
     node('scene-child-create').addEventListener('submit',async event=>{
-      event.preventDefault();if(hierarchyBusy||navigationBusy)return;
+      event.preventDefault();if(hierarchyBusy||navigationBusy||transferBusy)return;
       hierarchyBusy=true;hierarchyControls(true);
       const parent=state.activeWorldId;
       try {
@@ -316,13 +317,13 @@ let renderStudioDomain;
     });
     window.addEventListener('beforeunload', event => { if (linkDirty) { event.preventDefault(); event.returnValue = ''; } });
     node('scene-create').addEventListener('submit', async event => {
-      event.preventDefault(); const button = event.submitter || node('scene-create').querySelector('button'); button.disabled = true;
+      event.preventDefault(); if(transferBusy)return; const button = event.submitter || node('scene-create').querySelector('button'); button.disabled = true;
       try { const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value}); await openScene(result.scene); }
       catch (e) { status(e.message); } finally { button.disabled = false; }
     });
     node('scene-back').addEventListener('click', async () => {
       try {
-        if(navigationBusy||hierarchyBusy)throw Error('Wait for the current scene operation to finish.');
+        if(navigationBusy||hierarchyBusy||transferBusy)throw Error('Wait for the current scene operation to finish.');
         if (!await renderStudioDomain.flush()) throw Error('The scene has unsaved edits. Retry saving or export a recipe.');
         state.activeWorldId = null;
         ++linkEpoch; ++hierarchyEpoch;
@@ -331,6 +332,7 @@ let renderStudioDomain;
     });
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
+      if(transferBusy){status('Wait for scene transfer to finish.');return;}
       if (await renderStudioDomain.flush()) location.href = '/';
       else status('Save or export your scene before leaving.');
     });
@@ -343,8 +345,33 @@ let renderStudioDomain;
         download(await response.blob(), identifier + '.atlas-scene');
       } catch (e) { status(e.message); }
     });
+    const transferStatus=text=>{node('scene-transfer-status').textContent=text;};
+    function transferControls(disabled){node('scene-tree-backup').disabled=disabled;node('scene-tree-import').disabled=disabled;}
+    node('scene-tree-backup').addEventListener('click',async()=>{
+      if(transferBusy||hierarchyBusy||navigationBusy)return;
+      transferBusy=true;transferControls(true);const identifier=state.activeWorldId;
+      transferStatus('Saving this map and preparing its scene tree…');
+      try{
+        if(!await renderStudioDomain.flush())throw Error('Save the current scene before exporting its tree.');
+        const response=await request(`/api/scenes/${identifier}/tree-backup`);
+        if(!response.ok)throw Error((await response.json()).error);
+        download(await response.blob(),identifier+'.atlas-scene-tree');
+        transferStatus('Scene tree exported with saved documents and connected active descendants.');
+      }catch(error){transferStatus(error.message);}finally{transferBusy=false;transferControls(false);}
+    });
+    node('scene-tree-import').addEventListener('change',async event=>{
+      const file=event.target.files[0];if(!file||transferBusy)return;
+      transferBusy=true;transferControls(true);status('Validating and importing scene tree…');
+      try{
+        if(file.size>24*1024*1024)throw Error('Scene trees must be at most 24 MiB.');
+        const archive=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file);});
+        const result=await json('/api/scenes/import-tree',{archive});await refresh();transferBusy=false;await openScene(result.scene);
+        transferStatus(`Imported ${result.count} scene${result.count===1?'':'s'} as independent copies. Internal parents are reconnected; world links need an explicit choice.`);
+      }catch(error){status(error.message);}finally{transferBusy=false;transferControls(false);event.target.value='';}
+    });
     node('scene-import').addEventListener('change', async event => {
       const file = event.target.files[0]; if (!file) return;
+      if(transferBusy){event.target.value='';status('Wait for scene transfer to finish.');return;}
       try {
         if (file.size > 24*1024*1024) throw Error('Scene backups must be at most 24 MiB.');
         const archive = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); });
