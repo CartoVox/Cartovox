@@ -288,6 +288,10 @@ def svg_document(appearance, width, height):
                                         "Apply the composition global filter after combining layers.")
     defs = ET.SubElement(root, "defs")
     assets = {a["id"]: a for a in appearance.get("assets", [])}
+    used = {item[key] for item in appearance['objects'] for key in ('asset', 'texture') if item[key]}
+    for identifier in sorted(used):
+        ET.SubElement(defs, 'image', {'id': 'asset-' + identifier, 'href': assets[identifier]['data'],
+            'x': '-1', 'y': '-1', 'width': '2', 'height': '2', 'preserveAspectRatio': 'none'})
     style = appearance.get("layer_styles", {}).get("objects", {})
     parent = ET.SubElement(root, "g", {"opacity": str(style.get("opacity", 1)), "style": "isolation:isolate"})
     if style.get("color"):
@@ -306,12 +310,10 @@ def svg_document(appearance, width, height):
             pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
                                                       "x": "-1", "y": "-1", "width": "2", "height": "2",
                                                       "patternTransform": transform})
-            ET.SubElement(pattern, "image", {"href": assets[texture]["data"], "x": "-1", "y": "-1", "width": "2",
-                                             "height": "2", "preserveAspectRatio": "none"})
+            ET.SubElement(pattern, 'use', {'href': '#asset-' + texture})
         ink = "url(#texture-" + item["id"] + ")" if texture else style.get("color", item["stroke"])
         if item["kind"] == "art" and item["asset"]:
-            ET.SubElement(drawing, "image", {"href": assets[item["asset"]]["data"], "x": "-1", "y": "-1", "width": "2",
-                                             "height": "2", "transform": transform, "preserveAspectRatio": "none"})
+            ET.SubElement(drawing, 'use', {'href': '#asset-' + item['asset'], 'transform': transform})
         else:
             weight = max(1, round(width / 1000 * item["width"]))
             for points, spec in geometry(item, width, height):

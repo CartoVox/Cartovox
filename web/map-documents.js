@@ -7,7 +7,10 @@
   function create(context) {
     const doc = context.document, win = context.window || globalThis;
     const schedule = context.setTimeout || setTimeout, cancel = context.clearTimeout || clearTimeout;
-    const clone = value => JSON.parse(JSON.stringify(value));
+    // Model values are JSON data; retain immutable PNG strings without turning
+    // each edit into another multi-megabyte stringify/parse allocation.
+    const clone = value => Array.isArray(value) ? value.map(clone)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, clone(child)])) : value;
     const node = id => doc.getElementById?.(id);
     const sessions = new Map(), listeners = [];
     let active = null, opening = null, generation = 0, alive = true;

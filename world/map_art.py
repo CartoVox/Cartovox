@@ -7,9 +7,9 @@ import io
 import re
 from PIL import Image
 
-MAX_ASSETS = 24
+MAX_ASSETS = 96
 MAX_ASSET_BYTES = 256 * 1024
-MAX_TOTAL_BYTES = 1024 * 1024
+MAX_TOTAL_BYTES = 8 * 1024 * 1024
 MAX_SIDE = 512
 PREFIX = 'data:image/png;base64,'
 
@@ -36,7 +36,7 @@ def decode(data):
 
 def clean_assets(value):
     if not isinstance(value, list) or len(value) > MAX_ASSETS:
-        raise ValueError('use at most 24 custom art assets')
+        raise ValueError(f'use at most {MAX_ASSETS} custom art assets')
     result, seen, total = [], set(), 0
     for entry in value:
         if not isinstance(entry, dict) or set(entry) != {'id', 'name', 'tags', 'pack', 'data'}:
@@ -53,6 +53,6 @@ def clean_assets(value):
         _, count = decode(item['data'])
         total += count
         if total > MAX_TOTAL_BYTES:
-            raise ValueError('composition artwork must total at most 1 MiB; use smaller images')
+            raise ValueError('composition artwork must total at most 8 MiB; use smaller images')
         result.append(item)
     return result

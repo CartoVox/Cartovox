@@ -118,10 +118,10 @@
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
     };
     const snapshot = () => ({
-      objects: clone(objects()), assets: clone(assets()), scene: clone(studio.appearance.scene),
+      objects: clone(objects()), assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
       layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection],
     });
-    const fingerprint = () => JSON.stringify([objects(), assets(), studio.appearance.scene, studio.layers]);
+    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers]);
 
     function listen(id, type, fn) {
       const el = node(id);
@@ -229,11 +229,11 @@
       const asset = assets().find(a => a.id === item.asset), texture = assets().find(a => a.id === item.texture);
       if (texture && item.kind !== 'art') {
         const pattern = svg('pattern', {id: `object-texture-${item.id}`, patternUnits: 'userSpaceOnUse', x: -1, y: -1, width: 2, height: 2}, defs);
-        svg('image', {href: texture.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}, pattern);
+        svg('use', {href: '#editor-art-' + texture.id}, pattern);
         ink = fill = `url(#object-texture-${item.id})`;
       }
       if (item.kind === 'art' && asset) {
-        svg('image', {href: asset.data, x: -1, y: -1, width: 2, height: 2, preserveAspectRatio: 'none'}, g);
+        svg('use', {href: '#editor-art-' + asset.id}, g);
       } else {
         for (const path of paths(item, studio.catalog)) {
           const geometry = item.handles.length ? {d: curves.path(item)} : {points: path.points.map(p => p.join(',')).join(' ')};
@@ -282,6 +282,11 @@
       else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs = svg('defs', {}, stage);
+      const used = artTools.usedIds(objects().filter(item => item.visible));
+      for (const asset of assets()) if (used.has(asset.id)) {
+        svg('image', {id: 'editor-art-' + asset.id, href: asset.data, x: -1, y: -1,
+          width: 2, height: 2, preserveAspectRatio: 'none'}, defs);
+      }
       const group = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
       if (spec.color) {
         const filter = svg('filter', {id: 'object-layer-tint', 'color-interpolation-filters': 'sRGB'}, defs);
@@ -351,11 +356,22 @@
 
     function renderArt() {
       const list = node('render-art-list'), search = node('render-art-search').value.toLowerCase();
+      const used = artTools.usedIds(objects());
+      const pack = node('render-art-pack-filter'), selectedPack = pack?.value || '';
+      if (pack) {
+        pack.replaceChildren();
+        for (const name of ['', ...new Set(assets().map(asset => asset.pack).filter(Boolean))]) {
+          const option = doc.createElement('option'); option.value = name; option.textContent = name || 'All packs'; pack.append(option);
+        }
+        pack.value = [...pack.options].some(option => option.value === selectedPack) ? selectedPack : '';
+      }
+      const usage = node('render-art-usage')?.value || 'all';
       list.replaceChildren();
-      for (const art of assets().filter(a => `${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search))) {
+      for (const art of assets().filter(a => `${a.name} ${a.pack} ${a.tags}`.toLowerCase().includes(search)
+        && (!pack?.value || a.pack === pack.value) && (usage === 'all' || used.has(a.id) === (usage === 'used')))) {
         const option = doc.createElement('option');
         option.value = art.id;
-        option.textContent = art.pack ? `${art.pack} / ${art.name}` : art.name;
+        option.textContent = (art.pack ? `${art.pack} / ${art.name}` : art.name) + (used.has(art.id) ? ' · used' : '');
         list.append(option);
       }
       if (![...list.options].some(o => o.value === artId)) artId = list.options[0]?.value || '';
@@ -363,7 +379,7 @@
       const art = assets().find(a => a.id === artId);
       const preview = node('render-art-preview');
       preview.hidden = !art;
-      if (art) preview.src = art.data;
+      if (art) { if (preview.getAttribute('src') !== art.data) preview.src = art.data; }
       else preview.removeAttribute('src');
       for (const key of ['name', 'pack', 'tags']) {
         node(`render-art-${key}`).value = art?.[key] || '';
@@ -379,6 +395,8 @@
         texture.append(option);
       }
       texture.value = previous;
+      if (node('render-art-capacity')) node('render-art-capacity').textContent = `${assets().length} / ${artTools.LIMITS.assets} assets · ${(artTools.bytes(assets()) / 1048576).toFixed(2)} / 8 MiB · ${list.options.length} shown`;
+      if (node('btn-art-prune')) node('btn-art-prune').disabled = !assets().some(asset => !used.has(asset.id));
     }
 
     function render() {
@@ -848,18 +866,32 @@
     }
 
     async function importArt(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
+      const files = [...(event.target.files || [])];
+      if (!files.length) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
-        const asset = await artTools.importImage(file, doc);
-        if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
-        artTools.validate([...assets(), asset]);
+        if (files.length > artTools.LIMITS.assets) throw Error('Choose at most 96 images in one batch.');
+        const incoming = [], known = new Set(assets().map(asset => asset.data));
+        let total = artTools.bytes(assets());
+        for (const [index, file] of files.entries()) {
+          node('render-art-status').textContent = `Preparing artwork ${index + 1} of ${files.length}…`;
+          const asset = await artTools.importImage(file, doc);
+          if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
+          if (known.has(asset.data)) continue;
+          known.add(asset.data); incoming.push(asset); total += artTools.bytes([asset]);
+          if (assets().length + incoming.length > artTools.LIMITS.assets || total > artTools.LIMITS.totalBytes) throw Error('This batch exceeds 96 assets or 8 MiB. No artwork was added; choose a smaller batch.');
+        }
+        // Another import or metadata edit may have completed during decoding.
+        const next = [...assets()];
+        for (const asset of incoming) if (!next.some(existing => existing.data === asset.data)) next.push(asset);
+        artTools.validate(next);
+        const added = next.length - assets().length;
+        if (!added) { node('render-art-status').textContent = 'These images are already in the library.'; return; }
         change(() => {
-          studio.appearance.assets.push(asset);
-          artId = asset.id;
+          studio.appearance.assets = next;
+          artId = next.at(-1).id;
         });
-        node('render-art-status').textContent = 'Artwork imported and embedded in this composition.';
+        node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.`;
       } catch (error) {
         if (alive) node('render-art-status').textContent = error.message;
       } finally {
@@ -872,7 +904,7 @@
       if (!file) return;
       const owner = state.activeWorldId, appearance = studio.appearance;
       try {
-        if (file.size > 4194304) throw Error('Art packs must be smaller than 4 MiB.');
+        if (file.size > artTools.LIMITS.fileBytes) throw Error('Art packs must be smaller than 16 MiB.');
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
         if (pack.format !== 'atlas-art-pack' || pack.version !== 1) throw Error('Choose an Atlas art pack.');
@@ -947,6 +979,18 @@
       });
       listen('render-art-upload', 'change', importArt);
       listen('render-art-search', 'input', renderArt);
+      listen('render-art-pack-filter', 'change', renderArt);
+      listen('render-art-usage', 'change', renderArt);
+      listen('btn-art-prune', 'click', () => {
+        const used = artTools.usedIds(objects()), unused = assets().filter(asset => !used.has(asset.id));
+        if (!unused.length) return;
+        const candidates = new Set(unused.map(asset => asset.id)), owner = state.activeWorldId, appearance = studio.appearance;
+        confirmThen({title: `Remove ${unused.length} unused art assets?`, description: 'Used stamps and textures are kept, including hidden objects. Undo restores the removed library entries.', confirmLabel: 'Remove unused'},
+          () => { if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return; change(() => {
+            const currentUsed = artTools.usedIds(objects());
+            studio.appearance.assets = assets().filter(asset => currentUsed.has(asset.id) || !candidates.has(asset.id));
+          }); });
+      });
       listen('render-art-list', 'change', event => { artId = event.target.value; renderArt(); });
       listen('btn-art-update', 'click', () => {
         const art = assets().find(a => a.id === artId);

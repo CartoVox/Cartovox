@@ -136,7 +136,8 @@ def test_embedded_art_survives_bundle_and_svg_without_external_references(world,
     root=ET.parse(tmp_path/'art/objects.svg')
     ns={'s':'http://www.w3.org/2000/svg'}
     images=root.findall('.//s:image',ns)
-    assert len(images)==2 and all(node.get('href')==art['data'] for node in images)
+    assert len(images)==1 and images[0].get('href')==art['data']
+    assert len(root.findall('.//s:use',ns)) == 2
     assert root.find('.//s:g[@data-group="keep"]',ns) is not None
     assert root.find('.//s:feDropShadow',ns) is not None
     assert 'flat author scene' in manifest['georeferencing']['projection']
@@ -156,7 +157,8 @@ def test_invalid_or_external_custom_art_is_rejected(mutation):
 
 def test_art_limits_and_missing_references_are_rejected():
     from world.map_art import clean_assets
-    with pytest.raises(ValueError):clean_assets([png_asset(str(i)) for i in range(25)])
+    assert len(clean_assets([png_asset(str(i)) for i in range(96)])) == 96
+    with pytest.raises(ValueError):clean_assets([png_asset(str(i)) for i in range(97)])
     with pytest.raises(ValueError):clean_assets([png_asset(size=(513,16))])
     with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(kind='art',asset='missing')]},rs.LAYER_IDS)
     with pytest.raises(ValueError):cart.clean_appearance({'objects':[item(texture='missing')]},rs.LAYER_IDS)

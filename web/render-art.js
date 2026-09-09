@@ -2,8 +2,19 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderArt=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const PREFIX='data:image/png;base64,';
+  const LIMITS=Object.freeze({assets:96,assetBytes:262144,totalBytes:8*1048576,side:512,fileBytes:16*1048576});
+  const fingerprints=new WeakMap();let nextFingerprint=0;
+  // PNG strings are immutable. Track replacements without serializing every
+  // image again for each object edit; metadata stays part of the signature.
+  function fingerprint(asset){
+    let cached=fingerprints.get(asset);
+    if(!cached||cached.data!==asset.data){cached={data:asset.data,key:++nextFingerprint};fingerprints.set(asset,cached);}
+    return [asset.id,asset.name,asset.pack,asset.tags,cached.key];
+  }
+  function usedIds(objects){return new Set(objects.flatMap(item=>[item.asset,item.texture]).filter(Boolean));}
+  function bytes(assets){return assets.reduce((sum,asset)=>sum+(asset.data.length-PREFIX.length)*3/4-(asset.data.endsWith('==')?2:asset.data.endsWith('=')?1:0),0);}
   function validate(value){
-    if(!Array.isArray(value)||value.length>24)throw Error('Use at most 24 custom art assets.');
+    if(!Array.isArray(value)||value.length>LIMITS.assets)throw Error(`Use at most ${LIMITS.assets} custom art assets.`);
     let total=0;const ids=new Set();
     return value.map(raw=>{
       if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='data,id,name,pack,tags')throw Error('Invalid custom art asset.');
@@ -21,7 +32,7 @@
       if(bytes.length>262144||bytes.slice(0,8)!=='\x89PNG\r\n\x1a\n'||bytes.slice(12,16)!=='IHDR'||uint(16)<1||uint(16)>512||uint(20)<1||uint(20)>512)throw Error('Art must be a PNG of at most 512 pixels per side.');
       // Reject animated PNG before it can render differently in the editor and export.
       let at=8;while(at+12<=bytes.length){const length=uint(at);if(bytes.slice(at+4,at+8)==='acTL')throw Error('Animated PNG is not supported.');at+=length+12;}
-      total+=bytes.length;if(total>1048576)throw Error('Composition artwork must total at most 1 MiB; use smaller images.');
+      total+=bytes.length;if(total>LIMITS.totalBytes)throw Error('Composition artwork must total at most 8 MiB; use smaller images.');
       return item;
     });
   }
@@ -44,5 +55,5 @@
       finally{bitmap?.close();}
     }
   }
-  return {validate,importImage,verifyImages};
+  return {validate,importImage,verifyImages,LIMITS,fingerprint,usedIds,bytes};
 }));

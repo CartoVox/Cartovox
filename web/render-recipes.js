@@ -549,7 +549,7 @@
         const file = e.target.files?.[0]; if (!file) return;
         const worldId = state.activeWorldId;
         try {
-          if (file.size > 4194304) throw new Error('Recipe files must be smaller than 4 MiB.');
+          if (file.size > artTools.LIMITS.fileBytes) throw new Error('Recipe files must be smaller than 16 MiB.');
           const raw = JSON.parse(await file.text());
           const safe = checked(raw);
           await artTools.verifyImages(safe.settings.appearance.assets);

@@ -2371,9 +2371,12 @@
                   </details>
                   <details class="render-art-library">
                     <summary>Custom art library</summary>
-                    <p class="side-note">Import your PNG, JPEG or WebP artwork. Stamps are reduced to 512 pixels per side and embedded in recipes. Up to 24 assets, 1 MiB total.</p>
-                    <label>Import artwork <input id="render-art-upload" type="file" accept="image/png,image/jpeg,image/webp"></label>
+                    <p class="side-note">Import one or several PNG, JPEG or WebP images. Stamps are reduced to 512 pixels per side and embedded in recipes. Up to 96 assets, 8 MiB total; each PNG stays within 256 KiB.</p>
+                    <label>Import artwork <input id="render-art-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
                     <label>Search names, packs and tags <input id="render-art-search" type="search"></label>
+                    <div class="render-row"><label>Filter pack <select id="render-art-pack-filter"><option value="">All packs</option></select></label>
+                      <label>Show artwork <select id="render-art-usage"><option value="all">All artwork</option><option value="used">Used in this map</option><option value="unused">Unused artwork</option></select></label></div>
+                    <p id="render-art-capacity" class="side-note" role="status"></p>
                     <label>Artwork <select id="render-art-list" size="4"></select></label>
                     <img id="render-art-preview" alt="Selected custom artwork" hidden>
                     <div class="render-row">
@@ -2386,6 +2389,7 @@
                       <button id="btn-art-place" type="button" class="btn btn-ghost btn-sm">Place selected art</button>
                       <button id="btn-art-export" type="button" class="btn btn-ghost btn-sm">Export art pack</button>
                     <button id="btn-art-delete" type="button" class="text-btn">Remove unused art</button>
+                      <button id="btn-art-prune" type="button" class="btn btn-ghost btn-sm">Remove all unused art</button>
                     </div>
                     <label>Import Atlas art pack <input id="render-art-import" type="file" accept="application/json,.json"></label>
                     <p id="render-art-status" class="side-note" role="status"></p>

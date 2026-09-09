@@ -121,7 +121,8 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     assert page.locator('#render-art-list option').count()==1
     page.locator('#btn-art-place').click()
     first=page.locator('#render-object-list').input_value()
-    assert page.locator(f'#render-object-canvas [data-object-id="{first}"] image').count()==1
+    assert page.locator(f'#render-object-canvas [data-object-id="{first}"] use').count()==1
+    assert page.locator('#render-object-canvas defs image').count()==1
     page.locator('#render-object-shadow').fill('0.6')
     page.locator('#render-object-shadow_blur').fill('6')
     page.locator('#btn-object-apply').click()
@@ -225,7 +226,8 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     assert manifest['appearance']['scene']['grid']=='hex'
     assert not list(path.parent.rglob('*.pgw'))
     root=ET.parse(path.parent/'objects.svg')
-    assert len(root.findall('.//{http://www.w3.org/2000/svg}image'))==3
+    assert len(root.findall('.//{http://www.w3.org/2000/svg}image'))==1
+    assert len(root.findall('.//{http://www.w3.org/2000/svg}use'))==3
 
 
 def test_keyboard_edits_the_decoration_canvas(atlas_page):
