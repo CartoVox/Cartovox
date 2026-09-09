@@ -1,0 +1,91 @@
+"""Lore reviews, source retention and reversible imports in the real Codex."""
+import json
+import pytest
+from playwright.sync_api import expect
+pytestmark=pytest.mark.e2e
+
+
+def open_import(atlas_page):
+    atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier')
+    page=atlas_page.page;page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    expect(page.locator('#lore-import-status')).to_have_text('Import history refreshed.')
+    return page
+
+
+def test_csv_review_selection_links_download_and_restore(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    file=tmp_path/'places.csv';file.write_text('title,kind,body,aliases,links,extra\nHarbor,place,Busy quay.,Port,[[Watch]],original\nWatch,faction,Guards the quay.,,,\n,place,Bad row,,,\n',encoding='utf-8')
+    page.get_by_label('Choose lore files').set_input_files(file)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    expect(page.get_by_role('checkbox',name='Import row 3: Untitled')).to_be_disabled()
+    page.get_by_role('button',name='Preview row 1',exact=True).click()
+    page.locator('#lore-import-page .wikilink').click()
+    expect(page.locator('#lore-import-page h3')).to_have_text('Watch')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    with page.expect_download() as download:page.get_by_role('button',name='Download source places.csv',exact=True).click()
+    downloaded=tmp_path/'source.csv';download.value.save_as(downloaded);assert downloaded.read_bytes()==file.read_bytes()
+    with page.expect_download() as download:page.get_by_role('button',name='Download preservation report',exact=True).click()
+    report=tmp_path/'report.json';download.value.save_as(report);data=json.loads(report.read_text());assert data['selected']==['1','2'] and len(data['pages'])==3
+    page.get_by_role('button',name='Move lore batch to trash',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('moved to trash')
+    page.get_by_role('button',name='Restore lore batch',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('restored')
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    page.get_by_role('button',name='Open places.csv',exact=True).click()
+    page.get_by_role('button',name='Read Harbor',exact=True).click()
+    expect(page.locator('#lore-import-page')).to_contain_text('Busy quay.')
+    page.screenshot(path=str(tmp_path/'lore-import.png'))
+
+
+def test_markdown_duplicates_failed_replacement_and_discard(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    one=tmp_path/'one.md';one.write_text('# Shared Name\n<script>window.loreAttack=true</script>\n[[Missing]]',encoding='utf-8')
+    two=tmp_path/'two.md';two.write_text('# Shared Name\nSecond page',encoding='utf-8')
+    page.get_by_label('Choose lore files').set_input_files([one,two])
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    expect(page.get_by_role('region',name='Lore import review')).to_contain_text('Duplicate title')
+    page.get_by_role('button',name='Preview row 1',exact=True).click()
+    assert page.evaluate('window.loreAttack') is None
+    assert page.locator('#lore-import-page script').count()==0
+    bad=tmp_path/'bad.csv';bad.write_text('missing,body\nA,B')
+    page.get_by_label('Choose lore files').set_input_files(bad)
+    expect(page.locator('#lore-import-status')).to_contain_text('title column')
+    expected='Failed to load resource: the server responded with a status of 400 (Bad Request)'
+    assert atlas_page.failures.console_errors.count(expected)==1
+    atlas_page.failures.console_errors.remove(expected)
+    expect(page.get_by_role('checkbox',name='Import row 1: Shared Name')).to_be_checked()
+    page.get_by_role('checkbox',name='Import row 2: Shared Name').uncheck()
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    page.get_by_label('Choose lore files').set_input_files(two)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    page.get_by_role('button',name='Discard review',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('No pages saved.')
+    expect(page.get_by_role('button',name='Move lore batch to trash',exact=True)).to_have_count(1)
+
+
+def test_commit_retry_after_lost_response_creates_one_batch(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    source=tmp_path/'retry.md';source.write_text('# Retry note\nKeep me once.')
+    page.get_by_label('Choose lore files').set_input_files(source)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    interrupted=[]
+    def lose_reply(route):
+        payload=route.request.post_data_json
+        if payload.get('action')=='commit' and not interrupted:
+            response=route.fetch();assert response.ok
+            interrupted.append(True)
+            route.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'Simulated lost response; retry the reviewed import.'}))
+        else:route.continue_()
+    page.route('**/lore-import',lose_reply)
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Simulated lost response')
+    expected='Failed to load resource: the server responded with a status of 503 (Service Unavailable)'
+    assert atlas_page.failures.console_errors.count(expected)==1
+    atlas_page.failures.console_errors.remove(expected)
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('already imported')
+    expect(page.get_by_role('button',name='Move lore batch to trash',exact=True)).to_have_count(1)
+    page.get_by_role('button',name='Read Retry note',exact=True).click()
+    expect(page.locator('#lore-import-page')).to_contain_text('Keep me once.')

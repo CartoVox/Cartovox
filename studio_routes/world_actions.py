@@ -41,6 +41,35 @@ def _world_route(pattern: str, suffix: str, adapter: RouteAdapter, *,
         adapter, requires_world)
 
 
+def post_lore_import(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    from world import lore_import
+    from world.manager import invalidate_search_index
+    try:
+        action = body.get('action')
+        if action == 'preview':
+            result = lore_import.prepare(world_dir, body.get('files'))[0]
+        elif action == 'list':
+            result = lore_import.list_batches(world_dir)
+        elif action == 'commit':
+            result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'))
+        elif action in ('trash', 'restore'):
+            result = lore_import.move(world_dir, body.get('id'), body.get('revision'), action == 'restore')
+        elif action in ('read', 'originals'):
+            if type(body.get('trash', False)) is not bool:
+                raise ValueError('Invalid trash flag')
+            result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
+        else:
+            raise ValueError('Unknown lore import action')
+        if action in ('commit', 'trash', 'restore'):
+            invalidate_search_index()
+        return JsonResponse(result)
+    except lore_import.Conflict as error:
+        return JsonResponse({'error': str(error)}, 409)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse({'error': str(error)}, 400)
+
+
 def post_writing_import(_world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     from world.manager import invalidate_search_index
@@ -542,6 +571,7 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_ACTION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/lore-import", "lore-import", post_lore_import),
     _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
                  post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",

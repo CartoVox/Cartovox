@@ -241,6 +241,7 @@ SERVICE_OWNER_RULES = (
     ("/rainfall-bands", "world.dynamic_maps"),
     ("/nation-brief", "world.nation_brief"),
     ("/names", "world.names"),
+    ("/lore-import", "world.lore_import"),
     ("/lore", "world.lore"),
     ("/atlas/", "world.plates"),
     ("/annotations", "world.annotations"),

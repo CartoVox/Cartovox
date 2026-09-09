@@ -1,0 +1,324 @@
+"""Reviewed, additive lore pages in the existing author-owned Codex vault.
+
+An import publishes one directory by rename. Original bytes and the review report
+travel with that directory. Removing a batch moves it outside the visible vault;
+restoring it never overwrites another folder. The document lock also covers backups.
+"""
+from __future__ import annotations
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+import time
+from .map_documents import synchronized
+
+MAX_FILES = 50
+MAX_BYTES = 2 * 1024 * 1024
+MAX_FILE_BYTES = 512 * 1024
+MAX_PAGES = 200
+MAX_BATCHES = 100
+MAX_STORE = 64 * 1024 * 1024
+ACTIVE = 'codex/Imported lore'
+TRASH = 'writing_imports/lore-trash'
+
+class Conflict(ValueError):
+    pass
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest()
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
+
+def safe_folder(root, relative):
+    root = Path(root).resolve()
+    current = root
+    for part in Path(relative).parts:
+        if part in ('.', '..') or Path(part).is_absolute():
+            raise ValueError('Invalid import path')
+        current = current / part
+        if current.is_symlink():
+            raise ValueError('Lore import folders must not be symbolic links')
+    return current
+
+def batch_folder(root, identifier, trash=False):
+    if not isinstance(identifier, str) or not re.fullmatch(r'lore-[a-f0-9]{32}', identifier):
+        raise ValueError('Invalid lore import ID')
+    return safe_folder(root, f'{TRASH if trash else ACTIVE}/{identifier}')
+
+def tree_files(folder):
+    if not folder.is_dir():
+        raise ValueError('Import batch is missing; refresh the list')
+    result = []
+    total = 0
+    for base, directories, files in os.walk(folder):
+        for name in directories + files:
+            if (Path(base) / name).is_symlink():
+                raise ValueError('Import batch contains a symbolic link')
+        for name in files:
+            path = Path(base) / name
+            total += path.stat().st_size
+            if total > MAX_STORE or len(result) >= 1000:
+                raise ValueError('Import batch exceeds its storage limits')
+            result.append((path.relative_to(folder).as_posix(), path))
+    return sorted(result)
+
+def revision(folder):
+    return digest(encoded([(name, digest(path.read_bytes())) for name, path in tree_files(folder)]))
+
+def report_at(folder):
+    path = folder / '.import' / 'report.json'
+    if path.stat().st_size > 4 * MAX_BYTES:
+        raise ValueError('Import report exceeds its size limit')
+    report = json.loads(path.read_text('utf-8'))
+    if not isinstance(report,dict) or report.get('format') != 'atlas-lore-import' or report.get('version') != 1:
+        raise ValueError('Unsupported lore import report')
+    if not isinstance(report.get('pages'),list) or len(report['pages'])>MAX_PAGES or not isinstance(report.get('files'),list):
+        raise ValueError('Invalid import report')
+    return report
+
+def existing_names(root):
+    from .manuscript import list_link_targets
+    safe_folder(root, 'codex')
+    targets = list_link_targets(str(root))
+    names = {}
+    for row in targets['targets']:
+        names.setdefault(row['title'].casefold(), []).append(row['path'])
+    return names, targets['truncated']
+
+def decode_files(files):
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
+        raise ValueError('Choose 1–50 CSV or Markdown files')
+    result, total = [], 0
+    for item in files:
+        if not isinstance(item, dict) or set(item) != {'name', 'data'}:
+            raise ValueError('Invalid source file')
+        name = item['name']
+        if not isinstance(name, str) or not name.strip() or len(name) > 180 or '/' in name or '\\' in name or re.search(r'[\x00-\x1f\x7f]', name):
+            raise ValueError('Use a plain source filename up to 180 characters')
+        extension = Path(name).suffix.lower()
+        if extension not in ('.csv', '.md', '.markdown'):
+            raise ValueError('Choose UTF-8 CSV or Markdown files')
+        data = item['data']
+        if not isinstance(data, str) or len(data) > 4 * ((MAX_FILE_BYTES + 2) // 3):
+            raise ValueError('Each source must be at most 512 KiB')
+        try:
+            raw = base64.b64decode(data, validate=True)
+            text = raw.decode('utf-8-sig')
+        except (ValueError, UnicodeError) as error:
+            raise ValueError('Sources must contain valid UTF-8 text') from error
+        total += len(raw)
+        if len(raw) > MAX_FILE_BYTES or total > MAX_BYTES:
+            raise ValueError('Use at most 512 KiB per file and 2 MiB per batch')
+        if any(ord(c) < 32 and c not in '\n\r\t' for c in text):
+            raise ValueError('Source contains unsupported control characters')
+        result.append(dict(name=name, data=data, raw=raw, text=text, extension=extension))
+    return result
+
+def title_error(title):
+    if not title.strip(): return 'A title is required.'
+    if len(title) > 120: return 'Title exceeds 120 characters.'
+    if re.search(r'[\x00-\x1f\x7f]', title): return 'Title contains control characters.'
+    return ''
+
+def page_filename(title, number):
+    stem = re.sub(r'[<>:"/\\|?*\[\]#]', '-', title).strip(' .')[:100] or 'Untitled'
+    while len(stem.encode('utf-8'))>180: stem=stem[:-1]
+    if re.fullmatch(r'(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?',stem): stem='Page '+stem
+    return f'{stem}.md'
+
+def markdown_text(value):
+    # Metadata is literal prose; body remains author-supplied Markdown.
+    import html
+    text = html.escape(str(value), quote=False)
+    return re.sub(r'([\\`*_{}\[\]#|])', r'\\\1', text).replace('\r\n', '\n').replace('\n', '  \n  ')
+
+def wiki_targets(text):
+    # Reports are advisory: preserve source Markdown without rewriting its links.
+    return list(dict.fromkeys(re.findall(r'\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
+
+def prepare(root, files):
+    decoded = decode_files(files)
+    existing, truncated = existing_names(root)
+    pages = []
+    for index, source in enumerate(decoded):
+        name, text = source['name'], source['text']
+        if source['extension'] != '.csv':
+            heading = re.search(r'^# +(.+?)\s*#*\s*$', text, re.M)
+            title = heading.group(1).strip() if heading else Path(name).stem
+            pages.append(dict(source=index, row=1, title=title, kind='note', aliases=[], markdown=text,
+                              unknown=[], error=title_error(title) or ('' if text.strip() else 'The page is empty.'),
+                              warnings=['Markdown is retained as text; front matter, embeds and plugin syntax are not interpreted.']))
+        else:
+            try:
+                reader = csv.reader(io.StringIO(text, newline=''), strict=True)
+                headers = next(reader)
+                if not headers or len(headers)>40 or len(set(headers)) != len(headers) or any(not h.strip() for h in headers):
+                    raise ValueError('CSV headers must be unique and non-empty (at most 40)')
+                if 'title' not in headers:
+                    raise ValueError('CSV needs a title column (optional: kind, body, aliases, links)')
+                for number, cells in enumerate(reader, 2):
+                    if not cells or not any(cells): continue
+                    if len(pages) >= MAX_PAGES: raise ValueError('Use at most 200 pages per batch')
+                    error = '' if len(cells) == len(headers) else 'Column count does not match the header.'
+                    row = dict(zip(headers, cells))
+                    title = row.get('title', '').strip()
+                    error = error or title_error(title)
+                    if any(len(v)>65536 for v in cells): error = 'A CSV field exceeds 65,536 characters.'
+                    aliases = [a.strip() for a in row.get('aliases', '').split(';') if a.strip()]
+                    if len(aliases)>30 or any(len(a)>120 for a in aliases): error = 'Use at most 30 aliases, each up to 120 characters.'
+                    kind = row.get('kind', '').strip() or 'note'
+                    if len(kind)>120: error = 'Kind exceeds 120 characters.'
+                    unknown = [key for key in headers if key not in ('title','kind','body','aliases','links')]
+                    markdown = '# '+markdown_text(title)+'\n\n'+row.get('body','')+'\n\n'
+                    markdown += '**Kind:** '+markdown_text(kind)+'\n\n'
+                    if aliases: markdown += '**Aliases:** '+markdown_text('; '.join(aliases))+'\n\n'
+                    if unknown:
+                        markdown += '## Additional fields\n\n'
+                        for key in unknown:
+                            markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
+                    if row.get('links'): markdown += '\nRelated names: '+row['links']+'\n'
+                    pages.append(dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
+                                      unknown=unknown, error=error,
+                                      warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
+            except (csv.Error, StopIteration) as error:
+                raise ValueError(f'{name}: malformed or empty CSV') from error
+    if not pages or len(pages)>MAX_PAGES: raise ValueError('Use 1–200 pages per batch')
+    names = {}
+    used_files = set()
+    for i, page in enumerate(pages):
+        page['id'] = str(i+1)
+        filename = page_filename(page['title'], i+1)
+        if filename.casefold() in used_files:
+            filename = f'{Path(filename).stem} ({i+1}).md'
+        while filename.casefold() in used_files:
+            filename = '_' + filename
+        used_files.add(filename.casefold())
+        page['file'] = filename
+        if not page['error']:
+            for alias in set([page['title'], *page['aliases']]):
+                names.setdefault(alias.casefold(), []).append(page['id'])
+    for page in pages:
+        if existing.get(page['title'].casefold()) or len(names.get(page['title'].casefold(), []))>1:
+            page['warnings'].append('Duplicate title: this import creates a separate page and will not merge existing canon.')
+        page['links'] = []
+        for target in wiki_targets(page['markdown']):
+            candidates = names.get(target.casefold(), [])
+            outside = existing.get(target.casefold(), [])
+            count = len(candidates)+len(outside)
+            page['links'].append(dict(target=target, pages=candidates[:10], existing=outside[:10],
+                                      status='unique' if count==1 else 'ambiguous' if count else 'unresolved'))
+        if any(link['status']!='unique' for link in page['links']):
+            page['warnings'].append('Some wiki links are unresolved or ambiguous; original link text is preserved.')
+    report = dict(format='atlas-lore-import', version=1,
+                  files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
+                  pages=pages, search_truncated=truncated,
+                  note='Creates author-owned Markdown pages. Kinds, aliases and extra fields are notes, not simulated entities. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
+    serialized = encoded(report)
+    if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
+    report['token'] = digest(serialized)
+    return report, decoded
+
+def batch_id(files, selected):
+    return 'lore-'+digest(encoded([files, sorted(selected)]))[:32]
+
+@synchronized
+def list_batches(root):
+    result = []
+    for trash in (False, True):
+        folder = safe_folder(root, TRASH if trash else ACTIVE)
+        if not folder.exists(): continue
+        for path in sorted(folder.iterdir()):
+            if not re.fullmatch(r'lore-[a-f0-9]{32}',path.name): continue
+            path = batch_folder(root,path.name,trash)
+            try:
+                rev = revision(path); report = report_at(path)
+                result.append(dict(id=path.name, revision=rev, trash=trash, created=report['created'],
+                                   title=report['files'][0]['name'], count=len(report['selected'])))
+            except (OSError,ValueError,KeyError) as error:
+                result.append(dict(id=path.name,trash=trash,error=str(error)))
+    return dict(batches=result)
+
+@synchronized
+def commit(root, files, token, selected):
+    report, decoded = prepare(root, files)
+    if not isinstance(selected,list) or not selected or len(selected)!=len(set(selected)) or any(not isinstance(x,str) for x in selected):
+        raise ValueError('Select at least one valid page once')
+    valid = {page['id'] for page in report['pages'] if not page['error']}
+    if not set(selected)<=valid: raise ValueError('Only valid reviewed pages can be imported')
+    identifier = batch_id(files,selected)
+    target = batch_folder(root,identifier)
+    if target.exists():
+        # A repeated request after a lost response is idempotent.
+        revision(target)
+        existing = report_at(target)
+        if existing.get('source_digest')!=digest(encoded(files)): raise Conflict('Import identity collision')
+        return dict(id=identifier,already_imported=True,report=existing)
+    if batch_folder(root,identifier,True).exists(): raise Conflict('This import is in trash; restore it from Import history')
+    if token != report['token']: raise Conflict('The source or vault changed. Preview this import again.')
+    batches = list_batches(root)['batches']
+    if len(batches)>=MAX_BATCHES: raise ValueError('The world already has 100 lore batches including trash')
+    total = sum(path.stat().st_size for row in batches for _,path in tree_files(batch_folder(root,row['id'],row['trash'])))
+    report.update(id=identifier, selected=selected, created=int(time.time()), source_digest=digest(encoded(files)))
+    metadata = encoded(report)
+    originals = encoded(files)
+    written = [page for page in report['pages'] if page['id'] in selected]
+    size = len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
+    if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 64 MiB storage budget')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix='.tmp-lore-',dir=root))
+    try:
+        (temporary/'.import').mkdir()
+        (temporary/'.import/report.json').write_bytes(metadata)
+        (temporary/'.import/originals.json').write_bytes(originals)
+        for page in written: (temporary/page['file']).write_bytes(page['markdown'].encode('utf-8'))
+        os.rename(temporary,target)
+    finally:
+        if temporary.exists(): shutil.rmtree(temporary)
+    return dict(id=identifier,already_imported=False,report=report)
+
+@synchronized
+def move(root, identifier, expected, restore=False):
+    source=batch_folder(root,identifier,restore)
+    target=batch_folder(root,identifier,not restore)
+    if target.exists(): raise Conflict('The destination already exists; refresh Import history')
+    if revision(source)!=expected: raise Conflict('This batch changed. Refresh Import history before moving it.')
+    target.parent.mkdir(parents=True,exist_ok=True)
+    os.rename(source,target)
+    return list_batches(root)
+
+@synchronized
+def read(root, identifier, trash=False):
+    folder=batch_folder(root,identifier,trash)
+    rev=revision(folder)
+    report=report_at(folder)
+    for page in report['pages']:
+        page['imported']=page['id'] in report['selected']
+        if page['imported']:
+            # Derive the file from the validated ID and title, never a stored path.
+            if not re.fullmatch(r'[1-9][0-9]{0,2}',page['id']): raise ValueError('Invalid imported page ID')
+            name = page['file']
+            if not isinstance(name,str) or name.startswith('.') or '/' in name or '\\' in name or not name.endswith('.md'):
+                raise ValueError('Invalid imported page filename')
+            path=folder/name
+            page['markdown']=path.read_text('utf-8')
+    return dict(report=report,revision=rev)
+
+@synchronized
+def originals(root, identifier, trash=False):
+    folder=batch_folder(root,identifier,trash)
+    revision(folder)
+    path=folder/'.import/originals.json'
+    if path.stat().st_size>3*MAX_BYTES: raise ValueError('Source archive is too large')
+    files=json.loads(path.read_text('utf-8'))
+    decoded=decode_files(files)
+    report=report_at(folder)
+    expected=[(item['name'],item['sha256']) for item in report['files']]
+    if [(item['name'],digest(item['raw'])) for item in decoded]!=expected: raise ValueError('Original source checksum does not match the preservation report')
+    return dict(files=files)

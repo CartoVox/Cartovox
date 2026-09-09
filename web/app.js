@@ -484,6 +484,11 @@ const codexRenameDomain = window.AtlasCodexRename.create({
 });
 codexRenameDomain.init(elements.dossierContent);
 
+const loreImportDomain = window.AtlasLoreImport.create({
+  document, state, fetch: (...args) => window.fetch(...args),
+  renderMarkdown: (host, text) => codexBrowserDomain.renderMarkdown(host, text),
+});
+
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
   state,
@@ -517,6 +522,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
     story_hooks: codexContentDomain.hooks,
     names: (_lore, world) => codexContentDomain.namesDocument(world),
   },
+  renderLoreImport: () => loreImportDomain.render(),
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
   primeGazetteer: () => gazetteerDomain.prime(),

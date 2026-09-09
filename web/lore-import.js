@@ -1,0 +1,113 @@
+/* Reviewed imports use author-owned vault pages and the existing inert renderer. */
+(function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreImport=api;
+}(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  function create(context){
+    const {document:doc,state,renderMarkdown}=context;
+    const request = context.fetch;
+    let owner=null,sequence=0,files=[],review=null,selected=new Set(),batches=[],opened=null,message='',busy=false;
+    const host=()=>doc.getElementById('dossier-content');
+    const active=()=>state.activeCodexView==='lore_import';
+    function element(tag,text,attrs={}){const el=doc.createElement(tag);if(text!==null)el.textContent=text;for(const [key,value]of Object.entries(attrs))el.setAttribute(key,value);return el;}
+    function button(text,fn,disabled=false){const el=element('button',text,{type:'button',class:'btn btn-ghost btn-sm'});el.disabled=disabled||busy;el.addEventListener('click',fn);return el;}
+    async function api(body,world=owner){const response=await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'Lore import request failed.');return data;}
+    async function run(task){
+      if(busy)return;
+      const ticket=++sequence,world=owner;busy=true;message='Working…';render();
+      try{const result=await task(world);if(ticket!==sequence||world!==state.activeWorldId)return;result?.();}
+      catch(error){if(ticket===sequence&&world===state.activeWorldId)message=error.message;}
+      finally{if(ticket===sequence&&world===state.activeWorldId){busy=false;render();}}
+    }
+    function download(name,text,type='application/json'){
+      const url=URL.createObjectURL(new Blob([text],{type})),link=element('a',null,{href:url,download:name});doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    function refresh(){return run(async world=>{const data=await api({action:'list'},world);return()=>{batches=data.batches;message='Import history refreshed.';};});}
+    async function choose(event){
+      const input=event.target,chosen=Array.from(input.files||[]);input.value='';if(!chosen.length)return;
+      await run(async world=>{
+        if(chosen.length>50||chosen.some(f=>f.size>512*1024)||chosen.reduce((sum,f)=>sum+f.size,0)>2*1024*1024)throw Error('Choose up to 50 files, 512 KiB each and 2 MiB total.');
+        const payload=[];
+        for(const file of chosen){const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));payload.push({name:file.name,data:btoa(binary)});}
+        const data=await api({action:'preview',files:payload},world);
+        return()=>{files=payload;review=data;selected=new Set(data.pages.filter(p=>!p.error).map(p=>p.id));opened=null;message='Review ready. No pages have been saved.';};
+      });
+    }
+    function commit(){return run(async world=>{
+      const data=await api({action:'commit',files,token:review.token,selected:[...selected]},world);
+      // Keep a successful commit visible even if the subsequent history refresh fails.
+      let history;try{history=await api({action:'list'},world);}catch(_){}
+      return()=>{review=null;files=[];selected.clear();opened={report:data.report,trash:false};if(history)batches=history.batches;message=data.already_imported?'This batch was already imported. No duplicate pages were created.':'Lore imported. Original files and the review report were retained.';};
+    });}
+    function openBatch(row){return run(async world=>{const data=await api({action:'read',id:row.id,trash:row.trash},world);return()=>{opened={...data,trash:row.trash};message='Opened '+row.title+'.';};});}
+    function move(row){return run(async world=>{const data=await api({action:row.trash?'restore':'trash',id:row.id,revision:row.revision},world);return()=>{batches=data.batches;opened=null;message=row.trash?'Lore batch restored.':'Lore batch moved to trash. Restore it from Import history.';};});}
+    function sourceDownload(){const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{download('atlas-lore-originals.json',JSON.stringify({format:'atlas-lore-originals',version:1,files:data.files},null,2));message='Original files exported as a lossless JSON source package (base64 bytes).';};});}
+    function summary(report,target){
+      target.append(element('p','Selected pages are saved separately in your Codex. The original files and this review report stay with the import.'));
+      if(report.search_truncated)target.append(element('p','The vault name index reached its limit. Duplicate and link checks may be incomplete.'));
+      const sources=element('ul',null);for(const file of report.files)sources.append(element('li',`${file.name} · ${file.bytes.toLocaleString()} bytes`));target.append(sources);
+      const details=element('details',null);details.append(element('summary','What is preserved and what is not'),element('p',report.note));target.append(details);
+    }
+    function showPage(page,report){
+      const target=doc.getElementById('lore-import-page');target.replaceChildren();
+      target.append(element('h3',page.title||'Untitled page'));
+      const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
+      const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
+      body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
+      const related=element('div',null);related.append(element('h4','Wiki-link review'));
+      for(const link of page.links||[]){
+        const line=element('p',`${link.target}: ${link.status}. `);
+        for(const id of link.pages){const dest=report.pages.find(p=>p.id===id);if(dest)line.append(button('Read '+dest.title,()=>showPage(dest,report)));}
+        if(link.existing.length)line.append(element('small','Existing vault matches: '+link.existing.join(', ')));
+        related.append(line);
+      }
+      if(page.links?.length)target.append(related);
+      target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
+    }
+    function renderReview(parent){
+      const panel=element('section',null,{'aria-label':'Lore import review'});panel.append(element('h3','Review pages before import'));
+      summary(review,panel);
+      panel.append(element('p','CSV columns: title (required), kind, body, aliases (semicolon-separated), links (wiki syntax). Extra columns are retained as text metadata. Choose the pages to keep. Invalid rows remain in the report and originals.'));
+      const counts=element('p',`${selected.size} selected of ${review.pages.length} pages`,{role:'status'});panel.append(counts);
+      const commitButton=button('Import selected lore pages',commit,!selected.size);panel.append(commitButton,button('Discard review',()=>{review=null;files=[];selected.clear();message='Review discarded. No pages saved.';render();}));
+      const list=element('div',null,{class:'lore-import-rows'});
+      for(const page of review.pages){
+        const item=element('article',null),label=element('label',null),check=element('input',null,{type:'checkbox','aria-label':`Import row ${page.id}: ${page.title||'Untitled'}`});check.disabled=busy||!!page.error;check.checked=selected.has(page.id);
+        check.addEventListener('change',()=>{check.checked?selected.add(page.id):selected.delete(page.id);counts.textContent=`${selected.size} selected of ${review.pages.length} pages`;commitButton.disabled=busy||!selected.size;});
+        label.append(check,doc.createTextNode(` ${page.title||'Untitled'} · ${page.kind} · ${review.files[page.source].name}, record ${page.row}`));item.append(label);
+        if(page.error)item.append(element('p',page.error,{class:'error'}));
+        for(const warning of page.warnings)item.append(element('p',warning));
+        item.append(button('Preview row '+page.id,()=>showPage(page,review)));list.append(item);
+      }
+      panel.append(list);parent.append(panel);
+    }
+    function render(){
+      if(!active())return;
+      if(owner!==state.activeWorldId){owner=state.activeWorldId;sequence++;busy=false;files=[];review=null;selected.clear();opened=null;batches=[];message='';if(owner)queueMicrotask(refresh);}
+      const root=host();if(!root)return;root.replaceChildren();
+      const main=element('div',null,{class:'lore-import-view'});root.append(main);main.append(element('h2','Import lore'));
+      if(!owner){main.append(element('p','Open a saved world to import lore into its Codex.'));return;}
+      main.append(element('p','Bring CSV notes or Markdown pages into this world’s author-owned vault. Review first, keep the originals, and restore removed batches from history. Generated lore and terrain are preserved.'));
+      const label=element('label','Choose CSV or Markdown files '),input=element('input',null,{type:'file',multiple:'',accept:'.csv,.md,.markdown','aria-label':'Choose lore files'});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      main.append(element('p','UTF-8 text only. Up to 50 files, 512 KiB each, 2 MiB total and 200 pages per import. No archives or attachments. Up to 100 batches / 64 MiB per world, including trash.'));
+      main.append(button('Download CSV template',()=>download('atlas-lore-template.csv','title,kind,body,aliases,links\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]]\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]]\n','text/csv')));
+      main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
+      if(review)renderReview(main);
+      main.append(element('h3','Import history'),button('Refresh import history',refresh));
+      if(!batches.length)main.append(element('p','No imported lore batches yet.'));
+      for(const row of batches){const line=element('article',null);line.append(element('strong',(row.trash?'Trash · ':'')+(row.title||row.id)));
+        if(row.error)line.append(element('p',row.error));
+        else line.append(element('p',`${row.count} pages · ${new Date(row.created*1000).toLocaleString()}`),button('Open '+row.title,()=>openBatch(row)),button(row.trash?'Restore lore batch':'Move lore batch to trash',()=>move(row)));
+        main.append(line);
+      }
+      if(opened){const panel=element('section',null,{'aria-label':'Imported lore batch'});panel.append(element('h3',(opened.trash?'Trashed batch: ':'Imported batch: ')+opened.report.files[0].name));summary(opened.report,panel);
+        for(const [index,file]of opened.report.files.entries())panel.append(button('Download source '+file.name,()=>{const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{const source=data.files[index];download(source.name,Uint8Array.from(atob(source.data),c=>c.charCodeAt(0)),'application/octet-stream');message='Original source downloaded.';};});}));
+        panel.append(button('Download preservation report',()=>download('atlas-lore-report.json',JSON.stringify(opened.report,null,2))),button('Download original source package',sourceDownload));
+        for(const page of opened.report.pages){if(opened.report.selected.includes(page.id))panel.append(button('Read '+page.title,()=>showPage(page,opened.report)));else panel.append(element('p',`Not imported: ${page.title||'Untitled'} — ${page.error||'not selected'}`));}
+        main.append(panel);
+      }
+      main.append(element('section',null,{id:'lore-import-page','aria-label':'Lore page preview'}));
+    }
+    return {render};
+  }
+  return {create};
+}));

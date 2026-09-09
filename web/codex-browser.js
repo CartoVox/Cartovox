@@ -279,6 +279,7 @@
       const dossier = world?.dossier_markdown || null;
 
       if (world) context.primeGazetteer?.();
+      if (view === 'lore_import') { context.renderLoreImport?.(); return; }
       if (view === 'lands') {
         renderLands();
         return;
@@ -457,6 +458,7 @@
         renderActiveCodexView();
       });
       listen(elements.dossierContent, 'click', event => {
+        if (state.activeCodexView === 'lore_import' && event.target?.closest?.('.wikilink')) { event.preventDefault(); return; }
         const internal = event.target?.closest?.('a[href^="#atlas-"]');
         if (internal && elements.dossierContent.contains(internal)) {
           event.preventDefault();

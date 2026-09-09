@@ -8957,3 +8957,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-kit-card span { font-size:12px; line-height:1.45; }
 .render-kit select { max-width:100%; }
 .render-kit p, .render-kit-card { overflow-wrap:anywhere; }
+
+/* Lore review stays readable in the narrow writing workspace. */
+.lore-import-view { max-width: 960px; overflow-wrap: anywhere; }
+.lore-import-view article { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+.lore-import-view button { margin: 4px 6px 4px 0; white-space: normal; }
+.lore-import-view input[type=file] { display: block; max-width: 100%; margin-top: 8px; }
+.lore-import-rows { max-height: 55vh; overflow-y: auto; }
+#lore-import-page { margin-top: 24px; }
