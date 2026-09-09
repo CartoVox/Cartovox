@@ -1559,7 +1559,7 @@
       const grid=node('render-kit-grid');
       if (!grid || !studio.catalog || !node('render-kit-panel').open) return;
       const category=node('render-kit-category').value;
-      const entries=structureTools.starterKit(studio.catalog,node('render-kit-palette').value)
+      const entries=structureTools.starterKit(studio.catalog,node('render-kit-palette').value,node('render-kit-collection').value)
         .filter(entry=>category==='all'||entry.category===category);
       grid.replaceChildren();
       for (const entry of entries) {
@@ -1583,7 +1583,7 @@
       const id=event.target.closest('[data-kit-id]')?.dataset.kitId;
       if (!id) return;
       try {
-        const entry=structureTools.starterKit(studio.catalog,node('render-kit-palette').value).find(value=>value.id===id);
+        const entry=structureTools.starterKit(studio.catalog,node('render-kit-palette').value,node('render-kit-collection').value).find(value=>value.id===id);
         if (!entry) return;
         finishTransform(true); cancelDrawing();
         structureLoad++; structure=entry.structure;
@@ -1696,6 +1696,12 @@
         resizeObserver.observe(canvas());
       }
       listen('render-kit-panel', 'toggle', renderStarterKit);
+      listen('render-kit-collection', 'change', () => {
+        const select=node('render-kit-category');select.replaceChildren();
+        const categories={all:'All pieces',...structureTools.kitCollections[node('render-kit-collection').value].categories};
+        for(const [value,label] of Object.entries(categories)){const option=doc.createElement('option');option.value=value;option.textContent=label;select.append(option);}
+        renderStarterKit();
+      });
       listen('render-kit-category', 'change', renderStarterKit);
       listen('render-kit-palette', 'change', renderStarterKit);
       listen('render-kit-grid', 'click', loadStarterKit);

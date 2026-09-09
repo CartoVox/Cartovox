@@ -7,10 +7,11 @@ from test_map_structures import run
 from world import map_objects, map_documents as docs, scene_projects as scenes
 
 
+@pytest.mark.parametrize('collection',['village','interiors'])
 @pytest.mark.parametrize('palette',['clay','slate','moss'])
-def test_every_piece_validates_places_and_preserves_geometry(tmp_path,palette):
+def test_every_piece_validates_places_and_preserves_geometry(tmp_path,palette,collection):
     result=run(tmp_path,"""
-      const entries=api.starterKit(catalog,'%s');
+      const entries=api.starterKit(catalog,'%s','%s');
       assert.equal(entries.length,8);assert.equal(new Set(entries.map(e=>e.id)).size,8);
       for(const entry of entries){
         const spec=entry.structure,before=JSON.stringify(spec);
@@ -33,23 +34,28 @@ def test_every_piece_validates_places_and_preserves_geometry(tmp_path,palette):
         b.objects.at(-1).fill='#ffffff';assert.equal(JSON.stringify(spec),before);
       }
       assert.throws(()=>api.starterKit(catalog,'missing'),/palette/);
+      assert.throws(()=>api.starterKit(catalog,'clay','missing'),/kit/);
+      assert(entries.every(entry=>Object.values(api.kitCollections).some(c=>Object.hasOwn(c.categories,entry.category))));
       process.stdout.write(JSON.stringify(entries));
-    """%palette)
+    """%(palette,collection))
     for entry in result:
         assert map_objects.clean_objects(entry['structure']['objects'],[])==entry['structure']['objects']
 
 
-def test_palette_changes_only_colors_and_name_and_calls_are_independent(tmp_path):
-    run(tmp_path,"""
-      const first=api.starterKit(catalog),second=api.starterKit(catalog,'slate');
+@pytest.mark.parametrize('collection',['village','interiors'])
+def test_palette_changes_only_colors_and_name_and_calls_are_independent(tmp_path,collection):
+    run(tmp_path,"const collection="+json.dumps(collection)+";"+"""
+      const first=api.starterKit(catalog,'clay',collection),second=api.starterKit(catalog,'slate',collection);
       const geometry=value=>value.structure.objects.map(({fill,stroke,...rest})=>rest);
       for(let i=0;i<first.length;i++){
         assert.deepEqual(geometry(first[i]),geometry(second[i]));
         assert.notEqual(first[i].structure.name,second[i].structure.name);
         assert.notDeepEqual(first[i].structure.objects,second[i].structure.objects);
       }
-      first[0].structure.objects[2].points[0][0]=.8;
-      assert.equal(api.starterKit(catalog)[0].structure.objects[2].points[0][0],-1);
+      const original=JSON.stringify(first);
+      first[0].structure.objects[0].fill='#ffffff';
+      first[0].structure.objects.find(o=>o.points.length).points[0][0]=.8;
+      assert.equal(JSON.stringify(api.starterKit(catalog,'clay',collection)),original);
     """)
 
 
@@ -63,8 +69,9 @@ def test_kit_capacity_rejection_is_atomic(tmp_path):
     """)
 
 
-def test_every_kit_piece_survives_saved_scene_backup_and_svg(tmp_path,monkeypatch):
-    entries=run(tmp_path,"process.stdout.write(JSON.stringify(api.starterKit(catalog)));")
+@pytest.mark.parametrize('collection',['village','interiors'])
+def test_every_kit_piece_survives_saved_scene_backup_and_svg(tmp_path,monkeypatch,collection):
+    entries=run(tmp_path,"process.stdout.write(JSON.stringify(api.starterKit(catalog,'clay',"+json.dumps(collection)+")));")
     monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
     scene=scenes.create('Village kit');folder=scenes.resolve(scene['id'])
     value=docs.read_document(folder,'composition')
@@ -78,3 +85,28 @@ def test_every_kit_piece_survives_saved_scene_backup_and_svg(tmp_path,monkeypatc
     titles=[el.text for el in svg.iter('{http://www.w3.org/2000/svg}title')]
     assert all(item['name'] in titles for item in objects)
     assert not list(svg.iter('{http://www.w3.org/2000/svg}image'))
+
+
+def test_interior_png_exports_are_visible_and_identical_across_tiles(tmp_path,monkeypatch):
+    import numpy as np
+    from world import render_studio as rs
+    authored=run(tmp_path,"""
+      let placed=[];
+      for(const [i,entry] of api.starterKit(catalog,'clay','interiors').entries()){
+        placed=api.place(entry.structure,placed,[],{x:20+(i%3)*30,y:20+Math.floor(i/3)*30,height:1000},catalog,uuid).objects;
+      }
+      process.stdout.write(JSON.stringify(placed));
+    """)
+    monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
+    scene=scenes.create('Interior export','square');folder=scenes.resolve(scene['id'])
+    settings=dict(resolution=512,layers=['objects'],appearance=dict(objects=authored,scene=dict(space='local',canvas='square')))
+    images=[]
+    for tile in [512,256]:
+        dest=tmp_path/str(tile)
+        manifest=rs.render(str(folder),str(dest),tile=tile,**settings)
+        images.append(np.asarray(rs.flatten(manifest,str(dest))))
+        assert manifest['appearance']['objects']==authored
+    assert np.array_equal(*images)
+    for i in range(8):
+        x=round((.2+(i%3)*.3)*512);y=round((.2+(i//3)*.3)*512)
+        assert images[0][y-45:y+45,x-45:x+45,3].max()>0

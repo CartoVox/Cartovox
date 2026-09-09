@@ -10,7 +10,10 @@ pytestmark=pytest.mark.e2e
 
 def open_kit(page):
     open_structures(page)
-    page.get_by_text('Original village kit',exact=True).click()
+    if not page.locator('#render-kit-panel').evaluate('el=>el.open'):
+        page.get_by_text('Original artwork kits',exact=True).click()
+    page.locator('#render-kit-collection').select_option('village')
+    page.locator('#render-kit-category').select_option('all')
     page.locator('[data-kit-id="cottage"]').wait_for()
 
 

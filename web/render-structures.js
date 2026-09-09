@@ -73,13 +73,23 @@
     slate: {name:'Slate and blue', roof:'#586e7b', light:'#8799a0', dark:'#3c505d', cloth:'#d3dfdf', leaves:'#75937e'},
     moss: {name:'Moss and cream', roof:'#647857', light:'#91a079', dark:'#465b41', cloth:'#e4dfbe', leaves:'#91a079'},
   };
-  function starterKit(catalog, palette='clay') {
-    if (!Object.hasOwn(kitPalettes,palette)) throw Error('Choose a village kit palette.');
+  const kitCollections = {
+    village: {name:'Village exteriors', categories:{buildings:'Buildings',street:'Street features',landscape:'Landscape'}},
+    interiors: {name:'Rooms and furnishings', categories:{furniture:'Furniture',storage:'Storage',decor:'Hearth and textiles'}},
+  };
+  function starterKit(catalog, palette='clay', collection='village') {
+    if (!Object.hasOwn(kitCollections,collection)) throw Error('Choose an artwork kit.');
+    if (!Object.hasOwn(kitPalettes,palette)) throw Error('Choose an artwork kit palette.');
     const p=kitPalettes[palette], ink='#493f35', stone='#b9b09c', wood='#ad8555';
     const entries=[];
     function piece(id,name,category,description,build) {
       const items=[];
       function add(kind,label,x,y,w,h,fill,extra={}) {
+        // Thin boards use polygon geometry within the existing aspect limits.
+        if(kind==='rectangle'&&(w/h>4||w/h<.25)){
+          const extent=Math.max(w,h),dx=w/extent,dy=h/extent;
+          kind='polygon';extra={...extra,points:[[-dx,-dy],[dx,-dy],[dx,dy],[-dx,dy]]};w=h=extent;
+        }
         items.push({...clone(catalog.object_defaults),id:`kit-${id}-${items.length+1}`,
           kind,name:label,x:50+x/10,y:50+y/10,size:h/10,aspect:w/h,
           fill,stroke:ink,width:2,group:'kit-'+id,layer:'base',...extra});
@@ -100,6 +110,63 @@
       const structure=validate({format:'atlas-map-structure',version:1,
         name:`${name} — ${p.name}`,canvas_height:1000,assets:[],objects:items},catalog);
       entries.push({id,name,category,description,structure});
+    }
+    if(collection==='interiors') {
+      piece('bed','Linen bed','furniture','Timber frame, quilt folds and two linen pillows.',({rect,line})=>{
+        rect('Bed frame',0,0,130,200,wood);rect('Bed headboard',0,-95,145,30,p.dark);
+        rect('Bed linen',0,0,110,170,p.cloth);rect('Bed quilt',0,30,110,110,p.roof);
+        rect('Quilt folded edge',0,-20,110,30,p.light);
+        for(const x of [-28,28])rect('Linen pillow',x,-55,45,30,p.cloth);
+        for(const x of [-35,0,35])line('Quilt stitching',x,35,80,90,p.light,1);
+        rect('Bed footboard',0,95,145,25,wood);
+      });
+      piece('dining','Dining table and benches','furniture','Planked tabletop, two benches and a cloth runner.',({rect,oval,line})=>{
+        for(const y of [-65,65]){rect('Dining bench',0,y,180,30,p.dark);line('Bench seat seam',0,y,165,0,wood,2);}
+        rect('Dining tabletop',0,0,190,85,wood);
+        for(const y of [-22,0,22])line('Table plank seam',0,y,180,0,p.dark,1);
+        rect('Dining runner',0,0,45,95,p.cloth);
+        for(const x of [-60,60]){oval('Dining plate',x,0,30,30,p.cloth);oval('Plate inset',x,0,25,25,p.light,{width:1});}
+      });
+      piece('round-table','Round table and stools','furniture','Four stools surround a round table and serving tray.',({oval,line})=>{
+        for(const [x,y]of [[0,-80],[80,0],[0,80],[-80,0]]){oval('Round stool',x,y,40,40,p.dark);oval('Stool seat',x,y,30,30,wood);}
+        oval('Round table rim',0,0,125,125,p.dark);oval('Round tabletop',0,0,110,110,wood);
+        for(const y of [-25,0,25])line('Round table plank',0,y,y?90:105,0,p.dark,1);
+        oval('Serving tray',0,0,40,40,p.roof);oval('Tray inset',0,0,25,25,p.cloth);
+      });
+      piece('hearth','Stone hearth','decor','Stone surround, ash bed and crossed burning logs.',({rect,line,add})=>{
+        rect('Hearth stone apron',0,25,170,145,stone);rect('Hearth surround',0,-15,150,115,p.dark);
+        rect('Hearth ash bed',0,0,110,85,'#5b5148');
+        for(const x of [-62,62])rect('Hearth side stone',x,-5,25,115,'#d5cbb5');
+        rect('Hearth back stone',0,-60,150,25,stone);
+        line('Hearth log',0,10,85,25,wood,9);line('Hearth crossed log',0,10,85,-25,wood,9);
+        add('polygon','Hearth flame',0,0,55,65,p.light,{stroke:p.roof,points:[[-1,1],[-.7,0],[-.2,.3],[0,-1],[.4,-.2],[.8,-.6],[1,1]]});
+        add('polygon','Hearth ember',0,15,25,30,p.cloth,{stroke:p.light,points:[[-1,1],[0,-1],[1,1]]});
+      });
+      piece('bookcase','Filled bookcase','storage','A framed cabinet with two rows of individually editable books.',({rect})=>{
+        rect('Bookcase frame',0,0,180,95,p.dark);rect('Bookcase inset',0,0,160,75,wood);
+        for(const y of [-22,22])for(const [i,color]of [p.roof,p.cloth,p.leaves,p.light,p.roof].entries())rect('Book spine',-60+i*30,y,25,30,color,{width:1});
+        rect('Bookcase shelf',0,0,165,25,p.dark);
+      });
+      piece('barrels','Barrel pair','storage','Two casks with timber lids, rims and iron bands.',({oval,line})=>{
+        for(const [x,y]of [[-45,-20],[45,20]]){
+          oval('Barrel rim',x,y,85,85,p.dark);oval('Barrel lid',x,y,70,70,wood);
+          for(const dx of [-17,17])line('Barrel iron band',x+dx,y,60,90,p.dark,4);
+          line('Barrel lid seam',x,y,65,90,p.light,1);oval('Barrel bung',x,y,25,25,p.roof,{width:1});
+        }
+      });
+      piece('chest','Travel chest','storage','A timber chest with reinforced bands and a brass latch.',({rect,line})=>{
+        rect('Chest frame',0,0,135,85,p.dark);rect('Chest lid',0,0,120,70,wood);
+        for(const y of [-18,18])line('Chest plank seam',0,y,110,0,p.dark,1);
+        for(const x of [-40,40])rect('Chest iron band',x,0,25,75,p.dark);
+        rect('Chest latch',0,35,25,30,p.cloth);
+      });
+      piece('rug','Woven rug','decor','A bordered textile with diamond motifs and fringe.',({rect,line,add})=>{
+        rect('Rug fringe backing',0,0,165,215,p.cloth);rect('Rug border',0,0,160,180,p.dark);
+        rect('Rug woven field',0,0,140,160,p.roof);rect('Rug inset',0,0,110,130,p.light);
+        for(const y of [-38,0,38])add('polygon','Rug diamond',0,y,55,35,p.cloth,{stroke:p.dark,width:1,points:[[0,-1],[1,0],[0,1],[-1,0]]});
+        for(const x of [-60,-30,0,30,60])for(const y of [-97,97])line('Rug fringe',x,y,25,90,p.dark,1);
+      });
+      return entries;
     }
     piece('cottage','Timber cottage','buildings','Pitched roof, chimney and a small front step.',({roof,rect})=>{
       rect('Cottage front step',0,88,70,30,stone); roof('Cottage',0,0,170,140);
@@ -147,5 +214,5 @@
     });
     return entries;
   }
-  return {validate,capture,encode,place,FILE_BYTES,starterKit,kitPalettes};
+  return {validate,capture,encode,place,FILE_BYTES,starterKit,kitPalettes,kitCollections};
 }));
