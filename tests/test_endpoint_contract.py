@@ -176,11 +176,12 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 136
+    assert len(actions) == 139
     assert {row['id'] for row in actions if '/api/scenes' in row['id']} == {
         'GET /api/scenes', 'POST /api/scenes', 'POST /api/scenes/import',
         'POST /api/scenes/{scene_id}/trash', 'POST /api/scenes/{scene_id}/restore',
-        'GET /api/scenes/{scene_id}/backup', 'GET /api/scenes/{scene_id}/render-studio/view'}
+        'GET /api/scenes/{scene_id}/backup', 'GET /api/scenes/{scene_id}/render-studio/view',
+        'GET /api/scenes/targets', 'GET /api/scenes/{scene_id}/link', 'POST /api/scenes/{scene_id}/link'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
     assert document_actions == {'GET /api/worlds/{world_id}/map-documents',
                                 'POST /api/worlds/{world_id}/map-documents'}

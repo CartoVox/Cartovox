@@ -47,6 +47,12 @@ def metadata(folder):
     if (not isinstance(value, dict) or value.get('format') != FORMAT or value.get('version') != 1
             or not isinstance(value.get('name'), str) or not 1 <= len(value['name']) <= 80):
         raise ValueError('Damaged or unsupported scene project')
+    from .scene_links import clean
+    if type(value.get('link_revision', 0)) is not int or value.get('link_revision', 0) < 0:
+        raise ValueError('Invalid scene link revision')
+    for key in ('link', 'source_link'):
+        if value.get(key) is not None:
+            value[key] = clean(value[key])
     return value
 
 
@@ -65,13 +71,16 @@ def require_capacity():
 
 
 @documents.synchronized
-def listing():
+def listing(world_id=None, region_id=None, feature_id=None):
     result = {'scenes': [], 'trash': [], 'damaged': []}
     for category, parent in (('scenes', root()), ('trash', root() / '.trash')):
         for folder in sorted(parent.glob('scene_*')):
             try:
                 resolve(folder.name, trashed=category == 'trash')
                 item = metadata(folder)
+                if any(value and (item.get('link') or {}).get(key) != value for key, value in
+                       [('world_id', world_id), ('region_id', region_id), ('feature_id', feature_id)]):
+                    continue
                 result[category].append({**item, 'id': folder.name})
             except (OSError, ValueError, TypeError):
                 result['damaged'].append(folder.name)
@@ -116,7 +125,14 @@ def move(identifier, *, restore=False):
 
 @documents.synchronized
 def export_backup(identifier):
-    folder = resolve(identifier)
+    return export_folder(resolve(identifier))
+
+
+@documents.synchronized
+def export_folder(folder):
+    folder = Path(folder)
+    if folder.is_symlink() or (folder / 'map_documents').is_symlink():
+        raise ValueError('Scene folders must not be symbolic links')
     metadata(folder)
     output = io.BytesIO()
     paths = [folder / 'scene.json', *sorted((folder / 'map_documents').iterdir())]
@@ -136,15 +152,17 @@ def export_backup(identifier):
 
 
 @documents.synchronized
-def import_backup(encoded):
-    require_capacity()
+def import_backup(encoded, *, destination_root=None, world_rebind=None):
+    destination_root = Path(destination_root) if destination_root is not None else root()
+    if destination_root.is_symlink() or len(list(destination_root.glob('scene_*'))) >= 100:
+        raise ValueError('The scene library is unavailable or already holds 100 projects')
     if not isinstance(encoded, str) or len(encoded) > MAX_ARCHIVE * 4 // 3 + 4:
         raise ValueError('Scene backups must be at most 24 MiB')
     data = base64.b64decode(encoded, validate=True)
     if len(data) > MAX_ARCHIVE:
         raise ValueError('Scene backups must be at most 24 MiB')
-    root().mkdir(parents=True, exist_ok=True)
-    staged = Path(tempfile.mkdtemp(prefix='.import-', dir=root()))
+    destination_root.mkdir(parents=True, exist_ok=True)
+    staged = Path(tempfile.mkdtemp(prefix='.import-', dir=destination_root))
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             items = archive.infolist()
@@ -171,8 +189,19 @@ def import_backup(encoded):
             for revision in doc['history']:
                 require_local(documents.read_document(staged, row['id'], revision['revision'])['settings'])
         item.update(id='scene_' + uuid4().hex, name=(item['name'][:69] + ' (Imported)'))
+        if item.get('link'):
+            if world_rebind:
+                source_id, manifest = world_rebind
+                if item['link']['world_id'] != source_id or item['link']['world_created_at'] != manifest.get('created_at'):
+                    raise ValueError('The embedded scene belongs to a different world')
+                item['link'].update(world_id=manifest['id'], world_name=str(manifest.get('name') or '')[:120])
+            else:
+                item['source_link'] = item.pop('link')
+        elif world_rebind:
+            raise ValueError('The embedded scene has no world link')
+        item['link_revision'] = 0
         atomic_write_json(str(staged / 'scene.json'), item)
-        staged.rename(root() / item['id'])
+        staged.rename(destination_root / item['id'])
         return item
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)

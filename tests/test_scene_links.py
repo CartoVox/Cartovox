@@ -1,0 +1,158 @@
+import base64
+import json
+import zipfile
+
+import pytest
+
+from world import scene_projects as scenes, scene_links as links, project_backup as backup
+from world.manifest import atomic_write_json
+from world.map_documents import DocumentConflict
+from studio_routes.scenes import dispatch_scene_route
+
+
+@pytest.fixture
+def linked_world(tmp_path, monkeypatch):
+    monkeypatch.setattr(scenes, 'data_root', lambda: tmp_path)
+    folder = tmp_path / 'worlds' / 'world_test'
+    folder.mkdir(parents=True)
+    atomic_write_json(str(folder/'world.json'), {'id': 'world_test', 'name': 'Original',
+        'created_at': 123, 'active_revision': 'r0001', 'project_status': 'completed'})
+    atomic_write_json(str(folder/'world_summary.json'), {'planet': {'name': 'Original'}})
+    (folder/'world_data.npz').write_bytes(b'unchanged scientific archive')
+    atomic_write_json(str(folder/'regional_projects.json'), {'projects': [
+        {'id': 'region_keep', 'title': 'Keep district', 'center': {'lat': 5, 'lon': 10}}]})
+    atomic_write_json(str(folder/'world_features.geojson'), {'features': [
+        {'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [10, 5]},
+         'properties': {'id': 'town_keep', 'name': 'Old Keep', 'kind': 'settlement'}}]})
+    return folder
+
+
+def connect(scene, folder, **extra):
+    data = links.targets(folder.name)
+    command = {'revision': 0, 'world_id': folder.name, 'region_id': 'region_keep',
+               'feature_id': data['features'][0]['id'], **extra}
+    return links.save(scene['id'], command)
+
+
+def test_links_survive_renames_and_report_missing_or_changed_targets(linked_world):
+    scene = scenes.create('Interior')
+    result = connect(scene, linked_world)
+    assert result['status'] == 'linked' and 'Keep district' in result['message']
+    with pytest.raises(DocumentConflict):
+        connect(scene, linked_world)
+    manifest = json.loads((linked_world/'world.json').read_text())
+    manifest['name'] = 'Renamed'
+    atomic_write_json(str(linked_world/'world.json'), manifest)
+    assert links.read(scene['id'])['message'].startswith('Renamed')
+    manifest['active_revision'] = 'r0002'
+    atomic_write_json(str(linked_world/'world.json'), manifest)
+    assert links.read(scene['id'])['status'] == 'changed'
+    manifest['active_revision'] = 'r0001'
+    atomic_write_json(str(linked_world/'world.json'), manifest)
+    (linked_world/'regional_projects.json').unlink()
+    assert links.read(scene['id'])['status'] == 'missing'
+    assert links.read(scene['id'])['link']['region_id'] == 'region_keep'
+    assert links.save(scene['id'], {'revision': 1, 'world_id': ''})['status'] == 'unlinked'
+
+
+def test_standalone_import_keeps_context_for_explicit_reconnection(linked_world):
+    scene = scenes.create('Interior')
+    original = connect(scene, linked_world)['link']
+    copy = scenes.import_backup(base64.b64encode(scenes.export_backup(scene['id'])).decode())
+    state = links.read(copy['id'])
+    assert state['link'] is None and state['source_link'] == original
+    assert len(scenes.listing('world_test')['scenes']) == 1
+
+
+def test_world_backup_rebinds_scene_and_region_identity_without_changing_original(linked_world):
+    scene = scenes.create('Interior')
+    before = connect(scene, linked_world)['link']
+    archive = backup.export_project_backup(str(linked_world))
+    result = backup.import_project_backup(archive, str(linked_world.parent))
+    assert len(result['scene_ids']) == 1
+    imported = links.read(result['scene_ids'][0])
+    assert imported['status'] == 'linked'
+    assert imported['link']['world_id'] == result['world_id']
+    assert imported['link']['region_id'] == before['region_id']
+    assert links.read(scene['id'])['link'] == before
+    assert (linked_world/'world_data.npz').read_bytes() == b'unchanged scientific archive'
+
+
+def test_invalid_embedded_scene_rolls_back_all_imported_projects(linked_world, tmp_path):
+    for name in ('One', 'Two'):
+        connect(scenes.create(name), linked_world)
+    original = backup.export_project_backup(str(linked_world))
+    target = tmp_path/'damaged.atlas'
+    with zipfile.ZipFile(original) as source, zipfile.ZipFile(target, 'w') as output:
+        names = sorted(name for name in source.namelist() if name.endswith('.atlas-scene'))
+        for name in source.namelist():
+            output.writestr(name, b'bad zip' if name == names[-1] else source.read(name))
+    with pytest.raises(zipfile.BadZipFile):
+        backup.import_project_backup(str(target), str(linked_world.parent))
+    assert len(scenes.listing()['scenes']) == 2
+    assert list(linked_world.parent.iterdir()) == [linked_world]
+
+
+def test_link_routes_reject_unsafe_and_stale_targets(linked_world):
+    scene = scenes.create('Interior')
+    url = f"/api/scenes/{scene['id']}/link"
+    assert dispatch_scene_route('GET', '/api/scenes/targets').body['worlds'][0]['id'] == linked_world.name
+    bad = {'revision': 0, 'world_id': '../escape'}
+    assert dispatch_scene_route('POST', url, body=bad).status == 400
+    bad.update(world_id=linked_world.name, region_id='unknown')
+    assert dispatch_scene_route('POST', url, body=bad).status == 400
+    connect(scene, linked_world)
+    assert dispatch_scene_route('POST', url, body={'revision': 0}).status == 409
+
+
+def test_reused_world_folder_does_not_retarget_a_saved_scene(linked_world):
+    scene = scenes.create('Interior')
+    before = connect(scene, linked_world)['link']
+    manifest = json.loads((linked_world/'world.json').read_text())
+    manifest['created_at'] += 1
+    atomic_write_json(str(linked_world/'world.json'), manifest)
+    state = links.read(scene['id'])
+    assert state['status'] == 'missing' and 'identity changed' in state['message']
+    assert state['link'] == before
+    with zipfile.ZipFile(backup.export_project_backup(str(linked_world))) as archive:
+        assert not any(name.endswith('.atlas-scene') for name in archive.namelist())
+
+
+def test_region_and_place_filters_only_include_matching_scenes(linked_world):
+    first, second = scenes.create('Regional interior'), scenes.create('World overview')
+    link = connect(first, linked_world)['link']
+    links.save(second['id'], {'revision': 0, 'world_id': linked_world.name})
+    assert len(scenes.listing(world_id=linked_world.name)['scenes']) == 2
+    assert [row['id'] for row in scenes.listing(world_id=linked_world.name,
+            region_id='region_keep', feature_id=link['feature_id'])['scenes']] == [first['id']]
+    assert not scenes.listing(world_id='another-world', region_id='region_keep')['scenes']
+
+
+def test_publishing_second_scene_failure_rolls_back_first_scene_and_world(linked_world, monkeypatch):
+    for name in ('One', 'Two'):
+        connect(scenes.create(name), linked_world)
+    archive = backup.export_project_backup(str(linked_world))
+    real_import = scenes.import_backup
+    calls = []
+    def interrupted(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError('disk full')
+        return real_import(*args, **kwargs)
+    monkeypatch.setattr(scenes, 'import_backup', interrupted)
+    with pytest.raises(OSError, match='disk full'):
+        backup.import_project_backup(archive, str(linked_world.parent))
+    assert len(calls) == 2
+    assert len(scenes.listing()['scenes']) == 2
+    assert list(linked_world.parent.iterdir()) == [linked_world]
+
+
+def test_nested_scene_sizes_count_toward_world_backup_expansion_limit(linked_world, monkeypatch):
+    connect(scenes.create('Interior'), linked_world)
+    archive = backup.export_project_backup(str(linked_world))
+    with zipfile.ZipFile(archive) as opened:
+        outer_size = sum(item.file_size for item in opened.infolist() if item.filename.startswith('project/'))
+    monkeypatch.setattr(backup, 'MAX_UNCOMPRESSED_BYTES', outer_size + 1)
+    with pytest.raises(ValueError, match='World and scenes expand'):
+        backup.import_project_backup(archive, str(linked_world.parent))
+    assert len(scenes.listing()['scenes']) == 1

@@ -7,6 +7,80 @@ let renderStudioDomain;
   const state = {activeWorldId: null, mapCatalog: []};
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
   const localLayers = new Set(['scene', 'objects', 'scene_grid', 'captions']);
+  const scope = new URLSearchParams(location.search);
+  let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;
+  let linkSaving = null;
+  const linkStatus = text => { node('scene-link-status').textContent = text; };
+  function choices(id, rows, selected = '', savedName = '') {
+    const select = node(id); select.replaceChildren(new Option('None', ''));
+    for (const row of rows) select.append(new Option(row.name, row.id));
+    if (selected && !rows.some(row => row.id === selected)) select.append(new Option('Unavailable: ' + (savedName || selected), selected));
+    select.value = selected;
+  }
+  async function linkTargets(world, selection = {}, epoch = linkEpoch) {
+    linkReady = false; node('scene-link-fields').disabled = true;
+    try {
+      const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: []};
+      if (epoch !== linkEpoch) return;
+      choices('scene-link-region', data.regions, selection.region_id, selection.region_name);
+      choices('scene-link-feature', data.features, selection.feature_id, selection.feature_name);
+      linkReady = true;
+    } catch (error) {
+      if (epoch !== linkEpoch) return;
+      choices('scene-link-region', [], selection.region_id, selection.region_name);
+      choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
+      linkStatus(error.message + '. Choose another world or None to unlink.');
+      // Keep the world selector usable even when this target was removed.
+    } finally { if (epoch === linkEpoch) node('scene-link-fields').disabled = false; }
+  }
+  function showLink(data) {
+    linkRevision = data.revision; linkStatus(data.message);
+    const source = node('scene-link-source'); source.hidden = !data.source_link;
+    source.textContent = data.source_link ? 'Original context: ' + [data.source_link.world_name,
+      data.source_link.region_name, data.source_link.feature_name].filter(Boolean).join(' → ') : '';
+    const open = node('scene-link-open'); open.hidden = data.status !== 'linked';
+    if (data.status === 'linked') {
+      const params = new URLSearchParams({scene_world: data.link.world_id,
+        scene_feature: data.link.feature_id, scene_region: data.link.region_id});
+      open.href = '/?' + params;
+    }
+  }
+  async function loadLink() {
+    const identifier = state.activeWorldId, epoch = ++linkEpoch;
+    linkReady = false; node('scene-link-fields').disabled = true; node('scene-link-open').hidden = true;
+    linkStatus('Opening saved link…'); node('scene-link-source').hidden = true;
+    try {
+      const [saved, available] = await Promise.all([
+        json(`/api/scenes/${identifier}/link`), json('/api/scenes/targets')]);
+      if (epoch !== linkEpoch) return;
+      linkDirty = false; showLink(saved);
+      const selection = saved.link || (!saved.source_link && scope.get('world_id') ? {
+        world_id: scope.get('world_id'), region_id: scope.get('region_id') || '', feature_id: scope.get('feature_id') || ''} : {});
+      choices('scene-link-world', available.worlds, selection.world_id, selection.world_name);
+      await linkTargets(selection.world_id, selection, epoch);
+      if (epoch === linkEpoch && !saved.link && selection.world_id && linkReady) {
+        linkDirty = true; linkStatus('Link choices follow this world. Save link or leave the scene to attach it.');
+      }
+    } catch (error) { if (epoch === linkEpoch) linkStatus(error.message + '. Reload saved link to retry.'); }
+  }
+  async function saveLink() {
+    if (linkSaving) return linkSaving;
+    if (!linkDirty) return true;
+    if (!linkReady) { linkStatus('Choose an available world or None, then save the link.'); return false; }
+    const identifier = state.activeWorldId, epoch = linkEpoch;
+    const command = {revision: linkRevision, world_id: node('scene-link-world').value,
+      region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value};
+    node('scene-link-fields').disabled = true;
+    linkSaving = (async () => {
+      try {
+        const saved = await json(`/api/scenes/${identifier}/link`, command);
+        if (epoch === linkEpoch) { linkDirty = false; showLink(saved); }
+        return true;
+      } catch (error) { if (epoch === linkEpoch) linkStatus(error.message); return false; }
+      finally { if (epoch === linkEpoch) node('scene-link-fields').disabled = false; linkSaving = null; }
+    })();
+    return linkSaving;
+  }
   const endpoint = value => {
     const url = new URL(value, location.href);
     if (url.origin !== location.origin) throw Error('Scene requests must stay on this Atlas server.');
@@ -72,18 +146,25 @@ let renderStudioDomain;
     state.activeWorldId = scene.id;
     node('scene-title').textContent = scene.name;
     node('scene-library').hidden = true; node('scene-editor').hidden = false;
+    node('scene-filter').hidden = true;
     node('scene-output').hidden = true;
     node('render-studio').open = true;
     await renderStudioDomain.open(); hideWorldControls();
+    await loadLink();
     status('Maps, artwork and recent versions are stored with this scene.');
   }
   async function refresh() {
-    const data = await json('/api/scenes');
+    const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}`);
+    node('scene-filter').hidden = !scope.get('world_id');
+    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
       for (const scene of data[key]) {
         const row = document.createElement('article'); row.className = 'scene-card';
         const name = document.createElement('strong'); name.textContent = scene.name; row.append(name);
+        const context = document.createElement('p'); context.className = 'side-note';
+        context.textContent = scene.link ? [scene.link.world_name, scene.link.region_name, scene.link.feature_name].filter(Boolean).join(' → ') : 'Independent scene';
+        row.append(context);
         const actions = document.createElement('div'); actions.className = 'btn-row'; row.append(actions);
         function button(label, callback) {
           const control = document.createElement('button'); control.className = 'btn btn-ghost'; control.textContent = label;
@@ -120,6 +201,25 @@ let renderStudioDomain;
         node('scene-output').hidden = false;
       }});
     renderStudioDomain.init();
+    const flushDocuments = renderStudioDomain.flush;
+    renderStudioDomain = {...renderStudioDomain, flush: async () => await saveLink() && await flushDocuments()};
+    node('scene-link-world').addEventListener('change', async () => {
+      linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
+      await linkTargets(node('scene-link-world').value, {}, ++linkEpoch);
+    });
+    for (const id of ['scene-link-region', 'scene-link-feature']) node(id).addEventListener('change', () => {
+      linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
+    });
+    node('scene-link-save').addEventListener('click', () => { linkDirty = true; saveLink(); });
+    node('scene-link-reload').addEventListener('click', async () => {
+      if (linkSaving) await linkSaving;
+      if (!linkDirty || await confirmation({title: 'Reload saved link?', description: 'Discard the open link choices and read the saved link.', confirmLabel: 'Reload saved'})) await loadLink();
+    });
+    node('scene-link-open').addEventListener('click', async event => {
+      event.preventDefault();
+      if (await renderStudioDomain.flush() && !node('scene-link-open').hidden) location.href = node('scene-link-open').href;
+    });
+    window.addEventListener('beforeunload', event => { if (linkDirty) { event.preventDefault(); event.returnValue = ''; } });
     node('scene-create').addEventListener('submit', async event => {
       event.preventDefault(); const button = event.submitter || node('scene-create').querySelector('button'); button.disabled = true;
       try { const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value}); await openScene(result.scene); }
@@ -129,6 +229,7 @@ let renderStudioDomain;
       try {
         if (!await renderStudioDomain.flush()) throw Error('The scene has unsaved edits. Retry saving or export a recipe.');
         state.activeWorldId = null;
+        ++linkEpoch;
         node('scene-editor').hidden = true; node('scene-library').hidden = false; await refresh();
       } catch (e) { status(e.message); }
     });

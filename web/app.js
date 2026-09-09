@@ -1489,6 +1489,12 @@ function setWorldUIState(mode) {
 // Initialization
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+  document.addEventListener('click', async event => {
+    const link = event.target.closest?.('a[href^="/scene-studio.html"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+    event.preventDefault();
+    if (await renderStudioDomain.flush()) location.href = link.href;
+  });
   setWorldUIState('empty');
   InteractionState?.setupDisabledExplanations(document);
   restoreCandidateWorkspace();
@@ -1577,7 +1583,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  const priorWorldId = localStorage.getItem('fantasymap.activeWorldId');
+  const sceneNavigation = new URLSearchParams(location.search);
+  const sceneWorld = sceneNavigation.get('scene_world');
+  const priorWorldId = sceneWorld || localStorage.getItem('fantasymap.activeWorldId');
   if (priorWorldId && state.savedWorlds.some(world =>
     world.id === priorWorldId && (world.ready || world.legacy))) {
     await loadWorldIntoStudio(priorWorldId, { restoreTab: false });
@@ -1586,6 +1594,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Last, deliberately: opening a prior world resets the sheet, so anything
   // restored before this point would be silently thrown away again.
   await restoreSettingsDraft();
+  if (sceneWorld && state.activeWorldId === sceneWorld) {
+    switchTab('studio');
+    const feature = sceneNavigation.get('scene_feature');
+    if (feature) openLoreFeature(feature);
+    const region = sceneNavigation.get('scene_region');
+    if (!feature && state.regionalProjectData?.projects?.some(row => row.id === region)) {
+      state.regionalProjectData.active_id = region;
+      regionalProjectsDomain.render();
+      switchTab('region-project');
+    }
+    for (const key of ['scene_world', 'scene_feature', 'scene_region']) sceneNavigation.delete(key);
+    history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
+  }
   window.dispatchEvent(new Event('atlas:ready'));
 });
 
@@ -3120,6 +3141,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     setWorldUIState('saved');
     state.activeSeed = world.seed;
     state.activeWorldData = world;
+    document.getElementById('world-scenes').href = '/scene-studio.html?world_id=' + encodeURIComponent(world.id);
     voxelViewer.syncWorld();
     refreshNationBriefVocabulary(world.id);
     if (changedWorld) setMapMeasureEnabled(false);

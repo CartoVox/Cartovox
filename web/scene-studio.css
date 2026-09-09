@@ -7,6 +7,9 @@
 .scene-list { display: grid; gap: 12px; margin: 20px 0; }
 .scene-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); padding: 14px; border-radius: 8px; }
 .scene-page #render-studio { width: 100%; margin: 0; }
+.scene-page #scene-context { margin-bottom: 20px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.scene-page #scene-link-fields { margin: 12px 0; padding: 0; border: 0; align-items: end; }
+.scene-page #scene-link-status { overflow-wrap: anywhere; }
 .scene-page #render-studio > summary { pointer-events: none; }
 .scene-page #render-object-viewport { max-height: 65vh; }
 .scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }

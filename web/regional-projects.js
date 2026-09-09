@@ -371,6 +371,9 @@ function renderRegionalProjectLedger(project) {
 }
 
 function renderRegionalProjectStudio() {
+  const sceneLink = document.getElementById('region-project-scenes');
+  if (sceneLink) sceneLink.href = '/scene-studio.html?world_id=' + encodeURIComponent(state.activeWorldId || '')
+    + '&region_id=' + encodeURIComponent(activeRegionalProject()?.id || '');
   const el = regionalProjectElements();
   const project = activeRegionalProject();
   if (!project) {

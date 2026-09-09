@@ -6,6 +6,7 @@
 <header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter. No generated world needed.</p></div>
 <a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
+<p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a></p>
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
@@ -13,6 +14,15 @@
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button></div></header>
+<details id="scene-context" open><summary>World, region and place</summary>
+<p id="scene-link-status" class="side-note" role="status">Opening saved link…</p>
+<p id="scene-link-source" class="side-note" hidden></p>
+<fieldset id="scene-link-fields" class="scene-create" disabled>
+<label>World<select id="scene-link-world" aria-label="Linked world"></select></label>
+<label>Regional map (optional)<select id="scene-link-region" aria-label="Linked regional map"></select></label>
+<label>Mapped lore place (optional)<select id="scene-link-feature" aria-label="Linked lore place"></select></label>
+<button id="scene-link-save" class="btn btn-primary" type="button">Save link</button>
+</fieldset><div class="btn-row"><button id="scene-link-reload" class="btn btn-ghost" type="button">Reload saved link</button><a id="scene-link-open" class="btn btn-ghost" hidden>Open linked world</a></div></details>
 <div id="scene-editor-host"></div><img id="scene-output" hidden alt="Finished scene composition"></section>
 <dialog id="scene-confirm"><form method="dialog"><h2></h2><p></p><div class="btn-row"><button value="cancel" class="btn btn-ghost">Cancel</button><button value="confirm" class="btn btn-primary">Continue</button></div></form></dialog>
 </main>

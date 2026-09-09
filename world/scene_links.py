@@ -1,0 +1,134 @@
+"""Explicit scene context, using saved world, regional-project and lore IDs."""
+import math
+import re
+
+from .manifest import atomic_write_json, load_manifest
+from .map_documents import DocumentConflict, synchronized
+
+
+def clean(value):
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError('Invalid scene world link')
+    result = {}
+    for key, limit in [('world_id', 120), ('region_id', 80), ('feature_id', 120),
+                       ('world_name', 120), ('region_name', 120), ('feature_name', 120),
+                       ('world_revision', 80)]:
+        item = value.get(key, '')
+        if not isinstance(item, str) or len(item) > limit or any(ord(c) < 32 for c in item):
+            raise ValueError('Invalid scene link ' + key)
+        result[key] = item
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', result['world_id']):
+        raise ValueError('Invalid linked world ID')
+    created = value.get('world_created_at')
+    if type(created) not in (int, float) or not math.isfinite(created):
+        raise ValueError('The linked world has no durable creation identity')
+    result['world_created_at'] = created
+    return result
+
+
+def world(identifier):
+    from . import scene_projects as scenes
+    if not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', identifier):
+        raise ValueError('Choose a saved world')
+    library = scenes.root().parent / 'worlds'
+    folder = library / identifier
+    if library.is_symlink() or folder.is_symlink() or not folder.is_dir():
+        raise FileNotFoundError('Linked world is unavailable; restore it or choose another world')
+    manifest = load_manifest(str(folder))
+    if not manifest or not manifest.get('active_revision') or manifest.get('id') != identifier:
+        raise ValueError('Choose a world with a committed revision')
+    return folder, manifest
+
+
+def targets(identifier=None):
+    from . import scene_projects as scenes
+    if not identifier:
+        worlds = []
+        for folder in sorted((scenes.root().parent / 'worlds').glob('*')):
+            try:
+                _, manifest = world(folder.name)
+                worlds.append({'id': folder.name, 'name': manifest.get('name') or folder.name})
+            except (OSError, ValueError):
+                continue
+        return {'worlds': worlds}
+    from .regional_projects import load_regional_projects
+    from .lore_map import build_lore_overlay
+    folder, manifest = world(identifier)
+    return {'world': manifest,
+            'regions': [{'id': row['id'], 'name': row['title']} for row in
+                        load_regional_projects(str(folder), decorate=False)['projects']],
+            'features': [{'id': row['id'], 'name': row['name']} for row in
+                         build_lore_overlay(str(folder))['features']]}
+
+
+def choose(command):
+    if not command.get('world_id'):
+        if command.get('region_id') or command.get('feature_id'):
+            raise ValueError('Choose a world before linking a region or place')
+        return None
+    data = targets(command['world_id'])
+    manifest = data['world']
+    link = dict(world_id=manifest['id'], world_created_at=manifest['created_at'],
+                world_revision=manifest['active_revision'], world_name=str(manifest.get('name') or '')[:120])
+    for key, collection in [('region', 'regions'), ('feature', 'features')]:
+        identifier = command.get(key + '_id') or ''
+        row = next((row for row in data[collection] if row['id'] == identifier), None)
+        if identifier and not row:
+            raise ValueError(f'That {key} is no longer in the selected world; reload the choices')
+        link[key + '_id'] = identifier
+        link[key + '_name'] = row['name'][:120] if row else ''
+    return clean(link)
+
+
+def describe(item):
+    link = clean(item.get('link'))
+    result = {'revision': item.get('link_revision', 0), 'link': link,
+              'source_link': item.get('source_link'), 'status': 'unlinked', 'message': 'Independent scene'}
+    if not link:
+        if item.get('source_link'):
+            result['message'] = 'Imported scene: choose a world to reconnect its saved context'
+        return result
+    result['status'] = 'missing'
+    try:
+        data = targets(link['world_id'])
+        manifest = data['world']
+        if manifest.get('created_at') != link['world_created_at']:
+            result['message'] = 'The world identity changed. Choose the intended world to reconnect.'
+            return result
+        if manifest['active_revision'] != link['world_revision']:
+            result.update(status='changed', message='The world revision changed. Review the region and place before reconnecting.')
+            return result
+        names = [manifest.get('name') or link['world_name']]
+        for key, collection in [('region', 'regions'), ('feature', 'features')]:
+            if link[key + '_id']:
+                row = next((row for row in data[collection] if row['id'] == link[key + '_id']), None)
+                if not row:
+                    result['message'] = f'The linked {key} is missing. The saved reference has been kept.'
+                    return result
+                names.append(row['name'])
+        result.update(status='linked', message=' → '.join(names))
+    except (OSError, ValueError) as error:
+        result['message'] = str(error)
+    return result
+
+
+@synchronized
+def read(identifier):
+    from . import scene_projects as scenes
+    return describe(scenes.metadata(scenes.resolve(identifier)))
+
+
+@synchronized
+def save(identifier, command):
+    from . import scene_projects as scenes
+    folder = scenes.resolve(identifier)
+    item = scenes.metadata(folder)
+    revision = item.get('link_revision', 0)
+    if type(command.get('revision')) is not int or command['revision'] != revision:
+        raise DocumentConflict('The scene link changed in another window. Reload its saved link before editing.')
+    item.update(link=choose(command), link_revision=revision + 1)
+    item.pop('source_link', None)
+    atomic_write_json(str(folder / 'scene.json'), item)
+    return describe(item)

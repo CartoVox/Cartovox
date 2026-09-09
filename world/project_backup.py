@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import base64
 import os
 import posixpath
+import re
 import shutil
 import stat
 import tempfile
 import time
 import zipfile
+from pathlib import Path
 from typing import Any, Dict
 
 from .manifest import atomic_write_json, load_manifest, new_world_id
@@ -67,9 +70,6 @@ def export_project_backup(world_dir: str, *,
     if not manifest or not manifest.get("active_revision"):
         raise ValueError("Only a committed world can be backed up")
     output = os.path.join(world_dir, BACKUP_FILENAME)
-    fd, temporary = tempfile.mkstemp(prefix=".tmp-atlas-", suffix=".atlas",
-                                     dir=world_dir)
-    os.close(fd)
     metadata = {
         "schema_version": BACKUP_SCHEMA_VERSION,
         "format": "atlas-project-backup",
@@ -81,6 +81,23 @@ def export_project_backup(world_dir: str, *,
         "cache_note": ("Display cache is rebuilt automatically after "
                        "import; it is omitted unless requested."),
     }
+    # Scenes remain independent projects on disk, but a world backup includes
+    # every active scene explicitly linked to this exact world identity.
+    from . import scene_projects as scenes
+    linked = []
+    world_path = Path(world_dir).resolve()
+    scene_root = world_path.parent.parent / 'scenes'
+    if world_path.parent.name == 'worlds' and scene_root.is_dir():
+        if scene_root.is_symlink():
+            raise ValueError('Scene library must not be a symbolic link')
+        for folder in sorted(scene_root.glob('scene_*')):
+            item = scenes.metadata(folder)
+            link = item.get('link') or {}
+            if link.get('world_id') == metadata['source_world_id'] and link.get('world_created_at') == manifest.get('created_at'):
+                linked.append((folder, folder.name + '.atlas-scene'))
+    metadata['linked_scenes'] = [name for _, name in linked]
+    fd, temporary = tempfile.mkstemp(prefix=".tmp-atlas-", suffix=".atlas", dir=world_dir)
+    os.close(fd)
     try:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
@@ -88,7 +105,11 @@ def export_project_backup(world_dir: str, *,
                              json.dumps(metadata, indent=2, ensure_ascii=False) + "\n")
             for source, relative in _world_files(
                     world_dir, include_cache=include_cache):
+                if relative.startswith('linked_scenes/'):
+                    raise ValueError('The linked_scenes backup namespace is reserved')
                 archive.write(source, f"project/{relative}")
+            for folder, name in linked:
+                archive.writestr('project/linked_scenes/' + name, scenes.export_folder(folder))
         os.replace(temporary, output)
     except Exception:
         try:
@@ -114,6 +135,7 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
     return relative
 
 
+@document_snapshot
 def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
     """Validate and import a backup under a fresh non-colliding world ID."""
     if not zipfile.is_zipfile(archive_path):
@@ -151,6 +173,8 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
             world_id = new_world_id()
         temporary = tempfile.mkdtemp(prefix=".import-", dir=worlds_dir)
         destination = os.path.join(worlds_dir, world_id)
+        imported_scenes = []
+        scene_root = Path(worlds_dir).resolve().parent / 'scenes'
         try:
             for info, relative in members:
                 target = os.path.realpath(os.path.join(temporary, *relative.split("/")))
@@ -176,8 +200,38 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
                 for project in regional.get("projects") or []:
                     project["parent_world_id"] = world_id
                 atomic_write_json(regional_path, regional)
+            linked = metadata.get('linked_scenes', [])
+            if (not isinstance(linked, list) or len(linked) > 100
+                    or any(not isinstance(name, str) or not re.fullmatch(r'scene_[0-9a-f]{32}\.atlas-scene', name) for name in linked)
+                    or len(set(linked)) != len(linked)):
+                raise ValueError('Invalid linked scene inventory')
+            actual = {relative for _, relative in members if relative.startswith('linked_scenes/')}
+            if actual != {'linked_scenes/' + name for name in linked}:
+                raise ValueError('Linked scene backup inventory is incomplete')
+            from . import scene_projects as scenes
+            expanded = total
+            for name in linked:
+                packed = Path(temporary) / 'linked_scenes' / name
+                if packed.stat().st_size > scenes.MAX_ARCHIVE:
+                    raise ValueError('Embedded scene exceeds the scene backup size limit')
+                with zipfile.ZipFile(packed) as scene_archive:
+                    expanded += sum(info.file_size for info in scene_archive.infolist())
+                if expanded > MAX_UNCOMPRESSED_BYTES:
+                    raise ValueError('World and scenes expand beyond the 8 GB safety limit')
+            for name in linked:
+                packed = Path(temporary) / 'linked_scenes' / name
+                if packed.stat().st_size > scenes.MAX_ARCHIVE:
+                    raise ValueError('Embedded scene exceeds the scene backup size limit')
+                item = scenes.import_backup(base64.b64encode(packed.read_bytes()).decode(),
+                    destination_root=scene_root, world_rebind=(metadata.get('source_world_id'), manifest))
+                imported_scenes.append(scene_root / item['id'])
+            if linked:
+                shutil.rmtree(Path(temporary) / 'linked_scenes')
             os.replace(temporary, destination)
         except Exception:
+            for folder in imported_scenes:
+                shutil.rmtree(folder, ignore_errors=True)
             shutil.rmtree(temporary, ignore_errors=True)
             raise
-    return {"world_id": world_id, "metadata": metadata}
+    return {"world_id": world_id, "metadata": metadata,
+            "scene_ids": [folder.name for folder in imported_scenes]}
