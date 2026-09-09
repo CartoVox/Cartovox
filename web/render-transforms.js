@@ -115,14 +115,14 @@
     if(dx*dx+dy*dy<1e-16)throw Error('The handle is on the pivot. Choose another pivot position.');
     return resize(items,worldPoint(frame,pivot),((point.x-pivot.x)*dx+(point.y-pivot.y)*dy)/Math.max(1e-12,dx*dx+dy*dy),height);
   }
-  function units(items,height){
+  function units(items,height,depth=0){
     const groups=new Map();
-    for(const item of items){const key=item.group?'group:'+item.group:'object:'+item.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
+    for(const item of items){const chain=item.group_path?.length?item.group_path:item.group?[item.group]:[],key=chain[depth]?'group:'+chain[depth]:'object:'+item.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
     return [...groups.values()].map(members=>({members,...bounds(members,height)}));
   }
-  function arrange(items,height,action,target='selection',active=''){
+  function arrange(items,height,action,target='selection',active='',depth=0){
     if(!['left','cx','right','top','cy','bottom','space-x','space-y'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
-    const parts=units(items,height),spacing=action.startsWith('space-');
+    const parts=units(items,height,depth),spacing=action.startsWith('space-');
     if(parts.length<(spacing?3:target==='canvas'?1:2))throw Error(spacing?'Select at least three objects or complete groups for equal spacing.':'Select at least two objects or complete groups, or align one selection to the canvas.');
     const shifts=new Map();
     const place=(part,dx,dy)=>part.members.forEach(item=>shifts.set(item.id,{dx,dy}));

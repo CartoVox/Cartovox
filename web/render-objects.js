@@ -13,6 +13,7 @@
   const artTools = isNode ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
   const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
+  const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
     'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur'];
@@ -91,6 +92,7 @@
       item.masks = paintTools.validateMasks(item.masks);
       return item;
     });
+    groupTools.validate(result);
     paintTools.checkLimits(result);
     return result;
   }
@@ -127,6 +129,7 @@
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
     let transformDrag = null;
+    let groupScope = [], groupOwner = null;
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
@@ -155,7 +158,7 @@
     };
     const snapshot = () => ({
       objects: clone(objects()), assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
-      objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection],
+      objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
     const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers()]);
 
@@ -184,6 +187,7 @@
       studio.layerOrder = value.order;
       studio.appearance.objects = value.objects;
       studio.appearance.assets = value.assets;
+      groupScope = value.groupScope || [];
       selected = value.selected;
       selection.clear();
       value.selection.forEach(id => selection.add(id));
@@ -200,6 +204,8 @@
         }
       } catch (error) {
         restore(before);
+        signature = fingerprint();
+        render();
         message(error.message);
         return false;
       }
@@ -214,6 +220,7 @@
       return element;
     }
     function selectNewObject(item) {
+      groupTools.assign(item,groupScope);
       objects().push(item);
       selected = item.id;
       selection.clear();
@@ -390,9 +397,25 @@
       }
     }
 
-    function completeGroups() {
-      const groups = new Set(chosen().map(item => item.group).filter(Boolean));
-      return objects().every(item => !groups.has(item.group) || selection.has(item.id));
+    function completeGroups() {return groupTools.complete(objects(),chosen(),groupScope);}
+    function syncGroups(){
+      if(groupScope.length&&!objects().some(o=>groupTools.inside(o,groupScope)))groupScope=[];
+      const items=chosen(),keys=new Set(items.map(o=>groupTools.key(o,groupScope.length)));
+      const canEnter=completeGroups()&&keys.size===1&&!![...keys][0];
+      node('btn-group-enter').disabled=!canEnter;
+      node('btn-group-parent').disabled=!groupScope.length;
+      node('btn-group-root').disabled=!groupScope.length;
+      node('render-group-status').textContent=groupScope.length?`Editing group contents · level ${groupScope.length} of 8. Select an object outside this group to return to the whole map.`:'Whole map. Selecting an object also selects its outer group.';
+    }
+    function enterGroup(){
+      if(!completeGroups())return;
+      const keys=new Set(chosen().map(o=>groupTools.key(o,groupScope.length)));
+      if(keys.size!==1||![...keys][0])return;
+      groupScope.push([...keys][0]);select(selected);render();
+    }
+    function leaveGroup(all=false){
+      if(!groupScope.length)return;
+      groupScope=all?[]:groupScope.slice(0,-1);select(selected);render();
     }
     function transformable() {
       return completeGroups() && !!selection.size && chosen().length === selection.size && chosen().every(item => visible(item) && !locked(item));
@@ -402,7 +425,7 @@
     }
     function pivotStatus(text){if(node('render-pivot-status'))node('render-pivot-status').textContent=text;}
     function syncPivot(){
-      const key=JSON.stringify([state.activeWorldId,[...selection].sort(),canvasHeight()]);
+      const key=JSON.stringify([state.activeWorldId,[...selection].sort(),groupScope,canvasHeight()]);
       if(key!==pivotScope || pivotOwner!==studio.appearance){
         customPivot=null;pickingPivot=false;pivotScope=key;pivotOwner=studio.appearance;
         pivotStatus('Automatic origins. Choose a complete visible, unlocked selection to set a pivot.');
@@ -701,6 +724,7 @@
     }
 
     function renderObjectList() {
+      syncGroups();
       const list = node('render-object-list'), matches = filteredObjects();
       listPage = clamp(listPage, 0, Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1));
       const start = listPage * PAGE_SIZE;
@@ -708,7 +732,7 @@
       for (const item of matches.slice(start, start + PAGE_SIZE)) {
         const option = doc.createElement('option');
         option.value = item.id;
-        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
+        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ` [group${groupTools.path(item).length>1?' · '+groupTools.path(item).length+' levels':''}]` : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
         fragment.append(option);
       }
       list.replaceChildren(fragment);
@@ -726,9 +750,10 @@
     function render() {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
-      if (world !== state.activeWorldId || signature !== next) {
+      if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
+        groupOwner = studio.appearance;
         undo.length = redo.length = 0;
-        selected = '';
+        selected = ''; groupScope = [];
         selection.clear();
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
@@ -789,8 +814,9 @@
       if (transformDrag) finishTransform(true);
       const item = objects().find(o => o.id === id);
       if (!item) return;
+      if(!groupTools.inside(item,groupScope)){groupScope=[];extend=false;}
       if (!extend) selection.clear();
-      const members = objects().filter(o => o.id === id || (item.group && o.group === item.group));
+      const members = groupTools.members(objects(),item,groupScope);
       if (extend && selection.has(id)) members.forEach(o => selection.delete(o.id));
       else members.forEach(o => selection.add(o.id));
       activeVertex = 0;
@@ -1163,7 +1189,7 @@
 
     function syncArrangement() {
       if (!node('render-arrange-target')) return;
-      const count=transforms.units(chosen(),canvasHeight()).length,ready=transformable();
+      const count=transforms.units(chosen(),canvasHeight(),groupScope.length).length,ready=transformable();
       const target=node('render-arrange-target').value;
       for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y']) {
         node('btn-arrange-'+action).disabled=!ready || count<(action.startsWith('space-')?3:target==='canvas'?1:2);
@@ -1175,7 +1201,7 @@
       finishTransform(true);
       if(!transformable())return;
       try {
-        const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected);
+        const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected,groupScope.length);
         const clean=validate(values,studio.catalog,assets());
         if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
         const targets=new Map(objects().map(item=>[item.id,item]));
@@ -1218,12 +1244,8 @@
         message(`Copying this selection would exceed ${MAX_OBJECTS} objects.`); return;
       }
       change(() => {
-        const groups = new Map();
-        const copies = chosen().map(item => {
-          if (item.group && !groups.has(item.group)) groups.set(item.group, crypto.randomUUID());
-          return {...clone(item), id: crypto.randomUUID(), group: item.group ? groups.get(item.group) : '',
-            name: `${item.name.slice(0, 73)} copy`, x: Math.min(100, item.x + 2), y: Math.min(100, item.y + 2)};
-        });
+        const copies = groupTools.remap(clone(chosen()),()=>crypto.randomUUID(),groupScope.length).map(item => ({...item,id:crypto.randomUUID(),
+          name:`${item.name.slice(0,73)} copy`,x:Math.min(100,item.x+2),y:Math.min(100,item.y+2)}));
         objects().push(...copies);
         selection.clear();
         copies.forEach(o => selection.add(o.id));
@@ -1434,7 +1456,7 @@
       if (!structure) { structureStatus(); return; }
       try {
         const value = structureTools.place(structure, objects(), assets(), {x, y, height: canvasHeight(),
-          scale: Number(node('render-structure-scale').value) / 100, group: node('render-structure-group').checked}, studio.catalog);
+          scale: Number(node('render-structure-scale').value) / 100, group: node('render-structure-group').checked, scope:groupScope}, studio.catalog);
         if (!change(() => {
           studio.appearance.objects = value.objects.map(item => value.ids.includes(item.id) ? {...item, layer: activeLayer} : item); studio.appearance.assets = value.assets;
           selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
@@ -1451,7 +1473,7 @@
       }
       const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
       change(() => {
-        objects().push(...layout.map(item => ({...item, layer: activeLayer})));
+        objects().push(...layout.map(item => groupTools.assign({...item, layer: activeLayer},[...groupScope,...groupTools.path(item)])));
         studio.appearance.scene.space = 'local';
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
@@ -1601,7 +1623,7 @@
       listen('btn-object-cancel', 'click', cancelDrawing);
       listen('btn-object-select-all', 'click', () => {
         selection.clear();
-        objects().filter(visible).forEach(o => selection.add(o.id));
+        objects().filter(o=>visible(o)&&groupTools.inside(o,groupScope)).forEach(o => selection.add(o.id));
         selected = [...selection].at(-1) || '';
         render();
       });
@@ -1613,19 +1635,16 @@
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
       for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y'])listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
+      listen('btn-group-enter','click',enterGroup);
+      listen('btn-group-parent','click',()=>leaveGroup());
+      listen('btn-group-root','click',()=>leaveGroup(true));
       listen('btn-object-group', 'click', () => {
-        if (selection.size < 2 || blocked()) {
-          message('Select at least two unlocked objects to group.');
-          return;
-        }
-        change(() => {
-          const group = crypto.randomUUID();
-          chosen().forEach(o => { o.group = group; });
-        });
+        if(blocked()){message('Select unlocked objects to group.');return;}
+        change(()=>{studio.appearance.objects=groupTools.group(objects(),chosen(),groupScope,crypto.randomUUID());});
       });
       listen('btn-object-ungroup', 'click', () => {
-        if (blocked()) return;
-        change(() => chosen().forEach(o => { o.group = ''; }));
+        if(blocked()||!chosen().some(o=>groupTools.key(o,groupScope.length)))return;
+        change(()=>{studio.appearance.objects=groupTools.ungroup(objects(),chosen(),groupScope);});
       });
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-object-add', 'click', () => add());

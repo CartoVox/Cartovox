@@ -37,7 +37,7 @@ SYMBOLS = {
 
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
-           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "layer": "base",
+           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "layer": "base",
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
 
@@ -96,6 +96,12 @@ def clean_object(entry, seen, assets):
     for key in ("asset", "texture", "group", "layer"):
         if not isinstance(item[key], str) or (item[key] and not IDENTIFIER.fullmatch(item[key])):
             raise ValueError(f"invalid object {key}")
+    chain = item["group_path"]
+    if (not isinstance(chain, list) or len(chain) > 8
+            or any(not isinstance(part, str) or not IDENTIFIER.fullmatch(part) for part in chain)
+            or len(set(chain)) != len(chain) or (chain and chain[0] != item["group"])):
+        raise ValueError("invalid group ancestry; use at most eight levels with matching outer groups")
+    item["group_path"] = list(chain)
     if item["dash"] not in ("solid", "dashed", "dotted"):
         raise ValueError("unknown object line pattern")
     item["points"] = _clean_points(item["points"])
@@ -119,6 +125,14 @@ def clean_objects(value, assets=None):
         raise ValueError(f"use at most {MAX_OBJECTS} map objects")
     seen = set()
     result = [clean_object(entry, seen, assets) for entry in value]
+    parents = {}
+    for item in result:
+        chain = item["group_path"] or ([item["group"]] if item["group"] else [])
+        for depth, identifier in enumerate(chain):
+            parent = tuple(chain[:depth])
+            if identifier in parents and parents[identifier] != parent:
+                raise ValueError("a group cannot have conflicting parents")
+            parents[identifier] = parent
     if sum(len(item["masks"]) for item in result) > MAX_MASK_STROKES:
         raise ValueError(f"composition masks are limited to {MAX_MASK_STROKES} strokes")
     if sum(len(stroke["points"]) for item in result for stroke in item["masks"]) > MAX_MASK_POINTS:
@@ -366,7 +380,7 @@ def svg_document(appearance, width, height):
     layer_names = {layer["id"]: layer["name"] for layer in appearance.get("object_layers", DEFAULT_LAYERS)}
     for item in layered_objects(appearance):
         group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
-                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-layer": item.get("layer", "base"),
+                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-layer": item.get("layer", "base"),
                                             "data-layer-name": layer_names[item.get("layer", "base")], "data-locked": str(item["locked"]).lower()})
         ET.SubElement(group, "title").text = item["name"]
         transform = _svg_transform(item, width, height)

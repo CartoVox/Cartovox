@@ -1,0 +1,100 @@
+"""Nested ancestry roundtrips and selection operations preserve child identity."""
+import json
+import subprocess
+from pathlib import Path
+import pytest
+from world import map_objects, render_studio, structure_library
+from test_map_objects import item
+from test_map_structures import run as structures_run
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def js(script,items):
+    result=subprocess.run(['node','-e',"const assert=require('node:assert/strict'),api=require(process.argv[1]),items=JSON.parse(process.argv[2]);"+script,str(ROOT/'web/render-groups.js'),json.dumps(items)],capture_output=True,text=True,timeout=20)
+    assert result.returncode==0,result.stderr
+    return json.loads(result.stdout) if result.stdout else None
+
+
+def nested():
+    return [item(id='a',group='room',group_path=['room','table'],x=35),item(id='b',group='room',group_path=['room','table'],x=45),item(id='c',group='room',x=65)]
+
+
+def test_nested_selection_group_ungroup_and_independent_copy():
+    js("""
+      assert.equal(api.members(items,items[0]).length,3);
+      assert.equal(api.members(items,items[0],['room']).length,2);
+      assert.equal(api.members(items,items[0],['room','table']).length,1);
+      assert.ok(!api.complete(items,[items[0]],['room']));
+      const grouped=api.group(items,items,['room'],'furniture');
+      assert.deepEqual(api.path(grouped[0]),['room','furniture','table']);
+      assert.deepEqual(api.ungroup(grouped,grouped,['room']),items);
+      const unwrapped=api.ungroup(items,items);
+      assert.deepEqual(api.path(unwrapped[0]),['table']);assert.equal(unwrapped[2].group,'');
+      let serial=0;const copies=api.remap(items,()=>`new-${++serial}`);
+      assert.equal(copies[0].group,copies[2].group);assert.notEqual(copies[0].group,items[0].group);
+      assert.notEqual(api.path(copies[0])[1],'table');assert.deepEqual(api.path(items[0]),['room','table']);
+      const childCopies=api.remap(items.slice(0,2),()=>`new-${++serial}`,1);
+      assert.equal(childCopies[0].group,'room');assert.notEqual(api.path(childCopies[0])[1],'table');
+      assert.throws(()=>api.group(items,items.slice(0,1),[],'bad'),/complete/);
+    """,nested())
+
+
+@pytest.mark.parametrize('chain',[None,'group',['wrong','child'],['room','room'],['room']+[f'level{i}' for i in range(8)],['room','<bad>']])
+def test_invalid_ancestry_rejected_by_both_validators(chain):
+    values=[item(group='room',group_path=chain)]
+    with pytest.raises(ValueError,match='ancestry'):map_objects.clean_objects(values)
+    js('assert.throws(()=>api.validate(items),/ancestry/);',values)
+
+
+def test_conflicting_parents_and_depth_limit_are_atomic():
+    values=nested()+[item(id='d',group='other',group_path=['other','table'])]
+    with pytest.raises(ValueError,match='parents'):map_objects.clean_objects(values)
+    js('assert.throws(()=>api.validate(items),/parents/);',values)
+    values=[item(id='a',group='root',group_path=['root']+[f'g{i}' for i in range(7)]),item(id='b')]
+    js("const before=JSON.stringify(items);assert.throws(()=>api.group(items,items,[],'outer'),/eight/);assert.equal(JSON.stringify(items),before);",values)
+    legacy=item(group='legacy');legacy.pop('group_path')
+    assert map_objects.clean_objects([legacy])[0]['group_path']==[]
+
+
+def test_nested_structure_placement_rebinds_all_ancestry(tmp_path):
+    spec=dict(format='atlas-map-structure',version=1,name='Room',canvas_height=1000,assets=[],objects=nested())
+    result=structures_run(tmp_path,"""
+      const first=api.place(spec,[],[],{x:50,y:50,height:1000},catalog,uuid);
+      const second=api.place(spec,first.objects,[],{x:50,y:50,height:1000,group:false},catalog,uuid);
+      assert.equal(first.objects[0].group_path.length,2);
+      const old=new Set(first.objects.flatMap(o=>o.group_path.length?o.group_path:[o.group]));
+      assert.ok(second.objects.slice(3).every(o=>(o.group_path.length?o.group_path:[o.group]).every(id=>!old.has(id))));
+      process.stdout.write(JSON.stringify(second.objects));
+    """,spec)
+    assert map_objects.clean_objects(result)==result
+    assert structure_library.clean_structure(spec)['objects']==nested()
+
+
+def test_nested_saved_scene_backup_and_svg(tmp_path,monkeypatch):
+    from world import scene_projects as scenes, map_documents as docs
+    monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
+    scene=scenes.create('Nested room');folder=scenes.resolve(scene['id'])
+    value=docs.read_document(folder,'composition');value['settings']['appearance']['objects']=nested()
+    saved=docs.save_document(folder,value)
+    import base64
+    import xml.etree.ElementTree as ET
+    restored=scenes.import_backup(base64.b64encode(scenes.export_backup(scene['id'])).decode())
+    recovered=docs.read_document(scenes.resolve(restored['id']),'composition')
+    assert recovered['settings']['appearance']==saved['settings']['appearance']
+    svg=ET.fromstring(map_objects.svg_document(recovered['settings']['appearance'],1000,1000))
+    assert svg.find(".//*[@id='object-a']").attrib['data-group-path']=='room/table'
+    assert svg.find(".//*[@id='object-c']").attrib['data-group-path']=='room'
+
+
+def test_alignment_uses_children_at_the_entered_group_level():
+    from test_render_transforms import run
+    run("""
+      assert.equal(api.units(items,1000).length,1);
+      assert.equal(api.units(items,1000,1).length,2);
+      const moved=api.arrange(items,1000,'top','selection','a',1);
+      close(moved[1].y-moved[0].y,items[1].y-items[0].y);
+      close(api.bounds(moved.slice(0,2),1000).top,api.bounds(moved.slice(2),1000).top);
+      assert.deepEqual(moved.map(o=>o.group_path),items.map(o=>o.group_path));
+    """,[item(id='a',group='room',group_path=['room','table'],x=35,y=35),
+          item(id='b',group='room',group_path=['room','table'],x=45,y=40),
+          item(id='c',group='room',x=65,y=60)])

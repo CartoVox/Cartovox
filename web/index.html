@@ -2580,7 +2580,16 @@
                       <p id="structure-library-status" role="status"></p>
                       <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
                     </details>
-                    <p class="side-note">Copies keep hidden objects and locks. Uncheck grouping to preserve the original groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
+                    <p class="side-note">Copies keep hidden objects and locks. Original inner groups are preserved. Uncheck grouping to place separate outer groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
+                  </details>
+                  <details id="render-group-controls"><summary>Nested groups</summary>
+                    <p>Grouping keeps existing groups inside the new group, up to eight levels. Ungroup removes one level and keeps inner groups. Enter a group to select, arrange or transform its contents independently.</p>
+                    <div class="render-row">
+                      <button id="btn-group-enter" type="button" class="btn btn-ghost btn-sm">Edit selected group</button>
+                      <button id="btn-group-parent" type="button" class="btn btn-ghost btn-sm">Select parent group</button>
+                      <button id="btn-group-root" type="button" class="btn btn-ghost btn-sm">Return to whole map</button>
+                    </div>
+                    <p id="render-group-status" role="status"></p>
                   </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>
                     <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection, map or canvas shape resets it.</p>
@@ -5078,7 +5087,7 @@
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
-  <script src="render-transforms.js"></script><script src="render-objects.js"></script>
+  <script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-objects.js"></script>
   <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>

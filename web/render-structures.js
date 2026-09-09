@@ -4,6 +4,7 @@
 }(typeof globalThis!=='undefined'?globalThis:this,function(node){
   'use strict';
   const objects=node?require('./render-objects.js'):globalThis.AtlasRenderObjects;
+  const groupTools=node?require('./render-groups.js'):globalThis.AtlasRenderGroups;
   const art=node?require('./render-art.js'):globalThis.AtlasRenderArt;
   const clone=value=>JSON.parse(JSON.stringify(value));
   const FILE_BYTES=16*1048576;
@@ -31,12 +32,12 @@
     if(new TextEncoder().encode(text).length>FILE_BYTES)throw Error('This structure exceeds 16 MiB. Select fewer objects or smaller artwork.');
     return text;
   }
-  function place(raw,existing,currentAssets,{x,y,height,scale=1,group=true},catalog,uuid=()=>crypto.randomUUID()){
+  function place(raw,existing,currentAssets,{x,y,height,scale=1,group=true,scope=[]},catalog,uuid=()=>crypto.randomUUID()){
     const spec=validate(raw,catalog);
     if(existing.length+spec.objects.length>objects.MAX_OBJECTS)throw Error(`This structure would exceed ${objects.MAX_OBJECTS} objects. No objects were placed.`);
     if(![x,y,height,scale].every(v=>typeof v==='number'&&Number.isFinite(v))||x<0||x>100||y<0||y>100||height<500||height>2000||scale<.1||scale>4||typeof group!=='boolean')throw Error('Choose a placement scale from 10% to 400%.');
     const assets=[...currentAssets],assetIds=new Set(assets.map(a=>a.id)),objectIds=new Set(existing.map(o=>o.id));
-    const groupIds=new Set(existing.map(o=>o.group).filter(Boolean));
+    const groupIds=new Set(existing.flatMap(groupTools.path));
     function fresh(ids){let id;do{id=uuid();}while(ids.has(id));ids.add(id);return id;}
     const mapped=new Map();
     for(const asset of spec.assets){
@@ -51,10 +52,14 @@
     const left=Math.min(...dx),right=Math.max(...dx),top=Math.min(...dy),bottom=Math.max(...dy);
     if(right-left>100||bottom-top>100)throw Error('This structure is too large for this canvas. Reduce Placement scale.');
     const cx=Math.max(-left,Math.min(100-right,x)),cy=Math.max(-top,Math.min(100-bottom,y));
-    const groups=new Map(),instance=group?fresh(groupIds):'';
-    const placed=spec.objects.map((original,index)=>{
-      if(original.group&&!groups.has(original.group))groups.set(original.group,fresh(groupIds));
-      return {...clone(original),id:fresh(objectIds),group:group?instance:groups.get(original.group)||'',
+    const instance=group?fresh(groupIds):'';
+    const remapped=groupTools.remap(spec.objects,()=>fresh(groupIds));
+    // A single existing root already groups the entire piece; preserve its depth.
+    const singleRoot=remapped.every(o=>o.group&&o.group===remapped[0].group);
+    const placed=remapped.map((original,index)=>{
+      const chain=groupTools.path(original);
+      const ancestry=[...scope,...(group&&!singleRoot?[instance]:[]),...chain];
+      return {...groupTools.assign(clone(original),ancestry),id:fresh(objectIds),
         layer:'base',asset:mapped.get(original.asset)||'',texture:mapped.get(original.texture)||'',
         x:cx+dx[index],y:cy+dy[index],size:original.size*scale};
     });
