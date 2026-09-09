@@ -16,6 +16,7 @@
     const assets=art.validate(raw.assets),items=objects.validate(raw.objects,catalog,assets);
     if(!items.length)throw Error('Select at least one object for a structure.');
     if(items.some(item=>item.blend==='erase'))throw Error('Structures cannot include Erase earlier artwork objects. Use object masks to keep cuts attached to their artwork.');
+    items.forEach(item=>{item.layer='base';});
     const used=art.usedIds(items);
     if(assets.some(asset=>!used.has(asset.id)))throw Error('A structure may contain only artwork used by its objects.');
     return {format:raw.format,version:1,name:raw.name.trim(),canvas_height:raw.canvas_height,objects:items,assets};
@@ -23,7 +24,7 @@
   function capture(name,items,assets,height,catalog){
     const used=art.usedIds(items);
     return validate({format:'atlas-map-structure',version:1,name,canvas_height:height,
-      objects:items,assets:assets.filter(asset=>used.has(asset.id))},catalog);
+      objects:items.map(item=>({...item,layer:'base'})),assets:assets.filter(asset=>used.has(asset.id))},catalog);
   }
   function encode(value){
     const text=JSON.stringify(value);
@@ -54,7 +55,7 @@
     const placed=spec.objects.map((original,index)=>{
       if(original.group&&!groups.has(original.group))groups.set(original.group,fresh(groupIds));
       return {...clone(original),id:fresh(objectIds),group:group?instance:groups.get(original.group)||'',
-        asset:mapped.get(original.asset)||'',texture:mapped.get(original.texture)||'',
+        layer:'base',asset:mapped.get(original.asset)||'',texture:mapped.get(original.texture)||'',
         x:cx+dx[index],y:cy+dy[index],size:original.size*scale};
     });
     const clean=objects.validate([...existing,...placed],catalog,assets);

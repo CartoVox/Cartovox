@@ -37,7 +37,7 @@ SYMBOLS = {
 
 DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
-           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "",
+           "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "layer": "base",
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
            "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
 
@@ -93,7 +93,7 @@ def clean_object(entry, seen, assets):
         if not isinstance(item[key], str) or not HEX_COLOR.fullmatch(item[key]):
             raise ValueError(f"object {key} must be a six-digit color")
         item[key] = item[key].lower()
-    for key in ("asset", "texture", "group"):
+    for key in ("asset", "texture", "group", "layer"):
         if not isinstance(item[key], str) or (item[key] and not IDENTIFIER.fullmatch(item[key])):
             raise ValueError(f"invalid object {key}")
     if item["dash"] not in ("solid", "dashed", "dotted"):
@@ -124,6 +124,42 @@ def clean_objects(value, assets=None):
     if sum(len(stroke["points"]) for item in result for stroke in item["masks"]) > MAX_MASK_POINTS:
         raise ValueError(f"composition masks are limited to {MAX_MASK_POINTS} points")
     return result
+
+
+DEFAULT_LAYERS = [{"id": "base", "name": "Base", "visible": True, "locked": False}]
+MAX_LAYERS = 32
+
+
+def clean_layers(value, objects):
+    """Ordered drawing layers; old documents inherit the editable Base layer."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_LAYERS:
+        raise ValueError("use 1–32 drawing layers")
+    seen, result = set(), []
+    for raw in value:
+        if not isinstance(raw, dict) or set(raw) != {"id", "name", "visible", "locked"}:
+            raise ValueError("unknown drawing layer option")
+        identifier, name = raw["id"], raw["name"]
+        if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier) or identifier in seen:
+            raise ValueError("invalid or duplicate drawing layer ID")
+        if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
+            raise ValueError("drawing layers need a printable name of 1–80 characters")
+        if any(not isinstance(raw[key], bool) for key in ("visible", "locked")):
+            raise ValueError("drawing layer flags must be true or false")
+        seen.add(identifier)
+        result.append({**raw, "name": name.strip()})
+    if "base" not in seen or any(item.get("layer", "base") not in seen for item in objects):
+        raise ValueError("drawing references a missing layer")
+    return result
+
+
+def layered_objects(appearance):
+    """Resolve stack and flags without rewriting individual object preferences."""
+    layers = appearance.get("object_layers", DEFAULT_LAYERS)
+    index = {layer["id"]: (i, layer) for i, layer in enumerate(layers)}
+    for item in sorted(appearance["objects"], key=lambda item: index[item.get("layer", "base")][0]):
+        layer = index[item.get("layer", "base")][1]
+        yield {**item, "visible": item["visible"] and layer["visible"],
+               "locked": item["locked"] or layer["locked"]}
 
 
 def object_paths(item):
@@ -226,7 +262,7 @@ def render_objects(window, cache):
     key = "map_object_geometry"
     if key not in cache:
         cache[key] = [(item, geometry(item, width, height))
-                      for item in window.plan["appearance"]["objects"] if item["visible"]]
+                      for item in layered_objects(window.plan["appearance"]) if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
     art_cache = cache.setdefault("map_art_decoded", {})
@@ -327,9 +363,11 @@ def svg_document(appearance, width, height):
         ET.SubElement(tint, "feFlood", {"flood-color": style["color"], "result": "ink"})
         ET.SubElement(tint, "feComposite", {"in": "ink", "in2": "SourceGraphic", "operator": "in"})
         parent.set("filter", "url(#layer-tint)")
-    for item in appearance["objects"]:
+    layer_names = {layer["id"]: layer["name"] for layer in appearance.get("object_layers", DEFAULT_LAYERS)}
+    for item in layered_objects(appearance):
         group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
-                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"]})
+                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-layer": item.get("layer", "base"),
+                                            "data-layer-name": layer_names[item.get("layer", "base")], "data-locked": str(item["locked"]).lower()})
         ET.SubElement(group, "title").text = item["name"]
         transform = _svg_transform(item, width, height)
         drawing = map_paint.svg_content_parent(group, defs, item, width, height)

@@ -135,6 +135,7 @@
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
+    appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');

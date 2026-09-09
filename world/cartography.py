@@ -19,6 +19,7 @@ DEFAULTS = {
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [], "assets": [], "scene": {},
+    "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False}],
 }
 
 
@@ -128,12 +129,13 @@ def clean_appearance(value, layer_ids):
         result["layer_styles"][layer] = clean
     from .map_lettering import clean_captions
     result["page_labels"] = clean_captions(result["page_labels"])
-    from .map_objects import clean_objects
+    from .map_objects import clean_objects, clean_layers
     from .map_scene import clean as clean_scene
     result["scene"] = clean_scene(result["scene"])
     from .map_art import clean_assets
     result["assets"] = clean_assets(result["assets"])
     result["objects"] = clean_objects(result["objects"], result["assets"])
+    result["object_layers"] = clean_layers(result["object_layers"], result["objects"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
     return result
 

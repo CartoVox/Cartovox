@@ -64,7 +64,7 @@
         }
         item[key] = item[key].toLowerCase();
       }
-      for (const key of ['asset', 'texture', 'group']) {
+      for (const key of ['asset', 'texture', 'group', 'layer']) {
         if (typeof item[key] !== 'string' || (item[key] && !/^[a-zA-Z0-9_-]{1,80}$/.test(item[key]))) {
           throw Error(`Invalid object ${key}.`);
         }
@@ -94,6 +94,30 @@
     return result;
   }
 
+  const DEFAULT_LAYERS = [{id: 'base', name: 'Base', visible: true, locked: false}];
+  const MAX_LAYERS = 32;
+  function validateLayers(value, items = []) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LAYERS) throw Error('Use 1–32 drawing layers.');
+    const ids = new Set();
+    const result = value.map(raw => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== 'id,locked,name,visible') throw Error('Unknown drawing layer option.');
+      if (typeof raw.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(raw.id) || ids.has(raw.id)) throw Error('Invalid or duplicate drawing layer ID.');
+      if (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 80 || /[\x00-\x1f]/.test(raw.name)) throw Error('Drawing layers need a printable name of 1–80 characters.');
+      if (typeof raw.visible !== 'boolean' || typeof raw.locked !== 'boolean') throw Error('Drawing layer flags must be true or false.');
+      ids.add(raw.id);
+      return {...raw, name: raw.name.trim()};
+    });
+    if (!ids.has('base') || items.some(item => !ids.has(item.layer ?? 'base'))) throw Error('Drawing references a missing layer.');
+    return result;
+  }
+  function layeredObjects(items, layers = DEFAULT_LAYERS) {
+    const index = new Map(layers.map((layer, i) => [layer.id, {layer, i}]));
+    return items.map(item => {
+      const {layer, i} = index.get(item.layer ?? 'base');
+      return {item: {...item, visible: item.visible && layer.visible, locked: item.locked || layer.locked}, i};
+    }).sort((a, b) => a.i - b.i).map(value => value.item);
+  }
+
   function create({document: doc, studio, state, changed, renderLayers, message,
                    request, requestConfirmation, settings, URL: urls}) {
     const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
@@ -106,11 +130,16 @@
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0;
+    let structure = null, structureLoad = 0, activeLayer = 'base';
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const chosen = () => objects().filter(item => selection.has(item.id));
-    const blocked = () => chosen().some(item => item.locked);
+    const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
+    const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
+    const locked = item => item?.locked || layerOf(item)?.locked;
+    const visible = item => item.visible && layerOf(item)?.visible;
+    const ordered = () => layeredObjects(objects(), drawingLayers());
+    const blocked = () => chosen().some(locked);
     const current = () => objects().find(item => item.id === selected);
     const mode = () => node('render-object-mode').value;
     const canvas = () => node('render-object-canvas');
@@ -123,9 +152,9 @@
     };
     const snapshot = () => ({
       objects: clone(objects()), assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
-      layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection],
+      objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection],
     });
-    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers]);
+    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers()]);
 
     function listen(id, type, fn) {
       const el = node(id);
@@ -145,6 +174,7 @@
     }
     function restore(value) {
       studio.appearance.scene = value.scene;
+      studio.appearance.object_layers = value.objectLayers; activeLayer = value.activeLayer;
       studio.layers = value.layers;
       studio.layerOrder = value.order;
       studio.appearance.objects = value.objects;
@@ -158,13 +188,19 @@
       try {
         fn();
         studio.appearance.objects = validate(objects(), studio.catalog, assets());
+        studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
+        const existing = new Set(before.objects.map(item => item.id));
+        if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
+          throw Error('Choose a visible, unlocked drawing layer before adding objects.');
+        }
       } catch (error) {
         restore(before);
         message(error.message);
-        return;
+        return false;
       }
       remember(before);
       commit();
+      return true;
     }
     function svg(tag, attrs, parent) {
       const element = doc.createElementNS(NS, tag);
@@ -179,13 +215,14 @@
       selection.add(selected);
     }
     function newObject(kind, extra = {}) {
-      return {...clone(studio.catalog.object_defaults), id: crypto.randomUUID(), kind, ...extra};
+      return {...clone(studio.catalog.object_defaults), id: crypto.randomUUID(), kind, layer: activeLayer, ...extra};
     }
     function backdropOptions() {
       const value = clone(settings());
       value.layers = (value.layers || []).filter(id => !['objects', 'scene_grid'].includes(id));
       value.layer_order = (value.layer_order || []).filter(id => !['objects', 'scene_grid'].includes(id));
       value.appearance.objects = [];
+      value.appearance.object_layers = clone(DEFAULT_LAYERS);
       value.appearance.assets = [];
       return value;
     }
@@ -261,7 +298,7 @@
       svg('rect', {x: -1.1, y: -1.1, width: 2.2, height: 2.2, fill: 'transparent',
         stroke: selection.has(item.id) ? '#2879cd' : 'none', 'stroke-width': 1.5, 'stroke-dasharray': '4 3',
         'vector-effect': 'non-scaling-stroke'}, hit);
-      if (item.id !== selected || item.locked || mode() !== 'vertices') return;
+      if (item.id !== selected || locked(item) || mode() !== 'vertices') return;
       item.handles.forEach((pair, index) => pair.forEach((point, handle) => {
         const openEnd = item.kind === 'path' && ((index === 0 && handle === 0) || (index === item.points.length - 1 && handle === 1));
         if (openEnd) return;
@@ -312,7 +349,7 @@
       else if (background) svg('image', {href: background, width: 1000, height: canvasHeight(), preserveAspectRatio: 'none'}, stage);
       const spec = studio.appearance.layer_styles.objects || {};
       const defs = svg('defs', {}, stage);
-      const used = artTools.usedIds(objects().filter(item => item.visible));
+      const used = artTools.usedIds(objects().filter(visible));
       for (const asset of assets()) if (used.has(asset.id)) {
         svg('image', {id: 'editor-art-' + asset.id, href: asset.data, x: -1, y: -1,
           width: 2, height: 2, preserveAspectRatio: 'none'}, defs);
@@ -331,7 +368,7 @@
         for (let y = 0; y <= canvasHeight(); y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
         stage.append(group);
       }
-      for (const item of objects()) {
+      for (const item of ordered()) {
         if (item.visible) drawObject(item, group, defs, spec, pixelScale);
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
@@ -348,12 +385,12 @@
       const item = current();
       const host = node('render-object-fields');
       if (!host) return;
-      host.disabled = !item || item.locked;
-      node('render-object-lock').disabled = !item;
+      host.disabled = !item || locked(item);
+      node('render-object-lock').disabled = !item || chosen().some(o => layerOf(o)?.locked);
       node('render-object-lock').checked = !!item?.locked;
       for (const id of ['btn-object-delete', 'btn-object-copy', 'btn-object-up', 'btn-object-down']) node(id).disabled = !item || blocked();
       node('render-mask-status').textContent = item ? `${item.masks.length} / 32 mask strokes on ${item.name}` : 'Select an object to paint its mask.';
-      node('btn-mask-clear').disabled = !item || item.locked || !item.masks.length;
+      node('btn-mask-clear').disabled = !item || locked(item) || !item.masks.length;
       const isDrawing = item && DRAWING_KINDS.includes(item.kind) && item.points.length >= 2;
       activeVertex = Math.min(activeVertex, Math.max(0, (item?.points.length || 1) - 1));
       const anchors = node('render-curve-anchor');
@@ -367,12 +404,12 @@
         });
       }
       anchors.value = activeVertex;
-      anchors.disabled = !isDrawing || item.locked;
-      node('btn-curve-smooth').disabled = !isDrawing || item.locked || item.points.length > 64;
-      node('btn-curve-straight').disabled = !isDrawing || item.locked || !item.handles.length;
-      node('btn-curve-split').disabled = !isDrawing || item.locked || item.points.length >= (item.handles.length ? 64 : 256)
+      anchors.disabled = !isDrawing || locked(item);
+      node('btn-curve-smooth').disabled = !isDrawing || locked(item) || item.points.length > 64;
+      node('btn-curve-straight').disabled = !isDrawing || locked(item) || !item.handles.length;
+      node('btn-curve-split').disabled = !isDrawing || locked(item) || item.points.length >= (item.handles.length ? 64 : 256)
         || (item.kind === 'path' && activeVertex === item.points.length - 1);
-      node('btn-curve-remove').disabled = !isDrawing || item.locked || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
+      node('btn-curve-remove').disabled = !isDrawing || locked(item) || item.points.length <= (item.kind === 'polygon' ? 3 : 2);
       node('render-curve-status').textContent = isDrawing
         ? `${item.points.length} anchors · ${item.handles.length ? 'Bézier curve' : 'Straight segments'}`
         : 'Select a drawn path or polygon.';
@@ -382,6 +419,63 @@
       node('render-object-fill').value = item.fill === 'none' ? '#eee0bb' : item.fill;
       node('render-object-no-fill').checked = item.fill === 'none';
       for (const key of ['visible', 'flip']) node(`render-object-${key}`).checked = item[key];
+    }
+
+    function renderDrawingLayers() {
+      const list = node('render-drawing-layer');
+      if (!list) return;
+      if (!drawingLayers().some(layer => layer.id === activeLayer)) activeLayer = 'base';
+      list.replaceChildren();
+      for (const layer of [...drawingLayers()].reverse()) {
+        const option = doc.createElement('option'); option.value = layer.id;
+        const count = objects().filter(item => item.layer === layer.id).length;
+        option.textContent = `${layer.name} · ${count}${layer.visible ? '' : ' (hidden)'}${layer.locked ? ' (locked)' : ''}`;
+        list.append(option);
+      }
+      list.value = activeLayer;
+      const layer = drawingLayers().find(layer => layer.id === activeLayer), index = drawingLayers().indexOf(layer);
+      node('render-layer-name').value = layer.name;
+      node('render-layer-visible').checked = layer.visible;
+      node('render-layer-locked').checked = layer.locked;
+      node('btn-layer-add').disabled = drawingLayers().length >= MAX_LAYERS;
+      node('btn-layer-up').disabled = index === drawingLayers().length - 1;
+      node('btn-layer-down').disabled = index === 0;
+      node('btn-layer-remove').disabled = layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked;
+      node('btn-layer-move').disabled = !selection.size || blocked() || layer.locked;
+      node('render-layer-status').textContent = `${drawingLayers().length} / ${MAX_LAYERS} drawing layers. New artwork goes on ${layer.name}.${!layer.visible || layer.locked ? ' Show and unlock this layer to add artwork.' : ''}`;
+    }
+
+    function editLayer(fn) {
+      cancelDrawing();
+      change(() => fn(drawingLayers().find(layer => layer.id === activeLayer)));
+    }
+
+    function initDrawingLayers() {
+      listen('render-drawing-layer', 'change', event => { cancelDrawing(); activeLayer = event.target.value; render(); });
+      listen('btn-layer-add', 'click', () => editLayer(() => {
+        const id = crypto.randomUUID();
+        studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false}];
+        activeLayer = id;
+      }));
+      listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }));
+      for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(layer => { layer[key] = event.target.checked; }));
+      for (const [id, delta] of [['btn-layer-up', 1], ['btn-layer-down', -1]]) listen(id, 'click', () => editLayer(layer => {
+        const layers = drawingLayers(), from = layers.indexOf(layer), to = from + delta;
+        if (to >= 0 && to < layers.length) [layers[from], layers[to]] = [layers[to], layers[from]];
+      }));
+      listen('btn-layer-move', 'click', () => {
+        if (!selection.size || blocked()) return;
+        editLayer(layer => {
+          if (layer.locked) throw Error('Unlock the destination layer first.');
+          chosen().forEach(item => { item.layer = activeLayer; });
+        });
+      });
+      listen('btn-layer-remove', 'click', () => editLayer(layer => {
+        if (layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked) return;
+        objects().filter(item => item.layer === activeLayer).forEach(item => { item.layer = 'base'; });
+        studio.appearance.object_layers = drawingLayers().filter(l => l.id !== activeLayer);
+        activeLayer = 'base';
+      }));
     }
 
     function renderArt() {
@@ -432,8 +526,8 @@
     function filteredObjects() {
       const search = (node('render-object-search')?.value || '').trim().toLowerCase();
       const visibility = node('render-object-filter')?.value || 'all';
-      return objects().filter(item => `${item.name} ${item.kind} ${item.group}`.toLowerCase().includes(search)
-        && (visibility === 'all' || (visibility === 'hidden' ? !item.visible : visibility === 'locked' ? item.locked : item.visible))).reverse();
+      return ordered().filter(item => `${item.name} ${item.kind} ${item.group} ${layerOf(item)?.name || ''}`.toLowerCase().includes(search)
+        && (visibility === 'all' || (visibility === 'hidden' ? !item.visible : visibility === 'locked' ? locked(item) : item.visible))).reverse();
     }
 
     function revealSelected() {
@@ -455,7 +549,7 @@
       for (const item of matches.slice(start, start + PAGE_SIZE)) {
         const option = doc.createElement('option');
         option.value = item.id;
-        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''}${item.locked ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
+        option.textContent = `${selection.has(item.id) ? '✓ ' : ''}${item.name}${item.group ? ' [group]' : ''} [${layerOf(item)?.name || 'Base'}]${locked(item) ? ' (locked)' : ''}${item.visible ? '' : ' (hidden)'}`;
         fragment.append(option);
       }
       list.replaceChildren(fragment);
@@ -477,7 +571,7 @@
         selected = '';
         selection.clear();
         draft = []; drag = null; maskDrag = null; listPage = 0;
-        clearStructure();
+        clearStructure(); activeLayer = 'base';
         if (node('render-object-search')) node('render-object-search').value = '';
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
         if (world !== state.activeWorldId) {
@@ -502,6 +596,7 @@
       if (!ids.has(selected)) selected = objects().at(-1)?.id || '';
       for (const id of selection) if (!ids.has(id)) selection.delete(id);
       if (selected && !selection.size) selection.add(selected);
+      renderDrawingLayers();
       renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
@@ -535,6 +630,7 @@
       else members.forEach(o => selection.add(o.id));
       activeVertex = 0;
       selected = selection.has(id) ? id : [...selection].at(-1) || '';
+      renderDrawingLayers();
       revealSelected();
     }
 
@@ -662,7 +758,7 @@
     }
     function startMask(event, p, tool) {
       const item = current();
-      if (!item || item.locked) {
+      if (!item || locked(item)) {
         message('Select an unlocked object before painting its mask.');
         return;
       }
@@ -917,7 +1013,8 @@
         const indices = objects().map((_, i) => i);
         if (delta > 0) indices.reverse();
         for (const from of indices) {
-          const to = from + delta;
+          let to = from + delta;
+          while (to >= 0 && to < objects().length && objects()[to].layer !== objects()[from].layer) to += delta;
           if (selection.has(objects()[from].id) && to >= 0 && to < objects().length && !selection.has(objects()[to].id)) {
             [objects()[from], objects()[to]] = [objects()[to], objects()[from]];
           }
@@ -927,7 +1024,7 @@
 
     function applyFields() {
       const item = current();
-      if (!item || item.locked) return;
+      if (!item || locked(item)) return;
       if (![...node('render-object-fields').querySelectorAll('input')].every(el => el.reportValidity())) return;
       const value = {...item};
       for (const key of numericKeys) value[key] = node(`render-object-${key}`).value;
@@ -1057,7 +1154,7 @@
 
     function exportStructure() {
       try {
-        const value = structureTools.capture(node('render-structure-name').value, chosen(), assets(), canvasHeight(), studio.catalog);
+        const value = structureTools.capture(node('render-structure-name').value, ordered().filter(item => selection.has(item.id)), assets(), canvasHeight(), studio.catalog);
         const text = structureTools.encode(value);
         const url = urls.createObjectURL(new Blob([text], {type: 'application/json'}));
         const link = doc.createElement('a');
@@ -1073,10 +1170,10 @@
       try {
         const value = structureTools.place(structure, objects(), assets(), {x, y, height: canvasHeight(),
           scale: Number(node('render-structure-scale').value) / 100, group: node('render-structure-group').checked}, studio.catalog);
-        change(() => {
-          studio.appearance.objects = value.objects; studio.appearance.assets = value.assets;
+        if (!change(() => {
+          studio.appearance.objects = value.objects.map(item => value.ids.includes(item.id) ? {...item, layer: activeLayer} : item); studio.appearance.assets = value.assets;
           selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
-        });
+        })) return;
         structureStatus(`Placed ${structure.name}. Undo removes this copy and its newly added images.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
       } catch (error) { structureStatus(`Nothing placed: ${error.message}`); }
     }
@@ -1089,7 +1186,7 @@
       }
       const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
       change(() => {
-        objects().push(...layout);
+        objects().push(...layout.map(item => ({...item, layer: activeLayer})));
         studio.appearance.scene.space = 'local';
         studio.layers = [...sceneLayers];
         studio.layerOrder = [...sceneLayers, ...studio.catalog.layers.map(x => x.id).filter(id => !sceneLayers.includes(id))];
@@ -1100,6 +1197,7 @@
     }
 
     function init() {
+      initDrawingLayers();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
@@ -1195,7 +1293,7 @@
       for (const [id, action] of [['btn-curve-smooth', 'smooth'], ['btn-curve-straight', 'straight'], ['btn-curve-split', 'split'], ['btn-curve-remove', 'remove']]) {
         listen(id, 'click', () => {
           const item = current();
-          if (!item || item.locked || !DRAWING_KINDS.includes(item.kind) || !item.points.length) return;
+          if (!item || locked(item) || !DRAWING_KINDS.includes(item.kind) || !item.points.length) return;
           change(() => {
             if (action === 'smooth') item.handles = curves.smooth(item);
             else if (action === 'straight') item.handles = [];
@@ -1208,7 +1306,7 @@
       }
       listen('btn-mask-clear', 'click', () => {
         const item = current();
-        if (!item || item.locked || !item.masks.length) return;
+        if (!item || locked(item) || !item.masks.length) return;
         confirmThen({
           eyebrow: 'Render Studio',
           title: `Clear ${item.masks.length} mask${item.masks.length === 1 ? '' : 's'} on this object?`,
@@ -1220,7 +1318,7 @@
       listen('btn-object-cancel', 'click', cancelDrawing);
       listen('btn-object-select-all', 'click', () => {
         selection.clear();
-        objects().filter(o => o.visible).forEach(o => selection.add(o.id));
+        objects().filter(visible).forEach(o => selection.add(o.id));
         selected = [...selection].at(-1) || '';
         render();
       });
@@ -1246,7 +1344,7 @@
         render();
       });
       listen('render-object-lock', 'change', event => {
-        if (current()) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); });
+        if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); });
       });
       listen('btn-object-apply', 'click', applyFields);
       listen('btn-object-delete', 'click', () => {
@@ -1294,5 +1392,5 @@
     return {init, render, refresh: render, resetHistory() { signature = ''; }, dispose};
   }
 
-  return {validate, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));

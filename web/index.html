@@ -2430,6 +2430,26 @@
                     <button id="btn-object-cancel" type="button" class="text-btn">Cancel drawing</button>
                   </div>
                   <p id="render-drawing-status" class="side-note" role="status">Click points for paths and polygons, then finish. Drag for freehand brush strokes. Edit drawing points by dragging their handles. With the canvas focused: arrow keys nudge the selection (Shift for larger steps), Delete removes it, Enter finishes a drawing and Escape cancels it.</p>
+                  <details class="render-drawing-layers" open><summary>Drawing layers</summary>
+                    <label>Active drawing layer <select id="render-drawing-layer" aria-describedby="render-layer-status"></select></label>
+                    <div class="render-row">
+                      <label>Layer name <input id="render-layer-name" maxlength="80" value="Base"></label>
+                      <button id="btn-layer-rename" type="button" class="btn btn-ghost btn-sm">Rename layer</button>
+                    </div>
+                    <div class="btn-row">
+                      <button id="btn-layer-add" type="button" class="btn btn-ghost btn-sm">Add drawing layer</button>
+                      <button id="btn-layer-up" type="button" class="btn btn-ghost btn-sm">Raise layer</button>
+                      <button id="btn-layer-down" type="button" class="btn btn-ghost btn-sm">Lower layer</button>
+                      <button id="btn-layer-move" type="button" class="btn btn-ghost btn-sm">Move selection to layer</button>
+                      <button id="btn-layer-remove" type="button" class="text-btn">Remove layer, keep objects</button>
+                    </div>
+                    <div class="render-row">
+                      <label><input id="render-layer-visible" type="checkbox" checked> Show layer</label>
+                      <label><input id="render-layer-locked" type="checkbox"> Lock layer</label>
+                    </div>
+                    <p id="render-layer-status" role="status"></p>
+                    <p class="side-note">Top layer first. Layers organize Stamps and shapes; raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layers and their objects. Blends and erasers affect earlier artwork across drawing layers.</p>
+                  </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status"></svg></div>
                   <p class="side-note">Place or drag objects here. Use Preview composition for final layer order and color filters. Exact positions and transforms are available below.</p>
                   <div class="btn-row">
@@ -2439,7 +2459,7 @@
                   </div>
                   <p id="render-object-count" class="side-note"></p>
                   <div class="render-row">
-                    <label>Find objects <input id="render-object-search" type="search" placeholder="Name, symbol or group"></label>
+                    <label>Find objects <input id="render-object-search" type="search" placeholder="Name, symbol, group or layer"></label>
                     <label>Show objects <select id="render-object-filter"><option value="all">All objects</option><option value="visible">Visible</option><option value="hidden">Hidden</option><option value="locked">Locked</option></select></label>
                   </div>
                   <label>Selected object <select id="render-object-list" size="4" aria-describedby="render-object-page"></select></label>
