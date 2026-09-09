@@ -409,7 +409,7 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
 
 
 def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
-    """Keep the native event loop alive while the page flushes its tracing draft."""
+    """Keep the native event loop alive while pending author documents save."""
     if getattr(window, '_atlas_close_ready', False):
         window._atlas_close_ready = False
         return True
@@ -424,9 +424,9 @@ def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
             safe = saved is True
             if not safe:
                 safe = bool(window.create_confirmation_dialog(
-                    'Tracing progress has not been saved',
-                    'The latest tracing edits could not be saved. Cancel to return '
-                    'and use Save draft file, or OK to close without these edits.'))
+                    'Authoring changes have not been saved',
+                    'The latest tracing or map edits could not be saved. Cancel to return '
+                    'and save or export your work, or OK to close without these edits.'))
             if safe and _confirm_close_if_busy(window, session):
                 window._atlas_close_ready = True
                 window.destroy()
@@ -436,18 +436,20 @@ def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
     def flush():
         try:
             window.evaluate_js(
-                "(async () => typeof tracingDraftsDomain === 'undefined' "
-                "? true : await tracingDraftsDomain.flush())()",
+                "(async () => (await Promise.all(["
+                "typeof tracingDraftsDomain === 'undefined' ? true : tracingDraftsDomain.flush(),"
+                "typeof renderStudioDomain === 'undefined' ? true : renderStudioDomain.flush()"
+                "])).every(Boolean))()",
                 callback=finished)
         except Exception:
             window._atlas_close_pending = False
-            logging.getLogger(LOGGER_NAME).exception('Could not flush tracing before close')
+            logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
             # A broken page cannot display its save failure. Keep the window
             # open by default, with an explicit native escape route.
             if window.create_confirmation_dialog(
-                    'Tracing progress could not be saved',
-                    'Atlas could not confirm that tracing progress was saved. '
-                    'Cancel to return and save a draft file, or OK to close anyway.'):
+                    'Authoring changes could not be saved',
+                    'Atlas could not confirm that authoring changes were saved. '
+                    'Cancel to return and save or export your work, or OK to close anyway.'):
                 window._atlas_close_ready = True
                 window.destroy()
 

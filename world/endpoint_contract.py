@@ -183,6 +183,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
     ("/tester-report", "world.tester_report"),
     ("/tracing-drafts", "world.tracing_drafts"),

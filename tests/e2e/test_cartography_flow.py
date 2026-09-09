@@ -13,6 +13,7 @@ def _open_render(atlas_page):
     if not page.locator('#render-studio').evaluate('element => element.open'):
         page.locator('#btn-open-render').click()
     page.locator('#render-recipe option[value="political"]').wait_for(state='attached')
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     return page
 
 
@@ -52,6 +53,8 @@ def test_cartography_recipe_roundtrip_and_export(atlas_page, tmp_path):
     order = recipe['settings']['layer_order']
     assert order.index('realms') > order.index('relief')
 
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
     assert page.locator('#render-filter').input_value() == 'sepia'
@@ -132,6 +135,8 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     assert appearance['layer_styles']['labels']['font'] == 'italic'
     assert appearance['layer_styles']['settlements']['symbol'] == 'diamond'
     assert abs(appearance['layer_styles']['compass']['x'] - 75) < 1
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
     assert page.get_by_label('Caption 1 caption', exact=True).input_value() == 'The <Kingdoms> & Isles'
@@ -176,6 +181,8 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
         saved[name] = pixel_hash(response)
     assert len(set(saved.values())) == 2  # two styles, one repeated unchanged
 
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
     page.wait_for_function('() => document.querySelectorAll("#render-list [data-render-view]").length === 3')
@@ -226,6 +233,8 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     assert edits['world'] == atlas_page.server.world_dir.name
     assert edits['items'][0]['id'] == selected
     assert edits['items'][0]['text'] == 'The <Silver> Capital'
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
     page = _open_render(atlas_page)
     page.locator('#render-place-select option').first.wait_for(state='attached')

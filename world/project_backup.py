@@ -13,6 +13,7 @@ import zipfile
 from typing import Any, Dict
 
 from .manifest import atomic_write_json, load_manifest, new_world_id
+from .map_documents import synchronized as document_snapshot
 
 
 BACKUP_SCHEMA_VERSION = 1
@@ -58,6 +59,7 @@ def _world_files(world_dir: str, *, include_cache: bool = False):
                 yield source, relative
 
 
+@document_snapshot
 def export_project_backup(world_dir: str, *,
                           include_cache: bool = False) -> str:
     """Package the complete committed project, including author state."""

@@ -229,6 +229,17 @@ def post_climate_review(_world_id: str, world_dir: str, body: Body,
     return JsonResponse({"written": "climate_review.json", "review": bundle})
 
 
+def post_map_document(_world_id: str, world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    from world import map_documents
+    try:
+        return JsonResponse({"document": map_documents.save_document(world_dir, dict(body))})
+    except map_documents.DocumentConflict as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def render_studio_options(body: Body) -> dict[str, Any]:
     return {
         "resolution": body.get("resolution") or "4k",
@@ -531,6 +542,8 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_ACTION_ROUTES = (
+    _world_route("/api/worlds/{world_id}/map-documents", "map-documents",
+                 post_map_document),
     _world_route("/api/worlds/{world_id}/writing/import", "writing/import",
                  post_writing_import),
     _world_route("/api/worlds/{world_id}/travel/route", "travel/route",

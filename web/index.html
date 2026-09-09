@@ -2263,6 +2263,21 @@
                      to open a control to read. -->
               </summary>
               <div class="render-studio-body">
+                <section class="map-document-controls" aria-label="Saved map documents">
+                  <label>Map document <select id="map-document-select" aria-label="Map document"></select></label>
+                  <label>Map name <input id="map-document-name" maxlength="80" value="My map"></label>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-save">Save now</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy">Save a copy</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen">Reopen saved</button>
+                  </div>
+                  <details><summary>Saved versions</summary>
+                    <label>Version <select id="map-document-history" aria-label="Saved map version"></select></label>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-restore">Restore version</button>
+                  </details>
+                  <p id="map-document-status" class="side-note" role="status">Maps and artwork are saved with this world and included in its project backup.</p>
+                </section>
+                <fieldset id="render-composition-controls" class="render-composition-controls">
                 <section class="render-scope" aria-labelledby="render-scope-title">
                   <strong id="render-scope-title">One custom whole-world composition per render</strong>
                   <p data-hint>Render Studio uses the controls below. It does not use whichever Map Library view is currently selected.
@@ -2522,6 +2537,7 @@
                 <p class="side-note">Choose a caption or map element, then click the preview. You can also enter exact percentages in its controls.</p>
                 <img id="render-preview-img" class="render-preview-img hidden" alt="Render preview">
                 <div id="render-list" class="render-list"></div>
+                </fieldset>
               </div>
             </details>
 
@@ -4904,6 +4920,7 @@
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
   <script src="render-recipes.js"></script>
+  <script src="map-documents.js"></script>
   <script src="render-studio.js"></script>
   <script src="tester-reports.js"></script>
   <script src="tectonic-director.js"></script>

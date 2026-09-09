@@ -1,0 +1,244 @@
+/* Durable Render Studio documents. Each queued save owns its world and snapshot. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasMapDocuments = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  function create(context) {
+    const doc = context.document, win = context.window || globalThis;
+    const schedule = context.setTimeout || setTimeout, cancel = context.clearTimeout || clearTimeout;
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const node = id => doc.getElementById?.(id);
+    const sessions = new Map(), listeners = [];
+    let active = null, opening = null, generation = 0, alive = true;
+    function status(message) { if (node('map-document-status')) node('map-document-status').textContent = message; }
+    function busy(value) {
+      for (const id of ['render-composition-controls', 'map-document-select', 'map-document-name',
+        'btn-map-document-save', 'btn-map-document-copy', 'btn-map-document-restore', 'map-document-history']) {
+        if (node(id)) node(id).disabled = value;
+      }
+    }
+    function owns(session) { return alive && active === session && context.worldId() === session.world; }
+    function text(session) {
+      // Python and the editor serialize keys in different orders. Only values
+      // are edits; object-key order must not consume another saved version.
+      return JSON.stringify({name: session.name, settings: session.settings}, (_key, value) =>
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+    }
+    function dirty(session) { return session && text(session) !== session.savedText; }
+    async function api(world, query = '', body = null) {
+      const controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
+      const timer = controller ? schedule(() => controller.abort(), 30000) : null;
+      try {
+        const options = controller ? {signal: controller.signal} : {};
+        const response = body
+          ? await context.fetch(`/api/worlds/${encodeURIComponent(world)}/map-documents`, {
+            ...options, method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
+          })
+          : await context.fetch(`/api/worlds/${encodeURIComponent(world)}/map-documents${query}`, {...options, method: 'GET'});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Map documents could not be read or saved');
+        return result;
+      } finally { if (timer) cancel(timer); }
+    }
+    function options(select, rows, selected) {
+      if (!select) return;
+      select.replaceChildren();
+      for (const row of rows) {
+        const option = doc.createElement('option');
+        option.value = row.value; option.textContent = row.label; select.appendChild(option);
+      }
+      select.value = selected;
+    }
+    function controls(session) {
+      if (!owns(session)) return;
+      if (node('map-document-name')) node('map-document-name').value = session.name;
+      options(node('map-document-select'), session.rows.map(row => ({value: row.id, label: row.name})), session.id);
+      options(node('map-document-history'), [...session.history].reverse().map(row => ({
+        value: String(row.revision), label: `Version ${row.revision} · ${new Date(row.saved_at * 1000).toLocaleString()}`,
+      })), String(session.revision));
+    }
+    function accept(session, document) {
+      session.id = document.id; session.revision = document.revision;
+      session.history = document.history; session.name = document.name;
+      session.settings = clone(document.settings); session.savedText = text(session);
+      session.rows = [...session.rows.filter(row => row.id !== session.id), {
+        id: session.id, name: session.name, revision: session.revision,
+      }];
+    }
+    function display(session) {
+      if (!owns(session)) return;
+      context.apply(clone(session.settings));
+      controls(session); busy(false);
+      status(session.revision ? `Saved with this world · version ${session.revision}` : 'Saving this map with its world…');
+    }
+    function queue(session) {
+      if (session.timer) cancel(session.timer);
+      session.timer = schedule(() => { session.timer = null; flushSession(session); }, 700);
+    }
+    function changed() {
+      if (!active?.ready || !owns(active)) return;
+      active.settings = clone(context.snapshot());
+      if (dirty(active)) { status('Unsaved changes · saving…'); queue(active); }
+    }
+    async function flushSession(session) {
+      if (session.timer) cancel(session.timer);
+      session.timer = null;
+      if (session.task) {
+        if (!await session.task) return false;
+        return flushSession(session);
+      }
+      if (!dirty(session)) return true;
+      const sent = text(session), settings = clone(session.settings), name = session.name;
+      if (owns(session)) status('Saving map document…');
+      session.task = (async () => {
+        try {
+          const result = await api(session.world, '', {id: session.id, revision: session.revision, name, settings});
+          if (text(session) === sent) {
+            // Texture filenames become portable content references on the first save.
+            const texturesChanged = JSON.stringify(session.settings.textures) !== JSON.stringify(result.document.settings.textures);
+            accept(session, result.document);
+            if (texturesChanged && owns(session)) context.textures(clone(session.settings.textures));
+          } else {
+            session.revision = result.document.revision; session.history = result.document.history;
+            session.savedText = sent; // Never acknowledge edits made while the request was in flight.
+          }
+          if (owns(session)) {
+            controls(session);
+            status(dirty(session) ? 'Saving latest map edits…' : `Saved with this world · version ${session.revision}`);
+          }
+          return true;
+        } catch (error) {
+          if (owns(session)) status(`Map not saved: ${error.message} Use Save a copy or Export recipe to keep your edits.`);
+          return false;
+        } finally { session.task = null; }
+      })();
+      if (!await session.task) return false;
+      return dirty(session) ? flushSession(session) : true;
+    }
+    async function flush() {
+      if (opening) await opening;
+      if (active && !active.ready) return false;
+      changed();
+      const results = await Promise.all([...sessions.values()].map(flushSession));
+      return results.every(Boolean);
+    }
+    async function open(force = false, selected = null) {
+      const world = context.worldId();
+      if (!world || !alive) return;
+      if (!force && active?.world === world) return opening;
+      if (!force && active?.ready) flushSession(active);
+      const version = ++generation;
+      const initial = clone(context.snapshot());
+      const pending = sessions.get(world);
+      if (!force && pending && dirty(pending)) {
+        active = pending; display(pending); status('Unsaved map edits recovered from this open session. Retry Save now.'); return;
+      }
+      const session = {world, id: selected || 'composition', revision: 0, name: 'My map',
+        settings: initial, savedText: '', ready: false, rows: [], history: [], timer: null, task: null};
+      active = session; busy(true); status('Opening map documents…');
+      opening = (async () => {
+        try {
+          const index = await api(world);
+          if (version !== generation || !owns(session)) return;
+          session.rows = index.documents;
+          if (index.damaged.length) {
+            throw new Error('A map document is damaged. Its files were preserved; restore a project backup before editing.');
+          }
+          const selectedRow = index.documents.find(row => row.id === session.id);
+          if (selectedRow) {
+            const loaded = await api(world, `?id=${encodeURIComponent(session.id)}`);
+            if (version !== generation || !owns(session)) return;
+            accept(session, loaded.document);
+          } else if (selected) throw new Error('That document is no longer available');
+          session.ready = true; sessions.set(world, session);
+          display(session);
+          // The first save adopts the current legacy composition. Legacy browser
+          // recipes remain intact, and can be promoted with Save a copy.
+          if (!session.revision) await flushSession(session);
+        } catch (error) {
+          if (version === generation && owns(session)) {
+            session.ready = false; sessions.delete(world); busy(true);
+            status(`Map not opened: ${error.message} Choose Reopen saved to retry.`);
+          }
+        } finally { if (version === generation) opening = null; }
+      })();
+      return opening;
+    }
+    async function saveCopy() {
+      const session = active;
+      if (!session?.ready) return;
+      changed();
+      if (session.task) await session.task;
+      if (!owns(session)) return;
+      if (session.timer) cancel(session.timer);
+      session.timer = null;
+      const duplicate = {...session, id: win.crypto.randomUUID().replaceAll('-', ''), revision: 0,
+        name: `${session.name.slice(0, 73)} (copy)`, settings: clone(context.snapshot()),
+        savedText: '', history: [], task: null, timer: null};
+      busy(true);
+      const success = await flushSession(duplicate);
+      if (!owns(session)) return;
+      busy(false);
+      if (success) {
+        active = duplicate; sessions.set(duplicate.world, duplicate); display(duplicate);
+      } else status('The copy was not saved. Your current edits remain open; retry or export a recipe.');
+    }
+    async function switchDocument(identifier) {
+      const session = active;
+      if (!session?.ready) return;
+      changed();
+      if (!await flushSession(session)) { controls(session); return; }
+      if (owns(session)) await open(true, identifier);
+    }
+    async function reopen() {
+      if (active?.ready && dirty(active)) {
+        if (!await context.confirm({title: 'Reopen saved map?', description: 'Unsaved map edits will be replaced by the saved document. Save a copy first to keep them.', confirmLabel: 'Reopen saved'})) return;
+      }
+      const session = active;
+      if (session?.task) await session.task;
+      if (session?.timer) cancel(session.timer);
+      if (session) { session.timer = null; sessions.delete(session.world); }
+      await open(true, session?.revision ? session.id : null);
+    }
+    async function restore() {
+      const session = active, revision = Number(node('map-document-history')?.value);
+      if (!session?.ready || !revision || revision === session.revision) return;
+      changed();
+      if (!await flushSession(session) || !owns(session)) return;
+      busy(true);
+      try {
+        const result = await api(session.world, `?id=${encodeURIComponent(session.id)}&revision=${revision}`);
+        if (!owns(session)) return;
+        session.settings = result.document.settings;
+        context.apply(clone(session.settings));
+        await flushSession(session); // Restore creates a new version; later versions remain in history.
+      } catch (error) { if (owns(session)) status(`Version not restored: ${error.message}`); }
+      finally { if (owns(session)) busy(false); }
+    }
+    function listen(target, event, handler) {
+      target?.addEventListener?.(event, handler); listeners.push([target, event, handler]);
+    }
+    function init() {
+      listen(node('map-document-name'), 'input', event => {
+        if (!active?.ready || !owns(active)) return;
+        active.name = event.target.value; changed();
+      });
+      listen(node('btn-map-document-save'), 'click', flush);
+      listen(node('btn-map-document-copy'), 'click', saveCopy);
+      listen(node('btn-map-document-reopen'), 'click', reopen);
+      listen(node('btn-map-document-restore'), 'click', restore);
+      listen(node('map-document-select'), 'change', event => switchDocument(event.target.value));
+      listen(win, 'beforeunload', event => {
+        if ([...sessions.values()].some(dirty)) { event.preventDefault(); event.returnValue = ''; }
+      });
+    }
+    return {init, open, changed, flush, saveCopy, switchDocument, restore,
+      dirty: () => [...sessions.values()].some(dirty),
+      dispose() { alive = false; generation++; for (const session of sessions.values()) if (session.timer) cancel(session.timer);
+        listeners.splice(0).forEach(([target, event, fn]) => target?.removeEventListener?.(event, fn)); },
+    };
+  }
+  return {create};
+});

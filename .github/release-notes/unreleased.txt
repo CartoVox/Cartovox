@@ -1,5 +1,6 @@
 Upcoming — v0.8.2 (in development)
 
+- Render Studio maps now save with their world, including artwork and map textures. Save named copies, reopen maps, and restore recent versions. Project backups include these documents; conflicting saves preserve open edits and desktop closing waits for pending map saves.
 - Fixed the More menu beside Compare on candidate world cards being clipped by the card.
 - Drawing tool options and brush controls now scroll within their own rows on smaller screens; history, Close, and save controls remain reachable.
 - Added a visible Change map action in the import review, including while reading a file or after an import error.

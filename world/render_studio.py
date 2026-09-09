@@ -596,7 +596,8 @@ def _clean_layers(requested: Optional[Iterable[str]], base_id: str) -> List[str]
 
 
 def _clean_textures(textures: Optional[Dict[str, Any]],
-                    root: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+                    root: Optional[str] = None, *,
+                    world_dir: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
     cleaned: Dict[str, Dict[str, Any]] = {}
     for slot, value in (textures or {}).items():
         slot = str(slot)
@@ -605,13 +606,17 @@ def _clean_textures(textures: Optional[Dict[str, Any]],
             raise ValueError(f"no texture slot named {slot}")
         if isinstance(value, dict):
             name = value.get("name")
-            scale = float(value.get("scale", 1.0) or 1.0)
-            strength = float(value.get("strength", 1.0) or 1.0)
+            scale = float(value.get("scale", 1.0))
+            strength = float(value.get("strength", 1.0))
         else:
             name, scale, strength = value, 1.0, 1.0
         if not name:
             continue
-        path = resolve_texture(str(name), root)
+        if world_dir and str(name).startswith("document-"):
+            from .map_documents import resolve_texture as document_texture
+            path = document_texture(world_dir, str(name))
+        else:
+            path = resolve_texture(str(name), root)
         cleaned[slot] = {
             "name": str(name), "path": path,
             "scale": max(min(scale, 64.0), 0.05),
@@ -724,7 +729,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     chosen = cartography.ordered_layers(chosen, layer_order, LAYER_IDS)
     appearance = cartography.clean_appearance(appearance, LAYER_IDS)
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
-    resolved_textures = _clean_textures(textures, texture_root)
+    resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
     source = Source(world_dir)
     from .presentation import load_presentation

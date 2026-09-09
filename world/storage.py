@@ -66,7 +66,7 @@ AUTHORED_FILES = frozenset({
     "naming_overrides.json", "nation_brief.json", "climate_review.json",
     "custom_pois.json", "historical_maps.json", "notes.md",
 })
-AUTHORED_DIRS = frozenset({"tester_reports", "writing"})
+AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "codex_vault.zip", "realm_handbooks.zip", "vectors_bundle.zip",

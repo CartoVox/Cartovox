@@ -168,6 +168,13 @@ HOME = {
     "applied-edits-panel": "MODE:sculpt",
 
     # --- render studio ---------------------------------------------------
+    "map-document-select": "MODE:render",
+    "map-document-name": "MODE:render",
+    "map-document-history": "MODE:render",
+    "btn-map-document-save": "MODE:render",
+    "btn-map-document-copy": "MODE:render",
+    "btn-map-document-reopen": "MODE:render",
+    "btn-map-document-restore": "MODE:render",
     "render-studio": "MODE:render",
     "btn-render-preview": "MODE:render",
     "btn-render-bundle": "MODE:render",

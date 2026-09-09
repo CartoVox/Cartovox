@@ -1082,7 +1082,7 @@
       background = null;
     }
 
-    return {init, render, refresh: render, dispose};
+    return {init, render, refresh: render, resetHistory() { signature = ''; }, dispose};
   }
 
   return {validate, create, CAPTION_PATH_KINDS};

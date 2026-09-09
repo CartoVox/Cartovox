@@ -1171,6 +1171,7 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
 });
 
 const mapExportsDomain = window.AtlasMapExports.create({
+  flushDocuments: () => renderStudioDomain.flush(),
   document,
   state,
   fetch: (...args) => window.fetch(...args),

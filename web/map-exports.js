@@ -327,14 +327,19 @@
         }
       }
 
-      function exportProjectBackup(event) {
+      async function exportProjectBackup(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
           'Project backup needs a saved world',
           'Open a committed world before exporting its project backup.');
         if (worldId) {
+          if (context.flushDocuments && !await context.flushDocuments()) {
+            announce('unavailable', 'Map changes could not be saved',
+              'The backup was not started.', 'Return to Render Studio to retry saving or export your recipe.');
+            return;
+          }
           openExternal(
-            `/api/worlds/${worldId}/export/project_backup`, '_blank');
+            `/api/worlds/${worldId}/export/project_backup`, context.flushDocuments ? '_self' : '_blank');
         }
       }
 

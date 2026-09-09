@@ -86,6 +86,7 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
 
         def evaluate_js(self, script, callback):
             assert 'tracingDraftsDomain.flush()' in script
+            assert 'renderStudioDomain.flush()' in script
             self.callback = callback
             self.called.set()
 

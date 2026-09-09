@@ -81,6 +81,8 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     page.locator('#render-import-recipe').set_input_files(target)
     page.get_by_text('Recipe loaded. Save it to keep a named copy on this device.',exact=True).wait_for()
     assert page.locator('#btn-caption-undo').is_disabled()
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload();page=_open_render(atlas_page)
     assert page.get_by_label('Caption 1 curve (°)',exact=True).input_value()=='120'
     assert page.get_by_label('Caption 2 curve (°)',exact=True).is_disabled()

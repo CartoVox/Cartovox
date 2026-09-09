@@ -146,7 +146,7 @@
   }
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
-                   Blob: BlobType, request, requestConfirmation, settings}) {
+                   Blob: BlobType, request, requestConfirmation, settings, durable = false}) {
 
     /* Ask before throwing work away. Without a dialog to ask through (a
        headless test), the action simply runs. */
@@ -209,6 +209,7 @@
         layer_order: studio.layerOrder || studio.catalog.layers.map(x => x.id), detail: studio.detail}};
     }
     function persist() {
+      if (durable) return; // Project documents own current compositions; retain legacy data for migration.
       if (!state.activeWorldId || !studio.catalog || !studio.appearance) return;
       const entry = {world: state.activeWorldId, recipe: record('Last composition')};
       const signature = JSON.stringify(entry);
@@ -549,7 +550,17 @@
         finally { e.target.value = ''; }
       });
     }
-    return {init, render, persist, update, setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+    function loadDocument(settings) {
+      const safe = validate({format: FORMAT, version: 1, settings}, studio.catalog).settings;
+      captionUndo.length = captionRedo.length = 0;
+      Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
+        layerOrder: safe.layer_order, detail: safe.detail, resolution: settings.resolution,
+        textures: clone(settings.textures || {})});
+      objectEditor.resetHistory?.();
+      current = 'custom';
+      render();
+    }
+    return {init, render, persist, update, loadDocument, setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));

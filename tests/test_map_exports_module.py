@@ -71,6 +71,29 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
     }
 
 
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_backup_waits_for_document_save_and_keeps_original_requested_world():
+    result = _run("""
+      let release;const pending=new Promise(resolve=>release=resolve);
+      const controller=exportsModule.create({...base,flushDocuments:()=>pending});
+      const exporting=controller.exportProjectBackup();
+      const before=calls.length;state.activeWorldId='world-b';release(true);await exporting;
+      process.stdout.write(JSON.stringify({before,calls}));
+    """)
+    assert result == {'before': 0, 'calls': [
+        ['open', '/api/worlds/world-a/export/project_backup', '_self']]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_backup_failure_preserves_edits_and_does_not_start_download():
+    result = _run("""
+      const controller=exportsModule.create({...base,flushDocuments:async()=>false});
+      await controller.exportProjectBackup();process.stdout.write(JSON.stringify(calls));
+    """)
+    assert result[0][:3] == ['announce', 'unavailable', 'Map changes could not be saved']
+    assert all(row[0] != 'open' for row in result)
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_mercator_rejects_unsupported_layers_and_opens_supported_source():
     result = _run("""

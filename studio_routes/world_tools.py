@@ -41,6 +41,22 @@ def _query_value(query: Query, name: str) -> str:
     return str(values[0]) if values else ""
 
 
+def get_map_documents(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str], _context: Context) -> JsonResponse:
+    from world import map_documents
+    try:
+        identifier = _query_value(query, "id")
+        if not identifier:
+            return JsonResponse(map_documents.list_documents(world_dir))
+        revision = _query_value(query, "revision")
+        return JsonResponse({"document": map_documents.read_document(
+            world_dir, identifier, int(revision) if revision else None)})
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_render_list(_world_id: str, world_dir: str, _query: Query,
                     _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
@@ -125,6 +141,7 @@ def get_unknown_tool(_world_id: str, _world_dir: str, _query: Query,
 
 
 WORLD_TOOL_ROUTES = (
+    _world_route("/api/worlds/{world_id}/map-documents", "map-documents", get_map_documents),
     _world_route("/api/worlds/{world_id}/render-studio/renders",
                  "render-studio/renders", get_render_list),
     _world_route("/api/worlds/{world_id}/render-studio/job",

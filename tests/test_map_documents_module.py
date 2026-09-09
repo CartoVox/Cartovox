@@ -1,0 +1,114 @@
+"""Exercise async saves through the editor's public interface."""
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+NODE = shutil.which('node')
+MODULE = Path(__file__).resolve().parents[1] / 'web/map-documents.js'
+pytestmark = pytest.mark.skipif(not NODE, reason='node is required')
+
+
+def run(script):
+    harness = r'''
+    const assert=require('node:assert/strict'), api=require(process.argv[1]);
+    const copy=x=>JSON.parse(JSON.stringify(x));
+    let world='first', settings={detail:0,textures:{}}, fail=false, hold=null;
+    const stored=new Map(), calls=[], applied=[];
+    const context={document:{getElementById:()=>null},window:{crypto:{randomUUID:()=> 'copy-id'}},
+      worldId:()=>world,snapshot:()=>settings,apply:x=>{settings=x;applied.push(copy(x));},
+      textures:x=>settings.textures=x,confirm:async()=>true,
+      setTimeout:()=>1,clearTimeout:()=>{},
+      fetch:async(url,options)=>{
+        const key=url.split('/')[3];
+        if(!options.body){
+          if(fail)return {ok:false,json:async()=>({error:'offline'})};
+          const rows=[...stored.values()].filter(x=>x.world===key);
+          const id=new URL(url,'http://test').searchParams.get('id');
+          return {ok:true,json:async()=>id?{document:copy(rows.find(x=>x.id===id))}:
+            {documents:rows.map(x=>({id:x.id,name:x.name,revision:x.revision})),damaged:[]}};
+        }
+        const body=JSON.parse(options.body);calls.push({world:key,...copy(body)});
+        if(hold){const waiting=hold;hold=null;await waiting;}
+        const previous=stored.get(key+'/'+body.id);
+        if(fail||body.revision!==(previous?.revision||0))return {ok:false,json:async()=>({error:'conflict'})};
+        const value={...body,world:key,revision:body.revision+1,history:[{revision:body.revision+1,saved_at:1}]};
+        stored.set(key+'/'+body.id,value);
+        return {ok:true,json:async()=>({document:copy(value)})};
+      }};
+    const editor=api.create(context);
+    (async()=>{SCRIPT})().catch(error=>{console.error(error);process.exitCode=1;});
+    '''.replace('SCRIPT', script)
+    result = subprocess.run([NODE, '-e', harness, str(MODULE)], text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
+def test_initial_migration_and_reopen_use_project_not_browser_composition():
+    run('''
+      settings.detail=.2;await editor.open();
+      assert.equal(calls.length,1);assert.equal(calls[0].revision,0);
+      world='second';settings.detail=.4;await editor.open();
+      world='first';settings.detail=.9;await editor.open();
+      assert.equal(settings.detail,.2);assert.equal(calls.length,2);
+    ''')
+
+
+def test_edits_during_save_are_serialized_with_new_revision():
+    run('''
+      await editor.open();settings.detail=.3;editor.changed();
+      let release;hold=new Promise(resolve=>release=resolve);
+      const saving=editor.flush();await Promise.resolve();await Promise.resolve();
+      settings.detail=.7;editor.changed();release();assert.equal(await saving,true);
+      assert.deepEqual(calls.map(x=>x.revision),[0,1,2]);
+      assert.equal(stored.get('first/composition').settings.detail,.7);
+      assert.equal(editor.dirty(),false);
+    ''')
+
+
+def test_failed_save_retains_edits_and_save_copy_recovers_from_conflict():
+    run('''
+      await editor.open();stored.get('first/composition').revision=2;
+      settings.detail=.8;assert.equal(await editor.flush(),false);
+      assert.equal(editor.dirty(),true);await editor.saveCopy();
+      assert.equal(stored.get('first/copyid').settings.detail,.8);
+      assert.equal(stored.get('first/composition').settings.detail,0);
+      assert.equal(editor.dirty(),false);
+    ''')
+
+
+def test_world_switch_never_sends_queued_edits_to_wrong_world():
+    run('''
+      await editor.open();settings.detail=.8;editor.changed();
+      let release;hold=new Promise(resolve=>release=resolve);
+      const saving=editor.flush();await Promise.resolve();await Promise.resolve();
+      world='second';settings={detail:.1,textures:{}};await editor.open();
+      release();await saving;await editor.flush();
+      assert.equal(stored.get('first/composition').settings.detail,.8);
+      assert.equal(stored.get('second/composition').settings.detail,.1);
+    ''')
+
+
+def test_failed_open_never_overwrites_project_and_blocks_close_flush():
+    run('''
+      fail=true;await editor.open();assert.equal(await editor.flush(),false);
+      assert.equal(calls.length,0);assert.equal(applied.length,0);
+    ''')
+
+
+def test_equivalent_settings_key_order_does_not_create_a_version():
+    run('''
+      await editor.open();settings={textures:{},detail:0};
+      editor.changed();assert.equal(await editor.flush(),true);
+      assert.equal(calls.length,1);assert.equal(editor.dirty(),false);
+    ''')
+
+
+def test_failed_editor_application_cannot_overwrite_loaded_document_on_close():
+    run('''
+      await editor.open();world='second';settings.detail=.4;await editor.open();
+      world='first';settings.detail=.9;context.apply=()=>{throw Error('unsupported editor data');};
+      await editor.open();assert.equal(await editor.flush(),false);
+      assert.equal(stored.get('first/composition').settings.detail,0);
+      assert.equal(calls.length,2);
+    ''')

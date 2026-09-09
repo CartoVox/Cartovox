@@ -29,7 +29,7 @@ def _dispatch(root: Path, suffix: str, query=None, context=None):
 
 def test_world_tool_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_TOOL_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 8
+    assert len(patterns) == len(set(patterns)) == 9
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

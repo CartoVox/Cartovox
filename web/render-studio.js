@@ -36,7 +36,21 @@
         document: doc, studio, state, changed: () => { renderTextures(); refreshPlan(); },
         storage: context.storage, URL: objectUrl,
         Blob: context.Blob || globalThis.Blob, request,
+        durable: Boolean(globalThis.AtlasMapDocuments),
         requestConfirmation: context.requestConfirmation, settings: payload,
+      });
+      const documents = globalThis.AtlasMapDocuments?.create({
+        document: doc, window: context.window || globalThis, fetch: request,
+        worldId: () => state.activeWorldId, snapshot: payload,
+        confirm: context.requestConfirmation || (async () => false),
+        apply(settings) {
+          recipes?.loadDocument(settings);
+          renderTextures();
+          const resolution = doc.getElementById?.('render-resolution');
+          if (resolution) resolution.value = studio.resolution;
+          refreshPlan();
+        },
+        textures(textures) { studio.textures = textures; renderTextures(); },
       });
       const ownedListeners = [];
       let initialized = false;
@@ -146,6 +160,7 @@
         }
         renderTextures();
         recipes?.render();
+        documents?.open();
       }
 
       function handleLayerChange(event) {
@@ -164,7 +179,7 @@
         const catalog = studio.catalog;
         if (!host || !catalog) return;
         host.innerHTML = '';
-        if (!catalog.textures.length) {
+        if (!catalog.textures.length && !Object.keys(studio.textures).length) {
           const note = doc.createElement('p');
           note.className = 'side-note';
           note.textContent = 'No textures yet. Drop PNG or JPEG tiles into '
@@ -190,6 +205,12 @@
               `${texture.name} (${texture.width}×${texture.height})`;
             choose.appendChild(option);
           });
+          const savedName = studio.textures[slot]?.name;
+          if (savedName && !catalog.textures.some(texture => texture.name === savedName)) {
+            const option = doc.createElement('option');
+            option.value = savedName; option.textContent = 'Saved project texture';
+            choose.appendChild(option);
+          }
           choose.value = studio.textures[slot]?.name || '';
           const strength = doc.createElement('input');
           strength.type = 'range';
@@ -260,6 +281,7 @@
 
       async function refreshPlan() {
         recipes?.persist();
+        documents?.changed();
         if (recipes) doc.getElementById?.('render-preview-img')?.classList.add('hidden');
         const honesty = doc.getElementById?.('render-honesty');
         const warnings = doc.getElementById?.('render-warnings');
@@ -581,6 +603,7 @@
           await loadCatalog();
           if (!initialized || version !== openVersion) return;
           renderControls();
+          await documents?.open();
           await refreshPlan();
           if (!initialized || version !== openVersion) return;
           await loadList();
@@ -638,6 +661,7 @@
         listen(textures, 'change', handleTextureChange);
         listen(doc.getElementById?.('render-list'), 'click', handleListClick);
         recipes?.init();
+        documents?.init();
         return controller;
       }
 
@@ -652,6 +676,7 @@
         stopPolling();
         revokePreview();
         recipes?.dispose();
+        documents?.dispose();
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(
@@ -677,6 +702,7 @@
         viewTitle,
         viewOutput,
         open,
+        flush: () => documents?.flush() || Promise.resolve(true),
         isInitialized: () => initialized,
       });
       return controller;
