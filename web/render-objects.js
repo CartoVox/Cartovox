@@ -14,6 +14,7 @@
   const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
   const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
   const referenceTools = isNode ? require('./render-reference.js') : globalThis.AtlasRenderReference;
+  const styleTools = isNode ? require('./render-object-style.js') : globalThis.AtlasObjectStyle;
   const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
@@ -129,7 +130,7 @@
     const listeners = [], undo = [], redo = [];
     const selection = new Set();
     let artId = '', draft = [], draftKind = 'path', drawing = false, draftBrush = false, draftErase = false;
-    let transformDrag = null;
+    let transformDrag = null, copiedStyle = null, stylePreview = null;
     let referenceLoad = 0, placingReference = false, referenceAlignment = null;
     let groupScope = [], groupOwner = null, groupPage = 0;
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
@@ -177,6 +178,7 @@
       redo.length = 0;
     }
     function commit() {
+      stylePreview=null;
       referenceAlignment=null;
       if (node('render-arrange-status')) node('render-arrange-status').textContent='';
       if (transformDrag) finishTransform(true);
@@ -361,6 +363,7 @@
       drawn.clear();
       const stage = canvas();
       if (!stage || !studio.catalog) return;
+      syncStyle();
       stage.replaceChildren();
       stage.setAttribute('viewBox', `0 0 1000 ${canvasHeight()}`);
       stage.style.aspectRatio = String(1000 / canvasHeight());
@@ -392,7 +395,7 @@
         stage.append(group);
       }
       for (const item of ordered()) {
-        if (item.visible) drawObject(transformDrag?.preview.get(item.id) || item, group, defs, spec, pixelScale);
+        if (item.visible) drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || item, group, defs, spec, pixelScale);
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (draft.length) {
@@ -494,6 +497,7 @@
       draw();
     }
     function pickPivot(){
+      cancelStylePreview();
       if(!transformable()||mode()!=='select')return;
       if(transformDrag)finishTransform(true);
       cancelReferenceAlignment(false);placingReference=false;pickingPivot=true;syncPivot();pivotStatus('Click a point on the canvas to set the pivot. Escape cancels; the current pivot stays unchanged.');
@@ -502,7 +506,7 @@
     function drawTransformHandles(stage, pixelScale) {
       syncPivot();
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent='';
-      if (referenceAlignment || mode() !== 'select' || !transformable() || maskDrag || drawing) return;
+      if (stylePreview || referenceAlignment || mode() !== 'select' || !transformable() || maskDrag || drawing) return;
       const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
       const frame = transforms.frame(values, canvasHeight());
       const geometry = {...frame};
@@ -797,6 +801,8 @@
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
       if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
+        stylePreview=null;
+        if(node('render-style-status'))node('render-style-status').textContent='';
         groupOwner = studio.appearance;
         undo.length = redo.length = 0;
         selected = ''; groupScope = []; groupPage=0;node('render-group-search').value='';node('render-group-name-status').textContent=''; referenceLoad++; placingReference=false; referenceAlignment=null;
@@ -859,6 +865,7 @@
     }
 
     function select(id, extend = false) {
+      cancelStylePreview();
       if (transformDrag) finishTransform(true);
       const item = objects().find(o => o.id === id);
       if (!item) return;
@@ -953,6 +960,48 @@
       }
     }
 
+    function styleSelectionKey(){return JSON.stringify([[...selection].sort(),groupScope,mode()]);}
+    function styleStatus(text){node('render-style-status').textContent=text;}
+    function styleGroups(){return Object.keys(styleTools.FIELDS).filter(key=>node('render-style-'+key).checked);}
+    function syncStyle(){
+      if(stylePreview&&(stylePreview.owner!==studio.appearance||stylePreview.key!==styleSelectionKey()||!transformable())){stylePreview=null;styleStatus('Style preview cancelled because the selection or map changed.');}
+      node('btn-style-copy').disabled=!current()||!!stylePreview;
+      node('btn-style-clear').disabled=!copiedStyle;
+      const ready=transformable()&&mode()==='select';
+      node('btn-style-preview').disabled=!copiedStyle||!ready||!styleGroups().length;
+      node('render-style-source').textContent=copiedStyle?'Copied from '+copiedStyle.name+'. This snapshot stays unchanged if its source is edited.':'No style copied yet. Select a source object, then copy its style.';
+      node('render-style-preview-controls').hidden=!stylePreview;
+      if(stylePreview)node('render-style-preview-status').textContent=`Preview only: ${stylePreview.count} of ${stylePreview.items.size} selected objects will change (${stylePreview.groups.map(key=>styleTools.LABELS[key]).join(', ')}). Apply or cancel.`;
+      if(copiedStyle&&!ready&&!stylePreview)styleStatus('Choose complete visible, unlocked objects or groups in Select and move.');
+    }
+    function cancelStylePreview(){if(!stylePreview)return;stylePreview=null;styleStatus('Style preview cancelled. No style changes saved.');syncStyle();draw();}
+    function copyStyle(){
+      const item=current();if(!item)return;
+      copiedStyle=styleTools.capture(item);stylePreview=null;
+      const list=node('render-style-values');list.replaceChildren();
+      for(const [key,fields]of Object.entries(styleTools.FIELDS)){const term=doc.createElement('dt'),detail=doc.createElement('dd');term.textContent=styleTools.LABELS[key];detail.textContent=fields.map(field=>field.replaceAll('_',' ')+': '+copiedStyle.values[field]).join(' · ');list.append(term,detail);}
+      styleStatus('Style copied from '+item.name+'. Select targets, choose properties and preview.');syncStyle();
+    }
+    function previewStyle(){
+      if(!copiedStyle||!transformable()||mode()!=='select')return;
+      finishTransform(true);cancelReferenceAlignment(false);placingReference=false;pickingPivot=false;stylePreview=null;cancelDrawing();
+      try{
+        const groups=styleGroups(),original=chosen(),proposed=styleTools.transfer(copiedStyle,original,groups);
+        const replacements=new Map(proposed.map(item=>[item.id,item]));
+        const validated=validate(objects().map(item=>replacements.get(item.id)||item),studio.catalog,assets());
+        const items=new Map(validated.filter(item=>selection.has(item.id)).map(item=>[item.id,item]));
+        const fields=groups.flatMap(key=>styleTools.FIELDS[key]);
+        const count=original.filter(item=>fields.some(field=>item[field]!==items.get(item.id)[field])).length;
+        if(!count){styleStatus('Selected objects already have these style values. Nothing changed.');syncStyle();draw();return;}
+        stylePreview={owner:studio.appearance,key:styleSelectionKey(),items,count,groups};
+        styleStatus('Preview ready on the canvas. Apply to keep it.');draw();canvas().focus({preventScroll:true});canvas().scrollIntoView({block:'center'});
+      }catch(error){styleStatus(error.message);syncStyle();draw();}
+    }
+    function applyStyle(){
+      syncStyle();const preview=stylePreview;if(!preview)return;
+      stylePreview=null;
+      if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);})){styleStatus('Style applied to '+preview.count+' objects. Undo restores their previous appearance.');}
+    }
     function referenceStatus(text){node('render-reference-status').textContent=text;}
     function cancelReferenceAlignment(announce=true){
       if(!referenceAlignment)return;
@@ -960,6 +1009,7 @@
       if(announce)referenceStatus('Reference alignment cancelled. The saved transform is unchanged.');
     }
     function startReferenceAlignment(){
+      cancelStylePreview();
       const ref=studio.appearance.reference;if(!ref)return;
       if(!ref.visible||ref.opacity===0){referenceStatus('Show the reference in the editor with opacity above zero before aligning it.');return;}
       finishTransform(true);cancelDrawing();placingReference=false;pickingPivot=false;
@@ -1136,6 +1186,7 @@
       event.stopPropagation();
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
+      if(stylePreview){cancelStylePreview();return;}
       if (transformDrag || drag || maskDrag) return;
       if(referenceAlignment){chooseReferencePoint(transformPoint(event));return;}
       if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...studio.appearance.reference,x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
@@ -1270,6 +1321,7 @@
     function onKeyDown(event) {
       // The canvas is focusable: the pointer tools have keyboard equivalents.
       if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
+      if(stylePreview){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelStylePreview();}return;}
       if (transformDrag) {
         if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
         return;
@@ -1729,7 +1781,7 @@
         draw();
       });
       listen('render-object-snap', 'change', draw);
-      listen('render-object-mode', 'change', () => { cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); });
+      listen('render-object-mode', 'change', () => { cancelStylePreview(); cancelReferenceAlignment(); finishTransform(true); cancelDrawing(); structureStatus(); });
       listen('render-curve-anchor', 'change', event => {
         activeVertex = Number(event.target.value);
         fields();
@@ -1781,6 +1833,13 @@
       listen('btn-group-next','click',()=>{groupPage++;renderGroupNavigator();});
       listen('btn-group-name','click',renameSelectedGroup);
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
+      listen('btn-style-copy','click',copyStyle);
+      listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');draw();});
+      listen('btn-style-preview','click',previewStyle);
+      listen('btn-style-apply','click',applyStyle);
+      listen('btn-style-cancel','click',cancelStylePreview);
+      for(const key of Object.keys(styleTools.FIELDS))listen('render-style-'+key,'change',()=>{cancelStylePreview();syncStyle();});
+      listen('render-style-preview-controls','keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelStylePreview();canvas().focus({preventScroll:true});}});
       listen('btn-group-enter','click',enterGroup);
       listen('btn-group-parent','click',()=>leaveGroup());
       listen('btn-group-root','click',()=>leaveGroup(true));
@@ -1848,6 +1907,7 @@
       transformDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
+      copiedStyle=null;stylePreview=null;
       alive = false; referenceLoad++; placingReference=false; referenceAlignment=null;
       structure = null; structureLoad++;
       cancelFrame();

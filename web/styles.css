@@ -8977,3 +8977,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-group-tree { width: 100%; max-width: 100%; min-height: 180px; }
 #render-group-search, #render-group-name { width: 100%; min-width: 0; }
 #render-group-controls { overflow-wrap: anywhere; }
+
+#render-object-style-controls fieldset { min-width: 0; }
+#render-object-style-controls fieldset label { display: block; margin: 8px 0; }
+#render-style-values { overflow-wrap: anywhere; }
+#render-style-preview-controls { border: 1px solid var(--line-strong); padding: 12px; border-radius: 8px; margin: 12px 0; }
+
+#render-object-style-controls, #render-style-preview-controls { overflow-wrap: anywhere; }

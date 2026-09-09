@@ -2512,6 +2512,12 @@
                     <button id="btn-reference-align-apply" type="button" class="btn btn-primary btn-sm">Apply reference alignment</button>
                     <button id="btn-reference-align-cancel" type="button" class="btn btn-ghost btn-sm">Cancel reference alignment</button>
                   </div>
+                  <div id="render-style-preview-controls" hidden>
+                    <p id="render-style-preview-status" role="status" aria-live="polite"></p>
+                    <button id="btn-style-apply" type="button" class="btn btn-primary btn-sm">Apply style to selection</button>
+                    <button id="btn-style-cancel" type="button" class="btn btn-ghost btn-sm">Cancel style preview</button>
+                    <p>The editor shows the proposed style. Apply to save it; Escape cancels. Export and saved-map actions use the current artwork until Apply.</p>
+                  </div>
                   <p id="render-side-handle-help" role="status"></p>
                   <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Choose a custom origin under Transform pivot below. Exact positions and transforms are also available.</p>
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
@@ -2616,6 +2622,22 @@
                       <p class="side-note">100 entries and 256 MiB including trash. Removal never changes placed map objects. Export structure files to transfer library entries; map backups carry placed copies, not the shared library catalog.</p>
                     </details>
                     <p class="side-note">Copies keep hidden objects and locks. Original inner groups are preserved. Uncheck grouping to place separate outer groups. Object masks travel with structures; Erase earlier artwork objects cannot be included. Loaded pieces are session-only until placed, exported or saved to the library.</p>
+                  </details>
+                  <details id="render-object-style-controls"><summary>Copy artwork style</summary>
+                    <p>Apply any pending object-field edits, then copy the active object's style and select the objects or complete groups to restyle. The copied values stay available while this editor is open.</p>
+                    <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm">Clear copied style</button></div>
+                    <p id="render-style-source" role="status"></p>
+                    <fieldset><legend>Style properties to paste</legend>
+                      <label><input id="render-style-colors" type="checkbox" checked> Colors (ink and fill)</label>
+                      <label><input id="render-style-lines" type="checkbox" checked> Line width and pattern</label>
+                      <label><input id="render-style-opacity" type="checkbox" checked> Object opacity</label>
+                      <label><input id="render-style-effects" type="checkbox" checked> Soft edges and shadow</label>
+                      <label><input id="render-style-blend" type="checkbox"> Blend mode (can erase earlier artwork)</label>
+                    </fieldset>
+                    <details><summary>Copied style values</summary><dl id="render-style-values"></dl></details>
+                    <button id="btn-style-preview" type="button" class="btn btn-ghost btn-sm">Preview style on selection</button>
+                    <p id="render-style-status" role="status" aria-live="polite"></p>
+                    <p>Color and line settings affect vector artwork. Image pixels, textures and masks stay with each target; layer filters and textures may override colors. Names, placement, groups, visibility and locks are preserved. Blending is excluded unless selected above.</p>
                   </details>
                   <details id="render-group-controls"><summary>Nested groups</summary>
                     <p>Grouping keeps existing groups inside the new group, up to eight levels. Ungroup removes one level and keeps inner groups. Enter a group to select, arrange or transform its contents independently.</p>
@@ -5132,7 +5154,7 @@
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>
-  <script src="render-reference.js"></script><script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-objects.js"></script>
+  <script src="render-reference.js"></script><script src="render-groups.js"></script><script src="render-transforms.js"></script><script src="render-object-style.js"></script><script src="render-objects.js"></script>
   <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
