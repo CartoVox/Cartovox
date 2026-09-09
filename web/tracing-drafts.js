@@ -1,0 +1,169 @@
+/* Durable tracing sessions and portable files. The server owns recovery storage. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasTracingDrafts = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const MAX_BYTES = 96 * 1024 * 1024;
+  function create(context) {
+    const doc = context.document;
+    const win = context.window || globalThis;
+    const schedule = context.setTimeout || setTimeout;
+    const cancel = context.clearTimeout || clearTimeout;
+    let id = null, revision = 0, savedText = '', timer = null, task = null, initialized = false;
+    let generation = 0;
+    const node = name => doc.getElementById(name);
+    const uuid = () => win.crypto.randomUUID().replaceAll('-', '');
+    function status(message) {
+      const el = node('tracing-draft-status');
+      if (el) el.textContent = message;
+    }
+    async function api(body) {
+      const controller = win.AbortController ? new win.AbortController() : null;
+      const timeout = controller ? schedule(() => controller.abort(), 60000) : null;
+      try {
+        const response = await context.fetch('/api/tracing-drafts', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not read or save tracing drafts');
+        return data;
+      } finally { if (timeout) cancel(timeout); }
+    }
+    function current() { return context.getDraft(false); }
+    function dirty() {
+      const draft = current();
+      return Boolean(draft && JSON.stringify(draft) !== savedText);
+    }
+    function start(meta = {}) {
+      if (timer) cancel(timer);
+      timer = null;
+      generation++;
+      id = meta.id || uuid(); revision = meta.revision || 0;
+      savedText = revision ? JSON.stringify(current()) : '';
+      status(revision ? 'Tracing draft saved on this device' : 'Saving tracing draft…');
+      changed();
+    }
+    function changed() {
+      if (!id || timer) return;
+      timer = schedule(() => { timer = null; flush(); }, 1000);
+    }
+    async function flush() {
+      if (timer) cancel(timer);
+      timer = null;
+      if (task) {
+        const success = await task;
+        if (!success) return false;
+        return flush();
+      }
+      const draft = current();
+      if (!draft || !id) return true;
+      const text = JSON.stringify(draft);
+      if (text === savedText) return true;
+      const session = generation;
+      status('Saving tracing draft…');
+      task = (async () => {
+        try {
+          const data = await api({ action: 'save', id, revision,
+            draft: revision ? draft : context.getDraft(true) });
+          if (session !== generation) return false;
+          revision = data.revision;
+          savedText = text;
+          status(dirty() ? 'Saving latest tracing edits…' : 'Tracing draft saved on this device');
+          return true;
+        } catch (error) {
+          status(`Draft not saved: ${error.message}. Use Save draft file to keep a copy.`);
+          return false;
+        } finally { task = null; }
+      })();
+      const success = await task;
+      // A stroke may finish while the preceding snapshot is being written.
+      if (success && dirty()) changed();
+      return success;
+    }
+    async function settle() {
+      if (!await flush()) return false;
+      return dirty() ? settle() : true;
+    }
+    function download() {
+      const draft = context.getDraft(true);
+      if (!draft) return false;
+      const blob = new win.Blob([JSON.stringify(draft)], { type: 'application/json' });
+      if (blob.size > MAX_BYTES) {
+        status('Draft exceeds 96 MB. The open trace is unchanged; reduce undo history or use a smaller reference image.');
+        return false;
+      }
+      const url = win.URL.createObjectURL(blob);
+      const link = doc.createElement('a');
+      link.href = url;
+      link.download = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.atlas-trace.json`;
+      link.click();
+      schedule(() => win.URL.revokeObjectURL(url), 1000);
+      return true;
+    }
+    async function restore(draft) {
+      if (!await settle()) throw new Error('The current trace has unsaved edits. Close this list and use Save draft file or retry Save now before switching sessions');
+      const restored = await context.restoreDraft(draft);
+      if (!restored) throw new Error('The reference image could not be opened; your current trace was kept');
+      node('tracing-drafts-modal')?.classList.add('hidden');
+      return true;
+    }
+    async function loadFile(file) {
+      if (!file) return false;
+      try {
+        if (file.size > MAX_BYTES) throw new Error('Tracing draft files must be smaller than 96 MB');
+        const parsed = JSON.parse(await file.text());
+        // Validate the complete portable file before changing any live editor state.
+        const { draft } = await api({ action: 'validate', draft: parsed });
+        return await restore({ ...draft, id: uuid(), revision: 0 });
+      } catch (error) {
+        const el = node('tracing-drafts-message');
+        if (el) el.textContent = `Could not load draft: ${error.message}. Your current trace is unchanged.`;
+        return false;
+      }
+    }
+    async function openLibrary() {
+      node('tracing-drafts-modal')?.classList.remove('hidden');
+      const list = node('tracing-drafts-list');
+      const message = node('tracing-drafts-message');
+      list.replaceChildren(); message.textContent = 'Loading saved tracing sessions…';
+      try {
+        await settle();
+        const data = await api({ action: 'list' });
+        message.textContent = data.damaged ? `${data.damaged} unreadable draft file(s) were preserved. You can load a saved copy below.`
+          : data.drafts.length ? 'Choose a tracing session to continue.' : 'No saved tracing sessions yet. Start tracing a map, or load a draft file.';
+        for (const row of data.drafts) {
+          const button = doc.createElement('button');
+          button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
+          button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()}`;
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try { await restore((await api({ action: 'read', id: row.id })).draft); }
+            catch (error) { message.textContent = `Could not open draft: ${error.message}`; }
+            finally { button.disabled = false; }
+          });
+          list.append(button);
+        }
+      } catch (error) { message.textContent = `Could not list drafts: ${error.message}. You can still load a draft file.`; }
+    }
+    function init() {
+      if (initialized) return;
+      initialized = true;
+      doc.querySelectorAll('[data-open-tracing-drafts]').forEach(el => el.addEventListener('click', openLibrary));
+      node('tracing-drafts-close')?.addEventListener('click', () => node('tracing-drafts-modal').classList.add('hidden'));
+      node('tracing-draft-download')?.addEventListener('click', download);
+      node('tracing-draft-retry')?.addEventListener('click', () => settle());
+      node('tracing-draft-file')?.addEventListener('change', event => {
+        const file = event.target.files?.[0]; event.target.value = ''; loadFile(file);
+      });
+      doc.addEventListener('visibilitychange', () => { if (doc.hidden) flush(); });
+      win.addEventListener('beforeunload', event => {
+        if (dirty()) { flush(); event.preventDefault(); event.returnValue = ''; }
+      });
+    }
+    return { start, changed, flush: settle, download, loadFile, openLibrary, init,
+      identity: () => ({ id, revision }), dirty };
+  }
+  return { create, MAX_BYTES };
+});

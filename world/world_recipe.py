@@ -116,6 +116,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
     complete_world = bool(completion.get("enabled"))
     interpretation: Dict[str, Any] = {
         "kind": str(report.get("using_kind") or ""),
+        "crop_frame": (report.get("source_frame") or {}).get("applied", True),
         "sea_level": float(report.get("sea_level", 0.5) or 0.5),
         "ocean_sensitivity": float(
             (report.get("interpretation") or {}).get("ocean_sensitivity")
@@ -149,6 +150,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
         # used, already placed on the world canvas. Reading it back is a
         # plain mask or heightfield read, without a second placement.
         interpretation["complete_world"] = False
+        interpretation["crop_frame"] = False
         if interpretation["kind"] in ("colour-map", "hypsometric-map",
                                       "contour-map", "transparent-mask"):
             interpretation["kind"] = "land-water"
@@ -371,6 +373,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         "data_url": data_url,
         "interpretation": {
             "kind": kind,
+            "crop_frame": interpretation_raw.get("crop_frame") is not False,
             "sea_level": min(0.99, max(0.01, sea_level)),
             "ocean_sensitivity": min(0.45, max(0.08, ocean)),
             "operations": operations,

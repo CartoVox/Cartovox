@@ -139,7 +139,8 @@ def _bounded_numeric(array: np.ndarray) -> Tuple[np.ndarray, List[int]]:
     return values, original_shape
 
 def read_source(data: bytes, filename: str = "", *,
-                max_source_bytes: int = MAX_SOURCE_BYTES) -> Dict[str, Any]:
+                max_source_bytes: int = MAX_SOURCE_BYTES,
+                crop_frame: bool = True) -> Dict[str, Any]:
     """Decode an uploaded file into a normalised working field.
 
     Returns the field scaled to 0..1 for images, or metres for numeric data,
@@ -268,6 +269,20 @@ def read_source(data: bytes, filename: str = "", *,
             working = ImageOps.exif_transpose(image).convert("RGBA")
             if image.getexif().get(274) in {5, 6, 7, 8}:
                 shape.reverse()
+            from .outline_detection import map_content_bounds
+            bounds = map_content_bounds(np.asarray(working)[..., :3])
+            frame = None
+            if bounds and np.asarray(working)[..., 3].min() == 255:
+                left, top, right, bottom = bounds
+                frame = {
+                    "bounds": [round(left * shape[1] / working.width),
+                               round(top * shape[0] / working.height),
+                               round(right * shape[1] / working.width),
+                               round(bottom * shape[0] / working.height)],
+                    "applied": bool(crop_frame),
+                }
+                if crop_frame:
+                    working = working.crop(bounds)
             rgba = np.asarray(working, dtype=np.float32) / 255.0
             rgb = rgba[..., :3]
             alpha = rgba[..., 3]
@@ -279,7 +294,8 @@ def read_source(data: bytes, filename: str = "", *,
     return {"kind": "image", "field": luminance, "rgb": rgb,
             "alpha": alpha, "shape": shape,
             "working_shape": [int(v) for v in luminance.shape],
-            "units": "0 to 1", "source_mode": original_mode}
+            "units": "0 to 1", "source_mode": original_mode,
+            "frame": frame}
 
 
 def _colour_complexity(rgb: np.ndarray) -> Tuple[float, int]:
@@ -1165,7 +1181,8 @@ def inspect(data: bytes, filename: str = "",
             complete_world: Optional[bool] = None,
             coverage_fraction: float = 0.68,
             centre_latitude: float = 0.0,
-            completion_fill: str = "generated") -> Dict[str, Any]:
+            completion_fill: str = "generated",
+            crop_frame: bool = True) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
     Returns nothing but JSON-safe values — the rasters stay here, because a
@@ -1173,7 +1190,7 @@ def inspect(data: bytes, filename: str = "",
     a megabyte of floats to a browser.
     """
     source = read_source(
-        data, filename, max_source_bytes=max_source_bytes)
+        data, filename, max_source_bytes=max_source_bytes, crop_frame=crop_frame)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
                      ocean_sensitivity=ocean_sensitivity)
     resolved = result["using_kind"]
@@ -1187,6 +1204,12 @@ def inspect(data: bytes, filename: str = "",
                         "working_shape": source.get("working_shape",
                                                     source["shape"]),
                         "units": source["units"]}
+    result["source"]["frame"] = source.get("frame")
+    if (source.get("frame") or {}).get("applied"):
+        image = Image.fromarray(np.clip(source["rgb"] * 255, 0, 255).astype(np.uint8))
+        stream = io.BytesIO()
+        image.save(stream, format="PNG")
+        result["source_data_url"] = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
     result["_land"] = land
     result["_elevation"] = elevation
     result["preview_data_url"] = render_preview_data_url(result)
@@ -1357,7 +1380,8 @@ def prepare_generation(data: bytes, filename: str = "",
                        legend: Optional[Sequence[Mapping[str, Any]]] = None,
                        answers: Optional[Mapping[str, str]] = None,
                        drawn: bool = False,
-                       painted_classes: Sequence[str] = ()
+                       painted_classes: Sequence[str] = (),
+                       crop_frame: bool = True
                        ) -> Dict[str, Any]:
     """Turn the confirmed preview into the exact foundation generation uses.
 
@@ -1367,7 +1391,7 @@ def prepare_generation(data: bytes, filename: str = "",
     so the coastline the author confirms is the coastline the solver gets.
     """
     source = read_source(
-        data, filename, max_source_bytes=max_source_bytes)
+        data, filename, max_source_bytes=max_source_bytes, crop_frame=crop_frame)
     if completion_fill not in {"generated", "ocean"}:
         raise ValueError("World surroundings must be generated terrain or ocean")
     if not np.isfinite(coverage_fraction) or not np.isfinite(centre_latitude):
@@ -1485,6 +1509,7 @@ def prepare_generation(data: bytes, filename: str = "",
             "schema_version": SCHEMA_VERSION,
             "source_filename": str(filename or ""),
             "source_shape": source["shape"],
+            "source_frame": source.get("frame"),
             "working_shape": [int(v) for v in land.shape],
             "detected": detected,
             "using_kind": resolved,

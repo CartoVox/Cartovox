@@ -674,6 +674,7 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
+  openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
   continueToCreate: () => switchTab('explorer'),
   generateWorld: () => document.getElementById('btn-settings-generate')?.click(),
   document,
@@ -688,6 +689,15 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
 });
+
+const tracingDraftsDomain = window.AtlasTracingDrafts.create({
+  document, window,
+  fetch: (...args) => window.fetch(...args),
+  getDraft: images => importViewerDomain.draft(images),
+  restoreDraft: draft => importWorkshopDomain.resumeTraceDraft(draft),
+});
+importViewerDomain.setDraftStore(tracingDraftsDomain);
+tracingDraftsDomain.init();
 
 const createRoutingDomain = window.AtlasCreateRouting.create({
   document,

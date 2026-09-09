@@ -386,6 +386,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         ocean_sensitivity=float(interpretation.get(
             "ocean_sensitivity", 0.22)),
         max_source_bytes=source_limit,
+        crop_frame=interpretation.get("crop_frame") is not False,
         complete_world=bool(interpretation.get("complete_world", False)),
         completion_fill=str(interpretation.get("completion_fill", "generated")),
         coverage_fraction=float(interpretation.get(

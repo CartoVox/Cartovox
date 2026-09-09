@@ -69,3 +69,40 @@ def test_the_window_process_never_runs_a_simulation():
     lifecycle = (Path(__file__).resolve().parents[1] / "desktop" / "lifecycle.py"
                  ).read_text(encoding="utf-8")
     assert 'server_mode = "thread" if server_factory is not None else "process"' in lifecycle
+
+
+def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
+    import threading
+    from types import SimpleNamespace
+    from desktop.launcher import _close_with_saved_tracing
+
+    class TraceWindow(FakeWindow):
+        def __init__(self):
+            super().__init__()
+            loaded = threading.Event(); loaded.set()
+            self.events = SimpleNamespace(loaded=loaded)
+            self.called = threading.Event()
+            self.destroyed = False
+
+        def evaluate_js(self, script, callback):
+            assert 'tracingDraftsDomain.flush()' in script
+            self.callback = callback
+            self.called.set()
+
+        def destroy(self):
+            self.destroyed = True
+
+    window = TraceWindow()
+    session = FakeSession([])
+    assert _close_with_saved_tracing(window, session) is False
+    assert window.called.wait(2)
+    assert not window.destroyed
+    assert _close_with_saved_tracing(window, session) is False
+    window.callback(False)
+    assert not window.destroyed and not window._atlas_close_pending
+    window.called.clear()
+    assert _close_with_saved_tracing(window, session) is False
+    assert window.called.wait(2)
+    window.callback(True)
+    assert window.destroyed
+    assert _close_with_saved_tracing(window, session) is True

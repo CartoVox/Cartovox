@@ -377,6 +377,7 @@
       const removeListeners = [];
       let initialized = false;
       let revision = 0;
+      let draftStore = null;
       const coast = context.coastlineDetection?.create({
         document: doc, Image: ImageClass, prefix: 'import-coast', createCanvas,
         AbortController: context.AbortController, fetch: (...args) => context.fetch(...args),
@@ -505,6 +506,7 @@
       }
 
       function requestDraw() {
+        if (state.open && state.mode === 'trace') draftStore?.changed();
         if (state.frame) return;
         state.frame = raf(() => { state.frame = 0; draw(); });
       }
@@ -1121,6 +1123,8 @@
         // The app's confirm dialog sits over the viewer; its keys are its own.
         const modal = doc.getElementById?.('text-input-modal');
         if (modal?.getAttribute?.('aria-hidden') === 'false' || event.defaultPrevented) return;
+        const library = node('tracing-drafts-modal');
+        if (library?.classList.contains('modal') && !library.classList.contains('hidden')) return;
         const editing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName || '');
         if (event.key === 'Escape') {
           if (state.active) cancelActive();
@@ -1166,7 +1170,16 @@
         const modal = node('import-viewer');
         if (!modal) return false;
         init();
+        if (state.open && state.mode === 'trace' && draftStore && !await draftStore.flush()) return false;
+        // Closing the preview pauses even an unfinished outline. Reopening
+        // the same source continues that session rather than starting over.
+        const restored = options.draft || (draftStore && state.mode === 'trace'
+          && options.mode === 'trace' && state.source?.src === options.sourceDataUrl
+          ? { ...draft(true), ...draftStore.identity() } : null);
         const opening = ++revision;
+        const [source, preview] = await Promise.all([
+          loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
+        if (opening !== revision || !(source?.naturalWidth || source?.width)) return false;
         state.tracing = false;
         coast?.setReference(null);
         state.mode = options.mode === 'trace' ? 'trace' : 'inspect';
@@ -1191,9 +1204,6 @@
         state.drag = null;
         const stage = node('import-viewer-stage');
         if (stage?.style) stage.style.cursor = state.tool === 'pan' ? 'grab' : 'crosshair';
-        const [source, preview] = await Promise.all([
-          loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
-        if (opening !== revision) return false;
         state.source = source;
         state.preview = preview;
         state.sourceWidth = source?.naturalWidth || source?.width || 0;
@@ -1225,22 +1235,71 @@
         }
         modal.classList.remove('hidden');
         state.open = true;
+        if (restored && state.mode === 'trace') {
+          state.landMask = restored.land_mask_data_url;
+          state.polygons = restored.polygons;
+          state.active = restored.active;
+          state.history = restored.history || [];
+          state.future = restored.future || [];
+          state.tool = restored.tool;
+          state.opacity = restored.opacity;
+          state.view = { ...restored.view };
+          if (node('import-viewer-magnetic')) node('import-viewer-magnetic').checked = restored.magnetic;
+          if (node('import-viewer-detail')) node('import-viewer-detail').value = String(restored.smoothing);
+          if (node('import-viewer-min-area')) node('import-viewer-min-area').value = String(restored.min_area);
+        }
+        node('tracing-draft-controls')?.classList.toggle('hidden', state.mode !== 'trace');
+        if (state.mode === 'trace') draftStore?.start(restored || {});
         syncControls();
-        fit();
+        if (restored) requestDraw(); else fit();
         return true;
       }
 
       function close() {
+        if (draftStore && state.open && state.mode === 'trace') {
+          return draftStore.flush().then(saved => saved ? finishClose() : false);
+        }
+        return finishClose();
+      }
+
+      function finishClose() {
         revision++; coast?.setReference(null);
         const modal = node('import-viewer');
         modal?.classList.add('hidden');
         state.open = false;
         state.drag = null;
-        state.active = null;
+        if (!draftStore) state.active = null;
         state.selected = -1;
         state.hover = null;
         state.onTrace = null;
         return true;
+      }
+
+      function draft(includeImages = true) {
+        if (state.mode !== 'trace' || !state.sourceWidth) return null;
+        let remaining = 1000000 - state.polygons.reduce((n, p) => n + p.points.length, 0)
+          - (state.active?.points.length || 0);
+        const history = rows => {
+          const kept = [];
+          for (const row of rows.slice(-20).reverse()) {
+            const points = row.polygons.reduce((n, p) => n + p.points.length, 0);
+            if (points > remaining) break;
+            remaining -= points; kept.unshift(row);
+          }
+          return kept;
+        };
+        return {
+          format: 'atlas-tracing-draft', version: 1, name: state.name,
+          source_width: state.sourceWidth, source_height: state.sourceHeight,
+          ...(includeImages ? { source_data_url: state.source.src } : {}),
+          land_mask_data_url: state.landMask,
+          polygons: state.polygons, active: state.active,
+          history: history(state.history), future: history(state.future),
+          view: state.view, tool: state.tool, opacity: state.opacity,
+          magnetic: Boolean(node('import-viewer-magnetic')?.checked),
+          smoothing: Number(node('import-viewer-detail')?.value) || .75,
+          min_area: Number(node('import-viewer-min-area')?.value) || 1,
+        };
       }
 
       function init() {
@@ -1300,6 +1359,9 @@
           state.showPreview = !!event.target.checked;
           requestDraw();
         });
+        ['import-viewer-magnetic', 'import-viewer-detail', 'import-viewer-min-area'].forEach(id => {
+          listen(node(id), 'change', () => draftStore?.changed());
+        });
         listen(win, 'resize', () => { if (state.open) requestDraw(); });
         return true;
       }
@@ -1318,6 +1380,8 @@
         dispose,
         applyTrace,
         traceResult,
+        draft,
+        setDraftStore: store => { draftStore = store; },
         undo,
         redo,
         clearTrace,

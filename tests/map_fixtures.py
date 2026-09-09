@@ -23,3 +23,28 @@ def biome_map(height=160, width=320):
     draw.rectangle([130, 90, 180, 130], fill=(118, 96, 80))       # mountains
     draw.rectangle([110, 32, 210, 44], fill=(238, 244, 250))      # ice cap, on land
     return np.asarray(image)
+
+
+def framed_painted_map():
+    """Original test artwork: edge continents, islands and shaded blue water."""
+    import cv2
+
+    height, width = 256, 512
+    land = np.zeros((height, width), np.uint8)
+    land[:32] = land[-32:] = 1
+    cv2.ellipse(land, (190, 90), (75, 90), 0, 0, 360, 1, -1)
+    cv2.ellipse(land, (345, 140), (40, 55), 0, 0, 360, 1, -1)
+    cv2.circle(land, (190, 85), 20, 0, -1)
+    for x, y in [(440, 80), (460, 140), (440, 190)]:
+        cv2.circle(land, (x, y), 9, 1, -1)
+    hsv = np.zeros((height, width, 3), np.uint8)
+    hsv[..., 0] = np.linspace(98, 110, width).astype(np.uint8)
+    hsv[..., 1] = 195
+    hsv[..., 2] = np.random.default_rng(83).integers(115, 155, (height, width))
+    rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB)
+    rgb[land != 0] = (190, 174, 115)
+    framed = np.full((304, 576, 3), 20, np.uint8)
+    framed[24:280, 32:544] = rgb
+    # Sparse UI lettering must not become either map bounds or islands.
+    cv2.putText(framed, "MAP", (8, 17), cv2.FONT_HERSHEY_SIMPLEX, .4, (210,) * 3)
+    return framed, land.astype(bool), (32, 24, 544, 280)

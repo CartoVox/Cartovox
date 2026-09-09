@@ -15,6 +15,7 @@ from typing import Any, Iterable
 
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
+    MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
 )
@@ -184,6 +185,7 @@ def extract_server_routes(
 SERVICE_OWNER_RULES = (
     ("/render-studio", "world.render_studio"),
     ("/tester-report", "world.tester_report"),
+    ("/tracing-drafts", "world.tracing_drafts"),
     ("/erosion-lab", "world.erosion_lab"),
     ("/tectonic-director", "world.tectonic_director"),
     ("/tectonic-intent", "world.tectonic_intent"),
@@ -399,6 +401,8 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
         accepts_body = method in {"POST", "PATCH"}
         max_body = (MAX_PROJECT_BACKUP_BYTES if raw_upload else
                     MAX_JSON_BODY_BYTES if accepts_body else 0)
+        if pattern == "/api/tracing-drafts":
+            max_body = MAX_TRACING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
         contracts.append({

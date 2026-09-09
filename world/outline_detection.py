@@ -110,10 +110,44 @@ def _border(mask, depth):
     return border
 
 
+def map_content_bounds(rgb):
+    """Find a coloured rectangular map inside a dark, neutral interface matte.
+
+    Require all four margins, a mostly coloured interior and a nearly uniform
+    dark exterior. Ordinary ocean margins and edge-touching continents do not
+    meet this test. Coordinates are exclusive pixel bounds in the working image.
+    """
+    height, width = rgb.shape[:2]
+    coloured = (np.ptp(rgb, axis=2) > 24) & (rgb.max(axis=2) > 60)
+    rows = np.flatnonzero(coloured.mean(axis=1) > 0.6)
+    if not rows.size:
+        return None
+    top, bottom = int(rows[0]), int(rows[-1]) + 1
+    columns = np.flatnonzero(coloured[top:bottom].mean(axis=0) > 0.6)
+    if not columns.size:
+        return None
+    left, right = int(columns[0]), int(columns[-1]) + 1
+    if (min(left, top, width-right, height-bottom) < 2
+            or right-left < width * 0.6 or bottom-top < height * 0.6
+            or coloured[top:bottom, left:right].mean() < 0.85):
+        return None
+    outside = np.ones((height, width), dtype=bool)
+    outside[top:bottom, left:right] = False
+    matte = (np.ptp(rgb, axis=2) < 30) & (rgb.max(axis=2) < 80)
+    if not 0.04 < outside.mean() < 0.5 or matte[outside].mean() < 0.95:
+        return None
+    return left, top, right, bottom
+
+
 def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
     # Quantising only learns the ocean palette; detection keeps full resolution.
-    thumbnail = Image.fromarray(rgb).resize((256, 128))
+    bounds = map_content_bounds(rgb)
+    palette_rgb = rgb
+    if bounds:
+        left, top, right, bottom = bounds
+        palette_rgb = rgb[top:bottom, left:right]
+    thumbnail = Image.fromarray(palette_rgb).resize((256, 128))
     quantized = thumbnail.quantize(colors=24, dither=Image.Dither.NONE)
     palette = np.asarray(quantized.getpalette(), np.uint8).reshape(-1, 3)
     small_labels = np.asarray(quantized)
@@ -153,12 +187,31 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     primary = int(np.argmax([counts[np.argmin(np.sum((palette.astype(float) - colour) ** 2, axis=1))]
                              for colour in centres]))
     ocean_hsv = centre_hsv if water_samples else centre_hsv[[primary]]
+    training_hues = None
+    if blue_ocean and not water_samples:
+        # Learn shaded/coastal water from blue regions connected to the map
+        # perimeter. Interior political fills must not widen the ocean palette.
+        small_rgb = np.asarray(thumbnail).astype(np.int16)
+        blue_regions = ((small_rgb[..., 2] - small_rgb[..., 0] > 14)
+                        & (small_rgb[..., 2] - small_rgb[..., 1] > 3))
+        blue_regions = cv2.morphologyEx(blue_regions.astype(np.uint8), cv2.MORPH_OPEN,
+                                       np.ones((3, 3), np.uint8)) != 0
+        _, labels, _, _ = _components(blue_regions)
+        connected = np.unique(labels[small_edge & blue_regions])
+        ocean = np.isin(labels, connected[connected > 0])
+        if ocean.any():
+            training_hues = cv2.cvtColor(np.asarray(thumbnail), cv2.COLOR_RGB2HSV)[..., 0][ocean]
     if blue_ocean and np.max(ocean_hsv[:, 1]) >= 20:
         candidate = np.zeros(barriers.shape, bool)
         for hue, saturation, _value in ocean_hsv:
             dh = np.abs(hsv[..., 0] - hue)
             dh = np.minimum(dh, 180 - dh)
-            candidate |= ((dh <= 3 + sensitivity * 0.07)
+            tolerance = 3 + sensitivity * 0.07
+            if training_hues is not None:
+                spread = np.abs(training_hues.astype(float) - hue)
+                spread = np.minimum(spread, 180 - spread)
+                tolerance = max(tolerance, min(12, float(np.percentile(spread, 99)) + 1))
+            candidate |= ((dh <= tolerance)
                           & (hsv[..., 1] >= max(6, saturation * 0.35))
                           & (hsv[..., 2] >= _value * 0.55))
     else:
@@ -213,9 +266,20 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     if np.min(np.sum((palette_lab - page_lab) ** 2, axis=1)) > 20 ** 2:
         page_pixels = np.sum((lab_float - page_lab) ** 2, axis=2) < 12 ** 2
         count, land_labels, stats, _ = _components(land)
+        edge_band = _border(land, max(2, min(land.shape) // 30))
         for index in np.unique(land_labels[_border(land, 1)]):
-            if index and np.count_nonzero(page_pixels & (land_labels == index)) > stats[index, cv2.CC_STAT_AREA] * 0.5:
-                land[land_labels == index] = False
+            if not index:
+                continue
+            region = land_labels == index
+            area = stats[index, cv2.CC_STAT_AREA]
+            # Colour alone cannot distinguish parchment from a continent.
+            # A removable frame must also remain close to the page perimeter.
+            if (np.count_nonzero(page_pixels & region) > area * 0.5
+                    and np.count_nonzero(edge_band & region) > area * 0.7):
+                land[region] = False
+    if bounds:
+        land[:top] = land[bottom:] = False
+        land[:, :left] = land[:, right:] = False
     return land, lab, blue_ocean
 
 

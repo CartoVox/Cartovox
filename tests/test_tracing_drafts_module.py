@@ -1,0 +1,100 @@
+"""Autosave ordering, failure visibility and validation before editor replacement."""
+import json
+import subprocess
+from pathlib import Path
+
+from tests.test_import_viewer_module import NODE, pytestmark
+
+
+def run(script):
+    module = Path(__file__).resolve().parents[1] / 'web/tracing-drafts.js'
+    prelude = '''
+      const nodes={};const handlers={};const calls=[];const downloads=[];const restored=[];
+      const node=id=>nodes[id]||(nodes[id]={textContent:'',value:'',classList:{add(){},remove(){}},
+        addEventListener(){},replaceChildren(){},append(){}});
+      const doc={getElementById:node,querySelectorAll:()=>[],addEventListener(){},
+        createElement:()=>({click(){downloads.push(this.download);}})};
+      const win={crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},Blob,
+        URL:{createObjectURL:blob=>{globalThis.downloadBlob=blob;return 'blob:local';},revokeObjectURL(){}},
+        addEventListener:(name,fn)=>handlers[name]=fn};
+      let draft={format:'atlas-tracing-draft',version:1,name:'Coast.png',polygons:[],active:null,
+        source_data_url:'data:image/png;base64,AAAA',land_mask_data_url:''};
+      const getDraft=images=>{const result=JSON.parse(JSON.stringify(draft));
+        if(!images){delete result.source_data_url;delete result.land_mask_data_url;}return result;};
+      const base={document:doc,window:win,getDraft,setTimeout:()=>1,clearTimeout(){},
+        restoreDraft:async value=>{restored.push(value);return true;}};
+    '''
+    code = f"const moduleApi=require({json.dumps(str(module))}); (async()=>{{{prelude}\n{script}\n}})().catch(e=>{{console.error(e);process.exitCode=1;}});"
+    result = subprocess.run([NODE, '-e', code], capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_edits_during_save_are_serialized_and_images_only_upload_once():
+    result = run('''
+      let release;let revision=0;
+      const store=moduleApi.create({...base,fetch:async(url,opts)=>{
+        calls.push(JSON.parse(opts.body));if(calls.length===1)await new Promise(r=>release=r);
+        return {ok:true,json:async()=>({revision:++revision})};}});
+      store.start();const saving=store.flush();
+      draft.active={kind:'land',points:[[1,2]]};store.changed();release();await saving;
+      process.stdout.write(JSON.stringify({calls,dirty:store.dirty(),status:node('tracing-draft-status').textContent}));
+    ''')
+    assert len(result['calls']) == 2
+    assert result['calls'][0]['draft']['source_data_url']
+    assert 'source_data_url' not in result['calls'][1]['draft']
+    assert result['calls'][1]['revision'] == 1
+    assert result['calls'][1]['draft']['active']['points'] == [[1, 2]]
+    assert result['dirty'] is False
+    assert result['status'] == 'Tracing draft saved on this device'
+
+
+def test_failed_save_keeps_dirty_work_downloadable_and_warns_before_exit():
+    result = run('''
+      let failure=false;let revision=0;
+      const store=moduleApi.create({...base,fetch:async(url,opts)=>{
+        calls.push(JSON.parse(opts.body));return {ok:!failure,
+          json:async()=>failure?{error:'Disk full'}:{revision:++revision}};}});
+      store.init();store.start();await store.flush();
+      draft.active={kind:'water',points:[[2,3],[4,5]]};failure=true;
+      const failed=await store.flush();const dirty=store.dirty();
+      const status=node('tracing-draft-status').textContent;
+      store.download();const portable=JSON.parse(await globalThis.downloadBlob.text());
+      let prevented=false;handlers.beforeunload({preventDefault(){prevented=true;}});
+      await new Promise(r=>setImmediate(r));failure=false;await store.flush();
+      process.stdout.write(JSON.stringify({failed,dirty,status,portable,downloads,prevented,recovered:!store.dirty()}));
+    ''')
+    assert result['failed'] is False and result['dirty'] is True
+    assert 'Disk full' in result['status'] and 'not saved' in result['status']
+    assert result['portable']['active']['points'] == [[2, 3], [4, 5]]
+    assert result['portable']['source_data_url']
+    assert result['downloads'] == ['Coast.atlas-trace.json']
+    assert result['prevented'] and result['recovered']
+
+
+def test_invalid_file_never_replaces_current_editor_or_recovery_copy():
+    result = run('''
+      const store=moduleApi.create({...base,fetch:async()=>({ok:false,json:async()=>({error:'Invalid image'})})});
+      const jsonBad=await store.loadFile({size:3,text:async()=>'{broken'});
+      const invalid=await store.loadFile({size:99,text:async()=>JSON.stringify(draft)});
+      const huge=await store.loadFile({size:moduleApi.MAX_BYTES+1,text:()=>{throw Error('must not read');}});
+      process.stdout.write(JSON.stringify({jsonBad,invalid,huge,restored,message:node('tracing-drafts-message').textContent}));
+    ''')
+    assert not result['jsonBad'] and not result['invalid'] and not result['huge']
+    assert result['restored'] == []
+    assert 'unchanged' in result['message']
+
+
+def test_editing_autosaves_without_pressing_save_now():
+    result = run('''
+      const timers=[];
+      const store=moduleApi.create({...base,setTimeout:fn=>{timers.push(fn);return timers.length;},
+        fetch:async(url,opts)=>{calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>({revision:1})};}});
+      store.start();draft.active={kind:'land',points:[[5,6],[7,8]]};store.changed();
+      const scheduled=timers.length;timers.shift()();
+      await new Promise(r=>setImmediate(r));
+      process.stdout.write(JSON.stringify({scheduled,calls,dirty:store.dirty()}));
+    ''')
+    assert result['scheduled'] == 1
+    assert result['calls'][0]['draft']['active']['points'] == [[5, 6], [7, 8]]
+    assert result['dirty'] is False

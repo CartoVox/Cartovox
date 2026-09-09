@@ -14,6 +14,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -407,6 +408,55 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
     return 1
 
 
+def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
+    """Keep the native event loop alive while the page flushes its tracing draft."""
+    if getattr(window, '_atlas_close_ready', False):
+        window._atlas_close_ready = False
+        return True
+    if not window.events.loaded.is_set():
+        return _confirm_close_if_busy(window, session)
+    if getattr(window, '_atlas_close_pending', False):
+        return False
+    window._atlas_close_pending = True
+
+    def finished(saved):
+        try:
+            safe = saved is True
+            if not safe:
+                safe = bool(window.create_confirmation_dialog(
+                    'Tracing progress has not been saved',
+                    'The latest tracing edits could not be saved. Cancel to return '
+                    'and use Save draft file, or OK to close without these edits.'))
+            if safe and _confirm_close_if_busy(window, session):
+                window._atlas_close_ready = True
+                window.destroy()
+        finally:
+            window._atlas_close_pending = False
+
+    def flush():
+        try:
+            window.evaluate_js(
+                "(async () => typeof tracingDraftsDomain === 'undefined' "
+                "? true : await tracingDraftsDomain.flush())()",
+                callback=finished)
+        except Exception:
+            window._atlas_close_pending = False
+            logging.getLogger(LOGGER_NAME).exception('Could not flush tracing before close')
+            # A broken page cannot display its save failure. Keep the window
+            # open by default, with an explicit native escape route.
+            if window.create_confirmation_dialog(
+                    'Tracing progress could not be saved',
+                    'Atlas could not confirm that tracing progress was saved. '
+                    'Cancel to return and save a draft file, or OK to close anyway.'):
+                window._atlas_close_ready = True
+                window.destroy()
+
+    # Cocoa evaluates JavaScript on the UI thread. Waiting inside its closing
+    # event would deadlock the save; return False now and close from the callback.
+    threading.Thread(target=flush, daemon=True).start()
+    return False
+
+
 def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
     jobs = session.active_jobs()
     if not jobs:
@@ -501,7 +551,7 @@ def main() -> int:
         desktop_api._window_closer = window.destroy
         # pywebview event arguments vary by backend; capture our one window
         # explicitly instead of depending on optional callback injection.
-        window.events.closing += lambda: _confirm_close_if_busy(window, session)
+        window.events.closing += lambda: _close_with_saved_tracing(window, session)
         window.events.closed += session.stop
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(

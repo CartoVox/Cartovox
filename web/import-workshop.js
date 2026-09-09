@@ -27,6 +27,7 @@
       const cancel = context.clearTimeout || clearTimeout;
       const cleanup = {
         kind: 'auto',
+        crop_frame: true,
         invert: false,
         remove_ink: false,
         despeckle: true,
@@ -61,6 +62,7 @@
       function resetImportCleanup() {
         cleanup.answers = {};
         cleanup.kind = 'auto';
+        cleanup.crop_frame = true;
         cleanup.invert = false;
         cleanup.remove_ink = false;
         cleanup.despeckle = true;
@@ -171,6 +173,7 @@
             body: JSON.stringify({
               data_url: upload.data_url,
               filename: upload.name,
+              crop_frame: cleanup.crop_frame,
               operations: importOperations(),
               kind: cleanup.kind === 'auto' ? '' : cleanup.kind,
               sea_level: seaLevel,
@@ -202,6 +205,7 @@
           if (!cleanup.extent_chosen && data.world_extent?.suggested) {
             cleanup.complete_world = data.world_extent.suggested === 'region';
           }
+          upload.source_data_url = data.source_data_url || '';
           upload.preview_data_url = data.preview_data_url || '';
           upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.interview = data.interview || null;
@@ -210,6 +214,7 @@
             .filter(([question, option]) => interviewApi?.option(upload.interview, question, option)));
           upload.interpretation = {
             kind: data.using_kind,
+            crop_frame: cleanup.crop_frame,
             requested_kind: cleanup.kind,
             sea_level: seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
@@ -289,6 +294,10 @@
             <span class="import-uncommitted">Not generated</span>
           </div>
           ${importSourceControls()}
+          ${data.source?.frame ? `<label class="import-frame-choice">
+            <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
+            <span>Use detected map area <small>Exclude the surrounding border. Uncheck to use the full image.</small></span>
+          </label>` : ''}
           <div class="import-generation-actions" aria-label="Generate from this coastline">
             <div class="import-generation-copy">
               <strong>Your coastline → a simulated world</strong>
@@ -466,7 +475,8 @@
           </div>`;
         const original = panel.querySelector('[data-import-original]');
         if (original && upload) {
-          const source = state.terrainImportOriginal?.data_url || upload.data_url;
+          const source = state.terrainImportOriginal?.source_data_url
+            || state.terrainImportOriginal?.data_url || upload.source_data_url || upload.data_url;
           original.src = /^data:image\//i.test(source) ? source : (upload.preview_data_url || '');
         }
       }
@@ -540,8 +550,8 @@
         return viewer.open({
           mode,
           name: original.name || upload.name,
-          sourceDataUrl: /^data:image\//i.test(original.data_url) ? original.data_url
-            : (original.preview_data_url || upload.preview_data_url || ''),
+          sourceDataUrl: original.source_data_url || (/^data:image\//i.test(original.data_url) ? original.data_url
+            : (original.preview_data_url || upload.preview_data_url || '')),
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
           // The coastline Atlas read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
@@ -556,6 +566,7 @@
         if (!state.terrainImportOriginal) {
           state.terrainImportOriginal = {
             name: upload.name, size: upload.size, data_url: upload.data_url,
+            source_data_url: upload.source_data_url || '',
             land_mask_data_url: upload.land_mask_data_url || '',
           };
         }
@@ -580,6 +591,21 @@
         if (status) status.textContent = `${upload.name} · reading your traced coastline…`;
         updateOverrideCount();
         inspectImportSource();
+        return true;
+      }
+
+      async function resumeTraceDraft(draft) {
+        const opened = await viewer.open({ mode: 'trace', name: draft.name,
+          sourceDataUrl: draft.source_data_url, landMaskDataUrl: draft.land_mask_data_url,
+          draft, onTrace: applyTrace });
+        if (!opened) return false;
+        resetImportCleanup();
+        state.terrainImportOriginal = null;
+        state.terrainImportTrace = null;
+        state.terrainImportUpload = { name: draft.name, size: draft.source_data_url.length,
+          data_url: draft.source_data_url, land_mask_data_url: draft.land_mask_data_url,
+          interpretation: null };
+        context.openAdvanced?.();
         return true;
       }
 
@@ -697,6 +723,7 @@
           state.terrainImportUpload.traced = { ...upload.traced };
         }
         cleanup.kind = interpretation.requested_kind || interpretation.kind || 'auto';
+        cleanup.crop_frame = interpretation.crop_frame !== false;
         cleanup.sea_level = Number.isFinite(Number(interpretation.sea_level))
           ? Number(interpretation.sea_level) : null;
         cleanup.ocean_sensitivity = Number.isFinite(Number(interpretation.ocean_sensitivity))
@@ -939,6 +966,11 @@
         listen(drop, 'drop', event => readImportFile(
           event.dataTransfer?.files?.[0]));
         listen(panel, 'change', event => {
+          if (event.target.dataset.importCropFrame !== undefined) {
+            cleanup.crop_frame = !!event.target.checked;
+            inspectImportSource();
+            return;
+          }
           if (event.target.dataset.importRelief !== undefined) {
             cleanup.kind = event.target.value === 'land-water' ? 'land-water' : 'heightfield';
             inspectImportSource();
@@ -1113,6 +1145,7 @@
         clearTerrainImport,
         scheduleInspection,
         openViewer,
+        resumeTraceDraft,
         applyTrace,
         applyDrawing,
         restoreUpload,

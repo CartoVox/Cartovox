@@ -1,5 +1,6 @@
 # Private author material and generated worlds
 worlds/
+tracing-drafts/
 out/
 outputs/
 # The blanket rule is aimed at generated dossiers (WORLDBOOK.md, codex pages,
@@ -11,6 +12,7 @@ outputs/
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
 !/docs/terrain-interchange.md
+!/docs/tracing-drafts.md
 !/docs/manuscript-design.md
 !/docs/map-appearance.md
 !/docs/geological-survey.md

@@ -87,6 +87,7 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         "kind": "",
         "sea_level": 0.42,
         "ocean_sensitivity": 0.22,
+        "crop_frame": True,
         "intents": ["coastline", "elevation"],
         "legend": [],
         "drawn": False,
@@ -152,6 +153,28 @@ def test_review_generation_requires_confirmation_and_respects_running_jobs():
         disabled:nodes['btn-import-generate'].disabled}));
     """)
     assert result == {"before": 0, "after": 1, "blocked": 1, "disabled": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_recipe_restores_full_image_choice_through_reinspection():
+    result = _run("""
+      const response={using_kind:'colour-map',after:{land_share:.4,landmasses:2},
+        detected:{kind:'colour-map'},source:{frame:{applied:false}},
+        preview_data_url:'data:image/png;base64,BBBB'};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.restoreUpload({name:'painted.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{kind:'colour-map',crop_frame:false}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({calls,
+        interpretation:state.terrainImportUpload.interpretation,
+        original:original.src,html:nodes['import-workshop'].innerHTML}));
+    """)
+    assert result["calls"] and all(call["crop_frame"] is False for call in result["calls"])
+    assert result["interpretation"]["crop_frame"] is False
+    assert result["interpretation"]["confirmed"] is False
+    assert result["original"] == "data:image/png;base64,AAAA"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -134,6 +134,7 @@ class NormaliseRecipeTests(unittest.TestCase):
             path = Path(world_dir) / "terrain_import_recipe.json"
             report = json.loads(path.read_text())
             report["using_kind"] = "land-water"
+            report["source_frame"] = {"bounds": [32, 24, 544, 280], "applied": False}
             report["world_completion"] = {"enabled": True, "fill": "ocean",
                                           "requested_longitude_fraction": 0.08,
                                           "centre_latitude": 35}
@@ -145,6 +146,7 @@ class NormaliseRecipeTests(unittest.TestCase):
         self.assertEqual(result["problems"], [])
         terrain = result["recipe"]["terrain_import"]
         self.assertEqual(terrain["interpretation"]["kind"], "land-water")
+        self.assertFalse(terrain["interpretation"]["crop_frame"])
         self.assertEqual(terrain["interpretation"]["completion_fill"], "ocean")
         self.assertEqual(terrain["interpretation"]["coverage_fraction"], 0.08)
         self.assertEqual(terrain["interpretation"]["centre_latitude"], 35)

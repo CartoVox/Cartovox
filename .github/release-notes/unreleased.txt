@@ -3,7 +3,9 @@ Upcoming — v0.8.2 (in development)
 - Fixed the More menu beside Compare on candidate world cards being clipped by the card.
 - Drawing tool options and brush controls now scroll within their own rows on smaller screens; history, Close, and save controls remain reachable.
 - Added a visible Change map action in the import review, including while reading a file or after an import error.
+- Improved painted-map imports with textured blue water and land touching the image edges. Dark interface borders are detected and excluded, with a full-image option in the review; preview, tracing, generation, and saved recipes use the same map area.
 - Coastline review keeps open correction and reading sections and their scroll position while recalculating. Applying a traced coastline keeps the preview open for further editing.
+- Coastline tracing now saves recoverable drafts on the device, including unfinished outlines, the reference image, zoom/pan and recent undo history. Resume tracing from Create, or save/load portable .atlas-trace.json files. Desktop closing waits for the final tracing save.
 - Added GeoJSON land-outline import and ASCII/binary STL and OBJ terrain import through the coastline review workflow.
 - GeoJSON export now includes land outlines, including for existing saved worlds. Added saved-world STL and OBJ terrain-surface downloads.
 - Draw your world can save PNG, GeoJSON, STL, and OBJ. Complete project saves remain available as .atlas backups.

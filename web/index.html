@@ -1029,6 +1029,7 @@
             <button type="button" class="text-btn" id="btn-create-draw-world"
                     data-open-draw>draw your own</button>
             instead of searching seeds.
+            <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing</button>
           </p>
         </div>
 
@@ -3499,6 +3500,7 @@
               </label>
               <div id="terrain-heightfield-status" class="heightfield-status">Generated terrain will be used.</div>
               <button id="btn-clear-heightfield" class="text-btn hidden" type="button">Remove imported map</button>
+              <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing or load a draft file</button>
               <!-- The bench between choosing a file and getting a planet.
                    Without it a coastline read the wrong way round only
                    surfaced minutes later, in a world the author had not
@@ -4227,6 +4229,12 @@
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear" disabled title="Discard every outline">Clear</button>
           </div>
         </div>
+        <div id="tracing-draft-controls" class="tracing-draft-controls hidden" aria-label="Tracing progress">
+          <span id="tracing-draft-status" role="status">Tracing drafts save on this device</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-retry">Save now</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-download">Save draft file</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-open-tracing-drafts>Load draft</button>
+        </div>
         <div id="import-viewer-stage" class="import-viewer-stage" tabindex="0">
           <canvas id="import-viewer-canvas" aria-label="Uploaded map"></canvas>
           <section id="import-coast-panel" class="coast-detect-panel" aria-labelledby="import-coast-title" hidden>
@@ -4281,6 +4289,20 @@
           <p id="import-viewer-status" class="import-viewer-status"></p>
           <button type="button" class="btn btn-primary hidden" id="import-viewer-apply">Use traced coastline</button>
         </div>
+      </div>
+    </div>
+
+    <div id="tracing-drafts-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tracing-drafts-title">
+      <div class="modal-content tracing-drafts-content">
+        <div class="modal-head"><h2 id="tracing-drafts-title">Resume tracing</h2>
+          <button type="button" class="close-modal" id="tracing-drafts-close" aria-label="Close tracing drafts">&times;</button>
+        </div>
+        <p id="tracing-drafts-message" role="status"></p>
+        <div id="tracing-drafts-list"></div>
+        <label class="btn btn-ghost" for="tracing-draft-file">Load draft file
+          <input id="tracing-draft-file" type="file" accept=".atlas-trace.json,.json,application/json" hidden>
+        </label>
+        <p class="side-note">Drafts include the reference image, finished and unfinished outlines, view settings and recent undo history. Saved files can be moved to another device.</p>
       </div>
     </div>
 
@@ -4934,6 +4956,7 @@
   <script src="advanced-settings.js"></script>
   <script src="celestial-settings.js"></script>
   <script src="import-viewer.js"></script>
+  <script src="tracing-drafts.js"></script>
   <script src="coastline-detection.js"></script>
   <script src="world-canvas.js"></script>
   <script src="import-interview.js"></script>

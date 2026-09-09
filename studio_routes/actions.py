@@ -213,6 +213,20 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
 
 
+def post_tracing_drafts(body: Body, _params: Mapping[str, str], _context: Context) -> JsonResponse:
+    from world.tracing_drafts import DraftConflict, draft_action
+    try:
+        return JsonResponse(draft_action(body))
+    except DraftConflict as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except FileNotFoundError:
+        return JsonResponse({"error": "That tracing draft is no longer available"}, 404)
+    except (ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    except OSError:
+        return JsonResponse({"error": "Could not save or read the tracing draft. Check free space and folder access; your open trace is still available to save as a file."}, 500)
+
+
 def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                                  context: Context) -> JsonResponse:
     # A data URL, the same shape the heightfield picker already produces.
@@ -236,6 +250,7 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             intents=body.get("intents") or [],
             legend=body.get("legend") or [],
             max_source_bytes=source_limit,
+            crop_frame=body.get("crop_frame") is not False,
             drawn=bool(body.get("drawn")),
             complete_world=body.get("complete_world"),
             coverage_fraction=float(body.get("coverage_fraction", 0.68)),
@@ -381,6 +396,7 @@ ACTION_ROUTES = (
     _exact("/api/preview", post_preview),
     _exact("/api/edit-plan", post_edit_plan),
     _exact("/api/import-workshop/inspect", post_import_workshop_inspect),
+    _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),
     _exact("/api/recipe/inspect", post_recipe_inspect),
