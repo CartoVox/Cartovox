@@ -89,3 +89,79 @@ def test_commit_retry_after_lost_response_creates_one_batch(atlas_page,tmp_path)
     expect(page.get_by_role('button',name='Move lore batch to trash',exact=True)).to_have_count(1)
     page.get_by_role('button',name='Read Retry note',exact=True).click()
     expect(page.locator('#lore-import-page')).to_contain_text('Keep me once.')
+
+
+
+def import_locatable_note(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    file=tmp_path/'located.md';file.write_text('# Located harbor\nAn author note.')
+    page.get_by_label('Choose lore files').set_input_files(file)
+    expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Located harbor',exact=True).click()
+    return page
+
+
+def test_note_map_placement_navigation_and_geojson(atlas_page,tmp_path):
+    page=import_locatable_note(atlas_page,tmp_path)
+    page.get_by_role('button',name='Place note on world map',exact=True).click()
+    expect(page.locator('[data-location-status]')).to_contain_text('Click the map',timeout=30000)
+    canvas=page.get_by_role('application',name='Place imported note on world map')
+    box=canvas.bounding_box();canvas.click(position={'x':box['width']*.25,'y':box['height']*.6})
+    page.get_by_role('button',name='Save note location',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('latitude')
+    with page.expect_download() as download:page.get_by_role('button',name='Export note locations (GeoJSON)',exact=True).click()
+    exported=tmp_path/'locations.geojson';download.value.save_as(exported);feature=json.loads(exported.read_text())['features'][0]
+    assert feature['geometry']['coordinates']==pytest.approx([-90,-18],abs=max(360/box['width'],180/box['height'])+.01)
+    page.get_by_role('button',name='Show note on world map',exact=True).click()
+    expect(page.locator('#lore-feature-card')).to_contain_text('Located harbor')
+    page.locator('#lore-feature-card').get_by_role('button',name='Open in Lore',exact=True).click()
+    expect(page.locator('#lore-import-page h3')).to_have_text('Located harbor')
+    expect(page.locator('[data-location-saved]')).to_contain_text('latitude')
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click()
+    page.get_by_role('button',name='Open located.md',exact=True).click();page.get_by_role('button',name='Read Located harbor',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('latitude')
+    page.screenshot(path=str(tmp_path/'note-location.png'))
+
+
+def test_note_keyboard_cancel_remove_and_history(atlas_page,tmp_path):
+    page=import_locatable_note(atlas_page,tmp_path)
+    def choose():
+        page.get_by_role('button',name='Place note on world map',exact=True).click()
+        expect(page.locator('[data-location-status]')).to_contain_text('Click the map',timeout=30000)
+        return page.get_by_role('application',name='Place imported note on world map')
+    canvas=choose();canvas.press('Shift+ArrowUp');canvas.press('ArrowRight');canvas.press('Escape')
+    expect(page.locator('[data-location-saved]')).to_contain_text('no world location')
+    canvas=choose();canvas.press('Shift+ArrowUp');canvas.press('ArrowRight');canvas.press('Enter')
+    expect(page.locator('[data-location-saved]')).to_contain_text('10.0000° latitude, 1.0000° longitude')
+    page.get_by_role('button',name='Remove note location',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('no world location')
+    page.get_by_role('button',name='Undo note location change',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('10.0000°')
+    page.get_by_role('button',name='Redo note location change',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('no world location')
+    page.get_by_role('button',name='Undo note location change',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('10.0000°')
+    page.get_by_role('button',name='Move lore batch to trash',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('moved to trash')
+    page.get_by_role('button',name='Restore lore batch',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('restored')
+    page.get_by_role('button',name='Open located.md',exact=True).click();page.get_by_role('button',name='Read Located harbor',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('10.0000°')
+
+
+def test_note_exact_coordinates_when_background_fails(atlas_page,tmp_path):
+    page=import_locatable_note(atlas_page,tmp_path)
+    page.route('**/render-studio/preview',lambda route:route.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'Map unavailable'})))
+    page.get_by_role('button',name='Place note on world map',exact=True).click()
+    expect(page.locator('[data-location-status]')).to_contain_text('Map unavailable')
+    error='Failed to load resource: the server responded with a status of 503 (Service Unavailable)'
+    assert atlas_page.failures.console_errors.count(error)==1;atlas_page.failures.console_errors.remove(error)
+    page.get_by_text('Exact note coordinates (optional)',exact=True).click()
+    page.get_by_label('Note latitude',exact=True).fill('91');page.get_by_label('Note longitude',exact=True).fill('20')
+    page.get_by_role('button',name='Use note coordinates',exact=True).click()
+    expect(page.locator('[data-location-status]')).to_contain_text('Enter latitude')
+    page.get_by_label('Note latitude',exact=True).fill('-90');page.get_by_label('Note longitude',exact=True).fill('180')
+    page.get_by_role('button',name='Use note coordinates',exact=True).click();page.get_by_role('button',name='Save note location',exact=True).click()
+    expect(page.locator('[data-location-saved]')).to_contain_text('-90.0000° latitude, 180.0000° longitude')

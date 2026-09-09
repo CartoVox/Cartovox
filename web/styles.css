@@ -8965,3 +8965,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-import-view input[type=file] { display: block; max-width: 100%; margin-top: 8px; }
 .lore-import-rows { max-height: 55vh; overflow-y: auto; }
 #lore-import-page { margin-top: 24px; }
+
+.lore-location { padding: 12px; border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; }
+.lore-location-viewport { max-height: 55vh; overflow: auto; margin: 12px 0; background: #132833; }
+.lore-location-viewport svg { display: block; max-width: none; height: auto; aspect-ratio: 2 / 1; cursor: crosshair; }
+.lore-location-viewport svg:focus { outline: 2px solid #77caba; outline-offset: -2px; }
+.lore-location label { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 8px 10px 8px 0; }
+.lore-location input { width: 120px; }

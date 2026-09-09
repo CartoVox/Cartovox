@@ -259,7 +259,7 @@ def commit(root, files, token, selected):
         revision(target)
         existing = report_at(target)
         if existing.get('source_digest')!=digest(encoded(files)): raise Conflict('Import identity collision')
-        return dict(id=identifier,already_imported=True,report=existing)
+        return dict(id=identifier,already_imported=True,report=existing,revision=revision(target),locations=locations_at(target,existing))
     if batch_folder(root,identifier,True).exists(): raise Conflict('This import is in trash; restore it from Import history')
     if token != report['token']: raise Conflict('The source or vault changed. Preview this import again.')
     batches = list_batches(root)['batches']
@@ -282,7 +282,7 @@ def commit(root, files, token, selected):
         os.rename(temporary,target)
     finally:
         if temporary.exists(): shutil.rmtree(temporary)
-    return dict(id=identifier,already_imported=False,report=report)
+    return dict(id=identifier,already_imported=False,report=report,revision=revision(target),locations=locations_at(target,report))
 
 @synchronized
 def move(root, identifier, expected, restore=False):
@@ -302,14 +302,14 @@ def read(root, identifier, trash=False):
     for page in report['pages']:
         page['imported']=page['id'] in report['selected']
         if page['imported']:
-            # Derive the file from the validated ID and title, never a stored path.
+            # Accept only a direct Markdown child of the validated batch.
             if not re.fullmatch(r'[1-9][0-9]{0,2}',page['id']): raise ValueError('Invalid imported page ID')
             name = page['file']
             if not isinstance(name,str) or name.startswith('.') or '/' in name or '\\' in name or not name.endswith('.md'):
                 raise ValueError('Invalid imported page filename')
             path=folder/name
             page['markdown']=path.read_text('utf-8')
-    return dict(report=report,revision=rev)
+    return dict(report=report,revision=rev,locations=locations_at(folder,report))
 
 @synchronized
 def originals(root, identifier, trash=False):
@@ -323,3 +323,111 @@ def originals(root, identifier, trash=False):
     expected=[(item['name'],item['sha256']) for item in report['files']]
     if [(item['name'],digest(item['raw'])) for item in decoded]!=expected: raise ValueError('Original source checksum does not match the preservation report')
     return dict(files=files)
+
+
+LOCATION_HISTORY = 20
+MAX_LOCATION_BYTES = 512 * 1024
+
+
+def clean_point(value):
+    import math
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) != {'lat', 'lon'}:
+        raise ValueError('Location needs latitude and longitude')
+    result = {}
+    for key, low, high in [('lat', -90, 90), ('lon', -180, 180)]:
+        number = value[key]
+        if type(number) not in (int, float) or not math.isfinite(number) or not low <= number <= high:
+            raise ValueError('Latitude must be -90 to 90 and longitude -180 to 180')
+        result[key] = round(float(number), 6)
+    return result
+
+
+def locations_at(folder, report):
+    path = folder / '.import' / 'locations.json'
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError('Location state must not be a symbolic link')
+    if not path.exists():
+        return dict(version=1, points={}, undo=[], redo=[])
+    if path.stat().st_size > MAX_LOCATION_BYTES:
+        raise ValueError('Saved locations exceed the 512 KiB limit')
+    data = json.loads(path.read_text('utf-8'))
+    if not isinstance(data, dict) or set(data) != {'version', 'points', 'undo', 'redo'} or type(data['version']) is not int or data['version'] != 1:
+        raise ValueError('Unsupported lore location state')
+    if not isinstance(data['undo'], list) or not isinstance(data['redo'], list) or len(data['undo']) + len(data['redo']) > LOCATION_HISTORY:
+        raise ValueError('Invalid location history')
+    selected = set(report['selected'])
+    for points in [data['points'], *data['undo'], *data['redo']]:
+        if not isinstance(points, dict) or not set(points) <= selected:
+            raise ValueError('Locations must belong to imported pages')
+        for key, value in points.items():
+            if value is None: raise ValueError('Saved locations must be points')
+            points[key] = clean_point(value)
+    return data
+
+
+@synchronized
+def change_location(root, identifier, expected, *, page_id=None, point=None, operation='set'):
+    from .manifest import atomic_write_json
+    import copy
+    folder = batch_folder(root, identifier)
+    if revision(folder) != expected:
+        raise Conflict('This lore batch changed. Reopen it before changing locations.')
+    report = report_at(folder)
+    state = locations_at(folder, report)
+    current = copy.deepcopy(state['points'])
+    if operation == 'set':
+        if not isinstance(page_id, str) or page_id not in report['selected']:
+            raise ValueError('Choose a saved imported page')
+        value = clean_point(point)
+        if value == current.get(page_id): return read(root, identifier)
+        state['undo'] = (state['undo'] + [current])[-LOCATION_HISTORY:]
+        state['redo'] = []
+        if value is None: state['points'].pop(page_id, None)
+        else: state['points'][page_id] = value
+    elif operation in ('undo', 'redo'):
+        previous = state[operation]
+        if not previous: raise ValueError('No location change to '+operation)
+        other = 'redo' if operation == 'undo' else 'undo'
+        state[other].append(current)
+        state['points'] = previous.pop()
+    else:
+        raise ValueError('Unknown location operation')
+    data = encoded(state)
+    if len(data) > MAX_LOCATION_BYTES: raise ValueError('Location history exceeds 512 KiB')
+    path = folder / '.import' / 'locations.json'
+    total = sum(path.stat().st_size for row in list_batches(root)['batches']
+                for _, path in tree_files(batch_folder(root, row['id'], row['trash'])))
+    # atomic_write_json uses pretty JSON; account for the exact serialized size.
+    size = len((json.dumps(state, indent=2, ensure_ascii=False)+'\n').encode('utf-8'))
+    if size > MAX_LOCATION_BYTES or total - (path.stat().st_size if path.exists() else 0) + size > MAX_STORE:
+        raise ValueError('Lore location storage budget exceeded')
+    atomic_write_json(str(path), state)
+    return read(root, identifier)
+
+
+@synchronized
+def mapped_pages(root):
+    """Active import locations for the shared lore overlay, never a second store."""
+    features, warnings = [], []
+    try: folder = safe_folder(root, ACTIVE)
+    except ValueError as error: return [], [str(error)]
+    if not folder.exists(): return features, warnings
+    for child in sorted(folder.iterdir()):
+        if not re.fullmatch(r'lore-[a-f0-9]{32}', child.name): continue
+        try:
+            batch = batch_folder(root, child.name)
+            # Validate directory/file boundaries before reading any imported state.
+            tree_files(batch)
+            report = report_at(batch)
+            points = locations_at(batch, report)['points']
+            for page in report['pages']:
+                point = points.get(page['id'])
+                if point is None: continue
+                features.append(dict(id='imported_'+child.name+'_'+page['id'],
+                    batch_id=child.name, page_id=page['id'], name=page['title'],
+                    kind=page['kind'], **point))
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            warnings.append(child.name+': '+str(error))
+    return features, warnings

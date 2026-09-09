@@ -161,7 +161,7 @@ def test_world_backup_roundtrip_preserves_active_and_trashed_batches(tmp_path):
     from world.project_backup import export_project_backup,import_project_backup
     world=tmp_path/'original';world.mkdir()
     (world/'world.json').write_text(json.dumps({'id':'world_original','name':'QA','active_revision':'r0001'}))
-    (world/'world_summary.json').write_text('{}');(world/'world_data.npz').write_bytes(b'unchanged terrain fixture')
+    (world/'world_summary.json').write_text('{"name":"QA"}');(world/'world_data.npz').write_bytes(b'unchanged terrain fixture')
     active=imported(world,[source('a.md','# A')]);removed=imported(world,[source('b.md','# B')])
     row=next(x for x in li.list_batches(world)['batches'] if x['id']==removed['id'])
     li.move(world,row['id'],row['revision'])
@@ -182,3 +182,109 @@ def test_portable_filenames_and_source_integrity(tmp_path):
     originals=folder/'.import/originals.json'
     originals.write_text(json.dumps([source('a.md','# changed'),source('b.md','# '+'🌊'*100)]))
     with pytest.raises(ValueError,match='checksum'):li.originals(tmp_path,result['id'])
+
+
+@pytest.mark.parametrize('point', [True, {}, {'lat':True,'lon':0}, {'lat':91,'lon':0}, {'lat':0,'lon':181}, {'lat':float('nan'),'lon':0}, {'lat':0,'lon':float('inf')}, {'lat':'2','lon':0}])
+def test_location_rejects_invalid_coordinates(tmp_path,point):
+    saved=imported(tmp_path,[source('a.md','# A')])
+    with pytest.raises(ValueError):li.change_location(tmp_path,saved['id'],saved['revision'],page_id='1',point=point)
+    assert li.read(tmp_path,saved['id'])['locations']['points']=={}
+
+
+def test_location_history_conflicts_and_immutable_sources(tmp_path):
+    files=[source('a.md','# A'),source('b.md','# B')]
+    report,_=li.prepare(tmp_path,files)
+    saved=li.commit(tmp_path,files,report['token'],['1'])
+    folder=li.batch_folder(tmp_path,saved['id'])
+    before={str(p.relative_to(folder)):p.read_bytes() for p in folder.rglob('*') if p.is_file()}
+    with pytest.raises(ValueError):li.change_location(tmp_path,saved['id'],saved['revision'],page_id='2',point={'lat':0,'lon':0})
+    def change(**kwargs):
+        row=li.read(tmp_path,saved['id'])
+        return li.change_location(tmp_path,saved['id'],row['revision'],**kwargs)
+    first=change(page_id='1',point={'lat':90,'lon':180})
+    assert change(page_id='1',point={'lat':90,'lon':180})==first
+    with pytest.raises(li.Conflict):li.change_location(tmp_path,saved['id'],saved['revision'],page_id='1',point=None)
+    change(page_id='1',point=None)
+    assert change(operation='undo')['locations']['points']=={'1':{'lat':90.,'lon':180.}}
+    assert change(operation='redo')['locations']['points']=={}
+    for i in range(24):change(page_id='1',point={'lat':i,'lon':-180})
+    assert len(li.read(tmp_path,saved['id'])['locations']['undo'])==20
+    change(operation='undo')
+    assert not change(page_id='1',point={'lat':-90,'lon':0})['locations']['redo']
+    assert all((folder/name).read_bytes()==raw for name,raw in before.items())
+
+
+def test_location_atomic_failure_and_corrupt_batch_isolation(tmp_path,monkeypatch):
+    from world import manifest
+    saved=imported(tmp_path,[source('a.md','# A')])
+    other=imported(tmp_path,[source('b.md','# B')])
+    def setpoint(item):
+        row=li.read(tmp_path,item['id'])
+        return li.change_location(tmp_path,item['id'],row['revision'],page_id='1',point={'lat':1,'lon':2})
+    first=setpoint(saved);setpoint(other)
+    def fail(*args):raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(manifest,'atomic_write_json',fail)
+        with pytest.raises(OSError):li.change_location(tmp_path,saved['id'],first['revision'],page_id='1',point=None)
+    assert li.read(tmp_path,saved['id'])==first
+    (li.batch_folder(tmp_path,other['id'])/'.import/locations.json').write_text('{bad')
+    features,warnings=li.mapped_pages(tmp_path)
+    assert len(features)==1 and features[0]['batch_id']==saved['id'] and len(warnings)==1
+
+
+def test_location_overlay_trash_restore_and_backup(tmp_path):
+    from world.lore_map import build_lore_overlay
+    from world.project_backup import export_project_backup,import_project_backup
+    world=tmp_path/'original';world.mkdir()
+    (world/'world.json').write_text(json.dumps({'id':'world_original','name':'QA','active_revision':'r0001'}))
+    (world/'world_summary.json').write_text('{"name":"QA"}');(world/'world_data.npz').write_bytes(b'unchanged terrain fixture')
+    item=imported(world,[source('a.md','# A')]);identifier=item['id']
+    row=li.change_location(world,identifier,item['revision'],page_id='1',point={'lat':-90,'lon':180})
+    features=build_lore_overlay(str(world))['features']
+    pin=next(x for x in features if x.get('source')=='imported_lore')
+    assert pin['category']=='imported_notes' and pin['batch_id']==identifier and pin['lon']==180
+    trashed=li.move(world,identifier,row['revision'])['batches'][0]
+    assert li.mapped_pages(world)==([],[])
+    archive=export_project_backup(str(world));destination=tmp_path/'restored';destination.mkdir()
+    restored=destination/import_project_backup(archive,str(destination))['world_id']
+    li.move(restored,identifier,trashed['revision'],True)
+    assert li.read(restored,identifier)['locations']==row['locations']
+    assert li.mapped_pages(restored)[0][0]['id']==pin['id']
+    assert (restored/'world_data.npz').read_bytes()==b'unchanged terrain fixture'
+
+
+def test_location_route_and_geographic_export(tmp_path):
+    import subprocess
+    from studio_routes.world_actions import post_lore_import
+    item=imported(tmp_path,[source('a.md','# A')])
+    body=dict(action='location',id=item['id'],revision=item['revision'],page_id='1',point={'lat':10,'lon':-20})
+    result=post_lore_import('world_test',str(tmp_path),body,{})
+    assert result.status==200 and result.body['locations']['points']['1']['lon']==-20
+    assert post_lore_import('world_test',str(tmp_path),body,{}).status==409
+    script="""
+    const assert=require('node:assert/strict');
+    global.AtlasMapProjection={pointToLatLon:()=>{throw Error('wrong projection');}};
+    const api=require('./web/lore-location.js');
+    assert.deepEqual(api.pointAt({left:10,top:20,width:100,height:50},35,50),{lat:-18,lon:-90});
+    assert.deepEqual(api.pointAt({left:0,top:0,width:100,height:50},100,0),{lat:90,lon:180});
+    assert.equal(api.pointAt({left:0,top:0,width:100,height:50},101,0),null);
+    const json=api.geojson({id:'batch',pages:[{id:'1',title:'A',kind:'place',file:'A.md'}]},{'1':{lat:10,lon:-20}});
+    assert.deepEqual(json.features[0].geometry.coordinates,[-20,10]);
+    assert.equal(json.features[0].properties.codex_page,'codex/Imported lore/batch/A.md');
+    """
+    subprocess.run(['/opt/homebrew/bin/node','-e',script],cwd=Path(__file__).resolve().parents[1],check=True)
+
+
+
+def test_same_named_imported_notes_keep_distinct_map_identities(tmp_path):
+    from world.lore_map import build_lore_overlay
+    (tmp_path/'world_summary.json').write_text('{"name":"QA"}')
+    item=imported(tmp_path,[source('a.md','# Harbor'),source('b.md','# Harbor')])
+    for page_id in ['1','2']:
+        row=li.read(tmp_path,item['id'])
+        li.change_location(tmp_path,item['id'],row['revision'],page_id=page_id,point={'lat':0,'lon':0})
+    features=build_lore_overlay(str(tmp_path))['features']
+    assert len(features)==2 and len({f['id'] for f in features})==2
+    from world.annotations import catalogue
+    catalog=catalogue(str(tmp_path))
+    assert {row['feature_id'] for row in catalog['annotations'] if row['system']=='lore'}=={f['id'] for f in features}

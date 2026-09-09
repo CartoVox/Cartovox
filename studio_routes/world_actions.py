@@ -53,6 +53,9 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.list_batches(world_dir)
         elif action == 'commit':
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'))
+        elif action == 'location':
+            result = lore_import.change_location(world_dir, body.get('id'), body.get('revision'),
+                page_id=body.get('page_id'), point=body.get('point'), operation=body.get('operation', 'set'))
         elif action in ('trash', 'restore'):
             result = lore_import.move(world_dir, body.get('id'), body.get('revision'), action == 'restore')
         elif action in ('read', 'originals'):
@@ -61,7 +64,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = getattr(lore_import, action)(world_dir, body.get('id'), body.get('trash', False))
         else:
             raise ValueError('Unknown lore import action')
-        if action in ('commit', 'trash', 'restore'):
+        if action in ('commit', 'trash', 'restore', 'location'):
             invalidate_search_index()
         return JsonResponse(result)
     except lore_import.Conflict as error:

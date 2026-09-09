@@ -17,6 +17,8 @@ from . import annotations as anno
 LORE_OVERLAY_SCHEMA_VERSION = 2
 
 CATEGORIES = (
+    {"id": "imported_notes", "label": "Imported lore notes", "colour": "#77caba",
+     "default": True, "geometry": "point"},
     {"id": "roads", "label": "Roads", "colour": "#c0956d",
      "default": True, "geometry": "line"},
     {"id": "sea_lanes", "label": "Sea lanes", "colour": "#58aeca",
@@ -432,6 +434,17 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
                 "source": "blank_canvas",
             })
 
+    from .lore_import import mapped_pages
+    imported, import_warnings = mapped_pages(world_dir)
+    for note in imported:
+        row = _feature(note['id'], note['name'], 'imported_notes', note['lat'], note['lon'],
+            source='imported_lore', properties={'kind': note['kind']},
+            lore={'summary': 'An author-placed location for an imported Codex note.',
+                  'canon_status': 'author_canon', 'codex_view': 'lore_import'})
+        row.update(batch_id=note['batch_id'], page_id=note['page_id'])
+        # Imported pages keep separate identities even at the same named location.
+        features.append(row)
+
     order = {row["id"]: index for index, row in enumerate(CATEGORIES)}
     features.sort(key=lambda row: (order.get(row["category"], 99), row["name"]))
     counts = {row["id"]: 0 for row in CATEGORIES}
@@ -442,6 +455,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES]
     return {
         "schema_version": LORE_OVERLAY_SCHEMA_VERSION,
+        "import_warnings": import_warnings,
         "features": features,
         "routes": routes,
         "categories": categories,

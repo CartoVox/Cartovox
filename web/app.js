@@ -486,6 +486,17 @@ codexRenameDomain.init(elements.dossierContent);
 
 const loreImportDomain = window.AtlasLoreImport.create({
   document, state, fetch: (...args) => window.fetch(...args),
+  openImportView: () => codexBrowserDomain.openView('lore_import'),
+  locationsChanged: () => { state.loreMapData=null; elements.loreFeatureCard?.classList.add('hidden'); renderLoreOverlay(); loadWorldExploration({force:true}); },
+  showNoteMap: async (point, featureId) => {
+    const world=state.activeWorldId;
+    await loadWorldExploration({force:true});
+    if(state.activeWorldId!==world)return;
+    state.loreOverlayCategories.add('imported_notes');
+    setLoreOverlayEnabled(true);
+    focusWorldMapCoordinate(point.lat,point.lon,'relief',false);
+    openLoreFeature(featureId);
+  },
   renderMarkdown: (host, text) => codexBrowserDomain.renderMarkdown(host, text),
 });
 
@@ -1395,6 +1406,7 @@ const worldPanelDomain = window.AtlasWorldPanelManager.create({
 });
 
 const worldExplorationDomain = window.AtlasWorldExploration.create({
+  openImportedNote: (batch,page) => loreImportDomain.openMappedNote(batch,page),
   document,
   state,
   elements,

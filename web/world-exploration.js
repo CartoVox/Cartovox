@@ -525,6 +525,9 @@
         if (action === 'region') {
           loadRegionAt(feature.lat, feature.lon, 900, feature.name);
         }
+        if (action === 'codex' && feature.source === 'imported_lore') {
+          context.openImportedNote?.(feature.batch_id,feature.page_id); return;
+        }
         if (action === 'codex') {
           state.activeCodexView = feature.codex_view || 'overview';
           state.codexSearchQuery = feature.name;
