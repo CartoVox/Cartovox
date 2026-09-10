@@ -462,3 +462,130 @@ def test_manual_pair_failed_response_refresh_reload_and_remove(atlas_page,uncert
     row.locator('.continuity-pairing > summary').wait_for()
     saved=drafts.act(atlas_page.server.world_dir,state['id'],'status')['report']['continuity']
     assert saved['counts'].get('manual',0)==0
+
+
+def reassignment_row(panel,key):
+    panel.get_by_label('Find a place or route',exact=True).fill('')
+    panel.get_by_label('Show results',exact=True).select_option('all')
+    row=panel.locator(f'.continuity-result[data-key="{key}"]')
+    if not row.evaluate('el=>el.open'): row.locator(':scope > summary').click()
+    return row
+
+
+def release_row(panel,key):
+    row=reassignment_row(panel,key)
+    row.locator('.continuity-reassignment > summary').click()
+    row.get_by_role('button',name='Release both records for pairing',exact=True).click()
+    row.locator('.continuity-pairing > summary').wait_for()
+    return row
+
+
+def test_reassignment_swap_restore_keyboard_and_saved_copy(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir
+    original=authored_bytes(source)
+    keys={r['before']['id']:r['review_key'] for r in state['report']['continuity']['rows']}
+    origins={r['before']['id']:r['source_identity']['entity_id'] for r in state['report']['continuity']['rows']}
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=reassignment_row(panel,keys['C1'])
+    assert row.locator('.continuity-reassignment').count()==0
+    row.get_by_role('button',name='Reject this match',exact=True).click()
+    panel.get_by_text('0 confirmed · 1 rejected',exact=True).wait_for()
+    panel.get_by_label('Show results',exact=True).select_option('reject')
+    row.locator('.continuity-reassignment > summary').focus();page.keyboard.press('Enter')
+    assert 'two unmatched records' in row.locator('.continuity-reassignment').inner_text()
+    row.locator('.continuity-reassignment').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'reassign-review.png'))
+    row.get_by_role('button',name='Release both records for pairing',exact=True).focus();page.keyboard.press('Enter')
+    row.locator('.continuity-pairing > summary').wait_for()
+    assert panel.get_by_label('Show results',exact=True).input_value()=='all'
+    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
+    row=reassignment_row(panel,keys['C3']);row.get_by_role('button',name='Reject this match',exact=True).click()
+    row.locator('.continuity-reassignment > summary').wait_for();release_row(panel,keys['C3'])
+    choose_manual(panel,'Alpha','Gamma');choose_manual(panel,'Gamma','Alpha')
+    row=reassignment_row(panel,keys['C1']);row.locator('.continuity-reassignment > summary').click()
+    assert row.get_by_role('button',name='Restore rejected proposal',exact=True).is_disabled()
+    row.get_by_role('button',name='Remove manual pair',exact=True).click()
+    row.locator('.continuity-pairing > summary').wait_for()
+    row.locator('.continuity-reassignment > summary').click()
+    assert row.get_by_role('button',name='Restore rejected proposal',exact=True).is_disabled()
+    row=reassignment_row(panel,keys['C3']);row.get_by_role('button',name='Remove manual pair',exact=True).click()
+    row.locator('.continuity-pairing > summary').wait_for()
+    row=reassignment_row(panel,keys['C1']);row.locator('.continuity-reassignment > summary').click()
+    row.get_by_role('button',name='Restore rejected proposal',exact=True).click()
+    row.get_by_text('Your decision: rejected match',exact=True).wait_for()
+    release_row(panel,keys['C1']);choose_manual(panel,'Alpha','Gamma');choose_manual(panel,'Gamma','Alpha')
+    for key in ['C1','C3']:
+        row=reassignment_row(panel,keys[key]);row.get_by_role('button',name='Confirm same identity',exact=True).click()
+        row.get_by_text('Your decision: confirmed identity',exact=True).wait_for()
+    row.locator('.continuity-reassignment > summary').click();row.locator('.continuity-reassignment').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'reassigned-evidence.png'))
+    assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event: panel.get_by_role('link',name='Download correspondence JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert len([r for r in exported['rows'] if r.get('released_proposal')])==2
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    ledger=read_json(str(source.parent/state['target_id']/'entity_identities.json'))['records']
+    assert ledger['settlement:Capital:C3']['entity_id']==origins['C1']
+    assert ledger['settlement:Capital:C1']['entity_id']==origins['C3']
+    assert authored_bytes(source)==original
+    panel=identity_panel(page);row=reassignment_row(panel,keys['C1'])
+    row.locator('.continuity-reassignment > summary').click()
+    assert 'read-only evidence' in row.locator('.continuity-reassignment').inner_text()
+    assert row.get_by_role('button',name='Restore rejected proposal',exact=True).count()==0
+
+
+@pytest.mark.parametrize('uncertain',[False,True])
+def test_reassignment_failed_release_refresh_and_reload(atlas_page,uncertain):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page)
+    key=next(r['review_key'] for r in state['report']['continuity']['rows'] if r['before']['id']=='C1')
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=reassignment_row(panel,key);row.get_by_role('button',name='Reject this match',exact=True).click()
+    row.locator('.continuity-reassignment > summary').wait_for();row.locator('.continuity-reassignment > summary').click()
+    def intercept(route):
+        if route.request.post_data_json.get('decision')=='release':
+            if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
+            else: route.fulfill(status=200,body='failed response')
+        else: route.continue_()
+    page.route('**/rebuild-drafts',intercept)
+    row.get_by_role('button',name='Release both records for pairing',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Refresh drafts',exact=False).wait_for()
+    saved=drafts.act(atlas_page.server.world_dir,state['id'],'status')['report']['continuity']
+    assert any(r.get('released_proposal') for r in saved['rows'])==uncertain
+    page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
+    panel=identity_panel(page)
+    if not uncertain: release_row(panel,key)
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=reassignment_row(panel,key);row.locator('.continuity-reassignment > summary').click()
+    row.get_by_role('button',name='Restore rejected proposal',exact=True).click()
+    row.get_by_text('Your decision: rejected match',exact=True).wait_for()
+
+
+def test_reassignment_reveals_exact_record_across_pages_with_duplicate_names(atlas_page):
+    from test_rebuild_continuity import summary
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    data=summary([('Port "North"',i,0) for i in range(25)])
+    (source/'world_summary.json').write_text(json.dumps(data))
+    state=install_ready(atlas_page)
+    key=next(r['review_key'] for r in state['report']['continuity']['rows'] if r.get('before',{}).get('id')=='C25')
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    panel.get_by_role('button',name='Next results',exact=True).click()
+    row=panel.locator(f'.continuity-result[data-key="{key}"]');row.locator(':scope > summary').click()
+    row.get_by_role('button',name='Reject this match',exact=True).click()
+    row.locator('.continuity-reassignment > summary').wait_for()
+    panel.get_by_label('Show results',exact=True).select_option('reject')
+    row.locator('.continuity-reassignment > summary').click()
+    row.get_by_role('button',name='Release both records for pairing',exact=True).click()
+    row.locator('.continuity-pairing > summary').wait_for()
+    assert panel.get_by_role('status',name='Correspondence results').inner_text().endswith('21–26 shown')
+    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
+    row.locator('.continuity-reassignment > summary').click()
+    row.get_by_role('button',name='Restore rejected proposal',exact=True).click()
+    row.get_by_text('Your decision: rejected match',exact=True).wait_for()
+    assert panel.get_by_role('status',name='Correspondence results').inner_text().endswith('21–25 shown')
+    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')

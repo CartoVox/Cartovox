@@ -87,9 +87,65 @@ def _pairable(report):
             and all(counts[side][subject_key(row["category"], row[side])] == 1 for side in counts if side in row)}
 
 
+def released_target_key(key):
+    return digest({"released_rebuilt_record": key})[:24]
+
+
+def _unmatched_report(state):
+    """Split rejected proposals into stable original/rebuilt candidates."""
+    report = copy.deepcopy((state.get("report") or {}).get("continuity"))
+    if not report or report.get("identity_review_version") != 1: return report
+    released = set(review_state(state).get("released_pairs", []))
+    rows = []
+    for row in report["rows"]:
+        key = row["review_key"]
+        if key not in released:
+            rows.append(row); continue
+        if not row.get("reviewable") or "before" not in row or "after" not in row:
+            raise ValueError("A released proposal no longer has unique evidence")
+        proposal = {field: row[field] for field in ("after", "basis", "status")}
+        rows.append({"review_key": key, "category": row["category"], "status": "original_only",
+                     "before": row["before"], "source_identity": row["source_identity"], "reviewable": False,
+                     "basis": "Automatic proposal rejected and released for reassignment.", "changes": [],
+                     "released_proposal": proposal})
+        rows.append({"review_key": released_target_key(key), "category": row["category"], "status": "rebuilt_only",
+                     "after": row["after"], "reviewable": False, "released_from": key,
+                     "basis": "Rebuilt record released from a rejected automatic proposal.", "changes": []})
+    if released - {row["review_key"] for row in report["rows"]}:
+        raise ValueError("A released proposal is missing from the saved evidence")
+    report["rows"] = rows
+    return report
+
+
+def _release(state, payload):
+    report = (state.get("report") or {}).get("continuity") or {}
+    if report.get("identity_review_version") != 1: raise ValueError("Build a new comparison draft to review identities")
+    version, key, choice = payload.get("review_version"), payload.get("review_key"), payload.get("decision")
+    if type(version) is not int or version < 0: raise ValueError("A valid review version is required")
+    row = next((row for row in report["rows"] if row["review_key"] == key), None)
+    if not row or not row.get("reviewable"):
+        raise ValueError("Only a unique automatic proposal can be released or restored")
+    review = copy.deepcopy(review_state(state)); released = set(review.get("released_pairs", []))
+    if choice == "release" and key in released or choice == "restore" and key not in released:
+        return review  # Harmless retry, including a lost successful response.
+    if review["version"] != version: raise RuntimeError("The match review changed elsewhere. Refresh drafts before reviewing again.")
+    if choice == "release":
+        if review["decisions"].get(key) != "reject": raise ValueError("Reject the automatic match before releasing its records")
+        released.add(key); review["decisions"].pop(key, None)
+    else:
+        pairs = review.get("manual_pairs", {})
+        if key in pairs or released_target_key(key) in pairs.values():
+            raise ValueError("Remove the manual pair using either of these records before restoring the proposal")
+        released.remove(key); review["decisions"][key] = "reject"
+    review["released_pairs"] = sorted(released)
+    review["version"] += 1
+    state["identity_review"] = review
+    return review
+
+
 def _paired_report(state):
     """Project author pairings without altering the frozen comparison evidence."""
-    report = copy.deepcopy((state.get("report") or {}).get("continuity"))
+    report = _unmatched_report(state)
     if not report or report.get("identity_review_version") != 1: return report
     available = _pairable(report)
     pairs = review_state(state).get("manual_pairs", {})
@@ -124,7 +180,7 @@ def _paired_report(state):
 
 
 def _pair(state, payload):
-    report = (state.get("report") or {}).get("continuity") or {}
+    report = _unmatched_report(state) or {}
     if report.get("identity_review_version") != 1: raise ValueError("Build a new comparison draft to review identities")
     version, key, choice = payload.get("review_version"), payload.get("review_key"), payload.get("decision")
     if type(version) is not int or version < 0: raise ValueError("A valid review version is required")
@@ -169,6 +225,10 @@ def project(state):
     report["review_counts"] = {choice: sum(value == choice for value in decisions.values()) for choice in ("confirm", "reject")}
     for row in report["rows"]:
         row["decision"] = decisions.get(row["review_key"], "unreviewed")
+        row["can_release_proposal"] = bool(row.get("reviewable") and not row.get("manual_pair_target") and row["decision"] == "reject")
+        if row.get("released_proposal"):
+            pairs = review.get("manual_pairs", {})
+            row["can_restore_proposal"] = row["review_key"] not in pairs and released_target_key(row["review_key"]) not in pairs.values()
         needs = dependencies(report, row) if row.get("reviewable") else None
         row["can_confirm"] = needs is not None and all(decisions.get(key) == "confirm" for key in needs)
         if row["can_confirm"]: hint = ""
@@ -210,6 +270,9 @@ def _decide(state, payload):
 
 
 def decide(state, payload):
+    if payload.get("decision") in {"release", "restore"}:
+        if "changes" in payload: raise ValueError("Release or restore one automatic proposal at a time")
+        return _release(state, payload)
     if payload.get("decision") in {"pair", "unpair"}:
         if "changes" in payload: raise ValueError("Pair one original and rebuilt record at a time")
         return _pair(state, payload)

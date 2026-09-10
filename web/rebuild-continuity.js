@@ -46,12 +46,12 @@
     for(const button of [prev,next]) {button.type='button';button.className='btn btn-ghost btn-sm';}
     const download=text(section,'a','Download correspondence JSON'); download.className='btn btn-ghost btn-sm';
     download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2)); download.download=`rebuild-${id}-correspondence.json`;
-    let page=0, ready=false, saving=false, visible=[];
+    let page=0, ready=false, saving=false, visible=[], revealKey=null;
     const pickerState=new Map();
-    async function save(changes,focusKey) {
+    async function save(changes,focusKey,revealRow=false) {
       if(saving) return; saving=true; reviewMessage.textContent='Saving identity review…';
       section.querySelectorAll('button').forEach(button=>{button.disabled=true;});
-      try {data=await options.save({...(Array.isArray(changes)?{changes}:changes),review_version:data.review_version}); reviewMessage.textContent='Identity review saved. Your original world is unchanged.';}
+      try {data=await options.save({...(Array.isArray(changes)?{changes}:changes),review_version:data.review_version}); reviewMessage.textContent='Identity review saved. Your original world is unchanged.';if(revealRow){search.value='';status.value='all';revealKey=focusKey;}}
       catch(error) {reviewMessage.textContent=`${error.message} Refresh drafts to reload saved decisions before retrying.`;}
       finally {saving=false;draw();const row=[...list.children].find(item=>item.dataset.key===focusKey);if(row)row.querySelector('summary').focus();else {reviewMessage.tabIndex=-1;reviewMessage.focus();}}
     }
@@ -73,7 +73,7 @@
       const use=text(picker,'button','Use this pair for review');
       use.dataset.tip='Save the selected pair as a proposal. Confirm its identity after reviewing both records.';
       for(const button of [back,forward,use]) {button.type='button';button.className='btn btn-ghost btn-sm';}
-      text(picker,'p','This saves a reversible proposal. Confirm same identity afterward to carry the original identity into the rebuilt copy. Only unmatched records are offered; automatic proposals cannot be reassigned yet.');
+      text(picker,'p','This saves a reversible proposal. Confirm same identity afterward to carry the original identity into the rebuilt copy. Only unmatched records are offered. To free an automatic proposal, reject it and open Reassign this rejected match.');
       function selected() {
         remembered.key=select.value;preview.replaceChildren();
         const chosen=candidates.find(item=>item.review_key===select.value);
@@ -100,14 +100,38 @@
       use.addEventListener('click',()=>save({review_key:row.review_key,decision:'pair',target_key:select.value},row.review_key));
       choices();
     }
+    function reassignment(card,row) {
+      if(!row.can_release_proposal && !row.released_proposal) return;
+      const detail=document.createElement('details');detail.className='continuity-reassignment';card.append(detail);
+      text(detail,'summary',row.released_proposal?'Original automatic proposal':'Reassign this rejected match');
+      if(row.released_proposal) {
+        text(detail,'p',`Original matching evidence: ${row.released_proposal.basis}`);
+        evidence(detail,row.released_proposal.after,'Previously proposed rebuilt record');
+        text(detail,'p',!editable?'This original proposal is retained as read-only evidence.':row.can_restore_proposal?'Restore this proposal with its rejected decision. Confirm it separately if you now accept the original match.':'Remove the manual pairs using either of these records before restoring this proposal. Other records and their decisions stay in place.');
+      } else {
+        text(detail,'p','Release the original and rebuilt records shown above so either can be paired differently. They become two unmatched records. This does not confirm an identity or change your original world.');
+        if(row.category==='settlement') text(detail,'p','Rejecting this settlement already cleared dependent route confirmations. Reassignment never restores those confirmations automatically.');
+        text(detail,'p','You can restore the rejected proposal while both records are free. The original matching evidence is retained.');
+      }
+      if(!editable) return;
+      const decision=row.released_proposal?'restore':'release';
+      const button=text(detail,'button',decision==='restore'?'Restore rejected proposal':'Release both records for pairing');button.type='button';button.className='btn btn-ghost btn-sm';
+      button.dataset.tip=decision==='restore'?'Restore the original proposal as rejected; identity confirmation stays separate.':'Make both records available to the manual pairing picker. No identity is confirmed.';
+      const disabled=saving || decision==='restore'&&!row.can_restore_proposal;
+      if(window.AtlasInteractionState) window.AtlasInteractionState.setDisabled(button,disabled,saving?'Wait for the review to finish saving.':'Remove the manual pairs using these two records before restoring this proposal.');
+      else button.disabled=disabled;
+      button.addEventListener('click',()=>save({review_key:row.review_key,decision},row.review_key,true));
+    }
     function draw(reset=false) {
       if(reset) page=0;
       countsText.textContent=Object.entries(labels).map(([key,label])=>`${label}: ${data.counts?.[key] || 0}`).join(' · ');
       const query=search.value.trim().toLowerCase();
       const searchable=data.rows.map(row=>({row,search:JSON.stringify(row).toLowerCase()+' '+labels[row.status].toLowerCase()}));
       const rows=searchable.filter(({row,search:haystack})=>(kind.value==='all'||row.category===kind.value) && (status.value==='all'||status.value==='changes'&&row.status!=='unchanged'||row.status===status.value||row.decision===status.value) && (!query||haystack.includes(query))).map(entry=>entry.row);
+      if(revealKey){const index=rows.findIndex(row=>row.review_key===revealKey);if(index>=0)page=Math.floor(index/pageSize);}
       page=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1));
       const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.key));
+      if(revealKey){opened.add(revealKey);revealKey=null;}
       list.replaceChildren(); summary.textContent=rows.length ? `${rows.length} ${rows.length===1?'result':'results'} · ${page*pageSize+1}–${Math.min(rows.length,(page+1)*pageSize)} shown` : 'No matching results. Try Every result or clear the search.';
       visible=rows.slice(page*pageSize,(page+1)*pageSize);
       reviewTotals.textContent=data.review_counts ? `${data.review_counts.confirm} confirmed · ${data.review_counts.reject} rejected` : '';
@@ -143,6 +167,7 @@
           card.append(actions);
         } else if(editable && row.confirmation_hint && !(row.status==='original_only' && row.manual_pairable)) text(card,'p',row.confirmation_hint);
         if(editable && row.status==='original_only' && row.manual_pairable) pairing(card,row);
+        if(row.released_proposal || editable && row.can_release_proposal) reassignment(card,row);
         list.append(card);
       }
       prev.disabled=saving || page===0; next.disabled=saving || (page+1)*pageSize>=rows.length;
