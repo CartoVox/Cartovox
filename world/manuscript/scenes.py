@@ -1,0 +1,188 @@
+"""Scenes inside a chapter.
+
+A scene starts at ``<!-- atlas:scene id=s3 -->`` on its own line; the text
+before the first marker is the implicit opening scene, id ``open``. The
+marker carries only the id: its title, point of view, place, time and
+summary live in ``manuscript.json`` under the chapter, keyed by id, so the
+Markdown stays readable in any editor and reordering a scene is a text move.
+Metadata for an id whose marker is gone is kept (the marker may come back
+from history or a paste) but never listed.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Mapping
+
+from .base import ManuscriptError
+from .metrics import count_words
+from .storage import _clean_detail
+
+SCENE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+SCENE_MARKER_RE = re.compile(r"^[ \t]*<!-- atlas:scene id=([A-Za-z0-9_-]{1,40}) -->[ \t]*$", re.M)
+OPENING_ID = "open"
+MAX_SCENE_TITLE = 120
+MAX_SCENE_DETAIL = 160
+MAX_SCENE_SUMMARY = 4_000
+MAX_SCENES = 400
+SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year")
+
+
+def scene_marker(scene_id: str) -> str:
+    return f"<!-- atlas:scene id={scene_id} -->"
+
+
+def clean_scene_id(value: Any) -> str:
+    scene_id = str(value or "").strip()
+    if not SCENE_ID_RE.match(scene_id):
+        raise ManuscriptError("Scene id must be letters, digits, - or _")
+    return scene_id
+
+
+def _number_field(value: Any, low: float, high: float) -> float | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number < low or number > high:
+        return None
+    return int(number) if number == int(number) else round(number, 2)
+
+
+def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """One manifest scene entry, bounded; ``None`` when the id is unusable."""
+    try:
+        scene_id = clean_scene_id(row.get("id"))
+    except ManuscriptError:
+        return None
+    return {
+        "id": scene_id,
+        "title": _clean_detail(row.get("title"), limit=MAX_SCENE_TITLE),
+        "pov": _clean_detail(row.get("pov"), limit=MAX_SCENE_DETAIL),
+        "location": _clean_detail(row.get("location"), limit=MAX_SCENE_DETAIL),
+        "when": _clean_detail(row.get("when"), limit=MAX_SCENE_DETAIL),
+        "summary": _clean_detail(row.get("summary"), limit=MAX_SCENE_SUMMARY, multiline=True),
+        # Where and when in the world: a gazetteer id, a day of the year,
+        # an hour of the day and a year number; blank when unknown.
+        "location_id": _clean_detail(row.get("location_id"), limit=MAX_SCENE_DETAIL),
+        "day": _number_field(row.get("day"), 1, 100_000),
+        "hour": _number_field(row.get("hour"), 0, 100),
+        "year": _number_field(row.get("year"), -1_000_000, 1_000_000),
+    }
+
+
+def normalise_scenes(value: Any) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in value or []:
+        if not isinstance(row, Mapping):
+            continue
+        scene = normalise_scene(row)
+        if scene is None or scene["id"] in seen:
+            continue
+        seen.add(scene["id"])
+        rows.append(scene)
+        if len(rows) >= MAX_SCENES:
+            break
+    return rows
+
+
+def split_scenes(markdown: str) -> list[dict[str, Any]]:
+    """The chapter as ordered segments: ``[{id, start, end, text}]``.
+
+    ``start``/``end`` are character offsets of the whole segment including
+    its marker line, so a move can lift the segment out intact. The opening
+    segment exists only when there is text before the first marker.
+    """
+    text = str(markdown or "")
+    markers = list(SCENE_MARKER_RE.finditer(text))
+    segments: list[dict[str, Any]] = []
+    if not markers:
+        return [{"id": OPENING_ID, "start": 0, "end": len(text), "text": text}] if text.strip() else []
+    first = markers[0].start()
+    if text[:first].strip():
+        segments.append({"id": OPENING_ID, "start": 0, "end": first, "text": text[:first]})
+    for index, match in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(text)
+        segments.append({"id": match.group(1), "start": match.start(), "end": end, "text": text[match.start():end]})
+    return segments
+
+
+def scene_rows(markdown: str, metadata: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Scenes in text order with their metadata and word counts."""
+    by_id = {row["id"]: row for row in (metadata or [])}
+    rows = []
+    for index, segment in enumerate(split_scenes(markdown)):
+        meta = by_id.get(segment["id"]) or {"id": segment["id"], "title": "", "pov": "", "location": "", "when": "", "summary": "",
+                                              "location_id": "", "day": None, "hour": None, "year": None}
+        rows.append({**meta, "id": segment["id"], "index": index, "words": count_words(segment["text"])})
+    return rows
+
+
+def next_scene_id(markdown: str, metadata: list[dict[str, Any]] | None) -> str:
+    """``s<n>`` one past the highest numbered id in the text or the manifest."""
+    highest = 0
+    ids = [segment["id"] for segment in split_scenes(markdown)] + [row["id"] for row in (metadata or [])]
+    for scene_id in ids:
+        match = re.fullmatch(r"s(\d+)", scene_id)
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return f"s{highest + 1}"
+
+
+def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
+                       details: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The manifest scene list with one scene's details replaced."""
+    scene_id = clean_scene_id(scene_id)
+    if not isinstance(details, Mapping):
+        raise ManuscriptError("Scene details must be an object")
+    rows = [dict(row) for row in (metadata or []) if row["id"] != scene_id]
+    current = next((row for row in (metadata or []) if row["id"] == scene_id), None) or {"id": scene_id}
+    merged = {**current, **{key: details[key] for key in SCENE_FIELDS if key in details}, "id": scene_id}
+    scene = normalise_scene(merged)
+    if scene is None:
+        raise ManuscriptError("Scene id must be letters, digits, - or _")
+    rows.append(scene)
+    if len(rows) > MAX_SCENES:
+        raise ManuscriptError(f"A chapter can carry at most {MAX_SCENES} scenes")
+    return rows
+
+
+def moved_scene_text(markdown: str, metadata: list[dict[str, Any]] | None,
+                     scene_id: Any, direction: Any) -> tuple[str, list[dict[str, Any]]]:
+    """The chapter text with one scene swapped with its neighbour.
+
+    The opening scene has no marker; when it takes part in a move it gets
+    one so it stays identifiable, and its metadata follows the new id.
+    """
+    scene_id = clean_scene_id(scene_id)
+    try:
+        step = int(direction)
+    except (TypeError, ValueError) as exc:
+        raise ManuscriptError("Direction must be -1 or 1") from exc
+    if step not in (-1, 1):
+        raise ManuscriptError("Direction must be -1 or 1")
+    segments = split_scenes(markdown)
+    index = next((i for i, segment in enumerate(segments) if segment["id"] == scene_id), -1)
+    if index < 0:
+        raise ManuscriptError("Scene not found in the chapter")
+    target = index + step
+    if target < 0 or target >= len(segments):
+        raise ManuscriptError("The scene is already at that end of the chapter")
+    metadata = [dict(row) for row in (metadata or [])]
+    opening = next((segment for segment in segments if segment["id"] == OPENING_ID), None)
+    if opening is not None:
+        fresh = next_scene_id(markdown, metadata)
+        opening["id"] = fresh
+        opening["text"] = scene_marker(fresh) + "\n\n" + opening["text"].lstrip("\n")
+        for row in metadata:
+            if row["id"] == OPENING_ID:
+                row["id"] = fresh
+    segments[index], segments[target] = segments[target], segments[index]
+    parts = []
+    for segment in segments:
+        body = segment["text"].strip("\n")
+        parts.append(body)
+    return "\n\n".join(parts) + "\n", metadata
