@@ -1299,7 +1299,8 @@ class MapEditor {
       ? (operation.name || 'story pin')
       : operation.bucket === 'feature_removals'
         ? (operation.feature_name || 'generated feature')
-        : (operation.feature_action_label || 'terrain edit');
+        : (operation.feature_action_label || (operation.mode === 'protect'
+          ? 'protected sculpt area' : 'terrain edit'));
     this.updateAppliedDraft(
       this.appliedEdits.filter(row => String(row.id) !== id),
       `Marked ${label} for removal`);
@@ -1330,7 +1331,8 @@ class MapEditor {
             ? `Replace ${operation.feature_name || 'biome patch'}`
             : `Remove ${operation.feature_name || 'generated feature'}`))
         : (operation.feature_action_label
-          || (operation.mode === 'island' ? 'Island' : 'Terrain edit'));
+          || (operation.mode === 'protect' ? 'Protected sculpt area'
+            : operation.mode === 'island' ? 'Island' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
       title.type = 'button';
@@ -1632,7 +1634,7 @@ class MapEditor {
     const nominal = isExactFeature ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 1), plate,
       'sculpt-footprint is-nominal');
-    const affected = isExactFeature ? '' : this.pathMarkup(
+    const affected = isExactFeature || operation.mode === 'protect' ? '' : this.pathMarkup(
       preview.footprintSegments(operation, radius, 2), plate,
       'sculpt-footprint is-affected');
     const axis = !isExactFeature && Number(operation.aspect || 1) > 1
@@ -1641,7 +1643,7 @@ class MapEditor {
     const centre = window.AtlasMapGeometry.latLonToPoint(
       { left: 0, top: 0, width: plate.width, height: plate.height },
       Number(operation.lat), Number(operation.lon));
-    const label = options.prospective
+    const label = options.prospective || operation.mode === 'protect'
       ? preview.operationGlyph(operation)
       : options.applied ? 'A' : String(index + 1);
     const classes = ['sculpt-operation', `is-${kind}`];
@@ -1717,8 +1719,11 @@ class MapEditor {
     }
     const selectedApplied = this.appliedEdits.find(operation =>
       String(operation.id) === this.selectedAppliedEditId);
-    const applied = this.previewVisible && selectedApplied?.bucket === 'elevation_nudges'
-      ? this.operationMarkup(selectedApplied, 0, plate, { applied: true }) : '';
+    const applied = this.previewVisible ? this.appliedEdits.filter(operation =>
+      operation.bucket === 'elevation_nudges' && (operation === selectedApplied
+        || (operation.mode === 'protect' && operation.enabled !== false)))
+      .map(operation => this.operationMarkup(operation, -1, plate, { applied: true }))
+      .join('') : '';
     svg.innerHTML = placed + prospective + applied + selectedFeature;
     svg.classList.toggle(
       'hidden', !(placed || prospective || applied || selectedFeature));
@@ -1759,7 +1764,8 @@ class MapEditor {
     }
     if (legend) legend.classList.toggle(
       'is-terrain-result', this.previewMode === 'result' && hasResult);
-    panel.classList.toggle('hidden', !terrainCount && !prospective);
+    panel.classList.toggle('hidden', !terrainCount && !prospective
+      && this.previewStatus !== 'protection-draft');
     panel.classList.toggle('is-applying', this.previewApplying);
     statement.textContent = this.cumulativePreview?.statement
       || 'Terrain-only preview; dependent world systems update after re-simulation.';
@@ -1769,6 +1775,10 @@ class MapEditor {
     }
     if (!this.previewVisible && terrainCount) {
       summary.textContent = `${terrainCount} pending terrain edit${terrainCount === 1 ? '' : 's'} hidden.`;
+      return;
+    }
+    if (this.previewStatus === 'protection-draft') {
+      summary.textContent = 'Applied protection changed. Re-simulate to rebuild its edit history; terrain preview is paused.';
       return;
     }
     if (this.previewStatus === 'loading') {
@@ -1796,7 +1806,9 @@ class MapEditor {
       return;
     }
     summary.textContent = prospective
-      ? 'Prospective footprint · solid nominal radius, dotted outer falloff.'
+      ? this.activeTool === 'protect'
+        ? 'Protected sculpt boundary · later brushes skip cells inside the solid line.'
+        : 'Prospective footprint · solid nominal radius, dotted outer falloff.'
       : 'No pending terrain edits.';
     this.updateWorkflow();
   }
@@ -1830,6 +1842,15 @@ class MapEditor {
     const operations = structuredClone(this.pendingEdits.elevation_nudges || []);
     const worldId = this.currentWorldId;
     const revision = this.currentRevision();
+    const protectionDraftChanged = window.AtlasSculptPreview?.appliedEditsChanged(
+      this.appliedBaseline.filter(op => op.mode === 'protect'),
+      this.appliedEdits.filter(op => op.mode === 'protect'));
+    if (protectionDraftChanged) {
+      this.clearCumulativePreview();
+      this.previewStatus = 'protection-draft';
+      this.renderPreviewOverlays();
+      return;
+    }
     if (!worldId || !operations.length) {
       this.cumulativePreview = null;
       this.previewStatus = 'idle';
@@ -2136,7 +2157,7 @@ class MapEditor {
     if (!await app.requestConfirmation?.({
       eyebrow: 'Apply terrain changes',
       title: `Re-simulate ${worldId} with ${nEdits} author change${nEdits === 1 ? '' : 's'}?`,
-      description: `${impact} A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
+      description: `${impact} Protected sculpt areas block later sculpt edits only; erosion and other world systems still regenerate. A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
       confirmLabel: 'Apply and re-simulate',
     })) return;
     appState.isGenerating = true;

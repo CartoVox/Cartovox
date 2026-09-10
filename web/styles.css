@@ -2602,6 +2602,7 @@ input[type=range]::-moz-range-thumb {
 .sculpt-operation.is-flatten { color: #d5b5ea; }
 .sculpt-operation.is-smooth { color: #9dc9b5; }
 .sculpt-operation.is-roughen { color: #ef8d83; }
+.sculpt-operation.is-protect { color: #77e3d2; }
 .sculpt-operation { opacity: var(--sculpt-opacity, 1); }
 .sculpt-operation .sculpt-footprint,
 .sculpt-operation .sculpt-axis { stroke: currentColor; }

@@ -173,6 +173,11 @@
       description: 'Softens abrupt local relief while retaining the larger landform.',
       instruction: 'Hover over rough terrain, choose the blend, then click once.',
     },
+    protect: {
+      name: 'Protect sculpt area', controls: ['radius'],
+      description: 'Blocks later sculpt brushes inside this boundary. Earlier edits remain. Erosion, climate, rivers and settlements still regenerate.',
+      instruction: 'Choose a radius and click the map before adding more brushes. Undo removes a pending protection; disable or remove it in Applied edits after saving.',
+    },
     roughen: {
       name: 'Add terrain detail', controls: ['radius', 'intensity', 'strength'],
       description: 'Adds deterministic small-scale relief without moving the whole landform.',
@@ -207,6 +212,8 @@
       ? Math.max(0.05, Math.min(1, suppliedStrength)) : fallback;
     const common = { radius_km: radius };
     switch (tool) {
+      case 'protect':
+        return { ...common, mode: 'protect', label: 'protected sculpt area' };
       case 'mountain':
         return { ...common, mode: 'delta', delta_m: intensity, label: 'peak' };
       case 'ridge':
@@ -262,6 +269,7 @@
     if (mode === 'footprint_delta') return Number(operation?.delta_m || 0) >= 0
       ? 'raise' : 'lower';
     if (mode === 'footprint_smooth') return 'smooth';
+    if (mode === 'protect') return 'protect';
     if (mode === 'plateau') return 'raise';
     if (mode === 'basin') return 'lower';
     if (mode === 'delta') return Number(operation?.delta_m || 0) >= 0
@@ -272,7 +280,7 @@
 
   function operationGlyph(operation) {
     return ({ raise: '+', lower: '−', coast: 'C', flatten: 'F',
-      smooth: 'S', roughen: 'R' })[operationKind(operation)];
+      smooth: 'S', roughen: 'R', protect: 'P' })[operationKind(operation)];
   }
 
   function derivedDetailSeed(operation) {

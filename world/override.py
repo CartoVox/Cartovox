@@ -183,6 +183,30 @@ def _irregular_boundary_factor(angle: np.ndarray, amount: float,
     return np.clip(1.0 + float(amount) * 0.34 * warp, 0.66, 1.34)
 
 
+def validate_sculpt_protection(operation: Mapping[str, Any]) -> tuple[float, float, float]:
+    """Validate before a job can persist an invalid protection record."""
+    try:
+        lat, lon, radius = (float(operation[key]) for key in
+                            ("lat", "lon", "radius_km"))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Sculpt protection needs latitude, longitude and radius") from exc
+    if not (math.isfinite(lat) and -90 <= lat <= 90
+            and math.isfinite(lon) and -180 <= lon <= 180
+            and math.isfinite(radius) and 10 <= radius <= 800):
+        raise ValueError("Sculpt protection needs valid coordinates and a radius of 10–800 km")
+    return lat, lon, radius
+
+
+def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarray:
+    """A bounded spherical area, including across the longitude seam/poles."""
+    lat, lon, radius = validate_sculpt_protection(operation)
+    latitude, longitude = math.radians(lat), math.radians(lon)
+    centre = np.array([math.cos(latitude) * math.cos(longitude),
+                       math.cos(latitude) * math.sin(longitude), math.sin(latitude)])
+    distance = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre), -1, 1))
+    return distance * grid.radius_km <= radius
+
+
 def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]]) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
@@ -198,7 +222,20 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
     xyz = grid.xyz
     r_km = grid.radius_km
 
+    # Protections take effect at their position in the durable edit history.
+    # Earlier sculpt work remains; every later brush/feature operation must
+    # restore these samples before the next operation reads the terrain.
+    protected = None
+    protected_values = None
     for nudge in enabled_operations(nudges):
+        if nudge.get("mode") == "protect":
+            if protected is None:
+                protected = np.zeros(out.shape, dtype=bool)
+                protected_values = out.copy()
+            added = sculpt_protection_mask(grid, nudge) & ~protected
+            protected_values[added] = out[added]
+            protected |= added
+            continue
         lat = float(nudge.get("lat", 0.0))
         lon = float(nudge.get("lon", 0.0))
         radius_km = max(10.0, float(nudge.get("radius_km", 200.0)))
@@ -232,6 +269,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                                   + softened[footprint] * strength)
             else:
                 raise ValueError(f"Unsupported footprint mode: {mode}")
+            if protected is not None:
+                out[protected] = protected_values[protected]
             continue
 
         # Target center vector
@@ -319,6 +358,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                               * falloff * strength)
             else:
                 out[mask] += falloff * delta_m
+        if protected is not None:
+            out[protected] = protected_values[protected]
 
     return out
 

@@ -887,6 +887,13 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             "expected_revision": str(expected_revision),
             "active_revision": current_revision,
         }, 409)
+    from world.override import validate_sculpt_protection
+    try:
+        for operation in overrides.get("elevation_nudges", []):
+            if isinstance(operation, dict) and operation.get("mode") == "protect":
+                validate_sculpt_protection(operation)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
     spec = job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, overrides, override_strategy)
     # Two re-simulations of one world write the same directory. The registry

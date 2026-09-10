@@ -118,7 +118,13 @@ def calculate_delta(
         raise ValueError("The saved elevation field is not a world grid")
     grid = Grid(elevation.shape[1], elevation.shape[0],
                 _world_radius_km(world_dir, manifest))
-    sculpted = apply_elevation_nudges(grid, elevation, operations)
+    # Saved brushes have already contributed to the committed elevation.
+    # Replay only their protection boundaries before this new pending batch.
+    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    protections = [item for item in overrides.get("elevation_nudges", [])
+                   if isinstance(item, dict) and item.get("mode") == "protect"
+                   and item.get("enabled", True)]
+    sculpted = apply_elevation_nudges(grid, elevation, protections + operations)
     return grid, elevation, np.asarray(sculpted - elevation, dtype=np.float64)
 
 
