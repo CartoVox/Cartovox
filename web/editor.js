@@ -1331,7 +1331,8 @@ class MapEditor {
             ? `Replace ${operation.feature_name || 'biome patch'}`
             : `Remove ${operation.feature_name || 'generated feature'}`))
         : (operation.feature_action_label
-          || (operation.mode === 'protect' ? 'Protected sculpt area'
+          || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
+            ? 'Preserved terrain' : 'Protected sculpt area')
             : operation.mode === 'island' ? 'Island' : 'Terrain edit'));
       const state = operation.enabled === false ? 'disabled' : 'active';
       const title = document.createElement('button');
@@ -1570,7 +1571,8 @@ class MapEditor {
         list.appendChild(item);
         return;
       }
-      const kind = window.AtlasSculptPreview.operationKind(operation);
+      const kind = operation.protection_scope === 'terrain' ? 'preserve saved terrain'
+        : window.AtlasSculptPreview.operationKind(operation);
       const aspect = Number(operation.aspect || 1);
       const delta = Number(operation.delta_m || 0);
       const bearing = Number(operation.bearing_deg || 0);
@@ -1806,8 +1808,10 @@ class MapEditor {
       return;
     }
     summary.textContent = prospective
-      ? this.activeTool === 'protect'
-        ? 'Protected sculpt boundary · later brushes skip cells inside the solid line.'
+      ? this.activeTool === 'preserve'
+        ? 'Preserved terrain boundary · saved elevation stays fixed through the rebuild.'
+        : this.activeTool === 'protect'
+        ? 'Protected terrain boundary · later brushes skip cells inside the solid line.'
         : 'Prospective footprint · solid nominal radius, dotted outer falloff.'
       : 'No pending terrain edits.';
     this.updateWorkflow();
@@ -2157,7 +2161,7 @@ class MapEditor {
     if (!await app.requestConfirmation?.({
       eyebrow: 'Apply terrain changes',
       title: `Re-simulate ${worldId} with ${nEdits} author change${nEdits === 1 ? '' : 's'}?`,
-      description: `${impact} Protected sculpt areas block later sculpt edits only; erosion and other world systems still regenerate. A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
+      description: `${impact} Preserved terrain retains saved elevation through erosion; ordinary sculpt protections block later brushes only. Other world systems still regenerate. A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
       confirmLabel: 'Apply and re-simulate',
     })) return;
     appState.isGenerating = true;

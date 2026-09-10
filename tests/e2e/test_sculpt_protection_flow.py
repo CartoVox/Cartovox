@@ -45,9 +45,10 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[0].mode') == 'protect'
 
 
-def test_saved_protection_preview_and_disable(atlas_page):
+@pytest.mark.parametrize("scope", ["sculpt", "terrain"])
+def test_saved_protection_preview_and_disable(atlas_page, scope):
     p = dict(id='edit_qa_protection', mode='protect', lat=0, lon=0, radius_km=800,
-             label='protected sculpt area', enabled=True)
+             label='protected sculpt area', enabled=True, protection_scope=scope)
     (atlas_page.server.world_dir / 'overrides.json').write_text(json.dumps(
         {'elevation_nudges': [p]}))
     page = open_sculpt(atlas_page)
@@ -66,3 +67,25 @@ def test_saved_protection_preview_and_disable(atlas_page):
     page.locator('[data-applied-action="toggle"][data-applied-id="edit_qa_protection"]').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'protection-draft'")
     assert page.locator('#sculpt-preview-panel').is_visible()
+
+
+def test_preserve_saved_terrain_overrides_prior_pending_brush(atlas_page):
+    page = open_sculpt(atlas_page)
+    page.locator('[data-tool="mountain"]').click()
+    place(page)
+    before = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
+    page.locator('[data-tool="preserve"]').click()
+    assert 'glaciation and erosion' in page.locator('#sculpt-tool-description').inner_text()
+    assert 'earlier pending brushes' in page.locator('#sculpt-tool-instruction').inner_text()
+    place(page)
+    after = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
+    assert 0 < after < before
+    assert 'preserve saved terrain' in page.locator('#sculpt-pending-list').inner_text()
+    page.locator('#btn-undo-edit').click()
+    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
+    assert page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells') == before
+    page.locator('#btn-redo-edit').click()
+    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
+    atlas_page.reload(); atlas_page.open_fixture_world()
+    page.wait_for_function("window.mapEditor?.pendingEdits.elevation_nudges.length === 2")
+    assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[1].protection_scope') == 'terrain'

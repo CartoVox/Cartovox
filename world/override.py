@@ -19,6 +19,8 @@ from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate, seasonal_frames as _seasonal_climate_frames
 from .glaciation import Glaciation
+from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
+                                 sculpt_protection_mask)
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
@@ -183,31 +185,8 @@ def _irregular_boundary_factor(angle: np.ndarray, amount: float,
     return np.clip(1.0 + float(amount) * 0.34 * warp, 0.66, 1.34)
 
 
-def validate_sculpt_protection(operation: Mapping[str, Any]) -> tuple[float, float, float]:
-    """Validate before a job can persist an invalid protection record."""
-    try:
-        lat, lon, radius = (float(operation[key]) for key in
-                            ("lat", "lon", "radius_km"))
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Sculpt protection needs latitude, longitude and radius") from exc
-    if not (math.isfinite(lat) and -90 <= lat <= 90
-            and math.isfinite(lon) and -180 <= lon <= 180
-            and math.isfinite(radius) and 10 <= radius <= 800):
-        raise ValueError("Sculpt protection needs valid coordinates and a radius of 10–800 km")
-    return lat, lon, radius
-
-
-def sculpt_protection_mask(grid: Grid, operation: Mapping[str, Any]) -> np.ndarray:
-    """A bounded spherical area, including across the longitude seam/poles."""
-    lat, lon, radius = validate_sculpt_protection(operation)
-    latitude, longitude = math.radians(lat), math.radians(lon)
-    centre = np.array([math.cos(latitude) * math.cos(longitude),
-                       math.cos(latitude) * math.sin(longitude), math.sin(latitude)])
-    distance = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre), -1, 1))
-    return distance * grid.radius_km <= radius
-
-
-def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]]) -> np.ndarray:
+def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, Any]],
+                           terrain_protection=None) -> np.ndarray:
     """Apply non-destructive spherical terrain operations.
 
     Older override files contain only ``delta_m`` and remain radial raise/lower
@@ -219,6 +198,10 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
         return elev
 
     out = elev.copy()
+    if terrain_protection is None:
+        terrain_protection = TerrainProtection.from_elevation(grid, elev, nudges)
+    if terrain_protection is not None:
+        terrain_protection.restore(out)
     xyz = grid.xyz
     r_km = grid.radius_km
 
@@ -271,6 +254,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 raise ValueError(f"Unsupported footprint mode: {mode}")
             if protected is not None:
                 out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
             continue
 
         # Target center vector
@@ -360,6 +345,8 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                 out[mask] += falloff * delta_m
         if protected is not None:
             out[protected] = protected_values[protected]
+        if terrain_protection is not None:
+            terrain_protection.restore(out)
 
     return out
 
@@ -427,6 +414,17 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # before the worker starts and opts into replacement explicitly.
     overrides_data = _resolve_override_submission(
         out_dir, overrides_data, merge_existing=merge_existing)
+    migration: Dict[str, Any] = {}
+    cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
+    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
+    terrain_protection = TerrainProtection.from_world(
+        grid, out_dir, overrides_data.get("elevation_nudges", []))
+    if terrain_protection is not None:
+        terrain_protection.save(out_dir, grid)
+    else:
+        snapshot = os.path.join(out_dir, "terrain_preservation.npz")
+        if os.path.isfile(snapshot):
+            os.unlink(snapshot)
     save_world_overrides(out_dir, overrides_data)
 
     prog = Progress(RESIM_PIPELINE, progress_callback,
@@ -436,8 +434,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     step(f"Re-simulating {world_id} with author edits & story seeds...")
 
-    migration: Dict[str, Any] = {}
-    cfg = _resolved_config_for_world(out_dir, seed, preset, migration)
     from .generation_policy import story_config
     story_cfg = story_config(cfg)
     story_seed = int(story_cfg.seed)
@@ -445,7 +441,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     if note:
         step(note)
 
-    grid = Grid(cfg.width, cfg.height, cfg.radius_km)
     rng = np.random.default_rng(seed)
 
     # 1. Tectonics Base
@@ -493,7 +488,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     nudges = overrides_data.get("elevation_nudges", [])
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
-        elev = apply_elevation_nudges(grid, elev, nudges)
+        elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
         land = elev > 0.0
 
     # 3. Climate Cascade
@@ -516,7 +511,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     step("glacial history: rebuilding ice erosion and retreat deposits...",
          phase="glaciation")
     glacial = Glaciation(
-        grid, cfg, elev, land, clim, tectonics=tec).run()
+        grid, cfg, elev, land, clim, tectonics=tec,
+        terrain_protection=terrain_protection).run()
     elev = glacial.elevation
 
     # 4. Hydrology Cascade
@@ -524,7 +520,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
          phase="hydrology")
     hyd = Hydrology(
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
-        climate=clim, glaciation=glacial, tectonics=tec)
+        climate=clim, glaciation=glacial, tectonics=tec,
+        terrain_protection=terrain_protection)
     hyd.land = land
     feature_removals = overrides_data.get("feature_removals", [])
     configure_hydrology_feature_removals(grid, hyd, feature_removals)
@@ -740,6 +737,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     }
     stats["surface_geology"] = surface.summary
     stats["glacial_history"] = glacial.summary
+    if terrain_protection is not None:
+        stats["terrain_protection"] = terrain_protection.report(grid)
     stats["geological_resources"] = resources.summary
     stats["feature_edits"] = feature_edit_report
     # Nation Briefs are author input, not a one-shot generation option.  The

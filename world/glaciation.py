@@ -25,7 +25,9 @@ _DX = np.array([0, 1, 1, 1, 0, -1, -1, -1])
 class Glaciation:
     """Derive a bounded glacial legacy and its terrain response."""
 
-    def __init__(self, grid, cfg, elevation, land, climate, tectonics=None):
+    def __init__(self, grid, cfg, elevation, land, climate, tectonics=None,
+                 terrain_protection=None):
+        self.terrain_protection = terrain_protection
         self.g = grid
         self.cfg = cfg
         self.original_elevation = np.asarray(elevation, dtype=float)
@@ -204,6 +206,9 @@ class Glaciation:
 
         erosion = np.where(L, erosion, 0.0)
         deposition = np.where(L, deposition, 0.0)
+        if self.terrain_protection is not None:
+            erosion[self.terrain_protection.mask] = 0.0
+            deposition[self.terrain_protection.mask] = 0.0
         # Glaciation should reshape inherited land, not silently change the
         # requested land fraction or make new islands in this bounded pass.
         modified = np.where(
@@ -226,6 +231,8 @@ class Glaciation:
         self.deposition_m = deposition
         self.lake_potential = lake_potential
         self.lake_density_per_10000_km2 = lake_density
+        if self.terrain_protection is not None:
+            self.terrain_protection.restore(modified)
         self.elevation = modified
 
     def _summarize(self):

@@ -50,3 +50,5 @@ Upcoming — v0.8.2 (in development)
 Terrain interchange transfers outlines or elevation surfaces; simulation and project content are preserved by .atlas backups. STL/OBJ exports are open Z-up surfaces in metres. See docs/terrain-interchange.md for supported geometry, working resolutions, and printing preparation.
 
 - Protect sculpt areas from later terrain brushes using World → Sculpt → Protect area. Circular boundaries support preview, Undo/Redo, reload and saved applied-edit disable/remove. Earlier sculpt edits remain. Erosion, climate, rivers and settlements still regenerate; this does not yet freeze terrain through a full local rebuild.
+
+- Preserve saved terrain through regeneration with World → Sculpt → Preserve terrain. Saved elevation survives terrain brushes, glaciation and erosion, including earlier pending brushes. Versioned snapshots retain protected heights through revision restore and project backups. Rivers and other world systems still regenerate across the full world. Ordinary Protect area retains its sculpt-only behavior.

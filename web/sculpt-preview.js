@@ -173,6 +173,11 @@
       description: 'Softens abrupt local relief while retaining the larger landform.',
       instruction: 'Hover over rough terrain, choose the blend, then click once.',
     },
+    preserve: {
+      name: 'Preserve saved terrain', controls: ['radius'],
+      description: 'Keeps the saved elevation inside this boundary through sculpting, glaciation and erosion. Rivers, climate and settlements still rebuild across the whole world.',
+      instruction: 'Click a boundary to preserve the last saved terrain, including against earlier pending brushes. Apply starts a full rebuild. Disable or remove it in Applied edits to release the area.',
+    },
     protect: {
       name: 'Protect sculpt area', controls: ['radius'],
       description: 'Blocks later sculpt brushes inside this boundary. Earlier edits remain. Erosion, climate, rivers and settlements still regenerate.',
@@ -212,6 +217,8 @@
       ? Math.max(0.05, Math.min(1, suppliedStrength)) : fallback;
     const common = { radius_km: radius };
     switch (tool) {
+      case 'preserve':
+        return { ...common, mode: 'protect', protection_scope: 'terrain', label: 'preserved terrain' };
       case 'protect':
         return { ...common, mode: 'protect', label: 'protected sculpt area' };
       case 'mountain':

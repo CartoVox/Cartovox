@@ -210,7 +210,8 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
 
 class Hydrology:
     def __init__(self, grid: Grid, cfg, elevation, land, precip_mm, temp_c,
-                 climate=None, glaciation=None, tectonics=None):
+                 climate=None, glaciation=None, tectonics=None, terrain_protection=None):
+        self.terrain_protection = terrain_protection
         self.g = grid
         self.cfg = cfg
         self.elev = elevation.astype(np.float64)
@@ -1792,6 +1793,8 @@ class Hydrology:
         self.elev = erosion_increment(
             self.g, self.elev, self.land, self.drainage_km2, self.max_slope,
             self.cfg, strength=strength)["elevation"]
+        if self.terrain_protection is not None:
+            self.terrain_protection.restore(self.elev)
         return self.elev
 
     # ------------------------------------------------------------------
