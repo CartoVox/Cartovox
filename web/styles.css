@@ -9024,3 +9024,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .rebuild-change-legend li { display:flex; gap:8px; align-items:baseline; margin:6px 0; }
 .rebuild-change-swatch { flex:0 0 12px; height:12px; border:1px solid currentColor; }
 .rebuild-change-maps a { max-width:100%; white-space:normal; }
+
+.rebuild-continuity { margin:12px 0; }
+.rebuild-continuity label { display:block; margin:10px 0 4px; }
+.rebuild-continuity input, .rebuild-continuity select { width:100%; min-width:0; max-width:100%; }
+.continuity-result { margin:8px 0; padding:8px; border:1px solid var(--line); border-radius:6px; }
+.continuity-result summary { overflow-wrap:anywhere; }
+.continuity-result dl { margin:10px 0; }
+.continuity-result dt { font-weight:600; }
+.continuity-result dd { margin:4px 0 4px 10px; overflow-wrap:anywhere; }
+.rebuild-continuity > a { white-space:normal; max-width:100%; margin-top:8px; }

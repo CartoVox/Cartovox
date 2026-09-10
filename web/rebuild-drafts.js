@@ -92,6 +92,7 @@
         }
         card.append(table);
         spatialReview(card,row.report,row.id);
+        window.AtlasRebuildContinuity.render(card,row.report,row.id);
         for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? 'saved collection changed' : 'unchanged' : 'comparison unavailable'}`);
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent='Compare map thumbnails'; maps.append(title);
         for(const pair of row.report.images) {

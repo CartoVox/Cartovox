@@ -153,3 +153,74 @@ def test_older_saved_report_has_clear_spatial_map_fallback(atlas_page):
     assert 'Spatial maps are unavailable for this saved comparison.' in page.locator('.rebuild-change-maps').inner_text()
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
     assert page.get_by_role('link',name='Download change map PNG',exact=True).count()==0
+
+
+def test_continuity_search_paging_evidence_download_and_refresh(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page)
+    source=atlas_page.server.world_dir
+    summary=read_json(str(source/'world_summary.json'))
+    summary['cradles']=[{'lat':0,'lon':i*3,'kind':'city','port':False} for i in range(45)]
+    summary.setdefault('names',{}).setdefault('cities',{}).update({f'C{i+1}':f'Review place {i+1:02}' for i in range(45)})
+    summary.pop('name_registry',None)
+    route={'type':'Feature','properties':{'id':'road_1','name':'Review road','type':'Road','endpoints':['C1','C2'],'route_class':'spur','length_km':100},'geometry':{'type':'LineString','coordinates':[[0,0],[3,0]]}}
+    (source/'world_features.geojson').write_text(json.dumps({'features':[route]}))
+    (source/'world_summary.json').write_text(json.dumps(summary))
+    state=install_ready(atlas_page)
+    target=drafts._folder(source,state['id'])/'world'
+    updated=json.loads(json.dumps(summary));updated['cradles'][1]['lat']=.1
+    updated['names']['cities']['C1']='Renamed <place>'
+    (target/'world_summary.json').write_text(json.dumps(updated))
+    route['properties']['length_km']=120
+    route['geometry']['coordinates'][-1]=[3,.1]
+    (target/'world_features.geojson').write_text(json.dumps({'features':[route]}))
+    state['report']=drafts.compare(source,target);drafts._write(drafts._folder(source,state['id']),state)
+    before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    page.get_by_text('Which settlements and routes carried over?',exact=True).click()
+    panel=page.locator('.rebuild-continuity')
+    panel.get_by_label('Record type',exact=True).select_option('settlement')
+    panel.locator('.continuity-result > summary').filter(has_text='Renamed <place>').wait_for()
+    possible=panel.get_by_label('Show results',exact=True)
+    possible.select_option('possible')
+    assert panel.locator('.continuity-result').count()==1
+    panel.locator('.continuity-result > summary').click()
+    assert 'Site separation:' in panel.inner_text()
+    assert 'Possible nearby name match' in panel.inner_text()
+    possible.select_option('all')
+    assert panel.locator('.continuity-result').count()==20
+    panel.get_by_role('button',name='Next results',exact=True).click()
+    assert '21–40 shown' in panel.get_by_role('status').inner_text()
+    search=panel.get_by_label('Find a place or route',exact=True)
+    search.fill('Review place 44')
+    assert panel.locator('.continuity-result').count()==1
+    search.focus()
+    with page.expect_response(lambda response:response.url.endswith('/rebuild-drafts')):
+        page.locator('#rebuild-drafts-panel').dispatch_event('toggle')
+    assert search.input_value()=='Review place 44' and search.evaluate('el=>el===document.activeElement')
+    with page.expect_download() as saved: panel.get_by_role('link',name='Download correspondence JSON').click()
+    file=tmp_path/saved.value.suggested_filename;saved.value.save_as(file)
+    payload=json.loads(file.read_text());assert payload==state['report']['continuity']
+    assert len(payload['rows'])>40
+    assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    search.fill('');possible.select_option('all')
+    panel.get_by_label('Record type',exact=True).select_option('route')
+    panel.locator('.continuity-result > summary').first.click()
+    assert 'Saved endpoints:' in panel.inner_text()
+    assert 'Saved route length change: +20.00 km' in panel.inner_text()
+    panel.get_by_label('Record type',exact=True).select_option('settlement')
+    possible.select_option('possible')
+    panel.locator('.continuity-result > summary').click()
+    panel.locator('.continuity-result').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'continuity-review.png'))
+    assert authored_bytes(source)==before
+
+
+def test_old_continuity_report_does_not_block_acceptance(atlas_page):
+    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
+    state['report'].pop('continuity')
+    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    page.get_by_text('Which settlements and routes carried over?',exact=True).click()
+    assert 'Individual correspondence is unavailable' in page.locator('.rebuild-continuity').inner_text()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()

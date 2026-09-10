@@ -208,3 +208,13 @@ def test_invalid_rebuilt_elevations_are_not_accepted_as_a_comparison(source,tmp_
     with np.load(target/'world_data.npz') as data: values={key:data[key] for key in data.files}
     values['elevation'][0,0]=float('nan');np.savez_compressed(target/'world_data.npz',**values)
     with pytest.raises(ValueError,match='invalid values'): drafts.compare(source,target)
+
+
+def test_worker_captures_route_and_radius_baseline_for_continuity(source,monkeypatch):
+    (source/'world_features.geojson').write_text(json.dumps({'features':[]}))
+    folder,state=ready(source,monkeypatch)
+    assert read_json(str(folder/'before'/'world_config.json'))==read_json(str(source/'world_config.json'))
+    assert (folder/'before'/'world_features.geojson').read_bytes()==(source/'world_features.geojson').read_bytes()
+    report=drafts.act(source,state['id'],'status')['report']['continuity']
+    assert report['routes_available'] is True and report['radius_km']==6100
+    assert drafts.act(source,state['id'],'accept')['report']['continuity']==report
