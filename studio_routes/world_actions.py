@@ -48,11 +48,11 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
     try:
         action = body.get('action')
         if action == 'preview':
-            result = lore_import.prepare(world_dir, body.get('files'))[0]
+            result = lore_import.prepare(world_dir, body.get('files'), body.get('conversion'))[0]
         elif action == 'list':
             result = lore_import.list_batches(world_dir)
         elif action == 'commit':
-            result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'))
+            result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'), body.get('conversion'))
         elif action == 'location':
             result = lore_import.change_location(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), point=body.get('point'), operation=body.get('operation', 'set'))

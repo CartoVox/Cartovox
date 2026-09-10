@@ -81,6 +81,8 @@ def report_at(folder):
         raise ValueError('Unsupported lore import report')
     if not isinstance(report.get('pages'),list) or len(report['pages'])>MAX_PAGES or not isinstance(report.get('files'),list):
         raise ValueError('Invalid import report')
+    if any(not isinstance(page, dict) or page.get('entity_type', 'note') not in ENTITY_TYPES for page in report['pages']):
+        raise ValueError('Unsupported saved lore record type')
     return report
 
 def existing_names(root):
@@ -143,7 +145,40 @@ def wiki_targets(text):
     # Reports are advisory: preserve source Markdown without rewriting its links.
     return list(dict.fromkeys(re.findall(r'\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]', text)))[:50]
 
-def prepare(root, files):
+ENTITY_TYPES = ('note', 'place', 'character', 'faction', 'event')
+
+
+def clean_conversion(value, page_ids):
+    if value is None: return {}
+    if not isinstance(value, dict) or not set(value) <= page_ids:
+        raise ValueError('Conversion choices must refer to source rows')
+    result = {}
+    for key, choice in value.items():
+        if not isinstance(choice, dict) or set(choice) != {'type', 'coordinates'}:
+            raise ValueError('Choose a record type and coordinate option for each row')
+        kind, coordinates = choice['type'], choice['coordinates']
+        if kind not in ENTITY_TYPES or type(coordinates) is not bool:
+            raise ValueError('Unsupported lore record type or coordinate option')
+        if coordinates and kind != 'place':
+            raise ValueError('Source coordinates can only be imported for place records')
+        if kind != 'note': result[key] = dict(type=kind, coordinates=coordinates)
+    return result
+
+
+def typed_records(report, locations):
+    """Stable authored records derived from the batch, with one location authority."""
+    return [dict(id='imported_'+report['id']+'_'+page['id'],
+                 type=page['entity_type'], name=page['title'], aliases=page['aliases'],
+                 markdown=page['markdown'], location=locations['points'].get(page['id']),
+                 source=dict(batch_id=report['id'], page_id=page['id'],
+                     file=report['files'][page['source']]['name'], row=page['row'],
+                     sha256=report['files'][page['source']]['sha256']),
+                 codex_page=ACTIVE+'/'+report['id']+'/'+page['file'])
+            for page in report['pages'] if page['id'] in report['selected']
+            and page.get('entity_type', 'note') != 'note']
+
+
+def prepare(root, files, conversion=None):
     decoded = decode_files(files)
     existing, truncated = existing_names(root)
     pages = []
@@ -185,7 +220,7 @@ def prepare(root, files):
                             markdown += '**'+markdown_text(key)+':** '+markdown_text(row.get(key,''))+'\n\n'
                     if row.get('links'): markdown += '\nRelated names: '+row['links']+'\n'
                     pages.append(dict(source=index, row=number, title=title, kind=kind, aliases=aliases, markdown=markdown,
-                                      unknown=unknown, error=error,
+                                      unknown=unknown, error=error, source_coordinates={key: row.get(key, '') for key in ('latitude', 'longitude')},
                                       warnings=['Extra columns retained as page metadata, not interpreted.'] if unknown else []))
             except (csv.Error, StopIteration) as error:
                 raise ValueError(f'{name}: malformed or empty CSV') from error
@@ -204,7 +239,20 @@ def prepare(root, files):
         if not page['error']:
             for alias in set([page['title'], *page['aliases']]):
                 names.setdefault(alias.casefold(), []).append(page['id'])
+    conversion = clean_conversion(conversion, {page['id'] for page in pages})
     for page in pages:
+        choice = conversion.get(page['id'], dict(type='note', coordinates=False))
+        page['entity_type'] = choice['type']
+        page['import_point'] = None
+        if choice['coordinates']:
+            try:
+                raw = page.get('source_coordinates', {})
+                page['import_point'] = clean_point(dict(lat=float(raw['latitude']), lon=float(raw['longitude'])))
+                page['warnings'] = ['Extra columns retained as page metadata; selected place coordinates are also copied.' if warning == 'Extra columns retained as page metadata, not interpreted.' else warning for warning in page['warnings']]
+            except (ValueError, KeyError, TypeError):
+                page['error'] = page['error'] or 'Place coordinates need numeric latitude -90 to 90 and longitude -180 to 180. Turn off source coordinates to place it later.'
+        if page['entity_type'] != 'note':
+            page['warnings'].append('Creates a separate authored '+page['entity_type']+' record. Generated entities are not merged; wiki links remain advisory.')
         if existing.get(page['title'].casefold()) or len(names.get(page['title'].casefold(), []))>1:
             page['warnings'].append('Duplicate title: this import creates a separate page and will not merge existing canon.')
         page['links'] = []
@@ -218,14 +266,15 @@ def prepare(root, files):
             page['warnings'].append('Some wiki links are unresolved or ambiguous; original link text is preserved.')
     report = dict(format='atlas-lore-import', version=1,
                   files=[dict(name=s['name'],bytes=len(s['raw']),sha256=digest(s['raw'])) for s in decoded],
-                  pages=pages, search_truncated=truncated,
-                  note='Creates author-owned Markdown pages. Kinds, aliases and extra fields are notes, not simulated entities. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
+                  pages=pages, conversion=conversion, search_truncated=truncated,
+                  note='Creates author-owned Markdown pages. Explicit conversion choices also create typed authored records with stable identities; source kind text alone does not convert a row. Title maps to name, aliases remain a list, and page text remains Markdown. Place coordinates are copied only when selected; other extra fields stay as text. No simulation entities or relationships are created. Markdown links remain as written; matched names are advisory, including code examples; the first 50 wiki-link names per page and up to 10 matches per name are shown. Attachments, front matter and native app semantics are not imported.')
     serialized = encoded(report)
     if len(serialized)>4*MAX_BYTES: raise ValueError('The review report is too large; split this import into smaller batches')
     report['token'] = digest(serialized)
     return report, decoded
 
-def batch_id(files, selected):
+def batch_id(files, selected, conversion=None):
+    if conversion: return 'lore-'+digest(encoded([files, sorted(selected), conversion]))[:32]
     return 'lore-'+digest(encoded([files, sorted(selected)]))[:32]
 
 @synchronized
@@ -246,20 +295,21 @@ def list_batches(root):
     return dict(batches=result)
 
 @synchronized
-def commit(root, files, token, selected):
-    report, decoded = prepare(root, files)
+def commit(root, files, token, selected, conversion=None):
+    report, decoded = prepare(root, files, conversion)
     if not isinstance(selected,list) or not selected or len(selected)!=len(set(selected)) or any(not isinstance(x,str) for x in selected):
         raise ValueError('Select at least one valid page once')
     valid = {page['id'] for page in report['pages'] if not page['error']}
     if not set(selected)<=valid: raise ValueError('Only valid reviewed pages can be imported')
-    identifier = batch_id(files,selected)
+    identifier = batch_id(files,selected,{key: choice for key, choice in report['conversion'].items() if key in selected})
     target = batch_folder(root,identifier)
     if target.exists():
         # A repeated request after a lost response is idempotent.
         revision(target)
         existing = report_at(target)
         if existing.get('source_digest')!=digest(encoded(files)): raise Conflict('Import identity collision')
-        return dict(id=identifier,already_imported=True,report=existing,revision=revision(target),locations=locations_at(target,existing))
+        result = read(root, identifier)
+        return dict(id=identifier,already_imported=True,**result)
     if batch_folder(root,identifier,True).exists(): raise Conflict('This import is in trash; restore it from Import history')
     if token != report['token']: raise Conflict('The source or vault changed. Preview this import again.')
     batches = list_batches(root)['batches']
@@ -270,7 +320,9 @@ def commit(root, files, token, selected):
     if len(metadata)>4*MAX_BYTES: raise ValueError('The saved report is too large; split this import into smaller batches')
     originals = encoded(files)
     written = [page for page in report['pages'] if page['id'] in selected]
-    size = len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
+    points = {page['id']: page['import_point'] for page in written if page.get('import_point')}
+    location_data = encoded(dict(version=1, points=points, undo=[{}] if points else [], redo=[]))
+    size = len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
     if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 64 MiB storage budget')
     target.parent.mkdir(parents=True,exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix='.tmp-lore-',dir=root))
@@ -278,11 +330,12 @@ def commit(root, files, token, selected):
         (temporary/'.import').mkdir()
         (temporary/'.import/report.json').write_bytes(metadata)
         (temporary/'.import/originals.json').write_bytes(originals)
+        if points: (temporary/'.import/locations.json').write_bytes(location_data)
         for page in written: (temporary/page['file']).write_bytes(page['markdown'].encode('utf-8'))
         os.rename(temporary,target)
     finally:
         if temporary.exists(): shutil.rmtree(temporary)
-    return dict(id=identifier,already_imported=False,report=report,revision=revision(target),locations=locations_at(target,report))
+    return dict(id=identifier,already_imported=False,**read(root, identifier))
 
 @synchronized
 def move(root, identifier, expected, restore=False):
@@ -309,7 +362,8 @@ def read(root, identifier, trash=False):
                 raise ValueError('Invalid imported page filename')
             path=folder/name
             page['markdown']=path.read_text('utf-8')
-    return dict(report=report,revision=rev,locations=locations_at(folder,report))
+    locations = locations_at(folder,report)
+    return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations))
 
 @synchronized
 def originals(root, identifier, trash=False):
@@ -427,7 +481,7 @@ def mapped_pages(root):
                 if point is None: continue
                 features.append(dict(id='imported_'+child.name+'_'+page['id'],
                     batch_id=child.name, page_id=page['id'], name=page['title'],
-                    kind=page['kind'], **point))
+                    kind=page['kind'], entity_type=page.get('entity_type', 'note'), **point))
         except (OSError, ValueError, TypeError, KeyError) as error:
             warnings.append(child.name+': '+str(error))
     return features, warnings

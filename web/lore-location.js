@@ -3,7 +3,7 @@
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   function pointAt(box,x,y){if(!(box.width>0&&box.height>0))return null;const nx=(x-box.left)/box.width,ny=(y-box.top)/box.height;if(nx<0||nx>1||ny<0||ny>1)return null;return {lat:90-ny*180,lon:nx*360-180};}
-  function geojson(report,points){return {type:'FeatureCollection',features:report.pages.filter(p=>points[p.id]).map(p=>({type:'Feature',id:'imported_'+report.id+'_'+p.id,geometry:{type:'Point',coordinates:[points[p.id].lon,points[p.id].lat]},properties:{title:p.title,kind:p.kind,batch_id:report.id,page_id:p.id,codex_page:'codex/Imported lore/'+report.id+'/'+p.file}}))};}
+  function geojson(report,points){return {type:'FeatureCollection',features:report.pages.filter(p=>points[p.id]).map(p=>({type:'Feature',id:'imported_'+report.id+'_'+p.id,geometry:{type:'Point',coordinates:[points[p.id].lon,points[p.id].lat]},properties:{title:p.title,kind:p.kind,entity_type:p.entity_type||'note',batch_id:report.id,page_id:p.id,codex_page:'codex/Imported lore/'+report.id+'/'+p.file}}))};}
   function create(context){
     const {document:doc,state}=context;
     const request = context.fetch;

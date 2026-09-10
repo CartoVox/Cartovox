@@ -438,7 +438,7 @@ def build_lore_overlay(world_dir: str) -> Dict[str, Any]:
     imported, import_warnings = mapped_pages(world_dir)
     for note in imported:
         row = _feature(note['id'], note['name'], 'imported_notes', note['lat'], note['lon'],
-            source='imported_lore', properties={'kind': note['kind']},
+            source='imported_lore', properties={'kind': note['kind'], 'entity_type': note['entity_type']},
             lore={'summary': 'An author-placed location for an imported Codex note.',
                   'canon_status': 'author_canon', 'codex_view': 'lore_import'})
         row.update(batch_id=note['batch_id'], page_id=note['page_id'])
