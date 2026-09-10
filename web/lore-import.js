@@ -50,9 +50,17 @@
     function openBatch(row){return run(async world=>{const data=await api({action:'read',id:row.id,trash:row.trash},world);return()=>{opened={...data,trash:row.trash};relationshipEditor.clear();pageView=null;entityFilter='all';message='Opened '+row.title+'.';};});}
     function move(row){return run(async world=>{const data=await api({action:row.trash?'restore':'trash',id:row.id,revision:row.revision},world);return()=>{batches=data.batches;opened=null;pageView=null;context.locationsChanged?.();message=row.trash?'Lore batch restored.':'Lore batch moved to trash. Restore it from Import history.';};});}
     function sourceDownload(){const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{download('atlas-lore-originals.json',JSON.stringify({format:'atlas-lore-originals',version:1,files:data.files},null,2));message='Original files exported as a lossless JSON source package (base64 bytes).';};});}
-    function reviewRelationship(source,target,type){const saved=opened;return run(async world=>{
-      const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type},world);
+    function reviewRelationship(source,target,type,target_batch){const saved=opened;return run(async world=>{
+      const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type,target_batch},world);
       return()=>{relationshipEditor.accept(value);relationshipFocus=true;message='Relationship review ready. No link saved.';};
+    });}
+    function openRelated(other){return run(async world=>{
+      const data=await api({action:'read',id:other.batch_id,trash:other.status==='trashed'},world);
+      return()=>{opened={...data,trash:other.status==='trashed'};relationshipEditor.clear();pageView={id:other.id,report:data.report};entityFilter='all';message='Opened related record '+other.name+'.';};
+    });}
+    function refreshRelationships(){const saved=opened,id=pageView?.id;return run(async world=>{
+      const data=await api({action:'read',id:saved.report.id,trash:saved.trash},world);
+      return()=>{opened={...data,trash:saved.trash};relationshipEditor.clear();pageView=id?{id,report:data.report}:null;message='Relationship targets refreshed. Review again before saving.';};
     });}
     function saveRelationship(pageId,body){const saved=opened;return run(async world=>{
       const data=await api({action:'relationship',id:saved.report.id,revision:saved.revision,...body},world);
@@ -88,7 +96,7 @@
           save:(operation,point)=>saveLocation(page.id,operation,point),
           showMap:point=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id)});
       }
-      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision}),change:(operation,relationship_id)=>saveRelationship(page.id,{operation,relationship_id}),open:other=>showPage(other,report)});
+      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision}),change:(operation,relationship_id)=>saveRelationship(page.id,{operation,relationship_id}),open:openRelated,refresh:refreshRelationships});
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});
@@ -153,11 +161,11 @@
       if(opened){const panel=element('section',null,{'aria-label':'Imported lore batch'});panel.append(element('h3',(opened.trash?'Trashed batch: ':'Imported batch: ')+opened.report.files[0].name));summary(opened.report,panel);
         for(const [index,file]of opened.report.files.entries())panel.append(button('Download source '+file.name,()=>{const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{const source=data.files[index];download(source.name,Uint8Array.from(atob(source.data),c=>c.charCodeAt(0)),'application/octet-stream');message='Original source downloaded.';};});}));
         panel.append(button('Export note locations (GeoJSON)',()=>download('atlas-note-locations.geojson',JSON.stringify(globalThis.AtlasLoreLocation.geojson(opened.report,opened.locations?.points||{}),null,2))));
-        panel.append(button('Export typed lore records (JSON)',()=>download('atlas-lore-records.json',JSON.stringify({format:'atlas-authored-lore-records',version:1,records:opened.entities||[],relationships:opened.relationship_records||[]},null,2)),!(opened.entities||[]).length));
+        panel.append(button('Export typed lore records (JSON)',()=>download('atlas-lore-records.json',JSON.stringify({format:'atlas-authored-lore-records',version:1,records:opened.entities||[],relationships:opened.relationship_records||[],relationship_targets:(opened.relationship_context?.links||[]).filter(link=>link.owner===opened.report.id).map(link=>({relationship_id:opened.report.id+'_'+link.id,...link.target}))},null,2)),!(opened.entities||[]).length));
         const filterLabel=element('label','Show imported record type '),filter=element('select',null,{'aria-label':'Show imported record type'});
         for(const value of ['all',...recordTypes])filter.append(element('option',value==='all'?'All pages and records':value,{value}));filter.value=entityFilter;filter.disabled=busy;
         filter.addEventListener('change',()=>{entityFilter=filter.value;pageView=null;render();doc.querySelector('[aria-label="Show imported record type"]')?.focus({preventScroll:true});});filterLabel.append(filter);panel.append(filterLabel);
-        panel.append(element('p',`${(opened.entities||[]).length} typed records in this batch. Export includes all typed records, regardless of this filter. Locations use the latest saved pin positions.`));
+        panel.append(element('p',`${(opened.entities||[]).length} typed records in this batch. Export includes all typed records, regardless of this filter. Locations use the latest saved pin positions. Relationships are owned by this batch; external target IDs and availability are included, but other batches’ full records are not copied. Refresh relationship targets to update availability.`));
         panel.append(button('Download preservation report',()=>download('atlas-lore-report.json',JSON.stringify(opened.report,null,2))),button('Download original source package',sourceDownload));
         for(const page of opened.report.pages){if(entityFilter!=='all'&&(page.entity_type||'note')!==entityFilter)continue;if(opened.report.selected.includes(page.id))panel.append(button('Read '+page.title,()=>showPage(page,opened.report)));else panel.append(element('p',`Not imported: ${page.title||'Untitled'} — ${page.error||'not selected'}`));}
         main.append(panel);

@@ -5,45 +5,59 @@
   const kinds={related_to:'Related to',member_of:'Member of',located_in:'Located in',participated_in:'Participated in'};
   function supports(source,target,kind){return kind==='related_to'||kind==='member_of'&&source==='character'&&target==='faction'||kind==='located_in'&&target==='place'||kind==='participated_in'&&['character','faction'].includes(source)&&target==='event';}
   function create({document:doc}){
-    let key='',draft={type:'related_to',target:'',query:''},review=null;
-    function clear(){key='';review=null;draft={type:'related_to',target:'',query:''};}
+    let key='',draft={type:'related_to',target:'',query:'',batch:''},review=null;
+    function clear(){key='';review=null;draft={type:'related_to',target:'',query:'',batch:''};}
     function accept(value){review=value;}
-    function mount(host,{page,record,disabled,feedback,preview,save,change,open}){
+    function mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh}){
       if(!record.report.selected.includes(page.id)||(page.entity_type||'note')==='note')return;
       const next=record.report.id+'/'+page.id;if(next!==key){clear();key=next;}
       if(review?.revision!==record.revision)review=null;
       const el=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text!==null)node.textContent=text;for(const[k,v]of Object.entries(attrs))node.setAttribute(k,v);return node;};
       const button=(text,fn,off=false)=>{const node=el('button',text,{type:'button',class:'btn btn-ghost btn-sm'});node.disabled=disabled||off;node.addEventListener('click',fn);return node;};
       const panel=el('section',null,{'aria-label':'Typed record relationships',class:'lore-relationships'});host.append(panel);panel.append(el('h4','Relationships'));if(feedback)panel.append(el('p',feedback,{role:'status','aria-live':'polite'}));
-      panel.append(el('p','Links are directed and stay within this imported batch. Choose the exact target, review the sentence, then save. Duplicate names and aliases never select a target automatically. Wiki links remain unchanged. Undo/Redo applies to this whole batch, which can hold up to 500 relationships.'));
-      const records=record.report.pages.filter(p=>record.report.selected.includes(p.id)&&(p.entity_type||'note')!=='note'),byId=new Map(records.map(p=>[p.id,p]));
+      panel.append(el('p','Links are directed and can connect imported batches in this world. Each link belongs to its source batch. Missing or trashed targets keep their identity; restoring the original batch reconnects them. Choose the exact target, review the sentence, then save. Duplicate names and aliases never select a target automatically. Wiki links remain unchanged. Undo/Redo applies to this whole batch, which can hold up to 500 relationships.'));
+      const local=record.report.pages.filter(p=>record.report.selected.includes(p.id)&&(p.entity_type||'note')!=='note');
+      const graph=record.relationship_context||{batches:[],links:[],warnings:[]};
+      const available=graph.batches.filter(b=>!b.trash&&b.records.length).sort((a,b)=>Number(b.id===record.report.id)-Number(a.id===record.report.id)||a.title.localeCompare(b.title)||a.id.localeCompare(b.id));
+      if(!draft.batch||!available.some(b=>b.id===draft.batch))draft.batch=record.report.id;
+      const selectedBatch=graph.batches.find(b=>b.id===draft.batch);
+      const records=selectedBatch?.records||local.map(p=>({...p,source_name:record.report.files[p.source].name}));
       const state=record.relationships||{links:[],undo:[],redo:[]};
-      const own=state.links.filter(link=>link.source===page.id||link.target===page.id);
-      for(const link of own){const a=byId.get(link.source),b=byId.get(link.target),other=page.id===link.source?b:a;const row=el('article',null);
-        row.append(el('p',`${a.title} (record ${a.id}) — ${kinds[link.type].toLowerCase()} → ${b.title} (record ${b.id})`));
-        row.append(button('Open related record '+other.id+': '+other.title,()=>open(other)));
-        if(!record.trash)row.append(button('Remove relationship '+a.id+' → '+b.id+' ('+kinds[link.type]+')',()=>change('remove',link.id)));
+      const own=graph.links.filter(link=>link.source.batch_id===record.report.id&&link.source.id===page.id||link.target.batch_id===record.report.id&&link.target.id===page.id);
+      panel.append(button('Refresh relationship targets',refresh));
+      for(const warning of graph.warnings)panel.append(el('p',`${warning.batch_id}: ${warning.message}`,{role:'status'}));
+      for(const link of own){const a=link.source,b=link.target,other=a.batch_id===record.report.id&&a.id===page.id?b:a;const row=el('article',null);
+        row.append(el('p',`${a.name} (record ${a.id}) — ${kinds[link.type].toLowerCase()} → ${b.name} (record ${b.id})`));
+        if(a.batch_id!==b.batch_id)row.append(el('p',`Source batch: ${a.batch_title} (${a.batch_id}). Target batch: ${b.batch_title} (${b.batch_id}).`));
+        for(const endpoint of [a,b])if(endpoint.status!=='active')row.append(el('p',`${endpoint.name}: ${endpoint.status}. Restore the original batch from Import history or a world backup to reconnect this identity.`,{role:'status'}));
+        row.append(button('Open related record '+other.id+': '+other.name,()=>open(other),!['active','trashed'].includes(other.status)));
+        if(link.owner===record.report.id&&!record.trash)row.append(button('Remove relationship '+a.id+' → '+b.id+' ('+kinds[link.type]+')',()=>change('remove',link.id)));
+        else if(link.owner!==record.report.id)row.append(el('p','This incoming link is owned by its source batch. Open the source record to remove it or use its Undo/Redo history.'));
         panel.append(row);
       }
       if(!own.length)panel.append(el('p','No saved incoming or outgoing relationships for this record.'));
       if(record.trash){panel.append(el('p','Restore this batch to edit its relationships.'));return;}
       panel.append(button('Undo relationship change',()=>change('undo'),!state.undo.length),button('Redo relationship change',()=>change('redo'),!state.redo.length));
+      const batchLabel=el('label','Target import batch '),batchPicker=el('select',null,{'aria-label':'Target import batch'});
+      for(const batch of available)batchPicker.append(el('option',`${batch.id===record.report.id?'This batch: ':''}${batch.title} · ${batch.id}`,{value:batch.id}));
+      batchPicker.value=draft.batch;batchPicker.disabled=disabled;batchLabel.append(batchPicker);panel.append(batchLabel);
+      batchPicker.addEventListener('change',()=>{draft.batch=batchPicker.value;draft.target='';draft.query='';review=null;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('[aria-label="Target import batch"]')?.focus();});
       const typeLabel=el('label','Relationship type '),type=el('select',null,{'aria-label':'Relationship type'});
-      for(const[value,label]of Object.entries(kinds)){const option=el('option',label,{value});option.disabled=!records.some(p=>p.id!==page.id&&supports(page.entity_type,p.entity_type,value));type.append(option);}
+      for(const[value,label]of Object.entries(kinds)){const option=el('option',label,{value});option.disabled=!records.some(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,value));type.append(option);}
       type.value=draft.type;type.disabled=disabled;typeLabel.append(type);panel.append(typeLabel);
       const searchLabel=el('label','Find relationship target '),search=el('input',null,{type:'search','aria-label':'Find relationship target',placeholder:'Name or alias in this batch'});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
       const targetLabel=el('label','Relationship target '),target=el('select',null,{'aria-label':'Relationship target'});target.disabled=disabled;targetLabel.append(target);panel.append(targetLabel);
       const status=el('p','',{role:'status'}),previewArea=el('div',null,{'aria-live':'polite','data-relationship-review':''});panel.append(status);
-      const reviewButton=button('Review relationship',()=>preview(page.id,draft.target,draft.type),!draft.target);panel.append(reviewButton,previewArea);
+      const reviewButton=button('Review relationship',()=>preview(page.id,draft.target,draft.type,draft.batch),!draft.target);panel.append(reviewButton,previewArea);
       function drawReview(){previewArea.replaceChildren();if(!review)return;
-        previewArea.append(el('p',`Review: ${review.source.name} (${review.source.type}, record ${review.source.id}) — ${review.label.toLowerCase()} → ${review.target.name} (${review.target.type}, record ${review.target.id}). No link has been saved by this review.`));
+        previewArea.append(el('p',`Review: ${review.source.name} (${review.source.type}, record ${review.source.id}) — ${review.label.toLowerCase()} → ${review.target.name} (${review.target.type}, record ${review.target.id})${review.target.batch_id?' in '+review.target.batch_title+' ('+review.target.batch_id+')':''}. No link has been saved by this review.`));
         previewArea.append(button('Save reviewed relationship',()=>save(review)),button('Cancel relationship review',()=>{review=null;drawReview();}));
       }
-      function options(){const query=draft.query.trim().toLocaleLowerCase(),matches=records.filter(p=>p.id!==page.id&&supports(page.entity_type,p.entity_type,draft.type)&&[p.title,...p.aliases].some(name=>name.toLocaleLowerCase().includes(query)));
+      function options(){const query=draft.query.trim().toLocaleLowerCase(),matches=records.filter(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,draft.type)&&[p.title,...p.aliases].some(name=>name.toLocaleLowerCase().includes(query)));
         target.replaceChildren(el('option','Choose an exact target',{value:''}));
-        for(const p of matches.slice(0,100))target.append(el('option',`${p.title} · ${p.entity_type} · record ${p.id} · ${record.report.files[p.source].name}:${p.row}`,{value:p.id}));
+        for(const p of matches.slice(0,100))target.append(el('option',`${p.title} · ${p.entity_type} · record ${p.id} · ${p.source_name}:${p.row}`,{value:p.id}));
         if(![...target.options].some(o=>o.value===draft.target))draft.target='';target.value=draft.target;
-        status.textContent=`${Math.min(100,matches.length)} of ${matches.length} matching typed records. Search to reach other targets. Names may repeat; record and source numbers distinguish them.`;
+        status.textContent=`${Math.min(100,matches.length)} of ${matches.length} matching typed records in the selected batch. Search to reach other targets. Names may repeat; record and source numbers distinguish them.`;
         reviewButton.disabled=disabled||!draft.target;drawReview();
       }
       search.addEventListener('input',()=>{draft.query=search.value;review=null;options();});
