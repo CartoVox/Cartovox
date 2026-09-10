@@ -589,3 +589,85 @@ def test_reassignment_reveals_exact_record_across_pages_with_duplicate_names(atl
     row.get_by_text('Your decision: rejected match',exact=True).wait_for()
     assert panel.get_by_role('status',name='Correspondence results').inner_text().endswith('21–25 shown')
     assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
+
+
+def reference_panel(panel):
+    refs=panel.locator('.rebuild-reference-impact')
+    if not refs.evaluate('el=>el.open'): refs.locator(':scope > summary').click()
+    return refs
+
+
+def test_reference_review_paging_decisions_download_and_saved_copy(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    campaigns={'campaigns':[{'id':f'quest-{i}','name':f'Quest {i:02}',
+                            'revealed_feature_ids':['C1']} for i in range(25)]}
+    (source/'campaigns.json').write_text(json.dumps(campaigns))
+    state=identity_fixture(atlas_page);before=(source/'campaigns.json').read_bytes()
+    keys={r['before']['id']:r['review_key'] for r in state['report']['continuity']['rows']}
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    refs=panel.locator('.rebuild-reference-impact')
+    assert not refs.evaluate('el=>el.open')
+    refs.locator(':scope > summary').focus();page.keyboard.press('Enter')
+    assert 'does not apply' in refs.inner_text()
+    refs.get_by_role('status',name='Reference results').get_by_text('25 references · 1–20 shown',exact=True).wait_for()
+    refs.get_by_role('button',name='Next references',exact=True).click()
+    assert refs.locator('.reference-result').count()==5
+    refs.get_by_label('Find a reference',exact=True).fill('unknown reference')
+    assert 'No matching references' in refs.inner_text()
+    refs.get_by_label('Find a reference',exact=True).fill('Quest 24')
+    refs.locator('.reference-result > summary').click()
+    assert 'Confirm the intended entity' in refs.locator('.reference-result').inner_text()
+    row=reassignment_row(panel,keys['C1']);row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    row.get_by_text('Your decision: confirmed identity',exact=True).wait_for()
+    assert 'No matching references' in refs.inner_text()
+    refs.get_by_label('Reference outcome',exact=True).select_option('same_id')
+    assert 'Confirmed ID retained' in refs.locator('.reference-result').inner_text()
+    row.get_by_role('button',name='Clear decision',exact=True).click()
+    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
+    assert refs.locator('.reference-result').count()==0
+    for key in ['C1','C3']:
+        row=reassignment_row(panel,keys[key]);row.get_by_role('button',name='Reject this match',exact=True).click()
+        row.locator('.continuity-reassignment > summary').wait_for();release_row(panel,keys[key])
+    row=choose_manual(panel,'Alpha','Gamma');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    row.get_by_text('Your decision: confirmed identity',exact=True).wait_for()
+    refs.get_by_label('Reference outcome',exact=True).select_option('retarget')
+    refs.locator('.reference-result > summary').click()
+    assert 'Gamma (C3)' in refs.locator('.reference-result').inner_text()
+    assert 'campaigns.json#/campaigns/24/revealed_feature_ids/0' in refs.inner_text()
+    refs.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'reference-review.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert exported['counts']=={'retarget':25}
+    assert all(r['target_feature_id']=='C3' for r in exported['rows'])
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert (source/'campaigns.json').read_bytes()==before
+    assert (target/'campaigns.json').read_bytes()==before
+    assert read_json(str(target/'identity_review.json'))['report']['reference_impact']==exported
+    refs=reference_panel(identity_panel(page))
+    assert '25 checked references' in refs.get_by_role('status',name='Reference coverage').inner_text()
+
+
+@pytest.mark.parametrize('legacy',[False,True])
+def test_reference_review_missing_coverage_and_reload(atlas_page,legacy):
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    if not legacy: (source/'world_lore.json').write_text('{broken')
+    state=identity_fixture(atlas_page)
+    if legacy:
+        state['report'].pop('references');drafts._write(drafts._folder(source,state['id']),state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    refs=reference_panel(identity_panel(page))
+    notice=refs.get_by_role('status',name='Reference coverage')
+    assert ('older report' if legacy else 'world_lore.json: unavailable or malformed') in notice.inner_text()
+    assert refs.get_by_label('Find a reference',exact=True).is_visible()!=legacy
+    assert refs.get_by_role('link',name='Download reference review JSON',exact=True).is_visible()!=legacy
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    refs=reference_panel(identity_panel(page))
+    assert ('older report' if legacy else 'coverage is incomplete') in refs.get_by_role('status',name='Reference coverage').inner_text()

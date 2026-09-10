@@ -237,6 +237,8 @@ def project(state):
             hint = "Choose a rebuilt record below to review a manual pair." if row["status"] == "original_only" else "Find its unmatched original to choose a pair."
         else: hint = "This record has no unique pair; duplicate saved keys cannot carry identity."
         row["confirmation_hint"] = hint
+    from .rebuild_references import project as reference_impact
+    report["reference_impact"] = reference_impact((state.get("report") or {}).get("references"), report, state["target_id"])
     return report
 
 

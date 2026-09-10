@@ -9034,3 +9034,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .continuity-result dt { font-weight:600; }
 .continuity-result dd { margin:4px 0 4px 10px; overflow-wrap:anywhere; }
 .rebuild-continuity > a { white-space:normal; max-width:100%; margin-top:8px; }
+
+.rebuild-reference-impact { margin:12px 0; }
+.reference-result { margin:8px 0; padding:8px; border:1px solid var(--line); border-radius:6px; overflow-wrap:anywhere; }
+.rebuild-reference-impact > a { white-space:normal; max-width:100%; }

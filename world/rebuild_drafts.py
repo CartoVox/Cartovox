@@ -221,7 +221,8 @@ def compare(before, after):
                     pair[key] = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
         if "before" in pair and "after" in pair:
             images.append(pair)
-    return {"fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
+    from .rebuild_references import capture
+    return {"references": capture(before), "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
 
@@ -258,7 +259,7 @@ def run(handle, source, identifier):
         _relocate_config(target, source, target)
         # Keep a compact comparison baseline, not a second full world copy.
         baseline = folder / "before"; baseline.mkdir()
-        for name in ("world_data.npz", "world_summary.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
+        for name in ("world_data.npz", "world_summary.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
             if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
         from .override import resimulate_with_overrides
         resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
