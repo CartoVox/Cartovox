@@ -76,6 +76,7 @@
   const kitCollections = {
     village: {name:'Village exteriors', categories:{buildings:'Buildings',street:'Street features',landscape:'Landscape'}},
     interiors: {name:'Rooms and furnishings', categories:{furniture:'Furniture',storage:'Storage',decor:'Hearth and textiles'}},
+    terrain: {name:'Terrain and landscape', categories:{vegetation:'Trees and vegetation',rocks:'Rocks and outcrops',water:'Water features'}},
   };
   function starterKit(catalog, palette='clay', collection='village') {
     if (!Object.hasOwn(kitCollections,collection)) throw Error('Choose an artwork kit.');
@@ -110,6 +111,74 @@
       const structure=validate({format:'atlas-map-structure',version:1,
         name:`${name} — ${p.name}`,canvas_height:1000,assets:[],objects:items},catalog);
       entries.push({id,name,category,description,structure});
+    }
+    if(collection==='terrain') {
+      const water={clay:'#6c9c9e',slate:'#718eac',moss:'#6e9c8e'}[palette];
+      const crown=[[-.9,-.35],[-.55,-.8],[-.05,-1],[.55,-.8],[.9,-.25],[1,.25],[.5,.85],[-.1,1],[-.65,.65],[-1,.2]];
+      piece('broadleaf','Broadleaf grove','vegetation','Three leafy crowns with branches and sunlit canopy patches.',({oval,line,add})=>{
+        for(const [x,y,size]of [[-48,28,105],[50,18,100],[0,-48,110]]){
+          add('polygon','Broadleaf crown',x,y,size,size,p.leaves,{stroke:p.dark,points:crown});
+          line('Broadleaf branch',x,y,45,45,wood,3);line('Broadleaf fork',x,y,40,-40,wood,3);
+          for(const [dx,dy]of [[-20,-15],[12,-22],[20,12]])oval('Sunlit foliage',x+dx,y+dy,45,40,p.leaves,{stroke:p.cloth,width:1});
+          oval('Canopy highlight',x-18,y-22,25,25,p.cloth,{stroke:p.leaves,width:1});
+        }
+      });
+      piece('conifers','Conifer stand','vegetation','Three layered needle crowns seen from above.',({add,line})=>{
+        const needles=Array.from({length:16},(_,i)=>{const a=i*Math.PI/8,r=i%2?.6:1;return [Math.cos(a)*r,Math.sin(a)*r];});
+        for(const [x,y,size]of [[-48,25,110],[48,25,100],[0,-50,105]]){
+          add('polygon','Conifer outer needles',x,y,size,size,p.dark,{points:needles,stroke:p.dark});
+          add('polygon','Conifer middle needles',x-3,y-4,size*.76,size*.76,p.leaves,{points:needles,stroke:p.dark,width:1,angle:22.5});
+          add('polygon','Conifer sunlit needles',x-7,y-8,size*.42,size*.42,p.cloth,{points:needles,stroke:p.leaves,width:1});
+          line('Conifer center branch',x-5,y-5,25,90,wood,2);
+        }
+      });
+      piece('fallen-log','Fallen log','vegetation','Bark seams, cut growth rings and a broken side branch.',({rect,oval,line})=>{
+        line('Broken log branch',30,-32,70,-45,wood,12);
+        rect('Fallen log bark',0,0,175,65,p.dark);rect('Fallen log light bark',0,-7,165,35,wood);
+        for(const y of [-20,0,20])line('Log bark seam',0,y,155,0,p.dark,2);
+        oval('Log cut end',-85,0,30,65,p.cloth);oval('Log growth ring',-85,0,25,45,wood,{stroke:p.dark,width:1});
+        oval('Log moss patch',38,15,60,30,p.leaves,{stroke:p.dark,width:1});
+      });
+      piece('brush','Brush patch','vegetation','Low shrubs and grasses with scattered pale flowers.',({add,oval,line})=>{
+        for(const [x,y,w,h]of [[-55,15,65,60],[5,-20,100,85],[60,25,65,60]]){
+          add('polygon','Brush crown',x,y,w,h,p.leaves,{stroke:p.dark,points:crown});
+          for(const dx of [-12,12])oval('Brush flower',x+dx,y-5,25,25,p.cloth,{stroke:p.leaves,width:1});
+        }
+        for(const [x,y]of [[-40,-45],[45,-45],[-15,55]])for(const angle of [55,90,125])line('Grass blade',x,y,30,angle,p.leaves,3);
+      });
+      piece('boulders','Boulder cluster','rocks','Three angular stones with light faces and fissures.',({add,line})=>{
+        for(const [x,y,w,h]of [[-48,24,100,85],[50,25,90,75],[0,-48,110,90]]){
+          add('polygon','Boulder silhouette',x,y,w,h,p.dark,{points:[[-1,-.2],[-.6,-1],[.5,-.8],[1,.3],[.35,1],[-.6,.8]]});
+          add('polygon','Boulder lit face',x,y,w,h,stone,{points:[[-1,-.2],[-.6,-1],[.5,-.8],[.25,.2],[-.6,.8]],stroke:p.dark,width:1});
+          line('Boulder fissure',x+8,y-3,35,55,p.dark,2);
+          add('polygon','Boulder lichen',x-18,y-16,30,25,p.leaves,{points:[[-1,0],[0,-1],[1,0],[.5,1],[-.5,.6]],stroke:p.leaves,width:1});
+        }
+      });
+      piece('outcrop','Rocky outcrop','rocks','A long exposed ledge with layered faces and cracks.',({add,line})=>{
+        add('polygon','Outcrop lower face',0,0,210,140,p.dark,{points:[[-1,-.35],[-.55,-.8],[.1,-1],[.65,-.55],[1,.25],[.55,.8],[-.25,1],[-.85,.6]]});
+        add('polygon','Outcrop upper ledge',-8,-15,190,95,stone,{points:[[-1,-.3],[-.5,-.8],[.2,-1],[.7,-.4],[1,.4],[.25,1],[-.65,.8]],stroke:p.dark});
+        add('polygon','Outcrop sunlit plane',-25,-20,130,65,p.cloth,{points:[[-1,-.2],[-.4,-1],[.6,-.8],[1,.2],[.2,.7],[-.65,1]],stroke:stone,width:1});
+        for(const [x,y,angle]of [[-50,38,60],[5,45,80],[57,28,50]])line('Outcrop face seam',x,y,35,angle,stone,2);
+        line('Ledge crack',20,-15,65,25,p.dark,2);line('Ledge crack fork',0,-10,30,-55,p.dark,1);
+      });
+      piece('pond','Reed pond','water','An irregular pool with a shallow rim, ripples and bank reeds.',({add,oval,line})=>{
+        const shore=[[-1,-.2],[-.8,-.7],[-.25,-1],[.35,-.8],[.6,-.35],[1,.1],[.7,.7],[.1,1],[-.55,.8]];
+        add('polygon','Pond bank',0,0,205,165,p.leaves,{points:shore,stroke:p.dark});
+        add('polygon','Pond shallows',0,0,180,145,p.cloth,{points:shore,stroke:p.leaves,width:1});
+        add('polygon','Pond water',0,0,160,125,water,{points:shore,stroke:water,width:1});
+        for(const [x,y,length]of [[-20,-20,55],[25,20,50],[-30,30,30]])line('Pond ripple',x,y,length,0,p.cloth,2);
+        for(const [x,y]of [[-80,20],[50,-55],[50,58]])for(const angle of [60,90,120])line('Bank reed',x,y,35,angle,p.dark,2);
+        oval('Pond lily pad',-35,-40,25,25,p.leaves,{stroke:p.dark,width:1});
+      });
+      piece('ford','Stepping-stone ford','water','A short stream section with banks, ripples and crossing stones.',({rect,add,line})=>{
+        rect('Ford grassy banks',0,0,175,205,p.leaves);rect('Ford shallow water',0,0,145,205,p.cloth);
+        rect('Ford flowing water',0,0,120,205,water,{stroke:water});
+        for(const [x,y]of [[-28,-65],[24,60],[-30,50]])line('Ford current ripple',x,y,40,90,p.cloth,2);
+        for(const [x,y]of [[-75,10],[-38,-5],[0,5],[38,-7],[75,8]]){
+          add('polygon','Ford stepping stone',x,y,35,30,stone,{points:[[-1,-.4],[-.4,-1],[.8,-.6],[1,.5],[0,1],[-.8,.6]],stroke:p.dark});
+        }
+      });
+      return entries;
     }
     if(collection==='interiors') {
       piece('bed','Linen bed','furniture','Timber frame, quilt folds and two linen pillows.',({rect,line})=>{
