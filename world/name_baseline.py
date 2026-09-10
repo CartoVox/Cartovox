@@ -17,7 +17,9 @@ LIMIT = 64 * 1024 * 1024
 
 
 def invalidate(directory):
+    from .name_reconciliation import FILE as reconciliation_file
     (Path(directory) / FILE).unlink(missing_ok=True)
+    (Path(directory) / reconciliation_file).unlink(missing_ok=True)
 
 
 def _read(directory, filename):

@@ -70,6 +70,8 @@ def capture(directory):
     elif baseline['status'] == 'invalid':
         result['generated'] = {}
         result['warnings'].append(baseline['message'])
+    from .rebuild_name_apply import capture as application_evidence
+    result['application'] = application_evidence(directory)
     result['warnings'] = sorted(set(result['warnings']))
     return result
 

@@ -54,13 +54,13 @@
         if(row.name_review){
           const detail=document.createElement('details');detail.className='name-transfer-preview';detail.open=!!namePanels.get(row.location)?.preview;text(detail,'summary','Preview author-name transfer');card.append(detail);
           const review=row.name_review;
-          text(detail,'p','Review only: saving this copy does not transfer author names or rebuild their text.');
+          text(detail,'p',row.status==='applied'?'Name transfer applied. Lore and text/vector exports were refreshed; rendered map labels need refresh.':row.selectable?(row.selected?'Selected transfer: saving this copy will move the related name records together and rebuild lore and exports. Rendered map labels will need refresh.':'Optional transfer: include this name below to move its related saved name records together when saving the copy. Lore and text/vector exports will be rebuilt; rendered map labels need refresh.'):'Review only: saving this copy does not transfer author names or rebuild their text.');
           if(review.author_name)text(detail,'p',`Authored name: ${review.author_name}`);
           if(review.destination_feature_id)text(detail,'p',`Confirmed destination: ${review.destination_name||'Unnamed'} (${review.destination_feature_id})`);
           if(review.generated_fallback)text(detail,'p',review.baseline_status==='verified'?`Verified generated fallback for ${row.feature_id}: ${review.generated_fallback}.`:`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
           if(review.lore_input_name)text(detail,'p',`Name used when generating lore for ${row.feature_id}: ${review.lore_input_name}. Transferring the name must also reconcile this prose.`);
           for(const change of review.effects)text(detail,'p',`${change.role==='destination'?'Name the destination':'Release the old saved ID'}: ${change.feature_id} · ${change.before} → ${change.after}`);
-          if(review.notice)text(detail,'p',review.notice);
+          if(review.notice&&!row.selectable&&row.status!=='applied')text(detail,'p',review.notice);
           for(const issue of review.issues)text(detail,'p',issue.message);
           if(review.coupled_sources.length){const sources=document.createElement('details');sources.className='name-transfer-sources';sources.open=!!namePanels.get(row.location)?.sources;text(sources,'summary','Related saved name records');for(const value of review.coupled_sources)text(sources,'p',value);detail.append(sources);}
           const coverage=document.createElement('details');coverage.className='name-transfer-coverage';coverage.open=!!namePanels.get(row.location)?.coverage;text(coverage,'summary','Name evidence coverage');
@@ -71,7 +71,7 @@
         if(editable && row.selectable){
           const select=text(card,'button',row.selected?'Remove selected change':'Include change when saving copy');
           select.type='button';select.className='btn btn-ghost btn-sm';select.setAttribute('aria-pressed',String(row.selected));
-          select.title='Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
+          select.dataset.tip=row.kind==='author_name'?'Move the coupled name choice and rename override together. Saving prepares one temporary world copy and rebuilds lore, city plans and exports. This can take time and extra disk space.':'Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
           select.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,selected:!row.selected},row.location));
         }
         if(row.region_id)text(card,'p',`Scene regional context also needs review: ${row.region_id}`);
@@ -82,8 +82,8 @@
     search.addEventListener('input',()=>draw(true));filter.addEventListener('change',()=>draw(true));
     prev.addEventListener('click',()=>{page--;draw();if(prev.disabled)next.focus();});next.addEventListener('click',()=>{page++;draw();if(next.disabled)prev.focus();});
     return (value,message)=>{data=value;if(message!==undefined)saveStatus.textContent=message;
-      scope.textContent=data?.application_available?'Only selected campaign and regional reference changes are applied when saving the rebuilt copy. Names, canon, lore, historical snapshots and scene links still need separate review. Any change to identity decisions clears your reference selections so you can review their destinations again.':'This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Build a new comparison draft to enable checked campaign and regional changes. Existing scenes stay with the original world.';
-      selectionStatus.textContent=data?.applied_count?`${data.applied_count} reference changes applied in the saved copy.`:data?.application_available?`${data.selection_count} selected for the rebuilt copy${data.blocked_count?` · ${data.blocked_count} with duplicate destinations; resolve them before saving`:''}.`:'';
+      scope.textContent=data?.application_available?'Selected campaign/regional references and eligible settlement names are applied when saving the copy. Name transfers move related saved name records together and rebuild lore and exports using an extra temporary world copy; rendered labels need refresh. Other canon, historical snapshots and scene links still need separate review. Any change to identity decisions clears your reference selections so you can review their destinations again.':'This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Build a new comparison draft to enable checked campaign and regional changes. Existing scenes stay with the original world.';
+      selectionStatus.textContent=data?.applied_count?`${data.applied_count} reference changes applied in the saved copy.`:data?.application_available?`${data.selection_count} ${data.name_transfer_count?'saved records selected':'selected'} for the rebuilt copy${data.name_transfer_count?` · ${data.name_transfer_count} name transfer${data.name_transfer_count===1?'':'s'}`:''}${data.blocked_count?` · ${data.blocked_count} with ${data.name_transfer_count?'conflicts':'duplicate destinations'}; resolve them before saving`:''}.`:'';
       notice.textContent=data?`Captured ${new Date(data.captured_at*1000).toLocaleString()} · ${(data.rows||[]).length} checked references${data.omitted?` · ${data.omitted} additional or invalid references omitted`:''}. ${(data.warnings||[]).join(' ')}`:'Reference inventory is unavailable for this older report. Build a new comparison draft to include it.';
       for(const el of [search.previousElementSibling,search,filter.previousElementSibling,filter,list,nav,download,count])el.hidden=!data;
       if(data){download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2));draw();}};

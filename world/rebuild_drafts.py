@@ -151,6 +151,11 @@ def public(source, state, source_signature=None):
         if job.get("status") not in {"running", "queued"}:
             result["status"] = "interrupted"
             result["error"] = "Draft build was interrupted. Discard it and build another."
+    job = REGISTRY.status_snapshot(state['target_id'], '', 0)
+    if state['status'] == 'ready' and job.get('kind') == 'rebuild_accept' and job.get('status') in {'running', 'queued'}:
+        result.update(status='saving', progress=job.get('progress', 0), step=job.get('current_step', 'Preparing name transfer…'))
+    elif state['status'] == 'ready' and (Path(_folder(source, state['id']))/'name-application').exists():
+        result['error'] = 'An earlier name transfer was interrupted. Saving retries from the unchanged reviewed draft; discarding removes its temporary files.'
     return result
 
 
@@ -286,15 +291,27 @@ def run(handle, source, identifier):
 
 def _finish_accept(source, folder, state):
     state["status"] = "accepted"
+    state.pop("error", None)
     _write(folder, state)
     if (folder / "before").exists(): shutil.rmtree(folder / "before")
     (folder / "reference-application.json").unlink(missing_ok=True)
+    from .rebuild_name_apply import cleanup
+    cleanup(folder)
+    destination = Path(source).parent / state['target_id']
+    if ((read_json(str(destination/'rebuild_origin.json'), {}) or {}).get('draft_id') == state['id']
+            and (folder/'world').exists()):
+        shutil.rmtree(folder/'world')
     from .manager import rebuild_index, invalidate_search_index
     rebuild_index(); invalidate_search_index()
     return public(source, state)
 
 
-def act(source, identifier, action, payload=None):
+def act(source, identifier, action, payload=None, *, _accept_job=False, progress=None):
+    progress = progress or (lambda fraction, label: None)
+    if action != 'status' and not _accept_job and isinstance(identifier, str) and ID.fullmatch(identifier):
+        job = REGISTRY.status_snapshot('world_'+identifier, '', 0)
+        if job.get('kind') == 'rebuild_accept' and job.get('status') in {'running', 'queued'}:
+            raise RuntimeError('This rebuilt copy is being saved. Wait for name transfer to finish before changing or discarding it.')
     with LOCK:
         folder, state = _own(source, identifier)
         if action == "status": return public(source, state)
@@ -325,7 +342,7 @@ def act(source, identifier, action, payload=None):
                 _write(folder, state)
             return public(source, state)
         if action not in {"accept", "discard"}: raise ValueError("Unknown draft action")
-        busy_ids = [state["target_id"]] + ([Path(source).name] if action == "accept" else [])
+        busy_ids = ([] if _accept_job else [state["target_id"]]) + ([Path(source).name] if action == "accept" else [])
         if any(REGISTRY.status_snapshot(key, "", 0).get("status") in {"running", "queued"} for key in busy_ids):
             raise RuntimeError("Wait for the current world job to finish before accepting or discarding.")
         destination = Path(source).parent / state["target_id"]
@@ -337,6 +354,8 @@ def act(source, identifier, action, payload=None):
             for name in ("world", "before"):
                 if (folder / name).exists(): shutil.rmtree(folder / name)
             (folder / "reference-application.json").unlink(missing_ok=True)
+            from .rebuild_name_apply import cleanup
+            cleanup(folder)
             state.update(status="discarded"); state.pop("report", None); _write(folder, state)
             return public(source, state)
         if state["status"] != "ready": raise RuntimeError("Only a completed draft can be accepted")
@@ -346,11 +365,21 @@ def act(source, identifier, action, payload=None):
         if destination.exists(): raise RuntimeError("The destination world already exists")
         from .rebuild_reference_apply import apply, restore
         restore(folder, state)
+        from .rebuild_identity import project, publish
+        from . import rebuild_name_apply as names
+        has_names = bool(((project(state) or {}).get('reference_impact') or {}).get('name_transfer_count'))
+        if has_names: progress(.05, 'Checking space and copying the reviewed draft…')
+        stage = names.prepare(folder, state) if has_names else folder
+        target = stage/'world'
         try:
-            apply(folder, state)
-            from .rebuild_identity import publish
-            publish(target, {**state, "status": "accepted"})
-            _relocate_config(target, target, destination)
+            if has_names:
+                publish(target, {**state, "status": "accepted"})
+                progress(.35, 'Transferring names and rebuilding lore, city plans and exports…')
+                names.apply(target, state)
+            if has_names: progress(.85, 'Checking identities and saving the completed copy…')
+            apply(stage, state, names_prepared=has_names)
+            if not has_names: publish(target, {**state, "status": "accepted"})
+            _relocate_config(target, folder/'world', destination)
             manifest = load_manifest(str(target)) or {}
             manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
             atomic_write_json(str(target / "world.json"), manifest)
@@ -360,7 +389,23 @@ def act(source, identifier, action, payload=None):
             atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
             if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
                 raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
+            if has_names: names.validate(folder/'world', project(state)['reference_impact'])
             os.rename(target, destination)
         finally:
-            if target.exists(): restore(folder, state)
+            if has_names: names.cleanup(folder)
+            elif target.exists(): restore(folder, state)
         return _finish_accept(source, folder, state)
+
+
+
+def run_name_accept(handle, source, identifier):
+    """Keep long derived-output work visible to polling and app-close checks."""
+    try:
+        act(source, identifier, 'accept', _accept_job=True, progress=handle.progress)
+        handle.complete('Rebuilt copy saved; rendered map labels can now be refreshed.')
+    except Exception as error:
+        with LOCK:
+            folder, state = _own(source, identifier)
+            state['error'] = str(error)
+            _write(folder, state)
+        handle.fail(error, 'Name transfer did not finish. The reviewed draft is available to retry.')

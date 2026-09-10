@@ -67,6 +67,8 @@ def decorate(report, selections, applied=False):
         if len(set(entry['values'])) != len(entry['values']):
             for row in entry['rows']:
                 row['application_hint'] = 'Two entries would point to the same feature. Review the other entry and select its intended change, or remove this selection. Saving is blocked until this list has unique destinations.'
+    from .rebuild_name_apply import decorate as decorate_names
+    decorate_names(report, selections)
     selected = [r for r in report['rows'] if r['selected']]
     report['selection_count'] = len(selected)
     report['blocked_count'] = sum(bool(r['application_hint']) for r in selected)
@@ -74,12 +76,14 @@ def decorate(report, selections, applied=False):
     report['applied_count'] = len(selected) if applied else 0
     if applied:
         for row in selected:
-            row.update(status='applied', selectable=False, explanation='Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.')
+            row.update(status='applied', selectable=False, explanation=('Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row['kind'] == 'author_name' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
     return report
 
 
 def validate_files(target, report):
-    selected = [r for r in report['rows'] if r.get('selected')]
+    from .rebuild_name_apply import validate as validate_names
+    validate_names(target, report)
+    selected = [r for r in report['rows'] if r.get('selected') and r['kind'] != 'author_name']
     for name in {r['location'].split('#')[0] for r in selected}:
         if name not in FIELDS: raise ValueError('Unsupported reference file')
         if digest(file_bytes(Path(target)/name)) != report['targets']['files'][name]['sha256']:
@@ -94,14 +98,18 @@ def choose(folder, state, payload):
         raise ValueError('Choose a reference and whether to include its change, with a valid review version')
     report = (project(state) or {}).get('reference_impact')
     row = next((r for r in (report or {}).get('rows', []) if r['location'] == location), None)
-    if not row or selected and not row.get('selectable'): raise ValueError('Choose an eligible campaign or regional reference with a different confirmed ID')
+    if not row or selected and not row.get('selectable'): raise ValueError('Choose an eligible reference or non-conflicting settlement name with a different confirmed ID')
     choices = dict(state.get('reference_selections') or {})
     desired = row.get('target_feature_id') if selected else None
     review = copy.deepcopy(review_state(state))
     if choices.get(location) == desired: return
     if review['version'] != version: raise RuntimeError('The match review changed elsewhere. Refresh drafts before selecting references.')
-    if selected: choices[location] = desired
-    else: choices.pop(location, None)
+    locations = [location]
+    if row['kind'] == 'author_name':
+        locations = [r['location'] for r in report['rows'] if r['kind'] == 'author_name' and r['feature_id'] == row['feature_id'] and r.get('category') == 'settlement']
+    for key in locations:
+        if selected: choices[key] = desired
+        else: choices.pop(key, None)
     proposed = copy.deepcopy(state); proposed['reference_selections'] = choices
     if selected: validate_files(Path(folder)/'world', project(proposed)['reference_impact'])
     review['version'] += 1
@@ -136,14 +144,19 @@ def restore(folder, state):
     journal.unlink()
 
 
-def apply(folder, state):
+def apply(folder, state, *, names_prepared=False):
     from .rebuild_identity import project
     folder = Path(folder); report = (project(state) or {}).get('reference_impact')
     if not report or not state.get('reference_selections'): return
     if report['selection_count'] != len(state['reference_selections']):
         raise RuntimeError('A selected reference no longer has a confirmed destination. Review selections again.')
     if report['blocked_count']: raise RuntimeError('Selected references have duplicate destinations. Resolve the reference collisions before saving.')
-    rows = validate_files(folder/'world', report)
+    if names_prepared:
+        reference_report = copy.deepcopy(report)
+        reference_report['rows'] = [r for r in report['rows'] if r['kind'] != 'author_name']
+        rows = validate_files(folder/'world', reference_report)
+    else:
+        rows = validate_files(folder/'world', report)
     originals = {}; documents = {}
     for row in rows:
         name, pointer = row['location'].split('#', 1)

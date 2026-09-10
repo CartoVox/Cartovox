@@ -5,7 +5,7 @@ import shutil
 import numpy as np
 import pytest
 from world import rebuild_drafts as drafts
-from world.manifest import load_manifest
+from world.manifest import load_manifest, read_json, atomic_write_json
 from test_sculpt_protection_flow import open_sculpt, place
 from test_sculpt_review_flow import authored_bytes
 
@@ -609,7 +609,7 @@ def test_reference_review_paging_decisions_download_and_saved_copy(atlas_page,tm
     refs=panel.locator('.rebuild-reference-impact')
     assert not refs.evaluate('el=>el.open')
     refs.locator(':scope > summary').focus();page.keyboard.press('Enter')
-    assert 'Only selected campaign and regional reference changes' in refs.inner_text()
+    assert 'Selected campaign/regional references and eligible settlement names' in refs.inner_text()
     refs.get_by_role('status',name='Reference results').get_by_text('25 references · 1–20 shown',exact=True).wait_for()
     refs.get_by_role('button',name='Next references',exact=True).click()
     assert refs.locator('.reference-result').count()==5
@@ -896,9 +896,96 @@ def test_name_generation_baseline_evidence(atlas_page, tmp_path, valid):
     assert not coverage.evaluate('el=>el.open')
     coverage.locator(':scope > summary').focus();page.keyboard.press('Enter')
     assert ('Verified generation baseline' if valid else 'Generation baseline is incomplete') in coverage.inner_text()
-    assert 'does not transfer author names' in preview.inner_text()
+    assert ('Optional transfer' if valid else 'does not transfer author names') in preview.inner_text()
     preview.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'generation-name-baseline.png'))
     assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
     exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
     assert exported['name_evidence']['generation_baseline']['status']==('verified' if valid else 'invalid')
+
+
+
+def name_transfer_fixture(atlas_page):
+    from world.lore_override import save_generated_names, save_generated_lore
+    from world.rebuild_name_review import capture
+    state=name_review_fixture(atlas_page);folder=drafts._folder(atlas_page.server.world_dir,state['id']);target=folder/'world'
+    raw={'world':'Test','cities':{'C1':'Copper','C2':'Beta','C3':'Gamma'}}
+    chosen={'world':'Test','cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
+    lore={'world_name':'Test','story_hooks':[{'title':'Road','synopsis':'Alpha trades with Gamma.'}]}
+    save_generated_names(str(target),raw);save_generated_lore(str(target),lore,generated_names=raw,names_used=chosen)
+    summary=read_json(str(target/'world_summary.json'));summary.update(names=chosen,lore=lore)
+    atomic_write_json(str(target/'world_summary.json'),summary);atomic_write_json(str(target/'world_lore.json'),lore)
+    (target/'WORLDBOOK.md').write_text('Alpha trades with Gamma.')
+    state=drafts._read(folder);state['report']['references']['name_evidence']=capture(target);drafts._write(folder,state)
+    return state
+
+
+def test_name_transfer_selection_reload_export_acceptance(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page);source=atlas_page.server.world_dir
+    original=(source/'name_choices.json').read_bytes()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'Optional transfer' in row.inner_text()
+    include=row.get_by_role('button',name='Include change when saving copy',exact=True)
+    include.hover()
+    page.get_by_role('tooltip').filter(has_text='temporary world copy').wait_for()
+    include.focus();page.keyboard.press('Enter')
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    assert '1 name transfer' in refs.get_by_role('status',name='Reference selections').inner_text()
+    assert '2 saved records' in refs.get_by_role('status',name='Reference selections').inner_text()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'name-transfer-selected.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    downloaded=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert downloaded['name_transfer_count']==1 and downloaded['selection_count']==2
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    modal=page.locator('#text-input-modal')
+    assert 'temporary full-world copy' in modal.inner_text() and '1 settlement name transfer' in modal.inner_text()
+    modal.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert (source/'name_choices.json').read_bytes()==original
+    assert read_json(str(target/'name_choices.json'))['entities']['cities:C3']['selected']=='Alpha'
+    assert read_json(str(target/'world_lore.json'))['story_hooks'][0]['synopsis']=='Copper trades with Alpha.'
+    assert (target/'WORLDBOOK.md').read_text()=='Copper trades with Alpha.'
+    refs=reference_panel(identity_panel(page));row=name_row(refs)
+    assert 'Transferred the coupled authored name records' in row.inner_text()
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'Name transfer applied' in row.inner_text()
+    assert not refs.get_by_role('button',name='Include change when saving copy',exact=True).count()
+
+
+def test_name_transfer_remove_coupled_records_and_identity_clear(atlas_page):
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);refs=reference_panel(panel)
+    row=name_row(refs);row.get_by_role('button',name='Include change when saving copy',exact=True).click()
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    coupled=application_row(refs,'lore_overrides.json#/renames/cities/C1')
+    coupled.get_by_role('button',name='Remove selected change',exact=True).click()
+    row.get_by_role('button',name='Include change when saving copy',exact=True).wait_for()
+    refs.get_by_role('status',name='Reference selections').get_by_text('0 selected',exact=False).wait_for()
+    row.get_by_role('button',name='Include change when saving copy',exact=True).click()
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    key=next(r['review_key'] for r in state['report']['continuity']['rows'] if r.get('before',{}).get('id')=='C1')
+    reassignment_row(panel,key).get_by_role('button',name='Clear decision',exact=True).click()
+    refs.get_by_role('status',name='Reference selections').get_by_text('0 selected',exact=False).wait_for()
+
+
+def test_name_transfer_changed_files_preserves_draft(atlas_page):
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page);source=atlas_page.server.world_dir
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.get_by_role('button',name='Include change when saving copy',exact=True).click()
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    target=drafts._folder(source,state['id'])/'world';path=target/'WORLDBOOK.md';path.write_text('An external edit')
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_text('The copied world changed since name comparison.',exact=False).first.wait_for()
+    assert path.read_text()=='An external edit' and not (source.parent/state['target_id']).exists()
+    errors=[message for message in atlas_page.failures.console_errors if '409' in message]
+    assert len(errors)==1
+    atlas_page.failures.console_errors.remove(errors[0])

@@ -915,6 +915,28 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
         action = body.get("action", "list")
         if action == "list":
             return JsonResponse({"drafts": drafts.list_drafts(world_dir)})
+        if action == 'accept':
+            from world.rebuild_identity import project
+            from world.rebuild_name_apply import validate
+            folder, state = drafts._own(world_dir, body.get('id'))
+            job = drafts.REGISTRY.status_snapshot(state['target_id'], '', 0)
+            if job.get('kind') == 'rebuild_accept' and job.get('status') in {'running', 'queued'}:
+                return JsonResponse({'status': 'started', 'draft_id': state['id']})
+            with drafts.LOCK:
+                folder, state = drafts._own(world_dir, body.get('id'))
+                report = (project(state) or {}).get('reference_impact') or {}
+                if state['status'] == 'ready' and report.get('name_transfer_count'):
+                    if drafts.signature(world_dir, state.get('signature_version', 1)) != state['source_signature']:
+                        raise RuntimeError('The source world changed. Build a fresh draft.')
+                    validate(folder/'world', report)
+                    return _launch(context, JobLaunch(
+                        world_id=state['target_id'], seed=state['seed'], preset=state['preset'],
+                        first_line='Saving the rebuilt copy with reviewed settlement names',
+                        first_step='Preparing a temporary copy for name transfer…',
+                        runner=lambda handle: drafts.run_name_accept(handle, world_dir, state['id']),
+                        kind='rebuild_accept', cancellable=False, world_dir=str(folder),
+                        exclusive=True, exclusive_conflict=_generation_conflict,
+                        started_response={'draft_id': state['id']}))
         if action != "start":
             return JsonResponse(drafts.act(world_dir, body.get("id"), action, body))
         folder, state, created = drafts.reserve(world_dir, body, body.get("id"))

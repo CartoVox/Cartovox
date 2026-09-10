@@ -751,7 +751,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     return ensure_lore_field_status(out)
 
 
-def reapply_to_world(world_dir: str) -> Dict[str, Any]:
+def reapply_to_world(world_dir: str, *, strict: bool = False) -> Dict[str, Any]:
     """
     Fast path: re-apply overrides to the world's EXISTING lore json and rebuild
     the Obsidian vault. No simulation needed — text edits only.
@@ -775,6 +775,13 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     # Always start from the pristine generated base.  Starting from
     # ``summary['lore']`` reapplied append operations to their own output and
     # duplicated events/hooks every time the Save button was pressed.
+    from .name_baseline import inspect as inspect_name_baseline
+    baseline = inspect_name_baseline(world_dir)
+    # Check before legacy migration: migration writes generated files and would
+    # otherwise retire the release overlay before noticing its missing baseline.
+    if (os.path.lexists(os.path.join(world_dir, "world_name_reconciliation.json"))
+            and baseline['status'] != 'verified'):
+        raise RuntimeError("The saved name reconciliation requires a verified generation baseline. Restore its revision or rebuild this copy.")
     lore: Dict[str, Any] = load_generated_lore(world_dir)
 
     # Capture the old registry before apply_lore_overrides mutates it. Realm
@@ -783,14 +790,16 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     # substitution map afterwards silently lost their old export labels.
     names = summary.get("names") or {}
     generated_for_subs = copy.deepcopy(lore)
-    pristine_names = copy.deepcopy(load_generated_names(world_dir, summary))
-    from .name_baseline import inspect as inspect_name_baseline
-    baseline = inspect_name_baseline(world_dir)
+    pristine_names = copy.deepcopy(baseline['generated_names'] if baseline['status'] == 'verified'
+                                   else load_generated_names(world_dir, summary))
     # Lore was forged AFTER name choices. Raw generated labels cannot find a
     # chosen minor-town name embedded in that prose. Legacy worlds retain the
     # previous conservative behavior until a fresh generation captures inputs.
     if baseline["status"] == "verified":
-        pristine_names = copy.deepcopy(baseline["lore_names"])
+        from .name_reconciliation import apply as reconcile_names
+        lore, pristine_names = reconcile_names(world_dir, lore, baseline)
+        generated_for_subs = copy.deepcopy(lore)
+
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
                           ov.get("renames") or {})
     # Export files already carry the previous edit, unlike immutable lore.
@@ -823,6 +832,7 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
             from .city_plans import render_saved_city_plans
             summary["city_plans"] = render_saved_city_plans(world_dir)["city_plans"]
         except Exception as e:
+            if strict: raise RuntimeError("Name transfer stopped: city plans were not redrawn after the rename") from e
             print(f"Warning: city plans were not redrawn after the rename: {e}")
 
     build_codex_vault(world_dir, lore, summary)
@@ -830,6 +840,7 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
         from .handbook import build_handbooks
         build_handbooks(world_dir, lore, summary)
     except Exception as e:
+        if strict: raise RuntimeError("Name transfer stopped: handbook rebuild failed") from e
         print(f"Warning: handbook rebuild failed: {e}")
     try:
         from .naming import write_name_registry
@@ -840,6 +851,7 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
         summary["name_registry"] = registry
         atomic_write_json(summary_path, summary)
     except Exception as e:
+        if strict: raise RuntimeError("Name transfer stopped: name registry rebuild failed") from e
         print(f"Warning: name registry rebuild failed: {e}")
     try:
         from .manifest import update_manifest
@@ -859,5 +871,6 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
             }
         update_manifest(world_dir, manifest_update)
     except Exception as e:
+        if strict: raise RuntimeError("Name transfer stopped: manifest update failed") from e
         print(f"Warning: manifest update failed: {e}")
     return lore

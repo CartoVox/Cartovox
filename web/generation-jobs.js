@@ -156,7 +156,7 @@
         const data = await response.json();
         if (token !== restoreToken) return;
         // Comparison drafts have a dedicated review lifecycle and no library world yet.
-        const running = (data.running || []).find(job => job.kind !== 'rebuild_draft');
+        const running = (data.running || []).find(job => !['rebuild_draft','rebuild_accept'].includes(job.kind));
         if (running) {
           state.isGenerating = true;
           state.activeJobId = running.world_id;
@@ -164,7 +164,7 @@
           context.reattach(running.world_id, { reattached: true, kind: running.kind });
           return;
         }
-        const finished = (data.finished || []).find(job => job.kind !== 'rebuild_draft');
+        const finished = (data.finished || []).find(job => !['rebuild_draft','rebuild_accept'].includes(job.kind));
         if (finished && finished.status === 'completed'
             && storage?.getItem('atlas.lastJob') === finished.world_id) {
           render(finished);
