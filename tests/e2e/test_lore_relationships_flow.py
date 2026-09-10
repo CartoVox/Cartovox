@@ -1,0 +1,116 @@
+"""Exact target review and persistent relationship editing across viewport sizes."""
+import base64
+import json
+import pytest
+from playwright.sync_api import expect
+from test_lore_import_flow import open_import
+from test_typed_lore_import_flow import convert,download
+pytestmark=pytest.mark.e2e
+
+
+def prepare(atlas_page,tmp_path):
+    page=open_import(atlas_page);file=tmp_path/'relations.csv';file.write_text('title,kind,body,aliases\nMira,character,[[Port]],Captain\nWatch,faction,,Guard\nPort,place,,Harbor\nPort,place,,Harbor\nTide,event,,\n')
+    page.get_by_label('Choose lore files').set_input_files(file);expect(page.locator('#lore-import-status')).to_contain_text('Review ready')
+    for i,kind in enumerate(['character','faction','place','place','event'],1):convert(page,i,kind)
+    page.get_by_role('button',name='Import selected lore pages',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Lore imported.')
+    page.get_by_role('button',name='Read Mira',exact=True).click();return page
+
+
+def review(page,kind,target):
+    page.get_by_label('Relationship type',exact=True).select_option(kind)
+    page.get_by_label('Relationship target',exact=True).select_option(target)
+    page.get_by_role('button',name='Review relationship',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Relationship review ready')
+
+
+def test_exact_duplicate_target_preview_incoming_remove_undo_backup(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path)
+    page.get_by_label('Relationship type',exact=True).select_option('located_in')
+    page.get_by_label('Find relationship target',exact=True).fill('Harbor')
+    expect(page.get_by_label('Relationship target',exact=True).locator('option')).to_have_count(3)
+    page.get_by_label('Relationship target',exact=True).select_option('4')
+    page.get_by_role('button',name='Review relationship',exact=True).click()
+    expect(page.get_by_role('region',name='Typed record relationships')).to_contain_text('Port (place, record 4)')
+    assert download(page,'Export typed lore records (JSON)',tmp_path/'before.json')['relationships']==[]
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    data=download(page,'Export typed lore records (JSON)',tmp_path/'saved.json');assert data['relationships'][0]['target']==data['records'][3]['id']
+    page.get_by_role('button',name='Open related record 4: Port',exact=True).click();expect(page.get_by_role('region',name='Typed record relationships')).to_contain_text('Mira (record 1) — located in → Port (record 4)')
+    page.get_by_role('button',name='Remove relationship 1 → 4 (Located in)',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    assert download(page,'Export typed lore records (JSON)',tmp_path/'removed.json')['relationships']==[]
+    page.get_by_role('button',name='Undo relationship change',exact=True).click();expect(page.get_by_role('button',name='Remove relationship 1 → 4 (Located in)',exact=True)).to_be_visible()
+    page.get_by_role('button',name='Redo relationship change',exact=True).click();expect(page.get_by_role('button',name='Remove relationship 1 → 4 (Located in)',exact=True)).to_have_count(0)
+    page.get_by_role('button',name='Undo relationship change',exact=True).click();expect(page.get_by_role('button',name='Remove relationship 1 → 4 (Located in)',exact=True)).to_be_visible()
+    page.get_by_role('button',name='Move lore batch to trash',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('moved to trash')
+    page.get_by_role('button',name='Open relations.csv',exact=True).click();page.get_by_role('button',name='Read Mira',exact=True).click();expect(page.get_by_role('region',name='Typed record relationships')).to_contain_text('Restore this batch')
+    expect(page.get_by_role('button',name='Review relationship',exact=True)).to_have_count(0)
+    page.get_by_role('button',name='Restore lore batch',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('restored')
+    atlas_page.reload();atlas_page.open_fixture_world();atlas_page.open_workspace('write','dossier');page.locator('.codex-nav-link[data-view="lore_import"]').click();page.get_by_role('button',name='Open relations.csv',exact=True).click()
+    assert download(page,'Export typed lore records (JSON)',tmp_path/'reloaded.json')['relationships']==data['relationships']
+
+
+def test_type_constraints_mentions_cancel_and_changed_review(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path)
+    page.get_by_label('Relationship type',exact=True).select_option('member_of')
+    expect(page.get_by_label('Relationship target',exact=True).locator('option')).to_have_count(2)
+    review(page,'member_of','2')
+    page.get_by_label('Relationship type',exact=True).select_option('participated_in')
+    expect(page.get_by_role('button',name='Save reviewed relationship',exact=True)).to_have_count(0)
+    expect(page.get_by_role('button',name='Review relationship',exact=True)).to_be_disabled()
+    review(page,'participated_in','5');page.get_by_role('button',name='Cancel relationship review',exact=True).click()
+    assert download(page,'Export typed lore records (JSON)',tmp_path/'cancel.json')['relationships']==[]
+    page.get_by_label('Relationship type',exact=True).select_option('located_in')
+    page.get_by_text('Find targets mentioned in source wiki links',exact=True).click();page.get_by_role('button',name='Find target Port',exact=True).click()
+    expect(page.get_by_label('Relationship target',exact=True)).to_have_value('')
+    expect(page.get_by_label('Relationship target',exact=True).locator('option')).to_have_count(3)
+    page.get_by_label('Relationship target',exact=True).select_option('3');page.get_by_role('button',name='Review relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationship review ready')
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    assert page.locator('.lore-relationships').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.locator('.lore-relationships').screenshot(path=str(tmp_path/'relationships.png'))
+
+
+def test_retry_after_saved_response_is_lost(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path);review(page,'member_of','2');interrupted=[]
+    def lose_reply(route):
+        body=route.request.post_data_json
+        if body.get('action')=='relationship' and not interrupted:
+            response=route.fetch();assert response.ok;interrupted.append(True);route.fulfill(status=200,content_type='application/json',body='{')
+        else:route.continue_()
+    page.route('**/lore-import',lose_reply)
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.get_by_role('button',name='Save reviewed relationship',exact=True)).to_be_enabled()
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('already saved')
+    assert len(download(page,'Export typed lore records (JSON)',tmp_path/'retry.json')['relationships'])==1
+    page.get_by_role('button',name='Undo relationship change',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    assert download(page,'Export typed lore records (JSON)',tmp_path/'undo.json')['relationships']==[]
+
+
+def test_search_reaches_targets_beyond_first_hundred(atlas_page,tmp_path):
+    page=open_import(atlas_page)
+    # Fixture setup via the same reviewed API avoids 111 repetitive type selections.
+    source='title\nMira\n'+'\n'.join(f'Harbor {i:03}' for i in range(110))
+    files=[dict(name='many.csv',data=base64.b64encode(source.encode()).decode())]
+    conversion={str(i):dict(type='character' if i==1 else 'place',coordinates=False) for i in range(1,112)}
+    url=atlas_page.server.url.rstrip('/')+'/api/worlds/'+atlas_page.server.world_dir.name+'/lore-import'
+    response=page.request.post(url,headers={'X-Atlas-Session':page.locator('meta[name="atlas-session-token"]').get_attribute('content')},data=dict(action='preview',files=files,conversion=conversion));assert response.ok;data=response.json()
+    response=page.request.post(url,headers={'X-Atlas-Session':page.locator('meta[name="atlas-session-token"]').get_attribute('content')},data=dict(action='commit',files=files,conversion=conversion,token=data['token'],selected=list(conversion)));assert response.ok
+    page.get_by_role('button',name='Refresh import history',exact=True).click();expect(page.locator('#lore-import-status')).to_have_text('Import history refreshed.')
+    page.get_by_role('button',name='Open many.csv',exact=True).click();page.get_by_role('button',name='Read Mira',exact=True).click()
+    expect(page.get_by_label('Relationship target',exact=True).locator('option')).to_have_count(101)
+    page.get_by_label('Find relationship target',exact=True).fill('Harbor 109');expect(page.get_by_label('Relationship target',exact=True).locator('option')).to_have_count(2)
+    review(page,'located_in','111');page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    result=download(page,'Export typed lore records (JSON)',tmp_path/'many.json');assert result['relationships'][0]['target']==result['records'][-1]['id']
+
+
+def test_stale_review_reports_error_and_preserves_concurrent_edit(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path);review(page,'member_of','2')
+    # A second client changes a pin after this browser reviewed a relationship.
+    snapshot=download(page,'Export typed lore records (JSON)',tmp_path/'identity.json');identifier=snapshot['records'][0]['source']['batch_id']
+    url=atlas_page.server.url.rstrip('/')+'/api/worlds/'+atlas_page.server.world_dir.name+'/lore-import'
+    response=page.request.post(url,headers={'X-Atlas-Session':page.locator('meta[name="atlas-session-token"]').get_attribute('content')},data=dict(action='read',id=identifier));assert response.ok;saved=response.json()
+    response=page.request.post(url,headers={'X-Atlas-Session':page.locator('meta[name="atlas-session-token"]').get_attribute('content')},data=dict(action='location',id=identifier,revision=saved['revision'],page_id='3',point=dict(lat=12,lon=34)));assert response.ok
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click()
+    expect(page.get_by_role('region',name='Typed record relationships')).to_contain_text('This batch changed. Reopen it')
+    expected='Failed to load resource: the server responded with a status of 409 (Conflict)'
+    assert atlas_page.failures.console_errors.count(expected)==1;atlas_page.failures.console_errors.remove(expected)
+    page.get_by_role('button',name='Open relations.csv',exact=True).click()
+    result=download(page,'Export typed lore records (JSON)',tmp_path/'concurrent.json')
+    assert result['relationships']==[] and result['records'][2]['location']==dict(lat=12,lon=34)

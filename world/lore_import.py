@@ -363,7 +363,9 @@ def read(root, identifier, trash=False):
             path=folder/name
             page['markdown']=path.read_text('utf-8')
     locations = locations_at(folder,report)
-    return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations))
+    from .lore_relationships import read_state, export_records
+    relationships = read_state(folder, report)
+    return dict(report=report,revision=rev,locations=locations,entities=typed_records(report,locations),relationships=relationships,relationship_records=export_records(report,relationships))
 
 @synchronized
 def originals(root, identifier, trash=False):

@@ -8998,3 +8998,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 .lore-import-view select { max-width: 100%; min-width: 0; }
 .lore-import-rows article > label { display: block; margin: 8px 0; }
+
+.lore-relationships label { display: block; margin: 8px 0; }
+.lore-relationships input, .lore-relationships select { max-width: 100%; min-width: 0; }
