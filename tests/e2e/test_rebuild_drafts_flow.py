@@ -788,3 +788,85 @@ def test_reference_application_older_inventory_is_read_only(atlas_page):
     assert 'Build a new comparison draft to enable checked' in refs.inner_text()
     assert refs.get_by_role('button',name='Include change when saving copy',exact=True).count()==0
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+
+
+def name_review_fixture(atlas_page):
+    from world.rebuild_name_review import capture
+    source=atlas_page.server.world_dir
+    (source/'name_choices.json').write_text(json.dumps({'entities':{'cities:C1':{'selected':'Alpha','locked':True}}}))
+    (source/'lore_overrides.json').write_text(json.dumps({'renames':{'cities':{'C1':'Alpha'}}}))
+    state=reference_application_fixture(atlas_page)
+    folder=drafts._folder(source,state['id'])
+    (folder/'world'/'name_registry.json').write_text(json.dumps({'records':[{'type':'cities','feature_id':'C1','generated':'Copper'}]}))
+    state=drafts._read(folder);state['report']['references']['name_evidence']=capture(folder/'world');drafts._write(folder,state)
+    return state
+
+
+def name_row(refs):
+    refs.get_by_label('Reference outcome',exact=True).select_option('author_names')
+    return application_row(refs,'name_choices.json#/entities/cities:C1')
+
+
+def test_name_preview_keyboard_search_download_and_saved_copy(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page);source=atlas_page.server.world_dir
+    before={name:(source/name).read_bytes() for name in ['name_choices.json','lore_overrides.json']}
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    row=name_row(refs);preview=row.locator('.name-transfer-preview')
+    assert not preview.evaluate('el=>el.open')
+    preview.locator(':scope > summary').focus();page.keyboard.press('Enter')
+    assert 'Authored name: Alpha' in preview.inner_text()
+    assert 'C3 · Gamma → Alpha' in preview.inner_text() and 'C1 · Alpha → Copper' in preview.inner_text()
+    assert 'does not transfer author names' in preview.inner_text()
+    assert refs.get_by_role('button',name='Include change when saving copy',exact=True).count()==0
+    preview.get_by_text('Related saved name records',exact=True).click()
+    assert 'lore_overrides.json#/renames/cities/C1' in preview.inner_text()
+    refs.get_by_label('Find a reference',exact=True).fill('no matching author name')
+    assert refs.locator('.reference-result').count()==0
+    refs.get_by_label('Find a reference',exact=True).fill('Alpha');row=name_row(refs);preview=row.locator('.name-transfer-preview')
+    if not preview.evaluate('el=>el.open'): preview.locator(':scope > summary').click()
+    preview.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'name-transfer-preview.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    names=[r for r in exported['rows'] if r['kind']=='author_name']
+    assert len(names)==2 and all(r['name_review']['generated_fallback']=='Copper' for r in names)
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert all((source/name).read_bytes()==raw and (target/name).read_bytes()==raw for name,raw in before.items())
+    refs=reference_panel(identity_panel(page));row=name_row(refs);row.locator('.name-transfer-preview > summary').click()
+    assert 'C3 · Gamma → Alpha' in row.inner_text()
+    assert refs.get_by_role('button',name='Include change when saving copy',exact=True).count()==0
+
+
+def test_name_preview_conflicts_and_identity_clear(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page);source=atlas_page.server.world_dir
+    folder=drafts._folder(source,state['id']);data=drafts._read(folder);evidence=data['report']['references']['name_evidence']
+    evidence['cities']['C2']='ALPHA';evidence['choices']['C3']={'selected':'Other owner','locked':True}
+    data['report']['references']['rows'][0]['author_name']='Different';drafts._write(folder,data)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);refs=reference_panel(panel)
+    row=name_row(refs);preview=row.locator('.name-transfer-preview');preview.locator(':scope > summary').click()
+    assert 'saved name choice and rename override disagree' in preview.inner_text()
+    assert 'locked authored name' in preview.inner_text() and 'Text references would be ambiguous' in preview.inner_text()
+    preview.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'name-transfer-conflicts.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    key=next(r['review_key'] for r in state['report']['continuity']['rows'] if r.get('before',{}).get('id')=='C1')
+    reassignment_row(panel,key).get_by_role('button',name='Clear decision',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Identity review saved.',exact=False).wait_for()
+    assert 'Confirm the intended settlement identity' in preview.inner_text()
+    assert 'C3 · Gamma → Alpha' not in preview.inner_text()
+
+
+def test_name_preview_legacy_evidence_and_reload(atlas_page):
+    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page);source=atlas_page.server.world_dir
+    folder=drafts._folder(source,state['id']);state=drafts._read(folder);state['report']['references'].pop('name_evidence');drafts._write(folder,state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'unavailable for this older report' in row.inner_text()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'unavailable for this older report' in row.inner_text()

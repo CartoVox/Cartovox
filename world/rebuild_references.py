@@ -41,7 +41,8 @@ def capture(directory):
                     if not isinstance(values, dict): continue
                     for key, value in values.items():
                         add('author_name', f'{bucket}: {value}', f'{name}#/renames/{pointer(bucket)}/{pointer(key)}', key,
-                            'settlement' if bucket == 'cities' and re.fullmatch(r'[Cst][1-9][0-9]*', key) else 'unsupported')
+                            'settlement' if bucket == 'cities' and re.fullmatch(r'[Cst][1-9][0-9]*', key) else 'unsupported',
+                            author_name=value if isinstance(value, str) and len(value) <= 200 else None)
                 for bucket in ('realms', 'cultures', 'religions', 'places_of_power'):
                     values = data.get(bucket) or {}
                     if not isinstance(values, dict): raise ValueError()
@@ -49,10 +50,11 @@ def capture(directory):
             elif name == 'name_choices.json':
                 values = data.get('entities') or {}
                 if not isinstance(values, dict): raise ValueError()
-                for key in values:
+                for key, choice in values.items():
                     bucket, _, feature = key.partition(':')
                     add('author_name', key, f'{name}#/entities/{pointer(key)}', feature or key,
-                        'settlement' if bucket == 'cities' and re.fullmatch(r'[Cst][1-9][0-9]*', feature) else 'unsupported')
+                        'settlement' if bucket == 'cities' and re.fullmatch(r'[Cst][1-9][0-9]*', feature) else 'unsupported',
+                        author_name=choice.get('selected') if isinstance(choice, dict) and isinstance(choice.get('selected'), str) and len(choice['selected']) <= 200 else None)
             elif name in ('campaigns.json', 'regional_projects.json'):
                 collection, field, kind = ('campaigns', 'revealed_feature_ids', 'campaign') if name == 'campaigns.json' else ('projects', 'inherited_feature_ids', 'region')
                 items = data.get(collection) or []
@@ -120,6 +122,8 @@ def project(snapshot, continuity, target_id, selections=None, applied=False):
         reference.update(status='retarget' if changed else 'same_id', explanation=
             'The copied reference still uses the original ID. It needs a reviewed retarget to the confirmed rebuilt ID.' if changed else
             'The confirmed identity keeps this ID. Review its rebuilt name and location before relying on the copied reference.')
+    from .rebuild_name_review import decorate as name_review
+    name_review(result)
     from .rebuild_reference_apply import decorate
     decorate(result, selections or {}, applied)
     result['counts'] = dict(Counter(row['status'] for row in result['rows']))

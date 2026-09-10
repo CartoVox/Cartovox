@@ -28,7 +28,7 @@
     const search=field('Find a reference','input');search.type='search';search.placeholder='Owner, name or saved ID';
     const filter=field('Reference outcome','select');
     const labels={applied:'Applied in rebuilt copy',retarget:'Different confirmed ID',unresolved:'Identity needs review',unsupported:'Manual reference review',context:'Scene or lore context review',same_id:'Confirmed ID retained'};
-    for(const [value,label] of [['attention','Needs attention'],['all','Every reference'],['selected','Selected changes'],...Object.entries(labels)]) text(filter,'option',label).value=value;
+    for(const [value,label] of [['attention','Needs attention'],['all','Every reference'],['selected','Selected changes'],['author_names','Author names'],...Object.entries(labels)]) text(filter,'option',label).value=value;
     const count=text(section,'p','');count.setAttribute('role','status');count.setAttribute('aria-label','Reference results');
     const list=document.createElement('div');section.append(list);
     const nav=document.createElement('div');nav.className='btn-row';section.append(nav);
@@ -39,9 +39,10 @@
     let data=null,page=0;
     function draw(reset=false){
       if(reset)page=0;
-      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&!['same_id','applied'].includes(row.status)||filter.value==='selected'&&row.selected||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,kinds[row.kind]].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
+      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&!['same_id','applied'].includes(row.status)||filter.value==='selected'&&row.selected||filter.value==='author_names'&&row.kind==='author_name'||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,row.author_name,kinds[row.kind]].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
       page=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1));
-      const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.location));list.replaceChildren();
+      const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.location));
+      const namePanels=new Map([...list.children].map(row=>[row.dataset.location,{preview:row.querySelector('.name-transfer-preview')?.open,sources:row.querySelector('.name-transfer-sources')?.open,coverage:row.querySelector('.name-transfer-coverage')?.open}]));list.replaceChildren();
       count.textContent=rows.length?`${rows.length} ${rows.length===1?'reference':'references'} · ${page*pageSize+1}–${Math.min(rows.length,(page+1)*pageSize)} shown`:data?.rows.length?'No matching references. Try Every reference or clear the search.':'No references found in the checked fields. Other reference types may still need review.';
       for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
         const card=document.createElement('details');card.className='reference-result';card.dataset.location=row.location;card.open=opened.has(row.location);
@@ -50,6 +51,20 @@
         if(row.target_feature_id)text(card,'p',`Confirmed destination: ${row.target_name} (${row.target_feature_id}) in the rebuilt copy.`);
         text(card,'p',row.explanation);
         if(row.application_hint)text(card,'p',row.application_hint);
+        if(row.name_review){
+          const detail=document.createElement('details');detail.className='name-transfer-preview';detail.open=!!namePanels.get(row.location)?.preview;text(detail,'summary','Preview author-name transfer');card.append(detail);
+          const review=row.name_review;
+          text(detail,'p','Review only: saving this copy does not transfer author names or rebuild their text.');
+          if(review.author_name)text(detail,'p',`Authored name: ${review.author_name}`);
+          if(review.destination_feature_id)text(detail,'p',`Confirmed destination: ${review.destination_name||'Unnamed'} (${review.destination_feature_id})`);
+          if(review.generated_fallback)text(detail,'p',`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
+          for(const change of review.effects)text(detail,'p',`${change.role==='destination'?'Name the destination':'Release the old saved ID'}: ${change.feature_id} · ${change.before} → ${change.after}`);
+          if(review.notice)text(detail,'p',review.notice);
+          for(const issue of review.issues)text(detail,'p',issue.message);
+          if(review.coupled_sources.length){const sources=document.createElement('details');sources.className='name-transfer-sources';sources.open=!!namePanels.get(row.location)?.sources;text(sources,'summary','Related saved name records');for(const value of review.coupled_sources)text(sources,'p',value);detail.append(sources);}
+          const coverage=document.createElement('details');coverage.className='name-transfer-coverage';coverage.open=!!namePanels.get(row.location)?.coverage;text(coverage,'summary','Name evidence coverage');
+          text(coverage,'p',!review.available?'Name-specific evidence was not captured for this report.':(data.name_evidence?.warnings||[]).join(' ')||'Compared captured map labels, recorded generated names, name choices and city rename overrides. This is a snapshot; it does not inspect every prose occurrence or rendered label.');detail.append(coverage);
+        }
         if(editable && row.selectable){
           const select=text(card,'button',row.selected?'Remove selected change':'Include change when saving copy');
           select.type='button';select.className='btn btn-ghost btn-sm';select.setAttribute('aria-pressed',String(row.selected));

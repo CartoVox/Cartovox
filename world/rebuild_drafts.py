@@ -223,7 +223,9 @@ def compare(before, after):
             images.append(pair)
     from .rebuild_references import capture
     from .rebuild_reference_apply import capture_targets
+    from .rebuild_name_review import capture as capture_names
     references = capture(before); references["targets"] = capture_targets(after)
+    references["name_evidence"] = capture_names(after)
     return {"references": references, "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
