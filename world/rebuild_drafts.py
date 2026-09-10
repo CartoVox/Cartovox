@@ -147,9 +147,13 @@ def list_drafts(source):
 
 
 def compare(before, after):
-    rows = []
+    from .rebuild_change_maps import change_map
+    rows, change_maps = [], []
     with np.load(Path(before) / "world_data.npz", allow_pickle=False) as old, np.load(Path(after) / "world_data.npz", allow_pickle=False) as new:
         shape = old["elevation"].shape
+        if len(shape) != 2 or not all(shape):
+            raise ValueError("A non-empty two-dimensional saved grid is required")
+        original_land = np.asarray(old["land"], dtype=bool) if "land" in old.files and old["land"].shape == shape else old["elevation"] > 0
         if not np.isfinite(new["elevation"]).all():
             raise ValueError("Rebuilt elevations contain invalid values")
         if shape != new["elevation"].shape:
@@ -169,6 +173,7 @@ def compare(before, after):
             if unit:
                 row.update(minimum=float(delta.min()), maximum=float(delta.max()))
             rows.append(row)
+            change_maps.append(change_map(a, b, original_land, key=key, label=label, unit=unit, tolerance=tolerance))
     old_summary = read_json(str(Path(before) / "world_summary.json"), {}) or {}
     new_summary = read_json(str(Path(after) / "world_summary.json"), {}) or {}
     records = []
@@ -189,7 +194,7 @@ def compare(before, after):
                     pair[key] = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
         if "before" in pair and "after" in pair:
             images.append(pair)
-    return {"fields": rows, "records": records, "images": images,
+    return {"fields": rows, "records": records, "images": images, "change_maps": change_maps,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Record changes compare complete saved collections, not individual entity identities. Map thumbnails are downsampled."}
 
 

@@ -36,6 +36,37 @@
     catch(error) {if(current(world,ticket)) message(error.message);}
     finally {busy = false; if(current(world,ticket)) await refresh(false);}
   }
+  function spatialReview(card, report, draftId) {
+    const section=document.createElement('details'); section.className='rebuild-change-maps';
+    const title=document.createElement('summary'); title.textContent='Where did things change?'; section.append(title);
+    const maps=report.change_maps || [];
+    if(!maps.length) {
+      paragraph(section,'Spatial maps are unavailable for this saved comparison. New comparison drafts include them; you can still review the measured table and before/after thumbnails.');
+      card.append(section); return;
+    }
+    const label=document.createElement('label'); label.textContent='Map changes in';
+    const select=document.createElement('select'); select.id=`rebuild-change-field-${draftId}`; label.htmlFor=select.id;
+    for(const map of maps) {const option=document.createElement('option'); option.value=map.key; option.textContent=map.label; select.append(option);}
+    section.append(label,select);
+    const status=document.createElement('p'); status.setAttribute('role','status'); section.append(status);
+    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent='North at top · Longitude −180° to +180°'; figure.append(img,caption); section.append(figure);
+    const legend=document.createElement('ul'); legend.className='rebuild-change-legend'; section.append(legend);
+    const note=document.createElement('p'); section.append(note);
+    const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent='Download change map PNG'; section.append(download);
+    function update() {
+      const map=maps.find(item=>item.key===select.value) || maps[0];
+      status.textContent=`${map.label}: ${map.changed_cells.toLocaleString()} source cells changed (${map.percent.toFixed(2)}%).`;
+      img.src=map.preview_png || map.png; img.alt=`${map.label} change map, north at top. ${status.textContent} Full color legend follows.`;
+      legend.replaceChildren();
+      for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,`${item.label}${Number.isFinite(item.cells) ? `: ${item.cells.toLocaleString()} source cells` : ''}`); legend.append(li);}
+      note.textContent=map.note;
+      download.href=map.png; download.download=`rebuild-${draftId}-${map.key}-changes.png`;
+    }
+    // Loading one figure at a time avoids decoding every field before it is wanted.
+    section.addEventListener('toggle',()=>{if(section.open && !img.getAttribute('src')) update();});
+    select.addEventListener('change',update);
+    card.append(section);
+  }
   function render(world, rows) {
     const host = node('rebuild-draft-list'); const focused=host.contains(document.activeElement) ? document.activeElement : null; const previous=new Map([...host.children].map(el=>[el.dataset.id,el])); const content=document.createDocumentFragment();
     for (const row of rows.filter(row => row.status !== 'discarded')) {
@@ -60,6 +91,7 @@
           values.forEach(text=>{const td=tr.insertCell(); td.textContent=text;});
         }
         card.append(table);
+        spatialReview(card,row.report,row.id);
         for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? 'saved collection changed' : 'unchanged' : 'comparison unavailable'}`);
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent='Compare map thumbnails'; maps.append(title);
         for(const pair of row.report.images) {

@@ -111,3 +111,45 @@ def test_saved_review_survives_reload_and_failed_refresh_can_retry(atlas_page):
     page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
     page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_visible()
+
+
+def test_spatial_map_selection_download_and_refresh_preserve_review(atlas_page,tmp_path):
+    import base64
+    from PIL import Image
+    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
+    before=authored_bytes(atlas_page.server.world_dir)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    page.get_by_text('Where did things change?',exact=True).click()
+    section=page.locator('.rebuild-change-maps')
+    selector=section.get_by_label('Map changes in',exact=True)
+    assert selector.locator('option').count()==len(state['report']['change_maps'])
+    selector.select_option('land')
+    section.get_by_role('status').get_by_text('Land / sea:',exact=False).wait_for()
+    assert 'Became land' in section.locator('ul').inner_text()
+    assert 'not surface area' in section.inner_text()
+    selector.focus();selector.press('e');selector.press('Tab')
+    section.get_by_role('status').get_by_text('Elevation:',exact=False).wait_for()
+    selector.focus()
+    with page.expect_response(lambda response:response.url.endswith('/rebuild-drafts')):
+        page.locator('#rebuild-drafts-panel').dispatch_event('toggle')
+    assert selector.evaluate('el=>el===document.activeElement && el.value==="elevation"')
+    link=section.get_by_role('link',name='Download change map PNG',exact=True)
+    with page.expect_download() as downloaded: link.click()
+    output=tmp_path/downloaded.value.suggested_filename;downloaded.value.save_as(output)
+    expected=state['report']['change_maps'][0]['png'].split(',')[1]
+    assert output.read_bytes()==base64.b64decode(expected)
+    with Image.open(output) as image: assert image.width>=640 and image.height>270
+    assert section.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.screenshot(path=str(tmp_path/'rebuild-spatial-map.png'))
+    assert authored_bytes(atlas_page.server.world_dir)==before
+
+
+def test_older_saved_report_has_clear_spatial_map_fallback(atlas_page):
+    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
+    state['report'].pop('change_maps')
+    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    page.get_by_text('Where did things change?',exact=True).click()
+    assert 'Spatial maps are unavailable for this saved comparison.' in page.locator('.rebuild-change-maps').inner_text()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+    assert page.get_by_role('link',name='Download change map PNG',exact=True).count()==0
