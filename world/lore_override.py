@@ -67,15 +67,23 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     atomic_write_json(path, _merge_defaults(data or {}))
 
 
-def save_generated_lore(world_dir: str, lore: Dict[str, Any]) -> str:
+def save_generated_lore(world_dir: str, lore: Dict[str, Any], *,
+                        generated_names: Optional[Dict[str, Any]] = None,
+                        names_used: Optional[Dict[str, Any]] = None) -> str:
     """Persist the immutable generated base used for every override reapply."""
+    from .name_baseline import invalidate, publish
+    invalidate(world_dir)
     path = os.path.join(world_dir, "world_lore.generated.json")
     atomic_write_json(path, lore or {})
+    if generated_names is not None and names_used is not None:
+        publish(world_dir, generated_names, names_used)
     return path
 
 
 def save_generated_names(world_dir: str, names: Dict[str, Any]) -> str:
     """Persist the immutable generated labels behind stable author choices."""
+    from .name_baseline import invalidate
+    invalidate(world_dir)
     path = os.path.join(world_dir, "world_names.generated.json")
     atomic_write_json(path, names or {})
     return path
@@ -776,8 +784,19 @@ def reapply_to_world(world_dir: str) -> Dict[str, Any]:
     names = summary.get("names") or {}
     generated_for_subs = copy.deepcopy(lore)
     pristine_names = copy.deepcopy(load_generated_names(world_dir, summary))
+    from .name_baseline import inspect as inspect_name_baseline
+    baseline = inspect_name_baseline(world_dir)
+    # Lore was forged AFTER name choices. Raw generated labels cannot find a
+    # chosen minor-town name embedded in that prose. Legacy worlds retain the
+    # previous conservative behavior until a fresh generation captures inputs.
+    if baseline["status"] == "verified":
+        pristine_names = copy.deepcopy(baseline["lore_names"])
     subs = _apply_renames(generated_for_subs, copy.deepcopy(pristine_names),
                           ov.get("renames") or {})
+    # Export files already carry the previous edit, unlike immutable lore.
+    # Include their current labels so a second rename refreshes them as well.
+    subs.update(_apply_renames(copy.deepcopy(summary.get("lore") or {}),
+                               copy.deepcopy(names), ov.get("renames") or {}))
     lore = apply_lore_overrides(
         lore, ov, names=names, rename_source_names=pristine_names)
     # Natural regions live in the physiography report, which the Codex

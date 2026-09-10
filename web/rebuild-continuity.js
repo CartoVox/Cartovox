@@ -57,13 +57,16 @@
           text(detail,'p','Review only: saving this copy does not transfer author names or rebuild their text.');
           if(review.author_name)text(detail,'p',`Authored name: ${review.author_name}`);
           if(review.destination_feature_id)text(detail,'p',`Confirmed destination: ${review.destination_name||'Unnamed'} (${review.destination_feature_id})`);
-          if(review.generated_fallback)text(detail,'p',`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
+          if(review.generated_fallback)text(detail,'p',review.baseline_status==='verified'?`Verified generated fallback for ${row.feature_id}: ${review.generated_fallback}.`:`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
+          if(review.lore_input_name)text(detail,'p',`Name used when generating lore for ${row.feature_id}: ${review.lore_input_name}. Transferring the name must also reconcile this prose.`);
           for(const change of review.effects)text(detail,'p',`${change.role==='destination'?'Name the destination':'Release the old saved ID'}: ${change.feature_id} · ${change.before} → ${change.after}`);
           if(review.notice)text(detail,'p',review.notice);
           for(const issue of review.issues)text(detail,'p',issue.message);
           if(review.coupled_sources.length){const sources=document.createElement('details');sources.className='name-transfer-sources';sources.open=!!namePanels.get(row.location)?.sources;text(sources,'summary','Related saved name records');for(const value of review.coupled_sources)text(sources,'p',value);detail.append(sources);}
           const coverage=document.createElement('details');coverage.className='name-transfer-coverage';coverage.open=!!namePanels.get(row.location)?.coverage;text(coverage,'summary','Name evidence coverage');
-          text(coverage,'p',!review.available?'Name-specific evidence was not captured for this report.':(data.name_evidence?.warnings||[]).join(' ')||'Compared captured map labels, recorded generated names, name choices and city rename overrides. This is a snapshot; it does not inspect every prose occurrence or rendered label.');detail.append(coverage);
+          if(review.baseline_message)text(coverage,'p',review.baseline_message);
+          const warnings=(data.name_evidence?.warnings||[]).filter(message=>message!==review.baseline_message);
+          text(coverage,'p',!review.available?'Name-specific evidence was not captured for this report.':warnings.join(' ')||'Map labels, name choices and city rename overrides were captured with this draft.');detail.append(coverage);
         }
         if(editable && row.selectable){
           const select=text(card,'button',row.selected?'Remove selected change':'Include change when saving copy');

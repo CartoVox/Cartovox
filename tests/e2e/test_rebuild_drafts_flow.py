@@ -870,3 +870,35 @@ def test_name_preview_legacy_evidence_and_reload(atlas_page):
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
     row.locator('.name-transfer-preview > summary').click()
     assert 'unavailable for this older report' in row.inner_text()
+
+
+@pytest.mark.parametrize('valid', [True, False])
+def test_name_generation_baseline_evidence(atlas_page, tmp_path, valid):
+    from world.lore_override import save_generated_names, save_generated_lore
+    from world.rebuild_name_review import capture
+    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page)
+    source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id']);target=folder/'world'
+    raw={'cities':{'C1':'Fresh Copper','C2':'Beta','C3':'Gamma'}}
+    chosen={'cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
+    save_generated_names(str(target),raw)
+    save_generated_lore(str(target),{'world_name':'Test'},generated_names=raw,names_used=chosen)
+    if not valid: (target/'world_lore.generated.json').write_text('{}')
+    state=drafts._read(folder);state['report']['references']['name_evidence']=capture(target);drafts._write(folder,state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    row=name_row(refs);preview=row.locator('.name-transfer-preview');preview.locator(':scope > summary').click()
+    if valid:
+        assert 'Verified generated fallback for C1: Fresh Copper' in preview.inner_text()
+        assert 'Name used when generating lore for C1: Alpha' in preview.inner_text()
+    else:
+        assert 'Verified generated fallback' not in preview.inner_text()
+        assert 'No unique generated name' in preview.inner_text()
+    coverage=preview.locator('.name-transfer-coverage')
+    assert not coverage.evaluate('el=>el.open')
+    coverage.locator(':scope > summary').focus();page.keyboard.press('Enter')
+    assert ('Verified generation baseline' if valid else 'Generation baseline is incomplete') in coverage.inner_text()
+    assert 'does not transfer author names' in preview.inner_text()
+    preview.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'generation-name-baseline.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert exported['name_evidence']['generation_baseline']['status']==('verified' if valid else 'invalid')

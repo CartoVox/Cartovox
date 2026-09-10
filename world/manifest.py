@@ -34,6 +34,8 @@ AUTHORITATIVE_FILES = (
     "world_config.json",
     "world_summary.json",
     "world_lore.generated.json",
+    "world_names.generated.json",
+    "world_naming_baseline.json",
     "world_lore.json",
     "lore_overrides.json",
     "overrides.json",

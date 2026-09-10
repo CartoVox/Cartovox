@@ -706,6 +706,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
     name_registry = write_name_registry(out_dir, named, story_seed)
+    generated_names = named  # apply_name_choices returns a separate deep copy
+    from .lore_override import save_generated_names
+    save_generated_names(out_dir, generated_names)
     named = apply_name_choices(named, load_name_choices(out_dir))
     try:
         from .drawn_rivers import evaluate_realms_from_recipe
@@ -798,7 +801,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # The author's lore edits survive re-simulation too.
     from .lore_override import (get_lore_overrides, apply_lore_overrides,
                                 save_generated_lore)
-    save_generated_lore(out_dir, lore_data)
+    save_generated_lore(out_dir, lore_data, generated_names=generated_names,
+                        names_used=named)
     lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
                                      names=named)
     stats["lore"] = lore_data

@@ -483,6 +483,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     name_registry = write_name_registry(cfg.out_dir, named, story_seed)
     from world.lore_override import save_generated_names
     save_generated_names(cfg.out_dir, named)
+    generated_names = named  # apply_name_choices returns a separate deep copy
     named = apply_name_choices(named, load_name_choices(cfg.out_dir))
     if terrain_import is not None:
         # Drawn borders seeded realms; say how much of each the realm holds,
@@ -865,7 +866,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                                      save_generated_lore)
     lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats)
     generated_lore = lore_forge.generate_all_lore()
-    save_generated_lore(o, generated_lore)
+    save_generated_lore(o, generated_lore, generated_names=generated_names,
+                        names_used=named)
     # The author's text edits survive every regeneration.
     lore_data = apply_lore_overrides(generated_lore, get_lore_overrides(cfg.out_dir),
                                      names=named)

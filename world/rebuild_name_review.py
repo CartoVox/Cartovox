@@ -61,6 +61,15 @@ def capture(directory):
             if any(value is None for value in result['renames'].values()): result['warnings'].append('A city rename override has no usable authored value.')
         else: result['warnings'].append('City rename overrides are malformed.')
     else: result['warnings'].append('Rename overrides are malformed.')
+    from .name_baseline import inspect
+    baseline = inspect(directory)
+    result['generation_baseline'] = {key: baseline[key] for key in ('status', 'message', 'files') if key in baseline}
+    if baseline['status'] == 'verified':
+        result['generated'] = names(baseline['generated_names'].get('cities'))
+        result['lore_names'] = names(baseline['lore_names'].get('cities'))
+    elif baseline['status'] == 'invalid':
+        result['generated'] = {}
+        result['warnings'].append(baseline['message'])
     result['warnings'] = sorted(set(result['warnings']))
     return result
 
@@ -76,6 +85,9 @@ def decorate(report):
     for row in report['rows']:
         if row['kind'] != 'author_name': continue
         preview = dict(author_name=row.get('author_name'), effects=[], issues=[], coupled_sources=[], available=evidence.get('version') == 1)
+        baseline = evidence.get('generation_baseline') or {}
+        preview['baseline_status'] = baseline.get('status', 'missing')
+        preview['baseline_message'] = baseline.get('message', 'This older review has no generation baseline; recorded fallback labels remain unverified.')
         row['name_review'] = preview
         def issue(code, message): preview['issues'].append(dict(code=code, message=message))
         if not preview['available']:
@@ -96,6 +108,7 @@ def decorate(report):
             issue('incomplete_evidence', 'Some copied naming files are missing or unreadable. Check the evidence coverage before proceeding.')
         if target not in cities:
             issue('missing_destination', 'The confirmed destination has no saved map name. Rebuild its naming evidence.'); continue
+        preview['lore_input_name'] = evidence.get('lore_names', {}).get(original)
         changed = {target: author}
         if original != target:
             fallback = preview['generated_fallback']
