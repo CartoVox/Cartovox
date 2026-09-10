@@ -8973,8 +8973,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-location label { display: inline-flex; flex-wrap: wrap; gap: 6px; margin: 8px 10px 8px 0; }
 .lore-location input { width: 120px; }
 
-/* Native group hierarchy remains keyboard-operable within narrow editor panels. */
-#render-group-tree { width: 100%; max-width: 100%; min-height: 180px; }
+/* Roving keyboard focus is separate from the selected artwork group. */
+#render-group-tree { width: 100%; max-width: 100%; min-height: 100px; max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+#render-group-tree [role="treeitem"] { display: flex; gap: 6px; align-items: flex-start; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+#render-group-tree [role="treeitem"] > span:last-child { min-width: 0; }
+#render-group-tree [aria-selected="true"] { background: #2879cd26; }
+#render-group-tree [role="treeitem"]:focus { outline: 2px solid #77caba; outline-offset: -2px; }
+#render-group-tree .group-disclosure { flex: 0 0 24px; min-height: 24px; text-align: center; }
+#render-group-tree .group-row-detail { display: block; font-size: .85em; opacity: .8; }
 #render-group-search, #render-group-name { width: 100%; min-width: 0; }
 #render-group-controls { overflow-wrap: anywhere; }
 

@@ -52,5 +52,12 @@
     for(const item of items)path(item).forEach((id,i)=>{if(!rows.has(id)){const chain=path(item).slice(0,i+1),row={id,path:chain,name:names(item)[i],index:rows.size+1,items:[]};rows.set(id,row);const parent=chain.at(-2)||'';if(!children.has(parent))children.set(parent,[]);children.get(parent).push(row);}rows.get(id).items.push(item);});
     const result=[];function visit(parent){for(const row of children.get(parent)||[]){row.title=row.name||'Group '+row.index;row.breadcrumb=row.path.map(id=>rows.get(id).name||'Group '+rows.get(id).index).join(' › ');result.push(row);visit(row.id);}}visit('');return result;
   }
-  return {MAX_DEPTH,path,names,inside,key,assign,validate,members,complete,group,ungroup,remap,rename,catalogue};
+  function navigation(items,collapsed=new Set(),query='') {
+    const rows=catalogue(items),siblings=new Map();
+    for(const row of rows){const parent=row.path.at(-2)||'';if(!siblings.has(parent))siblings.set(parent,[]);siblings.get(parent).push(row);}
+    for(const children of siblings.values())children.forEach((row,index)=>{row.position=index+1;row.siblings=children.length;row.children=(siblings.get(row.id)||[]).length;});
+    const search=query.trim().toLowerCase();
+    return {rows,visible:rows.filter(row=>search?row.breadcrumb.toLowerCase().includes(search):!row.path.slice(0,-1).some(id=>collapsed.has(id)))};
+  }
+  return {navigation,MAX_DEPTH,path,names,inside,key,assign,validate,members,complete,group,ungroup,remap,rename,catalogue};
 }));

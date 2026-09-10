@@ -173,3 +173,31 @@ def test_group_names_roundtrip_saved_versions_backup_and_svg(tmp_path,monkeypatc
     assert actual==named()
     svg=ET.fromstring(map_objects.svg_document(saved['settings']['appearance'],1000,1000))
     assert json.loads(svg.find(".//*[@id='object-a']").attrib['data-group-names'])==['Great hall','Dining tables']
+
+
+def test_navigation_collapse_search_and_sibling_metadata_preserve_artwork():
+    values=nested()+[item(id='outside',group='other',group_names=['Other'])]
+    js("""
+      const before=JSON.stringify(items),collapsed=new Set(['room']);
+      let view=api.navigation(items,collapsed);
+      assert.deepEqual(view.visible.map(r=>r.id),['room','other']);
+      assert.deepEqual(view.rows.map(r=>[r.id,r.position,r.siblings,r.children]),[['room',1,2,1],['table',1,1,0],['other',2,2,0]]);
+      const child=view.rows.find(r=>r.id==='table');
+      assert.deepEqual(api.navigation(items,collapsed,child.title.toUpperCase()).visible.map(r=>r.id),['table']);
+      assert.deepEqual(api.navigation(items,collapsed,'missing').visible,[]);
+      assert.equal(JSON.stringify(items),before);assert.deepEqual([...collapsed],['room']);
+      assert.deepEqual(api.navigation(items,new Set(['stale'])).visible.map(r=>r.id),['room','table','other']);
+    """,values)
+
+
+def test_navigation_eight_levels_and_search_through_collapsed_ancestors():
+    chain=[f'g{i}' for i in range(8)]
+    values=[item(id='a',group='g0',group_path=chain,group_names=[f'Floor {i}' for i in range(8)],visible=False,locked=True)]
+    js("""
+      const collapsed=new Set(['g0','g3']);
+      assert.equal(api.navigation(items,collapsed).visible.length,1);
+      const result=api.navigation(items,collapsed,'floor 7').visible;
+      assert.equal(result.length,1);assert.equal(result[0].path.length,8);
+      assert.equal(result[0].items[0].visible,false);assert.equal(result[0].items[0].locked,true);
+      collapsed.delete('g0');assert.equal(api.navigation(items,collapsed).visible.length,4);
+    """,values)

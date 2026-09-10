@@ -2649,14 +2649,16 @@
                     </div>
                     <p id="render-group-status" role="status"></p>
                     <label>Find artwork groups <input id="render-group-search" type="search" placeholder="Search group names or parent paths"></label>
-                    <label for="render-group-tree">Artwork group hierarchy</label><select id="render-group-tree" aria-label="Artwork group hierarchy" size="8" aria-describedby="render-group-list-status"></select>
+                    <div class="render-row"><button id="btn-group-expand" type="button" class="btn btn-ghost btn-sm">Expand all groups</button><button id="btn-group-collapse" type="button" class="btn btn-ghost btn-sm">Collapse all groups</button><button id="btn-group-reveal" type="button" class="btn btn-ghost btn-sm">Show selected group</button></div>
+                    <p id="render-group-tree-help">Use Up/Down or Home/End to focus rows, Right to expand or focus its first child, Left to collapse or focus its parent, and Enter or Space to select. Arrow navigation stays on the current page.</p>
+                    <div id="render-group-tree" role="tree" aria-label="Artwork group hierarchy" aria-describedby="render-group-list-status render-group-tree-help"></div>
                     <div class="render-row"><button id="btn-group-prev" type="button" class="btn btn-ghost btn-sm">Previous groups</button><button id="btn-group-next" type="button" class="btn btn-ghost btn-sm">Next groups</button></div>
                     <p id="render-group-list-status" role="status"></p>
                     <p id="render-group-selection-status" role="status"></p>
                     <label>Selected group name <input id="render-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
                     <button id="btn-group-name" type="button" class="btn btn-ghost btn-sm">Rename selected group</button>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
-                    <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search matches the complete parent path; 100 groups are shown per page.</p>
+                    <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search shows matching parent paths even inside collapsed branches; clear it to restore the tree. Up to 100 shown groups appear per page. Collapse state is temporary for this open map and does not affect artwork, Undo, saves or exports.</p>
                   </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>
                     <p>Choose the fixed point for scaling and rotation. Side handles stretch along an axis through this point. The pivot stays fixed while you edit this selection; changing the selection, map or canvas shape resets it.</p>

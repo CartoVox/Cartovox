@@ -84,6 +84,8 @@ def test_depth_limit_and_locked_descendants(atlas_page,tmp_path):
     assert read_recipe(page,tmp_path)['objects']==original
     select(page,'a')
     count(page,2);controls(page)
+    expect(page.locator('#render-group-tree [aria-level="8"]')).to_have_count(1)
+    assert page.locator('#render-group-tree').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     for level in range(8):
         expect(page.get_by_role('button',name='Edit selected group',exact=True)).to_be_enabled()
         enter(page)
@@ -108,7 +110,7 @@ def named_items():
 
 def test_group_navigator_rename_history_and_backup(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
-    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table');count(page,2)
+    page.locator('[data-group-id=table]').click();count(page,2)
     expect(page.locator('#render-group-status')).to_contain_text('Great hall')
     page.get_by_label('Selected group name',exact=True).fill('Banquet tables');page.get_by_role('button',name='Rename selected group',exact=True).click()
     result=read_recipe(page,tmp_path)['objects'];assert result[0]['group_names']==['Great hall','Banquet tables']
@@ -131,9 +133,9 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
     values=named_items();values[1]['locked']=True;values[1]['visible']=False
     page,_=setup(atlas_page,tmp_path,values,'portrait');controls(page)
     page.get_by_label('Find artwork groups',exact=True).fill('Dining')
-    expect(page.locator('#render-group-tree option')).to_have_count(1)
-    expect(page.locator('#render-group-tree option')).to_contain_text('1 hidden · 1 locked')
-    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table');count(page,2)
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(1)
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_contain_text('1 hidden · 1 locked')
+    page.locator('[data-group-id=table]').click();count(page,2)
     assert page.locator('[data-transform-handle]').count()==0
     page.get_by_label('Selected group name',exact=True).fill('Locked tables');page.get_by_label('Selected group name',exact=True).press('Enter')
     renamed=read_recipe(page,tmp_path)['objects'];assert renamed[1]['locked'] and not renamed[1]['visible']
@@ -141,7 +143,7 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
     page.get_by_label('Find artwork groups',exact=True).fill('no match')
     expect(page.locator('#render-group-list-status')).to_contain_text('No matching groups')
     page.get_by_label('Find artwork groups',exact=True).fill('')
-    page.get_by_label('Artwork group hierarchy',exact=True).select_option('table')
+    page.locator('[data-group-id=table]').click()
     enter(page);select(page,'a');count(page,1)
     # Additions inside a named group inherit its full name path.
     page.get_by_role('button',name='Add at center',exact=True).click()
@@ -153,12 +155,88 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
 def test_group_pagination_and_name_search(atlas_page,tmp_path):
     values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],x=50,size=1) for i in range(105)]
     page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
-    expect(page.locator('#render-group-tree option')).to_have_count(100)
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(100)
     page.get_by_role('button',name='Next groups',exact=True).click()
-    expect(page.locator('#render-group-tree option')).to_have_count(5)
-    page.get_by_label('Artwork group hierarchy',exact=True).select_option('g104');count(page,1)
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(5)
+    page.locator('[data-group-id=g104]').click();count(page,1)
     page.get_by_label('Selected group name',exact=True).fill('Upper tower');page.get_by_role('button',name='Rename selected group',exact=True).click()
     page.get_by_label('Find artwork groups',exact=True).fill('Upper tower')
-    expect(page.locator('#render-group-tree option')).to_have_count(1)
-    expect(page.locator('#render-group-tree option')).to_contain_text('Upper tower')
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(1)
+    expect(page.locator('#render-group-tree [role=treeitem]')).to_contain_text('Upper tower')
     assert read_recipe(page,tmp_path)['objects'][104]['group_names']==['Upper tower']
+
+
+def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_page,tmp_path):
+    page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
+    tree=page.get_by_role('tree',name='Artwork group hierarchy',exact=True)
+    page.locator('[data-group-id=table]').click();count(page,2)
+    before=read_recipe(page,tmp_path,'before-tree.json')
+    undo=page.get_by_role('button',name='Undo object edit',exact=True).is_enabled()
+    page.locator('[data-group-id=room] [data-group-toggle]').click()
+    expect(tree.get_by_role('treeitem')).to_have_count(1);count(page,2)
+    expect(page.locator('#render-group-selection-status')).to_contain_text('Show selected group')
+    page.get_by_label('Find artwork groups',exact=True).fill('Dining')
+    expect(tree.get_by_role('treeitem')).to_have_count(1)
+    expect(page.locator('[data-group-id=table]')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_role('button',name='Expand all groups',exact=True)).to_be_disabled()
+    page.get_by_label('Find artwork groups',exact=True).fill('')
+    expect(tree.get_by_role('treeitem')).to_have_count(1)
+    page.get_by_role('button',name='Show selected group',exact=True).click()
+    expect(tree.get_by_role('treeitem')).to_have_count(2)
+    expect(page.locator('[data-group-id=table]')).to_be_focused();count(page,2)
+    page.get_by_role('button',name='Collapse all groups',exact=True).click()
+    assert read_recipe(page,tmp_path,'collapsed.json')==before
+    assert page.get_by_role('button',name='Undo object edit',exact=True).is_enabled()==undo
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open My scene',exact=True).click()
+    page.wait_for_function("document.querySelectorAll('#render-object-list option').length===3")
+    if not page.locator('#render-group-controls').is_visible():page.get_by_text('Stamps and shapes',exact=True).last.click()
+    controls(page)
+    expect(page.get_by_role('treeitem')).to_have_count(2)
+    assert read_recipe(page,tmp_path,'tree-reload.json')['objects']==before['objects']
+
+
+def test_tree_keyboard_focus_is_separate_from_selection(atlas_page,tmp_path):
+    values=named_items();values[1]['locked']=True;values[1]['visible']=False
+    page,_=setup(atlas_page,tmp_path,values,'portrait');controls(page)
+    root=page.locator('[data-group-id=room]');child=page.locator('[data-group-id=table]')
+    root.click();count(page,3)
+    root.press('ArrowLeft');expect(root).to_have_attribute('aria-expanded','false');count(page,3)
+    root.press('ArrowRight');expect(root).to_have_attribute('aria-expanded','true')
+    root.press('ArrowRight');expect(child).to_be_focused();count(page,3)
+    expect(child).to_have_attribute('aria-selected','false')
+    child.press('Enter');expect(child).to_have_attribute('aria-selected','true');count(page,2)
+    assert page.locator('[data-transform-handle]').count()==0
+    child.press('ArrowLeft');expect(root).to_be_focused();count(page,2)
+    root.press('End');expect(child).to_be_focused()
+    child.press('Home');expect(root).to_be_focused()
+    root.press('ArrowDown');expect(child).to_be_focused()
+    child.press('ArrowUp');expect(root).to_be_focused()
+    root.press('Space');count(page,3)
+    expect(page.locator('#render-group-selection-status')).to_contain_text('1 hidden · 1 locked')
+    assert page.locator('#render-group-tree').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    assert page.locator('#render-group-tree [tabindex="0"]').count()==1
+    assert read_recipe(page,tmp_path)['objects']==values
+    page.locator('#render-group-controls').screenshot(path=str(tmp_path/'collapsible-groups.png'))
+
+
+def test_tree_cross_page_parent_and_reveal(atlas_page,tmp_path):
+    values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],size=1) for i in range(99)]
+    values+=named_items()
+    page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
+    root=page.locator('[data-group-id=room]')
+    root.click();root.press('ArrowRight')
+    child=page.locator('[data-group-id=table]');expect(child).to_be_focused()
+    expect(page.locator('#render-group-list-status')).to_contain_text('101–101')
+    child.press('Enter');count(page,2)
+    child.press('ArrowLeft');expect(root).to_be_focused()
+    expect(page.locator('#render-group-list-status')).to_contain_text('1–100')
+    page.get_by_role('button',name='Collapse all groups',exact=True).click();count(page,2)
+    page.get_by_role('button',name='Show selected group',exact=True).click()
+    expect(child).to_be_focused();count(page,2)
+    page.get_by_role('button',name='Previous groups',exact=True).click()
+    page.get_by_label('Find artwork groups',exact=True).fill('nothing matches')
+    expect(page.get_by_role('tree',name='Artwork group hierarchy')).to_have_attribute('tabindex','0')
+    page.get_by_role('button',name='Show selected group',exact=True).click();expect(child).to_be_focused()
