@@ -35,6 +35,8 @@ def decorate(report, selections):
     for row in report['rows']:
         if row['kind'] == 'author_name' and row.get('category') == 'settlement':
             groups.setdefault(row['feature_id'], []).append(row)
+    from .rebuild_name_groups import decorate as decorate_groups
+    decorate_groups(groups, evidence)
     reserved = {folded(value) for value in application.get('reserved_names', [])}
     selected_groups = {}
     for original, rows in groups.items():
@@ -46,12 +48,19 @@ def decorate(report, selections):
             elif preview['issues']: hint = 'Resolve the name conflicts shown in the preview before transferring this name.'
             elif not all(evidence.get('lore_names', {}).get(key) for key in (original, target)):
                 hint = 'The generation baseline has no lore-input name for both settlements.'
+            group = preview.get('group') or {}
+            participants = set(group.get('source_ids', [original])) | {target}
+            participants.update(move['destination_id'] for move in group.get('moves', []))
             labels = [effect[key] for effect in preview['effects'] for key in ('before', 'after')]
-            labels += [evidence.get('lore_names', {}).get(key, '') for key in (original, target)]
+            labels += [evidence.get(bucket, {}).get(key, '') for bucket in ('lore_names', 'generated') for key in participants]
             label_set = {folded(label) for label in labels if label}
             if any(folded(value) in label_set for bucket in ('cities', 'lore_names', 'generated')
-                   for key, value in evidence.get(bucket, {}).items() if key not in {original, target}):
+                   for key, value in evidence.get(bucket, {}).items() if key not in participants):
                 hint = 'A changed label is also used by another settlement in the naming baseline. Resolve this ambiguous prose before transferring it.'
+            if any(len(values) != len(set(values)) for values in (
+                    [folded(value) for key, value in evidence.get(bucket, {}).items() if key in participants]
+                    for bucket in ('cities', 'lore_names', 'generated'))):
+                hint = 'Related settlements share a name in the generation baseline. Resolve this ambiguous prose before moving them together.'
             if any(ID.fullmatch(label) or folded(label) in reserved for label in labels if label):
                 hint = 'A changed label is also another named feature or a saved feature ID. Its text cannot be transferred unambiguously.'
             if (original in evidence.get('choices', {}) and evidence['choices'][original].get('selected') != row.get('author_name')
@@ -65,27 +74,24 @@ def decorate(report, selections):
             row['selected'] = bool(target and selections.get(row['location']) == target)
             preview['transfer_available'] = not hint
             if row['selected']: selected_groups[original] = rows
-    for rows in groups.values():
-        if any(row['application_hint'] for row in rows):
-            for row in rows:
+    for original, group_rows in groups.items():
+        component = group_rows[0]['name_review'].get('group') or {}
+        related = [row for key in component.get('source_ids', [original]) for row in groups[key]]
+        if any(row['application_hint'] for row in related):
+            for row in related:
                 row['selectable'] = False
                 row['name_review']['transfer_available'] = False
                 if not row['application_hint']: row['application_hint'] = 'Resolve the related saved name record before transferring this name.'
-    # Multiple disjoint transfers are supported. Overlapping ownership must be
-    # resolved explicitly rather than depending on the order of dictionary edits.
-    owners = {}; final = dict(evidence.get('cities') or {})
-    for original, rows in selected_groups.items():
-        row = rows[0]
-        if any(not item['selected'] for item in rows):
-            for item in rows: item['application_hint'] = 'Select or remove the related saved name records together.'
-        for effect in row['name_review']['effects']:
-            key = effect['feature_id']; owners.setdefault(key, set()).add(original); final[key] = effect['after']
+        if any(row['selected'] for row in related) and not all(row['selected'] for row in related):
+            for row in related: row['application_hint'] = 'Select or remove every related name move together.'
+    final = dict(evidence.get('cities') or {})
+    for group_rows in selected_groups.values():
+        for effect in group_rows[0]['name_review']['effects']: final[effect['feature_id']] = effect['after']
     by_name = {}
     for key, value in final.items(): by_name.setdefault(folded(value), []).append(key)
-    for original, rows in selected_groups.items():
-        effects = rows[0]['name_review']['effects']
-        if any(len(owners[e['feature_id']]) > 1 or len(by_name[folded(e['after'])]) > 1 for e in effects):
-            for row in rows: row['application_hint'] = 'Selected names overlap or would create duplicate labels. Remove the conflicting transfer before saving.'
+    for group_rows in selected_groups.values():
+        if any(len(by_name[folded(e['after'])]) > 1 for e in group_rows[0]['name_review']['effects']):
+            for row in group_rows: row['application_hint'] = 'Selected names would create duplicate labels. Remove the conflicting transfer before saving.'
     report['name_transfer_count'] = len(selected_groups)
     return report
 
@@ -109,7 +115,7 @@ def apply(directory, state):
     from .name_baseline import inspect
     from .naming import apply_name_choices, write_name_registry
     from .lore_override import (_rewrite_derived_exports, _rewrite_value,
-                                _replace_text, reapply_to_world)
+                                _replace_text, _rewrite_references, reapply_to_world)
     directory = Path(directory); report = project(state)['reference_impact']
     selected = rows(report)
     if not selected: return
@@ -119,16 +125,18 @@ def apply(directory, state):
     choices = read_json(str(directory/'name_choices.json'), {}) or {}
     overrides = read_json(str(directory/'lore_overrides.json'), {}) or {}
     entities = choices.setdefault('entities', {}); renames = overrides.setdefault('renames', {}).setdefault('cities', {})
-    restored = {}; changes = {}; transfers = []
+    restored = {}; changes = {}; transfers = []; removed = {}
+    # Vacate every reviewed source before assigning any destination.
+    for original in dict.fromkeys(row['feature_id'] for row in selected):
+        removed[original] = (entities.pop('cities:'+original, None), renames.pop(original, None))
     for original in dict.fromkeys(row['feature_id'] for row in selected):
         row = next(row for row in selected if row['feature_id'] == original)
         target = row['target_feature_id']; author = row['author_name']
         if target in renames or 'cities:'+target in entities: raise RuntimeError('The destination already owns an authored name')
-        choice = entities.pop('cities:'+original, None)
+        choice, previous = removed[original]
         if choice is not None:
             if not isinstance(choice, dict) or choice.get('selected') != author: raise RuntimeError('The copied authored name changed')
             entities['cities:'+target] = choice
-        previous = renames.pop(original, None)
         if previous is not None and previous != author: raise RuntimeError('The copied rename override changed')
         if choice is None and previous is None: raise RuntimeError('The copied authored name is missing')
         renames[target] = author
@@ -145,12 +153,15 @@ def apply(directory, state):
     # baseline plus author overlays, keeping author-owned notes out of this pass.
     updated = _rewrite_value({key: value for key, value in summary.items() if key not in {'names', 'lore', 'name_registry'}}, subs)
     updated.update({key: summary[key] for key in ('names', 'lore', 'name_registry') if key in summary})
+    if 'lore' in updated:
+        updated['lore'] = copy.deepcopy(updated['lore'])
+        _rewrite_references(updated['lore'], subs)
     updated['names'] = apply_name_choices(summary['names'], {'entities': {'cities:'+key: {'selected': value} for key, value in changes.items()}})
     atomic_write_json(str(directory/'world_summary.json'), updated)
     _rewrite_derived_exports(str(directory), subs)
-    reapply_to_world(str(directory), strict=True)
+    reapply_to_world(str(directory), strict=True, refresh_city_plans=True)
     summary = read_json(str(directory/'world_summary.json'))
-    summary['name_registry'] = write_name_registry(str(directory), baseline['generated_names'], state['seed'])
+    summary['name_registry'] = write_name_registry(str(directory), baseline['generated_names'], state['seed'], canonical_names=summary['names'])
     atomic_write_json(str(directory/'world_summary.json'), summary)
     # Rebind the already-validated ledger to labels only. Any geometry, endpoint,
     # tier or other evidence change aborts the whole disposable publication.

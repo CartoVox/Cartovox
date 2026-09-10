@@ -55,9 +55,13 @@
           const detail=document.createElement('details');detail.className='name-transfer-preview';detail.open=!!namePanels.get(row.location)?.preview;text(detail,'summary','Preview author-name transfer');card.append(detail);
           const review=row.name_review;
           text(detail,'p',row.status==='applied'?'Name transfer applied. Lore and text/vector exports were refreshed; rendered map labels need refresh.':row.selectable?(row.selected?'Selected transfer: saving this copy will move the related name records together and rebuild lore and exports. Rendered map labels will need refresh.':'Optional transfer: include this name below to move its related saved name records together when saving the copy. Lore and text/vector exports will be rebuilt; rendered map labels need refresh.'):'Review only: saving this copy does not transfer author names or rebuild their text.');
+          if(review.group){
+            text(detail,'p',`${review.group.moves.length} related name moves must be reviewed and selected together. Each name keeps its lock setting.`);
+            for(const move of review.group.moves)text(detail,'p',`${move.name||'Unnamed'}${move.locked?' (locked)':''}: ${move.source_id} → ${move.destination_id||'confirm destination first'}`);
+          }
           if(review.author_name)text(detail,'p',`Authored name: ${review.author_name}`);
           if(review.destination_feature_id)text(detail,'p',`Confirmed destination: ${review.destination_name||'Unnamed'} (${review.destination_feature_id})`);
-          if(review.generated_fallback)text(detail,'p',review.baseline_status==='verified'?`Verified generated fallback for ${row.feature_id}: ${review.generated_fallback}.`:`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
+          if(review.generated_fallback)text(detail,'p',review.group?`Generated baseline name for ${row.feature_id}: ${review.generated_fallback}. The combined changes below show its final name.`:review.baseline_status==='verified'?`Verified generated fallback for ${row.feature_id}: ${review.generated_fallback}.`:`Recorded generated fallback for ${row.feature_id}: ${review.generated_fallback}. This registry value needs verification against the generated lore.`);
           if(review.lore_input_name)text(detail,'p',`Name used when generating lore for ${row.feature_id}: ${review.lore_input_name}. Transferring the name must also reconcile this prose.`);
           for(const change of review.effects)text(detail,'p',`${change.role==='destination'?'Name the destination':'Release the old saved ID'}: ${change.feature_id} · ${change.before} → ${change.after}`);
           if(review.notice&&!row.selectable&&row.status!=='applied')text(detail,'p',review.notice);
@@ -68,10 +72,10 @@
           const warnings=(data.name_evidence?.warnings||[]).filter(message=>message!==review.baseline_message);
           text(coverage,'p',!review.available?'Name-specific evidence was not captured for this report.':warnings.join(' ')||'Map labels, name choices and city rename overrides were captured with this draft.');detail.append(coverage);
         }
-        if(editable && row.selectable){
-          const select=text(card,'button',row.selected?'Remove selected change':'Include change when saving copy');
+        if(editable && (row.selectable||row.selected)){
+          const select=text(card,'button',row.name_review?.group?(row.selected?'Remove related name moves':`Include ${row.name_review.group.moves.length} related name moves`):(row.selected?'Remove selected change':'Include change when saving copy'));
           select.type='button';select.className='btn btn-ghost btn-sm';select.setAttribute('aria-pressed',String(row.selected));
-          select.dataset.tip=row.kind==='author_name'?'Move the coupled name choice and rename override together. Saving prepares one temporary world copy and rebuilds lore, city plans and exports. This can take time and extra disk space.':'Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
+          select.dataset.tip=row.kind==='author_name'?'Move all names shown in the preview together, including their name choices, rename overrides and lock settings. Saving prepares one temporary world copy and rebuilds lore, city plans and exports. This can take time and extra disk space.':'Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
           select.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,selected:!row.selected},row.location));
         }
         if(row.region_id)text(card,'p',`Scene regional context also needs review: ${row.region_id}`);

@@ -790,12 +790,15 @@ def test_reference_application_older_inventory_is_read_only(atlas_page):
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
 
 
-def name_review_fixture(atlas_page):
+def name_review_fixture(atlas_page,swap=False):
     from world.rebuild_name_review import capture
     source=atlas_page.server.world_dir
     (source/'name_choices.json').write_text(json.dumps({'entities':{'cities:C1':{'selected':'Alpha','locked':True}}}))
     (source/'lore_overrides.json').write_text(json.dumps({'renames':{'cities':{'C1':'Alpha'}}}))
-    state=reference_application_fixture(atlas_page)
+    if swap:
+        atomic_write_json(str(source/'name_choices.json'), {'entities':{'cities:C1':{'selected':'Alpha','locked':True}, 'cities:C3':{'selected':'Gamma','locked':False}}})
+        atomic_write_json(str(source/'lore_overrides.json'), {'renames':{'cities':{'C1':'Alpha','C3':'Gamma'}}})
+    state=reference_application_fixture(atlas_page,swap)
     folder=drafts._folder(source,state['id'])
     (folder/'world'/'name_registry.json').write_text(json.dumps({'records':[{'type':'cities','feature_id':'C1','generated':'Copper'}]}))
     state=drafts._read(folder);state['report']['references']['name_evidence']=capture(folder/'world');drafts._write(folder,state)
@@ -905,11 +908,12 @@ def test_name_generation_baseline_evidence(atlas_page, tmp_path, valid):
 
 
 
-def name_transfer_fixture(atlas_page):
+def name_transfer_fixture(atlas_page,swap=False):
     from world.lore_override import save_generated_names, save_generated_lore
     from world.rebuild_name_review import capture
-    state=name_review_fixture(atlas_page);folder=drafts._folder(atlas_page.server.world_dir,state['id']);target=folder/'world'
+    state=name_review_fixture(atlas_page,swap);folder=drafts._folder(atlas_page.server.world_dir,state['id']);target=folder/'world'
     raw={'world':'Test','cities':{'C1':'Copper','C2':'Beta','C3':'Gamma'}}
+    if swap: raw['cities']['C3']='Gold'
     chosen={'world':'Test','cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
     lore={'world_name':'Test','story_hooks':[{'title':'Road','synopsis':'Alpha trades with Gamma.'}]}
     save_generated_names(str(target),raw);save_generated_lore(str(target),lore,generated_names=raw,names_used=chosen)
@@ -927,6 +931,7 @@ def test_name_transfer_selection_reload_export_acceptance(atlas_page,tmp_path):
     row.locator('.name-transfer-preview > summary').click()
     assert 'Optional transfer' in row.inner_text()
     include=row.get_by_role('button',name='Include change when saving copy',exact=True)
+    include.scroll_into_view_if_needed();page.mouse.move(0,0)
     include.hover()
     page.get_by_role('tooltip').filter(has_text='temporary world copy').wait_for()
     include.focus();page.keyboard.press('Enter')
@@ -989,3 +994,57 @@ def test_name_transfer_changed_files_preserves_draft(atlas_page):
     errors=[message for message in atlas_page.failures.console_errors if '409' in message]
     assert len(errors)==1
     atlas_page.failures.console_errors.remove(errors[0])
+
+
+def test_name_group_preview_keyboard_remove_reload_and_accept(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page,True);source=atlas_page.server.world_dir
+    original=(source/'name_choices.json').read_bytes()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'Alpha (locked): C1 → C3' in row.inner_text()
+    assert 'Gamma: C3 → C1' in row.inner_text()
+    assert 'Name the destination: C1 · Alpha → Gamma' in row.inner_text()
+    assert 'Release the old saved ID' not in row.inner_text()
+    include=row.get_by_role('button',name='Include 2 related name moves',exact=True)
+    include.scroll_into_view_if_needed();page.mouse.move(0,0)
+    include.hover();page.get_by_role('tooltip').filter(has_text='lock settings').wait_for()
+    include.focus();page.keyboard.press('Enter')
+    row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
+    assert '4 saved records' in refs.get_by_role('status',name='Reference selections').inner_text()
+    assert '2 name transfers' in refs.get_by_role('status',name='Reference selections').inner_text()
+    other=application_row(refs,'lore_overrides.json#/renames/cities/C3')
+    other.get_by_role('button',name='Remove related name moves',exact=True).click()
+    row.get_by_role('button',name='Include 2 related name moves',exact=True).wait_for()
+    assert '0 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    row.get_by_role('button',name='Include 2 related name moves',exact=True).click()
+    row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
+    row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'name-group-selected.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event:refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    report=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert report['name_transfer_count']==2 and report['selection_count']==4
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    modal=page.locator('#text-input-modal');assert '2 settlement name transfers' in modal.inner_text()
+    modal.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert (source/'name_choices.json').read_bytes()==original
+    assert read_json(str(target/'world_summary.json'))['names']['cities']=={'C1':'Gamma','C2':'Beta','C3':'Alpha'}
+    assert read_json(str(target/'world_lore.json'))['story_hooks'][0]['synopsis']=='Gamma trades with Alpha.'
+    assert (target/'WORLDBOOK.md').read_text()=='Gamma trades with Alpha.'
+
+
+def test_name_group_unconfirmed_owner_explained(atlas_page):
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page,True)
+    from test_rebuild_identity import decide
+    decide(atlas_page.server.world_dir,state,'C3','clear')
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click()
+    assert 'confirm destination first' in row.inner_text()
+    assert 'Review and confirm every related name owner' in row.inner_text()
+    assert not row.get_by_role('button',name='Include 2 related name moves',exact=True).count()

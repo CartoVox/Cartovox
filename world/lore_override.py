@@ -751,7 +751,7 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
     return ensure_lore_field_status(out)
 
 
-def reapply_to_world(world_dir: str, *, strict: bool = False) -> Dict[str, Any]:
+def reapply_to_world(world_dir: str, *, strict: bool = False, refresh_city_plans: bool = False) -> Dict[str, Any]:
     """
     Fast path: re-apply overrides to the world's EXISTING lore json and rebuild
     the Obsidian vault. No simulation needed — text edits only.
@@ -804,8 +804,14 @@ def reapply_to_world(world_dir: str, *, strict: bool = False) -> Dict[str, Any]:
                           ov.get("renames") or {})
     # Export files already carry the previous edit, unlike immutable lore.
     # Include their current labels so a second rename refreshes them as well.
-    subs.update(_apply_renames(copy.deepcopy(summary.get("lore") or {}),
-                               copy.deepcopy(names), ov.get("renames") or {}))
+    current_subs = _apply_renames(copy.deepcopy(summary.get("lore") or {}),
+                                 copy.deepcopy(names), ov.get("renames") or {})
+    if os.path.exists(os.path.join(world_dir, "world_name_reconciliation.json")):
+        # Reviewed transfers already refreshed exports. Reusing immutable lore
+        # substitutions here would rotate a completed swap on every later save.
+        subs = current_subs
+    else:
+        subs.update(current_subs)
     lore = apply_lore_overrides(
         lore, ov, names=names, rename_source_names=pristine_names)
     # Natural regions live in the physiography report, which the Codex
@@ -827,7 +833,7 @@ def reapply_to_world(world_dir: str, *, strict: bool = False) -> Dict[str, Any]:
     # A city plan carries its city's, realm's and people's names in ink. When
     # a rename touches any of them the sheets are drawn again from the same
     # seed and ground, so the plan and the page never disagree.
-    if subs and summary.get("city_plans"):
+    if (subs or refresh_city_plans) and summary.get("city_plans"):
         try:
             from .city_plans import render_saved_city_plans
             summary["city_plans"] = render_saved_city_plans(world_dir)["city_plans"]
@@ -845,9 +851,11 @@ def reapply_to_world(world_dir: str, *, strict: bool = False) -> Dict[str, Any]:
     try:
         from .naming import write_name_registry
         from .manifest import load_manifest
+        reconciled = os.path.exists(os.path.join(world_dir, "world_name_reconciliation.json"))
         registry = write_name_registry(
-            world_dir, names,
-            int((load_manifest(world_dir) or {}).get("seed") or 0))
+            world_dir, baseline['generated_names'] if reconciled else names,
+            int((load_manifest(world_dir) or {}).get("seed") or 0),
+            **({'canonical_names': names} if reconciled else {}))
         summary["name_registry"] = registry
         atomic_write_json(summary_path, summary)
     except Exception as e:

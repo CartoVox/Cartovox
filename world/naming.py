@@ -416,11 +416,26 @@ def build_name_registry(named: Dict[str, Any], seed: int,
     }
 
 
-def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int) -> Dict[str, Any]:
+def write_name_registry(world_dir: str, named: Dict[str, Any], seed: int, *,
+                        canonical_names: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
+    choices = load_name_choices(world_dir)
+    if canonical_names is not None:
+        # A reviewed rename can exist without a name-choice record. Build the
+        # displayed registry from final labels while retaining raw provenance;
+        # these effective choices are not new persisted author locks.
+        choices = copy.deepcopy(choices)
+        entities = choices.setdefault('entities', {})
+        for bucket in NAME_BUCKETS:
+            values = canonical_names.get(bucket) or {}
+            if not isinstance(values, dict): continue
+            for key, value in values.items():
+                entity_id = f'{bucket}:{key}'
+                if value != (named.get(bucket) or {}).get(key) or entity_id in entities:
+                    entities.setdefault(entity_id, {})['selected'] = value
     with installed_tongues(specs_from_world_dir(world_dir)):
-        registry = build_name_registry(named, seed, load_name_choices(world_dir))
+        registry = build_name_registry(named, seed, choices)
     atomic_write_json(os.path.join(world_dir, REGISTRY_FILE), registry)
     return registry
 

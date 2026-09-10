@@ -100,15 +100,17 @@ def choose(folder, state, payload):
     row = next((r for r in (report or {}).get('rows', []) if r['location'] == location), None)
     if not row or selected and not row.get('selectable'): raise ValueError('Choose an eligible reference or non-conflicting settlement name with a different confirmed ID')
     choices = dict(state.get('reference_selections') or {})
-    desired = row.get('target_feature_id') if selected else None
-    review = copy.deepcopy(review_state(state))
-    if choices.get(location) == desired: return
-    if review['version'] != version: raise RuntimeError('The match review changed elsewhere. Refresh drafts before selecting references.')
-    locations = [location]
+    related = [row]
     if row['kind'] == 'author_name':
-        locations = [r['location'] for r in report['rows'] if r['kind'] == 'author_name' and r['feature_id'] == row['feature_id'] and r.get('category') == 'settlement']
-    for key in locations:
-        if selected: choices[key] = desired
+        locations = (row.get('name_review', {}).get('group') or {}).get('locations')
+        related = [r for r in report['rows'] if r['kind'] == 'author_name' and r.get('category') == 'settlement'
+                   and (r['location'] in locations if locations else r['feature_id'] == row['feature_id'])]
+    desired = {r['location']: r.get('target_feature_id') if selected else None for r in related}
+    review = copy.deepcopy(review_state(state))
+    if all(choices.get(key) == value for key, value in desired.items()): return
+    if review['version'] != version: raise RuntimeError('The match review changed elsewhere. Refresh drafts before selecting references.')
+    for key, value in desired.items():
+        if selected: choices[key] = value
         else: choices.pop(key, None)
     proposed = copy.deepcopy(state); proposed['reference_selections'] = choices
     if selected: validate_files(Path(folder)/'world', project(proposed)['reference_impact'])
