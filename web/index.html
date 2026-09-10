@@ -2423,8 +2423,10 @@
                   <div class="render-row">
                     <label>Canvas zoom <select id="render-object-zoom"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
                     <label>Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
+                    <label><input id="render-object-art-snap" type="checkbox"> Snap to artwork</label>
                     <label>Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
                   </div>
+                  <details><summary>Artwork snapping behavior</summary><p>Align dragged objects or complete groups to visible artwork edges and centers. Hold Alt to bypass artwork snapping. Uses authoring frames, including rotated bounds, rather than image transparency or shadows. Grid snapping still applies; artwork alignment takes priority nearby. This switch lasts for the open map.</p></details>
                   <div class="render-row">
                     <label>Brush color <input id="render-brush-color" type="color" value="#567b43"></label>
                     <label>Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
@@ -2521,6 +2523,7 @@
                   <p id="render-side-handle-help" role="status"></p>
                   <p id="render-transform-help">Place or drag objects here. Use Preview composition for final layer order and color filters. In Select and move, drag corner handles to resize proportionally from the opposite corner, side handles to change width or height, or the circular handle to rotate. Side handles follow shared object axes; mixed-angle selections keep corner handles. Shift snaps rotation to 15°; Escape cancels. Focus a handle and use arrow keys to resize by 5% or rotate by 5° (Shift: 10% or 15°). Handles require a complete visible, unlocked selection, including every group member. Choose a custom origin under Transform pivot below. Exact positions and transforms are also available.</p>
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
+                  <p id="render-art-snap-status" role="status"></p>
                   <div class="btn-row">
                     <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>
                     <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm">Undo object edit</button>

@@ -186,3 +186,28 @@ def test_custom_pivot_rejects_invalid_or_singular_gestures():
       assert.deepEqual(api.rotate(items,pivot,0,1000),items);
       assert.equal(items[0].x,50);
     """,[item(id='a',kind='rectangle',x=50,y=50,size=8)])
+
+
+@pytest.mark.parametrize('height',[500,1000,1500,2000])
+def test_artwork_snap_translation_edges_centers_bounds_and_no_mutation(height):
+    values=[item(id='a',x=20,y=20,size=8,group='g'),item(id='b',x=30,y=20,size=8,group='g')]
+    run(f"""
+      const h={height},before=JSON.stringify(items),box=api.bounds(items,h);
+      const target={{left:600,right:680,cx:640,top:box.top+100,bottom:box.bottom+100,cy:box.cy+100}};
+      const result=api.snapTranslation(items,[target],h,640-box.cx-3,97,6);
+      close(result.dx,640-box.cx);close(result.dy,100);assert.equal(result.guides.length,2);
+      assert.equal(JSON.stringify(items),before);
+      const edge=api.snapTranslation(items,[target],h,600-box.right+4,300,6);close(edge.dx,600-box.right);
+      const free=api.snapTranslation(items,[target],h,640-box.cx-3,97,0);close(free.dx,640-box.cx-3);assert.equal(free.guides.length,0);
+      const limit=api.snapTranslation(items,[{{left:2000,right:2100,cx:2050,top:0,bottom:0,cy:0}}],h,2000,0,6);close(limit.dx,700);assert(!limit.guides.some(g=>g.axis==='x'));
+    """,values)
+
+
+def test_snap_uses_rotated_frames_and_stable_nearest_target():
+    run("""
+      const box=api.bounds(items,1500),target={left:500,right:600,cx:550,top:600,bottom:700,cy:650};
+      const result=api.snapTranslation(items,[target,{...target,cx:552}],1500,550-box.cx+1,650-box.cy-2,6);
+      close(result.dx,550-box.cx);close(result.dy,650-box.cy);assert.equal(result.guides.length,2);
+      close(result.guides[0].at,550);close(result.guides[1].at,650);
+      assert.deepEqual(api.snapTranslation([],[],1000,4,5,6),{dx:0,dy:0,guides:[]});
+    """,[item(id='a',x=30,y=30,size=8,aspect=2,angle=45)])

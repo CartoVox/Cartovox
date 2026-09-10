@@ -150,5 +150,23 @@
       return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
     });
   }
-  return {bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
+  // Translation uses the axis-aligned authoring frames, not image alpha or shadows.
+  function snapTranslation(items,targets,height,dx,dy,tolerance=0){
+    const box=bounds(items,height);if(!box)return {dx:0,dy:0,guides:[]};
+    const limits={x:[-Math.min(...items.map(o=>o.x))*10,(100-Math.max(...items.map(o=>o.x)))*10],y:[-Math.min(...items.map(o=>o.y))*height/100,(100-Math.max(...items.map(o=>o.y)))*height/100]};
+    const clamp=(v,axis)=>Math.max(limits[axis][0],Math.min(limits[axis][1],v));
+    dx=clamp(dx,'x');dy=clamp(dy,'y');const hits=[];
+    for(const [axis,keys,delta]of [['x',['left','cx','right'],dx],['y',['top','cy','bottom'],dy]]){
+      let best=null;
+      if(tolerance>0)for(const target of targets)for(let a=0;a<3;a++)for(let b=0;b<3;b++){
+        if((a===1)!==(b===1))continue;
+        const shift=target[keys[b]]-box[keys[a]],distance=Math.abs(shift-delta);
+        if(distance<=tolerance&&shift>=limits[axis][0]&&shift<=limits[axis][1]&&(!best||distance<best.distance-1e-9))best={axis,shift,distance,target,at:target[keys[b]]};
+      }
+      if(best){if(axis==='x')dx=best.shift;else dy=best.shift;hits.push(best);}
+    }
+    const guides=hits.map(hit=>hit.axis==='x'?{axis:'x',at:hit.at,from:Math.min(box.top+dy,hit.target.top),to:Math.max(box.bottom+dy,hit.target.bottom)}:{axis:'y',at:hit.at,from:Math.min(box.left+dx,hit.target.left),to:Math.max(box.right+dx,hit.target.right)});
+    return {dx,dy,guides};
+  }
+  return {snapTranslation,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
 }));

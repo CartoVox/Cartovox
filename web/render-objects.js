@@ -201,6 +201,7 @@
       value.selection.forEach(id => selection.add(id));
     }
     function change(fn) {
+      if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
       const before = snapshot();
       try {
         fn();
@@ -354,11 +355,28 @@
           }
           const overlay = canvas().querySelector('[data-transform-overlay]');
           const first = drag.originals[0], item = drag.items.get(first.id);
-          overlay?.setAttribute('transform', `translate(${(item.x-first.x)*10} ${(item.y-first.y)*yScale()})`);
+          overlay?.setAttribute('transform', `translate(${(item.x-(drag.overlayOrigin?.x??first.x))*10} ${(item.y-(drag.overlayOrigin?.y??first.y))*yScale()})`);
+          drawSnapGuides(canvas());
         } else draw();
       });
     }
 
+    function drawSnapGuides(stage){
+      stage.querySelector('[data-snap-guides]')?.remove();
+      const guides=drag?.guides||[];if(!guides.length)return;
+      const overlay=svg('g',{'data-snap-guides':'','pointer-events':'none','aria-hidden':'true'},stage);
+      for(const guide of guides){const vertical=guide.axis==='x';svg('line',{x1:vertical?guide.at:guide.from,y1:vertical?guide.from:guide.at,x2:vertical?guide.at:guide.to,y2:vertical?guide.to:guide.at,stroke:'#b33fa6','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);}
+    }
+    function snapTargets(){
+      const groups=new Map();
+      for(const item of objects()){
+        if(selection.has(item.id)||!visible(item)||item.blend==='erase')continue;
+        const depth=groupTools.inside(item,groupScope)?groupScope.length:0,key=groupTools.key(item,depth);
+        const id=key?'group:'+key:'object:'+item.id;
+        if(!groups.has(id))groups.set(id,[]);groups.get(id).push(item);
+      }
+      return [...groups.values()].map(items=>transforms.bounds(items,canvasHeight()));
+    }
     function draw() {
       cancelFrame();
       drawn.clear();
@@ -396,7 +414,7 @@
         stage.append(group);
       }
       for (const item of ordered()) {
-        if (item.visible) drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || item, group, defs, spec, pixelScale);
+        if (item.visible) drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item, group, defs, spec, pixelScale);
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (draft.length) {
@@ -405,6 +423,8 @@
       }
       drawTransformHandles(stage, pixelScale);
       drawReferenceAlignment(stage,pixelScale);
+      drawSnapGuides(stage);
+      if(drag?.vertex===null)drag.overlayOrigin={...drag.items.values().next().value};
       if (background && backgroundSettings !== JSON.stringify(backdropOptions())) {
         node('render-object-bg-status').textContent = 'Map settings changed. Reload the background to update it.';
       }
@@ -554,7 +574,7 @@
       syncPivot();
       if(node('render-side-handle-help'))node('render-side-handle-help').textContent='';
       if (stylePreview || referenceAlignment || mode() !== 'select' || !transformable() || maskDrag || drawing) return;
-      const values = chosen().map(item => transformDrag?.preview.get(item.id) || item);
+      const values = chosen().map(item => transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item);
       const frame = transforms.frame(values, canvasHeight());
       const geometry = {...frame};
       const pad = 28 / pixelScale;
@@ -855,6 +875,7 @@
         selected = ''; groupScope = []; groupPage=0;groupFocus='';collapsedGroups.clear();node('render-group-search').value='';node('render-group-name-status').textContent=''; referenceLoad++; placingReference=false; referenceAlignment=null;
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
+        node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
         draft = []; drag = null; maskDrag = null; listPage = 0;
@@ -912,6 +933,7 @@
     }
 
     function select(id, extend = false) {
+      if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
       cancelStylePreview();
       if (transformDrag) finishTransform(true);
       const item = objects().find(o => o.id === id);
@@ -1285,7 +1307,8 @@
       if (!item || blocked()) return;
       drag = {before: snapshot(), start: p, x: item.x, y: item.y, id: event.pointerId,
         vertex: onVertex ? Number(vertex ?? anchor) : null, handle: tool === 'vertices' && handle !== null ? Number(handle) : null,
-        items: new Map(chosen().map(o => [o.id, o])),
+        items: new Map(chosen().map(o => [o.id, onVertex?o:{...o}])),
+        guides: [], targets: snapTargets(), source: chosen().map(o=>({...o})),
         originals: objects().filter(o => selection.has(o.id)).map(o => ({id: o.id, x: o.x, y: o.y})),
         translateOnly: !onVertex && chosen().every(o => !o.masks.length && o.blend !== 'erase')};
       canvas().setPointerCapture(event.pointerId);
@@ -1323,14 +1346,11 @@
           if (item.handles.length) item.handles[drag.vertex] = original.handles[drag.vertex].map(pair => pair.map((v, k) => clampUnit(v + delta[k])));
         }
       } else {
-        const before = drag.originals;
-        const dx = Math.max(-Math.min(...before.map(o => o.x)), Math.min(100 - Math.max(...before.map(o => o.x)), p.x - drag.start.x));
-        const dy = Math.max(-Math.min(...before.map(o => o.y)), Math.min(100 - Math.max(...before.map(o => o.y)), p.y - drag.start.y));
-        for (const original of before) {
-          const item = drag.items.get(original.id);
-          item.x = Math.round((original.x + dx) * 10) / 10;
-          item.y = Math.round((original.y + dy) * 10) / 10;
-        }
+        const enabled=node('render-object-art-snap').checked&&!event.altKey;
+        const result=transforms.snapTranslation(drag.source,drag.targets,canvasHeight(),(p.x-drag.start.x)*10,(p.y-drag.start.y)*yScale(),enabled?6000/canvas().getBoundingClientRect().width:0);
+        drag.guides=result.guides;
+        for(const original of drag.originals){const item=drag.items.get(original.id);item.x=clamp(original.x+result.dx/10,0,100);item.y=clamp(original.y+result.dy/yScale(),0,100);}
+        node('render-art-snap-status').textContent=result.guides.length?'Aligned to artwork '+result.guides.map(g=>g.axis==='x'?'vertically':'horizontally').join(' and ')+'. Release to apply; Escape cancels.':enabled?'Drag near another object or group edge/center to align. Hold Alt to bypass.':'';
       }
       scheduleDraw();
     }
@@ -1351,13 +1371,18 @@
         return;
       }
       if (!drag || drag.id !== event.pointerId) return;
-      const before = drag.before;
+      const before = drag.before, pending=drag;
       drag = null;
+      node('render-art-snap-status').textContent='';
       if (cancel) {
         restore(before);
         signature = fingerprint();
         render();
         return;
+      }
+      if(pending.vertex===null){
+        try{studio.appearance.objects=validate(objects().map(item=>pending.items.get(item.id)||item),studio.catalog,assets());}
+        catch(error){restore(before);signature=fingerprint();render();message(error.message);return;}
       }
       if (JSON.stringify(before.objects) !== JSON.stringify(objects())) {
         remember(before);
@@ -1366,6 +1391,7 @@
     }
 
     function onKeyDown(event) {
+      if(drag){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();endDrag({pointerId:drag.id,stopPropagation(){}},true);}return;}
       // The canvas is focusable: the pointer tools have keyboard equivalents.
       if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
       if(stylePreview){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelStylePreview();}return;}
@@ -1958,7 +1984,7 @@
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
       listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
       listen('render-object-canvas', 'keydown', onKeyDown);
-      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); });
+      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId)endDrag(event,true); });
     }
 
     function dispose() {
