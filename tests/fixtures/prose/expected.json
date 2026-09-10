@@ -1,0 +1,323 @@
+{
+ "dialogue-single.md": {
+  "words": 22,
+  "sentences": 5,
+  "paragraphs": 2,
+  "headings": 0,
+  "tiers": [
+   2,
+   3,
+   0,
+   0,
+   0,
+   0
+  ],
+  "dialogue": {
+   "words": 13,
+   "lines": 4,
+   "lineWordsMax": 5,
+   "longestRun": 2,
+   "paragraphs": 2
+  },
+  "tags": {
+   "said": 2,
+   "asked": 1
+  },
+  "tagAdverbs": {},
+  "beats": 1,
+  "candidates": {},
+  "taggedLines": 3,
+  "names": {},
+  "properNouns": [
+   "mara:1",
+   "tom:1",
+   "tom's:1"
+  ],
+  "reused": [
+   "say (said):2",
+   "answer:1",
+   "anything:1",
+   "ask (asked):1",
+   "didn't:1",
+   "do:1",
+   "go (going):1",
+   "i'm:1"
+  ],
+  "filters": [],
+  "adverbs": 0,
+  "openers": [
+   "do:1",
+   "he:1",
+   "i'm:1"
+  ],
+  "median": 5,
+  "avgSentence": 4.4,
+  "avgWord": 3.86,
+  "longest": 7
+ },
+ "dialogue.md": {
+  "words": 90,
+  "sentences": 18,
+  "paragraphs": 7,
+  "headings": 1,
+  "tiers": [
+   10,
+   6,
+   2,
+   0,
+   0,
+   0
+  ],
+  "dialogue": {
+   "words": 42,
+   "lines": 15,
+   "lineWordsMax": 5,
+   "longestRun": 6,
+   "paragraphs": 6
+  },
+  "tags": {
+   "said": 3,
+   "asked": 1,
+   "replied": 1,
+   "shouted": 1,
+   "whispered": 1,
+   "added": 1
+  },
+  "tagAdverbs": {
+   "replied softly": 1,
+   "shouted angrily": 1
+  },
+  "beats": 6,
+  "candidates": {
+   "glowered": 1
+  },
+  "taggedLines": 8,
+  "names": {},
+  "properNouns": [
+   "tom:3",
+   "mara:1"
+  ],
+  "reused": [
+   "say (said):4",
+   "fine:2",
+   "go (going):2",
+   "turn (turned, turns):2",
+   "add (added):1",
+   "angrily:1",
+   "anything:1",
+   "ask (asked):1"
+  ],
+  "filters": [
+   {
+    "key": "look",
+    "count": 1,
+    "per1000": 11.1
+   }
+  ],
+  "adverbs": 2,
+  "openers": [
+   "she:2",
+   "and:1",
+   "do:1"
+  ],
+  "median": 4,
+  "avgSentence": 4.9,
+  "avgWord": 4.11,
+  "longest": 12
+ },
+ "markup.md": {
+  "words": 49,
+  "sentences": 7,
+  "paragraphs": 6,
+  "headings": 1,
+  "tiers": [
+   3,
+   3,
+   1,
+   0,
+   0,
+   0
+  ],
+  "dialogue": {
+   "words": 0,
+   "lines": 0,
+   "lineWordsMax": 0,
+   "longestRun": 0,
+   "paragraphs": 0
+  },
+  "tags": {},
+  "tagAdverbs": {},
+  "beats": 0,
+  "candidates": {},
+  "taggedLines": 0,
+  "names": {
+   "Harrowgate": 1,
+   "Mithiath": 1
+  },
+  "properNouns": [
+   "harrowgate:1",
+   "mithiath:1"
+  ],
+  "reused": [
+   "do (did, done):2",
+   "item:2",
+   "line:2",
+   "number (numbered):2",
+   "second:2",
+   "bridge:1",
+   "close (closed):1",
+   "first:1"
+  ],
+  "filters": [],
+  "adverbs": 0,
+  "openers": [
+   "the:2",
+   "a:1",
+   "done:1"
+  ],
+  "median": 8,
+  "avgSentence": 6.7,
+  "avgWord": 4.29,
+  "longest": 14
+ },
+ "sentences.md": {
+  "words": 94,
+  "sentences": 14,
+  "paragraphs": 3,
+  "headings": 0,
+  "tiers": [
+   8,
+   3,
+   2,
+   1,
+   0,
+   0
+  ],
+  "dialogue": {
+   "words": 2,
+   "lines": 1,
+   "lineWordsMax": 2,
+   "longestRun": 1,
+   "paragraphs": 1
+  },
+  "tags": {
+   "said": 1
+  },
+  "tagAdverbs": {},
+  "beats": 0,
+  "candidates": {},
+  "taggedLines": 1,
+  "names": {
+   "Harrowgate": 1
+  },
+  "properNouns": [
+   "dr:1",
+   "harrow:1",
+   "harrowgate:1",
+   "j:1",
+   "vale:1"
+  ],
+  "reused": [
+   "do (did):2",
+   "else:2",
+   "fall (fell):2",
+   "hold (held):2",
+   "nothing:2",
+   "road:2",
+   "whether:2",
+   "all:1"
+  ],
+  "filters": [
+   {
+    "key": "look",
+    "count": 1,
+    "per1000": 10.6
+   },
+   {
+    "key": "notice",
+    "count": 1,
+    "per1000": 10.6
+   },
+   {
+    "key": "wonder",
+    "count": 1,
+    "per1000": 10.6
+   }
+  ],
+  "adverbs": 1,
+  "openers": [
+   "it:3",
+   "the:2",
+   "fell:1"
+  ],
+  "median": 3,
+  "avgSentence": 6.7,
+  "avgWord": 3.67,
+  "longest": 27
+ },
+ "words.md": {
+  "words": 107,
+  "sentences": 13,
+  "paragraphs": 3,
+  "headings": 0,
+  "tiers": [
+   5,
+   2,
+   6,
+   0,
+   0,
+   0
+  ],
+  "dialogue": {
+   "words": 0,
+   "lines": 0,
+   "lineWordsMax": 0,
+   "longestRun": 0,
+   "paragraphs": 0
+  },
+  "tags": {},
+  "tagAdverbs": {},
+  "beats": 0,
+  "candidates": {},
+  "taggedLines": 0,
+  "names": {
+   "Harrowgate": 3
+  },
+  "properNouns": [
+   "harrowgate:3",
+   "fierarchian:1"
+  ],
+  "reused": [
+   "man (men):5",
+   "nothing:5",
+   "do (did):4",
+   "look (looked, looking):4",
+   "morning:4",
+   "behind:3",
+   "hope (hoped, hoping):3",
+   "rise (rose):3"
+  ],
+  "filters": [
+   {
+    "key": "look",
+    "count": 4,
+    "per1000": 37.4
+   },
+   {
+    "key": "feel",
+    "count": 1,
+    "per1000": 9.3
+   }
+  ],
+  "adverbs": 1,
+  "openers": [
+   "he:5",
+   "the:3",
+   "harrowgate:2"
+  ],
+  "median": 8,
+  "avgSentence": 8.2,
+  "avgWord": 4.37,
+  "longest": 14
+ }
+}
