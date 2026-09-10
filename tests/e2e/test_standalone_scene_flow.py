@@ -15,6 +15,17 @@ def navigating(atlas_page):
         atlas_page.failures.ignore_navigation_aborts = False
 
 
+def open_scene_sections(page):
+    """Expose controls used by legacy workflow regressions through real task navigation."""
+    for task in ['Draw & arrange', 'Layers & style', 'Connect scenes', 'Export']:
+        page.get_by_role('button', name=task, exact=True).click()
+    for selector in ['#scene-context', '#scene-object-properties', '#scene-object-effects',
+                     '#scene-brush-settings', '#scene-selection-transform', '.render-drawing-layers', '#scene-reusable-recipes']:
+        panel = page.locator(selector)
+        if not panel.evaluate('el => el.open'):
+            panel.locator(':scope > summary').click()
+
+
 def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
     page=atlas_page.page
@@ -26,6 +37,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.locator('#scene-canvas').select_option('tall')
     page.get_by_role('button',name='Create scene',exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    open_scene_sections(page)
     assert page.locator('#render-object-canvas').get_attribute('viewBox')=='0 0 1000 2000'
     assert page.locator('[data-render-layer]').count() == 4
     assert not page.locator('#render-palette').is_visible()
@@ -35,7 +47,6 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     after = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
     assert after.index('scene') == before.index('scene') - 1
     page.screenshot(path=str(tmp_path/'standalone-scene.png'),full_page=True)
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
     page.locator('#render-object-y').fill('75')

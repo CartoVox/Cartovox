@@ -3,7 +3,7 @@ import pytest
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, open_scene_sections
 
 pytestmark=pytest.mark.e2e
 
@@ -31,6 +31,7 @@ def test_tree_download_upload_and_recovered_children(atlas_page,tmp_path):
     page.locator('#scene-back').click();expect(page.locator('#scene-list article')).to_have_count(6)
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene (Imported)',exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-children').get_by_text('Tavern',exact=True).wait_for()
     assert page.locator('#scene-editor > .scene-header').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     page.screenshot(path=str(tmp_path/'scene-tree.png'))

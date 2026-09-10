@@ -3,7 +3,7 @@ import pytest
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, open_scene_sections
 
 pytestmark=pytest.mark.e2e
 
@@ -61,6 +61,7 @@ def test_place_navigate_reload_undo_and_tree_import(atlas_page,tmp_path):
     page.locator('#scene-back').click()
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene (Imported)',exact=True).click()
+    open_scene_sections(page)
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_enabled()
 
 
@@ -111,6 +112,7 @@ def test_trashed_destination_restore_and_unavailable_undo(atlas_page):
     card.get_by_role('button',name='Move to trash',exact=True).click()
     page.locator('#scene-confirm').get_by_role('button',name='Move to trash',exact=True).click()
     page.get_by_role('button',name='Open My scene',exact=True).click()
+    open_scene_sections(page)
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_disabled()
     page.get_by_role('button',name='Remove Tavern door',exact=True).click()
     page.locator('#hotspot-status').get_by_text('Hotspot removed',exact=False).wait_for()
@@ -120,6 +122,7 @@ def test_trashed_destination_restore_and_unavailable_undo(atlas_page):
     page.locator('#scene-back').click();page.get_by_text('Scene trash',exact=True).click()
     page.get_by_role('button',name='Restore Tavern',exact=True).click()
     page.get_by_role('button',name='Open My scene',exact=True).click()
+    open_scene_sections(page)
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_enabled()
     page.get_by_role('button',name='Go to Tavern door',exact=True).click()
     page.locator('#scene-title').get_by_text('Tavern',exact=True).wait_for()

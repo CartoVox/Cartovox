@@ -4,7 +4,7 @@ import shutil
 import zipfile
 
 import pytest
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, open_scene_sections
 
 pytestmark = pytest.mark.e2e
 
@@ -23,6 +23,7 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     page.locator('#scene-name').fill('Linked keep')
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#scene-link-region').options.length > 1")
+    open_scene_sections(page)
     page.locator('#scene-link-region').select_option('regional_test')
     options = page.locator('#scene-link-feature option').evaluate_all('rows => rows.map(row => ({id:row.value,name:row.textContent}))')
     feature = next(row for row in options if row['id'])
@@ -42,6 +43,7 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
         page.locator('#lore-feature-card').get_by_role('link', name='Linked scenes').click()
         page.wait_for_url('**/scene-studio.html?world_id=*&feature_id=*')
     page.get_by_role('button', name='Open Linked keep', exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district → ' + feature['name'], exact=True).wait_for()
     # Change context to the regional map and return there with no feature selected.
     page.locator('#scene-link-feature').select_option('')
@@ -55,6 +57,7 @@ def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
         page.locator('#region-project-scenes').click()
         page.wait_for_url('**/scene-studio.html?world_id=*&region_id=*')
     page.get_by_role('button', name='Open Linked keep', exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-link-status').get_by_text('Meridian Test World → Keep district', exact=True).wait_for()
     with page.expect_download() as download:
         page.locator('#scene-backup').click()
@@ -135,5 +138,6 @@ def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
     page.locator('#scene-name').fill('UI region scene')
     page.get_by_role('button',name='Create scene',exact=True).click()
     page.wait_for_function('(id)=>document.querySelector("#scene-link-region").value===id',arg=created['id'])
+    open_scene_sections(page)
     page.locator('#scene-link-save').click()
     page.locator('#scene-link-status').get_by_text('Meridian Test World → UI created region',exact=True).wait_for()

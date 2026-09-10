@@ -51,3 +51,43 @@
 .placing-hotspot .hotspot-pin { pointer-events:none; }
 .placing-hotspot #render-preview-img { cursor:crosshair; }
 .hotspot-draft { position:absolute; transform:translate(-50%,-50%); font:bold 24px sans-serif; color:#ffcf58; text-shadow:0 1px 3px #000; }
+
+/* Task hierarchy is local to scenes; shared world editor layout is unchanged. */
+.scene-task { border:1px solid var(--line); border-radius:8px; padding:12px; margin:12px 0; }
+.scene-task > summary { font-weight:650; cursor:pointer; padding:5px 0; }
+.scene-task-help, #scene-search-help { color:var(--ink-muted, var(--ink)); font-size:.9rem; margin:8px 0 12px; }
+.scene-tool-finder { padding:14px; border:1px solid var(--line); border-radius:8px; margin-bottom:16px; }
+.scene-tool-finder > label { display:block; font-weight:650; margin-bottom:6px; }
+#scene-tool-search { width:100%; }
+.scene-tool-finder .btn-row, .scene-preview-actions { flex-wrap:wrap; }
+#scene-search-results { display:grid; gap:6px; }
+#scene-search-results button { text-align:left; white-space:normal; }
+.scene-field-help { align-self:center; max-width:28rem; font-size:.85rem; }
+.scene-field-help > summary { cursor:pointer; text-decoration:underline; padding:6px; }
+.scene-field-help p { margin:4px 0 12px; }
+.scene-page summary:focus-visible, .scene-page button:focus-visible { outline:3px solid var(--accent, #548acc); outline-offset:3px; }
+.scene-page .render-row { flex-wrap:wrap; }
+.scene-page .render-row > label { min-width:0; }
+.scene-page .render-studio-body, .scene-page #render-composition-controls { min-width:0; }
+.scene-page .scene-task p { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+  .scene-page .render-row > label { width:100%; }
+  .scene-field-help { width:100%; }
+  .scene-task { padding:10px; }
+}
+
+.scene-help-field { display:grid; align-content:start; flex:1 1 160px; min-width:0; }
+.scene-help-field label { display:grid; gap:6px; }
+@media(max-width:600px) { .scene-help-field { flex-basis:100%; } }
+
+.scene-page .btn-row { flex-wrap:wrap; }
+.scene-page .btn { white-space:normal; max-width:100%; }
+.scene-page #scene-canvas-settings > .render-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:14px; margin:14px 0; }
+.scene-page #scene-canvas-settings > .render-row > label { display:grid; gap:6px; }
+.scene-page .map-document-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.scene-page .map-document-controls > .btn-row, .scene-page .map-document-controls > p, .scene-page .map-document-controls > details { grid-column:1 / -1; }
+@media(max-width:600px) {
+  .scene-page #scene-canvas-settings > .render-row, .scene-page .map-document-controls { grid-template-columns:1fr; }
+}
+
+.scene-page .map-document-controls > #render-progress { grid-column:1 / -1; }

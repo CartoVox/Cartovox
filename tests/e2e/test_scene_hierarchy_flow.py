@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, open_scene_sections
 
 pytestmark=pytest.mark.e2e
 
@@ -40,6 +40,7 @@ def test_nested_navigation_preserves_artwork_and_reparenting(atlas_page,tmp_path
     expect(page.locator('#scene-list article')).to_have_count(3)
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Guest room',exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-parent-status').get_by_text('Inside My scene',exact=True).wait_for()
     assert page.locator('#scene-navigation').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     page.locator('#scene-navigation').scroll_into_view_if_needed()
@@ -55,12 +56,14 @@ def test_parent_trash_restore_and_single_scene_import(atlas_page,tmp_path):
     parent.get_by_role('button',name='Move to trash',exact=True).click()
     page.locator('#scene-confirm').get_by_role('button',name='Move to trash',exact=True).click()
     page.get_by_role('button',name='Open Child',exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-parent-status').get_by_text('unavailable',exact=False).wait_for()
     assert page.locator('#scene-ancestors button').count()==0
     page.locator('#scene-back').click()
     page.get_by_text('Scene trash',exact=True).click()
     page.get_by_role('button',name='Restore My scene',exact=True).click()
     page.get_by_role('button',name='Open Child',exact=True).click()
+    open_scene_sections(page)
     page.locator('#scene-parent-status').get_by_text('Inside My scene',exact=True).wait_for()
     page.locator('#scene-back').click()
     page.locator('#scene-import').set_input_files(backup)

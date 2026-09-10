@@ -194,13 +194,14 @@ let renderStudioDomain;
     node('render-scope-title').textContent = 'One local scene per render';
     document.querySelector('.render-scope [data-hint]').textContent = 'Create a finished scene and editable PNG layers at the chosen size. Grid distances use your chosen scene units.';
     document.querySelector('.render-layer-help').textContent = 'Choose the scene layers to include in the exported composition.';
-    document.querySelector('.render-appearance > summary').textContent = 'Scene appearance';
+    node('render-filter').closest('details').querySelector('summary').textContent = 'Scene appearance';
     document.querySelector('.render-object-editor > .side-note').textContent = 'Arrange stamps, shapes, paths and painted artwork on this scene.';
     node('btn-object-background').textContent = 'Load scene background';
     node('render-recipe-status').textContent = 'Import or save a reusable local scene recipe. Save a map copy to keep another version in this project.';
     node('render-textures').hidden = true;
     node('render-textures').previousElementSibling.hidden = true;
   }
+  let workspace;
   async function openScene(scene) {
     if(navigationBusy || hierarchyBusy || transferBusy) throw Error('Wait for the current scene operation to finish.');
     navigationBusy=true;
@@ -213,7 +214,7 @@ let renderStudioDomain;
       node('scene-output').hidden = true;
       node('scene-transfer-status').textContent='';
       node('render-studio').open = true;
-      await renderStudioDomain.open(); hideWorldControls();
+      await renderStudioDomain.open(); hideWorldControls(); workspace.refresh();
       await Promise.all([loadLink(),loadHierarchy(),hotspots.load()]);
       status('Maps, artwork and recent versions are stored with this scene.');
     } finally {navigationBusy=false;}
@@ -276,6 +277,7 @@ let renderStudioDomain;
       }});
     renderStudioDomain.init();
     hotspots = AtlasSceneHotspots.create({json, sceneId: () => state.activeWorldId, openScene, preview: () => renderStudioDomain.preview()});
+    workspace = AtlasSceneWorkspace.init();
     const flushDocuments = renderStudioDomain.flush;
     renderStudioDomain = {...renderStudioDomain, flush: async () => hotspots.flush() && await saveLink() && await flushDocuments()};
     node('scene-map-open').addEventListener('click', async () => {

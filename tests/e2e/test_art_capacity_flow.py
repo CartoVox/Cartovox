@@ -6,7 +6,7 @@ from PIL import Image
 import pytest
 
 from test_art_capacity import art_assets
-from test_standalone_scene_flow import navigating
+from test_standalone_scene_flow import navigating, open_scene_sections
 from test_map_objects import item
 
 pytestmark = pytest.mark.e2e
@@ -18,9 +18,10 @@ def open_scene(atlas_page):
     with navigating(atlas_page):
         page.get_by_role('link', name='Scenes and encounter maps', exact=True).click()
         page.wait_for_url('**/scene-studio.html')
+    page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_scene_sections(page)
     page.locator('summary').filter(has_text='Custom art library').click()
     return page
 
