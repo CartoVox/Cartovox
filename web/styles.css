@@ -9003,3 +9003,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 .lore-relationships label { display: block; margin: 8px 0; }
 .lore-relationships input, .lore-relationships select { max-width: 100%; min-width: 0; }
+
+.rebuild-drafts-panel { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:8px; }
+.rebuild-drafts-panel p { white-space:normal; overflow-wrap:anywhere; }
+.rebuild-drafts-panel .btn-row { flex-wrap:wrap; }
+.rebuild-draft-card { margin:8px 0; padding:8px; border:1px solid var(--line); }
+.rebuild-draft-card table { width:100%; table-layout:fixed; border-collapse:collapse; }
+.rebuild-draft-card td, .rebuild-draft-card th { padding:6px; text-align:left; overflow-wrap:anywhere; }
+.rebuild-draft-images { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.rebuild-draft-images figure { margin:0; min-width:0; }
+.rebuild-draft-images img { width:100%; }
+@media(max-width:600px) { .rebuild-draft-images { grid-template-columns:1fr; } }

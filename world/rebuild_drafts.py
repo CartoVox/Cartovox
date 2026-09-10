@@ -1,0 +1,300 @@
+"""Durable, isolated full rebuilds; acceptance publishes a separate world."""
+from __future__ import annotations
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import threading
+import time
+import numpy as np
+from PIL import Image
+from .manifest import atomic_write_json, load_manifest, read_json, record_revision
+from .jobs import REGISTRY, GenerationCancelled
+from .sculpt_review import review_world
+
+LOCK = threading.RLock()
+ID = re.compile(r"[a-f0-9]{32}")
+ACTIVE = {"queued", "building"}
+FIELDS = (("elevation", "Elevation", "m", .01), ("land", "Land / sea", "", 0),
+          ("temp_annual", "Annual temperature", "°C", .01),
+          ("precip_annual", "Annual precipitation", "mm/year", .01),
+          ("biome_id", "Biome classification", "", 0),
+          ("is_river", "River footprint", "", 0), ("lake", "Lake footprint", "", 0))
+
+
+def _root(source):
+    return Path(source).parent / ".rebuild-drafts"
+
+
+def _folder(source, identifier):
+    if not isinstance(identifier, str) or not ID.fullmatch(identifier):
+        raise ValueError("Invalid rebuild draft identity")
+    root = _root(source)
+    folder = root / identifier
+    if root.is_symlink() or folder.is_symlink():
+        raise ValueError("Draft folders must be local directories")
+    return folder
+
+
+def _read(folder):
+    if (folder / "draft.json").is_symlink():
+        raise ValueError("Draft metadata must be a local file")
+    state = read_json(str(folder / "draft.json"))
+    if not isinstance(state, dict):
+        raise ValueError("Rebuild draft is unavailable")
+    return state
+
+
+def _write(folder, state):
+    atomic_write_json(str(folder / "draft.json"), state)
+
+
+def signature(source):
+    """Detect ordinary source changes without repeatedly loading numerical arrays."""
+    from .upsample import is_rebuildable_scaled_cache_path
+    rows = []
+    for entry in sorted(Path(source).rglob("*")):
+        relative = str(entry.relative_to(source))
+        if relative.split(os.sep)[0] == "renders" or is_rebuildable_scaled_cache_path(relative):
+            continue
+        if entry.is_symlink():
+            raise ValueError("Copy linked files into this world before building a draft")
+        if entry.is_file():
+            stat = entry.stat()
+            rows.append((str(entry.relative_to(source)), stat.st_size, stat.st_mtime_ns))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+
+
+def _own(source, identifier):
+    folder = _folder(source, identifier)
+    state = _read(folder)
+    if state.get("target_id") != "world_" + identifier:
+        raise ValueError("Draft destination identity is invalid")
+    if state["source_id"] != Path(source).name:
+        raise ValueError("This draft belongs to another world")
+    return folder, state
+
+
+def reserve(source, submission, identifier):
+    with LOCK:
+        folder = _folder(source, identifier)
+        request = {key: submission.get(key) for key in ("active_revision", "override_strategy", "overrides")}
+        if folder.exists():
+            _, state = _own(source, identifier)
+            if state["submission"] != request:
+                raise ValueError("This draft identity was already used for different edits")
+            return folder, state, False
+        if (Path(source).parent / ("world_" + identifier)).exists():
+            raise ValueError("This draft identity already belongs to a saved world")
+        existing = list_drafts(source)
+        if sum(row["status"] != "discarded" and row["status"] != "accepted" for row in existing) >= 3:
+            raise ValueError("Keep at most three drafts per world. Discard a draft before building another.")
+        review = review_world(str(source), Path(source).name, request["overrides"],
+                              request["override_strategy"], request["active_revision"])
+        if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:
+            raise RuntimeError("Wait for the source world job before building a draft")
+        config = read_json(str(Path(source) / "world_config.json"))
+        if not isinstance(config, dict) or config.get("seed") is None:
+            raise ValueError("A saved simulation recipe and seed are required")
+        # A portable source is required. Never let the worker read changing external inputs.
+        for field in ("terrain_heightmap_path", "tectonic_intent_path", "geologic_foundation_path"):
+            value = config.get(field)
+            if value and not (Path(source) / value).resolve().is_relative_to(Path(source).resolve()):
+                raise ValueError("Copy imported simulation inputs into this world before building a draft")
+        manifest = load_manifest(str(source)) or {}
+        source_signature = signature(source)
+        folder.mkdir(parents=True)
+        state = {"id": identifier, "source_id": Path(source).name,
+                 "target_id": "world_" + identifier, "status": "queued", "created_at": time.time(),
+                 "source_signature": source_signature, "submission": request,
+                 "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
+                 "name": str(manifest.get("name") or "World") + " — rebuilt copy", "review": review}
+        _write(folder, state)
+        return folder, state, True
+
+
+def public(source, state, source_signature=None):
+    result = {key: state.get(key) for key in ("id", "target_id", "status", "created_at", "name", "error", "report")}
+    result["active_revision"] = state["submission"]["active_revision"]
+    result["stale"] = state["status"] != "accepted" and (source_signature or signature(source)) != state["source_signature"]
+    if state["status"] in ACTIVE:
+        job = REGISTRY.status_snapshot(state["target_id"], "", 0)
+        result["progress"] = job.get("progress", 0)
+        result["step"] = job.get("current_step", "Building isolated draft…")
+        if job.get("status") not in {"running", "queued"}:
+            result["status"] = "interrupted"
+            result["error"] = "Draft build was interrupted. Discard it and build another."
+    return result
+
+
+def list_drafts(source):
+    root = _root(source)
+    if root.is_symlink():
+        raise ValueError("Draft folders must be local directories")
+    result = []
+    current_signature = signature(source)
+    for folder in root.glob("*"):
+        if folder.is_symlink() or not ID.fullmatch(folder.name):
+            continue
+        state = read_json(str(folder / "draft.json"), {})
+        if isinstance(state, dict) and state.get("source_id") == Path(source).name:
+            result.append(public(source, state, current_signature))
+    return sorted(result, key=lambda row: (row["status"] in {"accepted", "discarded"}, -row["created_at"]))[:20]
+
+
+def compare(before, after):
+    rows = []
+    with np.load(Path(before) / "world_data.npz", allow_pickle=False) as old, np.load(Path(after) / "world_data.npz", allow_pickle=False) as new:
+        shape = old["elevation"].shape
+        if not np.isfinite(new["elevation"]).all():
+            raise ValueError("Rebuilt elevations contain invalid values")
+        if shape != new["elevation"].shape:
+            raise ValueError("The rebuilt grid changed; cell comparisons are unavailable")
+        for key, label, unit, tolerance in FIELDS:
+            if key not in old.files or key not in new.files:
+                rows.append({"label": label, "available": False})
+                continue
+            a, b = np.asarray(old[key]), np.asarray(new[key])
+            if a.shape != shape or b.shape != shape or not np.isfinite(a).all() or not np.isfinite(b).all():
+                rows.append({"label": label, "available": False})
+                continue
+            delta = b.astype(float) - a.astype(float)
+            mask = np.abs(delta) > tolerance
+            row = {"label": label, "available": True, "changed_cells": int(mask.sum()),
+                   "percent": float(mask.mean()*100), "tolerance": tolerance, "unit": unit}
+            if unit:
+                row.update(minimum=float(delta.min()), maximum=float(delta.max()))
+            rows.append(row)
+    old_summary = read_json(str(Path(before) / "world_summary.json"), {}) or {}
+    new_summary = read_json(str(Path(after) / "world_summary.json"), {}) or {}
+    records = []
+    for key, label in (("cradles", "Settlement hearths"), ("secondary_centres", "Secondary settlements"),
+                       ("names", "Generated names"), ("lore", "Generated lore")):
+        a, b = old_summary.get(key), new_summary.get(key)
+        records.append({"label": label, "available": a is not None and b is not None,
+                        "changed": a != b, "before_count": len(a) if isinstance(a, (list, dict)) else None,
+                        "after_count": len(b) if isinstance(b, (list, dict)) else None})
+    images = []
+    for file, label in (("01_relief.png", "Relief and water"), ("02_biomes.png", "Biomes"), ("12_civilisation.png", "Settlements and routes")):
+        pair = {"label": label}
+        for key, directory in (("before", before), ("after", after)):
+            path = Path(directory) / file
+            if path.is_file():
+                with Image.open(path) as img:
+                    img.thumbnail((640, 400)); stream = io.BytesIO(); img.convert("RGB").save(stream, format="PNG")
+                    pair[key] = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()
+        if "before" in pair and "after" in pair:
+            images.append(pair)
+    return {"fields": rows, "records": records, "images": images,
+            "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Record changes compare complete saved collections, not individual entity identities. Map thumbnails are downsampled."}
+
+
+def _relocate_config(directory, old_root, new_root):
+    # These paths are recipe inputs, not arbitrary author text or external scene links.
+    files = list(Path(directory).rglob("world_config.json")) + [Path(directory) / "atlas_source.json"]
+    for file in files:
+        if not file.is_file():
+            continue
+        def walk(value):
+            if isinstance(value, dict): return {k: walk(v) for k, v in value.items()}
+            if isinstance(value, list): return [walk(v) for v in value]
+            if isinstance(value, str) and value.startswith(str(old_root) + os.sep):
+                return str(new_root) + value[len(str(old_root)):]
+            if value == str(old_root): return str(new_root)
+            return value
+        atomic_write_json(str(file), walk(read_json(str(file))))
+
+
+def run(handle, source, identifier):
+    folder, state = _own(source, identifier)
+    target = folder / "world"
+    try:
+        if signature(source) != state["source_signature"]:
+            raise ValueError("The source world changed before copying. Build a new draft.")
+        state["status"] = "building"; _write(folder, state)
+        handle.log("Copying this world into an isolated draft. The original stays unchanged.")
+        def copy_file(src, dst):
+            handle.cancel()
+            return shutil.copy2(src, dst)
+        shutil.copytree(source, target, copy_function=copy_file)
+        if signature(source) != state["source_signature"]:
+            raise ValueError("The source changed while copying. Build a new draft.")
+        _relocate_config(target, source, target)
+        # Keep a compact comparison baseline, not a second full world copy.
+        baseline = folder / "before"; baseline.mkdir()
+        for name in ("world_data.npz", "world_summary.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
+            if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
+        from .override import resimulate_with_overrides
+        resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
+            output_dir=str(target), register=False, merge_existing=state["submission"]["override_strategy"] == "append",
+            log_callback=handle.log, progress_callback=handle.progress, cancel_callback=handle.cancel)
+        handle.cancel()
+        if (target / "world_data.npz").stat().st_mtime_ns == (baseline / "world_data.npz").stat().st_mtime_ns:
+            raise ValueError("The rebuild did not write a new numerical archive")
+        report = compare(baseline, target)
+        state.update(status="ready", report=report)
+        _write(folder, state)
+        handle.complete("Draft ready. Compare it before saving a separate world.")
+    except GenerationCancelled as error:
+        state.update(status="cancelled", error=str(error)); _write(folder, state)
+        handle.cancelled(error, "Draft cancelled", "The original world is unchanged.")
+    except Exception as error:
+        state.update(status="failed", error=str(error)); _write(folder, state)
+        handle.fail(error)
+
+
+def _finish_accept(source, folder, state):
+    state["status"] = "accepted"
+    _write(folder, state)
+    if (folder / "before").exists(): shutil.rmtree(folder / "before")
+    from .manager import rebuild_index, invalidate_search_index
+    rebuild_index(); invalidate_search_index()
+    return public(source, state)
+
+
+def act(source, identifier, action):
+    with LOCK:
+        folder, state = _own(source, identifier)
+        if action == "status": return public(source, state)
+        if action == "cancel":
+            response, code = REGISTRY.request_cancel(state["target_id"])
+            if code >= 400: raise RuntimeError(response["error"])
+            if response.get("status") == "cancelled":
+                state.update(status="cancelled", error="Draft cancelled before it started.")
+                _write(folder, state)
+            return public(source, state)
+        if action not in {"accept", "discard"}: raise ValueError("Unknown draft action")
+        busy_ids = [state["target_id"]] + ([Path(source).name] if action == "accept" else [])
+        if any(REGISTRY.status_snapshot(key, "", 0).get("status") in {"running", "queued"} for key in busy_ids):
+            raise RuntimeError("Wait for the current world job to finish before accepting or discarding.")
+        destination = Path(source).parent / state["target_id"]
+        if state["status"] == "accepted": return _finish_accept(source, folder, state)
+        # Recover a process interruption after the atomic directory rename.
+        if destination.is_dir() and (read_json(str(destination / "rebuild_origin.json"), {}) or {}).get("draft_id") == identifier:
+            return _finish_accept(source, folder, state)
+        if action == "discard":
+            for name in ("world", "before"):
+                if (folder / name).exists(): shutil.rmtree(folder / name)
+            state.update(status="discarded"); state.pop("report", None); _write(folder, state)
+            return public(source, state)
+        if state["status"] != "ready": raise RuntimeError("Only a completed draft can be accepted")
+        if signature(source) != state["source_signature"]:
+            raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
+        target = folder / "world"
+        if destination.exists(): raise RuntimeError("The destination world already exists")
+        _relocate_config(target, target, destination)
+        manifest = load_manifest(str(target)) or {}
+        manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
+        atomic_write_json(str(target / "world.json"), manifest)
+        record_revision(str(target), kind="sculpt_draft", label="Accepted comparison draft",
+                        resolved_config=read_json(str(target / "world_config.json")),
+                        extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"]})
+        atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
+        if signature(source) != state["source_signature"]:
+            raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
+        os.rename(target, destination)
+        return _finish_accept(source, folder, state)

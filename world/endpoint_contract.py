@@ -212,6 +212,7 @@ SERVICE_OWNER_RULES = (
     ("/feature-selection", "world.feature_selection"),
     ("/sculpt-preview", "world.sculpt_preview"),
     ("/sculpt-review", "world.sculpt_review"),
+    ("/rebuild-drafts", "world.rebuild_drafts"),
     ("/voxels", "world.voxels"),
     ("/resimulate", "world.override"),
     ("/reseed", "world.reseed"),
@@ -353,7 +354,7 @@ READ_COMPUTE_SUFFIXES = (
 JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
     "/atlas/render-variants", "/erosion-lab/accept", "/render-studio/render",
-    "/reseed", "/resimulate", "/restore", "/upgrade-resolution",
+    "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
 )
 
 

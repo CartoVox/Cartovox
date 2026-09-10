@@ -1,0 +1,210 @@
+"""Isolation, completed measurements, provenance and publication recovery."""
+import json
+import shutil
+import numpy as np
+import pytest
+from PIL import Image
+from world import rebuild_drafts as drafts
+from world.jobs import GenerationCancelled
+from world.manifest import load_manifest, read_json
+from tests.test_sculpt_preview import _world, _fingerprints
+from studio_routes.jobs import post_rebuild_drafts
+
+
+@pytest.fixture
+def source(tmp_path, monkeypatch):
+    monkeypatch.setenv('ATLAS_STUDIO_DATA_DIR', str(tmp_path))
+    (tmp_path / 'worlds').mkdir()
+    source = _world(tmp_path / 'worlds')
+    (source / 'manuscript').mkdir(); (source / 'manuscript' / 'story.md').write_text('Keep my story')
+    (source / 'world_summary.json').write_text(json.dumps({'cradles':[], 'names':{}, 'lore':{}}))
+    for name in ['01_relief.png','02_biomes.png','12_civilisation.png']:
+        Image.new('RGB',(100,50),'blue').save(source / name)
+    return source
+
+
+def submission():
+    return dict(active_revision='r0003', override_strategy='append', overrides={'elevation_nudges':[
+        dict(id='edit_rebuild_peak', mode='delta',lat=0,lon=0,radius_km=500,delta_m=1000)]})
+
+
+class Handle:
+    def __init__(self): self.error=None; self.done=False
+    def log(self,*args): pass
+    def progress(self,*args): pass
+    def cancel(self): pass
+    def complete(self,*args,**kwargs): self.done=True
+    def fail(self,error): self.error=error
+    def cancelled(self,*args,**kwargs): self.error='cancelled'
+
+
+def ready(source, monkeypatch, identifier='a'*32):
+    folder,state,_=drafts.reserve(source,submission(),identifier)
+    def simulate(world_id,seed,preset,overrides,**kwargs):
+        assert kwargs['register'] is False
+        target=__import__('pathlib').Path(kwargs['output_dir'])
+        assert target != source and target.parent==folder
+        with np.load(target/'world_data.npz') as data: fields={key:data[key] for key in data.files}
+        fields['elevation']=fields['elevation']+12
+        np.savez_compressed(target/'world_data.npz',**fields)
+    monkeypatch.setattr('world.override.resimulate_with_overrides',simulate)
+    handle=Handle();drafts.run(handle,source,identifier)
+    assert handle.done and not handle.error
+    return folder,state
+
+
+def test_build_and_accept_never_change_source_and_retain_authored_files(source,monkeypatch):
+    before=_fingerprints(source)
+    folder,state=ready(source,monkeypatch)
+    assert _fingerprints(source)==before
+    result=drafts.act(source,state['id'],'status')
+    assert result['status']=='ready' and not result['stale']
+    assert result['report']['fields'][0]['minimum']==pytest.approx(12,abs=.001)
+    assert result['report']['fields'][2]['available'] is False
+    assert len(result['report']['images'])==3
+    accepted=drafts.act(source,state['id'],'accept')
+    target=source.parent/accepted['target_id']
+    assert (target/'manuscript'/'story.md').read_text()=='Keep my story'
+    assert load_manifest(str(target))['id']==target.name
+    assert not (folder/'world').exists()
+    assert drafts.act(source,state['id'],'accept')['target_id']==target.name
+    assert _fingerprints(source)==before
+    assert not (folder/'world').exists()
+
+
+def test_discard_is_local_and_repeatable(source,monkeypatch):
+    before=_fingerprints(source);folder,state=ready(source,monkeypatch)
+    assert drafts.act(source,state['id'],'discard')['status']=='discarded'
+    assert drafts.act(source,state['id'],'discard')['status']=='discarded'
+    assert not (folder/'world').exists() and not (folder/'before').exists()
+    assert _fingerprints(source)==before
+
+
+def test_changed_source_prevents_acceptance(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    (source/'manuscript'/'story.md').write_text('New words')
+    assert drafts.act(source,state['id'],'status')['stale']
+    with pytest.raises(RuntimeError,match='source world changed'): drafts.act(source,state['id'],'accept')
+    assert (folder/'world').is_dir()
+
+
+def test_interrupted_publish_recovers_same_identity(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    real=drafts._write
+    def crash(path,value):
+        if value['status']=='accepted': raise OSError('disk interruption')
+        return real(path,value)
+    monkeypatch.setattr(drafts,'_write',crash)
+    with pytest.raises(OSError): drafts.act(source,state['id'],'accept')
+    monkeypatch.setattr(drafts,'_write',real)
+    assert drafts.act(source,state['id'],'accept')['status']=='accepted'
+    assert len(list(source.parent.glob('world_'+'a'*32)))==1
+
+
+def test_copy_race_and_worker_failure_preserve_original(source,monkeypatch):
+    folder,state,_=drafts.reserve(source,submission(),'b'*32)
+    (source/'manuscript'/'story.md').write_text('Changed before worker')
+    handle=Handle();drafts.run(handle,source,state['id'])
+    assert 'changed before copying' in str(handle.error)
+    assert drafts.act(source,state['id'],'status')['status']=='failed'
+    assert not (folder/'world').exists()
+
+
+def test_cancel_during_copy_is_discardable(source,monkeypatch):
+    folder,state,_=drafts.reserve(source,submission(),'c'*32)
+    handle=Handle()
+    def cancel(): raise GenerationCancelled('user stopped draft')
+    handle.cancel=cancel
+    drafts.run(handle,source,state['id'])
+    assert drafts.act(source,state['id'],'status')['status']=='cancelled'
+    assert drafts.act(source,state['id'],'discard')['status']=='discarded'
+
+
+def test_duplicate_request_and_identity_validation(source):
+    _,state,created=drafts.reserve(source,submission(),'a'*32);assert created
+    assert drafts.reserve(source,submission(),'a'*32)[2] is False
+    changed=submission();changed['override_strategy']='replace'
+    with pytest.raises(ValueError,match='different edits'): drafts.reserve(source,changed,'a'*32)
+    with pytest.raises(ValueError): drafts.act(source,'../outside','discard')
+    with pytest.raises(RuntimeError): drafts.reserve(source,{**submission(),'active_revision':'r0001'},'b'*32)
+
+
+def test_other_world_cannot_read_or_discard_draft(source):
+    drafts.reserve(source,submission(),'a'*32)
+    other=source.parent/'world_other';shutil.copytree(source,other)
+    with pytest.raises(ValueError,match='another world'): drafts.act(other,'a'*32,'discard')
+
+
+def test_external_inputs_and_symlinks_rejected_without_source_writes(source,tmp_path):
+    config=read_json(str(source/'world_config.json'));config['terrain_heightmap_path']=str(tmp_path/'outside.png')
+    (source/'world_config.json').write_text(json.dumps(config))
+    with pytest.raises(ValueError,match='inputs'): drafts.reserve(source,submission(),'a'*32)
+    config.pop('terrain_heightmap_path');(source/'world_config.json').write_text(json.dumps(config))
+    (source/'linked.md').symlink_to(source/'manuscript'/'story.md')
+    with pytest.raises(ValueError,match='linked files'): drafts.reserve(source,submission(),'b'*32)
+
+
+def test_queued_job_protects_acceptance_and_is_reported(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    monkeypatch.setattr(drafts.REGISTRY,'status_snapshot',lambda *args:{'status':'queued','current_step':'Waiting'})
+    with pytest.raises(RuntimeError,match='current world job'): drafts.act(source,state['id'],'accept')
+    state['status']='queued';drafts._write(folder,state)
+    assert drafts.act(source,state['id'],'status')['status']=='queued'
+
+
+def test_route_retries_do_not_launch_twice(source):
+    launches=[]
+    def launch(spec): launches.append(spec);return {'status':'queued','draft_id':'e'*32},202
+    payload={**submission(),'action':'start','id':'e'*32}
+    first=post_rebuild_drafts(source.name,str(source),payload,{'launch':launch})
+    second=post_rebuild_drafts(source.name,str(source),payload,{'launch':launch})
+    assert first.status==202 and second.status==200 and len(launches)==1
+    assert launches[0].world_id!='world_preview'
+    assert launches[0].cancellable
+
+
+def test_missing_numeric_output_fails_closed(source,monkeypatch):
+    folder,state,_=drafts.reserve(source,submission(),'f'*32)
+    monkeypatch.setattr('world.override.resimulate_with_overrides',lambda *args,**kwargs:None)
+    handle=Handle();drafts.run(handle,source,state['id'])
+    assert 'new numerical archive' in str(handle.error)
+    with pytest.raises(RuntimeError): drafts.act(source,state['id'],'accept')
+
+
+def test_preview_render_cache_does_not_stale_draft(source,monkeypatch):
+    _,state=ready(source,monkeypatch)
+    (source/'renders').mkdir();(source/'renders'/'preview.png').write_bytes(b'new display cache')
+    assert not drafts.act(source,state['id'],'status')['stale']
+
+
+def test_source_copy_change_during_copy_fails_before_simulating(source,monkeypatch):
+    _,state,_=drafts.reserve(source,submission(),'a'*32)
+    real=shutil.copytree
+    def copy(*args,**kwargs):
+        result=real(*args,**kwargs)
+        (source/'manuscript'/'story.md').write_text('Changed while copying')
+        return result
+    monkeypatch.setattr(drafts.shutil,'copytree',copy)
+    handle=Handle();drafts.run(handle,source,state['id'])
+    assert 'changed while copying' in str(handle.error)
+
+
+def test_cancel_queued_draft_has_durable_cancelled_state(source,monkeypatch):
+    _,state,_=drafts.reserve(source,submission(),'a'*32)
+    monkeypatch.setattr(drafts.REGISTRY,'request_cancel',lambda world_id:({'status':'cancelled'},200))
+    assert drafts.act(source,state['id'],'cancel')['status']=='cancelled'
+    assert drafts.act(source,state['id'],'status')['status']=='cancelled'
+
+
+def test_three_unfinished_draft_limit(source):
+    for code in ['a','b','c']: drafts.reserve(source,submission(),code*32)
+    with pytest.raises(ValueError,match='three drafts'): drafts.reserve(source,submission(),'d'*32)
+    drafts.act(source,'a'*32,'discard')
+    assert drafts.reserve(source,submission(),'d'*32)[2]
+
+
+def test_invalid_rebuilt_elevations_are_not_accepted_as_a_comparison(source,tmp_path):
+    target=tmp_path/'invalid';shutil.copytree(source,target)
+    with np.load(target/'world_data.npz') as data: values={key:data[key] for key in data.files}
+    values['elevation'][0,0]=float('nan');np.savez_compressed(target/'world_data.npz',**values)
+    with pytest.raises(ValueError,match='invalid values'): drafts.compare(source,target)

@@ -205,3 +205,19 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
         })();
     """)
     assert result == {"shownAfterReload": True, "remembered": None, "shownAgain": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_draft_job_restores_through_its_review_panel_not_a_missing_library_world():
+    result = _run_module("""
+      let attached = false;
+      const controller = jobs.create({
+        document: {getElementById: () => null}, state: {},
+        fetch: async () => ({ok: true, json: async () => ({running: [
+          {world_id: 'world_draft', status: 'running', kind: 'rebuild_draft'}
+        ]})}),
+        reattach() {attached = true;}
+      });
+      return (async () => {await controller.restore(); return {attached};})();
+    """)
+    assert result == {"attached": False}

@@ -2225,6 +2225,13 @@
                      leaves alone, what it costs, and the way back. Filled from
                      /api/edit-plan; empty until there is something pending. -->
                 <div id="editor-edit-plan" class="edit-plan" aria-live="polite"></div>
+                <details id="rebuild-drafts-panel" class="rebuild-drafts-panel">
+                  <summary>Compare a rebuilt world before keeping it</summary>
+                  <p>Build a separate draft from these edits. Compare the completed terrain, water, climate and maps, then save it as a new world or discard it. The original world and its scene links stay in place. This runs the full simulation and copies the project to disk.</p>
+                  <div class="btn-row"><button type="button" id="btn-build-draft" class="btn btn-secondary btn-sm">Build comparison draft</button><button type="button" id="btn-refresh-drafts" class="btn btn-ghost btn-sm">Refresh drafts</button></div>
+                  <p id="rebuild-draft-status" role="status"></p>
+                  <div id="rebuild-draft-list"></div>
+                </details>
                 <div class="btn-row">
                   <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled>Undo</button>
                   <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled>Redo</button>
@@ -5266,6 +5273,7 @@
   <script src="voxels.js"></script>
   <script src="globe.js"></script>
   <script src="editor.js"></script>
+  <script src="rebuild-drafts.js"></script>
   <script src="dashboard-shell.js"></script>
   <script src="app.js"></script>
   <!-- The command surface: palette, world switcher, map keys, ambient desk.

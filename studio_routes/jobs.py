@@ -909,6 +909,34 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
                           "override_strategy": override_strategy}))
 
 
+def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Context) -> JsonResponse:
+    from world import rebuild_drafts as drafts
+    try:
+        action = body.get("action", "list")
+        if action == "list":
+            return JsonResponse({"drafts": drafts.list_drafts(world_dir)})
+        if action != "start":
+            return JsonResponse(drafts.act(world_dir, body.get("id"), action))
+        folder, state, created = drafts.reserve(world_dir, body, body.get("id"))
+        if not created:
+            return JsonResponse(drafts.public(world_dir, state))
+        response = _launch(context, JobLaunch(
+            world_id=state["target_id"], seed=state["seed"], preset=state["preset"],
+            first_line="Building an isolated comparison draft", first_step="Copying the saved world…",
+            runner=lambda handle: drafts.run(handle, world_dir, state["id"]),
+            kind="rebuild_draft", cancellable=True, world_dir=str(folder),
+            exclusive=True, exclusive_conflict=_generation_conflict,
+            started_response={"draft_id": state["id"]}))
+        if response.status >= 400:
+            state.update(status="failed", error="Another job prevented this draft from starting.")
+            drafts._write(folder, state)
+        return response
+    except RuntimeError as error:
+        return JsonResponse({"error": str(error)}, 409)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse({"error": str(error)}, 400)
+
+
 def _restore_adapter(world_id: str, world_dir: str, body: Body,
                      context: Context) -> JsonResponse:
     revision_id = str(context.get("_revision_id", lambda: "")())
@@ -917,6 +945,7 @@ def _restore_adapter(world_id: str, world_dir: str, body: Body,
 
 
 WORLD_JOB_ROUTES = (
+    _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", post_rebuild_drafts),
     _world_route("/api/worlds/{world_id}/atlas/render-variants",
                  "atlas/render-variants", post_atlas_render_variants),
     _world_route("/api/worlds/{world_id}/atlas/render-unlabelled",

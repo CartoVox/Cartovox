@@ -56,7 +56,7 @@ def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
 
 def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
-    assert len(keys) == len(set(keys)) == 11
+    assert len(keys) == len(set(keys)) == 12
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory

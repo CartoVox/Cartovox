@@ -357,15 +357,17 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               log_callback=None,
                               progress_callback=None,
                               cancel_callback=None,
-                              merge_existing: bool = True) -> Dict[str, Any]:
+                              merge_existing: bool = True,
+                              output_dir: str | None = None,
+                              register: bool = True) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them."""
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
-    with installed_tongues(specs_from_world_dir(os.path.join(worlds_dir(), world_id))):
+    with installed_tongues(specs_from_world_dir(output_dir or os.path.join(worlds_dir(), world_id))):
         return _resimulate_with_overrides(
             world_id, seed, preset, overrides_data, log_callback=log_callback,
             progress_callback=progress_callback, cancel_callback=cancel_callback,
-            merge_existing=merge_existing)
+            merge_existing=merge_existing, output_dir=output_dir, register=register)
 
 
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
@@ -373,12 +375,14 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                log_callback=None,
                                progress_callback=None,
                                cancel_callback=None,
-                               merge_existing: bool = True) -> Dict[str, Any]:
+                               merge_existing: bool = True,
+                               output_dir: str | None = None,
+                               register: bool = True) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
     t_start = time.time()
-    out_dir = os.path.join(worlds_dir(), world_id)
+    out_dir = output_dir or os.path.join(worlds_dir(), world_id)
     os.makedirs(out_dir, exist_ok=True)
     # Density drawings are display caches, not revision state. Retire them at
     # the start of a full rebuild so no request can reuse a pre-simulation PNG
@@ -1163,7 +1167,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         "usable_land_pct": round(usable / max(land_total, 1.0) * 100.0, 1),
         "highest_peak_m": round(float(elev.max()))
     }
-    register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
+    if register:
+        register_world(world_id, seed=seed, name=actual_name, preset=preset, stats=preview_info)
 
     # Snapshot AFTER the re-simulation so a continuity diff compares this
     # sculpted world against the one before it.

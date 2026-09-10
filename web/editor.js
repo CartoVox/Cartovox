@@ -457,6 +457,7 @@ class MapEditor {
     if (this.currentWorldId === worldId) return;
     this.clearCumulativePreview();
     this.currentWorldId = worldId || null;
+    window.AtlasRebuildDrafts?.worldChanged();
     this.pendingEdits = {
       elevation_nudges: [], feature_removals: [], custom_pois: [],
     };
