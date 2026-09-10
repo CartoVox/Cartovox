@@ -1991,7 +1991,7 @@ class MapEditor {
     const apply = document.getElementById('btn-apply-resimulate');
     if (undo) undo.disabled = this.history.length === 0;
     if (redo) redo.disabled = this.redoStack.length === 0;
-    if (apply) apply.disabled = count === 0;
+    if (apply) apply.disabled = count === 0 || Boolean(this._reviewInFlight);
     if (this.selectedOperationIndex != null
         && this.selectedOperationIndex >= terrainCount) {
       this.selectedOperationIndex = terrainCount ? terrainCount - 1 : null;
@@ -2031,6 +2031,8 @@ class MapEditor {
   async refreshEditPlan() {
     const host = document.getElementById('editor-edit-plan');
     if (!host) return;
+    clearTimeout(this._planTimer);
+    const sequence = this._planSequence = (this._planSequence || 0) + 1;
     const edits = {
       elevation_nudges: this.pendingEdits.elevation_nudges || [],
       feature_removals: this.pendingEdits.feature_removals || [],
@@ -2038,7 +2040,8 @@ class MapEditor {
     };
     if (!edits.elevation_nudges.length && !edits.feature_removals.length
         && !edits.custom_pois.length) {
-      host.innerHTML = '';
+      host.textContent = this.appliedChangeCount()
+        ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.' : '';
       return;
     }
     clearTimeout(this._planTimer);
@@ -2054,9 +2057,11 @@ class MapEditor {
           }),
         });
         if (!response.ok) return;
-        host.innerHTML = this.renderEditPlan(await response.json());
+        const plan = await response.json();
+        if (sequence !== this._planSequence) return;
+        host.innerHTML = this.renderEditPlan(plan);
       } catch (error) {
-        host.innerHTML = '';
+        if (sequence === this._planSequence) host.innerHTML = '';
       }
     }, 200);
   }
@@ -2104,9 +2109,41 @@ class MapEditor {
     }
   }
 
+  rebuildSubmission() {
+    const replacingApplied = this.appliedEditsChanged();
+    return {
+      world_id: this.currentWorldId,
+      active_revision: replacingApplied ? this.appliedRevision : this.currentRevision(),
+      override_strategy: replacingApplied ? 'replace' : 'append',
+      overrides: structuredClone(replacingApplied
+        ? window.AtlasSculptPreview.replacementOverrides(
+          this.appliedOverrideTemplate, this.appliedEdits, this.pendingEdits)
+        : this.pendingEdits),
+    };
+  }
+
+  rebuildReviewText(review) {
+    const area = value => editorDisplayUnit('area-km2', value, 0);
+    const change = value => editorDisplayUnit('length-m', value, 0, { sign: true });
+    const counts = review.changes;
+    const lines = [
+      `Revision ${review.active_revision} · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
+    ];
+    if (review.terrain.measured) {
+      const value = review.terrain.summary;
+      lines.push(`Measured sculpt change: ${area(value.affected_area_km2)} (${value.affected_cells} cells), ${change(value.minimum_change_m)} to ${change(value.maximum_change_m)}. ${value.sea_to_land_cells + value.land_to_sea_cells} provisional coast crossings.`);
+    }
+    lines.push(review.terrain.note);
+    lines.push(`Saved elevation preserved: ${area(review.preserved.area_km2)} (${review.preserved.cells} cells). Released by this batch: ${area(review.released.area_km2)} (${review.released.cells} cells).`);
+    if (review.sculpt_only.cells) lines.push(`Sculpt-only protection: ${area(review.sculpt_only.area_km2)}. This blocks later brushes, not erosion.`);
+    lines.push(review.scope, review.plan.estimate.text, review.recovery);
+    return lines.join('\n\n');
+  }
+
   async applyAndResimulate() {
     const app = editorAppBridge();
     const appState = app.state;
+    if (this._reviewInFlight || appState?.isGenerating) return;
     if (!appState?.activeWorldId) {
       app.notify?.(
         'unavailable', 'Terrain edits need a saved world',
@@ -2136,34 +2173,53 @@ class MapEditor {
         'Make a terrain, feature, or settlement edit before re-simulating.');
       return;
     }
-    const replacingApplied = this.appliedEditsChanged();
-    const baselineTerrain = this.appliedBaseline.filter(
-      operation => operation.bucket === 'elevation_nudges');
-    const draftTerrain = this.appliedEdits.filter(
-      operation => operation.bucket === 'elevation_nudges');
-    const appliedTerrainChanged = window.AtlasSculptPreview?.appliedEditsChanged(
-      baselineTerrain, draftTerrain) || false;
-    const baselineFeatures = this.appliedBaseline.filter(
-      operation => operation.bucket === 'feature_removals');
-    const draftFeatures = this.appliedEdits.filter(
-      operation => operation.bucket === 'feature_removals');
-    const appliedFeaturesChanged = window.AtlasSculptPreview?.appliedEditsChanged(
-      baselineFeatures, draftFeatures) || false;
-    const terrainCount = (this.pendingEdits.elevation_nudges || []).length
-      + (appliedTerrainChanged ? 1 : 0);
-    const featureCount = (this.pendingEdits.feature_removals || []).length
-      + (appliedFeaturesChanged ? 1 : 0);
-    const impact = terrainCount
-      ? 'This will rebuild terrain, climate, rivers, biomes, settlements, routes, names, lore, and every map.'
-      : featureCount
-        ? 'This will rebuild rivers, biomes, settlements, routes, names, lore, and every map. Terrain itself is unchanged.'
-      : 'This will rebuild the fantasy layer, labels, lore, and maps.';
-    if (!await app.requestConfirmation?.({
-      eyebrow: 'Apply terrain changes',
-      title: `Re-simulate ${worldId} with ${nEdits} author change${nEdits === 1 ? '' : 's'}?`,
-      description: `${impact} Preserved terrain retains saved elevation through erosion; ordinary sculpt protections block later brushes only. Other world systems still regenerate. A new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`,
-      confirmLabel: 'Apply and re-simulate',
-    })) return;
+    const submission = this.rebuildSubmission();
+    const submissionKey = window.AtlasSculptPreview.stableStringify(submission);
+    const stillCurrent = () => app.state.activeWorldId === worldId
+      && submissionKey === window.AtlasSculptPreview.stableStringify(this.rebuildSubmission());
+    const host = document.getElementById('editor-edit-plan');
+    const applyButton = document.getElementById('btn-apply-resimulate');
+    this._reviewInFlight = true;
+    if (applyButton) applyButton.disabled = true;
+    clearTimeout(this._planTimer);
+    this._planSequence = (this._planSequence || 0) + 1;
+    if (host) host.textContent = 'Reviewing this revision and edit batch… No rebuild has started.';
+    const reviewController = new AbortController();
+    const reviewTimeout = setTimeout(() => reviewController.abort(), 30000);
+    try {
+      const response = await fetch(`/api/worlds/${worldId}/sculpt-review`, {
+        signal: reviewController.signal,
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(submission),
+      });
+      const review = await response.json();
+      if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
+      if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
+      const description = this.rebuildReviewText(review);
+      if (host) {
+        host.replaceChildren();
+        const summary = document.createElement('p');
+        summary.className = 'sculpt-rebuild-review';
+        summary.textContent = description;
+        host.appendChild(summary);
+      }
+      if (!await app.requestConfirmation?.({
+        eyebrow: 'Rebuild review', title: 'Review and re-simulate this world?',
+        description, confirmLabel: 'Apply and re-simulate',
+      })) return;
+      if (!stillCurrent()) throw new Error('The world or edits changed after review. Review again.');
+    } catch (error) {
+      const detail = error.name === 'AbortError'
+        ? 'The review timed out. Try reviewing again.' : error.message;
+      if (host && this.currentWorldId === worldId) host.textContent = `Review unavailable: ${detail} No rebuild started.`;
+      app.notify?.('error', 'Rebuild review needs attention', detail);
+      return;
+    } finally {
+      clearTimeout(reviewTimeout);
+      this._reviewInFlight = false;
+      if (applyButton) applyButton.disabled = this.appliedChangeCount()
+        + Object.values(this.pendingEdits).reduce((sum, rows) => sum + rows.length, 0) === 0;
+    }
     appState.isGenerating = true;
     this.setPreviewApplying(true);
 
@@ -2183,20 +2239,15 @@ class MapEditor {
     document.getElementById('btn-cancel-generation')?.classList.add('hidden');
 
     try {
-      const overrides = replacingApplied
-        ? window.AtlasSculptPreview.replacementOverrides(
-          this.appliedOverrideTemplate, this.appliedEdits, this.pendingEdits)
-        : this.pendingEdits;
       const res = await fetch(`/api/worlds/${worldId}/resimulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           seed: seed,
           preset: preset,
-          active_revision: replacingApplied
-            ? this.appliedRevision : this.currentRevision(),
-          override_strategy: replacingApplied ? 'replace' : 'append',
-          overrides: overrides
+          active_revision: submission.active_revision,
+          override_strategy: submission.override_strategy,
+          overrides: submission.overrides
         })
       });
       if (!res.ok) throw new Error((await res.json()).error || 're-simulation request failed');

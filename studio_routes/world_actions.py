@@ -543,6 +543,19 @@ def post_feature_terrain_operation(_world_id: str, world_dir: str,
     ))
 
 
+def post_sculpt_review(world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    from world.sculpt_review import review_world
+    try:
+        return JsonResponse(review_world(
+            world_dir, world_id, body.get("overrides"),
+            body.get("override_strategy", "append"), body.get("active_revision")))
+    except RuntimeError as exc:
+        return JsonResponse({"error": str(exc)}, 409)
+    except (ValueError, TypeError, KeyError, OSError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
                         _context: Context) -> JsonResponse:
     # A body that carries the edits under some other name previewed nothing
@@ -626,6 +639,8 @@ WORLD_ACTION_ROUTES = (
                  "feature-route-operation", post_feature_route_operation),
     _world_route("/api/worlds/{world_id}/feature-terrain-operation",
                  "feature-terrain-operation", post_feature_terrain_operation),
+    _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
+                 post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
                  post_sculpt_preview),
 )

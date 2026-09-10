@@ -146,6 +146,8 @@ def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
     assert rows[
         "POST /api/worlds/{world_id}/sculpt-preview"
     ]["side_effect"] == "read-only-computation"
+    assert rows["POST /api/worlds/{world_id}/sculpt-review"]["side_effect"] == "read-only-computation"
+    assert rows["POST /api/worlds/{world_id}/sculpt-review"]["owner"]["service"] == "world.sculpt_review"
     assert rows["POST /api/worlds/{world_id}/render-studio/preview"]["side_effect"] == "read-only-computation"
     assert rows["POST /api/generate"]["side_effect"] == \
         "background-job-and-world-write"
@@ -176,7 +178,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 152
+    assert len(actions) == 153
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {

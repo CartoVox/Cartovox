@@ -4062,6 +4062,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 
 .text-input-content { width: min(520px, 100%); }
 .text-input-body { display: grid; gap: 9px; }
+#text-input-description, .sculpt-rebuild-review { white-space: pre-line; }
 .text-input-body label { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
 .text-input-body input,
 .text-input-body textarea {

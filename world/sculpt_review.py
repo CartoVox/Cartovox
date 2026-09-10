@@ -1,0 +1,95 @@
+"""Read-only, revision-bound review of a complete sculpt submission."""
+import os
+import numpy as np
+from .edit_schema import EDIT_BUCKETS, normalise_overrides, enabled_operations
+from .override import get_world_overrides, _merge_overrides
+from .manifest import load_manifest
+from .jobs import REGISTRY
+from .sculpt_preview import calculate_delta, _summary, _validated_operations
+from .terrain_protection import sculpt_protection_mask, TerrainProtection
+from .edit_plan import plan
+from .build_history import load as load_build_history
+
+
+def _revision(world_dir):
+    return str((load_manifest(world_dir) or {}).get("active_revision") or "legacy")
+
+
+def review_world(world_dir, world_id, overrides, strategy, expected_revision):
+    if REGISTRY.running(world_id):
+        raise RuntimeError("This world is rebuilding. Wait for it to finish, then review again.")
+    revision = _revision(world_dir)
+    if not expected_revision:
+        raise ValueError("Review requires the active world revision")
+    if str(expected_revision) != revision:
+        raise RuntimeError("The active revision changed. Reopen the world and review again.")
+    if strategy not in {"append", "replace"}:
+        raise ValueError("Review strategy must be append or replace")
+    if not isinstance(overrides, dict):
+        raise ValueError("Review overrides must be an object")
+    incoming = normalise_overrides(overrides)
+    if sum(len(incoming[bucket]) for bucket in EDIT_BUCKETS) > 512:
+        raise ValueError("Review supports at most 512 submitted operations")
+    _validated_operations(incoming["elevation_nudges"])
+    stored = get_world_overrides(world_dir)
+    effective = (_merge_overrides(stored, incoming) if strategy == "append"
+                 else incoming)
+    changes = {bucket: [] for bucket in EDIT_BUCKETS}
+    counts = {"added": 0, "changed": 0, "removed": 0}
+    for bucket in EDIT_BUCKETS:
+        old = {op["id"]: op for op in stored[bucket]}
+        new = {op["id"]: op for op in effective[bucket]}
+        if len(new) != len(effective[bucket]):
+            raise ValueError("Review requires unique edit identities")
+        for key in old.keys() | new.keys():
+            if key not in old:
+                counts["added"] += 1
+                changes[bucket].append(new[key])
+            elif key not in new:
+                counts["removed"] += 1
+                changes[bucket].append(old[key])
+            elif old[key] != new[key]:
+                counts["changed"] += 1
+                changes[bucket].append(new[key])
+        # Order affects sculpt history even when every individual record is equal.
+        if not changes[bucket] and list(old) != list(new):
+            counts["changed"] += len(new)
+            changes[bucket].extend(new.values())
+    previous = stored["elevation_nudges"]
+    desired = effective["elevation_nudges"]
+    replay = desired[:len(previous)] != previous
+    pending = [] if replay else desired[len(previous):]
+    grid, elevation, delta = calculate_delta(world_dir, pending)
+    zeros = np.zeros(elevation.shape, dtype=bool)
+    def coverage(operations, scope):
+        mask = zeros.copy()
+        for op in enabled_operations(operations):
+            if op.get("mode") == "protect" and op.get("protection_scope", "sculpt") == scope:
+                mask |= sculpt_protection_mask(grid, op)
+        return mask
+    kept = coverage(desired, "terrain")
+    released = coverage(previous, "terrain") & ~kept
+    sculpt = coverage(desired, "sculpt")
+    # Validate the saved preservation snapshot without writing it. In particular,
+    # historical snapshots need not use the current archive's protected heights.
+    preservation = TerrainProtection.from_world(grid, world_dir, desired)
+    snapshot_differs = preservation is not None and not np.array_equal(
+        preservation.values, elevation[preservation.mask])
+    replay = replay or snapshot_differs
+    def area(mask):
+        return {"cells": int(mask.sum()), "area_km2": float(grid.cell_area_km2[mask].sum())}
+    estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
+                         quick=grid.w <= 720,
+                         atlas=os.path.isdir(os.path.join(world_dir, "plates"))
+                         or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")))
+    if REGISTRY.running(world_id) or _revision(world_dir) != revision:
+        raise RuntimeError("The active revision changed during review. Review again.")
+    return {"schema_version": 1, "world_id": world_id, "active_revision": revision,
+            "override_strategy": strategy, "changes": counts,
+            "terrain": {"measured": not replay, "summary": None if replay else _summary(grid, elevation, delta),
+                        "note": ("Applied terrain history or captured preservation requires replay from the generated base. Its elevation changes are not measured in this review."
+                                 if replay else "Measured pending sculpt changes on saved terrain; final erosion and dependent world changes are not predicted.")},
+            "preserved": area(kept), "released": area(released), "sculpt_only": area(sculpt),
+            "plan": estimate_plan,
+            "scope": "Apply runs the full world rebuild. Rivers, lakes, climate, biomes, settlements, routes, names, lore and maps can change outside and inside preservation boundaries.",
+            "recovery": "The current revision keeps its recorded inputs. A new revision is saved after a successful rebuild; restoring an earlier revision also rebuilds the world."}
