@@ -342,3 +342,123 @@ def test_older_identity_report_is_readable_without_confirmation_buttons(atlas_pa
     assert 'Identity decisions need a new comparison draft' in panel.inner_text()
     assert panel.get_by_role('button',name='Confirm same identity',exact=True).count()==0
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+
+
+def manual_fixture(atlas_page):
+    from test_rebuild_continuity import route
+    from world.manifest import read_json
+    state=identity_fixture(atlas_page);source=atlas_page.server.world_dir
+    folder=drafts._folder(source,state['id']);target=folder/'world'
+    data=read_json(str(target/'world_summary.json'))
+    data['cradles']=[data['cradles'][1]]
+    data['towns']=[{'lat':10+i,'lon':20} for i in range(35)]
+    data['names']['cities']={'C1':'Beta',**{f't{i+1}':f'Harbour {i+1:02}' for i in range(35)}}
+    (target/'world_summary.json').write_text(json.dumps(data))
+    road=route();road['properties'].update(id='rebuilt_road',endpoints=['t1','C1'],name='Rebuilt road')
+    (target/'world_features.geojson').write_text(json.dumps({'features':[road]}))
+    state['report']=drafts.compare(source,target);drafts._write(folder,state)
+    return state
+
+
+def choose_manual(panel,original,candidate):
+    panel.get_by_label('Find a place or route',exact=True).fill(original)
+    key=panel.locator('.continuity-result').filter(has_text=original).filter(has=panel.page.locator('summary',has_text=' · Unmatched original')).get_attribute('data-key')
+    row=panel.locator(f'.continuity-result[data-key="{key}"]')
+    if not row.evaluate('el=>el.open'): row.locator(':scope > summary').click()
+    picker=row.locator('.continuity-pairing')
+    if not picker.evaluate('el=>el.open'): picker.locator(':scope > summary').click()
+    picker.get_by_label('Find rebuilt candidates',exact=True).fill(candidate)
+    picker.get_by_label('Rebuilt candidate',exact=True).select_option(index=1)
+    picker.get_by_role('button',name='Use this pair for review',exact=True).click()
+    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Identity review saved.',exact=False).wait_for()
+    return row
+
+
+def test_manual_pair_search_pages_keyboard_confirmation_and_copy(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page);state=manual_fixture(atlas_page);source=atlas_page.server.world_dir
+    before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=identity_row(panel,'Alpha');picker=row.locator('.continuity-pairing')
+    picker.locator(':scope > summary').focus();page.keyboard.press('Enter')
+    picker.get_by_role('status',name='Rebuilt candidates').get_by_text('35 candidates · 1–20 shown',exact=True).wait_for()
+    assert picker.get_by_label('Rebuilt candidate',exact=True).locator('option').count()==21
+    picker.get_by_role('button',name='Next candidates',exact=True).click()
+    assert '21–35 shown' in picker.get_by_role('status',name='Rebuilt candidates').inner_text()
+    search=picker.get_by_label('Find rebuilt candidates',exact=True);search.fill('no such town')
+    assert picker.get_by_role('button',name='Use this pair for review',exact=True).is_disabled()
+    search.fill('Harbour 01');search.press('Tab');page.keyboard.press('h');page.keyboard.press('Tab')
+    picker.get_by_text('Harbour 01 · Town · saved ID t1',exact=True).wait_for()
+    assert picker.locator('.continuity-candidate-preview').inner_text().count('Location:')==1
+    assert 'proposal' in picker.get_by_role('button',name='Use this pair for review',exact=True).get_attribute('data-tip')
+    picker.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'manual-pair-picker.png'))
+    assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    picker.get_by_role('button',name='Use this pair for review',exact=True).focus();page.keyboard.press('Enter')
+    row.get_by_role('button',name='Remove manual pair',exact=True).wait_for()
+    assert 'Your decision: not reviewed' in row.inner_text()
+    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
+    assert panel.get_by_role('button',name='Confirm unchanged pairs on this page (0)',exact=True).is_disabled()
+    row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('1 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Gamma');row.locator('.continuity-pairing > summary').click()
+    row.get_by_label('Find rebuilt candidates',exact=True).fill('Harbour 01')
+    assert row.get_by_role('button',name='Use this pair for review',exact=True).is_disabled()
+    row=choose_manual(panel,'Road','Rebuilt road')
+    assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+    row=identity_row(panel,'Beta');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('2 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Rebuilt road');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('3 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Alpha');row.get_by_role('button',name='Remove manual pair',exact=True).click()
+    panel.get_by_text('1 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Rebuilt road');assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+    choose_manual(panel,'Alpha','Harbour 01').get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('2 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Rebuilt road');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('3 confirmed · 0 rejected',exact=True).wait_for()
+    with page.expect_download() as event: panel.get_by_role('link',name='Download correspondence JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert exported['counts']['manual']==2 and exported['review_counts']['confirm']==3
+    row.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'manual-pair-review.png'))
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    accepted=source.parent/state['target_id'];ledger=read_json(str(accepted/'entity_identities.json'))['records']
+    assert ledger['settlement:Town:t1']['origin']=='confirmed' and ledger['route:Road:rebuilt_road']['origin']=='confirmed'
+    assert authored_bytes(source)==before
+    panel=identity_panel(page);panel.get_by_label('Show results',exact=True).select_option('manual')
+    assert panel.locator('.continuity-result').count()==2
+    assert panel.get_by_role('button',name='Remove manual pair',exact=True).count()==0
+
+
+@pytest.mark.parametrize('uncertain',[False,True])
+def test_manual_pair_failed_response_refresh_reload_and_remove(atlas_page,uncertain):
+    page=open_sculpt(atlas_page);state=manual_fixture(atlas_page)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=identity_row(panel,'Alpha');row.locator('.continuity-pairing > summary').click()
+    row.get_by_label('Find rebuilt candidates',exact=True).fill('Harbour 01')
+    row.get_by_label('Rebuilt candidate',exact=True).select_option(index=1)
+    def intercept(route):
+        if route.request.post_data_json.get('decision')=='pair':
+            if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
+            else: route.fulfill(status=200,json={'error':'Controlled pairing failure'})
+        else: route.continue_()
+    page.route('**/rebuild-drafts',intercept)
+    row.get_by_role('button',name='Use this pair for review',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Refresh drafts',exact=False).wait_for()
+    assert row.get_by_label('Find rebuilt candidates',exact=True).input_value()=='Harbour 01'
+    assert row.get_by_label('Rebuilt candidate',exact=True).input_value()
+    saved=drafts.act(atlas_page.server.world_dir,state['id'],'status')['report']['continuity']
+    assert saved['counts'].get('manual',0)==int(uncertain)
+    page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
+    panel=identity_panel(page)
+    if not uncertain: choose_manual(panel,'Alpha','Harbour 01')
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=identity_row(panel,'Alpha');row.get_by_role('button',name='Remove manual pair',exact=True).click()
+    row.locator('.continuity-pairing > summary').wait_for()
+    saved=drafts.act(atlas_page.server.world_dir,state['id'],'status')['report']['continuity']
+    assert saved['counts'].get('manual',0)==0

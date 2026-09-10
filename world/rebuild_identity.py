@@ -78,8 +78,91 @@ def dependencies(report, row):
     return [mapping[end]["review_key"] for end in old_ends]
 
 
-def project(state):
+def _pairable(report):
+    """Only unmatched records with unique saved keys can enter a manual pair."""
+    counts = {side: Counter(subject_key(row["category"], row[side]) for row in report["rows"] if side in row)
+              for side in ("before", "after")}
+    return {row["review_key"]: row for row in report["rows"]
+            if row["status"] in {"original_only", "rebuilt_only"}
+            and all(counts[side][subject_key(row["category"], row[side])] == 1 for side in counts if side in row)}
+
+
+def _paired_report(state):
+    """Project author pairings without altering the frozen comparison evidence."""
     report = copy.deepcopy((state.get("report") or {}).get("continuity"))
+    if not report or report.get("identity_review_version") != 1: return report
+    available = _pairable(report)
+    pairs = review_state(state).get("manual_pairs", {})
+    used = set()
+    for key, target in pairs.items():
+        left, right = available.get(key), available.get(target)
+        if (not left or not right or left["status"] != "original_only" or right["status"] != "rebuilt_only"
+                or left["category"] != right["category"] or target in used
+                or left["category"] == "route" and left["before"]["tier"] != right["after"]["tier"]):
+            raise ValueError("A manual pair no longer has unique compatible evidence")
+        used.add(target)
+        left.update(after=copy.deepcopy(right["after"]), status="manual", reviewable=True, manual_pair_target=target,
+                    basis="Author-selected pair; review both records before confirming their identity.")
+        before, after = left["before"], left["after"]
+        left["changes"] = [label + " changed" for field, label in
+                           [("name", "Name"), ("tier", "Settlement tier"), ("position", "Location"),
+                            ("kind", "Settlement character"), ("port", "Port status"),
+                            ("endpoints", "Saved endpoints"), ("route_class", "Route class"), ("geometry_digest", "Saved path")]
+                           if before.get(field) != after.get(field)]
+        if left["category"] == "settlement":
+            from .rebuild_continuity import _distance
+            distance = _distance(before.get("position"), after.get("position"), report.get("radius_km"))
+            left["distance_km"] = round(distance, 3) if distance is not None else None
+        else:
+            a, b = before.get("length_km"), after.get("length_km")
+            left["length_delta_km"] = round(b-a, 3) if a is not None and b is not None else None
+    report["rows"] = [row for row in report["rows"] if row["review_key"] not in used]
+    for row in report["rows"]:
+        row["manual_pairable"] = row["review_key"] in available and row["status"] in {"original_only", "rebuilt_only"}
+    report["counts"] = dict(Counter(row["status"] for row in report["rows"]))
+    return report
+
+
+def _pair(state, payload):
+    report = (state.get("report") or {}).get("continuity") or {}
+    if report.get("identity_review_version") != 1: raise ValueError("Build a new comparison draft to review identities")
+    version, key, choice = payload.get("review_version"), payload.get("review_key"), payload.get("decision")
+    if type(version) is not int or version < 0: raise ValueError("A valid review version is required")
+    available = _pairable(report)
+    left = available.get(key) if isinstance(key, str) else None
+    if not left or left["status"] != "original_only": raise ValueError("Choose a unique unmatched original record")
+    review = copy.deepcopy(review_state(state)); pairs = review.setdefault("manual_pairs", {})
+    target = payload.get("target_key")
+    if choice == "pair":
+        right = available.get(target) if isinstance(target, str) else None
+        if not right or right["status"] != "rebuilt_only" or right["category"] != left["category"]:
+            raise ValueError("Choose a unique unmatched rebuilt record of the same category")
+        if left["category"] == "route" and left["before"]["tier"] != right["after"]["tier"]:
+            raise ValueError("Pair roads with roads and sea lanes with sea lanes")
+        if pairs.get(key) == target: return review  # Retry after a lost response.
+    elif key not in pairs: return review
+    if review["version"] != version: raise RuntimeError("The match review changed elsewhere. Refresh drafts before reviewing again.")
+    cleared = 0
+    if choice == "pair":
+        if key in pairs or target in pairs.values(): raise ValueError("That record is already paired. Remove its manual pair first.")
+        pairs[key] = target
+    else:
+        # Find dependent routes before removing the endpoint correspondence.
+        previous = _paired_report(state)
+        for row in previous["rows"]:
+            if row["category"] == "route" and row.get("reviewable") and key in (dependencies(previous, row) or []):
+                if review["decisions"].get(row["review_key"]) == "confirm":
+                    review["decisions"].pop(row["review_key"]); cleared += 1
+        pairs.pop(key)
+    review["decisions"].pop(key, None)
+    review["cleared_route_confirmations"] = cleared
+    review["version"] += 1
+    state["identity_review"] = review
+    return review
+
+
+def project(state):
+    report = _paired_report(state)
     if not report or report.get("identity_review_version") != 1: return report
     review = review_state(state); decisions = review["decisions"]
     report["review_version"] = review["version"]
@@ -88,12 +171,17 @@ def project(state):
         row["decision"] = decisions.get(row["review_key"], "unreviewed")
         needs = dependencies(report, row) if row.get("reviewable") else None
         row["can_confirm"] = needs is not None and all(decisions.get(key) == "confirm" for key in needs)
-        row["confirmation_hint"] = "" if row["can_confirm"] else "Confirm the corresponding endpoint settlements first." if row.get("reviewable") else "This row has no unique proposed pair. Manual pairing is not available yet."
+        if row["can_confirm"]: hint = ""
+        elif row.get("reviewable"): hint = "Confirm the corresponding endpoint settlements first."
+        elif row.get("manual_pairable"):
+            hint = "Choose a rebuilt record below to review a manual pair." if row["status"] == "original_only" else "Find its unmatched original to choose a pair."
+        else: hint = "This record has no unique pair; duplicate saved keys cannot carry identity."
+        row["confirmation_hint"] = hint
     return report
 
 
 def _decide(state, payload):
-    report = (state.get("report") or {}).get("continuity") or {}
+    report = _paired_report(state) or {}
     if report.get("identity_review_version") != 1: raise ValueError("Build a new comparison draft to review identities")
     key, choice, version = payload.get("review_key"), payload.get("decision"), payload.get("review_version")
     if choice not in {"confirm", "reject", "clear"}: raise ValueError("Unknown identity review decision")
@@ -122,6 +210,9 @@ def _decide(state, payload):
 
 
 def decide(state, payload):
+    if payload.get("decision") in {"pair", "unpair"}:
+        if "changes" in payload: raise ValueError("Pair one original and rebuilt record at a time")
+        return _pair(state, payload)
     changes = payload.get("changes")
     if changes is None: return _decide(state, payload)
     if not isinstance(changes, list) or not 1 <= len(changes) <= 20 or any(not isinstance(row, dict) for row in changes):
@@ -144,7 +235,7 @@ def decide(state, payload):
 
 def publish(target, state):
     """Write the accepted copy's ledger; never mutate the original world."""
-    report = (state.get("report") or {}).get("continuity") or {}
+    report = _paired_report(state) or {}
     # Legacy reports cannot transfer copied source bindings to an unreviewed rebuild.
     current = inventory(target); decisions = review_state(state)["decisions"]
     records = {key: {"entity_id": uuid.uuid5(uuid.NAMESPACE_URL, state["id"] + ":" + key).hex,

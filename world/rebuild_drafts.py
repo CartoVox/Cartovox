@@ -53,13 +53,33 @@ def _write(folder, state):
     atomic_write_json(str(folder / "draft.json"), state)
 
 
-def signature(source):
+def _display_cache(relative):
+    """Recognized generated displays, not arbitrary exports or authored inputs."""
+    from .presentation import PROJECTION_IDS
+    from .storage import STYLE_CACHE_RE
+    parts = Path(relative).parts
+    return (relative in {"projection_sources/01_relief.png", "projection_sources/02_biomes.png"}
+            or bool(STYLE_CACHE_RE.fullmatch(relative))
+            or len(parts) >= 4 and parts[0] == "projections" and parts[1] in PROJECTION_IDS
+            and bool(re.fullmatch(r"presentation-v[0-9]+", parts[2])) and relative.endswith(".png"))
+
+
+def signature(source, version=2):
     """Detect ordinary source changes without repeatedly loading numerical arrays."""
     from .upsample import is_rebuildable_scaled_cache_path
+    if version not in {1, 2}: raise ValueError("Unknown draft freshness version")
+    inputs = set()
+    if version == 2:
+        config = read_json(str(Path(source) / "world_config.json"), {}) or {}
+        if isinstance(config, dict):
+            for field in ("terrain_heightmap_path", "tectonic_intent_path", "geologic_foundation_path"):
+                value = config.get(field)
+                if isinstance(value, str) and value: inputs.add(os.path.relpath(Path(source) / value, source))
     rows = []
     for entry in sorted(Path(source).rglob("*")):
         relative = str(entry.relative_to(source))
-        if relative.split(os.sep)[0] == "renders" or is_rebuildable_scaled_cache_path(relative):
+        ignored = relative.split(os.sep)[0] == "renders" or is_rebuildable_scaled_cache_path(relative) or version == 2 and _display_cache(relative)
+        if ignored and relative not in inputs:
             continue
         if entry.is_symlink():
             raise ValueError("Copy linked files into this world before building a draft")
@@ -110,7 +130,7 @@ def reserve(source, submission, identifier):
         folder.mkdir(parents=True)
         state = {"id": identifier, "source_id": Path(source).name,
                  "target_id": "world_" + identifier, "status": "queued", "created_at": time.time(),
-                 "source_signature": source_signature, "submission": request,
+                 "source_signature": source_signature, "signature_version": 2, "submission": request,
                  "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
                  "name": str(manifest.get("name") or "World") + " — rebuilt copy", "review": review}
         _write(folder, state)
@@ -123,7 +143,7 @@ def public(source, state, source_signature=None):
     if result.get("report"):
         result["report"] = {**result["report"], "continuity": project(state)}
     result["active_revision"] = state["submission"]["active_revision"]
-    result["stale"] = state["status"] != "accepted" and (source_signature or signature(source)) != state["source_signature"]
+    result["stale"] = state["status"] != "accepted" and (source_signature or signature(source, state.get("signature_version", 1))) != state["source_signature"]
     if state["status"] in ACTIVE:
         job = REGISTRY.status_snapshot(state["target_id"], "", 0)
         result["progress"] = job.get("progress", 0)
@@ -139,13 +159,15 @@ def list_drafts(source):
     if root.is_symlink():
         raise ValueError("Draft folders must be local directories")
     result = []
-    current_signature = signature(source)
+    signatures = {}
     for folder in root.glob("*"):
         if folder.is_symlink() or not ID.fullmatch(folder.name):
             continue
         state = read_json(str(folder / "draft.json"), {})
         if isinstance(state, dict) and state.get("source_id") == Path(source).name:
-            result.append(public(source, state, current_signature))
+            version = state.get("signature_version", 1)
+            if version not in signatures: signatures[version] = signature(source, version)
+            result.append(public(source, state, signatures[version]))
     return sorted(result, key=lambda row: (row["status"] in {"accepted", "discarded"}, -row["created_at"]))[:20]
 
 
@@ -223,7 +245,7 @@ def run(handle, source, identifier):
     folder, state = _own(source, identifier)
     target = folder / "world"
     try:
-        if signature(source) != state["source_signature"]:
+        if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise ValueError("The source world changed before copying. Build a new draft.")
         state["status"] = "building"; _write(folder, state)
         handle.log("Copying this world into an isolated draft. The original stays unchanged.")
@@ -231,7 +253,7 @@ def run(handle, source, identifier):
             handle.cancel()
             return shutil.copy2(src, dst)
         shutil.copytree(source, target, copy_function=copy_file)
-        if signature(source) != state["source_signature"]:
+        if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise ValueError("The source changed while copying. Build a new draft.")
         _relocate_config(target, source, target)
         # Keep a compact comparison baseline, not a second full world copy.
@@ -276,7 +298,7 @@ def act(source, identifier, action, payload=None):
             if published.is_dir() and (read_json(str(published / "rebuild_origin.json"), {}) or {}).get("draft_id") == identifier:
                 _finish_accept(source, folder, state)
                 raise RuntimeError("The rebuilt copy has already been saved. Identity review is read-only; refresh drafts.")
-            if signature(source) != state["source_signature"]: raise RuntimeError("The source changed. Build a fresh draft before reviewing identities.")
+            if signature(source, state.get("signature_version", 1)) != state["source_signature"]: raise RuntimeError("The source changed. Build a fresh draft before reviewing identities.")
             from .rebuild_identity import decide
             decide(state, payload or {})
             _write(folder, state)
@@ -303,7 +325,7 @@ def act(source, identifier, action, payload=None):
             state.update(status="discarded"); state.pop("report", None); _write(folder, state)
             return public(source, state)
         if state["status"] != "ready": raise RuntimeError("Only a completed draft can be accepted")
-        if signature(source) != state["source_signature"]:
+        if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
         target = folder / "world"
         if destination.exists(): raise RuntimeError("The destination world already exists")
@@ -317,7 +339,7 @@ def act(source, identifier, action, payload=None):
                         resolved_config=read_json(str(target / "world_config.json")),
                         extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"]})
         atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
-        if signature(source) != state["source_signature"]:
+        if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
         os.rename(target, destination)
         return _finish_accept(source, folder, state)

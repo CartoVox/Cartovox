@@ -218,3 +218,44 @@ def test_worker_captures_route_and_radius_baseline_for_continuity(source,monkeyp
     report=drafts.act(source,state['id'],'status')['report']['continuity']
     assert report['routes_available'] is True and report['radius_km']==6100
     assert drafts.act(source,state['id'],'accept')['report']['continuity']==report
+
+
+@pytest.mark.parametrize('path', ['projection_sources/01_relief.png','projection_sources/02_biomes.png',
+    'projections/equal-earth/presentation-v6/projection_sources/01_relief.uncaptioned.png',
+    'styles/style_realms.png'])
+def test_display_cache_regeneration_does_not_invalidate_new_draft(source,monkeypatch,path):
+    _,state=ready(source,monkeypatch)
+    file=source/path;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(b'regenerated display')
+    assert not drafts.act(source,state['id'],'status')['stale']
+    assert not drafts.list_drafts(source)[0]['stale']
+    assert drafts.act(source,state['id'],'accept')['status']=='accepted'
+
+
+@pytest.mark.parametrize('path',['projection_sources/authored.png','projections/mercator/01_relief.png',
+    '01_relief.png','presentation.json'])
+def test_authored_or_exported_map_changes_still_invalidate_draft(source,monkeypatch,path):
+    _,state=ready(source,monkeypatch)
+    file=source/path;file.parent.mkdir(parents=True,exist_ok=True);file.write_bytes(b'changed author data')
+    assert drafts.act(source,state['id'],'status')['stale']
+    with pytest.raises(RuntimeError,match='changed'): drafts.act(source,state['id'],'accept')
+
+
+def test_legacy_draft_freshness_is_not_silently_reinterpreted(source,monkeypatch):
+    file=source/'projection_sources/01_relief.png';file.parent.mkdir();file.write_bytes(b'old display')
+    folder,state=ready(source,monkeypatch)
+    state.pop('signature_version');state['source_signature']=drafts.signature(source,1);drafts._write(folder,state)
+    assert not drafts.act(source,state['id'],'status')['stale']
+    assert not drafts.list_drafts(source)[0]['stale']
+    file.write_bytes(b'new display')
+    assert drafts.act(source,state['id'],'status')['stale']
+    assert drafts.list_drafts(source)[0]['stale']
+
+
+def test_display_file_used_as_simulation_input_is_always_checked(source,monkeypatch):
+    file=source/'projection_sources/01_relief.png';file.parent.mkdir();file.write_bytes(b'input heightmap')
+    config=read_json(str(source/'world_config.json'));config['terrain_heightmap_path']='projection_sources/01_relief.png'
+    (source/'world_config.json').write_text(json.dumps(config))
+    _,state=ready(source,monkeypatch)
+    file.write_bytes(b'changed simulation input')
+    assert drafts.act(source,state['id'],'status')['stale']
+    with pytest.raises(RuntimeError,match='changed'): drafts.act(source,state['id'],'accept')

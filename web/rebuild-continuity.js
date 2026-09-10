@@ -1,9 +1,20 @@
 /* Correspondence evidence and reversible identity decisions. Detailed evidence stays behind each row. */
 'use strict';
 (() => {
-  const labels={unchanged:'Unchanged match',changed:'Changed match',possible:'Possible match / incomplete evidence',original_only:'Unmatched original',rebuilt_only:'Unmatched rebuilt'};
+  const labels={manual:'Manual pair',unchanged:'Unchanged match',changed:'Changed match',possible:'Possible match / incomplete evidence',original_only:'Unmatched original',rebuilt_only:'Unmatched rebuilt'};
   const pageSize=20;
   function text(host,tag,value) {const el=document.createElement(tag); el.textContent=value; host.append(el); return el;}
+  function evidence(host,value,caption) {
+    const detail=document.createElement('dl'); text(detail,'dt',caption);
+    text(detail,'dd',`${value.name} · ${value.tier} · saved ID ${value.id}`);
+    if(value.position) text(detail,'dd',`Location: ${value.position[0]}°, ${value.position[1]}°`);
+    if(value.kind) text(detail,'dd',`Character: ${value.kind}`);
+    if(typeof value.port==='boolean') text(detail,'dd',value.port?'Port':'Not a port');
+    if(value.endpoints) text(detail,'dd',`Saved endpoints: ${value.endpoints.join(' ↔ ')}`);
+    if(value.route_class) text(detail,'dd',`Route class: ${value.route_class}`);
+    if(Number.isFinite(value.length_km)) text(detail,'dd',`Saved length: ${value.length_km.toFixed(2)} km`);
+    host.append(detail);
+  }
   function render(host,report,id,options={}) {
     const section=document.createElement('details'); section.className='rebuild-continuity';
     text(section,'summary','Which settlements and routes carried over?'); host.append(section);
@@ -14,7 +25,7 @@
     else text(section,'p','Identity decisions need a new comparison draft; this older report remains readable.');
     const reviewMessage=text(section,'p',''); reviewMessage.setAttribute('role','status'); reviewMessage.setAttribute('aria-label','Identity review status'); reviewMessage.className='identity-review-status';
     const counts=data.counts || {};
-    text(section,'p',Object.entries(labels).map(([key,label])=>`${label}: ${counts[key] || 0}`).join(' · '));
+    const countsText=text(section,'p',Object.entries(labels).map(([key,label])=>`${label}: ${counts[key] || 0}`).join(' · '));
     const help=document.createElement('details'); text(help,'summary','How these matches are judged'); text(help,'p',data.notice); section.append(help);
     if(data.missing_settlement_groups.length) text(section,'p',`Unavailable on one or both sides: ${data.missing_settlement_groups.join(', ')}. These groups are excluded, not counted as missing settlements.`);
     if(!data.routes_available) text(section,'p','Route comparison unavailable: one or both saved route exports are missing.');
@@ -36,16 +47,62 @@
     const download=text(section,'a','Download correspondence JSON'); download.className='btn btn-ghost btn-sm';
     download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2)); download.download=`rebuild-${id}-correspondence.json`;
     let page=0, ready=false, saving=false, visible=[];
+    const pickerState=new Map();
     async function save(changes,focusKey) {
       if(saving) return; saving=true; reviewMessage.textContent='Saving identity review…';
       section.querySelectorAll('button').forEach(button=>{button.disabled=true;});
-      try {data=await options.save({changes,review_version:data.review_version}); reviewMessage.textContent='Identity review saved. Your original world is unchanged.';}
+      try {data=await options.save({...(Array.isArray(changes)?{changes}:changes),review_version:data.review_version}); reviewMessage.textContent='Identity review saved. Your original world is unchanged.';}
       catch(error) {reviewMessage.textContent=`${error.message} Refresh drafts to reload saved decisions before retrying.`;}
-      finally {saving=false;draw();const row=[...list.children].find(item=>item.dataset.key===focusKey);if(row)row.querySelector('summary').focus();}
+      finally {saving=false;draw();const row=[...list.children].find(item=>item.dataset.key===focusKey);if(row)row.querySelector('summary').focus();else {reviewMessage.tabIndex=-1;reviewMessage.focus();}}
     }
     bulk.addEventListener('click',()=>save(visible.filter(row=>row.status==='unchanged' && row.reviewable && row.can_confirm && row.decision==='unreviewed').map(row=>({review_key:row.review_key,decision:'confirm'}))));
+    function pairing(card,row) {
+      const picker=document.createElement('details');picker.className='continuity-pairing';
+      text(picker,'summary','Choose a rebuilt record');card.append(picker);
+      const remembered=pickerState.get(row.review_key) || {query:'',page:0,key:'',open:false};pickerState.set(row.review_key,remembered);
+      picker.open=remembered.open;picker.addEventListener('toggle',()=>{remembered.open=picker.open;});
+      text(picker,'p',row.category==='settlement' ? 'Choose an unmatched settlement, including one whose tier changed. Check its name, tier and location. Distance does not prove identity.' : 'Choose an unmatched route of the same travel type. Its corresponding endpoint settlements must be confirmed before this route can carry identity.');
+      function field(caption,tag) {const label=text(picker,'label',caption),el=document.createElement(tag);el.id=`pair-${id}-${row.review_key}-${tag}`;label.htmlFor=el.id;picker.append(el);return el;}
+      const query=field('Find rebuilt candidates','input');query.type='search';query.value=remembered.query;query.placeholder='Name, saved ID, tier or endpoints';
+      const candidates=data.rows.filter(item=>item.status==='rebuilt_only' && item.manual_pairable && item.category===row.category && (row.category==='settlement'||item.after.tier===row.before.tier)).sort((a,b)=>a.after.name.localeCompare(b.after.name)||a.review_key.localeCompare(b.review_key));
+      const count=text(picker,'p','');count.setAttribute('role','status');count.setAttribute('aria-label','Rebuilt candidates');
+      const select=field('Rebuilt candidate','select');
+      const nav=document.createElement('div');nav.className='btn-row';picker.append(nav);
+      const back=text(nav,'button','Previous candidates'),forward=text(nav,'button','Next candidates');
+      const preview=document.createElement('div');preview.className='continuity-candidate-preview';preview.setAttribute('aria-live','polite');picker.append(preview);
+      const use=text(picker,'button','Use this pair for review');
+      use.dataset.tip='Save the selected pair as a proposal. Confirm its identity after reviewing both records.';
+      for(const button of [back,forward,use]) {button.type='button';button.className='btn btn-ghost btn-sm';}
+      text(picker,'p','This saves a reversible proposal. Confirm same identity afterward to carry the original identity into the rebuilt copy. Only unmatched records are offered; automatic proposals cannot be reassigned yet.');
+      function selected() {
+        remembered.key=select.value;preview.replaceChildren();
+        const chosen=candidates.find(item=>item.review_key===select.value);
+        if(chosen) evidence(preview,chosen.after,'Selected rebuilt record');
+        if(window.AtlasInteractionState) window.AtlasInteractionState.setDisabled(use,saving || !chosen,saving?'Wait for the current review to finish saving.':'Select a rebuilt candidate to review this pair.');
+        else use.disabled=saving || !chosen;
+      }
+      function choices() {
+        remembered.query=query.value;const needle=query.value.trim().toLowerCase();
+        const matches=candidates.filter(item=>JSON.stringify(item.after).toLowerCase().includes(needle));
+        remembered.page=Math.max(0,Math.min(remembered.page,Math.ceil(matches.length/pageSize)-1));
+        const start=remembered.page*pageSize;select.replaceChildren();
+        text(select,'option','Select a rebuilt record…').value='';
+        for(const item of matches.slice(start,start+pageSize)) text(select,'option',`${item.after.name} · ${item.after.tier} · ${item.after.id}`).value=item.review_key;
+        select.value=[...select.options].some(option=>option.value===remembered.key)?remembered.key:'';
+        select.disabled=saving || !matches.length;
+        count.textContent=matches.length ? `${matches.length} ${matches.length===1?'candidate':'candidates'} · ${start+1}–${Math.min(matches.length,start+pageSize)} shown` : 'No available candidates. Clear the search or remove an existing manual pair to free its record.';
+        back.disabled=saving || remembered.page===0;forward.disabled=saving || start+pageSize>=matches.length;
+        selected();
+      }
+      query.addEventListener('input',()=>{remembered.page=0;choices();});select.addEventListener('change',selected);
+      back.addEventListener('click',()=>{remembered.page--;choices();select.focus();});
+      forward.addEventListener('click',()=>{remembered.page++;choices();select.focus();});
+      use.addEventListener('click',()=>save({review_key:row.review_key,decision:'pair',target_key:select.value},row.review_key));
+      choices();
+    }
     function draw(reset=false) {
       if(reset) page=0;
+      countsText.textContent=Object.entries(labels).map(([key,label])=>`${label}: ${data.counts?.[key] || 0}`).join(' · ');
       const query=search.value.trim().toLowerCase();
       const searchable=data.rows.map(row=>({row,search:JSON.stringify(row).toLowerCase()+' '+labels[row.status].toLowerCase()}));
       const rows=searchable.filter(({row,search:haystack})=>(kind.value==='all'||row.category===kind.value) && (status.value==='all'||status.value==='changes'&&row.status!=='unchanged'||row.status===status.value||row.decision===status.value) && (!query||haystack.includes(query))).map(entry=>entry.row);
@@ -67,15 +124,7 @@
         if(Number.isFinite(row.length_delta_km)) text(card,'p',`Saved route length change: ${row.length_delta_km>=0?'+':''}${row.length_delta_km.toFixed(2)} km.`);
         for(const side of ['before','after']) {
           const value=row[side]; if(!value) continue;
-          const detail=document.createElement('dl'); text(detail,'dt',side==='before'?'Original':'Rebuilt');
-          text(detail,'dd',`${value.name} · ${value.tier} · saved ID ${value.id}`);
-          if(value.position) text(detail,'dd',`Location: ${value.position[0]}°, ${value.position[1]}°`);
-          if(value.kind) text(detail,'dd',`Character: ${value.kind}`);
-          if(typeof value.port==='boolean') text(detail,'dd',value.port?'Port':'Not a port');
-          if(value.endpoints) text(detail,'dd',`Saved endpoints: ${value.endpoints.join(' ↔ ')}`);
-          if(value.route_class) text(detail,'dd',`Route class: ${value.route_class}`);
-          if(Number.isFinite(value.length_km)) text(detail,'dd',`Saved length: ${value.length_km.toFixed(2)} km`);
-          card.append(detail);
+          evidence(card,value,side==='before'?'Original':'Rebuilt');
         }
         if(editable && row.reviewable) {
           if(row.category==='settlement') text(card,'p','Rejecting or clearing this decision also clears confirmations for routes that depend on it.');
@@ -86,8 +135,14 @@
             button.disabled=saving || decision==='confirm'&&(!row.can_confirm || row.decision==='confirm') || decision==='reject'&&row.decision==='reject' || decision==='clear'&&row.decision==='unreviewed';
             button.addEventListener('click',()=>save([{review_key:row.review_key,decision}],row.review_key));
           }
+          if(row.manual_pair_target) {
+            text(card,'p','Removing this manual pair restores both unmatched records and clears this decision and dependent route confirmations.');
+            const remove=text(actions,'button','Remove manual pair');remove.type='button';remove.className='btn btn-ghost btn-sm';remove.disabled=saving;
+            remove.addEventListener('click',()=>save({review_key:row.review_key,decision:'unpair'},row.review_key));
+          }
           card.append(actions);
-        } else if(editable && row.confirmation_hint) text(card,'p',row.confirmation_hint);
+        } else if(editable && row.confirmation_hint && !(row.status==='original_only' && row.manual_pairable)) text(card,'p',row.confirmation_hint);
+        if(editable && row.status==='original_only' && row.manual_pairable) pairing(card,row);
         list.append(card);
       }
       prev.disabled=saving || page===0; next.disabled=saving || (page+1)*pageSize>=rows.length;
