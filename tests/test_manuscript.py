@@ -446,12 +446,15 @@ def test_manuscript_json_is_readable_and_versioned(tmp_path):
     create_chapter(world, "Book", "One")
     manifest = json.loads((Path(world) / "codex/novels/Book/manuscript.json")
                           .read_text(encoding="utf-8"))
-    assert manifest["schema_version"] == 2
+    assert manifest["schema_version"] == 3
     assert manifest["title"] == "Book"
     assert manifest["chapters"][0] == {
         "file": "One", "title": "One", "status": "draft", "target_words": 0,
         "synopsis": "", "pov": "", "setting": "", "notes": "", "labels": [],
         "updated_at": manifest["chapters"][0]["updated_at"],
+        "scenes": [],
+        "snapshots": {},
+        "annotations": [],
     }
     assert os.path.isfile(os.path.join(world, "codex", "novels", "Book", "One.md"))
 
@@ -568,7 +571,7 @@ def test_continuity_checks_explicit_references_and_reports_target_progress(tmp_p
     set_chapter_target(str(world), "Book", "One", 5000)
     create_chapter(str(world), "Book", "Two", markdown="Nothing here but Beorrik.")
     report = continuity_report(str(world), "Book")
-    assert report["totals"] == {"unresolved_links": 2, "below_target": 1}
+    assert report["totals"] == {"unresolved_links": 2, "below_target": 1, "scene_issues": 0}
     one = report["chapters"][0]
     assert one["unresolved_links"] == [
         {"target": "Nowhere", "kind": "link"}, {"target": "secret/x.png", "kind": "figure"}]
@@ -683,7 +686,7 @@ def test_continuity_detects_missing_map_files_without_guessing_character_names(t
     create_chapter(str(world), "Book", "One", markdown=(
         "Winter came early. Winter settled. Mara waited. Mara sang.\n\n![[02_biomes.png]]"))
     report = continuity_report(str(world), "Book")
-    assert report["totals"] == {"unresolved_links": 1, "below_target": 0}
+    assert report["totals"] == {"unresolved_links": 1, "below_target": 0, "scene_issues": 0}
     assert report["chapters"][0]["unresolved_links"] == [{"target": "02_biomes.png", "kind": "figure"}]
 
 
@@ -692,14 +695,211 @@ def test_unreadable_chapter_fails_export_without_writing_an_incomplete_book(tmp_
     world = _world(tmp_path)
     create_book(str(world), "Book")
     create_chapter(str(world), "Book", "One", markdown="Do not omit me.\n")
-    original_read = manuscript._read_text
+    original_read = manuscript.storage._read_text
 
     def failed_read(path):
         if str(path).endswith('/One.md'):
             raise OSError('Unreadable chapter')
         return original_read(path)
 
-    monkeypatch.setattr(manuscript, '_read_text', failed_read)
+    monkeypatch.setattr(manuscript.storage, '_read_text', failed_read)
     with pytest.raises(OSError, match='Unreadable chapter'):
         export_book(str(world), 'Book', 'markdown')
     assert not (world / 'renders/manuscript/Book.md').exists()
+
+
+# --------------------------------------------------------------------------
+# Insights: whole-book text and the report bundle
+# --------------------------------------------------------------------------
+
+def test_book_text_lists_every_chapter_with_its_version(tmp_path):
+    from world.manuscript import list_book_text
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="First words.\n")
+    create_chapter(world, "Book", "Two", markdown="")
+    listing = list_book_text(world, "Book")
+    assert [row["file"] for row in listing["chapters"]] == ["One", "Two"]
+    assert listing["chapters"][0]["markdown"] == "First words.\n"
+    assert listing["chapters"][0]["version"] == read_chapter(world, "Book", "One")["version"]
+    assert listing["chapters"][1]["markdown"] == ""
+    with pytest.raises(ManuscriptNotFound):
+        list_book_text(world, "Nope")
+    response = _get(tmp_path, "manuscript/text", book="Book")
+    assert response.status == 200 and response.body["title"] == "Book"
+    assert [row["file"] for row in response.body["chapters"]] == ["One", "Two"]
+
+
+def test_report_bundle_is_written_beside_exports_and_nothing_else_moves(tmp_path):
+    from world.manuscript import update_manuscript
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown="Some prose.\n")
+    before = _hashes(world)
+    result = update_manuscript(str(world), {
+        "action": "save_report", "book": "Book",
+        "report": {"scope": "book", "data": {"overview": {"words": 2}},
+                   "files": {"02 sentence length.csv": "Tier,Count\n<5 (1-4),1\n",
+                             "report.md": "# Book\n"}},
+    })
+    report = result["report"]
+    assert report["path"].startswith("renders/manuscript/Book/insights-book-")
+    folder = world / report["path"]
+    assert sorted(path.name for path in folder.iterdir()) == ["02 sentence length.csv", "report.json", "report.md"]
+    assert json.loads((folder / "report.json").read_text(encoding="utf-8")) == {"overview": {"words": 2}}
+    after = _hashes(world)
+    changed = {key for key in set(before) | set(after) if before.get(key) != after.get(key)}
+    assert all(key.startswith("renders/manuscript/") for key in changed), changed
+    for bad in ({"scope": "book", "files": {"../evil.csv": "x"}},
+                {"scope": "book", "files": {"report.exe": "x"}},
+                {"scope": "everything", "files": {"a.csv": "x"}},
+                {"scope": "book", "files": {}}):
+        with pytest.raises(ManuscriptError):
+            update_manuscript(str(world), {"action": "save_report", "book": "Book", "report": bad})
+
+
+# --------------------------------------------------------------------------
+# Scenes
+# --------------------------------------------------------------------------
+
+SCENED = "Opening lines here.\n\n<!-- atlas:scene id=s1 -->\n\nThe landing, four words.\n\n<!-- atlas:scene id=s2 -->\n\nLast scene of the chapter text.\n"
+
+
+def test_scenes_split_at_markers_and_list_in_text_order_with_metadata():
+    from world.manuscript.scenes import next_scene_id, scene_rows, split_scenes, with_scene_details
+    segments = split_scenes(SCENED)
+    assert [row["id"] for row in segments] == ["open", "s1", "s2"]
+    assert SCENED[segments[1]["start"]:segments[1]["end"]].startswith("<!-- atlas:scene id=s1 -->")
+    assert split_scenes("No markers at all.") == [{"id": "open", "start": 0, "end": 18, "text": "No markers at all."}]
+    assert split_scenes("<!-- atlas:scene id=a -->\n\nOnly one.\n")[0]["id"] == "a"
+    assert split_scenes("   \n") == []
+    metadata = with_scene_details([], "s2", {"title": "The vow", "pov": "Mara", "when": "Day 3", "summary": "She swears."})
+    rows = scene_rows(SCENED, metadata)
+    assert [(row["id"], row["index"], row["words"], row["title"]) for row in rows] == [
+        ("open", 0, 3, ""), ("s1", 1, 4, ""), ("s2", 2, 6, "The vow")]
+    assert next_scene_id(SCENED, metadata) == "s3"
+    assert next_scene_id("plain", [{"id": "s7", "title": "", "pov": "", "location": "", "when": "", "summary": ""}]) == "s8"
+    with pytest.raises(ManuscriptError):
+        with_scene_details([], "bad id!", {"title": "x"})
+
+
+def test_scene_details_and_moves_go_through_the_manifest_and_history(tmp_path):
+    from world.manuscript import update_manuscript
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown=SCENED)
+    opened = read_chapter(world, "Book", "One")
+    assert [row["id"] for row in opened["scenes"]] == ["open", "s1", "s2"]
+    result = update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": "One", "scene": "s1",
+                                       "details": {"title": "The landing", "location": "Harrowgate"}})
+    scenes = result["book"]["chapters"][0]["scenes"]
+    assert scenes[1]["title"] == "The landing" and scenes[1]["location"] == "Harrowgate" and scenes[1]["words"] == 4
+    manifest = json.loads((Path(world) / "codex" / "novels" / "Book" / "manuscript.json").read_text(encoding="utf-8"))
+    assert manifest["chapters"][0]["scenes"] == [{"id": "s1", "title": "The landing", "pov": "", "location": "Harrowgate", "when": "", "summary": "",
+                                                  "location_id": "", "day": None, "hour": None, "year": None}]
+    # Moving s2 up swaps it with s1 and rewrites the file; the opening scene keeps its place.
+    moved = update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s2",
+                                      "direction": -1, "base_version": opened["version"]})["moved"]
+    assert [row["id"] for row in moved["scenes"]] == ["s3", "s2", "s1"]
+    assert moved["markdown"].startswith("<!-- atlas:scene id=s3 -->\n\nOpening lines here.")
+    assert moved["markdown"].index("Last scene") < moved["markdown"].index("The landing")
+    assert moved["words"] == 13 and moved["version"] == read_chapter(world, "Book", "One")["version"]
+    assert read_chapter(world, "Book", "One")["history"], "the previous text is kept"
+    with pytest.raises(ManuscriptConflict):
+        update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s1",
+                                  "direction": 1, "base_version": opened["version"]})
+    with pytest.raises(ManuscriptError):
+        update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s3", "direction": -1})
+
+
+def test_scene_markers_export_as_ornaments(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown=SCENED)
+    markdown = Path(export_book(world, "Book", "markdown")["path"]).read_text(encoding="utf-8")
+    assert "atlas:scene" not in markdown and markdown.count("* * *") == 2
+    docx = export_book(world, "Book", "docx")["path"]
+    with zipfile.ZipFile(docx) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert document.count("* * *") == 2 and "atlas:scene" not in document
+    assert count_words(SCENED) == 13
+
+
+
+# --------------------------------------------------------------------------
+# Phase E: find & replace, snapshots, notes, goals, HTML and EPUB
+# --------------------------------------------------------------------------
+
+def test_search_options_and_book_wide_replace_keep_history(tmp_path):
+    from world.manuscript import replace_in_book, update_manuscript
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="Rain fell on the rain-gate. RAIN again.\n")
+    create_chapter(world, "Book", "Two", markdown="No weather here; brainy talk only.\n")
+    assert search_book(world, "Book", "rain")["matches"] == 4
+    assert search_book(world, "Book", "rain", case=True)["matches"] == 2
+    assert search_book(world, "Book", "rain", whole=True)["matches"] == 3
+    assert search_book(world, "Book", r"rain-?gate", regex=True)["matches"] == 1
+    with pytest.raises(ManuscriptError):
+        search_book(world, "Book", "(rain", regex=True)
+    result = replace_in_book(world, "Book", "rain", "snow", whole=True)
+    assert result["replaced"] == 3 and [row["file"] for row in result["chapters"]] == ["One"]
+    assert read_chapter(world, "Book", "One")["markdown"] == "snow fell on the snow-gate. snow again.\n"
+    assert read_chapter(world, "Book", "One")["history"], "the previous text is kept"
+    assert read_chapter(world, "Book", "Two")["markdown"].startswith("No weather")
+    regexed = update_manuscript(world, {"action": "replace_book", "book": "Book", "find": r"(snow)-gate",
+                                        "replace": r"\1 gate", "regex": True})["replaced"]
+    assert regexed["replaced"] == 1 and "snow gate" in read_chapter(world, "Book", "One")["markdown"]
+
+
+def test_snapshot_names_notes_and_goals_live_in_the_manifest(tmp_path):
+    from world.manuscript import update_manuscript
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="First draft.\n")
+    save_chapter(world, "Book", "One", "Second draft with <!-- atlas:note id=n1 -->a noted phrase<!-- /atlas:note -->.\n")
+    stamp = read_chapter(world, "Book", "One")["history"][0]["stamp"]
+    named = update_manuscript(world, {"action": "name_snapshot", "book": "Book", "chapter": "One", "stamp": stamp, "name": "Before the vow"})
+    assert named["snapshot"]["name"] == "Before the vow"
+    assert read_chapter(world, "Book", "One")["history"][0]["name"] == "Before the vow"
+    with pytest.raises(ManuscriptNotFound):
+        update_manuscript(world, {"action": "name_snapshot", "book": "Book", "chapter": "One", "stamp": "20990101T000000", "name": "x"})
+    noted = update_manuscript(world, {"action": "set_note", "book": "Book", "chapter": "One", "note": "n1", "text": "Check the tide tables."})
+    assert noted["notes"]["annotations"] == [{"id": "n1", "text": "Check the tide tables.", "created_at": noted["notes"]["annotations"][0]["created_at"]}]
+    assert read_chapter(world, "Book", "One")["annotations"][0]["text"] == "Check the tide tables."
+    update_manuscript(world, {"action": "set_note", "book": "Book", "chapter": "One", "note": "n1", "text": ""})
+    assert read_chapter(world, "Book", "One")["annotations"] == []
+    book = update_manuscript(world, {"action": "set_goal", "book": "Book", "daily_words": 750})["book"]
+    assert book["goals"]["daily_words"] == 750
+    logged = update_manuscript(world, {"action": "log_words", "book": "Book", "date": "2026-09-11", "words": 420})["goals"]
+    assert logged["log"] == {"2026-09-11": 420}
+    with pytest.raises(ManuscriptError):
+        update_manuscript(world, {"action": "log_words", "book": "Book", "date": "yesterday", "words": 1})
+    assert count_words("Second draft with <!-- atlas:note id=n1 -->a noted phrase<!-- /atlas:note -->.") == 6
+
+
+def test_html_and_epub_exports_render_prose_styles_and_drop_notes(tmp_path):
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    set_book_style(str(world), "Book", {"author": "A. Writer"})
+    create_chapter(str(world), "Book", "Arrival", markdown=(
+        "<!-- atlas:layout align=inherit indent=0 style=epigraph -->\nAll roads lead to the sea.\n\n"
+        "Out of *Harrowgate* ran the **rain**, with <!-- atlas:note id=n1 -->a private note<!-- /atlas:note --> inside.\n\n"
+        "<!-- atlas:scene id=s1 -->\n\n- first\n- second\n\n> A quoted line.\n"))
+    html_out = export_book(str(world), "Book", "html")
+    document = Path(html_out["path"]).read_text(encoding="utf-8")
+    assert "ms-style-epigraph" in document and "<em>Harrowgate</em>" in document and "<strong>rain</strong>" in document
+    assert "atlas:note" not in document and "a private note" in document
+    assert 'class="scene-break"' in document and "<ul>" in document and "<blockquote>" in document
+    assert "by A. Writer" in document and "Chapter 1: Arrival" in document
+    epub_out = export_book(str(world), "Book", "epub")
+    with zipfile.ZipFile(epub_out["path"]) as bundle:
+        names = bundle.namelist()
+        assert names[0] == "mimetype" and bundle.getinfo("mimetype").compress_type == zipfile.ZIP_STORED
+        assert "OEBPS/content.opf" in names and "OEBPS/chapter-001.xhtml" in names and "OEBPS/nav.xhtml" in names
+        chapter = bundle.read("OEBPS/chapter-001.xhtml").decode("utf-8")
+        assert "<em>Harrowgate</em>" in chapter and "atlas:note" not in chapter
+        from xml.etree import ElementTree as ET
+        ET.fromstring(chapter.encode("utf-8"))
+        ET.fromstring(bundle.read("OEBPS/content.opf"))
+    assert epub_out["content_type"] == "application/epub+zip"

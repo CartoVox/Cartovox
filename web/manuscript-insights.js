@@ -1,0 +1,710 @@
+/* Manuscript insights: what the prose engine says about the writing.
+
+   Three scopes: the open chapter (measured on the main thread as the
+   author types), the book, and the whole series (every book in the world,
+   measured chapter by chapter in a worker and merged). Chapter results are
+   cached by file and version, so a book re-measures only what changed.
+
+   The side tab shows the headline numbers beside the prose; the full-width
+   Insights view lays out every table and chart, with per-book columns for
+   a series; Save report writes the tables beside the book's exports. The
+   four lenses (sentence rhythm, dialogue, overused words, dialogue tags)
+   are decorations the surface draws from this module's spans. */
+(function attachAtlasManuscriptInsights(root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
+  const charts = isNode ? require('./manuscript-charts.js') : root.AtlasManuscriptCharts;
+  const text = isNode ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const api = factory(prose, charts, text);
+  if (isNode) module.exports = api;
+  if (root) root.AtlasManuscriptInsights = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptInsightsModule(Prose, Charts, Text) {
+  'use strict';
+
+  const { formatWords } = Text;
+  // Which lenses the author keeps on; a local preference (see
+  // tests/test_app_settings.py STATE_OWNERSHIP).
+  const LENS_KEY = 'atlasStudio.manuscriptLenses.v1';
+  const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions']);
+  const SCOPES = Object.freeze(['chapter', 'book', 'series']);
+  const CHAPTER_DEBOUNCE_MS = 500;
+  const WATCH_LIMIT = 12;
+  const WORKER_PATH = '/prose-analysis-worker.js';
+
+  function create(ctx) {
+    const { view, ids, hub, deps, el, listen } = ctx;
+    const { document, storage, escapeHtml, announceInteraction, schedule, cancel } = deps;
+
+    const api = (...args) => hub.api(...args);
+    const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
+    const runCommand = (...args) => hub.runCommand(...args);
+    const currentBook = (...args) => hub.currentBook(...args);
+    const flush = (...args) => hub.flush(...args);
+    const setReading = (...args) => hub.setReading(...args);
+    const renderReadState = (...args) => hub.renderReadState(...args);
+    const openChapter = (...args) => hub.openChapter(...args);
+    const refreshLenses = (...args) => hub.refreshLenses?.(...args);
+    const renderChecks = (...args) => hub.renderChecks(...args);
+    const loadGazetteer = (...args) => hub.loadGazetteer(...args);
+    const loadLinkTargets = (...args) => hub.loadLinkTargets(...args);
+
+    view.insightsOpen = false;
+    view.insightsScope = 'chapter';
+    view.insightsBusy = false;
+    view.insightsError = '';
+    view.insightsStopWords = false;
+    view.insightsIgnore = '';
+    view.lenses = recallLenses();
+
+    let chapterTimer = null;
+    let chapterResult = null;
+    let chapterText = null;
+    let chapterNamesKey = '';
+    let scopeData = null;
+    let scopeSequence = 0;
+    let worker = null;
+    let workerSequence = 0;
+    const pending = new Map();
+    const cache = new Map();
+
+    // ------------------------------------------------------------------
+    // Lens preferences
+    // ------------------------------------------------------------------
+
+    function recallLenses() {
+      // World names are on until the author turns them off.
+      const flags = { rhythm: false, dialogue: false, overused: false, tags: false, mentions: true };
+      if (!storage) return flags;
+      try {
+        const parsed = JSON.parse(storage.getItem(LENS_KEY) || '{}');
+        for (const name of LENSES) if (parsed && typeof parsed[name] === 'boolean') flags[name] = parsed[name];
+      } catch (error) { /* keep the defaults */ }
+      return flags;
+    }
+
+    /* One expression matching every gazetteer name (longest first), so the
+       surface can underline mentions; rebuilt when the gazetteer changes. */
+    let mentionCache = { source: null, matcher: null };
+    function mentionMatcher() {
+      const gazetteer = view.gazetteer;
+      if (!gazetteer) return null;
+      if (mentionCache.source === gazetteer) return mentionCache.matcher;
+      const kinds = new Map();
+      for (const entry of gazetteer.entries || []) {
+        const name = String(entry.name || '').trim();
+        if (name.length < 3 || /^[a-z]/.test(name)) continue;
+        if (!kinds.has(name)) kinds.set(name, entry.kind_label || entry.kind || 'Entry');
+      }
+      let matcher = null;
+      if (kinds.size) {
+        const alternatives = Array.from(kinds.keys()).sort((a, b) => b.length - a.length)
+          .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        matcher = { re: new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join('|')})(?![\\p{L}\\p{N}])`, 'gu'), kinds };
+      }
+      mentionCache = { source: gazetteer, matcher };
+      return matcher;
+    }
+
+    function rememberLenses() {
+      if (!storage) return;
+      try { storage.setItem(LENS_KEY, JSON.stringify(view.lenses)); } catch (error) { /* ignore */ }
+    }
+
+    function setLens(name, on) {
+      if (!LENSES.includes(name)) return;
+      view.lenses[name] = Boolean(on);
+      rememberLenses();
+      renderLensMenu();
+      refreshLenses();
+    }
+
+    function lensFlags() {
+      return view.lenses;
+    }
+
+    /* What the surface needs to draw: the words to flag as overused (the
+       chapter's top reused families) and the dialogue style. */
+    function lensContext() {
+      const watch = new Set();
+      if (view.lenses.overused && chapterResult) {
+        const groups = Prose.lemmaGroups(chapterResult.vocab, { caps: chapterResult.caps, lower: chapterResult.lower, ignore: ignoreList() });
+        for (const group of groups.slice(0, WATCH_LIMIT)) for (const form of Object.keys(group.forms)) watch.add(form);
+      }
+      let mentions = null;
+      if (view.lenses.mentions) {
+        mentions = mentionMatcher();
+        if (!mentions && view.worldId && !view.gazetteer) loadGazetteer().then(() => refreshLenses());
+      }
+      return { watch, dialogue: dialogueStyle(), mentions };
+    }
+
+    /* A capitalised name the world does not know becomes a character page. */
+    async function createCharacter(name, fields = {}) {
+      const clean = String(name || '').trim();
+      if (!clean || !view.worldId) return null;
+      const result = await runCommand({ action: 'create_character', name: clean, fields });
+      if (!result?.character) return null;
+      announceInteraction('completed', 'Character page made', `${result.character.name} now has a page under codex/characters and a dossier in the World panel.`);
+      hub.forgetLinkTargets?.();
+      await Promise.all([loadLinkTargets(), loadGazetteer({ force: true })]);
+      mentionCache = { source: null, matcher: null };
+      refreshInsights();
+      refreshLenses();
+      return result.character;
+    }
+
+    function dialogueStyle() {
+      return currentBook()?.style?.dialogue_quotes === 'single' ? 'single' : 'double';
+    }
+
+    function ignoreList() {
+      return String(view.insightsIgnore || '').split(/[,\s]+/).map(row => row.trim()).filter(Boolean);
+    }
+
+    function renderLensMenu() {
+      const menu = el(ids.lensMenu);
+      if (!menu || typeof menu.querySelectorAll !== 'function') return;
+      let active = 0;
+      menu.querySelectorAll('[data-lens]').forEach(input => {
+        const on = Boolean(view.lenses[input.dataset.lens]);
+        input.checked = on;
+        if (on) active += 1;
+      });
+      const summary = menu.querySelector('summary');
+      if (summary) summary.textContent = active ? `Lenses · ${active}` : 'Lenses';
+      menu.classList?.toggle?.('active', active > 0);
+    }
+
+    // ------------------------------------------------------------------
+    // Names the engine should count: every gazetteer entry and vault page
+    // ------------------------------------------------------------------
+
+    function worldNames() {
+      const names = new Set();
+      for (const entry of view.gazetteer?.entries || []) {
+        const name = String(entry.name || '').trim();
+        if (name.length > 2) names.add(name);
+      }
+      for (const row of view.linkTargets || []) {
+        const title = String(row.title || '').trim();
+        if (title.length > 2 && !/^(?:overview|index|readme)$/i.test(title) && row.kind !== 'novels') names.add(title);
+      }
+      return Array.from(names).sort();
+    }
+
+    function analysisOptions() {
+      const names = worldNames();
+      return { names, dialogue: dialogueStyle(), key: `${dialogueStyle()}|${names.length}|${names.slice(0, 3).join('|')}` };
+    }
+
+    // ------------------------------------------------------------------
+    // The open chapter, as the author types
+    // ------------------------------------------------------------------
+
+    function scheduleChapterInsights() {
+      if (chapterTimer) cancel(chapterTimer);
+      chapterTimer = schedule(() => {
+        chapterTimer = null;
+        measureChapter();
+      }, CHAPTER_DEBOUNCE_MS);
+    }
+
+    function measureChapter() {
+      if (!view.chapter) { chapterResult = null; chapterText = null; return null; }
+      const options = analysisOptions();
+      if (chapterText === view.text && chapterNamesKey === options.key && chapterResult) return chapterResult;
+      chapterResult = Prose.analyze(view.text, options);
+      chapterText = view.text;
+      chapterNamesKey = options.key;
+      hub.renderWords?.();
+      if (view.insightsScope === 'chapter') {
+        scopeData = chapterScope(chapterResult);
+        renderInsights();
+        if (view.insightsOpen) renderInsightsView();
+      }
+      if (view.lenses.overused) refreshLenses();
+      return chapterResult;
+    }
+
+    /* One line for the status bar's hover: the chapter in numbers. */
+    function chapterStatusLine() {
+      const result = chapterResult;
+      if (!result) return '';
+      const summary = Prose.summarize(result, { limit: 1 });
+      const o = summary.overview;
+      return `${o.chars.toLocaleString()} characters · ${o.sentences.toLocaleString()} sentences · ${o.paragraphs.toLocaleString()} paragraphs · `
+        + `${o.avgSentenceWords} words per sentence · ${o.avgWordChars} letters per word · ${summary.dialogue.share}% dialogue`;
+    }
+
+    function chapterScope(result) {
+      const title = view.chapter?.title || 'Chapter';
+      return {
+        scope: 'chapter', title, summary: Prose.summarize(result, summaryOptions()), result,
+        columns: [], chapters: [{ file: view.chapter?.chapter, title, result }],
+      };
+    }
+
+    function summaryOptions() {
+      return { limit: 40, includeStopWords: Boolean(view.insightsStopWords), ignore: ignoreList() };
+    }
+
+    // ------------------------------------------------------------------
+    // Books and the series: fetched text, worker, cache
+    // ------------------------------------------------------------------
+
+    function getWorker() {
+      if (worker !== null) return worker || null;
+      const WorkerClass = typeof globalThis !== 'undefined' ? globalThis.Worker : null;
+      if (typeof WorkerClass !== 'function') { worker = false; return null; }
+      try {
+        worker = new WorkerClass(WORKER_PATH);
+        worker.onmessage = event => {
+          const { id, results, error } = event.data || {};
+          const job = pending.get(id);
+          if (!job) return;
+          pending.delete(id);
+          if (error) job.reject(new Error(error));
+          else job.resolve(results);
+        };
+        worker.onerror = () => {
+          for (const job of pending.values()) job.reject(new Error('The analysis worker failed.'));
+          pending.clear();
+          try { worker.terminate(); } catch (error) { /* ignore */ }
+          worker = false;
+        };
+      } catch (error) {
+        worker = false;
+      }
+      return worker || null;
+    }
+
+    /* Measure many chapters, off the main thread when a worker exists. */
+    function analyzeMany(chapters, options) {
+      const instance = getWorker();
+      if (!instance) {
+        const results = {};
+        for (const chapter of chapters) results[chapter.key] = Prose.analyze(chapter.markdown, options);
+        return Promise.resolve(results);
+      }
+      const id = ++workerSequence;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        instance.postMessage({ id, chapters, options: { names: options.names, dialogue: options.dialogue } });
+      });
+    }
+
+    async function bookResults(book, options) {
+      const worldId = view.worldId;
+      const listing = await api(manuscriptUrl(worldId, '/text', { book: book.id }));
+      if (!listing.ok || !Array.isArray(listing.body?.chapters)) {
+        throw new Error(listing.body?.error || `“${book.title}” could not be read.`);
+      }
+      const rows = listing.body.chapters.map(row => {
+        const open = view.worldId === worldId && view.bookId === book.id && view.chapter?.chapter === row.file;
+        return { ...row, markdown: open ? view.text : row.markdown, version: open ? `open:${view.text.length}:${hash(view.text)}` : row.version };
+      });
+      const todo = [];
+      for (const row of rows) {
+        const key = `${worldId}/${book.id}/${row.file}`;
+        const hit = cache.get(key);
+        if (hit && hit.version === row.version && hit.options === options.key) continue;
+        todo.push({ key, markdown: row.markdown, version: row.version });
+      }
+      if (todo.length) {
+        const results = await analyzeMany(todo, options);
+        for (const item of todo) {
+          if (results[item.key]) cache.set(item.key, { version: item.version, options: options.key, result: results[item.key] });
+        }
+      }
+      return rows.map(row => ({
+        file: row.file, title: row.title, status: row.status,
+        result: cache.get(`${worldId}/${book.id}/${row.file}`)?.result || Prose.analyze('', options),
+      }));
+    }
+
+    function hash(text) {
+      let value = 0;
+      for (let i = 0; i < text.length; i += 1) value = (value * 31 + text.charCodeAt(i)) >>> 0;
+      return value.toString(36);
+    }
+
+    async function measureScope(scope) {
+      const sequence = ++scopeSequence;
+      if (scope === 'chapter') {
+        const result = measureChapter();
+        scopeData = result ? chapterScope(result) : null;
+        return scopeData;
+      }
+      const books = scope === 'book' ? [currentBook()].filter(Boolean) : (view.manuscript?.books || []);
+      if (!books.length) { scopeData = null; return null; }
+      view.insightsBusy = true;
+      view.insightsError = '';
+      renderInsights();
+      if (view.insightsOpen) renderInsightsView();
+      try {
+        await Promise.all([loadGazetteer(), loadLinkTargets()]);
+        const options = analysisOptions();
+        const columns = [];
+        const chapters = [];
+        for (const book of books) {
+          const rows = await bookResults(book, options);
+          if (sequence !== scopeSequence) return null;
+          const result = Prose.merge(rows.map(row => row.result));
+          columns.push({ id: book.id, title: book.title, result, summary: Prose.summarize(result, summaryOptions()) });
+          for (const row of rows) chapters.push({ ...row, book: book.id, bookTitle: book.title });
+        }
+        const result = Prose.merge(columns.map(column => column.result));
+        scopeData = {
+          scope, title: scope === 'book' ? books[0].title : 'All books',
+          summary: Prose.summarize(result, summaryOptions()), result,
+          columns: scope === 'series' ? columns : [], chapters,
+        };
+      } catch (error) {
+        if (sequence !== scopeSequence) return null;
+        view.insightsError = error.message || 'The book could not be measured.';
+        scopeData = null;
+      } finally {
+        if (sequence === scopeSequence) view.insightsBusy = false;
+      }
+      renderInsights();
+      if (view.insightsOpen) renderInsightsView();
+      return scopeData;
+    }
+
+    function setScope(scope) {
+      if (!SCOPES.includes(scope)) return;
+      view.insightsScope = scope;
+      measureScope(scope);
+    }
+
+    function refreshInsights() {
+      // Re-summarise from cached results when only a display option changed.
+      if (scopeData && view.insightsScope !== 'chapter') {
+        scopeData.summary = Prose.summarize(scopeData.result, summaryOptions());
+        for (const column of scopeData.columns) column.summary = Prose.summarize(column.result, summaryOptions());
+        renderInsights();
+        if (view.insightsOpen) renderInsightsView();
+        return;
+      }
+      measureScope(view.insightsScope);
+    }
+
+    // ------------------------------------------------------------------
+    // Rendering
+    // ------------------------------------------------------------------
+
+    function num(value, digits = 0) {
+      return Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: digits });
+    }
+
+    function tile(label, value, detail = '') {
+      return `<div class="ms-stat"><span class="ms-stat-value">${escapeHtml(value)}</span><span class="ms-stat-label">${escapeHtml(label)}</span>${detail ? `<span class="ms-stat-detail">${escapeHtml(detail)}</span>` : ''}</div>`;
+    }
+
+    function table(head, rows, { className = '' } = {}) {
+      if (!rows.length) return '<p class="ms-insights-empty">Nothing to show yet.</p>';
+      // A column is numeric when every cell in it reads as a number.
+      const numeric = head.map((_, index) => index > 0 && rows.every(row => typeof row[index] === 'number' || /^[\d.,\s%]+$/.test(String(row[index] ?? ''))));
+      const cls = index => (numeric[index] ? ' class="num"' : '');
+      return `<table class="ms-table ${className}"><thead><tr>${head.map((cell, index) => `<th${cls(index)}>${escapeHtml(cell)}</th>`).join('')}</tr></thead><tbody>`
+        + rows.map(row => `<tr>${row.map((cell, index) => `<td${cls(index)}>${escapeHtml(typeof cell === 'number' ? num(cell, 2) : cell)}</td>`).join('')}</tr>`).join('')
+        + '</tbody></table>';
+    }
+
+    function columnHeads(data) {
+      return (data.columns || []).map(column => column.title);
+    }
+
+    function overviewHtml(data, compact) {
+      const o = data.summary.overview;
+      const tiles = [
+        tile('words', num(o.words)),
+        tile('sentences', num(o.sentences)),
+        tile('paragraphs', num(o.paragraphs)),
+        tile('words per sentence', num(o.avgSentenceWords, 1), `median ${num(o.medianSentenceWords)}`),
+        tile('letters per word', num(o.avgWordChars, 2)),
+        tile('dialogue', `${num(o.dialogueShare, 1)}%`),
+      ];
+      if (!compact) {
+        tiles.push(tile('characters', num(o.chars), `${num(o.charsNoSpace)} without spaces`));
+        tiles.push(tile('sentences per paragraph', num(o.avgParagraphSentences, 2), `${num(o.avgParagraphWords, 1)} words`));
+        tiles.push(tile('pages', num(o.pages, 1), `${num(o.readingMinutes)} min to read`));
+      }
+      const longest = o.longest && o.longest.words
+        ? `<p class="ms-insights-note">Longest sentence: ${num(o.longest.words)} words${compact ? '' : ` — <q>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
+      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${longest}`;
+    }
+
+    function sentencesHtml(data, compact) {
+      const rows = data.summary.tiers.map(tier => ({ label: tier.label, value: tier.count, share: tier.share }));
+      const chart = Charts.columns({ rows, width: compact ? 300 : 620, height: compact ? 150 : 240, title: compact ? '' : 'Sentence length distribution', id: `ms-tiers-${data.scope}` });
+      const heads = columnHeads(data);
+      const body = data.summary.tiers.map((tier, index) => [tier.label, tier.count, `${num(tier.share, 2)}%`,
+        ...(data.columns || []).map(column => `${num(column.summary.tiers[index].share, 2)}%`)]);
+      let multiples = '';
+      if (!compact && (data.chapters || []).length > 1) {
+        multiples = `<h4>By chapter</h4><div class="ms-chart-strip">${Charts.smallMultiples({
+          items: data.chapters.map(row => ({ label: row.title, values: row.result.tiers })),
+          tiers: Prose.TIERS.map(tier => tier.label),
+        })}</div>`;
+      }
+      return `${chart}${table(['Tier', 'Sentences', '% of all', ...heads], body)}${multiples}`;
+    }
+
+    function wordsHtml(data, compact) {
+      const limit = compact ? 12 : 40;
+      const heads = columnHeads(data);
+      const rows = data.summary.reused.slice(0, limit).map((row, index) => [index + 1, row.label, row.count, num(row.per1000, 1),
+        ...(data.columns || []).map(column => (column.summary.reused.find(item => item.lemma === row.lemma) || {}).count || 0)]);
+      const controls = compact ? '' : `<div class="ms-insights-controls">
+        <label><input type="checkbox" id="manuscript-insights-stop"${view.insightsStopWords ? ' checked' : ''}> Show grammatical words</label>
+        <label>Ignore <input type="text" id="manuscript-insights-ignore" value="${escapeHtml(view.insightsIgnore)}" placeholder="words to leave out, comma separated"></label>
+      </div>`;
+      return `${controls}${table(['#', 'Word (forms)', 'Total', 'Per 1,000', ...heads], rows)}`;
+    }
+
+    function dialogueHtml(data, compact) {
+      const d = data.summary.dialogue;
+      const tiles = [
+        tile('dialogue share', `${num(d.share, 1)}%`, `${num(d.words)} of ${num(d.words + d.narrativeWords)} words`),
+        tile('lines of dialogue', num(d.lines), `${num(d.avgLineWords, 1)} words each`),
+        tile('lines with a tag', `${num(d.taggedShare, 1)}%`, `${num(d.beats)} with a beat or none`),
+      ];
+      if (!compact) {
+        tiles.push(tile('longest line', `${num(d.longestLineWords)} words`));
+        tiles.push(tile('longest run', `${num(d.longestRun)} paragraphs`, 'of consecutive dialogue'));
+      }
+      let chapters = '';
+      if (!compact && (data.chapters || []).length > 1) {
+        const rows = data.chapters.map(row => {
+          const s = Prose.summarize(row.result, { limit: 1 });
+          return { title: row.title, share: s.dialogue.share, words: row.result.words };
+        }).sort((a, b) => b.share - a.share);
+        chapters = `<h4>Chapters by dialogue share</h4>${table(['Chapter', 'Dialogue', 'Words'], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
+      }
+      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${chapters}`;
+    }
+
+    function tagsHtml(data, compact) {
+      const limit = compact ? 10 : 40;
+      const heads = columnHeads(data);
+      const rows = data.summary.tags.slice(0, limit);
+      const chart = compact ? '' : Charts.ranked({
+        rows: rows.slice(0, 30).map(row => ({ label: row.tag, value: row.count, share: row.share })),
+        width: 620, title: 'Dialogue tag frequency', id: `ms-tags-${data.scope}`,
+      });
+      const body = rows.map((row, index) => [index + 1, row.tag, row.count, `${num(row.share, 2)}%`,
+        ...(data.columns || []).map(column => (column.summary.tags.find(item => item.tag === row.tag) || {}).count || 0)]);
+      let extras = '';
+      if (!compact) {
+        if (data.summary.tagAdverbs.length) extras += `<h4>Tags with adverbs</h4>${table(['Tag', 'Count'], data.summary.tagAdverbs.map(row => [row.key, row.count]))}`;
+        if (data.summary.candidates.length) extras += `<h4>Possible tags the list does not know</h4>${table(['Word', 'Count'], data.summary.candidates.map(row => [row.key, row.count]))}`;
+      }
+      return `<p class="ms-insights-note">${num(data.summary.tagTotal)} tags on ${num(data.summary.dialogue.lines)} lines of dialogue.</p>${chart}${table(['#', 'Dialogue tag', 'Total', '% of tags', ...heads], body)}${extras}`;
+    }
+
+    function namesHtml(data, compact) {
+      const limit = compact ? 10 : 40;
+      const heads = columnHeads(data);
+      const named = data.summary.names.slice(0, limit).map(row => [row.key, row.count,
+        ...(data.columns || []).map(column => (column.summary.names.find(item => item.key === row.key) || {}).count || 0)]);
+      const unknown = data.summary.properNouns.filter(row => !data.summary.names.some(name => name.key.toLowerCase() === row.key)).slice(0, limit);
+      const others = unknown.map(row => [row.key, row.count, ...(data.columns || []).map(column => (column.summary.properNouns.find(item => item.key === row.key) || {}).count || 0)]);
+      const actions = compact || !unknown.length ? '' : `<div class="ms-insights-controls ms-character-actions">${unknown.slice(0, 20).map(row =>
+        `<button type="button" class="btn btn-ghost btn-sm" data-create-character="${escapeHtml(row.key)}" title="Make a character page so the world knows this name">＋ ${escapeHtml(row.key)}</button>`).join('')}</div>`;
+      return `<h4>World names</h4>${table(['Name', 'Mentions', ...heads], named)}`
+        + (others.length ? `<h4>Other capitalised names</h4>${table(['Name', 'Mentions', ...heads], others)}<p class="ms-insights-note">Add one as a character to give it a page, a dossier and a place in the Names table.</p>${actions}` : '');
+    }
+
+    function extrasHtml(data) {
+      const s = data.summary;
+      return `<div class="ms-insights-grid">
+        <section><h4>Repeated phrases</h4>${table(['Phrase', 'Count'], s.phrases.map(row => [row.key, row.count]))}</section>
+        <section><h4>Adverbs · ${num(s.adverbs.per1000, 1)} per 1,000 words</h4>${table(['Adverb', 'Count'], s.adverbs.rows.map(row => [row.key, row.count]))}</section>
+        <section><h4>Filter words</h4>${table(['Word', 'Count', 'Per 1,000'], s.filters.map(row => [row.key, row.count, num(row.per1000, 1)]))}</section>
+        <section><h4>Sentence openers</h4>${table(['First word', 'Sentences', '% of sentences'], s.openers.map(row => [row.key, row.count, `${num(row.share, 1)}%`]))}</section>
+      </div>`;
+    }
+
+    function scopeButtons(active) {
+      return SCOPES.map(scope => `<button type="button" class="btn btn-ghost btn-sm${scope === active ? ' active' : ''}" data-insights-scope="${scope}" aria-pressed="${scope === active}">${scope === 'chapter' ? 'Chapter' : scope === 'book' ? 'Book' : 'Series'}</button>`).join('');
+    }
+
+    function statusHtml() {
+      if (view.insightsBusy) return '<p class="ms-insights-note">Measuring…</p>';
+      if (view.insightsError) return `<p class="ms-insights-note is-error">${escapeHtml(view.insightsError)}</p>`;
+      return '';
+    }
+
+    /* The side tab: headline numbers and the short tables. */
+    function renderInsights() {
+      const scopeBox = el(ids.insightsScope);
+      if (scopeBox) scopeBox.innerHTML = scopeButtons(view.insightsScope);
+      const body = el(ids.insightsBody);
+      if (!body) return;
+      if (!view.chapter && view.insightsScope === 'chapter') {
+        body.innerHTML = '<p class="ms-insights-empty">Open a chapter to measure it, or choose Book or Series.</p>';
+        return;
+      }
+      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+      if (!data) {
+        body.innerHTML = statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>';
+        if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
+        return;
+      }
+      body.innerHTML = statusHtml() + [
+        `<section class="ms-insights-section"><h4>${escapeHtml(data.title)}</h4>${overviewHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4>Sentence length</h4>${sentencesHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4>Most reused words</h4>${wordsHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4>Dialogue</h4>${dialogueHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4>Dialogue tags</h4>${tagsHtml(data, true)}</section>`,
+        `<section class="ms-insights-section"><h4>Names</h4>${namesHtml(data, true)}</section>`,
+        `<p class="ms-insights-more"><button type="button" class="btn btn-ghost btn-sm" data-insights-open>Open the full Insights view</button></p>`,
+      ].join('');
+    }
+
+    function renderInsightsState() {
+      const box = el(ids.insights);
+      const toggle = el(ids.insightsToggle);
+      if (box) box.classList?.toggle?.('hidden', !view.insightsOpen);
+      el(ids.main)?.classList?.toggle?.('ms-insights-open', view.insightsOpen);
+      if (toggle) {
+        toggle.setAttribute?.('aria-pressed', view.insightsOpen ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', view.insightsOpen);
+        toggle.disabled = !view.manuscript?.books?.length;
+      }
+      renderReadState();
+    }
+
+    /* The full-width view: every section with the large charts. */
+    function renderInsightsView() {
+      const body = el(ids.insightsBody2);
+      const info = el(ids.insightsInfo);
+      const scopeBox = el(ids.insightsScope2);
+      const save = el(ids.insightsSave);
+      if (scopeBox) scopeBox.innerHTML = scopeButtons(view.insightsScope);
+      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+      if (save) save.disabled = !data || view.insightsBusy;
+      if (info) {
+        info.textContent = view.insightsBusy ? 'Measuring…' : view.insightsError ? view.insightsError
+          : data ? `${data.title} · ${formatWords(data.summary.overview.words)} · ${num(data.summary.overview.sentences)} sentences`
+            : '';
+      }
+      if (!body) return;
+      if (!data) {
+        body.innerHTML = statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>';
+        if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
+        return;
+      }
+      body.innerHTML = [
+        `<section class="ms-insights-section"><h3>Overview</h3>${overviewHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Sentence length</h3>${sentencesHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Most reused words</h3>${wordsHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Dialogue</h3>${dialogueHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Dialogue tags</h3>${tagsHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Names</h3>${namesHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Habits</h3>${extrasHtml(data)}</section>`,
+      ].join('');
+    }
+
+    async function setInsightsOpen(flag) {
+      if (flag && !await flush()) return false;
+      if (flag && view.reading) await setReading(false);
+      if (flag && view.outlineOpen) { view.outlineOpen = false; hub.renderOutlineState?.(); }
+      if (flag && view.diffOpen) { view.diffOpen = false; hub.renderDiffState?.(); }
+      view.insightsOpen = Boolean(flag);
+      renderInsightsState();
+      if (view.insightsOpen) {
+        renderInsightsView();
+        if (!scopeData || scopeData.scope !== view.insightsScope) measureScope(view.insightsScope);
+      }
+      return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Report
+    // ------------------------------------------------------------------
+
+    function reportFiles(data) {
+      const tables = Prose.reportTables(data.summary, data.columns || []);
+      const files = {};
+      for (const [name, rows] of Object.entries(tables)) files[`${name}.csv`] = Prose.csv(rows);
+      files['report.md'] = Prose.reportMarkdown(`${data.title} — prose insights`, tables);
+      return { tables, files };
+    }
+
+    async function saveInsightsReport() {
+      const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
+      const book = currentBook();
+      if (!data || !book) return null;
+      const { tables, files } = reportFiles(data);
+      const result = await runCommand({
+        action: 'save_report', book: book.id,
+        report: {
+          scope: data.scope, files,
+          data: { scope: data.scope, title: data.title, generated_at: Math.floor(Date.now() / 1000),
+                  overview: data.summary.overview, tables, books: (data.columns || []).map(column => column.title) },
+        },
+      });
+      if (!result?.report) return null;
+      announceInteraction('completed', 'Insights report saved',
+        `${result.report.files.length} files under ${result.report.path} in the world folder.`);
+      return result.report;
+    }
+
+    // ------------------------------------------------------------------
+    // Wiring
+    // ------------------------------------------------------------------
+
+    function bind() {
+      listen(el(ids.insightsToggle), 'click', () => { setInsightsOpen(!view.insightsOpen); });
+      listen(el(ids.insightsClose), 'click', () => { setInsightsOpen(false); });
+      listen(el(ids.insightsSave), 'click', () => { saveInsightsReport(); });
+      for (const id of [ids.insightsScope, ids.insightsScope2]) {
+        listen(el(id), 'click', event => {
+          const button = event?.target?.closest?.('[data-insights-scope]');
+          if (button) setScope(button.dataset.insightsScope);
+        });
+      }
+      listen(el(ids.insightsBody), 'click', event => {
+        if (event?.target?.closest?.('[data-insights-open]')) setInsightsOpen(true);
+      });
+      listen(el(ids.insightsBody2), 'change', event => {
+        const target = event?.target;
+        if (target?.id === 'manuscript-insights-stop') { view.insightsStopWords = Boolean(target.checked); refreshInsights(); }
+        if (target?.id === 'manuscript-insights-ignore') { view.insightsIgnore = String(target.value || ''); refreshInsights(); refreshLenses(); }
+      });
+      listen(el(ids.insightsBody2), 'click', event => {
+        const character = event?.target?.closest?.('[data-create-character]');
+        if (character) { createCharacter(character.dataset.createCharacter.replace(/^\p{Ll}/u, ch => ch.toUpperCase())); return; }
+        const button = event?.target?.closest?.('[data-open-chapter]');
+        if (button && view.bookId) openChapter(view.bookId, button.dataset.openChapter);
+      });
+      listen(el(ids.lensMenu), 'change', event => {
+        const input = event?.target;
+        if (input?.dataset?.lens) setLens(input.dataset.lens, input.checked);
+      });
+      renderLensMenu();
+    }
+
+    function dispose() {
+      if (chapterTimer) { cancel(chapterTimer); chapterTimer = null; }
+      if (worker) { try { worker.terminate(); } catch (error) { /* ignore */ } }
+      worker = null;
+      pending.clear();
+      cache.clear();
+    }
+
+    const insights = {
+      renderInsights, renderInsightsView, renderInsightsState, setInsightsOpen,
+      setInsightsScope: setScope, refreshInsights, scheduleChapterInsights, measureChapter,
+      chapterStatusLine, chapterInsights: () => chapterResult,
+      lensFlags, lensContext, setLens, renderLensMenu, saveInsightsReport, createCharacter,
+      bindInsights: bind, disposeInsights: dispose,
+    };
+    Object.assign(hub, insights);
+    return insights;
+  }
+
+  return Object.freeze({ create, LENS_KEY, LENSES, SCOPES });
+}));

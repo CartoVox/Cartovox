@@ -1,0 +1,540 @@
+"""Paths, atomic writes, the book manifest, history and the trash.
+
+Every write goes through a temporary file and ``os.replace``; the previous
+text is copied into a bounded per-chapter history before the replace; and
+deletes move into a trash folder rather than removing anything.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import tempfile
+import time
+from typing import Any, Mapping
+from ..manifest import atomic_write_json, read_json
+from .base import (
+    DEFAULT_STATUS,
+    HISTORY_DIR,
+    HISTORY_KEEP,
+    MANIFEST_NAME,
+    MAX_DETAIL_CHARS,
+    MAX_LABELS,
+    MAX_FONT_SIZE,
+    MIN_FONT_SIZE,
+    MAX_LABEL_CHARS,
+    MAX_NOTES_CHARS,
+    MAX_SYNOPSIS_CHARS,
+    MAX_TARGET_WORDS,
+    MAX_TITLE_CHARS,
+    ManuscriptError,
+    ManuscriptNotFound,
+    NOVELS_DIR,
+    SCHEMA_VERSION,
+    STATUSES,
+    STYLE_CHOICES,
+    STYLE_DEFAULTS,
+    TRASH_DIR,
+    TRASH_META,
+    _UNSAFE_RE,
+)
+from .figures import is_figure_path
+from .metrics import count_words
+
+
+def normalise_scenes(value):
+    from .scenes import normalise_scenes as _normalise
+    return _normalise(value)
+
+
+def scene_rows(text, metadata):
+    from .scenes import scene_rows as _rows
+    return _rows(text, metadata)
+
+
+# --------------------------------------------------------------------------
+# Names and paths
+# --------------------------------------------------------------------------
+
+def clean_title(value: Any, *, what: str = "Title") -> str:
+    """A title an author typed, made safe as a folder or file stem."""
+    title = re.sub(r"\s+", " ", str(value or "")).strip()
+    title = _UNSAFE_RE.sub("-", title).strip(" .-")
+    if not title:
+        raise ManuscriptError(f"{what} is required")
+    if title.startswith(("_", ".")):
+        raise ManuscriptError(f"{what} cannot start with an underscore or a dot")
+    if len(title) > MAX_TITLE_CHARS:
+        raise ManuscriptError(f"{what} is longer than {MAX_TITLE_CHARS} characters")
+    if title.lower().endswith((".md", ".markdown")):
+        title = title.rsplit(".", 1)[0].strip(" .-") or title
+    return title
+
+
+def _novels_root(world_dir: str) -> str:
+    return os.path.join(os.path.realpath(world_dir), NOVELS_DIR)
+
+
+def _inside(root: str, candidate: str) -> bool:
+    return os.path.realpath(candidate).startswith(os.path.realpath(root) + os.sep)
+
+
+def _book_dir(world_dir: str, book: Any, *, must_exist: bool = True) -> str:
+    stem = clean_title(book, what="Book")
+    root = _novels_root(world_dir)
+    folder = os.path.join(root, stem)
+    if not _inside(root, folder):
+        raise ManuscriptError("Book name is not allowed")
+    if must_exist and not os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
+        raise ManuscriptNotFound("Book not found")
+    return folder
+
+
+def _chapter_path(book_dir: str, chapter: Any) -> str:
+    stem = clean_title(chapter, what="Chapter")
+    path = os.path.join(book_dir, stem + ".md")
+    if not _inside(book_dir, path):
+        raise ManuscriptError("Chapter name is not allowed")
+    return path
+
+
+def _stamp() -> str:
+    now = time.time()
+    return time.strftime("%Y%m%dT%H%M%S", time.gmtime(now)) + f"{now % 1:.3f}"[1:]
+
+
+def _atomic_write_text(path: str, text: str) -> None:
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".md", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _read_text(path: str) -> str:
+    with open(path, "r", encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
+def _version(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _history_key(name: str) -> tuple[str, int]:
+    """Order history copies by stamp, then by the same-millisecond index."""
+    stem = name[:-3] if name.endswith(".md") else name
+    base, _sep, index = stem.partition("-")
+    try:
+        return base, int(index or 1)
+    except ValueError:
+        return base, 1
+def _clean_detail(value: Any, *, limit: int, multiline: bool = False) -> str:
+    text = str(value or "").replace("\x00", "")
+    if multiline:
+        text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    else:
+        text = re.sub(r"\s+", " ", text).strip()
+    return text[:limit]
+
+
+def _normalise_labels(value: Any) -> list[str]:
+    values = value if isinstance(value, (list, tuple)) else str(value or "").split(",")
+    labels: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        label = _clean_detail(raw, limit=MAX_LABEL_CHARS)
+        key = label.casefold()
+        if not label or key in seen:
+            continue
+        labels.append(label)
+        seen.add(key)
+        if len(labels) >= MAX_LABELS:
+            break
+    return labels
+
+
+# --------------------------------------------------------------------------
+# Manifest
+# --------------------------------------------------------------------------
+
+def _normalise_chapter(row: Mapping[str, Any]) -> dict[str, Any]:
+    file = clean_title(row.get("file") or row.get("title"), what="Chapter")
+    status = str(row.get("status") or DEFAULT_STATUS).strip().lower()
+    if status not in STATUSES:
+        status = DEFAULT_STATUS
+    try:
+        target = int(row.get("target_words") or 0)
+    except (TypeError, ValueError):
+        target = 0
+    target = max(0, min(MAX_TARGET_WORDS, target))
+    try:
+        updated = int(row.get("updated_at") or 0)
+    except (TypeError, ValueError):
+        updated = 0
+    return {
+        "file": file,
+        "title": str(row.get("title") or file).strip() or file,
+        "status": status,
+        "target_words": target,
+        "synopsis": _clean_detail(
+            row.get("synopsis"), limit=MAX_SYNOPSIS_CHARS, multiline=True),
+        "pov": _clean_detail(row.get("pov"), limit=MAX_DETAIL_CHARS),
+        "setting": _clean_detail(row.get("setting"), limit=MAX_DETAIL_CHARS),
+        "notes": _clean_detail(
+            row.get("notes"), limit=MAX_NOTES_CHARS, multiline=True),
+        "labels": _normalise_labels(row.get("labels")),
+        "scenes": normalise_scenes(row.get("scenes")),
+        "snapshots": _normalise_snapshots(row.get("snapshots")),
+        "annotations": _normalise_annotations(row.get("annotations")),
+        "updated_at": updated,
+    }
+
+
+MAX_SNAPSHOTS = 200
+MAX_ANNOTATIONS = 400
+MAX_ANNOTATION_CHARS = 2_000
+_STAMP_RE = re.compile(r"^[0-9]{8}T[0-9]{6}(?:\.[0-9]+)?(?:-[0-9]+)?$")
+_NOTE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+
+
+def _normalise_snapshots(value: Any) -> dict[str, str]:
+    """Names an author gave to history copies, keyed by stamp."""
+    out: dict[str, str] = {}
+    if not isinstance(value, Mapping):
+        return out
+    for stamp, name in value.items():
+        if not _STAMP_RE.match(str(stamp)):
+            continue
+        clean = _clean_detail(name, limit=MAX_DETAIL_CHARS)
+        if clean:
+            out[str(stamp)] = clean
+        if len(out) >= MAX_SNAPSHOTS:
+            break
+    return out
+
+
+def _normalise_annotations(value: Any) -> list[dict[str, Any]]:
+    """Private notes anchored in the prose by `<!-- atlas:note id=… -->`."""
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in value or []:
+        if not isinstance(row, Mapping):
+            continue
+        note_id = str(row.get("id") or "").strip()
+        if not _NOTE_ID_RE.match(note_id) or note_id in seen:
+            continue
+        seen.add(note_id)
+        try:
+            created = int(row.get("created_at") or 0)
+        except (TypeError, ValueError):
+            created = 0
+        rows.append({"id": note_id, "text": _clean_detail(row.get("text"), limit=MAX_ANNOTATION_CHARS, multiline=True),
+                     "created_at": created})
+        if len(rows) >= MAX_ANNOTATIONS:
+            break
+    return rows
+
+
+MAX_GOAL_WORDS = 100_000
+MAX_GOAL_DAYS = 400
+_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def normalise_goals(value: Any) -> dict[str, Any]:
+    """The book's daily word goal and the words written per calendar day."""
+    goals = {"daily_words": 0, "log": {}}
+    if not isinstance(value, Mapping):
+        return goals
+    try:
+        goals["daily_words"] = max(0, min(MAX_GOAL_WORDS, int(value.get("daily_words") or 0)))
+    except (TypeError, ValueError):
+        goals["daily_words"] = 0
+    log = value.get("log")
+    if isinstance(log, Mapping):
+        rows = []
+        for date, words in log.items():
+            if not _DATE_RE.match(str(date)):
+                continue
+            try:
+                rows.append((str(date), max(0, min(MAX_GOAL_WORDS, int(words)))))
+            except (TypeError, ValueError):
+                continue
+        rows.sort()
+        goals["log"] = dict(rows[-MAX_GOAL_DAYS:])
+    return goals
+
+
+def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The author's typesetting choices, each held to its allowed values."""
+    style = dict(STYLE_DEFAULTS)
+    if base:
+        style.update({key: base[key] for key in STYLE_DEFAULTS if key in base})
+    incoming = value if isinstance(value, Mapping) else {}
+    for key in ("author", "subtitle", "cover_title", "header_text", "footer_text"):
+        if key in incoming:
+            text = re.sub(r"\s+", " ", str(incoming.get(key) or "")).strip()
+            style[key] = text[:200]
+    for key, choices in STYLE_CHOICES.items():
+        if key in incoming:
+            chosen = str(incoming.get(key) or "").strip().lower()
+            if chosen in choices:
+                style[key] = chosen
+            elif key not in ("author", "subtitle"):
+                raise ManuscriptError(f"{key.replace('_', ' ').capitalize()} must be one of "
+                                      + ", ".join(choices))
+    if "font_size" in incoming:
+        try:
+            size = int(incoming.get("font_size"))
+        except (TypeError, ValueError) as exc:
+            raise ManuscriptError("Font size must be a whole number") from exc
+        if size < MIN_FONT_SIZE or size > MAX_FONT_SIZE:
+            raise ManuscriptError(f"Font size must be between {MIN_FONT_SIZE} and {MAX_FONT_SIZE}")
+        style["font_size"] = size
+    for key in ("chapter_numbers", "cover_enabled"):
+        if key in incoming:
+            style[key] = bool(incoming.get(key))
+    for key, low, high in (("page_start", 1, 9999), ("cover_shade", 0, 85), ("cover_title_size", 24, 80)):
+        if key in incoming:
+            try:
+                number = int(incoming[key])
+            except (TypeError, ValueError) as exc:
+                raise ManuscriptError(f"{key} must be a whole number") from exc
+            if not low <= number <= high:
+                raise ManuscriptError(f"{key} must be between {low} and {high}")
+            style[key] = number
+    if "cover_image" in incoming:
+        path = str(incoming["cover_image"] or "").strip()
+        if path and not is_figure_path(path):
+            raise ManuscriptError("Choose a saved map, plate or city plan for the cover")
+        style["cover_image"] = path
+    for key in ("cover_background", "cover_color"):
+        if key in incoming:
+            color = str(incoming[key]).lower()
+            if not re.fullmatch(r"#[0-9a-f]{6}", color):
+                raise ManuscriptError("Cover colors must be six-digit hex colors")
+            style[key] = color
+    # A saved manifest from before a field existed keeps the default silently.
+    for key, choices in STYLE_CHOICES.items():
+        if style.get(key) not in choices:
+            style[key] = STYLE_DEFAULTS[key]
+    return style
+
+
+def _load_manifest(book_dir: str) -> dict[str, Any]:
+    data = read_json(os.path.join(book_dir, MANIFEST_NAME), None)
+    if not isinstance(data, dict):
+        raise ManuscriptNotFound("Book not found")
+    chapters = []
+    seen: set[str] = set()
+    for row in data.get("chapters") or []:
+        if not isinstance(row, Mapping):
+            continue
+        try:
+            chapter = _normalise_chapter(row)
+        except ManuscriptError:
+            continue
+        key = chapter["file"].casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        chapters.append(chapter)
+    # A chapter file dropped into the folder by hand, or one whose manifest
+    # row was lost, still belongs to the book: adopt it at the end.
+    for name in sorted(os.listdir(book_dir)):
+        if not name.lower().endswith(".md") or name.startswith("."):
+            continue
+        stem = name[:-3]
+        if stem.casefold() in seen:
+            continue
+        try:
+            chapter = _normalise_chapter({"file": stem, "title": stem})
+        except ManuscriptError:
+            continue
+        seen.add(stem.casefold())
+        chapters.append(chapter)
+    chapters = [row for row in chapters
+                if os.path.isfile(os.path.join(book_dir, row["file"] + ".md"))]
+    try:
+        style = normalise_style(data.get("style") or {})
+    except ManuscriptError:
+        style = dict(STYLE_DEFAULTS)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "title": str(data.get("title") or os.path.basename(book_dir)).strip()
+        or os.path.basename(book_dir),
+        "created_at": int(data.get("created_at") or 0),
+        "updated_at": int(data.get("updated_at") or 0),
+        "style": style,
+        "goals": normalise_goals(data.get("goals")),
+        "chapters": chapters,
+    }
+
+
+def _save_manifest(book_dir: str, manifest: dict[str, Any]) -> None:
+    manifest["schema_version"] = SCHEMA_VERSION
+    manifest["updated_at"] = int(time.time())
+    atomic_write_json(os.path.join(book_dir, MANIFEST_NAME), manifest)
+
+
+def _find_chapter(manifest: dict[str, Any], chapter: Any) -> dict[str, Any]:
+    stem = clean_title(chapter, what="Chapter")
+    for row in manifest["chapters"]:
+        if row["file"].casefold() == stem.casefold():
+            return row
+    raise ManuscriptNotFound("Chapter not found")
+# --------------------------------------------------------------------------
+# Reads
+# --------------------------------------------------------------------------
+
+def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
+    path = os.path.join(book_dir, row["file"] + ".md")
+    try:
+        text = _read_text(path)
+    except OSError:
+        text = ""
+    return {
+        **row,
+        "words": count_words(text),
+        "version": _version(text),
+        "scenes": scene_rows(text, row.get("scenes")),
+    }
+
+
+def _book_summary(book_dir: str) -> dict[str, Any]:
+    manifest = _load_manifest(book_dir)
+    chapters = [_chapter_summary(book_dir, row) for row in manifest["chapters"]]
+    return {
+        "id": os.path.basename(book_dir),
+        "title": manifest["title"],
+        "created_at": manifest["created_at"],
+        "updated_at": manifest["updated_at"],
+        "style": manifest["style"],
+        "goals": manifest.get("goals") or {"daily_words": 0, "log": {}},
+        "chapters": chapters,
+        "words": sum(row["words"] for row in chapters),
+        "target_words": sum(row["target_words"] for row in chapters),
+    }
+# --------------------------------------------------------------------------
+# Mutations
+# --------------------------------------------------------------------------
+
+def _record_history(book_dir: str, stem: str, previous: str) -> None:
+    history_dir = os.path.join(book_dir, HISTORY_DIR, stem)
+    os.makedirs(history_dir, exist_ok=True)
+    # Two saves inside one millisecond must not share a copy.
+    base = _stamp()
+    target = os.path.join(history_dir, base + ".md")
+    index = 2
+    while os.path.exists(target):
+        target = os.path.join(history_dir, f"{base}-{index}.md")
+        index += 1
+    _atomic_write_text(target, previous)
+    copies = sorted((name for name in os.listdir(history_dir) if name.endswith(".md")),
+                    key=_history_key)
+    for name in copies[:-HISTORY_KEEP] if len(copies) > HISTORY_KEEP else []:
+        try:
+            os.unlink(os.path.join(history_dir, name))
+        except OSError:
+            pass
+
+
+def _move_to_trash(world_dir: str, source: str, label: str) -> str:
+    trash = os.path.join(_novels_root(world_dir), TRASH_DIR)
+    os.makedirs(trash, exist_ok=True)
+    target = os.path.join(trash, f"{label}-{_stamp()}")
+    index = 2
+    while os.path.exists(target):
+        target = os.path.join(trash, f"{label}-{_stamp()}-{index}")
+        index += 1
+    shutil.move(source, target)
+    return target
+
+
+def _write_trash_meta(folder: str, payload: Mapping[str, Any]) -> None:
+    atomic_write_json(os.path.join(folder, TRASH_META), {
+        **dict(payload), "deleted_at": int(time.time()),
+    })
+
+
+def _trash_folder(world_dir: str, item: Any) -> str:
+    name = str(item or "").strip()
+    if not name or name in (".", "..") or "/" in name or "\\" in name or "\x00" in name:
+        raise ManuscriptError("Trash item is not recognised")
+    root = os.path.join(_novels_root(world_dir), TRASH_DIR)
+    folder = os.path.join(root, name)
+    if not _inside(root, folder) or not os.path.isdir(folder):
+        raise ManuscriptNotFound("Trash item not found")
+    return folder
+
+
+def list_manuscript_trash(world_dir: str) -> list[dict[str, Any]]:
+    """Recoverable books and chapters, newest first.
+
+    Older trash made before schema version 2 remains visible. A legacy chapter
+    cannot always be assigned to a book safely, so it is named but marked as
+    unavailable instead of being guessed into the wrong manuscript.
+    """
+    root = os.path.join(_novels_root(world_dir), TRASH_DIR)
+    rows: list[dict[str, Any]] = []
+    if not os.path.isdir(root):
+        return rows
+    for name in os.listdir(root):
+        folder = os.path.join(root, name)
+        if not os.path.isdir(folder):
+            continue
+        meta = read_json(os.path.join(folder, TRASH_META), {})
+        if not isinstance(meta, Mapping):
+            meta = {}
+        kind = str(meta.get("kind") or "")
+        try:
+            deleted_at = int(meta.get("deleted_at") or 0)
+        except (TypeError, ValueError):
+            deleted_at = 0
+        if not deleted_at:
+            try:
+                deleted_at = int(os.path.getmtime(folder))
+            except OSError:
+                deleted_at = 0
+        if kind == "book" or os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
+            try:
+                summary = _book_summary(folder)
+            except (OSError, ValueError, KeyError):
+                summary = {"title": str(meta.get("title") or name), "chapters": [], "words": 0}
+            rows.append({
+                "id": name, "kind": "book", "title": summary["title"],
+                "book": str(meta.get("book") or summary["title"]),
+                "chapters": len(summary.get("chapters") or []),
+                "words": int(summary.get("words") or 0),
+                "deleted_at": deleted_at, "can_restore": True,
+            })
+            continue
+        chapter_files = sorted(file for file in os.listdir(folder)
+                               if file.lower().endswith(".md") and not file.startswith("."))
+        chapter_meta = meta.get("chapter") if isinstance(meta.get("chapter"), Mapping) else {}
+        file = str(chapter_meta.get("file") or (chapter_files[0][:-3] if chapter_files else ""))
+        source = os.path.join(folder, file + ".md") if file else ""
+        try:
+            words = count_words(_read_text(source)) if source and os.path.isfile(source) else 0
+        except OSError:
+            words = 0
+        book = str(meta.get("book") or "")
+        rows.append({
+            "id": name, "kind": "chapter", "title": str(chapter_meta.get("title") or file or name),
+            "book": book, "book_title": str(meta.get("book_title") or book),
+            "words": words, "deleted_at": deleted_at,
+            "can_restore": bool(book and source and os.path.isfile(source)),
+        })
+    rows.sort(key=lambda row: (-row["deleted_at"], row["title"].casefold()))
+    return rows

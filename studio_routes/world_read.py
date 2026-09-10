@@ -885,9 +885,10 @@ def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
     from world.manuscript import search_book
 
     try:
+        flag = lambda name: str(query_value(query, name, "") or "").lower() in ("1", "true", "yes")  # noqa: E731
         return JsonResponse(search_book(
             world_dir, query_value(query, "book", ""),
-            query_value(query, "q", "")))
+            query_value(query, "q", ""), case=flag("case"), whole=flag("whole"), regex=flag("regex")))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 
@@ -963,6 +964,42 @@ def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
 
     try:
         return JsonResponse(continuity_report(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_text(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every chapter of one book with text and version, for Insights."""
+    from world.manuscript import list_book_text
+
+    try:
+        return JsonResponse(list_book_text(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
+                                 _params: Mapping[str, str]) -> JsonResponse:
+    """What the world knows about a scene's place on its day."""
+    from world.manuscript.scene_context import scene_context
+
+    try:
+        return JsonResponse(scene_context(
+            world_dir, query_value(query, "location", ""), query_value(query, "day", None),
+            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None)))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_map(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """A relief crop around a scene's place, saved as an embeddable figure."""
+    from world.manuscript.scene_map import scene_map
+
+    try:
+        return JsonResponse(scene_map(world_dir, query_value(query, "location", ""),
+                                      query_value(query, "km", None), query_value(query, "sheet", "")))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 
@@ -1300,6 +1337,12 @@ WORLD_READ_ROUTES = (
                  "manuscript/figures", get_manuscript_figures),
     _world_route("/api/worlds/{world_id}/manuscript/continuity",
                  "manuscript/continuity", get_manuscript_continuity),
+    _world_route("/api/worlds/{world_id}/manuscript/scene-context",
+                 "manuscript/scene-context", get_manuscript_scene_context),
+    _world_route("/api/worlds/{world_id}/manuscript/scene-map",
+                 "manuscript/scene-map", get_manuscript_scene_map),
+    _world_route("/api/worlds/{world_id}/manuscript/text",
+                 "manuscript/text", get_manuscript_text),
     _world_route("/api/worlds/{world_id}/manuscript/export",
                  "manuscript/export", get_manuscript_export),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",

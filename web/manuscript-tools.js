@@ -1,0 +1,686 @@
+/* Manuscript tools: the word-processor habits an author reaches for.
+
+   Find and replace with match case, whole words and regular expressions
+   (in the chapter, or across the book through the server, which keeps
+   history); private notes anchored in the prose with their bodies in the
+   manifest; named versions and a paragraph-then-word diff against any
+   earlier copy; focus mode; timed sprints; a daily goal with a streak; and
+   the shortcuts sheet. Nothing here touches the world. */
+(function attachAtlasManuscriptTools(root, factory) {
+  const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const api = factory(text);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptTools = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptToolsModule(Text) {
+  'use strict';
+
+  const { wordCount, formatWords, formatStamp } = Text;
+  const NOTE_DEBOUNCE_MS = 700;
+  const GOAL_DEBOUNCE_MS = 4000;
+  const DIFF_WORD_LIMIT = 1200;
+  const SHORTCUTS = Object.freeze([
+    ['Ctrl/Cmd + S', 'Save now'],
+    ['Ctrl/Cmd + B, I', 'Bold, italic'],
+    ['Ctrl/Cmd + F', 'Find in book'],
+    ['Ctrl/Cmd + G', 'Find next in this chapter'],
+    ['Ctrl/Cmd + Shift + F', 'Focus mode'],
+    ['Ctrl/Cmd + Alt + N', 'Note on the selected words'],
+    ['Ctrl/Cmd + /', 'This sheet'],
+    ['[[', 'Link a vault page'],
+    ['Tab / Shift + Tab', 'Indent or outdent a list item'],
+    ['Escape', 'Close the link menu'],
+  ]);
+
+  /* Longest common subsequence over two token arrays: the ops that turn
+     `a` into `b`, as [kind, token] with kind equal/delete/insert. */
+  function diffTokens(a, b) {
+    const n = a.length;
+    const m = b.length;
+    const table = new Array(n + 1);
+    for (let i = 0; i <= n; i += 1) table[i] = new Uint16Array(m + 1);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+      }
+    }
+    const ops = [];
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { ops.push(['equal', a[i]]); i += 1; j += 1; }
+      else if (table[i + 1][j] >= table[i][j + 1]) { ops.push(['delete', a[i]]); i += 1; }
+      else { ops.push(['insert', b[j]]); j += 1; }
+    }
+    while (i < n) { ops.push(['delete', a[i]]); i += 1; }
+    while (j < m) { ops.push(['insert', b[j]]); j += 1; }
+    return ops;
+  }
+
+  /* Paragraphs as the author reads them: Atlas's own comments (layout,
+     scene and note anchors) are noise in a comparison. */
+  function paragraphs(markdown) {
+    return String(markdown || '').replace(/\r\n?/g, '\n').replace(/<!--\s*\/?atlas:[^>]*-->/g, '')
+      .split(/\n[ \t]*\n+/).map(row => row.trim()).filter(Boolean);
+  }
+
+  /* Two paragraphs are the same paragraph rewritten when they share
+     enough words; the diff then shows the words rather than a swap. */
+  function similar(a, b) {
+    const left = new Set(a.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+    const right = new Set(b.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+    if (!left.size || !right.size) return false;
+    let shared = 0;
+    for (const word of left) if (right.has(word)) shared += 1;
+    return shared / Math.max(left.size, right.size) >= 0.4;
+  }
+
+  /* Paragraph-level diff first, then words inside rewritten paragraphs. */
+  function diffMarkdown(before, after) {
+    const a = paragraphs(before);
+    const b = paragraphs(after);
+    const n = a.length;
+    const m = b.length;
+    const table = new Array(n + 1);
+    for (let i = 0; i <= n; i += 1) table[i] = new Uint16Array(m + 1);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+      }
+    }
+    const rows = [];
+    let i = 0;
+    let j = 0;
+    const change = (left, right) => {
+      const x = left.split(/(\s+)/);
+      const y = right.split(/(\s+)/);
+      const words = x.length <= DIFF_WORD_LIMIT && y.length <= DIFF_WORD_LIMIT ? diffTokens(x, y) : [['delete', left], ['insert', right]];
+      return { kind: 'change', before: left, after: right, words };
+    };
+    while (i < n && j < m) {
+      if (a[i] === b[j]) { rows.push({ kind: 'equal', text: a[i] }); i += 1; j += 1; }
+      else if (table[i + 1][j + 1] === table[i + 1][j] && table[i + 1][j + 1] === table[i][j + 1] && similar(a[i], b[j])) {
+        rows.push(change(a[i], b[j])); i += 1; j += 1;
+      } else if (table[i + 1][j] >= table[i][j + 1]) { rows.push({ kind: 'delete', text: a[i] }); i += 1; }
+      else { rows.push({ kind: 'insert', text: b[j] }); j += 1; }
+    }
+    while (i < n) { rows.push({ kind: 'delete', text: a[i] }); i += 1; }
+    while (j < m) { rows.push({ kind: 'insert', text: b[j] }); j += 1; }
+    return rows;
+  }
+
+  function create(ctx) {
+    const { view, editor, ids, hub, deps, el, listen } = ctx;
+    const { document, escapeHtml, announceInteraction, requestConfirmation, requestTextInput, schedule, cancel, copyText } = deps;
+
+    const api = (...args) => hub.api(...args);
+    const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
+    const runCommand = (...args) => hub.runCommand(...args);
+    const currentBook = (...args) => hub.currentBook(...args);
+    const applyManuscript = (...args) => hub.applyManuscript(...args);
+    const flush = (...args) => hub.flush(...args);
+    const replaceText = (...args) => hub.replaceText(...args);
+    const setSideTab = (...args) => hub.setSideTab(...args);
+    const searchBook = (...args) => hub.searchBook(...args);
+    const render = (...args) => hub.render(...args);
+    const renderReadState = (...args) => hub.renderReadState(...args);
+
+    view.focusMode = false;
+    view.sprint = null;
+    view.diffOpen = false;
+    view.diffStamp = null;
+    view.todayWritten = 0;
+
+    let noteTimers = new Map();
+    let goalTimer = null;
+    let sprintTimer = null;
+    let lastCount = new Map();
+    let diffData = null;
+
+    // ------------------------------------------------------------------
+    // Find and replace
+    // ------------------------------------------------------------------
+
+    function findOptions() {
+      return {
+        case: Boolean(el(ids.findCase)?.checked),
+        whole: Boolean(el(ids.findWhole)?.checked),
+        regex: Boolean(el(ids.findRegex)?.checked),
+      };
+    }
+
+    /* The same pattern the server builds, for the open chapter. */
+    function findPattern(query, options = findOptions()) {
+      const needle = options.regex ? String(query || '') : String(query || '').replace(/\s+/g, ' ').trim();
+      if (!needle) return null;
+      let body = options.regex ? needle : needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (options.whole) body = `(?<![\\p{L}\\p{N}'’])(?:${body})(?![\\p{L}\\p{N}'’])`;
+      try {
+        return new RegExp(body, options.case ? 'gu' : 'giu');
+      } catch (error) {
+        announceInteraction('unavailable', 'Not a valid pattern', error.message);
+        return null;
+      }
+    }
+
+    function findQuery() {
+      return String(el(ids.replaceFind)?.value || el(ids.bookSearch)?.value || '');
+    }
+
+    function findNext() {
+      const pattern = findPattern(findQuery());
+      if (!pattern || !editor.surface?.findNext) return null;
+      const hit = editor.surface.findNext(pattern);
+      if (!hit) announceInteraction('unavailable', 'Not in this chapter', `“${findQuery()}” was not found here.`);
+      return hit;
+    }
+
+    function replaceOne() {
+      const pattern = findPattern(findQuery());
+      if (!pattern || !editor.surface?.selectionText) return null;
+      const replacement = String(el(ids.replaceWith)?.value || '');
+      const selected = editor.surface.selectionText();
+      pattern.lastIndex = 0;
+      const match = selected ? pattern.exec(selected) : null;
+      if (match && match.index === 0 && match[0].length === selected.length) {
+        pattern.lastIndex = 0;
+        editor.surface.replaceSelection(selected.replace(pattern, findOptions().regex ? replacement : replacement.replace(/\$/g, '$$$$')));
+      }
+      return findNext();
+    }
+
+    function replaceAllInChapterWithOptions() {
+      if (!view.chapter) return 0;
+      const pattern = findPattern(String(el(ids.replaceFind)?.value || ''));
+      if (!pattern) { announceInteraction('unavailable', 'No text replaced', 'Enter text to find.'); return 0; }
+      const replacement = String(el(ids.replaceWith)?.value || '');
+      let count = 0;
+      const next = view.text.replace(pattern, (...args) => {
+        count += 1;
+        if (!findOptions().regex) return replacement;
+        return replacement.replace(/\$(\d)/g, (_, index) => args[Number(index)] ?? '');
+      });
+      if (!count) {
+        announceInteraction('unavailable', 'No text replaced', `“${el(ids.replaceFind)?.value || ''}” is not in this chapter.`);
+        return 0;
+      }
+      replaceText(next);
+      announceInteraction('completed', `${count} replacement${count === 1 ? '' : 's'} ready`,
+        'Review the chapter; Atlas will save the change and keep the previous text in history.');
+      return count;
+    }
+
+    async function replaceInBook() {
+      const book = currentBook();
+      const find = String(el(ids.replaceFind)?.value || '');
+      const replacement = String(el(ids.replaceWith)?.value || '');
+      if (!book || !find.trim()) { announceInteraction('unavailable', 'No text replaced', 'Enter text to find.'); return null; }
+      const options = findOptions();
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Replace in book',
+        title: `Replace “${find}” with “${replacement}” in every chapter of “${book.title}”?`,
+        description: 'Every changed chapter keeps its previous text in history. Chapter cards are not touched.',
+        confirmLabel: 'Replace everywhere',
+      });
+      if (!confirmed) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({ action: 'replace_book', book: book.id, find, replace: replacement, ...options });
+      const replaced = result?.replaced;
+      if (!replaced) return null;
+      const open = view.chapter ? replaced.chapters.find(row => row.file === view.chapter.chapter) : null;
+      if (open) {
+        view.text = open.markdown;
+        view.savedText = open.markdown;
+        view.version = open.version || view.version;
+        if (Array.isArray(open.history)) view.chapter.history = open.history;
+        editor.text = open.markdown;
+        editor.surface?.setText(open.markdown);
+        hub.writeDraft();
+        hub.setStatus('saved');
+        hub.scheduleChapterInsights?.();
+      }
+      render();
+      announceInteraction('completed', `${replaced.replaced} replacement${replaced.replaced === 1 ? '' : 's'} made`,
+        replaced.chapters.length ? `In ${replaced.chapters.map(row => row.title).join(', ')}.` : 'Nothing matched.');
+      if (view.bookSearch) searchBook();
+      return replaced;
+    }
+
+    // ------------------------------------------------------------------
+    // Notes
+    // ------------------------------------------------------------------
+
+    function noteBodies() {
+      return Array.isArray(view.chapter?.annotations) ? view.chapter.annotations : [];
+    }
+
+    function nextNoteId() {
+      let highest = 0;
+      const ids_ = noteBodies().map(row => row.id).concat((editor.surface?.noteRanges?.() || []).map(row => row.id));
+      for (const id of ids_) {
+        const match = /^n(\d+)$/.exec(String(id || ''));
+        if (match) highest = Math.max(highest, Number(match[1]));
+      }
+      return `n${highest + 1}`;
+    }
+
+    function addNote() {
+      if (!view.chapter || !editor.surface?.addNote) return null;
+      const id = nextNoteId();
+      if (!editor.surface.addNote(id)) {
+        announceInteraction('unavailable', 'Select the words first', 'A note sits on a stretch of prose; select it, then add the note.');
+        return null;
+      }
+      setSideTab('plan');
+      renderNotes();
+      const box = el(ids.notesList)?.querySelector?.(`[data-note-text="${id}"]`);
+      if (box && typeof box.focus === 'function') box.focus();
+      return id;
+    }
+
+    function scheduleNoteSave(id, text) {
+      if (noteTimers.has(id)) cancel(noteTimers.get(id));
+      noteTimers.set(id, schedule(() => { noteTimers.delete(id); saveNote(id, text); }, NOTE_DEBOUNCE_MS));
+    }
+
+    async function saveNote(id, text) {
+      if (!view.chapter) return null;
+      const bookId = view.bookId;
+      const chapterId = view.chapter.chapter;
+      const result = await runCommand({ action: 'set_note', book: bookId, chapter: chapterId, note: id, text: String(text || '') });
+      if (result?.notes && view.chapter && view.bookId === bookId && view.chapter.chapter === chapterId) {
+        view.chapter.annotations = result.notes.annotations || [];
+      }
+      return result;
+    }
+
+    async function deleteNote(id) {
+      if (!view.chapter) return null;
+      editor.surface?.removeNote?.(id);
+      const result = await saveNote(id, '');
+      renderNotes();
+      return result;
+    }
+
+    function renderNotes() {
+      const list = el(ids.notesList);
+      if (!list) return;
+      if (!view.chapter) { list.innerHTML = ''; return; }
+      const ranges = editor.surface?.noteRanges?.() || [];
+      const bodies = new Map(noteBodies().map(row => [row.id, row]));
+      const rows = ranges.map(range => ({ ...range, body: bodies.get(range.id)?.text || '' }));
+      for (const [id, body] of bodies) if (!ranges.some(range => range.id === id)) rows.push({ id, text: '', body: body.text, orphan: true });
+      const add = el(ids.noteAdd);
+      if (add) add.disabled = !view.chapter;
+      list.innerHTML = rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
+          <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
+          <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…">${escapeHtml(row.body)}</textarea>
+          <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor">Remove</button>
+        </li>`).join('') : '<li class="manuscript-scene-empty">Select some words and press Note to leave yourself a note here.</li>';
+    }
+
+    // ------------------------------------------------------------------
+    // Versions and the diff
+    // ------------------------------------------------------------------
+
+    function renderVersions() {
+      const list = el(ids.versionsList);
+      if (!list) return;
+      const copies = view.chapter?.history || [];
+      list.innerHTML = copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
+          <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</span>
+          <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version">
+          <span class="ms-version-tools">
+            <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}">Compare</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}">Restore</button>
+          </span>
+        </li>`).join('') : '<li class="manuscript-scene-empty">Every save keeps the previous copy here.</li>';
+    }
+
+    async function nameVersion(stamp, name) {
+      if (!view.chapter) return null;
+      const result = await runCommand({ action: 'name_snapshot', book: view.bookId, chapter: view.chapter.chapter, stamp, name });
+      if (result?.snapshot && view.chapter) {
+        const row = (view.chapter.history || []).find(item => item.stamp === stamp);
+        if (row) row.name = result.snapshot.name || '';
+      }
+      return result;
+    }
+
+    async function openDiff(stamp) {
+      if (!view.chapter || !stamp) return null;
+      if (!await flush()) return null;
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/history', { book: view.bookId, chapter: view.chapter.chapter, stamp }));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      if (!result.ok) {
+        announceInteraction('failed', 'Version not available', result.body?.error || 'The copy could not be read.');
+        return null;
+      }
+      diffData = { stamp, before: result.body.markdown || '', after: view.text, rows: diffMarkdown(result.body.markdown || '', view.text) };
+      view.diffStamp = stamp;
+      view.diffOpen = true;
+      if (view.reading) await hub.setReading(false);
+      if (view.insightsOpen) await hub.setInsightsOpen(false);
+      if (view.outlineOpen) await hub.setOutlineOpen(false);
+      renderDiffState();
+      renderDiff();
+      return diffData;
+    }
+
+    function setDiffOpen(flag) {
+      view.diffOpen = Boolean(flag);
+      renderDiffState();
+    }
+
+    function renderDiffState() {
+      const box = el(ids.diff);
+      if (box) box.classList?.toggle?.('hidden', !view.diffOpen);
+      el(ids.main)?.classList?.toggle?.('ms-diff-open', view.diffOpen);
+      renderReadState();
+    }
+
+    function wordsHtml(ops) {
+      return ops.map(([kind, token]) => kind === 'equal' ? escapeHtml(token)
+        : kind === 'delete' ? `<del>${escapeHtml(token)}</del>` : `<ins>${escapeHtml(token)}</ins>`).join('');
+    }
+
+    function renderDiff() {
+      const body = el(ids.diffBody);
+      const info = el(ids.diffInfo);
+      if (!body || !diffData) return;
+      const copy = (view.chapter?.history || []).find(row => row.stamp === diffData.stamp);
+      const removed = diffData.rows.filter(row => row.kind === 'delete').length;
+      const added = diffData.rows.filter(row => row.kind === 'insert').length;
+      const changed = diffData.rows.filter(row => row.kind === 'change').length;
+      if (info) info.textContent = `${copy?.name ? copy.name + ' · ' : ''}${formatStamp(diffData.stamp)} against the chapter now · ${formatWords(wordCount(diffData.before))} then, ${formatWords(wordCount(diffData.after))} now · ${changed} changed, ${removed} removed, ${added} added`;
+      body.innerHTML = diffData.rows.map((row, index) => {
+        if (row.kind === 'equal') return `<p class="ms-diff-equal">${escapeHtml(row.text)}</p>`;
+        if (row.kind === 'insert') return `<p class="ms-diff-insert"><ins>${escapeHtml(row.text)}</ins></p>`;
+        if (row.kind === 'delete') return `<div class="ms-diff-delete"><p><del>${escapeHtml(row.text)}</del></p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put this paragraph back at the cursor">Restore paragraph</button></div>`;
+        return `<div class="ms-diff-change"><p>${wordsHtml(row.words)}</p><button type="button" class="btn btn-ghost btn-sm" data-diff-restore="${index}" title="Put the earlier wording at the cursor">Restore earlier wording</button></div>`;
+      }).join('') || '<p class="ms-insights-empty">No differences.</p>';
+    }
+
+    async function restoreParagraph(index) {
+      const row = diffData?.rows[Number(index)];
+      if (!row || !view.chapter) return false;
+      const text = row.kind === 'change' ? row.before : row.text;
+      setDiffOpen(false);
+      editor.surface?.insertText?.(`\n\n${text}\n\n`);
+      announceInteraction('completed', 'Paragraph restored', 'The earlier paragraph is at the cursor; the chapter will save as usual.');
+      return true;
+    }
+
+    // ------------------------------------------------------------------
+    // Focus and sprints
+    // ------------------------------------------------------------------
+
+    function setFocus(flag) {
+      view.focusMode = Boolean(flag);
+      document.body?.classList?.toggle?.('manuscript-focus', view.focusMode);
+      const toggle = el(ids.focusToggle);
+      if (toggle) {
+        toggle.setAttribute?.('aria-pressed', view.focusMode ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', view.focusMode);
+      }
+      editor.surface?.refreshLenses?.();
+      if (view.focusMode) editor.surface?.focus?.();
+      return view.focusMode;
+    }
+
+    function focusActive() {
+      return view.focusMode;
+    }
+
+    async function startSprint() {
+      if (!view.chapter) return null;
+      if (view.sprint) { stopSprint(); return null; }
+      const answer = await requestTextInput({
+        title: 'Sprint', initial: '25 minutes, 500 words', confirmLabel: 'Start',
+        description: 'Minutes and a word goal. The status bar counts down and counts the words you add.',
+      });
+      if (!answer) return null;
+      const numbers = String(answer).match(/\d+/g) || [];
+      const minutes = Math.max(1, Math.min(180, Number(numbers[0]) || 25));
+      const goal = Math.max(0, Number(numbers[1]) || 0);
+      view.sprint = { endsAt: Date.now() + minutes * 60000, minutes, goal, startWords: wordCount(view.text), chapter: view.chapter.chapter };
+      tickSprint();
+      return view.sprint;
+    }
+
+    function stopSprint(finished = false) {
+      const sprint = view.sprint;
+      if (sprintTimer) { cancel(sprintTimer); sprintTimer = null; }
+      view.sprint = null;
+      renderSprint();
+      if (sprint && finished) {
+        const written = Math.max(0, wordCount(view.text) - sprint.startWords);
+        announceInteraction('completed', 'Sprint over', `${formatWords(written)} in ${sprint.minutes} minutes${sprint.goal ? ` (goal ${sprint.goal})` : ''}.`);
+      }
+    }
+
+    function tickSprint() {
+      if (!view.sprint) return;
+      if (Date.now() >= view.sprint.endsAt) { stopSprint(true); return; }
+      renderSprint();
+      sprintTimer = schedule(tickSprint, 1000);
+    }
+
+    function renderSprint() {
+      const status = el(ids.sprintStatus);
+      const toggle = el(ids.sprintToggle);
+      if (toggle) {
+        toggle.textContent = view.sprint ? 'Stop sprint' : 'Sprint';
+        toggle.classList?.toggle?.('active', Boolean(view.sprint));
+        toggle.disabled = !view.chapter;
+      }
+      if (!status) return;
+      if (!view.sprint) { status.textContent = ''; return; }
+      const left = Math.max(0, view.sprint.endsAt - Date.now());
+      const minutes = Math.floor(left / 60000);
+      const seconds = Math.floor((left % 60000) / 1000);
+      const written = Math.max(0, wordCount(view.text) - view.sprint.startWords);
+      status.textContent = `Sprint ${minutes}:${String(seconds).padStart(2, '0')} · ${written}${view.sprint.goal ? ` / ${view.sprint.goal}` : ''} words`;
+    }
+
+    // ------------------------------------------------------------------
+    // Daily goal
+    // ------------------------------------------------------------------
+
+    function today() {
+      const now = new Date(deps.now ? deps.now() : Date.now());
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    function goals() {
+      return currentBook()?.goals || { daily_words: 0, log: {} };
+    }
+
+    /* Count the words the author adds, chapter by chapter, towards today. */
+    function trackWords() {
+      if (!view.chapter) return;
+      const key = `${view.bookId}/${view.chapter.chapter}`;
+      const count = wordCount(view.text);
+      const previous = lastCount.has(key) ? lastCount.get(key) : count;
+      lastCount.set(key, count);
+      const delta = count - previous;
+      if (delta <= 0) return;
+      view.todayWritten += delta;
+      renderGoal();
+      if (goalTimer) cancel(goalTimer);
+      goalTimer = schedule(() => { goalTimer = null; logToday(); }, GOAL_DEBOUNCE_MS);
+    }
+
+    function resetTracking() {
+      if (view.chapter) lastCount.set(`${view.bookId}/${view.chapter.chapter}`, wordCount(view.text));
+    }
+
+    async function logToday() {
+      const book = currentBook();
+      if (!book || !view.todayWritten) return null;
+      const date = today();
+      const stored = Number((goals().log || {})[date] || 0);
+      const words = stored + view.todayWritten;
+      const written = view.todayWritten;
+      const result = await runCommand({ action: 'log_words', book: book.id, date, words }, { announceError: false });
+      if (result?.goals && currentBook()?.id === book.id) {
+        currentBook().goals = result.goals;
+        view.todayWritten = Math.max(0, view.todayWritten - written);
+        renderGoal();
+      }
+      return result;
+    }
+
+    async function setDailyGoal(value) {
+      const book = currentBook();
+      if (!book) return null;
+      const result = await runCommand({ action: 'set_goal', book: book.id, daily_words: Math.max(0, Math.floor(Number(value) || 0)) });
+      renderGoal();
+      return result;
+    }
+
+    function streak(log, target) {
+      let days = 0;
+      const date = new Date(deps.now ? deps.now() : Date.now());
+      for (let step = 0; step < 400; step += 1) {
+        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const words = Number(log[key] || 0) + (step === 0 ? view.todayWritten : 0);
+        if (words >= Math.max(1, target)) days += 1;
+        else if (step > 0 || words === 0) break;
+        date.setDate(date.getDate() - 1);
+      }
+      return days;
+    }
+
+    function renderGoal() {
+      const input = el(ids.goalWords);
+      const progress = el(ids.goalProgress);
+      const book = currentBook();
+      const current = goals();
+      if (input) {
+        input.disabled = !book;
+        if (String(input.value ?? '') !== String(current.daily_words || '')) input.value = current.daily_words || '';
+      }
+      if (!progress) return;
+      if (!book) { progress.textContent = ''; return; }
+      const done = Number((current.log || {})[today()] || 0) + view.todayWritten;
+      const run = streak(current.log || {}, current.daily_words);
+      progress.textContent = current.daily_words
+        ? `${done.toLocaleString()} of ${current.daily_words.toLocaleString()} words today${run ? ` · ${run}-day streak` : ''}`
+        : `${done.toLocaleString()} words today${run > 1 ? ` · ${run} days running` : ''}`;
+    }
+
+    // ------------------------------------------------------------------
+    // Shortcuts
+    // ------------------------------------------------------------------
+
+    function renderShortcuts() {
+      const dialog = el(ids.shortcutsDialog);
+      const body = dialog?.querySelector?.('[data-shortcuts]');
+      if (body) body.innerHTML = SHORTCUTS.map(([keys, what]) => `<tr><td><kbd>${escapeHtml(keys)}</kbd></td><td>${escapeHtml(what)}</td></tr>`).join('');
+    }
+
+    function openShortcuts() {
+      const dialog = el(ids.shortcutsDialog);
+      if (!dialog?.showModal) return false;
+      renderShortcuts();
+      dialog.showModal();
+      return true;
+    }
+
+    function onShortcut(event) {
+      if (event?.defaultPrevented || !view.chapter) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+      const key = String(event.key || '').toLowerCase();
+      if (key === 'f' && event.shiftKey) { event.preventDefault?.(); setFocus(!view.focusMode); return; }
+      if (key === 'f') { event.preventDefault?.(); setSideTab('search'); el(ids.bookSearch)?.focus?.(); return; }
+      if (key === 'g') { event.preventDefault?.(); findNext(); return; }
+      if (key === 'n' && event.altKey) { event.preventDefault?.(); addNote(); return; }
+      if (key === '/') { event.preventDefault?.(); openShortcuts(); }
+    }
+
+    // ------------------------------------------------------------------
+    // Wiring
+    // ------------------------------------------------------------------
+
+    function renderTools() {
+      renderNotes();
+      renderVersions();
+      renderGoal();
+      renderSprint();
+      const focus = el(ids.focusToggle);
+      if (focus) focus.disabled = !view.chapter;
+      const note = el(ids.noteAdd);
+      if (note) note.disabled = !view.chapter;
+    }
+
+    function bind() {
+      listen(el(ids.findNext), 'click', () => { findNext(); });
+      listen(el(ids.replaceOne), 'click', () => { replaceOne(); });
+      listen(el(ids.replaceAll), 'click', () => { replaceAllInChapterWithOptions(); });
+      listen(el(ids.replaceBook), 'click', () => { replaceInBook(); });
+      for (const id of [ids.findCase, ids.findWhole, ids.findRegex]) {
+        listen(el(id), 'change', () => { if (view.bookSearch) searchBook(); });
+      }
+      listen(el(ids.noteAdd), 'click', () => { addNote(); });
+      listen(el(ids.notesList), 'input', event => {
+        const box = event?.target;
+        if (box?.dataset?.noteText) scheduleNoteSave(box.dataset.noteText, box.value);
+      });
+      listen(el(ids.notesList), 'click', event => {
+        const go = event?.target?.closest?.('[data-note-go]');
+        if (go) { editor.surface?.selectNote?.(go.dataset.noteGo); return; }
+        const remove = event?.target?.closest?.('[data-note-delete]');
+        if (remove) deleteNote(remove.dataset.noteDelete);
+      });
+      listen(el(ids.versionsList), 'change', event => {
+        const input = event?.target;
+        if (input?.dataset?.versionName) nameVersion(input.dataset.versionName, input.value);
+      });
+      listen(el(ids.versionsList), 'click', event => {
+        const compare = event?.target?.closest?.('[data-version-compare]');
+        if (compare) { openDiff(compare.dataset.versionCompare); return; }
+        const restore = event?.target?.closest?.('[data-version-restore]');
+        if (restore) hub.restoreHistory?.(restore.dataset.versionRestore);
+      });
+      listen(el(ids.diffClose), 'click', () => { setDiffOpen(false); });
+      listen(el(ids.diffBody), 'click', event => {
+        const button = event?.target?.closest?.('[data-diff-restore]');
+        if (button) restoreParagraph(button.dataset.diffRestore);
+      });
+      listen(el(ids.focusToggle), 'click', () => { setFocus(!view.focusMode); });
+      listen(el(ids.sprintToggle), 'click', () => { startSprint(); });
+      listen(el(ids.goalWords), 'change', event => { setDailyGoal(event?.target?.value); });
+      listen(el(ids.shortcutsOpen), 'click', () => { openShortcuts(); });
+      listen(el(ids.shortcutsClose), 'click', () => { el(ids.shortcutsDialog)?.close?.(); });
+      listen(document, 'keydown', onShortcut);
+    }
+
+    function dispose() {
+      for (const timer of noteTimers.values()) cancel(timer);
+      noteTimers = new Map();
+      if (goalTimer) { cancel(goalTimer); goalTimer = null; }
+      if (sprintTimer) { cancel(sprintTimer); sprintTimer = null; }
+      if (view.focusMode) setFocus(false);
+      lastCount = new Map();
+    }
+
+    const tools = {
+      findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
+      addNote, deleteNote, saveNote, renderNotes,
+      renderVersions, nameVersion, openDiff, setDiffOpen, renderDiffState, diffMarkdown,
+      setFocus, focusActive, startSprint, stopSprint,
+      trackWords, resetTracking, setDailyGoal, renderGoal, logToday,
+      openShortcuts, renderTools,
+      bindTools: bind, disposeTools: dispose,
+    };
+    Object.assign(hub, tools);
+    return tools;
+  }
+
+  return Object.freeze({ create, diffTokens, diffMarkdown, SHORTCUTS });
+}));

@@ -106,22 +106,28 @@ const nodesWithEmbed = nodes.addBefore('image', 'embed', {
   },
 });
 
+// Paragraph styles an author picks by name; each is a class the editor,
+// the Read view and the exports interpret.
+export const PARAGRAPH_STYLES = ['plain', 'first', 'verse', 'letter', 'epigraph'];
+
 // Layout hints remain harmless Markdown comments outside Atlas.
 let layoutNodes = nodesWithEmbed;
 for (const name of ['paragraph', 'heading']) {
   const original = layoutNodes.get(name);
   layoutNodes = layoutNodes.update(name, {
     ...original,
-    attrs: { ...original.attrs, align: { default: null }, indent: { default: 0 } },
+    attrs: { ...original.attrs, align: { default: null }, indent: { default: 0 }, style: { default: null } },
     toDOM(node) {
-      return [name === 'heading' ? 'h' + node.attrs.level : 'p', {
-        style: `text-align:${node.attrs.align || 'inherit'};margin-left:${node.attrs.indent * 2}em`,
-      }, 0];
+      const attrs = { style: `text-align:${node.attrs.align || 'inherit'};margin-left:${node.attrs.indent * 2}em` };
+      if (node.attrs.style) attrs.class = `ms-style-${node.attrs.style}`;
+      return [name === 'heading' ? 'h' + node.attrs.level : 'p', attrs, 0];
     },
     parseDOM: original.parseDOM.map(rule => ({ ...rule, getAttrs(dom) {
       const previous = typeof rule.getAttrs === 'function' ? rule.getAttrs(dom) : rule.attrs || {};
+      const styled = /(?:^|\s)ms-style-([a-z]+)/.exec(dom.className || '');
       return { ...previous, align: ['left','center','right','justify'].includes(dom.style.textAlign) ? dom.style.textAlign : null,
-        indent: Math.min(4, Math.max(0, Math.round(parseFloat(dom.style.marginLeft) / 2) || 0)) };
+        indent: Math.min(4, Math.max(0, Math.round(parseFloat(dom.style.marginLeft) / 2) || 0)),
+        style: styled && PARAGRAPH_STYLES.includes(styled[1]) ? styled[1] : null };
     } })),
   });
 }
@@ -130,7 +136,24 @@ layoutNodes = layoutNodes.addBefore('horizontal_rule', 'page_break', {
   toDOM: () => ['div', { class: 'manuscript-page-break', 'data-page-break': '', contenteditable: 'false' }, 'Page break'],
   parseDOM: [{ tag: '[data-page-break]' }],
 });
-export const schema = new Schema({ nodes: layoutNodes, marks: markdownSchema.spec.marks });
+// A scene starts at `<!-- atlas:scene id=s3 -->` on its own line. The id is
+// the key for the scene's metadata in manuscript.json; the marker itself
+// carries nothing else so the Markdown stays readable anywhere.
+layoutNodes = layoutNodes.addBefore('horizontal_rule', 'scene_break', {
+  group: 'block', atom: true, selectable: true, draggable: true,
+  attrs: { id: { default: '' } },
+  toDOM: node => ['div', { class: 'manuscript-scene-break', 'data-scene-id': node.attrs.id, contenteditable: 'false' }, 'Scene'],
+  parseDOM: [{ tag: '[data-scene-id]', getAttrs: dom => ({ id: dom.getAttribute('data-scene-id') || '' }) }],
+});
+// A private note on a stretch of prose: `<!-- atlas:note id=n1 -->…<!-- /atlas:note -->`.
+// The note's text lives in manuscript.json; the mark only anchors it.
+const marksWithNote = markdownSchema.spec.marks.addToEnd('note', {
+  attrs: { id: { default: '' } },
+  inclusive: false,
+  parseDOM: [{ tag: 'span[data-note-id]', getAttrs: dom => ({ id: dom.getAttribute('data-note-id') || '' }) }],
+  toDOM: mark => ['span', { class: 'manuscript-note', 'data-note-id': mark.attrs.id }, 0],
+});
+export const schema = new Schema({ nodes: layoutNodes, marks: marksWithNote });
 
 // ---------------------------------------------------------------------
 // Markdown parsing: a markdown-it inline rule for [[...]]
@@ -167,11 +190,13 @@ function embedRule(state, silent) {
 export const markdownIt = MarkdownIt('commonmark', { html: false, typographer: false });
 markdownIt.block.ruler.before('paragraph', 'atlas_layout', (state, start, end, silent) => {
   const line = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]).trim();
-  const match = /^<!-- atlas:(pagebreak|layout align=(left|center|right|justify|inherit) indent=([0-4])) -->$/.exec(line);
+  const match = /^<!-- atlas:(pagebreak|scene id=([A-Za-z0-9_-]{1,40})|layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))?) -->$/.exec(line);
   if (!match) return false;
   if (!silent) {
-    const token = state.push(match[1] === 'pagebreak' ? 'atlas_pagebreak' : 'atlas_layout', '', 0);
-    token.meta = { align: match[2] === 'inherit' ? null : match[2], indent: Number(match[3] || 0) };
+    const kind = match[1] === 'pagebreak' ? 'atlas_pagebreak' : match[2] ? 'atlas_scene' : 'atlas_layout';
+    const token = state.push(kind, '', 0);
+    token.meta = { align: match[3] === 'inherit' ? null : match[3], indent: Number(match[4] || 0), id: match[2] || '',
+                   style: match[5] && match[5] !== 'plain' ? match[5] : null };
     token.map = [start, start + 1];
     state.line = start + 1;
   }
@@ -185,6 +210,29 @@ markdownIt.core.ruler.after('block', 'atlas_layout_attrs', state => {
     return false;
   });
 });
+const NOTE_OPEN_RE = /^<!-- atlas:note id=([A-Za-z0-9_-]{1,40}) -->/;
+const NOTE_CLOSE_RE = /^<!-- \/atlas:note -->/;
+function noteRule(state, silent) {
+  if (state.src.charCodeAt(state.pos) !== 0x3C /* < */) return false;
+  const rest = state.src.slice(state.pos);
+  const open = NOTE_OPEN_RE.exec(rest);
+  if (open) {
+    if (!silent) {
+      const token = state.push('atlas_note_open', 'span', 1);
+      token.meta = { id: open[1] };
+    }
+    state.pos += open[0].length;
+    return true;
+  }
+  const close = NOTE_CLOSE_RE.exec(rest);
+  if (close) {
+    if (!silent) state.push('atlas_note_close', 'span', -1);
+    state.pos += close[0].length;
+    return true;
+  }
+  return false;
+}
+markdownIt.inline.ruler.before('link', 'atlas_note', noteRule);
 markdownIt.inline.ruler.before('link', 'atlas_embed', embedRule);
 markdownIt.inline.ruler.before('link', 'wikilink', wikilinkRule);
 
@@ -198,7 +246,9 @@ function listIsTight(tokens, i) {
 export const parser = new MarkdownParser(schema, markdownIt, {
   blockquote: { block: 'blockquote' },
   paragraph: { block: 'paragraph', getAttrs: tok => tok.meta || {} },
+  atlas_note: { mark: 'note', getAttrs: tok => ({ id: (tok.meta && tok.meta.id) || '' }) },
   atlas_pagebreak: { node: 'page_break' },
+  atlas_scene: { node: 'scene_break', getAttrs: tok => ({ id: tok.meta.id }) },
   list_item: { block: 'list_item' },
   bullet_list: { block: 'bullet_list', getAttrs: (_, tokens, i) => ({ tight: listIsTight(tokens, i) }) },
   ordered_list: { block: 'ordered_list', getAttrs: (tok, tokens, i) => ({
@@ -224,14 +274,15 @@ export const parser = new MarkdownParser(schema, markdownIt, {
 // ---------------------------------------------------------------------
 
 function layoutHint(state, node) {
-  if (node.attrs.align || node.attrs.indent) {
-    state.write(`<!-- atlas:layout align=${node.attrs.align || 'inherit'} indent=${node.attrs.indent || 0} -->\n`);
+  if (node.attrs.align || node.attrs.indent || node.attrs.style) {
+    state.write(`<!-- atlas:layout align=${node.attrs.align || 'inherit'} indent=${node.attrs.indent || 0}${node.attrs.style ? ' style=' + node.attrs.style : ''} -->\n`);
   }
 }
 
 export const serializer = new MarkdownSerializer({
   ...defaultMarkdownSerializer.nodes,
   page_break(state, node) { state.write('<!-- atlas:pagebreak -->'); state.closeBlock(node); },
+  scene_break(state, node) { state.write(`<!-- atlas:scene id=${node.attrs.id} -->`); state.closeBlock(node); },
   paragraph(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.paragraph(state, node); },
   heading(state, node) { layoutHint(state, node); defaultMarkdownSerializer.nodes.heading(state, node); },
   wikilink(state, node) {
@@ -240,7 +291,14 @@ export const serializer = new MarkdownSerializer({
   embed(state, node) {
     state.write(`![[${node.attrs.target}${node.attrs.alias ? '|' + node.attrs.alias : ''}]]`);
   },
-}, defaultMarkdownSerializer.marks);
+}, {
+  ...defaultMarkdownSerializer.marks,
+  note: {
+    open: (_state, mark) => `<!-- atlas:note id=${mark.attrs.id} -->`,
+    close: '<!-- /atlas:note -->',
+    mixable: true, expelEnclosingWhitespace: true,
+  },
+});
 
 export function parseMarkdown(markdown) {
   return parser.parse(String(markdown || ''));
@@ -256,6 +314,14 @@ export function wikilinkNode(target, alias = null) {
 
 export function embedNode(target, alias = null) {
   return schema.nodes.embed.create({ target: String(target || ''), alias: alias || null });
+}
+
+export function sceneBreakNode(id) {
+  return schema.nodes.scene_break.create({ id: String(id || '') });
+}
+
+export function noteMark(id) {
+  return schema.marks.note.create({ id: String(id || '') });
 }
 
 export const VERSION = 3;

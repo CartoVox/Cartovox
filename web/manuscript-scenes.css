@@ -1,0 +1,90 @@
+/* Manuscript scenes: markers in the prose, the Chapter panel list and form, the Outline view. */
+
+/* The marker in the editor: an ornament with the scene's label. */
+.manuscript-scene-break { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 1.4em 0; user-select: none; }
+.manuscript-scene-rule { color: var(--ink-3); letter-spacing: 0.4em; font-family: var(--serif); }
+.manuscript-scene-label { border: 1px solid transparent; border-radius: var(--r-pill); padding: 2px 10px; background: transparent; color: var(--ink-3); font: 600 0.7rem/1.4 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
+.manuscript-scene-label:hover { color: var(--accent); border-color: var(--line); }
+.manuscript-prose .ProseMirror-selectednode.manuscript-scene-break { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.manuscript-scene-ornament { margin: 1.4em 0; text-align: center; color: var(--ink-3); letter-spacing: 0.4em; }
+
+/* Chapter panel: scene list and the selected scene's details. */
+.manuscript-scenes-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 0 6px; }
+.manuscript-scenes-head h3 { margin: 0; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+#manuscript-scenes-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.ms-scene-row { display: flex; align-items: stretch; gap: 4px; border-bottom: 1px solid var(--line); }
+.ms-scene-row .manuscript-scene { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 7px 6px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; border-radius: var(--r-sm); }
+.ms-scene-row .manuscript-scene span { color: var(--ink-3); font-size: 0.7rem; }
+.ms-scene-row .manuscript-scene:hover { background: var(--bg-hover); }
+.ms-scene-row.active .manuscript-scene { background: var(--bg-active); }
+.ms-scene-tools { display: flex; flex-direction: column; justify-content: center; }
+.ms-scene-tools .btn { padding: 0 6px; min-height: 0; height: 18px; font-size: 0.6rem; line-height: 1; }
+.manuscript-scene-empty { color: var(--ink-3); font-size: 0.75rem; padding: 6px 0; }
+.manuscript-scene-form { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.manuscript-scene-form h4 { margin: 0; font-size: 0.75rem; color: var(--ink-2); }
+.manuscript-scene-form label { display: grid; gap: 3px; font-size: 0.7rem; color: var(--ink-3); }
+.manuscript-scene-form input, .manuscript-scene-form textarea { width: 100%; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: 0.8rem; }
+.manuscript-scene-form .manuscript-plan-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.manuscript-scene-save { min-height: 1em; font-size: 0.7rem; color: var(--ink-3); }
+.manuscript-scene-position { color: var(--ink-3); font-size: 0.75rem; }
+
+/* Binder: scenes nested under a chapter row. */
+.manuscript-chapter-scenes { list-style: none; margin: 0 0 6px 30px; padding: 0; }
+.manuscript-chapter-scene { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font: inherit; font-size: 0.72rem; text-align: left; cursor: pointer; }
+.manuscript-chapter-scene span { color: var(--ink-3); white-space: nowrap; }
+.manuscript-chapter-scene:hover { background: var(--bg-hover); color: var(--ink); }
+.manuscript-chapter-scene.active { background: var(--bg-active); color: var(--ink); }
+.manuscript-chapter-beside { margin: 0 0 8px 30px; }
+.manuscript-chapters li { list-style: none; }
+
+/* Outline view: one card per chapter, one row per scene. */
+.manuscript-outline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.manuscript-outline-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.manuscript-outline-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: 0.75rem; }
+.manuscript-outline-view { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 48px; display: grid; gap: 14px; align-content: start; max-width: 1080px; }
+.ms-outline-chapter { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); padding: 12px 14px; }
+.ms-outline-chapter.active { border-color: var(--accent-line); }
+.ms-outline-chapter header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
+.ms-outline-chapter-open { display: inline-flex; align-items: baseline; gap: 8px; border: 0; background: transparent; color: var(--ink); font: 600 1rem/1.3 var(--display); cursor: pointer; padding: 0; }
+.ms-outline-chapter-open:hover strong { color: var(--accent); }
+.ms-outline-chapter-meta { color: var(--ink-3); font-size: 0.75rem; }
+.ms-outline-synopsis { margin: 0 0 8px; color: var(--ink-2); font-size: 0.8rem; line-height: 1.5; }
+.ms-outline-scenes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.ms-outline-scene-open { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-panel); color: var(--ink); font: inherit; font-size: 0.78rem; text-align: left; cursor: pointer; }
+.ms-outline-scene-open:hover { border-color: var(--accent-line); }
+.ms-outline-scene.active .ms-outline-scene-open { border-color: var(--accent); }
+.ms-outline-scene-open p { margin: 0; color: var(--ink-2); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.ms-outline-empty { color: var(--ink-3); font-size: 0.75rem; }
+.ms-outline-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-scene-chip { display: inline-block; padding: 1px 7px; border-radius: var(--r-pill); background: var(--bg-sunken); color: var(--ink-3); font-size: 0.68rem; }
+.ms-scene-words { margin-left: auto; }
+.ms-outline-open .manuscript-format { display: none; }
+
+/* Place picker and the world card under the scene form. */
+.manuscript-scene-place { position: relative; }
+.manuscript-scene-place-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 30; margin: 2px 0 0; padding: 4px; list-style: none; border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.manuscript-scene-place-results button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; font-size: 0.78rem; text-align: left; cursor: pointer; }
+.manuscript-scene-place-results button span { color: var(--ink-3); font-size: 0.7rem; }
+.manuscript-scene-place-results button:hover { background: var(--bg-hover); }
+.manuscript-scene-when-row { grid-template-columns: 1fr 1fr 1fr; }
+.manuscript-scene-world { display: grid; gap: 8px; font-size: 0.75rem; }
+.ms-world-note { margin: 0; color: var(--ink-3); }
+.ms-world-note.is-error { color: var(--danger); }
+.ms-world-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--line); }
+.ms-world-head strong { font-size: 0.85rem; }
+.ms-world-head > span { color: var(--ink-3); }
+.ms-world-tools { margin-left: auto; display: flex; gap: 4px; }
+.ms-world-group h5 { margin: 0 0 4px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--ink-3); }
+.ms-world-fact { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px dashed var(--line); }
+.ms-world-fact span { color: var(--ink-3); }
+.ms-world-fact strong { font-weight: 500; text-align: right; }
+.ms-world-next { margin: 4px 0 0; padding-left: 16px; color: var(--ink-2); }
+.ms-world-lexicon { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ms-world-prose { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ms-world-prose li { display: flex; gap: 6px; align-items: flex-start; }
+.ms-world-prose li span { flex: 1; color: var(--ink-2); line-height: 1.4; }
+
+/* Mentions: the world's names, underlined faintly; Ctrl/Cmd-click opens them. */
+.ms-mention { border-bottom: 1px dotted var(--accent-line); cursor: help; }
+.ms-check-travel strong, .ms-check-order strong, .ms-check-climate strong { color: var(--ink); }
+.ms-character-actions { margin-top: 6px; }

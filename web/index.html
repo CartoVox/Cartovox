@@ -191,6 +191,9 @@
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/map-dock.css">
   <link rel="stylesheet" href="/manuscript-design.css">
+  <link rel="stylesheet" href="/manuscript-insights.css">
+  <link rel="stylesheet" href="/manuscript-scenes.css">
+  <link rel="stylesheet" href="/manuscript-tools.css">
 </head>
 <body class="dark-theme" data-active-workspace="home" data-world-state="empty">
 
@@ -3722,11 +3725,15 @@
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
             <div class="manuscript-book-tools">
               <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Read the whole book and print it with your book settings">Read book</button>
+              <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, sentence rhythm, reused words, dialogue and tags for the chapter, the book or the series">Insights</button>
+              <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Every chapter and scene of the book on one page">Outline</button>
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
                 <option value="">Export book…</option>
                 <option value="docx">Word document (.docx)</option>
                 <option value="markdown">Markdown (.md)</option>
                 <option value="scrivener">Scrivener package (.zip)</option>
+                <option value="html">Web page (.html)</option>
+                <option value="epub">E-book (.epub)</option>
               </select>
             </div>
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
@@ -3745,6 +3752,8 @@
                   <h2 id="manuscript-title"></h2>
                   <span class="manuscript-words" id="manuscript-words"></span>
                   <span class="manuscript-session" id="manuscript-session"></span>
+                  <span class="manuscript-scene-position" id="manuscript-scene-position" aria-live="polite"></span>
+                  <span class="manuscript-sprint-status" id="manuscript-sprint-status" aria-live="polite"></span>
                   <span class="manuscript-save-state" id="manuscript-status" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-tools">
@@ -3765,7 +3774,8 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-format="quote" title="Quote">“ ”</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="list" title="List">•</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="numbered" title="Numbered list">1.</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Scene break">* * *</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Start a new scene here (a marker Atlas tracks)">Scene</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Plain rule (* * *)">* * *</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a vault page: type [[ and a name">[[ ]]</button>
                 <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm">Link…</button>
                 <details class="ms-layout-menu"><summary>Place text</summary><div>
@@ -3776,6 +3786,22 @@
                   <button type="button" data-format="indent">Indent block</button>
                   <button type="button" data-format="outdent">Outdent block</button>
                   <button type="button" data-format="pagebreak">Page break</button>
+                  <button type="button" data-format="style-plain">Style: plain</button>
+                  <button type="button" data-format="style-first">Style: first paragraph</button>
+                  <button type="button" data-format="style-verse">Style: verse</button>
+                  <button type="button" data-format="style-letter">Style: letter</button>
+                  <button type="button" data-format="style-epigraph">Style: epigraph</button>
+                </div></details>
+                <button type="button" id="manuscript-note-add-toolbar" class="btn btn-ghost btn-sm" data-tool="note" title="Leave a note on the selected words (Ctrl/Cmd+Alt+N)">Note</button>
+                <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Only the writing: dim other paragraphs and hide the rails (Ctrl/Cmd+Shift+F)">Focus</button>
+                <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="A timed sprint with a word goal">Sprint</button>
+                <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)">?</button>
+                <details class="ms-lens-menu" id="manuscript-lens-menu"><summary>Lenses</summary><div>
+                  <label><input type="checkbox" id="manuscript-lens-rhythm" data-lens="rhythm">Sentence rhythm</label>
+                  <label><input type="checkbox" id="manuscript-lens-dialogue" data-lens="dialogue">Dialogue</label>
+                  <label><input type="checkbox" id="manuscript-lens-overused" data-lens="overused">Overused words</label>
+                  <label><input type="checkbox" id="manuscript-lens-tags" data-lens="tags">Dialogue tags</label>
+                  <label><input type="checkbox" id="manuscript-lens-mentions" data-lens="mentions">World names</label>
                 </div></details>
                 <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled>
                   <option value="">Insert map…</option>
@@ -3808,11 +3834,15 @@
                     <button type="button" role="tab" data-side-tab="world" aria-selected="false">World</button>
                     <button type="button" role="tab" data-side-tab="search" aria-selected="false">Find</button>
                     <button type="button" role="tab" data-side-tab="style" aria-selected="false">Style</button>
-                    <button type="button" role="tab" data-side-tab="checks" aria-selected="false">Checks</button>
+                    <button type="button" role="tab" data-side-tab="insights" aria-selected="false">Insights</button>
                     <button type="button" role="tab" data-side-tab="trash" aria-selected="false">Trash</button>
                   </div>
                   <form id="manuscript-side-plan" class="manuscript-side-plan" aria-label="Chapter plan" onsubmit="return false">
                     <p class="manuscript-side-lead">Keep the scene-level intent beside the prose. These notes stay in the manuscript manifest and do not appear in exports.</p>
+                    <div class="manuscript-goal">
+                      <label><span>Daily goal (words)</span><input id="manuscript-goal-words" type="number" min="0" step="50" inputmode="numeric" placeholder="No daily goal"></label>
+                      <div id="manuscript-goal-progress" class="manuscript-goal-progress" role="status" aria-live="polite"></div>
+                    </div>
                     <div class="manuscript-plan-row">
                       <label><span>Status</span>
                         <select id="manuscript-chapter-status" aria-label="Chapter status">
@@ -3833,8 +3863,34 @@
                     <label><span>Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, revisions, research"></textarea></label>
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm">＋ Scene</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" title="Start a new scene at the cursor">＋ Scene break</button></div>
                       <ol id="manuscript-scenes-list"></ol>
+                      <div id="manuscript-scene-form" class="manuscript-scene-form hidden">
+                        <h4 id="manuscript-scene-heading">Scene</h4>
+                        <label><span>Title</span><input id="manuscript-scene-title" type="text" maxlength="120" placeholder="What this scene is called"></label>
+                        <label><span>Point of view</span><input id="manuscript-scene-pov" type="text" maxlength="160" placeholder="Whose eyes"></label>
+                        <label class="manuscript-scene-place"><span>Place</span>
+                          <input id="manuscript-scene-location" type="text" maxlength="160" placeholder="Search the world, or type a place" autocomplete="off">
+                          <ul id="manuscript-scene-place-results" class="manuscript-scene-place-results hidden" role="listbox" aria-label="Places in the world"></ul>
+                        </label>
+                        <div class="manuscript-plan-row manuscript-scene-when-row">
+                          <label><span>Day of year</span><input id="manuscript-scene-day" type="number" min="1" step="1" inputmode="numeric" placeholder="1–365"></label>
+                          <label><span>Hour</span><input id="manuscript-scene-hour" type="number" min="0" max="47" step="1" inputmode="numeric" placeholder="0–23"></label>
+                          <label><span>Year</span><input id="manuscript-scene-year" type="number" step="1" inputmode="numeric" placeholder="optional"></label>
+                        </div>
+                        <label><span>When, in words</span><input id="manuscript-scene-when" type="text" maxlength="160" placeholder="The morning after the festival"></label>
+                        <label><span>Summary</span><textarea id="manuscript-scene-summary" maxlength="4000" rows="3" placeholder="What happens, in a line or two"></textarea></label>
+                        <div class="manuscript-scene-save" id="manuscript-scene-save" role="status" aria-live="polite"></div>
+                        <div id="manuscript-scene-world" class="manuscript-scene-world" aria-live="polite"></div>
+                      </div>
+                    </section>
+                    <section class="manuscript-scenes" aria-labelledby="manuscript-notes-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-notes-title">Notes</h3><button type="button" id="manuscript-note-add" class="btn btn-ghost btn-sm" title="Leave a note on the selected words (Ctrl/Cmd+Alt+N)">＋ Note</button></div>
+                      <ol id="manuscript-notes-list"></ol>
+                    </section>
+                    <section class="manuscript-scenes" aria-labelledby="manuscript-versions-title">
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-versions-title">Versions</h3></div>
+                      <ol id="manuscript-versions-list"></ol>
                     </section>
                     <div class="manuscript-plan-actions">
                       <button type="button" id="manuscript-move-up" class="btn btn-ghost btn-sm">Move up</button>
@@ -3882,13 +3938,23 @@
                   <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find in book">
                     <p class="manuscript-side-lead">Search every chapter, synopsis, point of view, setting, label, and private note in this book.</p>
                     <label><span>Find in book</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…"></label>
+                    <div class="manuscript-find-options" role="group" aria-label="Find options">
+                      <label><input type="checkbox" id="manuscript-find-case">Match case</label>
+                      <label><input type="checkbox" id="manuscript-find-whole">Whole words</label>
+                      <label><input type="checkbox" id="manuscript-find-regex">Regular expression</label>
+                    </div>
                     <div id="manuscript-search-summary" class="manuscript-search-summary" role="status" aria-live="polite"></div>
                     <ol id="manuscript-search-results" class="manuscript-search-results"></ol>
                     <hr>
-                    <p class="manuscript-side-lead">Replace exact text in the open chapter. You will see the unsaved result before it is saved.</p>
+                    <p class="manuscript-side-lead">Replace in the open chapter (you see the result before it saves) or across the whole book (every changed chapter keeps its previous text in history).</p>
                     <label><span>Find</span><input id="manuscript-replace-find" type="text"></label>
                     <label><span>Replace with</span><input id="manuscript-replace-with" type="text"></label>
-                    <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm">Replace all in chapter</button>
+                    <div class="manuscript-find-actions">
+                      <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Select the next match in this chapter (Ctrl/Cmd+G)">Find next</button>
+                      <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm" title="Replace the selected match and find the next">Replace</button>
+                      <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm">Replace all in chapter</button>
+                      <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm danger">Replace in whole book…</button>
+                    </div>
                   </section>
                   <form id="manuscript-side-style" class="manuscript-side-style hidden" aria-label="Book style" onsubmit="return false">
                     <p class="manuscript-side-lead">Set the writing view and the pages readers will see. Editor zoom stays on this computer; the other choices travel with the book.</p>
@@ -4004,10 +4070,16 @@
                       <label><span>World card in Library</span><select id="manuscript-showcase"><option value="none">Default physical relief</option><option value="book">This book cover</option><option value="map">This cover map only</option></select></label>
                     </fieldset>
                   </form>
-                  <div id="manuscript-side-checks" class="manuscript-side-checks hidden">
-                    <p class="manuscript-side-lead">Check links and map references against the world, and review chapter word-target progress.</p>
-                    <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm">Run checks</button>
-                    <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
+                  <div id="manuscript-side-insights" class="manuscript-side-insights hidden">
+                    <p class="manuscript-side-lead">How the prose reads: counts, sentence rhythm, reused words, dialogue and its tags, for this chapter, the book or every book.</p>
+                    <div id="manuscript-insights-scope" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
+                    <div id="manuscript-insights-body" class="manuscript-insights-body"></div>
+                    <div id="manuscript-side-checks" class="manuscript-side-checks ms-insights-section">
+                      <h4>Continuity</h4>
+                      <p class="manuscript-side-lead">Check links and map references against the world, and review chapter word-target progress.</p>
+                      <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm">Run checks</button>
+                      <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
+                    </div>
                   </div>
                   <section id="manuscript-side-trash" class="manuscript-side-trash hidden" aria-label="Manuscript trash">
                     <p class="manuscript-side-lead">Books and chapters remain here until you restore them. Atlas never empties this trash automatically.</p>
@@ -4024,11 +4096,39 @@
                 </div>
                 <div class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The whole book"></div>
               </div>
+              <div class="manuscript-insights hidden" id="manuscript-insights" aria-label="Prose insights">
+                <div class="manuscript-insights-bar">
+                  <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
+                  <span class="manuscript-insights-info" id="manuscript-insights-info" role="status" aria-live="polite"></span>
+                  <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Write the tables as CSV, Markdown and JSON under renders/manuscript in the world folder" disabled>Save report</button>
+                </div>
+                <div class="manuscript-insights-view" id="manuscript-insights-view"></div>
+              </div>
+              <div class="manuscript-diff hidden" id="manuscript-diff" aria-label="Compare versions">
+                <div class="manuscript-diff-bar">
+                  <button type="button" id="manuscript-diff-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <span class="manuscript-diff-info" id="manuscript-diff-info" role="status" aria-live="polite"></span>
+                </div>
+                <div class="manuscript-diff-view" id="manuscript-diff-body"></div>
+              </div>
+              <div class="manuscript-outline hidden" id="manuscript-outline" aria-label="Book outline">
+                <div class="manuscript-outline-bar">
+                  <button type="button" id="manuscript-outline-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <span class="manuscript-outline-info" id="manuscript-outline-info" role="status" aria-live="polite"></span>
+                </div>
+                <div class="manuscript-outline-view" id="manuscript-outline-body"></div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
+      <dialog id="manuscript-shortcuts-dialog" class="manuscript-shortcuts" aria-labelledby="manuscript-shortcuts-title">
+        <h3 id="manuscript-shortcuts-title">Keyboard shortcuts</h3>
+        <table><tbody data-shortcuts></tbody></table>
+        <button type="button" id="manuscript-shortcuts-close" class="btn btn-primary btn-sm">Close</button>
+      </dialog>
       <dialog id="manuscript-insert-dialog" class="ms-insert-dialog" aria-labelledby="manuscript-insert-title">
         <h2 id="manuscript-insert-title">Map and caption</h2>
         <div id="manuscript-figure-fields">
@@ -4955,6 +5055,18 @@
   <script src="campaign.js"></script>
   <script src="chronicle.js"></script>
   <script src="gazetteer.js"></script>
+  <script src="prose-analysis.js"></script>
+  <script src="manuscript-text.js"></script>
+  <script src="manuscript-store.js"></script>
+  <script src="manuscript-surface.js"></script>
+  <script src="manuscript-binder.js"></script>
+  <script src="manuscript-world.js"></script>
+  <script src="manuscript-panels.js"></script>
+  <script src="manuscript-read.js"></script>
+  <script src="manuscript-charts.js"></script>
+  <script src="manuscript-insights.js"></script>
+  <script src="manuscript-scenes.js"></script>
+  <script src="manuscript-tools.js"></script>
   <script src="manuscript.js"></script>
   <script src="regional-projects.js"></script>
   <script src="lore-editor.js"></script>

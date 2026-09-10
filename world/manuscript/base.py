@@ -1,0 +1,106 @@
+"""Constants, bounds and the errors the manuscript raises."""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any
+
+
+SCHEMA_VERSION = 3
+NOVELS_DIR = os.path.join("codex", "novels")
+MANIFEST_NAME = "manuscript.json"
+HISTORY_DIR = ".history"
+TRASH_DIR = ".trash"
+TRASH_META = "trash.json"
+HISTORY_KEEP = 50
+MAX_TITLE_CHARS = 120
+MAX_SYNOPSIS_CHARS = 4_000
+MAX_NOTES_CHARS = 8_000
+MAX_DETAIL_CHARS = 160
+MAX_LABELS = 12
+MAX_LABEL_CHARS = 40
+MAX_CHAPTER_BYTES = 4 * 1024 * 1024
+MAX_CHAPTER_BATCH = 500
+MAX_TARGET_WORDS = 10_000_000
+STATUSES = ("outline", "draft", "revising", "done")
+DEFAULT_STATUS = "draft"
+
+# How a book is set: the author's typesetting choices, saved with the book so
+# the editor, the read view and the exports agree. Every field is an
+# enumeration or a bounded number; nothing here is free-form except names.
+STYLE_CHOICES: dict[str, tuple[str, ...]] = {
+    "font": ("georgia", "palatino", "baskerville", "times", "charter", "inter", "mono"),
+    "heading_font": ("display", "serif", "sans"),
+    "line_height": ("1.5", "1.65", "1.8", "2"),
+    "measure": ("narrow", "normal", "wide", "full"),
+    "paragraphs": ("spaced", "indent", "both"),
+    "page_margin": ("narrow", "normal", "wide"),
+    "header": ("author-title", "author", "title", "chapter", "custom", "none"),
+    "footer": ("page", "page-title", "custom", "none"),
+    "page_size": ("letter", "a4", "trade"),
+    "text_align": ("left", "center", "right", "justify"),
+    "heading_align": ("left", "center", "right"),
+    "header_align": ("left", "center", "right"),
+    "footer_align": ("left", "center", "right"),
+    "cover_position": ("top", "center", "bottom"),
+    "cover_align": ("left", "center", "right"),
+    "cover_fit": ("cover", "contain"),
+}
+STYLE_DEFAULTS: dict[str, Any] = {
+    "author": "",
+    "subtitle": "",
+    "font": "georgia",
+    "heading_font": "display",
+    "font_size": 17,
+    "line_height": "1.65",
+    "measure": "normal",
+    "paragraphs": "spaced",
+    "page_margin": "normal",
+    "header": "author-title",
+    "footer": "page",
+    "page_size": "letter",
+    "chapter_numbers": True,
+    "text_align": "left", "heading_align": "center",
+    "header_align": "center", "footer_align": "center",
+    "header_text": "", "footer_text": "", "page_start": 1,
+    "cover_enabled": True, "cover_title": "", "cover_image": "",
+    "cover_position": "center", "cover_align": "center", "cover_fit": "cover",
+    "cover_background": "#183544", "cover_color": "#fff7e6", "cover_shade": 40,
+    "cover_title_size": 44,
+}
+MIN_FONT_SIZE, MAX_FONT_SIZE = 13, 26
+DOCX_FIGURE_MAX_PX = 2400
+PAGE_SIZES_TWIPS = {"letter": (12240, 15840), "a4": (11906, 16838), "trade": (8640, 12960)}
+PAGE_MARGINS_TWIPS = {"narrow": 720, "normal": 1080, "wide": 1440}
+DOCX_FONTS = {
+    "georgia": "Georgia", "palatino": "Palatino Linotype",
+    "baskerville": "Baskerville", "times": "Times New Roman",
+    "charter": "Charter", "inter": "Inter", "mono": "Courier Prime",
+}
+EXPORT_FORMATS = ("docx", "markdown", "scrivener", "html", "epub")
+EXPORT_DIR = os.path.join("renders", "manuscript")
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+FIGURE_RE = re.compile(r"^(?:[0-9]{2}_[a-z0-9_]+|plates/[A-Za-z0-9_.-]+|city_plans/[A-Za-z0-9_.-]+|renders/manuscript/figures/[A-Za-z0-9_.-]+)\.png$")
+
+_WORD_RE = re.compile(r"[^\W_]+(?:['’\-][^\W_]+)*", re.UNICODE)
+_UNSAFE_RE = re.compile(r"[\\/:*?\"<>|\x00-\x1f\x7f]+")
+
+
+class ManuscriptError(ValueError):
+    """A request the manuscript cannot honour; the message is for the author."""
+
+
+class ManuscriptNotFound(KeyError):
+    """A book or chapter that does not exist."""
+
+    def __str__(self) -> str:  # KeyError quotes its argument otherwise.
+        return str(self.args[0]) if self.args else "Not found"
+
+
+class ManuscriptConflict(ManuscriptError):
+    """The chapter changed since the client loaded it."""
+
+    def __init__(self, message: str, current: dict[str, Any]):
+        super().__init__(message)
+        self.current = current
