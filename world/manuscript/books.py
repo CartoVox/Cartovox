@@ -1,0 +1,911 @@
+"""Books and chapters: reads, mutations and the action dispatcher."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import time
+from typing import Any, Iterable, Mapping
+from ..manifest import atomic_write_json, read_json
+from .base import (
+    HISTORY_DIR,
+    HISTORY_KEEP,
+    MANIFEST_NAME,
+    MAX_CHAPTER_BATCH,
+    MAX_CHAPTER_BYTES,
+    MAX_DETAIL_CHARS,
+    MAX_NOTES_CHARS,
+    MAX_SYNOPSIS_CHARS,
+    MAX_TARGET_WORDS,
+    MAX_TITLE_CHARS,
+    ManuscriptConflict,
+    ManuscriptError,
+    ManuscriptNotFound,
+    SCHEMA_VERSION,
+    STATUSES,
+    STYLE_DEFAULTS,
+    TRASH_DIR,
+    TRASH_META,
+)
+from .metrics import count_words
+from .storage import (
+    _atomic_write_text,
+    _book_dir,
+    _book_summary,
+    _chapter_path,
+    _chapter_summary,
+    _clean_detail,
+    _find_chapter,
+    _history_key,
+    _inside,
+    _load_manifest,
+    _move_to_trash,
+    _normalise_chapter,
+    _normalise_labels,
+    _novels_root,
+    _read_text,
+    _record_history,
+    _save_manifest,
+    _stamp,
+    _trash_folder,
+    _version,
+    _write_trash_meta,
+    clean_title,
+    list_manuscript_trash,
+    normalise_style,
+    scene_rows,
+)
+
+
+def list_manuscript(world_dir: str) -> dict[str, Any]:
+    """Every book in the world, newest edit first, with chapter summaries."""
+    root = _novels_root(world_dir)
+    books = []
+    if os.path.isdir(root):
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            if name.startswith((".", "_")) or not os.path.isdir(folder):
+                continue
+            if not os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
+                continue
+            try:
+                books.append(_book_summary(folder))
+            except (ManuscriptNotFound, ManuscriptError, OSError):
+                continue
+    books.sort(key=lambda row: (-row["updated_at"], row["title"].casefold()))
+    return {
+        "schema_version": SCHEMA_VERSION, "showcase": book_showcase(world_dir),
+        "books": books,
+        "trash": list_manuscript_trash(world_dir),
+        "statuses": list(STATUSES),
+        "limits": {
+            "max_title_chars": MAX_TITLE_CHARS,
+            "max_chapter_bytes": MAX_CHAPTER_BYTES,
+            "history_keep": HISTORY_KEEP,
+        },
+    }
+
+
+def _history_rows(book_dir: str, row: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Every kept copy of a chapter, newest first, with any name given to it."""
+    history_dir = os.path.join(book_dir, HISTORY_DIR, row["file"])
+    rows: list[dict[str, Any]] = []
+    if not os.path.isdir(history_dir):
+        return rows
+    names = [name for name in os.listdir(history_dir) if name.endswith(".md")]
+    for name in sorted(names, key=_history_key, reverse=True):
+        full = os.path.join(history_dir, name)
+        try:
+            size = os.path.getsize(full)
+        except OSError:
+            continue
+        rows.append({"stamp": name[:-3], "bytes": size, "name": (row.get("snapshots") or {}).get(name[:-3], "")})
+    return rows
+
+
+def read_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
+    """One chapter's text, version and history listing."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    path = os.path.join(book_dir, row["file"] + ".md")
+    text = _read_text(path)
+    history_dir = os.path.join(book_dir, HISTORY_DIR, row["file"])
+    history = []
+    if os.path.isdir(history_dir):
+        names = [name for name in os.listdir(history_dir) if name.endswith(".md")]
+        for name in sorted(names, key=_history_key, reverse=True):
+            full = os.path.join(history_dir, name)
+            try:
+                size = os.path.getsize(full)
+            except OSError:
+                continue
+            history.append({"stamp": name[:-3], "bytes": size,
+                            "name": (row.get("snapshots") or {}).get(name[:-3], "")})
+    return {
+        "book": os.path.basename(book_dir),
+        "book_title": manifest["title"],
+        "chapter": row["file"],
+        "title": row["title"],
+        "status": row["status"],
+        "target_words": row["target_words"],
+        "synopsis": row["synopsis"],
+        "pov": row["pov"],
+        "setting": row["setting"],
+        "notes": row["notes"],
+        "labels": row["labels"],
+        "scenes": scene_rows(text, row.get("scenes")),
+        "annotations": row.get("annotations") or [],
+        "updated_at": row["updated_at"],
+        "markdown": text,
+        "words": count_words(text),
+        "version": _version(text),
+        "history": history,
+    }
+
+
+def read_history(world_dir: str, book: Any, chapter: Any, stamp: Any) -> dict[str, Any]:
+    """One earlier copy of a chapter, read-only."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    name = str(stamp or "").strip()
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}\.[0-9]{3}(?:-[0-9]+)?", name):
+        raise ManuscriptError("History copy is not recognised")
+    path = os.path.join(book_dir, HISTORY_DIR, row["file"], name + ".md")
+    if not os.path.isfile(path):
+        raise ManuscriptNotFound("History copy not found")
+    text = _read_text(path)
+    return {"book": os.path.basename(book_dir), "chapter": row["file"],
+            "stamp": name, "markdown": text, "words": count_words(text),
+            "version": _version(text)}
+def create_book(world_dir: str, title: Any) -> dict[str, Any]:
+    stem = clean_title(title, what="Book")
+    book_dir = _book_dir(world_dir, stem, must_exist=False)
+    if os.path.exists(book_dir):
+        raise ManuscriptError("A book with that name already exists")
+    os.makedirs(book_dir)
+    now = int(time.time())
+    _save_manifest(book_dir, {"title": stem, "created_at": now,
+                              "style": dict(STYLE_DEFAULTS), "chapters": []})
+    return _book_summary(book_dir)
+
+
+def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    stem = clean_title(title, what="Book")
+    target = _book_dir(world_dir, stem, must_exist=False)
+    manifest = _load_manifest(book_dir)
+    if os.path.realpath(target) != os.path.realpath(book_dir):
+        if os.path.exists(target):
+            raise ManuscriptError("A book with that name already exists")
+        os.rename(book_dir, target)
+        book_dir = target
+    manifest["title"] = stem
+    _save_manifest(book_dir, manifest)
+    showcase_path = os.path.join(_novels_root(world_dir), SHOWCASE_FILE)
+    showcase = read_json(showcase_path, {}) or {}
+    if showcase.get("book") == str(book):
+        showcase["book"] = os.path.basename(target)
+        atomic_write_json(showcase_path, showcase)
+    return _book_summary(book_dir)
+
+
+def delete_book(world_dir: str, book: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    moved = _move_to_trash(world_dir, book_dir, os.path.basename(book_dir))
+    _write_trash_meta(moved, {
+        "kind": "book", "book": os.path.basename(book_dir),
+        "title": manifest["title"],
+    })
+    return {"deleted": os.path.basename(book_dir),
+            "trash": os.path.relpath(moved, world_dir).replace(os.sep, "/")}
+
+
+def create_chapters(world_dir: str, book: Any,
+                    chapters: Iterable[Mapping[str, Any]], *,
+                    after: Any = None) -> dict[str, Any]:
+    """Create an ordered batch and publish it with one manifest replace."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    incoming = list(chapters)
+    if not incoming:
+        raise ManuscriptError("Add at least one chapter")
+    if len(incoming) > MAX_CHAPTER_BATCH:
+        raise ManuscriptError(f"Cannot add more than {MAX_CHAPTER_BATCH} chapters at once")
+    used = {row["file"].casefold() for row in manifest["chapters"]}
+    prepared: list[tuple[str, str, str, dict[str, Any]]] = []
+    updated_at = int(time.time())
+    for chapter in incoming:
+        if not isinstance(chapter, Mapping):
+            raise ManuscriptError("Each chapter needs a title and text")
+        stem = clean_title(chapter.get("title"), what="Chapter")
+        path = _chapter_path(book_dir, stem)
+        if stem.casefold() in used or os.path.exists(path):
+            raise ManuscriptError("A chapter with that name already exists")
+        text = str(chapter.get("markdown") or "")
+        if len(text.encode("utf-8")) > MAX_CHAPTER_BYTES:
+            raise ManuscriptError(f"{stem} is larger than 4 MB")
+        used.add(stem.casefold())
+        row = _normalise_chapter({
+            "file": stem, "title": stem, "updated_at": updated_at,
+        })
+        prepared.append((stem, path, text, row))
+
+    position = len(manifest["chapters"])
+    if after:
+        anchor = clean_title(after, what="Chapter")
+        for index, existing in enumerate(manifest["chapters"]):
+            if existing["file"].casefold() == anchor.casefold():
+                position = index + 1
+                break
+    written: list[str] = []
+    try:
+        for _stem, path, text, _row in prepared:
+            _atomic_write_text(path, text)
+            written.append(path)
+        manifest["chapters"][position:position] = [row for _, _, _, row in prepared]
+        _save_manifest(book_dir, manifest)
+    except Exception:
+        for path in written:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        raise
+    return _book_summary(book_dir)
+
+
+def create_chapter(world_dir: str, book: Any, title: Any, *,
+                   after: Any = None, markdown: str = "") -> dict[str, Any]:
+    return create_chapters(
+        world_dir, book, [{"title": title, "markdown": markdown}], after=after)
+
+
+def rename_chapter(world_dir: str, book: Any, chapter: Any, title: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    stem = clean_title(title, what="Chapter")
+    source = os.path.join(book_dir, row["file"] + ".md")
+    target = _chapter_path(book_dir, stem)
+    if stem.casefold() != row["file"].casefold():
+        if os.path.exists(target) or any(
+                other["file"].casefold() == stem.casefold()
+                for other in manifest["chapters"] if other is not row):
+            raise ManuscriptError("A chapter with that name already exists")
+    if os.path.realpath(source) != os.path.realpath(target):
+        os.rename(source, target)
+        history_source = os.path.join(book_dir, HISTORY_DIR, row["file"])
+        if os.path.isdir(history_source):
+            history_target = os.path.join(book_dir, HISTORY_DIR, stem)
+            if not os.path.exists(history_target):
+                os.rename(history_source, history_target)
+    row["file"] = stem
+    row["title"] = stem
+    row["updated_at"] = int(time.time())
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def set_chapter_status(world_dir: str, book: Any, chapter: Any, status: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    value = str(status or "").strip().lower()
+    if value not in STATUSES:
+        raise ManuscriptError("Status must be one of " + ", ".join(STATUSES))
+    row["status"] = value
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def set_chapter_target(world_dir: str, book: Any, chapter: Any, target: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    try:
+        value = int(target or 0)
+    except (TypeError, ValueError) as exc:
+        raise ManuscriptError("Target must be a whole number of words") from exc
+    if value < 0 or value > MAX_TARGET_WORDS:
+        raise ManuscriptError("Target must be between 0 and 10,000,000 words")
+    row["target_words"] = value
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def set_chapter_details(world_dir: str, book: Any, chapter: Any,
+                        details: Any) -> dict[str, Any]:
+    """Save the chapter card: story intent beside prose, not inside it."""
+    if not isinstance(details, Mapping):
+        raise ManuscriptError("Chapter details must be an object")
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    if "synopsis" in details:
+        row["synopsis"] = _clean_detail(
+            details.get("synopsis"), limit=MAX_SYNOPSIS_CHARS, multiline=True)
+    if "pov" in details:
+        row["pov"] = _clean_detail(details.get("pov"), limit=MAX_DETAIL_CHARS)
+    if "setting" in details:
+        row["setting"] = _clean_detail(details.get("setting"), limit=MAX_DETAIL_CHARS)
+    if "notes" in details:
+        row["notes"] = _clean_detail(
+            details.get("notes"), limit=MAX_NOTES_CHARS, multiline=True)
+    if "labels" in details:
+        row["labels"] = _normalise_labels(details.get("labels"))
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def duplicate_chapter(world_dir: str, book: Any, chapter: Any,
+                      title: Any) -> dict[str, Any]:
+    """Copy prose and planning metadata into a new chapter after the source."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    source_row = _find_chapter(manifest, chapter)
+    source_text = _read_text(os.path.join(book_dir, source_row["file"] + ".md"))
+    create_chapter(world_dir, book, title, after=source_row["file"], markdown=source_text)
+    # create_chapter has persisted the new row; reload and copy the card fields.
+    manifest = _load_manifest(book_dir)
+    new_row = _find_chapter(manifest, clean_title(title, what="Chapter"))
+    for key in ("status", "target_words", "synopsis", "pov", "setting", "notes", "labels"):
+        new_row[key] = source_row[key] if key != "labels" else list(source_row[key])
+    new_row["status"] = "draft" if source_row["status"] == "done" else source_row["status"]
+    new_row["updated_at"] = int(time.time())
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+SHOWCASE_FILE = "showcase.json"
+
+
+def book_showcase(world_dir: str) -> dict[str, Any] | None:
+    """A small, read-only card description; missing or trashed books fall back."""
+    saved = read_json(os.path.join(_novels_root(world_dir), SHOWCASE_FILE), {}) or {}
+    if not isinstance(saved, dict) or saved.get("kind") not in {"book", "map"}:
+        return None
+    try:
+        folder = _book_dir(world_dir, saved.get("book"))
+        manifest = _load_manifest(folder)
+    except (ManuscriptError, ManuscriptNotFound, OSError, ValueError):
+        return None
+    style = manifest["style"]
+    if saved["kind"] == "map" and not style.get("cover_image"):
+        return None
+    return {"book": os.path.basename(folder), "kind": saved["kind"],
+            "title": manifest["title"], "style": style}
+
+
+def set_book_showcase(world_dir: str, book: Any, kind: Any) -> None:
+    if kind not in {"none", "map", "book"}:
+        raise ManuscriptError("World card must use the default map, cover map, or book")
+    if kind != "none":
+        folder = _book_dir(world_dir, book)
+        if kind == "map" and not _load_manifest(folder)["style"].get("cover_image"):
+            raise ManuscriptError("Choose a cover map first")
+    atomic_write_json(os.path.join(_novels_root(world_dir), SHOWCASE_FILE),
+                      {"book": str(book), "kind": kind})
+
+
+def set_book_style(world_dir: str, book: Any, updates: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    manifest["style"] = normalise_style(updates, base=manifest["style"])
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def reorder_chapters(world_dir: str, book: Any, order: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    if not isinstance(order, (list, tuple)):
+        raise ManuscriptError("Order must be a list of chapter names")
+    keys = [clean_title(name, what="Chapter").casefold() for name in order]
+    by_key = {row["file"].casefold(): row for row in manifest["chapters"]}
+    if len(set(keys)) != len(keys) or any(key not in by_key for key in keys):
+        raise ManuscriptError("Order names a chapter that is missing or repeated")
+    # Chapters the client did not mention keep their relative order after.
+    ordered = [by_key[key] for key in keys]
+    mentioned = set(keys)
+    ordered.extend(row for row in manifest["chapters"]
+                   if row["file"].casefold() not in mentioned)
+    manifest["chapters"] = ordered
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def delete_chapter(world_dir: str, book: Any, chapter: Any) -> dict[str, Any]:
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    source = os.path.join(book_dir, row["file"] + ".md")
+    label = f"{os.path.basename(book_dir)}--{row['file']}"
+    trash = os.path.join(_novels_root(world_dir), TRASH_DIR, f"{label}-{_stamp()}")
+    os.makedirs(trash, exist_ok=True)
+    shutil.move(source, os.path.join(trash, row["file"] + ".md"))
+    history = os.path.join(book_dir, HISTORY_DIR, row["file"])
+    if os.path.isdir(history):
+        shutil.move(history, os.path.join(trash, HISTORY_DIR))
+    _write_trash_meta(trash, {
+        "kind": "chapter", "book": os.path.basename(book_dir),
+        "book_title": manifest["title"], "chapter": row,
+        "position": manifest["chapters"].index(row),
+    })
+    manifest["chapters"] = [other for other in manifest["chapters"] if other is not row]
+    _save_manifest(book_dir, manifest)
+    summary = _book_summary(book_dir)
+    summary["trash"] = os.path.relpath(trash, world_dir).replace(os.sep, "/")
+    return summary
+
+
+def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
+    """Restore one trashed book or chapter without overwriting live writing."""
+    folder = _trash_folder(world_dir, item)
+    meta = read_json(os.path.join(folder, TRASH_META), {})
+    if not isinstance(meta, Mapping):
+        meta = {}
+    kind = str(meta.get("kind") or "")
+    if kind == "book" or os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
+        book = clean_title(meta.get("book") or _load_manifest(folder)["title"], what="Book")
+        target = _book_dir(world_dir, book, must_exist=False)
+        if os.path.exists(target):
+            raise ManuscriptError(f'Cannot restore “{book}” because a book with that name exists')
+        shutil.move(folder, target)
+        meta_path = os.path.join(target, TRASH_META)
+        if os.path.isfile(meta_path):
+            os.unlink(meta_path)
+        return {"restored": {"kind": "book", "book": book}}
+
+    chapter_meta = meta.get("chapter")
+    if not isinstance(chapter_meta, Mapping) or not meta.get("book"):
+        raise ManuscriptError("This older trash item has no safe restore destination")
+    book_dir = _book_dir(world_dir, meta.get("book"))
+    manifest = _load_manifest(book_dir)
+    row = _normalise_chapter(chapter_meta)
+    source = os.path.join(folder, row["file"] + ".md")
+    target = _chapter_path(book_dir, row["file"])
+    if not os.path.isfile(source):
+        raise ManuscriptNotFound("Trashed chapter file not found")
+    if os.path.exists(target) or any(
+            other["file"].casefold() == row["file"].casefold()
+            for other in manifest["chapters"]):
+        raise ManuscriptError(
+            f'Cannot restore “{row["title"]}” because that chapter name is in use')
+    history_source = os.path.join(folder, HISTORY_DIR)
+    history_root = os.path.join(book_dir, HISTORY_DIR)
+    history_target = os.path.join(history_root, row["file"])
+    if os.path.isdir(history_source) and os.path.exists(history_target):
+        raise ManuscriptError("Cannot restore chapter history because that history name is in use")
+    shutil.move(source, target)
+    if os.path.isdir(history_source):
+        os.makedirs(history_root, exist_ok=True)
+        shutil.move(history_source, history_target)
+    try:
+        position = int(meta.get("position") or 0)
+    except (TypeError, ValueError):
+        position = len(manifest["chapters"])
+    manifest["chapters"].insert(max(0, min(position, len(manifest["chapters"]))), row)
+    _save_manifest(book_dir, manifest)
+    meta_path = os.path.join(folder, TRASH_META)
+    if os.path.isfile(meta_path):
+        os.unlink(meta_path)
+    try:
+        os.rmdir(folder)
+    except OSError:
+        pass
+    return {"restored": {"kind": "chapter", "book": os.path.basename(book_dir),
+                           "chapter": row["file"]}}
+
+
+def save_chapter(world_dir: str, book: Any, chapter: Any, markdown: Any, *,
+                 base_version: Any = None) -> dict[str, Any]:
+    """Replace a chapter's text, refusing to overwrite an unseen change.
+
+    ``base_version`` is the version the client last loaded. When it is given
+    and no longer matches the file, the save is refused and the current text
+    travels back with the error so the author can choose.
+    """
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    if not isinstance(markdown, str):
+        raise ManuscriptError("Chapter text must be a string")
+    if len(markdown.encode("utf-8")) > MAX_CHAPTER_BYTES:
+        raise ManuscriptError("Chapter is larger than 4 MB")
+    path = os.path.join(book_dir, row["file"] + ".md")
+    previous = _read_text(path)
+    current_version = _version(previous)
+    if base_version and str(base_version) != current_version:
+        raise ManuscriptConflict(
+            "This chapter changed since you opened it",
+            {"markdown": previous, "version": current_version,
+             "words": count_words(previous), "updated_at": row["updated_at"]})
+    if markdown != previous:
+        _record_history(book_dir, row["file"], previous)
+        _atomic_write_text(path, markdown)
+        row["updated_at"] = int(time.time())
+        _save_manifest(book_dir, manifest)
+    return {
+        "book": os.path.basename(book_dir),
+        "chapter": row["file"],
+        "version": _version(markdown),
+        "words": count_words(markdown),
+        "updated_at": row["updated_at"],
+        "changed": markdown != previous,
+        "history": _history_rows(book_dir, row),
+    }
+
+
+def search_pattern(query: Any, *, case: Any = False, whole: Any = False, regex: Any = False) -> re.Pattern[str]:
+    """The pattern behind Find: literal by default, whole words or a regular expression."""
+    needle = str(query or "")
+    needle = needle if regex else re.sub(r"\s+", " ", needle).strip()
+    if not needle:
+        raise ManuscriptError("Enter text to find")
+    if len(needle) > 200:
+        raise ManuscriptError("Search is longer than 200 characters")
+    body = needle if regex else re.escape(needle)
+    if whole:
+        body = rf"(?<![\w'’]){body}(?![\w'’])"
+    flags = 0 if case else re.IGNORECASE
+    try:
+        return re.compile(body, flags)
+    except re.error as exc:
+        raise ManuscriptError(f"That is not a valid regular expression: {exc}") from exc
+
+
+def search_book(world_dir: str, book: Any, query: Any, *,
+                limit: int = 100, case: Any = False, whole: Any = False, regex: Any = False) -> dict[str, Any]:
+    """Search prose and chapter cards with one result per matching chapter."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    needle = str(query or "") if regex else re.sub(r"\s+", " ", str(query or "")).strip()
+    if not needle:
+        return {"book": os.path.basename(book_dir), "query": "", "matches": 0,
+                "chapters": [], "truncated": False}
+    pattern = search_pattern(needle, case=case, whole=whole, regex=regex)
+    results = []
+    total = 0
+    matched_chapters = 0
+    for row in manifest["chapters"]:
+        markdown = _read_text(os.path.join(book_dir, row["file"] + ".md"))
+        fields = [row["title"], row["synopsis"], row["pov"], row["setting"],
+                  row["notes"], " ".join(row["labels"]), markdown]
+        counts = [len(pattern.findall(value)) for value in fields]
+        matches = sum(counts)
+        if not matches:
+            continue
+        matched_chapters += 1
+        total += matches
+        first = pattern.search(markdown)
+        source = markdown if first else next(
+            value for value, count in zip(fields[:-1], counts[:-1]) if count)
+        hit = pattern.search(source)
+        start = max(0, (hit.start() if hit else 0) - 90)
+        end = min(len(source), (hit.end() if hit else 0) + 130)
+        excerpt = re.sub(r"\s+", " ", source[start:end]).strip()
+        if len(results) < max(1, min(int(limit or 100), 100)):
+            results.append({
+                "file": row["file"], "title": row["title"], "matches": matches,
+                "excerpt": ("…" if start else "") + excerpt + ("…" if end < len(source) else ""),
+                "in_prose": counts[-1] > 0,
+            })
+    return {
+        "book": os.path.basename(book_dir), "query": needle, "matches": total,
+        "chapters": results, "truncated": len(results) < matched_chapters,
+        "options": {"case": bool(case), "whole": bool(whole), "regex": bool(regex)},
+    }
+
+
+def replace_in_book(world_dir: str, book: Any, find: Any, replacement: Any, *,
+                    case: Any = False, whole: Any = False, regex: Any = False,
+                    chapters: Any = None) -> dict[str, Any]:
+    """Replace across every chapter (or the chapters named), keeping history.
+
+    The replacement is literal unless ``regex`` is set, in which case it may
+    use groups. Each rewritten chapter keeps its previous text in history
+    like any save, and the answer carries the new version of each so an
+    open chapter can be adopted by the editor.
+    """
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    pattern = search_pattern(find, case=case, whole=whole, regex=regex)
+    replacement = str(replacement or "")
+    if len(replacement) > 2_000:
+        raise ManuscriptError("The replacement is longer than 2,000 characters")
+    wanted = None
+    if isinstance(chapters, (list, tuple)):
+        wanted = {str(item) for item in chapters}
+    substitute = replacement if regex else replacement.replace("\\", "\\\\")
+    changed = []
+    total = 0
+    for row in manifest["chapters"]:
+        if wanted is not None and row["file"] not in wanted:
+            continue
+        path = os.path.join(book_dir, row["file"] + ".md")
+        previous = _read_text(path)
+        try:
+            text, count = pattern.subn(substitute, previous)
+        except re.error as exc:
+            raise ManuscriptError(f"That replacement is not valid: {exc}") from exc
+        if not count or text == previous:
+            continue
+        _record_history(book_dir, row["file"], previous)
+        _atomic_write_text(path, text)
+        row["updated_at"] = int(time.time())
+        total += count
+        changed.append({"file": row["file"], "title": row["title"], "count": count,
+                        "version": _version(text), "markdown": text, "words": count_words(text),
+                        "history": _history_rows(book_dir, row)})
+    if changed:
+        _save_manifest(book_dir, manifest)
+    return {"book": os.path.basename(book_dir), "replaced": total, "chapters": changed}
+
+
+def name_snapshot(world_dir: str, book: Any, chapter: Any, stamp: Any, name: Any) -> dict[str, Any]:
+    """Name a history copy so it can be found again; an empty name forgets it."""
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    stamp = str(stamp or "").strip()
+    if not os.path.isfile(os.path.join(book_dir, HISTORY_DIR, row["file"], stamp + ".md")):
+        raise ManuscriptNotFound("History copy not found")
+    snapshots = dict(row.get("snapshots") or {})
+    clean = _clean_detail(name, limit=MAX_DETAIL_CHARS)
+    if clean:
+        snapshots[stamp] = clean
+    else:
+        snapshots.pop(stamp, None)
+    from .storage import _normalise_snapshots
+    row["snapshots"] = _normalise_snapshots(snapshots)
+    _save_manifest(book_dir, manifest)
+    return {"chapter": row["file"], "stamp": stamp, "name": snapshots.get(stamp, ""), "snapshots": row["snapshots"]}
+
+
+def set_annotation(world_dir: str, book: Any, chapter: Any, note_id: Any, text: Any) -> dict[str, Any]:
+    """The body of one inline note; an empty body removes it."""
+    from .storage import _normalise_annotations
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    note_id = str(note_id or "").strip()
+    rows = [dict(item) for item in (row.get("annotations") or []) if item["id"] != note_id]
+    current = next((item for item in (row.get("annotations") or []) if item["id"] == note_id), None)
+    body = str(text or "")
+    if body.strip():
+        rows.append({"id": note_id, "text": body, "created_at": (current or {}).get("created_at") or int(time.time())})
+    normalised = _normalise_annotations(rows)
+    if body.strip() and not any(item["id"] == note_id for item in normalised):
+        raise ManuscriptError("Note id must be letters, digits, - or _")
+    row["annotations"] = normalised
+    _save_manifest(book_dir, manifest)
+    return {"chapter": row["file"], "annotations": row["annotations"]}
+
+
+def set_goal(world_dir: str, book: Any, daily_words: Any) -> dict[str, Any]:
+    """The book's daily word target."""
+    from .storage import normalise_goals
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    goals = dict(manifest.get("goals") or {})
+    try:
+        goals["daily_words"] = int(daily_words or 0)
+    except (TypeError, ValueError) as exc:
+        raise ManuscriptError("The daily goal must be a whole number of words") from exc
+    manifest["goals"] = normalise_goals(goals)
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def log_words(world_dir: str, book: Any, date: Any, words: Any) -> dict[str, Any]:
+    """Record the words written on one calendar day (the client's local date)."""
+    from .storage import normalise_goals
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    goals = dict(manifest.get("goals") or {})
+    log = dict(goals.get("log") or {})
+    log[str(date or "")] = words
+    goals["log"] = log
+    normalised = normalise_goals(goals)
+    if str(date or "") not in normalised["log"]:
+        raise ManuscriptError("The date must be YYYY-MM-DD and the words a whole number")
+    manifest["goals"] = normalised
+    _save_manifest(book_dir, manifest)
+    return {"goals": normalised}
+
+
+def list_book_text(world_dir: str, book: Any) -> dict[str, Any]:
+    """Every chapter of a book with its text and version, in reading order.
+
+    The Insights panel measures a whole book (or every book in the world)
+    from this one answer instead of a request per chapter; the version lets
+    the client keep a per-chapter cache and re-measure only what changed.
+    """
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    chapters = []
+    for row in manifest["chapters"]:
+        path = os.path.join(book_dir, row["file"] + ".md")
+        try:
+            text = _read_text(path)
+        except OSError:
+            text = ""
+        chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
+                         "version": _version(text), "markdown": text})
+    return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir),
+            "title": manifest["title"], "chapters": chapters}
+
+
+REPORT_DIR = os.path.join("renders", "manuscript")
+MAX_REPORT_BYTES = 8 * 1024 * 1024
+_REPORT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,60}$")
+
+
+def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
+    """Write an Insights report bundle under renders/manuscript/<book>/.
+
+    The client sends the tables it computed (JSON, one CSV per table and a
+    Markdown rendering); the server only checks bounds and names and writes
+    them beside the book's other exports. Nothing in the world folder or
+    the manuscript itself changes.
+    """
+    book_dir = _book_dir(world_dir, book)
+    if not isinstance(report, Mapping):
+        raise ManuscriptError("The report must be an object")
+    scope = str(report.get("scope") or "book").strip().lower()
+    if scope not in ("chapter", "book", "series"):
+        raise ManuscriptError("Report scope must be chapter, book or series")
+    files = report.get("files")
+    if not isinstance(files, Mapping) or not files:
+        raise ManuscriptError("The report has no files")
+    payload = json.dumps(report.get("data", {}), ensure_ascii=False, indent=1, sort_keys=True)
+    total = len(payload.encode("utf-8"))
+    cleaned: dict[str, str] = {}
+    for name, text in files.items():
+        name = str(name)
+        if not _REPORT_NAME_RE.match(name) or not name.lower().endswith((".csv", ".md", ".txt")):
+            raise ManuscriptError(f"Report file name not allowed: {name}")
+        if not isinstance(text, str):
+            raise ManuscriptError(f"Report file {name} must be text")
+        total += len(text.encode("utf-8"))
+        cleaned[name] = text
+    if total > MAX_REPORT_BYTES:
+        raise ManuscriptError("The report is too large to save")
+    stamp = _stamp().split(".")[0]
+    folder = os.path.join(world_dir, REPORT_DIR, os.path.basename(book_dir), f"insights-{scope}-{stamp}")
+    root = os.path.realpath(os.path.join(world_dir, REPORT_DIR))
+    if not _inside(root, os.path.realpath(folder)):
+        raise ManuscriptError("Report folder is outside the world")
+    os.makedirs(folder, exist_ok=True)
+    _atomic_write_text(os.path.join(folder, "report.json"), payload + "\n")
+    for name, text in cleaned.items():
+        _atomic_write_text(os.path.join(folder, name), text)
+    written = ["report.json", *sorted(cleaned)]
+    return {"path": os.path.relpath(folder, world_dir).replace(os.sep, "/"), "files": written,
+            "scope": scope, "stamp": stamp}
+
+
+def set_scene_details(world_dir: str, book: Any, chapter: Any, scene: Any,
+                      details: Mapping[str, Any]) -> dict[str, Any]:
+    """Title, point of view, place, time and summary for one scene."""
+    from .scenes import with_scene_details
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    row["scenes"] = with_scene_details(row.get("scenes"), scene, details)
+    _save_manifest(book_dir, manifest)
+    return _book_summary(book_dir)
+
+
+def move_scene(world_dir: str, book: Any, chapter: Any, scene: Any, direction: Any, *,
+               base_version: Any = None) -> dict[str, Any]:
+    """Swap a scene with its neighbour by rewriting the chapter text.
+
+    The previous text goes into history like any save, and the answer
+    carries the new text and version so the editor can replace what it
+    holds; a stale ``base_version`` is refused with the current text.
+    """
+    from .scenes import moved_scene_text
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    row = _find_chapter(manifest, chapter)
+    path = os.path.join(book_dir, row["file"] + ".md")
+    previous = _read_text(path)
+    current_version = _version(previous)
+    if base_version and str(base_version) != current_version:
+        raise ManuscriptConflict(
+            "This chapter changed since you opened it",
+            {"markdown": previous, "version": current_version,
+             "words": count_words(previous), "updated_at": row["updated_at"]})
+    markdown, metadata = moved_scene_text(previous, row.get("scenes"), scene, direction)
+    row["scenes"] = metadata
+    if markdown != previous:
+        _record_history(book_dir, row["file"], previous)
+        _atomic_write_text(path, markdown)
+        row["updated_at"] = int(time.time())
+    _save_manifest(book_dir, manifest)
+    return {
+        "book": os.path.basename(book_dir), "chapter": row["file"],
+        "markdown": markdown, "version": _version(markdown), "words": count_words(markdown),
+        "updated_at": row["updated_at"], "scenes": _chapter_summary(book_dir, row)["scenes"],
+        "history": _history_rows(book_dir, row),
+    }
+
+
+def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, Any]:
+    """Apply one authored command and return the whole manuscript listing."""
+    action = str(command.get("action") or "").strip()
+    book = command.get("book")
+    chapter = command.get("chapter")
+    result: dict[str, Any] = {}
+    if action == "create_book":
+        result = {"book": create_book(world_dir, command.get("title"))}
+    elif action == "rename_book":
+        result = {"book": rename_book(world_dir, book, command.get("title"))}
+    elif action == "delete_book":
+        result = delete_book(world_dir, book)
+    elif action == "create_chapter":
+        result = {"book": create_chapter(
+            world_dir, book, command.get("title"), after=command.get("after"),
+            markdown=str(command.get("markdown") or ""))}
+    elif action == "rename_chapter":
+        result = {"book": rename_chapter(world_dir, book, chapter, command.get("title"))}
+    elif action == "set_status":
+        result = {"book": set_chapter_status(world_dir, book, chapter, command.get("status"))}
+    elif action == "set_target":
+        result = {"book": set_chapter_target(
+            world_dir, book, chapter, command.get("target_words"))}
+    elif action == "set_details":
+        result = {"book": set_chapter_details(
+            world_dir, book, chapter, command.get("details") or {})}
+    elif action == "duplicate_chapter":
+        result = {"book": duplicate_chapter(
+            world_dir, book, chapter, command.get("title"))}
+    elif action == "reorder":
+        result = {"book": reorder_chapters(world_dir, book, command.get("order"))}
+    elif action == "set_showcase":
+        set_book_showcase(world_dir, book, command.get("kind"))
+    elif action == "set_style":
+        result = {"book": set_book_style(world_dir, book, command.get("style") or {})}
+    elif action == "delete_chapter":
+        result = {"book": delete_chapter(world_dir, book, chapter)}
+    elif action == "restore_trash":
+        result = restore_trash(world_dir, command.get("item"))
+    elif action == "set_scene":
+        result = {"book": set_scene_details(
+            world_dir, book, chapter, command.get("scene"), command.get("details") or {})}
+    elif action == "move_scene":
+        result = {"moved": move_scene(
+            world_dir, book, chapter, command.get("scene"), command.get("direction"),
+            base_version=command.get("base_version"))}
+    elif action == "replace_book":
+        result = {"replaced": replace_in_book(
+            world_dir, book, command.get("find"), command.get("replace"),
+            case=command.get("case"), whole=command.get("whole"), regex=command.get("regex"),
+            chapters=command.get("chapters"))}
+    elif action == "name_snapshot":
+        result = {"snapshot": name_snapshot(world_dir, book, chapter, command.get("stamp"), command.get("name"))}
+    elif action == "set_note":
+        result = {"notes": set_annotation(world_dir, book, chapter, command.get("note"), command.get("text"))}
+    elif action == "set_goal":
+        result = {"book": set_goal(world_dir, book, command.get("daily_words"))}
+    elif action == "log_words":
+        result = log_words(world_dir, book, command.get("date"), command.get("words"))
+    elif action == "create_character":
+        from .characters import create_character
+        result = {"character": create_character(
+            world_dir, command.get("name"), command.get("fields") or {}, command.get("summary") or "")}
+    elif action == "save_report":
+        result["report"] = save_report(world_dir, command.get("book"), command.get("report"))
+    elif action == "save_chapter":
+        result = {"saved": save_chapter(
+            world_dir, book, chapter, command.get("markdown"),
+            base_version=command.get("base_version"))}
+    else:
+        raise ManuscriptError("Unknown manuscript action")
+    return {**result, "manuscript": list_manuscript(world_dir)}

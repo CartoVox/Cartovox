@@ -1,0 +1,343 @@
+/* Manuscript text helpers: the pure, DOM-free part of the editor.
+
+   Word counting, chapter outlines, `[[link]]` parsing and ranking, figure
+   paths, and the typesetting maths (book style → CSS, print page rules).
+   The server counts words the same way; keep WORD_RE and count_words in
+   world/manuscript/metrics.py in step. */
+(function attachAtlasManuscriptText(root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const design = isNode ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
+  const api = factory(design, prose);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptText = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptTextModule(Design, Prose) {
+  'use strict';
+
+  const DRAFT_PREFIX = 'atlasStudio.manuscriptDraft.v1:';
+  const SELECTION_PREFIX = 'atlasStudio.manuscriptSelection.v1:';
+  const ZOOM_LEVELS = Object.freeze([75, 85, 100, 110, 125, 150, 175, 200]);
+  const AUTOSAVE_DELAY_MS = 1500;
+  const LINK_MENU_LIMIT = 8;
+  const SIDE_TABS = Object.freeze(['plan', 'world', 'search', 'style', 'insights', 'trash']);
+  // U+FFFC stands in for a leaf node (an existing link) when reading the
+  // text before the cursor, so a query never crosses one.
+  const LEAF = '￼';
+  const LINK_QUERY_RE = /\[\[([^\[\]￼\n]*)$/;
+  const LINK_CLOSE_RE = /\[\[([^\[\]￼\n]+)\]$/;
+  const EMBED_RE = /!\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
+  // The same shapes the server accepts as a figure: a whole-world sheet, a
+  // plate, or a city plan. Anything else stays a link, never an image.
+  const FIGURE_RE = /^(?:[0-9]{2}_[a-z0-9_]+|plates\/[A-Za-z0-9_.-]+|city_plans\/[A-Za-z0-9_.-]+|renders\/manuscript\/figures\/[A-Za-z0-9_.-]+)\.png$/;
+  const STATUS_LABELS = Object.freeze({
+    outline: 'Outline', draft: 'Draft', revising: 'Revising', done: 'Done',
+  });
+  /* Which vault pages come first for an empty or short query: the places a
+     novelist links most, then the long tail of natural regions. */
+  const KIND_PRIORITY = Object.freeze({
+    realms: 0, cities: 1, places_of_power: 2, cultures: 3, religions: 4,
+    novels: 5, '': 6, geography: 7, lands: 8,
+  });
+  const FONT_STACKS = Object.freeze({
+    georgia: 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+    palatino: '"Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", serif',
+    baskerville: 'Baskerville, "Libre Baskerville", "Baskerville Old Face", Georgia, serif',
+    times: '"Times New Roman", Times, "Liberation Serif", serif',
+    charter: 'Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif',
+    inter: '"Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif',
+    mono: '"Courier Prime", "Courier New", Courier, monospace',
+  });
+  const HEADING_STACKS = Object.freeze({
+    display: 'var(--display)',
+    serif: null,
+    sans: '"Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif',
+  });
+  const MEASURES = Object.freeze({ narrow: '560px', normal: '680px', wide: '820px', full: 'none' });
+  const STYLE_DEFAULTS = Object.freeze({
+    author: '', subtitle: '', font: 'georgia', heading_font: 'display', font_size: 17,
+    line_height: '1.65', measure: 'normal', paragraphs: 'spaced', page_margin: 'normal', header: 'author-title',
+    footer: 'page', page_size: 'letter', chapter_numbers: true, ...Design.defaults,
+  });
+  /* Pages at CSS pixels: the same sizes the docx export names. */
+  const PAGE_SIZES = Object.freeze({
+    letter: { width: 816, height: 1056, label: 'US Letter' },
+    a4: { width: 794, height: 1123, label: 'A4' },
+    trade: { width: 576, height: 864, label: '6 × 9 in' },
+  });
+  const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
+
+  /* One counter for the status bar, the Insights panel and the server:
+     prose-analysis.js owns the rules (world/manuscript/metrics.py mirrors). */
+  function wordCount(text) {
+    return Prose.wordCount(text);
+  }
+
+  function chapterOutline(markdown) {
+    const rows = [];
+    String(markdown || '').split(/\r?\n/).forEach((line, lineIndex) => {
+      const match = /^(#{2,3})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (!match) return;
+      rows.push({ level: match[1].length, title: match[2], line: lineIndex + 1 });
+    });
+    return rows;
+  }
+
+  function replaceAllLiteral(text, find, replacement) {
+    const source = String(text || '');
+    const needle = String(find || '');
+    if (!needle) return { text: source, count: 0 };
+    const pieces = source.split(needle);
+    return { text: pieces.join(String(replacement || '')), count: pieces.length - 1 };
+  }
+
+  function chapterLinks(markdown) {
+    const rows = [];
+    const seen = new Set();
+    const pattern = /(^|[^!])\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]/g;
+    let match;
+    while ((match = pattern.exec(String(markdown || '')))) {
+      const target = match[2].split('#')[0].trim();
+      const key = target.toLowerCase();
+      if (target && !seen.has(key)) { rows.push(target); seen.add(key); }
+    }
+    return rows;
+  }
+
+  const SCENE_MARKER_RE = /^[ \t]*<!-- atlas:scene id=([A-Za-z0-9_-]{1,40}) -->[ \t]*$/gm;
+  const OPENING_SCENE = 'open';
+
+  /* The chapter as ordered scenes: the text before the first marker is the
+     implicit opening scene; each marker starts the next. Mirrors
+     world/manuscript/scenes.py. */
+  function chapterScenes(markdown, metadata = []) {
+    const text = String(markdown || '');
+    const byId = new Map((metadata || []).map(row => [row.id, row]));
+    const markers = [];
+    SCENE_MARKER_RE.lastIndex = 0;
+    let match;
+    while ((match = SCENE_MARKER_RE.exec(text))) markers.push({ id: match[1], start: match.index, end: match.index + match[0].length });
+    const segments = [];
+    if (!markers.length) {
+      if (text.trim()) segments.push({ id: OPENING_SCENE, start: 0, end: text.length });
+    } else {
+      if (text.slice(0, markers[0].start).trim()) segments.push({ id: OPENING_SCENE, start: 0, end: markers[0].start });
+      markers.forEach((marker, index) => {
+        segments.push({ id: marker.id, start: marker.start, end: index + 1 < markers.length ? markers[index + 1].start : text.length });
+      });
+    }
+    return segments.map((segment, index) => {
+      const meta = byId.get(segment.id) || {};
+      return {
+        id: segment.id, index, start: segment.start, end: segment.end,
+        words: wordCount(text.slice(segment.start, segment.end)),
+        title: meta.title || '', pov: meta.pov || '', location: meta.location || '', when: meta.when || '', summary: meta.summary || '',
+        location_id: meta.location_id || '',
+        day: meta.day ?? null, hour: meta.hour ?? null, year: meta.year ?? null,
+      };
+    });
+  }
+
+  function nextSceneId(markdown, metadata = []) {
+    let highest = 0;
+    const ids = chapterScenes(markdown).map(row => row.id).concat((metadata || []).map(row => row.id));
+    for (const id of ids) {
+      const match = /^s(\d+)$/.exec(String(id || ''));
+      if (match) highest = Math.max(highest, Number(match[1]));
+    }
+    return `s${highest + 1}`;
+  }
+
+  function sceneMarker(id) {
+    return `<!-- atlas:scene id=${id} -->`;
+  }
+
+  /* "Scene 2 · The landing"; the unmarked opening text is Scene 1. */
+  function sceneLabel(scene, index = scene?.index) {
+    if (!scene) return '';
+    const number = `Scene ${Number(index) + 1}`;
+    return scene.title ? `${number} · ${scene.title}` : number;
+  }
+
+  function draftKey(worldId, book, chapter) {
+    return `${DRAFT_PREFIX}${worldId}/${book}/${chapter}`;
+  }
+
+  function formatWords(count) {
+    return `${Number(count || 0).toLocaleString()} ${count === 1 ? 'word' : 'words'}`;
+  }
+
+  function formatStamp(stamp) {
+    const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(String(stamp || ''));
+    if (!match) return String(stamp || '');
+    return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}:${match[6]} UTC`;
+  }
+
+  /* The `[[query` an author is in the middle of typing, if any. */
+  function linkQueryBefore(text) {
+    const match = LINK_QUERY_RE.exec(String(text || ''));
+    if (!match) return null;
+    return { query: match[1], length: match[0].length };
+  }
+
+  function kindRank(kind) {
+    const rank = KIND_PRIORITY[String(kind || '')];
+    return Number.isFinite(rank) ? rank : 6;
+  }
+
+  /* Vault pages matching a query: prefix matches first, then anywhere in the
+     title, then by the kind an author reaches for most. */
+  function filterLinkTargets(targets, query, limit = LINK_MENU_LIMIT) {
+    const needle = String(query || '').trim().toLowerCase();
+    const rows = [];
+    for (const row of targets || []) {
+      const title = String(row.title || '').toLowerCase();
+      if (!title) continue;
+      let score;
+      if (!needle) score = 2;
+      else if (title.startsWith(needle)) score = 0;
+      else if (title.includes(needle)) score = 1;
+      else continue;
+      rows.push({ row, score });
+    }
+    rows.sort((a, b) => a.score - b.score
+      || kindRank(a.row.kind) - kindRank(b.row.kind)
+      || a.row.title.localeCompare(b.row.title));
+    return rows.slice(0, limit).map(item => item.row);
+  }
+
+  /* Where a `[[target]]` points in the vault: a relative path first, then the
+     bare page name the way Obsidian resolves it. */
+  function resolveLinkTarget(targets, target) {
+    // `[[page|alias]]` and `[[page#heading]]` both point at `page`.
+    const wanted = String(target || '').split('|')[0].split('#')[0].trim();
+    if (!wanted) return null;
+    const lower = wanted.toLowerCase().replace(/\.md$/, '');
+    const byPath = (targets || []).find(row => {
+      const path = String(row.path || '').toLowerCase().replace(/\.md$/, '');
+      return path === `codex/${lower}` || path === `codex/_generated/${lower}` || path === lower;
+    });
+    if (byPath) return byPath;
+    const stem = lower.slice(lower.lastIndexOf('/') + 1);
+    return (targets || []).find(row => String(row.title || '').toLowerCase() === stem) || null;
+  }
+
+  function encodePath(path) {
+    return String(path || '').split('/').map(encodeURIComponent).join('/');
+  }
+
+  function isFigurePath(path) {
+    return FIGURE_RE.test(String(path || '').trim());
+  }
+
+  function figureSrc(worldId, path) {
+    if (!worldId || !isFigurePath(path)) return null;
+    return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
+  }
+
+  /* Book style as the CSS the editor and the read view share. */
+  function styleToCss(style) {
+    const merged = { ...STYLE_DEFAULTS, ...(style || {}) };
+    const size = Math.min(26, Math.max(13, Number(merged.font_size) || 17));
+    return {
+      font: FONT_STACKS[merged.font] || FONT_STACKS.georgia,
+      headingFont: HEADING_STACKS[merged.heading_font] === null
+        ? (FONT_STACKS[merged.font] || FONT_STACKS.georgia)
+        : (HEADING_STACKS[merged.heading_font] || HEADING_STACKS.display),
+      size: `${size}px`,
+      lineHeight: String(merged.line_height || '1.65'),
+      measure: MEASURES[merged.measure] || MEASURES.normal,
+      indent: merged.paragraphs === 'indent' || merged.paragraphs === 'both',
+      gap: merged.paragraphs === 'spaced' || merged.paragraphs === 'both',
+      pageMargin: PAGE_MARGINS[merged.page_margin] || PAGE_MARGINS.normal,
+    };
+  }
+
+  /* Split a chapter's Markdown into text and the figures it embeds, so the
+     read view can place images where `![[sheet.png|caption]]` stood. */
+  function figureEmbeds(markdown) {
+    const figures = [];
+    const text = String(markdown || '').replace(EMBED_RE, (match, path, caption) => {
+      const clean = String(path || '').trim();
+      if (!isFigurePath(clean)) return match;
+      figures.push({ path: clean, ...Design.figureOptions(String(caption || '').trim()) });
+      return `\n\n%%ATLASFIG${figures.length - 1}%%\n\n`;
+    });
+    return { text, figures };
+  }
+
+  function chapterHeading(row, index, style) {
+    const title = String(row?.title || '');
+    if (!style?.chapter_numbers) return title;
+    if (/^(chapter|prologue|epilogue)\b/i.test(title)) return title;
+    return `Chapter ${index + 1}: ${title}`;
+  }
+
+  function printStyles(book, style) {
+    style = { ...STYLE_DEFAULTS, ...style };
+    const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
+    const margin = PAGE_MARGINS[style.page_margin] || PAGE_MARGINS.normal;
+    const quote = value => '"' + String(value || '').replace(/["\\\x00-\x1f\x7f]/g,
+      ch => '\\' + ch.codePointAt(0).toString(16) + ' ') + '"';
+    const content = value => String(value || '').split('{page}').map(quote).join(' counter(page) ');
+    const box = (position, text) => `@${position} { content: ${text}; font-family: Georgia, serif; font-size: 9pt; overflow: hidden; }`;
+    const page = (name, header, footer, extra = '') => `@page ${name} {
+      size: ${size.width}px ${size.height}px; margin: ${margin}px; ${extra}
+      ${box('top-' + style.header_align, header)} ${box('bottom-' + style.footer_align, footer)}
+    }`;
+    const start = Math.max(1, Number(style.page_start) || 1);
+    const rules = [page('atlas-ms-title', 'none', 'none', `counter-increment: page ${start - 1};`)];
+    book.chapters.forEach((row, index) => {
+      const chapter = chapterHeading(row, index, style);
+      const values = runningText(book, style, chapter);
+      rules.push(page(`atlas-ms-${index}`, values.header ? content(values.header) : 'none', values.footer ? content(values.footer) : 'none'));
+    });
+    if (!style.cover_enabled) rules.push(`@page atlas-ms-0:first { counter-increment: page ${start}; }`);
+    return '@media print { ' + rules.join('\n') + ' }';
+  }
+
+  function runningText(book, style, chapter) {
+    const header = { 'author-title': [style.author, book.title].filter(Boolean).join(' · '),
+      author: style.author, title: book.title, chapter: [book.title, chapter].join(' · '),
+      custom: Design.furniture(style.header_text, { ...book, style }, chapter), none: '' }[style.header] || '';
+    const footer = { page: '{page}', 'page-title': book.title + ' · {page}',
+      custom: Design.furniture(style.footer_text, { ...book, style }, chapter), none: '' }[style.footer] || '';
+    return { header, footer };
+  }
+
+  return Object.freeze({
+    wordCount,
+    chapterOutline,
+    chapterScenes,
+    nextSceneId,
+    sceneMarker,
+    sceneLabel,
+    OPENING_SCENE,
+    replaceAllLiteral,
+    chapterLinks,
+    draftKey,
+    formatWords,
+    formatStamp,
+    linkQueryBefore,
+    filterLinkTargets,
+    resolveLinkTarget,
+    encodePath,
+    isFigurePath,
+    figureSrc,
+    figureEmbeds,
+    styleToCss,
+    printStyles,
+    runningText,
+    chapterHeading,
+    AUTOSAVE_DELAY_MS,
+    DRAFT_PREFIX,
+    SELECTION_PREFIX,
+    SIDE_TABS,
+    ZOOM_LEVELS,
+    LEAF,
+    LINK_CLOSE_RE,
+    STATUS_LABELS,
+    STYLE_DEFAULTS,
+    PAGE_SIZES,
+    PAGE_MARGINS,
+  });
+}));

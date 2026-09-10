@@ -1,0 +1,1010 @@
+/* Manuscript surface: the writing area and everything that edits it.
+
+   ProseMirror from the vendored editor kit when it loaded, with the
+   Markdown round trip owned by the kit's schema; otherwise the plain
+   textarea, which is also what the DOM-free tests drive. Typing `[[`
+   offers vault pages; the Insert dialog places maps and links; a click on
+   a wiki link opens its page in the world panel. Every text change ends in
+   the controller's handleTextChange. */
+(function attachAtlasManuscriptSurface(root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const text = isNode ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const design = isNode ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
+  const api = factory(text, design, prose);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptSurface = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptSurfaceModule(Text, Design, Prose) {
+  'use strict';
+
+  const { chapterOutline, linkQueryBefore, filterLinkTargets, isFigurePath, figureSrc, LEAF, LINK_CLOSE_RE } = Text;
+
+  function create(ctx) {
+    const { view, linkMenu, editor, ids, hub, deps, el, listen } = ctx;
+    const { document, escapeHtml, announceInteraction, requestConfirmation, editorKit } = deps;
+
+    const handleTextChange = (...args) => hub.handleTextChange(...args);
+    const onInput = (...args) => hub.onInput(...args);
+    const flush = (...args) => hub.flush(...args);
+    const openLinkTarget = (...args) => hub.openLinkTarget(...args);
+    const loadLinkTargets = (...args) => hub.loadLinkTargets(...args);
+    const currentStyle = (...args) => hub.currentStyle(...args);
+    const writeDraft = (...args) => hub.writeDraft(...args);
+    const setStatus = (...args) => hub.setStatus(...args);
+    const render = (...args) => hub.render(...args);
+    const scheduleAutosave = (...args) => hub.scheduleAutosave(...args);
+
+    // ------------------------------------------------------------------
+    // Writing surface: ProseMirror when the kit loaded, else the textarea
+    // ------------------------------------------------------------------
+
+    function createTextareaSurface(textarea) {
+      return {
+        kind: 'textarea',
+        getText: () => String(textarea?.value ?? ''),
+        setText(text) { if (textarea && textarea.value !== text) textarea.value = text; },
+        setReadOnly(flag) { if (textarea) textarea.readOnly = Boolean(flag); },
+        focus() { textarea?.focus?.(); },
+        insertText(text) {
+          if (!textarea) return;
+          const start = Number(textarea.selectionStart ?? textarea.value.length);
+          const end = Number(textarea.selectionEnd ?? start);
+          textarea.value = textarea.value.slice(0, start) + text + textarea.value.slice(end);
+          textarea.selectionStart = textarea.selectionEnd = start + text.length;
+          onInput({ target: textarea });
+        },
+        insertLink(title) {
+          if (!textarea) return;
+          const start = Number(textarea.selectionStart ?? textarea.value.length);
+          const end = Number(textarea.selectionEnd ?? start);
+          const before = textarea.value.slice(Math.max(0, start - 1), start);
+          const after = textarea.value.slice(end, end + 1);
+          const prefix = before && !/\s/.test(before) ? ' ' : '';
+          const suffix = after && !/[\s.,!?;:]/.test(after) ? ' ' : '';
+          this.insertText(`${prefix}[[${title}]]${suffix}`);
+        },
+        insertSceneBreak(id) { this.insertText(`\n\n<!-- atlas:scene id=${id} -->\n\n`); },
+        currentSceneIndex() {
+          if (!textarea) return 0;
+          const at = Number(textarea.selectionStart ?? textarea.value.length);
+          const scenes = Text.chapterScenes(textarea.value);
+          const index = scenes.findIndex(scene => at >= scene.start && at < scene.end);
+          return index < 0 ? Math.max(0, scenes.length - 1) : index;
+        },
+        goToScene(index) {
+          if (!textarea) return false;
+          const scene = Text.chapterScenes(textarea.value)[index];
+          if (!scene) return false;
+          textarea.selectionStart = textarea.selectionEnd = scene.start;
+          textarea.focus?.();
+          return true;
+        },
+        refreshScenes() {},
+        selectionText() { return ''; },
+        replaceSelection() {},
+        findNext() { return null; },
+        addNote() { return false; },
+        noteRanges() { return []; },
+        removeNote() { return false; },
+        selectNote() { return false; },
+        goToHeading(index) {
+          if (!textarea) return false;
+          const outline = chapterOutline(textarea.value);
+          const row = outline[index];
+          if (!row) return false;
+          const lines = textarea.value.split(/\r?\n/);
+          const start = lines.slice(0, row.line - 1).reduce((sum, line) => sum + line.length + 1, 0);
+          textarea.selectionStart = start;
+          textarea.selectionEnd = start + lines[row.line - 1].length;
+          textarea.focus?.();
+          return true;
+        },
+        destroy() {},
+      };
+    }
+
+    function textBeforeCursor(editorState) {
+      const $from = editorState.selection.$from;
+      return $from.parent.textBetween(0, $from.parentOffset, undefined, LEAF);
+    }
+
+    function createProseMirrorSurface(mount, textarea) {
+      const kit = editorKit;
+      const { schema } = kit;
+      let readOnly = false;
+      let text = '';
+      let editorView = null;
+
+      /* Word's rule, not ProseMirror's: a selection becomes bold unless all
+         of it already is. Toggling a paragraph that holds one bold letter
+         therefore bolds the paragraph rather than un-bolding the letter. */
+      function toggleMarkLikeWord(markType) {
+        return (editorState, dispatch) => {
+          const { from, to, empty } = editorState.selection;
+          if (empty) return kit.toggleMark(markType)(editorState, dispatch);
+          let hasText = false;
+          let allMarked = true;
+          editorState.doc.nodesBetween(from, to, node => {
+            if (!node.isText) return;
+            hasText = true;
+            if (!markType.isInSet(node.marks)) allMarked = false;
+          });
+          if (!hasText) return kit.toggleMark(markType)(editorState, dispatch);
+          if (dispatch) {
+            const tr = allMarked
+              ? editorState.tr.removeMark(from, to, markType)
+              : editorState.tr.addMark(from, to, markType.create());
+            dispatch(tr.scrollIntoView());
+          }
+          return true;
+        };
+      }
+
+      function buildInputRules() {
+        const rules = [
+          kit.textblockTypeInputRule(/^(#{1,6})\s$/, schema.nodes.heading,
+            match => ({ level: match[1].length })),
+          kit.wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
+          kit.wrappingInputRule(/^\s*([-+*])\s$/, schema.nodes.bullet_list),
+          kit.wrappingInputRule(/^(\d+)\.\s$/, schema.nodes.ordered_list,
+            match => ({ order: Number(match[1]) }),
+            (match, node) => node.childCount + node.attrs.order === Number(match[1])),
+          new kit.InputRule(/^(?:---|\*\*\*|\* \* \*)$/, (editorState, match, start, end) =>
+            editorState.tr.replaceRangeWith(start, end, schema.nodes.horizontal_rule.create())),
+        ];
+        return kit.inputRules({ rules });
+      }
+
+      function buildKeymap() {
+        return kit.keymap({
+          'Mod-z': kit.undo,
+          'Shift-Mod-z': kit.redo,
+          'Mod-y': kit.redo,
+          'Mod-b': toggleMarkLikeWord(schema.marks.strong),
+          'Mod-i': toggleMarkLikeWord(schema.marks.em),
+          'Mod-s': () => { flush(); return true; },
+          Escape: () => {
+            if (linkMenu.open) { closeLinkMenu(); return true; }
+            return false;
+          },
+          Enter: kit.chainCommands(kit.splitListItem(schema.nodes.list_item), kit.baseKeymap.Enter),
+          Tab: kit.sinkListItem(schema.nodes.list_item),
+          'Shift-Tab': kit.liftListItem(schema.nodes.list_item),
+        });
+      }
+
+      /* Completion menu keys, the `]]` that closes a hand-typed link, and a
+         click on a link opening its page. */
+      const linkPlugin = new kit.Plugin({
+        props: {
+          handleKeyDown(editorViewRef, event) {
+            if (!linkMenu.open) return false;
+            const key = String(event.key || '');
+            if (key === 'ArrowDown') { moveLinkMenu(1); event.preventDefault?.(); return true; }
+            if (key === 'ArrowUp') { moveLinkMenu(-1); event.preventDefault?.(); return true; }
+            if (key === 'Enter' || key === 'Tab') {
+              if (linkMenu.items[linkMenu.index]) {
+                acceptLinkItem(linkMenu.items[linkMenu.index]);
+                event.preventDefault?.();
+                return true;
+              }
+              return false;
+            }
+            if (key === 'Escape') { closeLinkMenu(); event.preventDefault?.(); return true; }
+            return false;
+          },
+          handleTextInput(editorViewRef, from, to, typed) {
+            if (typed !== ']') return false;
+            const $from = editorViewRef.state.doc.resolve(from);
+            const before = $from.parent.textBetween(0, $from.parentOffset, undefined, LEAF);
+            const match = LINK_CLOSE_RE.exec(before);
+            if (!match) return false;
+            const split = kit.splitWikilink(match[1]);
+            if (!split.target) return false;
+            const start = from - match[0].length;
+            const tr = editorViewRef.state.tr.replaceRangeWith(
+              start, to, kit.wikilinkNode(split.target, split.alias));
+            editorViewRef.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, start + 1)));
+            closeLinkMenu();
+            return true;
+          },
+          handleClickOn(editorViewRef, pos, node) {
+            if (node?.type?.name !== 'wikilink') return false;
+            openLinkTarget(node.attrs.target, { reveal: true });
+            return true;
+          },
+        },
+      });
+
+      /* Lenses: sentence rhythm, dialogue, overused words and tags as
+         decorations over the prose, rebuilt on every change while any lens
+         is on. Paragraph text is read with a leaf stand-in so offsets map
+         one-to-one onto document positions. */
+      const lensKey = new kit.PluginKey('atlas-lenses');
+      function lensDecorations(doc) {
+        const flags = hub.lensFlags ? hub.lensFlags() : null;
+        const rows = [];
+        if (hub.focusActive && hub.focusActive()) {
+          const head = editorView ? editorView.state.selection.head : 0;
+          doc.descendants((node, pos) => {
+            if (!node.isTextblock) return true;
+            if (!(head >= pos && head <= pos + node.nodeSize)) rows.push(kit.Decoration.node(pos, pos + node.nodeSize, { class: 'ms-dim' }));
+            return false;
+          });
+        }
+        if (!flags || !Object.values(flags).some(Boolean)) return kit.DecorationSet.create(doc, rows);
+        const context = hub.lensContext ? hub.lensContext() : { watch: new Set(), dialogue: 'double' };
+        let state = { carry: false };
+        doc.descendants((node, pos) => {
+          if (!node.isTextblock) return true;
+          if (node.type.name === 'heading') return false;
+          const paragraph = node.textBetween(0, node.content.size, '', LEAF);
+          const base = pos + 1;
+          const para = Prose.analyzeParagraph(paragraph, state, { dialogue: context.dialogue });
+          state = { carry: para.carry };
+          if (flags.rhythm) for (const sentence of para.sentences) {
+            rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, title: `${sentence.words} words` }));
+          }
+          if (flags.dialogue) for (const span of para.dialogue) rows.push(kit.Decoration.inline(base + span.from, base + span.to, { class: 'ms-lens-dialogue' }));
+          if (flags.overused && context.watch.size) for (const word of para.words) {
+            if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: 'Reused often in this chapter' }));
+          }
+          if (flags.mentions && context.mentions) {
+            const { re, kinds } = context.mentions;
+            re.lastIndex = 0;
+            let hit;
+            while ((hit = re.exec(paragraph))) {
+              rows.push(kit.Decoration.inline(base + hit.index, base + hit.index + hit[0].length,
+                { class: 'ms-mention', title: `${kinds.get(hit[0]) || 'World'} · Ctrl/Cmd-click to open` }, { mention: hit[0] }));
+            }
+          }
+          if (flags.tags) for (const tag of para.tags) {
+            const region = tag.side === 'after' ? [tag.span.to, Math.min(paragraph.length, tag.span.to + 80)] : [Math.max(0, tag.span.from - 80), tag.span.from];
+            const slice = paragraph.slice(region[0], region[1]);
+            const match = new RegExp(`(?<![\\p{L}])${tag.form}(?![\\p{L}])`, 'iu').exec(slice);
+            if (match) {
+              const plain = tag.base === 'say' || tag.base === 'ask';
+              rows.push(kit.Decoration.inline(base + region[0] + match.index, base + region[0] + match.index + match[0].length,
+                { class: plain ? 'ms-lens-tag-plain' : 'ms-lens-tag', title: plain ? 'Dialogue tag' : 'Dialogue tag other than said or asked' }));
+            }
+          }
+          return false;
+        });
+        return kit.DecorationSet.create(doc, rows);
+      }
+      const lensPlugin = new kit.Plugin({
+        key: lensKey,
+        state: {
+          init: (_, editorState) => lensDecorations(editorState.doc),
+          apply: (tr, old, _oldState, newState) => (tr.docChanged || tr.getMeta(lensKey) || (tr.selectionSet && hub.focusActive && hub.focusActive())) ? lensDecorations(newState.doc) : old,
+        },
+        props: {
+          decorations: editorState => lensKey.getState(editorState),
+          // Ctrl/Cmd-click on an underlined world name opens its dossier.
+          handleClick(editorViewRef, pos, event) {
+            if (!event || !(event.metaKey || event.ctrlKey)) return false;
+            const found = lensKey.getState(editorViewRef.state).find(pos, pos).find(row => row.spec && row.spec.mention);
+            if (!found) return false;
+            openLinkTarget(found.spec.mention, { reveal: true });
+            return true;
+          },
+        },
+      });
+
+      // The link plugin goes first so the menu owns Enter, Tab and the
+      // arrows before the keymaps see them.
+      const plugins = [
+        linkPlugin,
+        lensPlugin,
+        buildInputRules(),
+        buildKeymap(),
+        kit.keymap(kit.baseKeymap),
+        kit.history(),
+        kit.dropCursor(),
+        kit.gapCursor(),
+      ];
+
+      function stateFor(markdown) {
+        return kit.EditorState.create({ doc: kit.parseMarkdown(markdown), plugins });
+      }
+
+      /* A map embed is drawn as the map; any other embed stays a chip. */
+      function embedView(node, getPos) {
+        const target = String(node.attrs.target || '');
+        const src = figureSrc(view.worldId, target);
+        if (!src || typeof document.createElement !== 'function') {
+          const chip = document.createElement('span');
+          chip.className = 'manuscript-embed';
+          chip.setAttribute('data-embed-target', target);
+          chip.textContent = kit.wikilinkLabel(node.attrs);
+          return { dom: chip };
+        }
+        const figure = document.createElement('figure');
+        figure.className = 'manuscript-embed-figure';
+        figure.setAttribute('data-embed-target', target);
+        figure.contentEditable = 'false';
+        const image = document.createElement('img');
+        image.src = src;
+        const settings = Design.figureOptions(node.attrs.alias);
+        image.alt = settings.caption || target;
+        figure.style.width = settings.width + '%';
+        figure.dataset.align = settings.align;
+        image.draggable = false;
+        figure.appendChild(image);
+        const caption = document.createElement('figcaption');
+        caption.textContent = settings.caption || 'Add a caption…';
+        const edit = document.createElement('button');
+        edit.type = 'button'; edit.className = 'ms-edit-figure'; edit.textContent = 'Edit map & caption';
+        edit.addEventListener('click', event => { event.preventDefault(); openInsertPanel('figure', { node, pos: getPos() }); });
+        figure.appendChild(edit);
+        figure.appendChild(caption);
+        return { dom: figure, stopEvent: event => event.target.closest?.('.ms-edit-figure') != null };
+      }
+
+      /* A scene marker draws as an ornament with the scene's label; the
+         label comes from the manifest through the hub and is refreshed by
+         refreshScenes() when metadata changes. */
+      function sceneView(node) {
+        const box = document.createElement('div');
+        box.className = 'manuscript-scene-break';
+        box.setAttribute('data-scene-id', node.attrs.id);
+        box.contentEditable = 'false';
+        const rule = document.createElement('span');
+        rule.className = 'manuscript-scene-rule';
+        rule.textContent = '* * *';
+        const label = document.createElement('button');
+        label.type = 'button';
+        label.className = 'manuscript-scene-label';
+        label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(node.attrs.id) : 'Scene';
+        label.title = 'Edit this scene in the Chapter panel';
+        label.addEventListener('click', event => { event.preventDefault(); hub.selectScene?.(node.attrs.id, { reveal: true }); });
+        box.appendChild(rule);
+        box.appendChild(label);
+        return {
+          dom: box,
+          update(next) {
+            if (next.type !== node.type) return false;
+            label.textContent = hub.sceneLabelFor ? hub.sceneLabelFor(next.attrs.id) : 'Scene';
+            box.setAttribute('data-scene-id', next.attrs.id);
+            return true;
+          },
+          stopEvent: event => event.target.closest?.('.manuscript-scene-label') != null,
+          ignoreMutation: () => true,
+        };
+      }
+
+      editorView = new kit.EditorView(mount, {
+        state: stateFor(''),
+        editable: () => !readOnly,
+        attributes: { class: 'manuscript-prose', spellcheck: 'true', 'aria-label': 'Chapter text' },
+        nodeViews: {
+          embed: (node, _editor, getPos) => embedView(node, getPos),
+          scene_break: node => sceneView(node),
+        },
+        dispatchTransaction(tr) {
+          const next = editorView.state.apply(tr);
+          editorView.updateState(next);
+          if (tr.docChanged) {
+            text = kit.serializeMarkdown(next.doc);
+            editor.text = text;
+            handleTextChange(text);
+            keepCaretMidScreen();
+          }
+          if (tr.selectionSet || tr.docChanged) hub.onSelectionChange?.();
+          syncLinkMenu();
+        },
+      });
+
+      /* Positions of every scene marker, in document order. */
+      function scenePositions() {
+        const rows = [];
+        editorView.state.doc.descendants((node, pos) => {
+          if (node.type === schema.nodes.scene_break) rows.push({ id: node.attrs.id, pos });
+          return !node.isTextblock;
+        });
+        return rows;
+      }
+
+      /* Typewriter scrolling: after a keystroke the line being written sits
+         at the middle of the pane, never along its bottom edge. */
+      function keepCaretMidScreen() {
+        const pane = el(ids.pane);
+        if (!pane || typeof editorView.coordsAtPos !== 'function'
+            || typeof pane.getBoundingClientRect !== 'function') return;
+        try {
+          const coords = editorView.coordsAtPos(editorView.state.selection.head);
+          const box = pane.getBoundingClientRect();
+          const caretY = coords.top - box.top;
+          const middle = pane.clientHeight / 2;
+          const drift = caretY - middle;
+          if (Math.abs(drift) > 24) pane.scrollTop = Math.max(0, pane.scrollTop + drift);
+        } catch (error) { /* a position outside the view: leave the scroll alone */ }
+      }
+      if (textarea) textarea.classList?.add?.('hidden');
+      mount.classList?.remove?.('hidden');
+      listen(editorView.dom, 'blur', () => { closeLinkMenu(); flush(); });
+
+      function syncLinkMenu() {
+        const selection = editorView.state.selection;
+        if (!selection.empty || !selection.$from.parent.isTextblock) { closeLinkMenu(); return; }
+        const found = linkQueryBefore(textBeforeCursor(editorView.state));
+        if (!found) { closeLinkMenu(); return; }
+        openLinkMenu(found.query, selection.$from.pos - found.length);
+      }
+
+      return {
+        kind: 'prosemirror',
+        view: editorView,
+        getText: () => text,
+        setText(markdown) {
+          if (markdown === text) return;
+          text = markdown;
+          editorView.updateState(stateFor(markdown));
+          closeLinkMenu();
+        },
+        setReadOnly(flag) {
+          readOnly = Boolean(flag);
+          editorView.setProps({ editable: () => !readOnly });
+        },
+        focus() { editorView.focus(); },
+        refreshLenses() { editorView.dispatch(editorView.state.tr.setMeta(lensKey, true)); },
+        /* Redraw scene labels after metadata changes, without touching the text. */
+        refreshScenes() {
+          if (typeof mount.querySelectorAll !== 'function') return;
+          mount.querySelectorAll('.manuscript-scene-break').forEach(box => {
+            const label = box.querySelector('.manuscript-scene-label');
+            if (label && hub.sceneLabelFor) label.textContent = hub.sceneLabelFor(box.getAttribute('data-scene-id'));
+          });
+        },
+        /* A scene break from the panel lands after the current paragraph
+           (or at the chapter's end when the caret never moved), never in
+           the middle of a word; the toolbar's Scene command splits at the
+           caret like Enter. */
+        insertSceneBreak(id, { atParagraphEnd = true } = {}) {
+          const maker = typeof kit.sceneBreakNode === 'function' ? kit.sceneBreakNode : null;
+          if (!maker) { this.insertText(`\n\n<!-- atlas:scene id=${id} -->\n\n`); return; }
+          const editorState = editorView.state;
+          let tr;
+          if (atParagraphEnd) {
+            const { $head, from } = editorState.selection;
+            const untouched = from <= 1;
+            const at = untouched ? editorState.doc.content.size
+              : ($head.parent.isTextblock ? $head.after($head.depth) : from);
+            tr = editorState.tr.insert(at, maker(id));
+            tr = tr.setSelection(kit.Selection.near(tr.doc.resolve(Math.min(tr.doc.content.size, at + 1)), 1));
+          } else {
+            tr = editorState.tr.replaceSelectionWith(maker(id), false);
+          }
+          editorView.dispatch(tr.scrollIntoView());
+          editorView.focus();
+        },
+        /* The scene the caret is in, as an index into chapterScenes(). */
+        currentSceneIndex() {
+          const head = editorView.state.selection.head;
+          const markers = scenePositions();
+          const before = markers.filter(marker => marker.pos <= head).length;
+          const hasOpening = markers.length === 0 || markers[0].pos > 1;
+          return hasOpening ? before : Math.max(0, before - 1);
+        },
+        goToScene(index) {
+          const markers = scenePositions();
+          const hasOpening = markers.length === 0 || markers[0].pos > 1;
+          const doc = editorView.state.doc;
+          let pos;
+          if (hasOpening && index === 0) pos = 1;
+          else {
+            const marker = markers[hasOpening ? index - 1 : index];
+            if (!marker) return false;
+            pos = Math.min(doc.content.size, marker.pos + 2);
+          }
+          const selection = kit.Selection.near(doc.resolve(Math.max(0, Math.min(pos, doc.content.size))), 1);
+          editorView.dispatch(editorView.state.tr.setSelection(selection).scrollIntoView());
+          editorView.focus();
+          return true;
+        },
+        acceptLink(row, from) {
+          const editorState = editorView.state;
+          const to = editorState.selection.from;
+          let tr = editorState.tr.replaceWith(from, to, kit.wikilinkNode(row.title));
+          const end = Math.min(tr.doc.content.size, from + 3);
+          const after = tr.doc.textBetween(from + 1, end, undefined, LEAF);
+          if (after === ']]') tr = tr.delete(from + 1, from + 3);
+          editorView.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, from + 1)));
+          editorView.focus();
+        },
+        insertLink(title) {
+          const { from, to } = editorView.state.selection;
+          const doc = editorView.state.doc;
+          const before = doc.textBetween(Math.max(0, from - 1), from, '', LEAF);
+          const after = doc.textBetween(to, Math.min(doc.content.size, to + 1), '', LEAF);
+          const nodes = [];
+          if (before && !/\s/.test(before)) nodes.push(schema.text(' '));
+          nodes.push(kit.wikilinkNode(title));
+          if (after && !/[\s.,!?;:]/.test(after)) nodes.push(schema.text(' '));
+          const tr = editorView.state.tr.replaceSelection(
+            new kit.Slice(kit.Fragment.fromArray(nodes), 0, 0));
+          editorView.dispatch(tr.scrollIntoView());
+          editorView.focus();
+        },
+        insertFigure(path, caption) {
+          const editorState = editorView.state;
+          const maker = typeof kit.embedNode === 'function' ? kit.embedNode : null;
+          if (!maker) {
+            const tr = editorState.tr.insertText(`![[${path}${caption ? '|' + caption : ''}]]`);
+            editorView.dispatch(tr.scrollIntoView());
+            editorView.focus();
+            return;
+          }
+          const tr = editorState.tr.replaceSelectionWith(maker(path, caption || null), false);
+          editorView.dispatch(tr.scrollIntoView());
+          editorView.focus();
+        },
+        insertText(value) {
+          editorView.dispatch(editorView.state.tr.insertText(value).scrollIntoView());
+          editorView.focus();
+        },
+        selectionText() {
+          const { from, to } = editorView.state.selection;
+          return editorView.state.doc.textBetween(from, to, ' ', LEAF);
+        },
+        replaceSelection(value) {
+          const { from, to } = editorView.state.selection;
+          const tr = editorView.state.tr.insertText(value, from, to);
+          editorView.dispatch(tr.setSelection(kit.TextSelection.create(tr.doc, from, from + value.length)).scrollIntoView());
+        },
+        /* Select the next match of a pattern after the selection, wrapping. */
+        findNext(pattern) {
+          const doc = editorView.state.doc;
+          const after = editorView.state.selection.to;
+          let first = null;
+          let found = null;
+          doc.descendants((node, pos) => {
+            if (!node.isTextblock) return true;
+            const text = node.textBetween(0, node.content.size, '', LEAF);
+            pattern.lastIndex = 0;
+            let hit;
+            while ((hit = pattern.exec(text))) {
+              if (!hit[0]) { pattern.lastIndex += 1; continue; }
+              const at = { from: pos + 1 + hit.index, to: pos + 1 + hit.index + hit[0].length, text: hit[0] };
+              if (!first) first = at;
+              if (!found && at.from >= after) found = at;
+            }
+            return false;
+          });
+          const target = found || first;
+          if (!target) return null;
+          editorView.dispatch(editorView.state.tr.setSelection(kit.TextSelection.create(doc, target.from, target.to)).scrollIntoView());
+          editorView.focus();
+          return target;
+        },
+        /* Notes: a mark over the selected words. */
+        addNote(id) {
+          const { from, to, empty } = editorView.state.selection;
+          if (empty || typeof kit.noteMark !== 'function') return false;
+          editorView.dispatch(editorView.state.tr.addMark(from, to, kit.noteMark(id)).scrollIntoView());
+          return true;
+        },
+        noteRanges() {
+          const rows = new Map();
+          editorView.state.doc.descendants((node, pos) => {
+            if (!node.isText) return true;
+            const mark = node.marks.find(item => item.type.name === 'note');
+            if (!mark) return true;
+            const id = mark.attrs.id;
+            const row = rows.get(id) || { id, from: pos, to: pos + node.nodeSize, text: '' };
+            row.to = Math.max(row.to, pos + node.nodeSize);
+            row.text += node.text;
+            rows.set(id, row);
+            return true;
+          });
+          return Array.from(rows.values());
+        },
+        removeNote(id) {
+          const type = schema.marks.note;
+          if (!type) return false;
+          const tr = editorView.state.tr;
+          let changed = false;
+          editorView.state.doc.descendants((node, pos) => {
+            if (!node.isText) return true;
+            if (node.marks.some(item => item.type === type && item.attrs.id === id)) {
+              tr.removeMark(pos, pos + node.nodeSize, type);
+              changed = true;
+            }
+            return true;
+          });
+          if (changed) editorView.dispatch(tr);
+          return changed;
+        },
+        selectNote(id) {
+          const row = this.noteRanges().find(item => item.id === id);
+          if (!row) return false;
+          editorView.dispatch(editorView.state.tr.setSelection(kit.TextSelection.create(editorView.state.doc, row.from, row.to)).scrollIntoView());
+          editorView.focus();
+          return true;
+        },
+        goToHeading(index) {
+          const positions = [];
+          editorView.state.doc.descendants((node, pos) => {
+            if (node.type === schema.nodes.heading && (node.attrs.level === 2 || node.attrs.level === 3)) {
+              positions.push(pos + 1);
+            }
+          });
+          const pos = positions[index];
+          if (!Number.isFinite(pos)) return false;
+          editorView.dispatch(editorView.state.tr.setSelection(
+            kit.TextSelection.create(editorView.state.doc, pos)).scrollIntoView());
+          editorView.focus();
+          return true;
+        },
+        command(name) {
+          const commands = {
+            bold: toggleMarkLikeWord(schema.marks.strong),
+            italic: toggleMarkLikeWord(schema.marks.em),
+            heading: kit.setBlockType(schema.nodes.heading, { level: 2 }),
+            heading1: kit.setBlockType(schema.nodes.heading, { level: 1 }),
+            heading3: kit.setBlockType(schema.nodes.heading, { level: 3 }),
+            paragraph: kit.setBlockType(schema.nodes.paragraph),
+            quote: kit.wrapIn(schema.nodes.blockquote),
+            list: kit.wrapInList(schema.nodes.bullet_list),
+            numbered: kit.wrapInList(schema.nodes.ordered_list),
+            undo: kit.undo,
+            redo: kit.redo,
+            break: (editorState, dispatch) => {
+              if (dispatch) {
+                dispatch(editorState.tr.replaceSelectionWith(
+                  schema.nodes.horizontal_rule.create()).scrollIntoView());
+              }
+              return true;
+            },
+            scene: (editorState, dispatch) => {
+              if (dispatch) {
+                const id = hub.nextSceneId ? hub.nextSceneId() : 's1';
+                dispatch(editorState.tr.replaceSelectionWith(kit.sceneBreakNode(id), false).scrollIntoView());
+              }
+              return true;
+            },
+            pagebreak: (editorState, dispatch) => {
+              if (dispatch) dispatch(editorState.tr.replaceSelectionWith(schema.nodes.page_break.create()).scrollIntoView());
+              return true;
+            },
+            link: (editorState, dispatch) => {
+              if (dispatch) dispatch(editorState.tr.insertText('[['));
+              return true;
+            },
+          };
+          if (name.startsWith('align-') || name === 'indent' || name === 'outdent' || name.startsWith('style-')) {
+            const { from, to } = editorView.state.selection;
+            const tr = editorView.state.tr;
+            editorView.state.doc.nodesBetween(from, to, (node, pos) => {
+              if (!['paragraph', 'heading'].includes(node.type.name)) return;
+              const attrs = { ...node.attrs };
+              if (name.startsWith('align-')) attrs.align = name.slice(6);
+              else if (name.startsWith('style-')) attrs.style = name.slice(6) === 'plain' ? null : name.slice(6);
+              else attrs.indent = Math.max(0, Math.min(4, (attrs.indent || 0) + (name === 'indent' ? 1 : -1)));
+              tr.setNodeMarkup(pos, undefined, attrs);
+            });
+            editorView.dispatch(tr.scrollIntoView()); editorView.focus(); return true;
+          }
+          const run = commands[name];
+          if (!run) return false;
+          const applied = run(editorView.state, editorView.dispatch, editorView);
+          editorView.focus();
+          return applied;
+        },
+        destroy() { editorView.destroy(); },
+      };
+    }
+
+    function mountSurface() {
+      if (editor.surface) return editor.surface;
+      const textarea = el(ids.editor);
+      const mount = el(ids.mount);
+      let surface = null;
+      if (editorKit && mount && typeof editorKit.EditorView === 'function') {
+        try {
+          surface = createProseMirrorSurface(mount, textarea);
+        } catch (error) {
+          surface = null;
+          announceInteraction('unavailable', 'Rich editor unavailable',
+            'The editor kit did not start; the plain text editor is in use.');
+        }
+      }
+      if (!surface) surface = createTextareaSurface(textarea);
+      editor.surface = surface;
+      const format = el(ids.format);
+      if (format) format.classList?.toggle?.('hidden', surface.kind !== 'prosemirror');
+      return surface;
+    }
+
+    function pushTextToSurface() {
+      if (!editor.surface) return;
+      if (editor.text === view.text) return;
+      editor.text = view.text;
+      editor.surface.setText(view.text);
+    }
+
+    /* Replace the whole chapter text from outside the surface (find &
+       replace, a new scene) and treat it as the author's own edit. */
+    function replaceText(markdown) {
+      editor.text = markdown;
+      view.text = markdown;
+      editor.surface?.setText(markdown);
+      writeDraft();
+      setStatus('unsaved');
+      render();
+      scheduleAutosave();
+    }
+
+    // ------------------------------------------------------------------
+    // `[[` completion
+    // ------------------------------------------------------------------
+
+    function openLinkMenu(query, from) {
+      linkMenu.open = true;
+      linkMenu.query = query;
+      linkMenu.from = from;
+      linkMenu.items = filterLinkTargets(view.linkTargets || [], query);
+      linkMenu.index = Math.min(linkMenu.index, Math.max(0, linkMenu.items.length - 1));
+      if (!view.linkTargets) {
+        loadLinkTargets().then(() => {
+          if (linkMenu.open) openLinkMenu(linkMenu.query, linkMenu.from);
+        });
+      }
+      renderLinkMenu();
+    }
+
+    function closeLinkMenu() {
+      if (!linkMenu.open) return;
+      linkMenu.open = false;
+      linkMenu.items = [];
+      linkMenu.index = 0;
+      renderLinkMenu();
+    }
+
+    function moveLinkMenu(step) {
+      if (!linkMenu.items.length) return;
+      linkMenu.index = (linkMenu.index + step + linkMenu.items.length) % linkMenu.items.length;
+      renderLinkMenu();
+    }
+
+    function acceptLinkItem(row) {
+      const surface = editor.surface;
+      if (!row || !surface || surface.kind !== 'prosemirror') return;
+      surface.acceptLink(row, linkMenu.from);
+      closeLinkMenu();
+    }
+
+    function renderLinkMenu() {
+      const menu = el(ids.linkMenu);
+      if (!menu) return;
+      const surface = editor.surface;
+      if (!linkMenu.open || !surface || surface.kind !== 'prosemirror') {
+        menu.classList?.add?.('hidden');
+        menu.innerHTML = '';
+        return;
+      }
+      const items = linkMenu.items;
+      if (!items.length) {
+        const loading = !view.linkTargets;
+        menu.innerHTML = `<li class="manuscript-link-empty">${loading ? 'Looking up vault pages…'
+          : (linkMenu.query ? `No vault page matches “${escapeHtml(linkMenu.query)}”. Type ]] to link it anyway.`
+            : 'Type a name to search the vault.')}</li>`;
+      } else {
+        menu.innerHTML = items.map((row, index) =>
+          `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
+              data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
+            <span class="manuscript-link-title">${escapeHtml(row.title)}</span>
+            <span class="manuscript-link-kind">${escapeHtml(row.label || row.kind || '')}</span>
+          </button></li>`).join('');
+      }
+      menu.classList?.remove?.('hidden');
+      const pane = el(ids.pane);
+      const editorView = surface.view;
+      if (pane && editorView && typeof editorView.coordsAtPos === 'function'
+          && typeof pane.getBoundingClientRect === 'function') {
+        try {
+          const coords = editorView.coordsAtPos(
+            Math.min(linkMenu.from + 2, editorView.state.doc.content.size));
+          const box = pane.getBoundingClientRect();
+          menu.style.left = `${Math.max(8, coords.left - box.left)}px`;
+          menu.style.top = `${coords.bottom - box.top + pane.scrollTop + 6}px`;
+        } catch (error) { /* keep the last position */ }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Figures and the Insert dialog
+    // ------------------------------------------------------------------
+
+    function renderFigures() {
+      const select = el(ids.figure);
+      if (!select) return;
+      const rows = view.figures || [];
+      select.innerHTML = '<option value="">Insert map…</option>' + rows.map(row =>
+        `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
+      select.disabled = rows.length === 0;
+      const cover = el('manuscript-cover-map');
+      if (cover) {
+        cover.innerHTML = '<option value="">No image · typography only</option>' + rows.map(row =>
+          `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
+        cover.value = currentStyle().cover_image;
+      }
+    }
+
+    function insertFigure(path, fallbackCaption = '') {
+      const surface = editor.surface;
+      if (!view.chapter || !surface || !isFigurePath(path)) return;
+      const row = (view.figures || []).find(item => item.path === path);
+      const caption = row ? row.label : String(fallbackCaption || '');
+      if (surface.kind === 'prosemirror') surface.insertFigure(path, caption);
+      else surface.insertText(`![[${path}${caption ? '|' + caption : ''}]]`);
+    }
+
+    let insertTarget = null;
+    function openInsertPanel(kind, existing = null, path = '') {
+      const surface = editor.surface;
+      if (!view.chapter || !surface || surface.kind !== 'prosemirror') return;
+      const dialog = el('manuscript-insert-dialog');
+      if (!dialog?.showModal) return;
+      const editorView = surface.view;
+      const selection = editorView.state.selection;
+      insertTarget = { kind, existing, path, world: view.worldId, chapter: view.chapter.chapter,
+        book: view.bookId, from: selection.from, to: selection.to };
+      el('manuscript-insert-title').textContent = kind === 'figure' ? 'Map and caption' : 'Insert or edit link';
+      el('manuscript-figure-fields').hidden = kind !== 'figure';
+      el('manuscript-link-fields').hidden = kind !== 'link';
+      el('manuscript-insert-error').textContent = '';
+      el('manuscript-insert-remove').hidden = !existing;
+      el('manuscript-insert-remove').textContent = kind === 'figure' ? 'Remove map' : 'Remove link';
+      if (kind === 'figure') {
+        const row = (view.figures || []).find(row => row.path === path);
+        const options = Design.figureOptions(existing?.node.attrs.alias || row?.label || '');
+        el('manuscript-caption').value = options.caption;
+        el('manuscript-figure-width').value = String(options.width);
+        el('manuscript-figure-align').value = options.align;
+        el('manuscript-figure-preview').src = figureSrc(view.worldId, existing?.node.attrs.target || path);
+      } else {
+        const selected = editorView.state.doc.textBetween(selection.from, selection.to, ' ');
+        const node = selection.node;
+        const mark = selection.$from.marks().find(mark => mark.type.name === 'link');
+        insertTarget.hasLink = Boolean(mark);
+        if (node?.type.name === 'wikilink') {
+          insertTarget.existing = { node, pos: selection.from };
+          el('manuscript-link-kind').value = 'vault';
+          el('manuscript-link-address').value = node.attrs.target;
+          el('manuscript-link-label').value = node.attrs.alias || node.attrs.target;
+        } else {
+          el('manuscript-link-kind').value = 'web';
+          el('manuscript-link-address').value = mark?.attrs.href || '';
+          if (mark && selection.empty) {
+            const parent = selection.$from.parent;
+            let offset = selection.$from.start();
+            parent.forEach(child => {
+              if (child.marks.some(item => item.eq(mark))) {
+                if (offset <= selection.from && offset + child.nodeSize >= selection.from) {
+                  insertTarget.from = offset; insertTarget.to = offset + child.nodeSize;
+                }
+              }
+              offset += child.nodeSize;
+            });
+          }
+          el('manuscript-link-label').value = selected || editorView.state.doc.textBetween(insertTarget.from, insertTarget.to, ' ');
+        }
+      }
+      el('manuscript-insert-remove').hidden = !(insertTarget.existing || insertTarget.hasLink);
+      dialog.showModal();
+      el(kind === 'figure' ? 'manuscript-caption' : 'manuscript-link-label')?.focus?.();
+    }
+
+    function applyInsertPanel(remove = false) {
+      const target = insertTarget;
+      if (!target || target.world !== view.worldId || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) {
+        el('manuscript-insert-error').textContent = 'The open chapter changed. Close this panel and try again.'; return;
+      }
+      const editorView = editor.surface.view, kit = editorKit;
+      let tr = editorView.state.tr;
+      if (remove) {
+        if (target.kind === 'figure' && target.existing) {
+          tr = tr.delete(target.existing.pos, target.existing.pos + target.existing.node.nodeSize);
+        } else if (target.existing?.node.type.name === 'wikilink') {
+          const node = target.existing.node;
+          tr = tr.replaceWith(target.existing.pos, target.existing.pos + node.nodeSize,
+            kit.schema.text(node.attrs.alias || node.attrs.target));
+        } else {
+          tr = tr.removeMark(target.from, target.to, kit.schema.marks.link);
+        }
+      } else if (target.kind === 'figure') {
+        const alias = Design.figureAlias(el('manuscript-caption').value, el('manuscript-figure-width').value, el('manuscript-figure-align').value);
+        if (target.existing) tr = tr.setNodeMarkup(target.existing.pos, undefined, { ...target.existing.node.attrs, alias });
+        else tr = tr.replaceSelectionWith(kit.embedNode(target.path, alias), false);
+      } else {
+        const label = el('manuscript-link-label').value.trim();
+        const address = el('manuscript-link-address').value.trim();
+        const vault = el('manuscript-link-kind').value === 'vault';
+        if (!address || (!vault && !/^(https?:\/\/|mailto:)[^\s<>]+$/i.test(address)) || (vault && /[\[\]\r\n|]/.test(address))) {
+          el('manuscript-insert-error').textContent = 'Enter a vault page name or a complete https://, http:// or mailto: link.'; return;
+        }
+        const node = vault ? kit.wikilinkNode(address, label || null)
+          : kit.schema.text(label || address, [kit.schema.marks.link.create({ href: address })]);
+        tr = tr.replaceWith(target.from, target.to, node);
+      }
+      editorView.dispatch(tr.scrollIntoView());
+      el('manuscript-insert-dialog').close(); insertTarget = null; editorView.focus();
+    }
+
+    async function removeFromInsertPanel() {
+      const target = insertTarget;
+      if (!target) return;
+      const dialog = el('manuscript-insert-dialog');
+      const kind = target.kind === 'figure' ? 'map' : 'link';
+      // Native modal dialogs make the shared confirmation overlay inert.
+      dialog.close();
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Manuscript',
+        title: `Remove this ${kind} from the chapter?`,
+        description: kind === 'map'
+          ? 'The figure and its caption leave the text. Undo in the editor brings it back.'
+          : 'The link leaves the text; the words stay. Undo in the editor brings it back.',
+        confirmLabel: kind === 'map' ? 'Remove map' : 'Remove link',
+      });
+      if (insertTarget !== target || target.world !== view.worldId
+          || target.book !== view.bookId || target.chapter !== view.chapter?.chapter) return;
+      if (!confirmed) { dialog.showModal(); return; }
+      applyInsertPanel(true);
+    }
+
+    function refreshLenses() {
+      editor.surface?.refreshLenses?.();
+    }
+
+    function bind() {
+      listen(el(ids.editor), 'input', onInput);
+      listen(el(ids.editor), 'blur', () => { flush(); });
+      listen(el(ids.format), 'click', event => {
+        if (event?.target?.closest?.('[data-tool="note"]')) { hub.addNote?.(); return; }
+        const button = event?.target?.closest?.('[data-format]');
+        const surface = editor.surface;
+        if (!button || !surface || surface.kind !== 'prosemirror') return;
+        event.preventDefault?.();
+        surface.command(button.dataset.format);
+        const menu = button.closest?.('.ms-layout-menu');
+        if (menu) menu.open = false;
+      });
+      listen(el(ids.format), 'mousedown', event => {
+        // Keep the selection in the editor while a toolbar button is pressed.
+        if (event?.target?.closest?.('[data-format]')) event.preventDefault?.();
+      });
+      listen(el('manuscript-link-edit'), 'mousedown', event => event.preventDefault());
+      listen(el('manuscript-link-edit'), 'click', () => openInsertPanel('link'));
+      listen(el('manuscript-insert-apply'), 'click', () => applyInsertPanel());
+      listen(el('manuscript-insert-remove'), 'click', () => { removeFromInsertPanel(); });
+      listen(el('manuscript-insert-cancel'), 'click', () => { el('manuscript-insert-dialog').close(); editor.surface?.focus?.(); });
+      listen(el(ids.figure), 'change', event => {
+        const path = event?.target?.value;
+        if (event?.target) event.target.value = '';
+        if (path) openInsertPanel('figure', null, path);
+      });
+      listen(el(ids.linkMenu), 'mousedown', event => {
+        const button = event?.target?.closest?.('[data-index]');
+        if (!button) return;
+        event.preventDefault?.();
+        acceptLinkItem(linkMenu.items[Number(button.dataset.index)]);
+      });
+    }
+
+    function dispose() {
+      if (editor.surface) { editor.surface.destroy(); editor.surface = null; editor.text = ''; }
+    }
+
+    const surfaceApi = {
+      mountSurface, pushTextToSurface, replaceText, refreshLenses,
+      openLinkMenu, closeLinkMenu, moveLinkMenu, acceptLinkItem, renderLinkMenu,
+      renderFigures, insertFigure, openInsertPanel, applyInsertPanel,
+      bindSurface: bind, disposeSurface: dispose,
+    };
+    Object.assign(hub, surfaceApi);
+    return surfaceApi;
+  }
+
+  return Object.freeze({ create });
+}));

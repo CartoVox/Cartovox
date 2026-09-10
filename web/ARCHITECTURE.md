@@ -227,3 +227,26 @@ owns physical materials, surface grain and the planetary atmosphere. GPU resourc
 and are released on close; the worker receives only a bounded saved-cell
 sample, decoded from the route's packed binary body, and keeps it between
 builds. See [the 3D terrain contracts](../docs/voxel-viewer.md).
+
+## Composed domains: the manuscript editor
+
+`manuscript.js` is a thin controller composed from nine classic scripts
+(`manuscript-text.js`, `-store.js`, `-surface.js`, `-binder.js`, `-world.js`,
+`-panels.js`, `-read.js`, `-insights.js`, `-scenes.js`, `-tools.js`), each following
+the dual-loading contract above. `prose-analysis.js` (the pure measuring engine, also loaded by
+`prose-analysis-worker.js` through `importScripts`) and `manuscript-charts.js`
+(SVG string builders) sit beneath them and read nothing from the DOM.
+The controller owns the shared state (`view`, `linkMenu`, `editor`, `ids`) and
+one `hub` object; every part's `create(ctx)` registers its functions on the
+hub and calls its neighbours through local aliases (`const flush = (...a) =>
+hub.flush(...a)`), so a part never imports another part and load order only
+matters for the pure `manuscript-text.js`. Parts expose `bind*()` for their
+listeners (registered through the controller's `listen`, so `dispose()` still
+removes everything) and `dispose*()` for their timers. The public controller
+surface and every DOM id are unchanged by the split; storage keys are declared
+in the module that writes them so `tests/test_app_settings.py` can resolve
+them per file. The backend mirrors this as the `world/manuscript/` package
+(`base`, `figures`, `metrics`, `storage`, `books`, `links`, `export`, `scenes`,
+`scene_context`, `scene_map`, `characters`), with `world/manuscript/__init__.py`
+re-exporting the previous module surface. `scene_context` composes facts from
+the gazetteer, calendar, weather and travel helpers and never writes.

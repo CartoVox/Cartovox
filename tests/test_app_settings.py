@@ -76,8 +76,9 @@ STATE_OWNERSHIP = {
     "atlas.createRoute": ("create-routing.js", CLEAR, ""),
     "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
     "atlasStudio.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
-    "atlasStudio.manuscriptSide.v1": ("manuscript.js", CLEAR, ""),
-    "atlasStudio.manuscriptZoom.v1": ("manuscript.js", CLEAR, ""),
+    "atlasStudio.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
+    "atlasStudio.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
+    "atlasStudio.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "atlasStudio.mapMinimap": ("map-extras.js", CLEAR, ""),
     "atlasStudio.mapGrid": ("map-extras.js", CLEAR, ""),
     "atlasStudio.dismissedUpdateVersion": (
@@ -157,9 +158,9 @@ PREFIXED_STATE_OWNERSHIP = {
     "fantasymap.pendingEdits.": (
         "editor.js", RETAIN, "unsaved sculpt edits — authored work"),
     "atlasStudio.manuscriptDraft.v1:": (
-        "manuscript.js", RETAIN, "unsaved chapter text — authored work"),
+        "manuscript-store.js", RETAIN, "unsaved chapter text — authored work"),
     "atlasStudio.manuscriptSelection.v1:": (
-        "manuscript.js", RETAIN,
+        "manuscript-store.js", RETAIN,
         "the book and chapter last open per world; harmless and world-scoped"),
 }
 

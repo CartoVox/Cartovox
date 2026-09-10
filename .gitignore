@@ -14,6 +14,11 @@ outputs/
 !/docs/terrain-interchange.md
 !/docs/tracing-drafts.md
 !/docs/manuscript-design.md
+!/docs/manuscript-insights.md
+!/docs/manuscript-scenes.md
+!/docs/manuscript-world.md
+!/docs/manuscript-tools.md
+!/tests/fixtures/prose/*.md
 !/docs/map-appearance.md
 !/docs/geological-survey.md
 !/docs/OCEAN-CURRENT-VALIDATION.md
