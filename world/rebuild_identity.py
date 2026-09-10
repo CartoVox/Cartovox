@@ -238,7 +238,8 @@ def project(state):
         else: hint = "This record has no unique pair; duplicate saved keys cannot carry identity."
         row["confirmation_hint"] = hint
     from .rebuild_references import project as reference_impact
-    report["reference_impact"] = reference_impact((state.get("report") or {}).get("references"), report, state["target_id"])
+    report["reference_impact"] = reference_impact((state.get("report") or {}).get("references"), report, state["target_id"], state.get("reference_selections"), state.get("status") == "accepted")
+    report["cleared_reference_selections"] = state.get("cleared_reference_selections", 0)
     return report
 
 

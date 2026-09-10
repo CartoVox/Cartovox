@@ -609,7 +609,7 @@ def test_reference_review_paging_decisions_download_and_saved_copy(atlas_page,tm
     refs=panel.locator('.rebuild-reference-impact')
     assert not refs.evaluate('el=>el.open')
     refs.locator(':scope > summary').focus();page.keyboard.press('Enter')
-    assert 'does not apply' in refs.inner_text()
+    assert 'Only selected campaign and regional reference changes' in refs.inner_text()
     refs.get_by_role('status',name='Reference results').get_by_text('25 references · 1–20 shown',exact=True).wait_for()
     refs.get_by_role('button',name='Next references',exact=True).click()
     assert refs.locator('.reference-result').count()==5
@@ -671,3 +671,120 @@ def test_reference_review_missing_coverage_and_reload(atlas_page,legacy):
     open_panel(page);page.locator('.rebuild-draft-card > summary').click()
     refs=reference_panel(identity_panel(page))
     assert ('older report' if legacy else 'coverage is incomplete') in refs.get_by_role('status',name='Reference coverage').inner_text()
+
+
+def reference_application_fixture(atlas_page,swap=False):
+    source=atlas_page.server.world_dir
+    (source/'campaigns.json').write_text(json.dumps({'campaigns':[{'id':'quest','name':'Quest',
+        'revealed_feature_ids':['C1','C3'] if swap else ['C1']}]}))
+    (source/'regional_projects.json').write_text(json.dumps({'projects':[{'id':'region','title':'Regional map','inherited_feature_ids':['C1']}]}))
+    state=identity_fixture(atlas_page)
+    from test_rebuild_reassignment import reassign
+    from test_rebuild_identity import decide
+    from test_rebuild_manual_pairs import pair,target_key
+    for key in ['C1','C3']: decide(source,state,key,'reject');reassign(source,state,key)
+    gamma=target_key(source,state,'Gamma');alpha=target_key(source,state,'Alpha')
+    pair(source,state,'C1',gamma)
+    if swap: pair(source,state,'C3',alpha)
+    decide(source,state,'C1')
+    if swap: decide(source,state,'C3')
+    return state
+
+
+def application_row(refs,location):
+    row=refs.locator(f'.reference-result[data-location="{location}"]')
+    if not row.evaluate('el=>el.open'): row.locator(':scope > summary').click()
+    return row
+
+
+def include_reference(refs,location):
+    row=application_row(refs,location)
+    row.get_by_role('button',name='Include change when saving copy',exact=True).click()
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    refs.get_by_role('status',name='Reference selection status').get_by_text('Reference selection saved.',exact=False).wait_for()
+    return row
+
+
+def test_reference_application_collision_clear_keyboard_and_saved_copy(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page);state=reference_application_fixture(atlas_page,True);source=atlas_page.server.world_dir
+    originals={name:(source/name).read_bytes() for name in ['campaigns.json','regional_projects.json']}
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);refs=reference_panel(panel)
+    campaign='campaigns.json#/campaigns/0/revealed_feature_ids/'
+    region='regional_projects.json#/projects/0/inherited_feature_ids/0'
+    row=application_row(refs,campaign+'0');row.get_by_role('button',name='Include change when saving copy',exact=True).focus();page.keyboard.press('Enter')
+    row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
+    assert 'duplicate destinations' in refs.get_by_role('status',name='Reference selections').inner_text()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_disabled()
+    row.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'reference-collision.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    include_reference(refs,campaign+'1');include_reference(refs,region)
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+    assert '3 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    identity_row(panel,'Beta').get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('3 reference selections cleared',exact=False).wait_for()
+    assert '0 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    for location in [campaign+'0',campaign+'1',region]: include_reference(refs,location)
+    refs.get_by_label('Reference outcome',exact=True).select_option('selected')
+    assert refs.locator('.reference-result').count()==3
+    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert exported['selection_count']==3 and exported['applied_count']==0
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    assert '3 selected campaign/regional reference changes will be applied' in page.locator('#text-input-modal').inner_text()
+    page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
+    assert all((drafts._folder(source,state['id'])/'world'/name).read_bytes()==raw for name,raw in originals.items())
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert read_json(str(target/'campaigns.json'))['campaigns'][0]['revealed_feature_ids']==['C3','C1']
+    assert read_json(str(target/'regional_projects.json'))['projects'][0]['inherited_feature_ids']==['C3']
+    assert all((source/name).read_bytes()==raw for name,raw in originals.items())
+    refs=reference_panel(identity_panel(page));refs.get_by_label('Reference outcome',exact=True).select_option('applied')
+    assert refs.locator('.reference-result').count()==3
+    assert '3 reference changes applied' in refs.get_by_role('status',name='Reference selections').inner_text()
+    assert refs.get_by_role('button',name='Remove selected change',exact=True).count()==0
+    refs.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'references-applied.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+
+
+@pytest.mark.parametrize('uncertain',[False,True])
+def test_reference_application_failed_selection_refresh_reload(atlas_page,uncertain):
+    page=open_sculpt(atlas_page);state=reference_application_fixture(atlas_page)
+    source=atlas_page.server.world_dir;location='campaigns.json#/campaigns/0/revealed_feature_ids/0'
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    def intercept(route):
+        if route.request.post_data_json.get('action')=='review-reference':
+            if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
+            else: route.fulfill(status=409,json={'error':'Controlled reference selection failure'})
+        else: route.continue_()
+    page.route('**/rebuild-drafts',intercept)
+    application_row(refs,location).get_by_role('button',name='Include change when saving copy',exact=True).click()
+    refs.get_by_role('status',name='Reference selection status').get_by_text('Refresh drafts',exact=False).wait_for()
+    if not uncertain:
+        expected='Failed to load resource: the server responded with a status of 409 (Conflict)'
+        assert atlas_page.failures.console_errors.count(expected)==1
+        atlas_page.failures.console_errors.remove(expected)
+    assert drafts.act(source,state['id'],'status')['report']['continuity']['reference_impact']['selection_count']==int(uncertain)
+    page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
+    refs=reference_panel(identity_panel(page))
+    if not uncertain: include_reference(refs,location)
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    assert '1 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    refs.get_by_label('Reference outcome',exact=True).select_option('selected')
+    application_row(refs,location).get_by_role('button',name='Remove selected change',exact=True).click()
+    refs.get_by_role('status',name='Reference selections').get_by_text('0 selected',exact=False).wait_for()
+    assert refs.locator('.reference-result').count()==0
+
+
+def test_reference_application_older_inventory_is_read_only(atlas_page):
+    page=open_sculpt(atlas_page);state=reference_application_fixture(atlas_page);source=atlas_page.server.world_dir
+    folder=drafts._folder(source,state['id']);state=drafts._read(folder);state['report']['references'].pop('targets');drafts._write(folder,state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    assert 'Build a new comparison draft to enable checked' in refs.inner_text()
+    assert refs.get_by_role('button',name='Include change when saving copy',exact=True).count()==0
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()

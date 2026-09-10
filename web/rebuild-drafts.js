@@ -27,7 +27,7 @@
     if (action === 'accept' || action === 'discard') {
       const accepted = await window.AtlasEditorBridge?.requestConfirmation?.({
         title: action === 'accept' ? 'Save this rebuilt copy as a new world?' : 'Discard this comparison draft?',
-        description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities.' : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
+        description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities. ' + `${row.report?.continuity?.reference_impact?.selection_count||0} selected campaign/regional reference changes will be applied. Other references still need review.` : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
         confirmLabel: action === 'accept' ? 'Save rebuilt copy' : 'Discard draft'});
       if (!accepted || !current(world, ticket)) return;
     }
@@ -98,8 +98,10 @@
             if(busy || owner()!==world) throw Error('Another draft action is in progress, or the active world changed.');
             const ticket=epoch; busy=true; refreshSequence++;
             try {
-              const updated=await api(world,{...payload,action:'review-identity',id:row.id});
+              const updated=await api(world,{...payload,action:payload.action==='review-reference'?'review-reference':'review-identity',id:row.id});
               if(!current(world,ticket)) throw Error('The active world changed. Reopen this draft to see its saved decision.');
+              Object.assign(row,updated);
+              const accept=card.querySelector('.rebuild-accept');if(accept)accept.disabled=row.stale || !!updated.report.continuity?.reference_impact?.blocked_count;
               renderKeys.set(card,JSON.stringify(updated));
               return updated.report.continuity;
             } finally {busy=false;}
@@ -115,7 +117,7 @@
         card.append(maps);
       }
       const actions=document.createElement('div'); actions.className='btn-row';
-      if(row.status === 'ready') button(actions,'Save rebuilt copy',()=>act(world,row,'accept'),row.stale);
+      if(row.status === 'ready') button(actions,'Save rebuilt copy',()=>act(world,row,'accept'),row.stale || !!row.report?.continuity?.reference_impact?.blocked_count).classList.add('rebuild-accept');
       if(row.status === 'accepted') {const link=document.createElement('a'); link.className='btn btn-ghost btn-sm'; link.href='/?scene_world='+encodeURIComponent(row.target_id); link.textContent='Open rebuilt copy'; actions.append(link);}
       else if(['building','queued'].includes(row.status)) button(actions,'Cancel draft build',()=>act(world,row,'cancel'));
       else button(actions,'Discard draft',()=>act(world,row,'discard'));

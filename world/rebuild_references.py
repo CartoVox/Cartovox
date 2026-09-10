@@ -91,7 +91,7 @@ def capture(directory):
     return dict(schema_version=1, source_world_id=manifest.get('id'), captured_at=time.time(), rows=rows, warnings=sorted(set(warnings)), omitted=omitted)
 
 
-def project(snapshot, continuity, target_id):
+def project(snapshot, continuity, target_id, selections=None, applied=False):
     if not snapshot or snapshot.get('schema_version') != 1: return None
     result = copy.deepcopy(snapshot)
     mapping = defaultdict(list)
@@ -120,5 +120,7 @@ def project(snapshot, continuity, target_id):
         reference.update(status='retarget' if changed else 'same_id', explanation=
             'The copied reference still uses the original ID. It needs a reviewed retarget to the confirmed rebuilt ID.' if changed else
             'The confirmed identity keeps this ID. Review its rebuilt name and location before relying on the copied reference.')
+    from .rebuild_reference_apply import decorate
+    decorate(result, selections or {}, applied)
     result['counts'] = dict(Counter(row['status'] for row in result['rows']))
     return result

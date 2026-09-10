@@ -222,7 +222,9 @@ def compare(before, after):
         if "before" in pair and "after" in pair:
             images.append(pair)
     from .rebuild_references import capture
-    return {"references": capture(before), "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
+    from .rebuild_reference_apply import capture_targets
+    references = capture(before); references["targets"] = capture_targets(after)
+    return {"references": references, "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
 
@@ -284,6 +286,7 @@ def _finish_accept(source, folder, state):
     state["status"] = "accepted"
     _write(folder, state)
     if (folder / "before").exists(): shutil.rmtree(folder / "before")
+    (folder / "reference-application.json").unlink(missing_ok=True)
     from .manager import rebuild_index, invalidate_search_index
     rebuild_index(); invalidate_search_index()
     return public(source, state)
@@ -293,15 +296,23 @@ def act(source, identifier, action, payload=None):
     with LOCK:
         folder, state = _own(source, identifier)
         if action == "status": return public(source, state)
-        if action == "review-identity":
+        if action in {"review-identity", "review-reference"}:
             if state["status"] != "ready": raise RuntimeError("Only a ready, unaccepted draft can be reviewed")
             published = Path(source).parent / state["target_id"]
             if published.is_dir() and (read_json(str(published / "rebuild_origin.json"), {}) or {}).get("draft_id") == identifier:
                 _finish_accept(source, folder, state)
                 raise RuntimeError("The rebuilt copy has already been saved. Identity review is read-only; refresh drafts.")
             if signature(source, state.get("signature_version", 1)) != state["source_signature"]: raise RuntimeError("The source changed. Build a fresh draft before reviewing identities.")
-            from .rebuild_identity import decide
-            decide(state, payload or {})
+            from .rebuild_identity import decide, review_state
+            from .rebuild_reference_apply import choose, restore
+            restore(folder, state)
+            if action == "review-reference": choose(folder, state, payload or {})
+            else:
+                version = review_state(state)["version"]
+                decide(state, payload or {})
+                if review_state(state)["version"] != version:
+                    state["cleared_reference_selections"] = len(state.get("reference_selections") or {})
+                    state["reference_selections"] = {}
             _write(folder, state)
             return public(source, state)
         if action == "cancel":
@@ -323,6 +334,7 @@ def act(source, identifier, action, payload=None):
         if action == "discard":
             for name in ("world", "before"):
                 if (folder / name).exists(): shutil.rmtree(folder / name)
+            (folder / "reference-application.json").unlink(missing_ok=True)
             state.update(status="discarded"); state.pop("report", None); _write(folder, state)
             return public(source, state)
         if state["status"] != "ready": raise RuntimeError("Only a completed draft can be accepted")
@@ -330,17 +342,23 @@ def act(source, identifier, action, payload=None):
             raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
         target = folder / "world"
         if destination.exists(): raise RuntimeError("The destination world already exists")
-        from .rebuild_identity import publish
-        publish(target, state)
-        _relocate_config(target, target, destination)
-        manifest = load_manifest(str(target)) or {}
-        manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
-        atomic_write_json(str(target / "world.json"), manifest)
-        record_revision(str(target), kind="sculpt_draft", label="Accepted comparison draft",
-                        resolved_config=read_json(str(target / "world_config.json")),
-                        extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"]})
-        atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
-        if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
-            raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
-        os.rename(target, destination)
+        from .rebuild_reference_apply import apply, restore
+        restore(folder, state)
+        try:
+            apply(folder, state)
+            from .rebuild_identity import publish
+            publish(target, {**state, "status": "accepted"})
+            _relocate_config(target, target, destination)
+            manifest = load_manifest(str(target)) or {}
+            manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
+            atomic_write_json(str(target / "world.json"), manifest)
+            record_revision(str(target), kind="sculpt_draft", label="Accepted comparison draft",
+                            resolved_config=read_json(str(target / "world_config.json")),
+                            extra={"source_world_id": state["source_id"], "source_revision": state["submission"]["active_revision"]})
+            atomic_write_json(str(target / "rebuild_origin.json"), {"draft_id": identifier, "source_world_id": state["source_id"]})
+            if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
+                raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
+            os.rename(target, destination)
+        finally:
+            if target.exists(): restore(folder, state)
         return _finish_accept(source, folder, state)

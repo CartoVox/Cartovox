@@ -15,18 +15,20 @@
     if(Number.isFinite(value.length_km)) text(detail,'dd',`Saved length: ${value.length_km.toFixed(2)} km`);
     host.append(detail);
   }
-  function referenceReview(host,id) {
+  function referenceReview(host,id,editable,onSelect) {
     const section=document.createElement('details');section.className='rebuild-reference-impact';host.append(section);
     text(section,'summary','Which references need review?');
-    text(section,'p','This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Copied links and name choices may still refer to a different regenerated record; existing scenes stay with the original world.');
+    const scope=text(section,'p','');
+    const selectionStatus=text(section,'p','');selectionStatus.setAttribute('role','status');selectionStatus.setAttribute('aria-label','Reference selections');
+    const saveStatus=text(section,'p','');saveStatus.setAttribute('role','status');saveStatus.setAttribute('aria-label','Reference selection status');
     const coverage=document.createElement('details');text(coverage,'summary','What this report checks');
     text(coverage,'p','Checks authored name choices; realm, culture, religion and place-of-power override keys; campaign reveal IDs; regional inherited feature IDs; structured lore feature IDs; and active scene links. Checks at most 5,000 references, files up to 8 MiB and lore nesting up to 32 levels. Prose, wiki links, historical snapshots, arbitrary imported relationships and other entity types need separate review. Scene context is a captured snapshot; check its current link before editing.');section.append(coverage);
     const notice=text(section,'p','');notice.setAttribute('role','status');notice.setAttribute('aria-label','Reference coverage');
     function field(caption,tag){const label=text(section,'label',caption),el=document.createElement(tag);el.id=`reference-${id}-${tag}`;label.htmlFor=el.id;section.append(el);return el;}
     const search=field('Find a reference','input');search.type='search';search.placeholder='Owner, name or saved ID';
     const filter=field('Reference outcome','select');
-    const labels={retarget:'Different confirmed ID',unresolved:'Identity needs review',unsupported:'Manual reference review',context:'Scene or lore context review',same_id:'Confirmed ID retained'};
-    for(const [value,label] of [['attention','Needs attention'],['all','Every reference'],...Object.entries(labels)]) text(filter,'option',label).value=value;
+    const labels={applied:'Applied in rebuilt copy',retarget:'Different confirmed ID',unresolved:'Identity needs review',unsupported:'Manual reference review',context:'Scene or lore context review',same_id:'Confirmed ID retained'};
+    for(const [value,label] of [['attention','Needs attention'],['all','Every reference'],['selected','Selected changes'],...Object.entries(labels)]) text(filter,'option',label).value=value;
     const count=text(section,'p','');count.setAttribute('role','status');count.setAttribute('aria-label','Reference results');
     const list=document.createElement('div');section.append(list);
     const nav=document.createElement('div');nav.className='btn-row';section.append(nav);
@@ -37,16 +39,23 @@
     let data=null,page=0;
     function draw(reset=false){
       if(reset)page=0;
-      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&row.status!=='same_id'||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,kinds[row.kind]].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
+      const rows=(data?.rows||[]).filter(row=>(filter.value==='all'||filter.value==='attention'&&!['same_id','applied'].includes(row.status)||filter.value==='selected'&&row.selected||row.status===filter.value)&&(!search.value.trim()||[row.owner,row.feature_id,row.original_name,row.target_name,kinds[row.kind]].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
       page=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1));
       const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.location));list.replaceChildren();
       count.textContent=rows.length?`${rows.length} ${rows.length===1?'reference':'references'} · ${page*pageSize+1}–${Math.min(rows.length,(page+1)*pageSize)} shown`:data?.rows.length?'No matching references. Try Every reference or clear the search.':'No references found in the checked fields. Other reference types may still need review.';
       for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
         const card=document.createElement('details');card.className='reference-result';card.dataset.location=row.location;card.open=opened.has(row.location);
-        text(card,'summary',`${row.owner} · ${kinds[row.kind]} · ${labels[row.status]}`);
+        text(card,'summary',`${row.owner} · ${row.original_name||row.feature_id} · ${kinds[row.kind]} · ${labels[row.status]}`);
         text(card,'p',`Original reference: ${row.original_name||row.feature_id} (${row.feature_id})`);
         if(row.target_feature_id)text(card,'p',`Confirmed destination: ${row.target_name} (${row.target_feature_id}) in the rebuilt copy.`);
         text(card,'p',row.explanation);
+        if(row.application_hint)text(card,'p',row.application_hint);
+        if(editable && row.selectable){
+          const select=text(card,'button',row.selected?'Remove selected change':'Include change when saving copy');
+          select.type='button';select.className='btn btn-ghost btn-sm';select.setAttribute('aria-pressed',String(row.selected));
+          select.title='Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
+          select.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,selected:!row.selected},row.location));
+        }
         if(row.region_id)text(card,'p',`Scene regional context also needs review: ${row.region_id}`);
         text(card,'p',`Saved field: ${row.location}`);list.append(card);
       }
@@ -54,7 +63,10 @@
     }
     search.addEventListener('input',()=>draw(true));filter.addEventListener('change',()=>draw(true));
     prev.addEventListener('click',()=>{page--;draw();if(prev.disabled)next.focus();});next.addEventListener('click',()=>{page++;draw();if(next.disabled)prev.focus();});
-    return value=>{data=value;notice.textContent=data?`Captured ${new Date(data.captured_at*1000).toLocaleString()} · ${(data.rows||[]).length} checked references${data.omitted?` · ${data.omitted} additional or invalid references omitted`:''}. ${(data.warnings||[]).join(' ')}`:'Reference inventory is unavailable for this older report. Build a new comparison draft to include it.';
+    return (value,message)=>{data=value;if(message!==undefined)saveStatus.textContent=message;
+      scope.textContent=data?.application_available?'Only selected campaign and regional reference changes are applied when saving the rebuilt copy. Names, canon, lore, historical snapshots and scene links still need separate review. Any change to identity decisions clears your reference selections so you can review their destinations again.':'This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Build a new comparison draft to enable checked campaign and regional changes. Existing scenes stay with the original world.';
+      selectionStatus.textContent=data?.applied_count?`${data.applied_count} reference changes applied in the saved copy.`:data?.application_available?`${data.selection_count} selected for the rebuilt copy${data.blocked_count?` · ${data.blocked_count} with duplicate destinations; resolve them before saving`:''}.`:'';
+      notice.textContent=data?`Captured ${new Date(data.captured_at*1000).toLocaleString()} · ${(data.rows||[]).length} checked references${data.omitted?` · ${data.omitted} additional or invalid references omitted`:''}. ${(data.warnings||[]).join(' ')}`:'Reference inventory is unavailable for this older report. Build a new comparison draft to include it.';
       for(const el of [search.previousElementSibling,search,filter.previousElementSibling,filter,list,nav,download,count])el.hidden=!data;
       if(data){download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2));draw();}};
   }
@@ -63,8 +75,8 @@
     text(section,'summary','Which settlements and routes carried over?'); host.append(section);
     let data=report.continuity;
     if(!data) {text(section,'p','Individual correspondence is unavailable for this older report. Build a new comparison draft to include it. The existing table and save-copy workflow remain available.'); return;}
-    const updateReferences=referenceReview(section,id);updateReferences(data.reference_impact);
     const editable=options.editable && data.identity_review_version===1;
+    const updateReferences=referenceReview(section,id,editable,(payload,location)=>save(payload,null,false,location));updateReferences(data.reference_impact);
     if(data.identity_review_version===1) text(section,'p',editable ? 'Confirm a pair to keep its identity in the rebuilt copy. Rejected or unreviewed pairs get separate identities. Choose Every result to review unchanged pairs too.' : 'Saved identity decisions are read-only for this draft.');
     else text(section,'p','Identity decisions need a new comparison draft; this older report remains readable.');
     const reviewMessage=text(section,'p',''); reviewMessage.setAttribute('role','status'); reviewMessage.setAttribute('aria-label','Identity review status'); reviewMessage.className='identity-review-status';
@@ -92,12 +104,13 @@
     download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2)); download.download=`rebuild-${id}-correspondence.json`;
     let page=0, ready=false, saving=false, visible=[], revealKey=null;
     const pickerState=new Map();
-    async function save(changes,focusKey,revealRow=false) {
-      if(saving) return; saving=true; reviewMessage.textContent='Saving identity review…';
+    async function save(changes,focusKey,revealRow=false,referenceLocation=null) {
+      if(saving) return; saving=true; reviewMessage.textContent=referenceLocation?'Saving reference selection…':'Saving identity review…';
+      if(referenceLocation)updateReferences(data.reference_impact,reviewMessage.textContent);
       section.querySelectorAll('button').forEach(button=>{button.disabled=true;});
-      try {data=await options.save({...(Array.isArray(changes)?{changes}:changes),review_version:data.review_version}); reviewMessage.textContent='Identity review saved. Your original world is unchanged.';if(revealRow){search.value='';status.value='all';revealKey=focusKey;}}
+      try {data=await options.save({...(Array.isArray(changes)?{changes}:changes),review_version:data.review_version}); reviewMessage.textContent=referenceLocation?'Reference selection saved. Only included changes apply when you save the rebuilt copy.':'Identity review saved. Your original world is unchanged.';if(data.cleared_reference_selections)reviewMessage.textContent+=` ${data.cleared_reference_selections} reference selections cleared; review their destinations again.`;if(revealRow){search.value='';status.value='all';revealKey=focusKey;}}
       catch(error) {reviewMessage.textContent=`${error.message} Refresh drafts to reload saved decisions before retrying.`;}
-      finally {saving=false;draw();const row=[...list.children].find(item=>item.dataset.key===focusKey);if(row)row.querySelector('summary').focus();else {reviewMessage.tabIndex=-1;reviewMessage.focus();}}
+      finally {saving=false;draw();if(referenceLocation){updateReferences(data.reference_impact,reviewMessage.textContent);const ref=[...section.querySelectorAll('.reference-result')].find(item=>item.dataset.location===referenceLocation);if(ref)ref.querySelector('summary').focus();else {const status=section.querySelector('[aria-label="Reference selection status"]');status.tabIndex=-1;status.focus();}return;}const row=[...list.children].find(item=>item.dataset.key===focusKey);if(row)row.querySelector('summary').focus();else {reviewMessage.tabIndex=-1;reviewMessage.focus();}}
     }
     bulk.addEventListener('click',()=>save(visible.filter(row=>row.status==='unchanged' && row.reviewable && row.can_confirm && row.decision==='unreviewed').map(row=>({review_key:row.review_key,decision:'confirm'}))));
     function pairing(card,row) {
