@@ -27,7 +27,7 @@
     if (action === 'accept' || action === 'discard') {
       const accepted = await window.AtlasEditorBridge?.requestConfirmation?.({
         title: action === 'accept' ? 'Save this rebuilt copy as a new world?' : 'Discard this comparison draft?',
-        description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original.' : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
+        description: action === 'accept' ? 'The original world stays unchanged. This creates a separate world with the rebuilt results and copied project files. Existing scene links still point to the original. Your pending sculpt edits remain on the original. Only confirmed correspondence pairs retain their identity in the copy; unreviewed and rejected pairs get separate identities.' : 'Remove this draft and its comparison files. Your original world and pending sculpt edits remain available.',
         confirmLabel: action === 'accept' ? 'Save rebuilt copy' : 'Discard draft'});
       if (!accepted || !current(world, ticket)) return;
     }
@@ -92,7 +92,19 @@
         }
         card.append(table);
         spatialReview(card,row.report,row.id);
-        window.AtlasRebuildContinuity.render(card,row.report,row.id);
+        window.AtlasRebuildContinuity.render(card,row.report,row.id,{
+          editable:row.status==='ready' && !row.stale,
+          save:async payload=>{
+            if(busy || owner()!==world) throw Error('Another draft action is in progress, or the active world changed.');
+            const ticket=epoch; busy=true; refreshSequence++;
+            try {
+              const updated=await api(world,{...payload,action:'review-identity',id:row.id});
+              if(!current(world,ticket)) throw Error('The active world changed. Reopen this draft to see its saved decision.');
+              renderKeys.set(card,JSON.stringify(updated));
+              return updated.report.continuity;
+            } finally {busy=false;}
+          }
+        });
         for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? 'saved collection changed' : 'unchanged' : 'comparison unavailable'}`);
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent='Compare map thumbnails'; maps.append(title);
         for(const pair of row.report.images) {

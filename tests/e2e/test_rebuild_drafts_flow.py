@@ -190,7 +190,7 @@ def test_continuity_search_paging_evidence_download_and_refresh(atlas_page,tmp_p
     possible.select_option('all')
     assert panel.locator('.continuity-result').count()==20
     panel.get_by_role('button',name='Next results',exact=True).click()
-    assert '21–40 shown' in panel.get_by_role('status').inner_text()
+    assert '21–40 shown' in panel.get_by_role('status',name='Correspondence results').inner_text()
     search=panel.get_by_label('Find a place or route',exact=True)
     search.fill('Review place 44')
     assert panel.locator('.continuity-result').count()==1
@@ -200,7 +200,7 @@ def test_continuity_search_paging_evidence_download_and_refresh(atlas_page,tmp_p
     assert search.input_value()=='Review place 44' and search.evaluate('el=>el===document.activeElement')
     with page.expect_download() as saved: panel.get_by_role('link',name='Download correspondence JSON').click()
     file=tmp_path/saved.value.suggested_filename;saved.value.save_as(file)
-    payload=json.loads(file.read_text());assert payload==state['report']['continuity']
+    payload=json.loads(file.read_text());assert payload==drafts.public(source,state)['report']['continuity']
     assert len(payload['rows'])>40
     assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     search.fill('');possible.select_option('all')
@@ -223,4 +223,122 @@ def test_old_continuity_report_does_not_block_acceptance(atlas_page):
     open_panel(page);page.locator('.rebuild-draft-card > summary').click()
     page.get_by_text('Which settlements and routes carried over?',exact=True).click()
     assert 'Individual correspondence is unavailable' in page.locator('.rebuild-continuity').inner_text()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+
+
+def identity_fixture(atlas_page):
+    from test_rebuild_continuity import summary, route
+    from world.manifest import read_json
+    source=atlas_page.server.world_dir
+    data=summary([('Alpha',0,0),('Beta',0,1),('Gamma',0,2)])
+    (source/'world_summary.json').write_text(json.dumps(data))
+    (source/'world_features.geojson').write_text(json.dumps({'features':[route()]}))
+    state=install_ready(atlas_page);target=drafts._folder(source,state['id'])/'world'
+    data['cradles'][1]['lat']=.1
+    (target/'world_summary.json').write_text(json.dumps(data))
+    state['report']=drafts.compare(source,target);drafts._write(drafts._folder(source,state['id']),state)
+    return state
+
+
+def identity_panel(page):
+    panel=page.locator('.rebuild-continuity')
+    if not panel.evaluate('el=>el.open'): panel.locator(':scope > summary').click()
+    panel.get_by_label('Show results',exact=True).select_option('all')
+    return panel
+
+
+def identity_row(panel,name):
+    panel.get_by_label('Find a place or route',exact=True).fill(name)
+    row=panel.locator('.continuity-result').filter(has_text=name)
+    if not row.evaluate('el=>el.open'): row.locator(':scope > summary').click()
+    return row
+
+
+def test_identity_confirmation_dependencies_and_accepted_copy(atlas_page,tmp_path):
+    from world.manifest import read_json
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page)
+    source=atlas_page.server.world_dir;before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=identity_row(panel,'Road')
+    assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+    panel.get_by_label('Find a place or route',exact=True).fill('')
+    panel.get_by_label('Record type',exact=True).select_option('settlement')
+    row=identity_row(panel,'Gamma');row.get_by_role('button',name='Reject this match',exact=True).click()
+    panel.get_by_text('0 confirmed · 1 rejected',exact=True).wait_for()
+    panel.get_by_label('Find a place or route',exact=True).fill('')
+    panel.get_by_role('button',name='Confirm unchanged pairs on this page (1)',exact=True).click()
+    panel.get_by_text('1 confirmed · 1 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Gamma');row.get_by_role('button',name='Clear decision',exact=True).click()
+    panel.get_by_text('1 confirmed · 0 rejected',exact=True).wait_for()
+    panel.get_by_label('Find a place or route',exact=True).fill('')
+    panel.get_by_role('button',name='Confirm unchanged pairs on this page (1)',exact=True).click()
+    panel.get_by_text('2 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Beta');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('3 confirmed · 0 rejected',exact=True).wait_for()
+    panel.get_by_label('Record type',exact=True).select_option('all')
+    row=identity_row(panel,'Road');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('4 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Beta');row.get_by_role('button',name='Reject this match',exact=True).click()
+    panel.get_by_text('2 confirmed · 1 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Road');assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+    row=identity_row(panel,'Beta');row.get_by_role('button',name='Clear decision',exact=True).click()
+    panel.get_by_text('2 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Beta');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('3 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Road');row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_text('4 confirmed · 0 rejected',exact=True).wait_for()
+    row=identity_row(panel,'Beta');row.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'identity-review.png'))
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    ledger=read_json(str(source.parent/state['target_id']/'entity_identities.json'))['records']
+    assert len(ledger)==4 and all(row['origin']=='confirmed' for row in ledger.values())
+    assert read_json(str(source.parent/state['target_id']/'identity_review.json'))['report']['review_counts']['confirm']==4
+    assert authored_bytes(source)==before and not (source/'entity_identities.json').exists()
+    panel=identity_panel(page)
+    assert panel.get_by_role('button',name='Confirm same identity',exact=True).count()==0
+    assert 'read-only' in panel.inner_text()
+
+
+@pytest.mark.parametrize('uncertain',[False,True])
+def test_identity_failed_or_uncertain_save_recovers_with_refresh(atlas_page,uncertain):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    row=identity_row(panel,'Beta')
+    def intercept(route):
+        if route.request.post_data_json.get('action')=='review-identity':
+            if uncertain:
+                route.fetch();route.fulfill(status=200,body='lost response')
+            else: route.fulfill(status=500,json={'error':'Controlled save failure'})
+        else: route.continue_()
+    page.route('**/rebuild-drafts',intercept)
+    row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Refresh drafts',exact=False).wait_for()
+    if not uncertain:
+        expected='Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
+        assert atlas_page.failures.console_errors.count(expected)==1
+        atlas_page.failures.console_errors.remove(expected)
+    result=drafts.act(atlas_page.server.world_dir,state['id'],'status')['report']['continuity']
+    assert result['review_counts']['confirm']==int(uncertain)
+    page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
+    panel=identity_panel(page);row=identity_row(panel,'Beta')
+    if uncertain: assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+    else:
+        row.get_by_role('button',name='Confirm same identity',exact=True).click()
+        panel.get_by_text('1 confirmed · 0 rejected',exact=True).wait_for()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    assert '1 confirmed · 0 rejected' in panel.inner_text()
+
+
+def test_older_identity_report_is_readable_without_confirmation_buttons(atlas_page):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page)
+    state['report']['continuity'].pop('identity_review_version')
+    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    assert 'Identity decisions need a new comparison draft' in panel.inner_text()
+    assert panel.get_by_role('button',name='Confirm same identity',exact=True).count()==0
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()

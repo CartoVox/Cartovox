@@ -119,6 +119,9 @@ def reserve(source, submission, identifier):
 
 def public(source, state, source_signature=None):
     result = {key: state.get(key) for key in ("id", "target_id", "status", "created_at", "name", "error", "report")}
+    from .rebuild_identity import project
+    if result.get("report"):
+        result["report"] = {**result["report"], "continuity": project(state)}
     result["active_revision"] = state["submission"]["active_revision"]
     result["stale"] = state["status"] != "accepted" and (source_signature or signature(source)) != state["source_signature"]
     if state["status"] in ACTIVE:
@@ -233,7 +236,7 @@ def run(handle, source, identifier):
         _relocate_config(target, source, target)
         # Keep a compact comparison baseline, not a second full world copy.
         baseline = folder / "before"; baseline.mkdir()
-        for name in ("world_data.npz", "world_summary.json", "world_config.json", "world_features.geojson", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
+        for name in ("world_data.npz", "world_summary.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
             if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
         from .override import resimulate_with_overrides
         resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
@@ -263,10 +266,21 @@ def _finish_accept(source, folder, state):
     return public(source, state)
 
 
-def act(source, identifier, action):
+def act(source, identifier, action, payload=None):
     with LOCK:
         folder, state = _own(source, identifier)
         if action == "status": return public(source, state)
+        if action == "review-identity":
+            if state["status"] != "ready": raise RuntimeError("Only a ready, unaccepted draft can be reviewed")
+            published = Path(source).parent / state["target_id"]
+            if published.is_dir() and (read_json(str(published / "rebuild_origin.json"), {}) or {}).get("draft_id") == identifier:
+                _finish_accept(source, folder, state)
+                raise RuntimeError("The rebuilt copy has already been saved. Identity review is read-only; refresh drafts.")
+            if signature(source) != state["source_signature"]: raise RuntimeError("The source changed. Build a fresh draft before reviewing identities.")
+            from .rebuild_identity import decide
+            decide(state, payload or {})
+            _write(folder, state)
+            return public(source, state)
         if action == "cancel":
             response, code = REGISTRY.request_cancel(state["target_id"])
             if code >= 400: raise RuntimeError(response["error"])
@@ -293,6 +307,8 @@ def act(source, identifier, action):
             raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
         target = folder / "world"
         if destination.exists(): raise RuntimeError("The destination world already exists")
+        from .rebuild_identity import publish
+        publish(target, state)
         _relocate_config(target, target, destination)
         manifest = load_manifest(str(target)) or {}
         manifest.update(id=state["target_id"], name=state["name"], project_status="completed")

@@ -916,7 +916,7 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
         if action == "list":
             return JsonResponse({"drafts": drafts.list_drafts(world_dir)})
         if action != "start":
-            return JsonResponse(drafts.act(world_dir, body.get("id"), action))
+            return JsonResponse(drafts.act(world_dir, body.get("id"), action, body))
         folder, state, created = drafts.reserve(world_dir, body, body.get("id"))
         if not created:
             return JsonResponse(drafts.public(world_dir, state))

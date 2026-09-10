@@ -132,7 +132,9 @@ def _routes(directory):
     return rows, invalid
 
 
-def _public_route(row): return {key: value for key, value in row.items() if key != "geometry"}
+def _public_route(row):
+    from .rebuild_identity import digest
+    return {**{key: value for key, value in row.items() if key != "geometry"}, "geometry_digest": digest(row["geometry"])}
 
 
 def compare(before, after, old, new):
@@ -172,7 +174,8 @@ def compare(before, after, old, new):
                                  "basis": "Endpoints could not be uniquely paired, or no single route shares the matched endpoints.",
                                  side: _public_route(row), "changes": []})
     counts = dict(Counter(row["status"] for row in rows))
-    return {"rows": rows, "counts": counts, "missing_settlement_groups": missing,
+    from .rebuild_identity import enrich
+    return enrich(before, {"rows": rows, "counts": counts, "missing_settlement_groups": missing,
             "routes_available": route_available, "invalid_records": invalid + bad_a + bad_b,
             "radius_km": radius,
-            "notice": "Generated IDs are list positions, not proof of identity. Same-location pairs use unique coordinates within a settlement tier (six decimals). Unique names within that tier are only possible matches within 500 km, using the original world's radius. Duplicate or unmatched records are not automatically reconciled. Routes pair by matched endpoints and travel type, never route number. This review does not change canon or scene links."}
+            "notice": "Generated IDs are list positions, not proof of identity. Same-location pairs use unique coordinates within a settlement tier (six decimals). Unique names within that tier are only possible matches within 500 km, using the original world's radius. Duplicate or unmatched records are not automatically reconciled. Routes pair by matched endpoints and travel type, never route number. This review does not change canon or scene links."})

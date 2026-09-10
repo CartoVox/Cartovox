@@ -40,6 +40,8 @@ AUTHORITATIVE_FILES = (
     "world_brief.json",
     "name_choices.json",
     "name_registry.json",
+    "entity_identities.json",
+    "identity_review.json",
     "terrain_import.json",
     "terrain_preservation.npz",
     "simulation_health.json",
