@@ -33,7 +33,7 @@ def dimensions(data):
 def clean(value):
     if value is None:return None
     if isinstance(value,dict):value={'rotation':0,**value}
-    if not isinstance(value,dict) or set(value)!=set(DEFAULT):raise ValueError('Invalid reference-map options')
+    if not isinstance(value,dict) or set(value) not in (set(DEFAULT),set(DEFAULT)|{'calibration'}):raise ValueError('Invalid reference-map options')
     result=dict(value)
     if not isinstance(value['name'],str) or not value['name'].strip() or len(value['name'])>120 or any(ord(c)<32 for c in value['name']):raise ValueError('Reference needs a printable name up to 120 characters')
     result['name']=value['name'].strip()
@@ -46,7 +46,39 @@ def clean(value):
     if not isinstance(value['data'],str):raise ValueError('Reference data must be an embedded PNG')
     size=dimensions(value['data'])
     if any(type(value[k]) is not int for k in ('width','height')) or size!=(value['width'],value['height']):raise ValueError('Reference dimensions do not match its image')
+    if 'calibration' in value:
+        placement = calibrated_transform(value, value['calibration'])
+        if any(abs(result[k]-placement[k])>1e-6 for k in placement): raise ValueError('Reference calibration does not match its placement')
     return result
+
+
+def calibrated_transform(spec, calibration):
+    if not isinstance(calibration,dict) or set(calibration)!={'version','projection','points'} or type(calibration['version']) is not int or calibration['version']!=1 or calibration['projection']!='plate-carree':
+        raise ValueError('Unsupported geographic reference calibration')
+    points=calibration['points']
+    if not isinstance(points,list) or len(points)!=2: raise ValueError('Choose two geographic control points')
+    for p in points:
+        if not isinstance(p,dict) or set(p)!={'u','v','lat','lon'}: raise ValueError('Invalid geographic control point')
+        for key,lo,hi in [('u',0,1),('v',0,1),('lat',-90,90),('lon',-180,180)]:
+            if type(p[key]) not in (int,float) or not math.isfinite(p[key]) or not lo<=p[key]<=hi: raise ValueError('Invalid geographic '+key)
+    # A single unwrapped Plate Carree sheet: do not silently span the date line.
+    if abs(points[1]['lon']-points[0]['lon'])>180: raise ValueError('Control points cross the date line; choose points within one longitude span of 180 degrees')
+    a,b=points;ratio=spec['height']/spec['width']
+    ax,ay=a['u']*1000,a['v']*1000*ratio
+    dx,dy=(b['u']-a['u'])*1000,(b['v']-a['v'])*1000*ratio
+    ux,uy=(a['lon']+180)/360*1000,(90-a['lat'])/180*500
+    ex,ey=(b['lon']-a['lon'])/360*1000,(a['lat']-b['lat'])/180*500
+    before,after=math.hypot(dx,dy),math.hypot(ex,ey)
+    if before<2 or after<2: raise ValueError('Choose distinct control points at least 2 sheet units apart')
+    scale=after/before;angle=math.atan2(ey,ex)-math.atan2(dy,dx);c,s=math.cos(angle),math.sin(angle)
+    cx,cy=500-ax,500*ratio-ay
+    result=dict(x=(ux+scale*(c*cx-s*cy))/10,y=(uy+scale*(s*cx+c*cy))/5,width_percent=scale*100,rotation=(math.degrees(angle)+540)%360-180)
+    for k in ('x','y'):
+        if -1e-9<result[k]<100+1e-9: result[k]=max(0,min(100,result[k]))
+    for k,lo,hi in [('x',0,100),('y',0,100),('width_percent',.001,400)]:
+        if not lo<=result[k]<=hi: raise ValueError('Geographic calibration exceeds reference placement limits')
+    return result
+
 
 def bounds(spec,width,height):
     w=width*spec['width_percent']/100;h=w*spec['height']/spec['width']
@@ -75,3 +107,6 @@ def svg(parent,spec,width,height):
     image=ET.SubElement(parent,'image',dict(id='reference-map',href=spec['data'],x=str(x),y=str(y),width=str(w),height=str(h),opacity=str(spec['opacity']),preserveAspectRatio='none'))
     image.set('transform',f"rotate({spec.get('rotation',0)} {x+w/2} {y+h/2})")
     ET.SubElement(image,'title').text=spec['name']
+    if spec.get('calibration'):
+        import json
+        ET.SubElement(image,'metadata',dict(id='reference-geographic-calibration')).text=json.dumps(spec['calibration'],sort_keys=True)

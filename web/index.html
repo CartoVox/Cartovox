@@ -2490,8 +2490,12 @@
                     <div class="render-row">
                       <button id="btn-reference-left" type="button" class="btn btn-ghost btn-sm">Rotate reference left 90°</button>
                       <button id="btn-reference-right" type="button" class="btn btn-ghost btn-sm">Rotate reference right 90°</button>
+                      <button id="btn-reference-geographic" type="button" class="btn btn-ghost btn-sm">Calibrate reference to world</button>
+                      <button id="btn-reference-clear-geographic" type="button" class="btn btn-ghost btn-sm">Clear geographic calibration</button>
                       <button id="btn-reference-align" type="button" class="btn btn-ghost btn-sm">Align reference landmarks</button>
                     </div>
+                    <p id="render-reference-geographic-info" role="status"></p>
+                    <p>Geographic calibration uses the whole-world longitude/latitude sheet (Plate Carrée, 0° central meridian). Choose two image landmarks, then their world locations. It changes image position, rotation and uniform scale; it does not warp other projections or change terrain. Two matches do not measure accuracy elsewhere. Date-line wrapping and regional/local sheets are not supported.</p>
                     <p>Align two image landmarks with two canvas destinations to set position, rotation and scale together. The preview stays temporary until you apply it.</p>
                     <label><input id="render-reference-visible" type="checkbox"> Show reference in editor</label>
                     <label><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
@@ -2508,6 +2512,14 @@
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status"></svg></div>
                   <div id="render-reference-alignment" hidden>
+                    <div id="render-reference-geographic-inputs" hidden>
+                      <p>Click a world destination on the canvas, or enter its coordinates below. Latitude is north positive; longitude is east positive.</p>
+                      <div class="render-row">
+                        <label>Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="any" value="0"></label>
+                        <label>Destination longitude <input id="render-reference-longitude" type="number" min="-180" max="180" step="any" value="0"></label>
+                      </div>
+                      <button id="btn-reference-geographic-point" type="button" class="btn btn-ghost btn-sm">Use world coordinates</button>
+                    </div>
                     <p id="render-reference-alignment-status" role="status" aria-live="polite"></p>
                     <p>Blue markers are image landmarks; orange markers are destinations. Click to choose. Arrow keys move the crosshair by 1% of the sheet (Shift: 5%); Enter chooses it. Backspace goes back; Escape cancels.</p>
                     <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm">Back one alignment point</button>

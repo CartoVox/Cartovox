@@ -19,17 +19,20 @@
   function validate(raw){
     if(raw==null)return null;
     if(typeof raw==='object'&&!Array.isArray(raw))raw={rotation:0,...raw};
-    if(typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join(',')!=='data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y')throw Error('Invalid reference-map options.');
+    if(typeof raw!=='object'||Array.isArray(raw)||![ 'data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y', 'calibration,data,export,height,name,opacity,rotation,source_format,visible,width,width_percent,x,y'].includes(Object.keys(raw).sort().join(',')))throw Error('Invalid reference-map options.');
     if(typeof raw.name!=='string'||!raw.name.trim()||raw.name.length>120||/[\x00-\x1f]/.test(raw.name))throw Error('Use a printable reference name up to 120 characters.');
     if(!['png','jpeg'].includes(raw.source_format)||typeof raw.visible!=='boolean'||typeof raw.export!=='boolean')throw Error('Invalid reference format or flags.');
     for(const [key,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400],['opacity',0,1],['rotation',-180,180]])if(typeof raw[key]!=='number'||!Number.isFinite(raw[key])||raw[key]<lo||raw[key]>hi)throw Error('Invalid reference '+key+'.');
     const size=inspect(raw.data);if(size.width!==raw.width||size.height!==raw.height)throw Error('Reference dimensions do not match its image.');
+    if(Object.hasOwn(raw,'calibration')){const placement=calibratedTransform(raw,raw.calibration);if(Object.keys(placement).some(k=>Math.abs(raw[k]-placement[k])>1e-6))throw Error('Reference calibration does not match its placement.');}
     return {...raw,name:raw.name.trim()};
   }
-  function fit(spec,height){const a=(spec.rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),ratio=spec.height/spec.width;return {...spec,x:50,y:50,width_percent:Math.min(100/(c+ratio*s),height/10/(s+ratio*c))};}
+  function uncalibrated(spec){const {calibration,...plain}=spec;return plain;}
+  function fit(spec,height){spec=uncalibrated(spec);const a=(spec.rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),ratio=spec.height/spec.width;return {...spec,x:50,y:50,width_percent:Math.min(100/(c+ratio*s),height/10/(s+ratio*c))};}
   function transform(spec,height){return `rotate(${spec.rotation||0} ${spec.x*10} ${spec.y*height/100})`;}
   function imagePoint(spec,height,p){const a=-(spec.rotation||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),dx=p.x-spec.x*10,dy=p.y-spec.y*height/100,b=bounds(spec,height);return {x:(c*dx-s*dy)/b.width+.5,y:(s*dx+c*dy)/b.height+.5};}
   function align(spec,height,points){
+    spec=uncalibrated(spec);
     if(!Array.isArray(points)||points.length!==4||points.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1000||p.y<0||p.y>height))throw Error('Choose four points inside the canvas.');
     for(const p of points.slice(0,2)){const q=imagePoint(spec,height,p);if(q.x<0||q.x>1||q.y<0||q.y>1)throw Error('Choose the first two landmarks inside the reference image.');}
     const [a,b,u,v]=points,dx=b.x-a.x,dy=b.y-a.y,ex=v.x-u.x,ey=v.y-u.y;
@@ -41,6 +44,21 @@
     for(const key of ['x','y'])if(result[key]>-1e-9&&result[key]<100+1e-9)result[key]=Math.max(0,Math.min(100,result[key]));
     try{return validate(result);}catch(error){throw Error('Alignment exceeds reference position or size limits. Choose different destination points. '+error.message);}
   }
+  function calibratedTransform(spec,calibration){
+    if(!calibration||typeof calibration!=='object'||Array.isArray(calibration)||Object.keys(calibration).sort().join(',')!=='points,projection,version'||calibration.version!==1||calibration.projection!=='plate-carree')throw Error('Unsupported geographic reference calibration.');
+    const points=calibration.points;
+    if(!Array.isArray(points)||points.length!==2)throw Error('Choose two geographic control points.');
+    for(const p of points){if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).sort().join(',')!=='lat,lon,u,v')throw Error('Invalid geographic control point.');for(const[k,lo,hi]of [['u',0,1],['v',0,1],['lat',-90,90],['lon',-180,180]])if(typeof p[k]!=='number'||!Number.isFinite(p[k])||p[k]<lo||p[k]>hi)throw Error('Invalid geographic '+k+'.');}
+    if(Math.abs(points[1].lon-points[0].lon)>180)throw Error('Control points cross the date line; choose points within one longitude span of 180 degrees.');
+    const[a,b]=points,ratio=spec.height/spec.width,ax=a.u*1000,ay=a.v*1000*ratio,dx=(b.u-a.u)*1000,dy=(b.v-a.v)*1000*ratio,ux=(a.lon+180)/360*1000,uy=(90-a.lat)/180*500,ex=(b.lon-a.lon)/360*1000,ey=(a.lat-b.lat)/180*500,before=Math.hypot(dx,dy),after=Math.hypot(ex,ey);
+    if(before<2||after<2)throw Error('Choose distinct control points at least 2 sheet units apart.');
+    const scale=after/before,angle=Math.atan2(ey,ex)-Math.atan2(dy,dx),c=Math.cos(angle),s=Math.sin(angle),cx=500-ax,cy=500*ratio-ay;
+    const result={x:(ux+scale*(c*cx-s*cy))/10,y:(uy+scale*(s*cx+c*cy))/5,width_percent:scale*100,rotation:(angle*180/Math.PI+540)%360-180};
+    for(const k of ['x','y'])if(result[k]>-1e-9&&result[k]<100+1e-9)result[k]=Math.max(0,Math.min(100,result[k]));
+    for(const[k,lo,hi]of [['x',0,100],['y',0,100],['width_percent',.001,400]])if(result[k]<lo||result[k]>hi)throw Error('Geographic calibration exceeds reference placement limits.');
+    return result;
+  }
+  function calibrate(spec,points){const calibration={version:1,projection:'plate-carree',points:points.map(p=>({...p}))};return validate({...spec,...calibratedTransform(spec,calibration),calibration});}
   function bounds(spec,height){const width=spec.width_percent*10,h=width*spec.height/spec.width;return {x:spec.x*10-width/2,y:spec.y*height/100-h/2,width,height:h};}
   async function verify(spec){if(!spec)return;let bitmap;try{bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(spec.data.slice(PREFIX.length)),c=>c.charCodeAt(0))],{type:'image/png'}));if(bitmap.width!==spec.width||bitmap.height!==spec.height)throw Error();}catch(_){throw Error('Reference image could not be decoded.');}finally{bitmap?.close();}}
   function jpegSize(bytes){
@@ -69,5 +87,5 @@
       return validate(spec);
     }finally{bitmap?.close();}
   }
-  return {validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
+  return {calibrate,calibratedTransform,uncalibrated,validate,inspect,jpegSize,fit,bounds,transform,imagePoint,align,verify,importImage,PREFIX,MAX_BYTES,MAX_PIXELS,MAX_SIDE};
 }));
