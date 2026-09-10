@@ -8990,3 +8990,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-style-preview-controls { border: 1px solid var(--line-strong); padding: 12px; border-radius: 8px; margin: 12px 0; }
 
 #render-object-style-controls, #render-style-preview-controls { overflow-wrap: anywhere; }
+
+#render-group-root-drop { border: 1px dashed var(--border); border-radius: 6px; padding: 12px; margin: 10px 0; }
+#render-group-controls [data-group-drop="ready"] { outline: 2px solid #77caba; outline-offset: -2px; background: #2879cd26; }
+#render-group-controls [data-group-drop="invalid"] { outline: 2px solid #ce756b; outline-offset: -2px; }
+#render-group-parent, #render-group-parent-search { width: 100%; min-width: 0; max-width: 100%; }

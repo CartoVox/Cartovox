@@ -134,6 +134,7 @@
     let referenceLoad = 0, placingReference = false, referenceAlignment = null;
     let groupScope = [], groupOwner = null, groupPage = 0, groupFocus = '';
     const collapsedGroups = new Set();
+    let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
     let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
@@ -461,7 +462,7 @@
       if(!page.some(row=>row.id===groupFocus))groupFocus=[...(oldFocus?.path||[])].reverse().find(id=>page.some(row=>row.id===id))||page.find(row=>row.id===id)?.id||page[0]?.id||'';
       list.replaceChildren();list.tabIndex=page.length?-1:0;
       for(const row of page){
-        const el=doc.createElement('div');el.dataset.groupId=row.id;el.setAttribute('role','treeitem');el.tabIndex=row.id===groupFocus?0:-1;
+        const el=doc.createElement('div');el.dataset.groupId=row.id;el.draggable=true;el.setAttribute('role','treeitem');el.tabIndex=row.id===groupFocus?0:-1;
         el.setAttribute('aria-level',search?1:row.path.length);el.setAttribute('aria-posinset',search?matches.indexOf(row)+1:row.position);el.setAttribute('aria-setsize',search?matches.length:row.siblings);
         el.setAttribute('aria-selected',String(row.id===id));
         if(row.children&&!search)el.setAttribute('aria-expanded',String(!collapsedGroups.has(row.id)));
@@ -483,8 +484,62 @@
       const row=rows.find(row=>row.id===id);node('render-group-name').disabled=!row;node('btn-group-name').disabled=!row;
       node('render-group-name').value=row?.name||'';
       node('render-group-selection-status').textContent=row?`Selected: ${row.breadcrumb} · ${row.items.length} objects · ${row.items.filter(o=>!visible(o)).length} hidden · ${row.items.filter(locked).length} locked.${page.some(r=>r.id===id)?'':' Use Show selected group to reveal this selection.'}`:'Select one complete group to rename it.';
+      renderGroupParents(rows,id);
       if(hadFocus){if(groupFocus)focusGroupRow(groupFocus);else list.focus({preventScroll:true});}
     }
+    function renderGroupParents(rows=groupTools.catalogue(objects()),id=selectedGroupId()){
+      const list=node('render-group-parent'),source=rows.find(row=>row.id===id);
+      if(groupParentSource!==id){groupParentSource=id;node('render-group-parent-search').value='';list.value='';node('render-group-move-status').textContent='';}
+      const previous=list.value,query=node('render-group-parent-search').value.trim().toLowerCase();
+      const candidates=rows.filter(row=>!row.path.includes(id)&&row.breadcrumb.toLowerCase().includes(query));
+      list.replaceChildren();
+      for(const [value,label]of [['','Choose a destination'],['root:','Top level (no parent)']]){const option=doc.createElement('option');option.value=value;option.textContent=label;list.append(option);}
+      for(const row of candidates.slice(0,100)){const option=doc.createElement('option');option.value='group:'+row.id;option.textContent=`${row.index}. ${row.breadcrumb}`;list.append(option);}
+      list.value=[...list.options].some(o=>o.value===previous)?previous:'';list.disabled=!source;
+      node('render-group-parent-search').disabled=!source;
+      node('btn-group-move').disabled=!source||!list.value;
+      node('render-group-parent-status').textContent=source?`${Math.min(100,candidates.length)} of ${candidates.length} parent choices. Search to find other groups. Moving changes ancestry only; object positions and layers stay fixed.`:'Select a complete group to choose its parent.';
+    }
+    function groupMoveValue(id,parent){
+      const rows=groupTools.catalogue(objects()),source=rows.find(row=>row.id===id),target=rows.find(row=>row.id===parent);
+      if(source?.items.some(locked)||target?.items.some(locked))throw Error('Unlock the source and destination artwork or drawing layers before moving groups.');
+      return groupTools.reparent(objects(),id,parent);
+    }
+    function moveArtworkGroup(id,parent){
+      try{
+        const value=groupMoveValue(id,parent);
+        if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-move-status').textContent='Group already has that parent. No artwork changed.';return;}
+        const members=value.filter(o=>groupTools.path(o).includes(id)),path=groupTools.path(members[0]);
+        if(change(()=>{studio.appearance.objects=value;groupScope=path.slice(0,path.indexOf(id));selection.clear();members.forEach(o=>selection.add(o.id));selected=members[0].id;})){
+          node('render-group-parent').value='';revealGroupRow(id);
+          node('render-group-move-status').textContent='Group moved. Positions, layers and inner groups are unchanged. Undo restores the previous parent.';
+        }
+      }catch(error){node('render-group-move-status').textContent=error.message;}
+    }
+    function clearGroupDrop(){for(const el of node('render-group-controls').querySelectorAll('[data-group-drop]'))el.removeAttribute('data-group-drop');}
+    function startGroupMove(event){
+      const row=event.target.closest('[data-group-id]');
+      if(!row||event.target.closest('[data-group-toggle]')){event.preventDefault();return;}
+      const source=groupTools.catalogue(objects()).find(r=>r.id===row.dataset.groupId);
+      if(!source||source.items.some(locked)){event.preventDefault();node('render-group-move-status').textContent='Unlock the source artwork or drawing layer before moving this group.';return;}
+      groupMoveDrag={id:source.id,owner:studio.appearance,signature:fingerprint(),checks:new Map()};
+      event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-atlas-artwork-group',source.id);
+      node('render-group-move-status').textContent='Drop on a group to make it the parent, or on Top level. Escape cancels.';
+    }
+    function groupDropTarget(event){return event.target.closest('[data-group-id],#render-group-root-drop');}
+    function inspectGroupDrop(event){
+      const target=groupDropTarget(event);if(!groupMoveDrag||!target)return null;
+      const parent=target.dataset.groupId||'';
+      let error='';
+      if(groupMoveDrag.owner!==studio.appearance||groupMoveDrag.signature!==fingerprint())error='Artwork changed during this drag. Start the move again.';
+      else{
+        if(!groupMoveDrag.checks.has(parent)){try{groupMoveValue(groupMoveDrag.id,parent);groupMoveDrag.checks.set(parent,'');}catch(e){groupMoveDrag.checks.set(parent,e.message);}}
+        error=groupMoveDrag.checks.get(parent);
+      }
+      return {target,parent,error};
+    }
+    function overGroupDrop(event){const result=inspectGroupDrop(event);if(!result)return;event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=result.error?'none':'move';groupMoveDrag.lastError=result.error;clearGroupDrop();result.target.dataset.groupDrop=result.error?'invalid':'ready';node('render-group-move-status').textContent=result.error||'Release to move this group '+(result.parent?'inside the highlighted parent.':'to the top level.');}
+    function finishGroupDrop(event){const result=inspectGroupDrop(event);if(!result)return;event.preventDefault();event.stopPropagation();const id=groupMoveDrag.id;groupMoveDrag=null;clearGroupDrop();if(result.error)node('render-group-move-status').textContent=result.error;else moveArtworkGroup(id,result.parent);}
     function toggleGroupRow(id){
       const row=groupTreeView().rows.find(row=>row.id===id);
       if(!row?.children||node('render-group-search').value.trim())return;
@@ -872,7 +927,7 @@
         if(node('render-style-status'))node('render-style-status').textContent='';
         groupOwner = studio.appearance;
         undo.length = redo.length = 0;
-        selected = ''; groupScope = []; groupPage=0;groupFocus='';collapsedGroups.clear();node('render-group-search').value='';node('render-group-name-status').textContent=''; referenceLoad++; placingReference=false; referenceAlignment=null;
+        selected = ''; groupScope = []; groupPage=0;groupFocus='';collapsedGroups.clear();groupMoveDrag=null;groupParentSource='';node('render-group-move-status').textContent='';node('render-group-parent-search').value='';node('render-group-parent').value='';node('render-group-search').value='';node('render-group-name-status').textContent=''; referenceLoad++; placingReference=false; referenceAlignment=null;
         if(node('render-reference-status'))node('render-reference-status').textContent='';
         selection.clear();
         node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
@@ -1915,6 +1970,14 @@
       listen('btn-group-reveal','click',()=>revealGroupRow(selectedGroupId()));
       listen('btn-group-prev','click',()=>{groupPage--;renderGroupNavigator();});
       listen('btn-group-next','click',()=>{groupPage++;renderGroupNavigator();});
+      listen('render-group-parent-search','input',()=>renderGroupParents());
+      listen('render-group-parent','change',()=>{node('btn-group-move').disabled=!selectedGroupId()||!node('render-group-parent').value;});
+      listen('btn-group-move','click',()=>{const choice=node('render-group-parent').value;if(choice)moveArtworkGroup(selectedGroupId(),choice==='root:'?'':choice.slice(6));});
+      listen('render-group-tree','dragstart',startGroupMove);
+      listen('render-group-controls','dragover',overGroupDrop);
+      listen('render-group-controls','drop',finishGroupDrop);
+      listen('render-group-controls','dragleave',event=>{const target=groupDropTarget(event);if(target&&!target.contains(event.relatedTarget))target.removeAttribute('data-group-drop');});
+      listen('render-group-controls','dragend',()=>{if(groupMoveDrag){const error=groupMoveDrag.lastError;groupMoveDrag=null;clearGroupDrop();node('render-group-move-status').textContent=error||'Group move cancelled. No artwork changed.';}});
       listen('btn-group-name','click',renameSelectedGroup);
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-style-copy','click',copyStyle);

@@ -47,6 +47,22 @@
     if(!items.some(o=>path(o).includes(id)))throw Error('Choose an existing group.');
     return validate(items.map(o=>{const chain=path(o),labels=names(o),index=chain.indexOf(id);if(index<0)return {...o};labels[index]=title.trim();return {...o,group_names:labels.some(Boolean)?labels:[]};}));
   }
+  function reparent(items,id,parent=''){
+    const rows=catalogue(items),source=rows.find(row=>row.id===id),target=rows.find(row=>row.id===parent);
+    if(!source)throw Error('Choose an existing group to move.');
+    if(parent&&!target)throw Error('Choose an existing parent group.');
+    if(target?.path.includes(id))throw Error('A group cannot move into itself or its descendants.');
+    if((source.path.at(-2)||'')===parent)return items.map(o=>({...o}));
+    if(source.items.some(o=>o.locked)||target?.items.some(o=>o.locked))throw Error('Unlock the source and destination artwork before moving groups.');
+    const prefix=target?.path||[],depth=source.path.length-1;
+    if(source.items.some(o=>prefix.length+path(o).length-depth>MAX_DEPTH))throw Error('This move would exceed eight group levels.');
+    const prefixNames=prefix.map(id=>rows.find(row=>row.id===id).name||'');
+    return validate(items.map(o=>{
+      const chain=path(o);if(!chain.includes(id))return {...o};
+      const copy=assign({...o},[...prefix,...chain.slice(depth)]),labels=[...prefixNames,...names(o).slice(depth)];
+      copy.group_names=labels.some(Boolean)?labels:[];return copy;
+    }));
+  }
   function catalogue(items){
     const rows=new Map(),children=new Map();
     for(const item of items)path(item).forEach((id,i)=>{if(!rows.has(id)){const chain=path(item).slice(0,i+1),row={id,path:chain,name:names(item)[i],index:rows.size+1,items:[]};rows.set(id,row);const parent=chain.at(-2)||'';if(!children.has(parent))children.set(parent,[]);children.get(parent).push(row);}rows.get(id).items.push(item);});
@@ -59,5 +75,5 @@
     const search=query.trim().toLowerCase();
     return {rows,visible:rows.filter(row=>search?row.breadcrumb.toLowerCase().includes(search):!row.path.slice(0,-1).some(id=>collapsed.has(id)))};
   }
-  return {navigation,MAX_DEPTH,path,names,inside,key,assign,validate,members,complete,group,ungroup,remap,rename,catalogue};
+  return {reparent,navigation,MAX_DEPTH,path,names,inside,key,assign,validate,members,complete,group,ungroup,remap,rename,catalogue};
 }));

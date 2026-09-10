@@ -2661,6 +2661,15 @@
                     <label>Selected group name <input id="render-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
                     <button id="btn-group-name" type="button" class="btn btn-ghost btn-sm">Rename selected group</button>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
+                    <details id="render-group-move-controls"><summary>Move selected group</summary>
+                      <label>Find parent groups <input id="render-group-parent-search" type="search" placeholder="Search parent names or paths"></label>
+                      <label>New parent group <select id="render-group-parent" aria-label="New parent group" aria-describedby="render-group-parent-status"><option value="">Choose a destination</option></select></label>
+                      <button id="btn-group-move" type="button" class="btn btn-ghost btn-sm">Move group</button>
+                      <p id="render-group-parent-status" role="status"></p>
+                    </details>
+                    <div id="render-group-root-drop">Top level — drop a group here to remove its parent</div>
+                    <p id="render-group-move-status" role="status" aria-live="polite"></p>
+                    <p>Drag a group row onto another group to make it the parent, or use Move selected group with the keyboard. The source and destination artwork/layers must be unlocked. Hidden members travel with their group. Moves keep positions, layer order and inner groups; Undo restores ancestry. Empty ancestors disappear because groups exist through their objects. Self/descendant moves and paths deeper than eight levels are rejected.</p>
                     <p>Select a row to select all its descendants, including hidden or locked objects. Edit selected group enters its contents. Names can be changed while locked; locks continue to protect artwork. Blank names use numbered defaults. Search shows matching parent paths even inside collapsed branches; clear it to restore the tree. Up to 100 shown groups appear per page. Collapse state is temporary for this open map and does not affect artwork, Undo, saves or exports.</p>
                   </details>
                   <details id="render-pivot-controls"><summary>Transform pivot</summary>

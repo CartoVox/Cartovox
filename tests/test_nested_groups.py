@@ -201,3 +201,40 @@ def test_navigation_eight_levels_and_search_through_collapsed_ancestors():
       assert.equal(result[0].items[0].visible,false);assert.equal(result[0].items[0].locked,true);
       collapsed.delete('g0');assert.equal(api.navigation(items,collapsed).visible.length,4);
     """,values)
+
+
+def test_reparent_retains_inner_names_geometry_and_layer_order():
+    values=[item(id='a',group='hall',group_path=['hall','table','chairs'],group_names=['Hall','Table','Chairs'],visible=False),item(id='b',group='hall',group_names=['Hall']),item(id='c',group='wing',group_names=['East wing'])]
+    result=js("""
+      const before=JSON.stringify(items),moved=api.reparent(items,'table','wing');
+      assert.deepEqual(moved[0].group_path,['wing','table','chairs']);assert.deepEqual(moved[0].group_names,['East wing','Table','Chairs']);
+      assert.deepEqual(moved.slice(1),items.slice(1));assert.equal(JSON.stringify(items),before);
+      const geometry=o=>{const {group,group_path,group_names,...rest}=o;return rest;};
+      assert.deepEqual(moved.map(geometry),items.map(geometry));
+      assert.deepEqual(api.reparent(moved,'table','wing'),moved);
+      const root=api.reparent(moved,'table');assert.equal(root[0].group,'table');assert.deepEqual(root[0].group_path,['table','chairs']);assert.deepEqual(root[0].group_names,['Table','Chairs']);
+      process.stdout.write(JSON.stringify(moved));
+    """,values)
+    assert map_objects.clean_objects(result)==result
+
+
+@pytest.mark.parametrize('source,target,edit,error',[
+    ('room','table','', 'descendants'),('room','room','','itself'),
+    ('missing','room','','existing group'),('table','missing','','existing parent'),
+    ('table','','items[0].locked=true;','Unlock'),('table','other','items[3].locked=true;','Unlock')])
+def test_reparent_rejection_is_atomic(source,target,edit,error):
+    js(edit+f"""
+      const before=JSON.stringify(items);
+      assert.throws(()=>api.reparent(items,{json.dumps(source)},{json.dumps(target)}),/{error}/);
+      assert.equal(JSON.stringify(items),before);
+    """,nested()+[item(id='other',group='other')])
+
+
+def test_reparent_depth_empty_ancestors_and_legacy_root():
+    chain=[f'g{i}' for i in range(8)]
+    js("""
+      const before=JSON.stringify(items);assert.throws(()=>api.reparent(items,'g0','other'),/eight/);assert.equal(JSON.stringify(items),before);
+      const moved=api.reparent(items,'g7','other');assert.deepEqual(moved[0].group_path,['other','g7']);
+      assert.deepEqual(api.catalogue(moved).map(r=>r.id),['other','g7']);
+      const root=api.reparent(moved,'g7');assert.equal(root[0].group,'g7');assert.deepEqual(root[0].group_path,[]);
+    """,[item(id='a',group='g0',group_path=chain),item(id='b',group='other')])
