@@ -15,7 +15,7 @@
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>
 <p id="scene-transfer-status" role="status"></p>
-<details class="scene-backup-help"><summary>Backup contents and limits</summary><p class="side-note">Export scene tree includes this scene and descendants connected through active parents. Trash and branches behind a trashed parent are excluded. Save other open scenes before exporting. Tree backups support 24 MiB and restore internal parents; world links need reconnection.</p></details>
+<details class="scene-backup-help"><summary>Backup contents and limits</summary><p class="side-note">Export scene tree includes this scene and descendants connected through active parents. Trash and branches behind a trashed parent are excluded. Save other open scenes before exporting. Tree backups support 24 MiB and restore internal parents and hotspots; world links need reconnection. World backups include active scenes explicitly linked to that world and reconnect parents and hotspots between those included scenes. Other scene references are retained for manual reconnection; unlinked descendants and trash are not included.</p></details>
 <section id="scene-navigation" aria-label="Scene navigation">
 <nav id="scene-ancestors" aria-label="Parent scenes"></nav>
 <p id="scene-parent-status" role="status">Opening scene navigation…</p>

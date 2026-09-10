@@ -79,6 +79,8 @@ def require_local(settings):
 def require_capacity():
     from .scene_tree import recover
     recover(root())
+    from .world_scene_import import recover as recover_world
+    recover_world(root())
     if len(list(root().glob('scene_*'))) >= 100:
         raise ValueError('The scene library holds up to 100 projects. Move an unused scene to trash first.')
 
@@ -87,6 +89,8 @@ def require_capacity():
 def listing(world_id=None, region_id=None, feature_id=None):
     from .scene_tree import recover
     recover(root())
+    from .world_scene_import import recover as recover_world
+    recover_world(root())
     result = {'scenes': [], 'trash': [], 'damaged': []}
     for category, parent in (('scenes', root()), ('trash', root() / '.trash')):
         for folder in sorted(parent.glob('scene_*')):

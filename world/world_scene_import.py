@@ -1,0 +1,135 @@
+"""Stage linked scenes as one world import; recover only owned publications."""
+import base64
+import json
+import zipfile
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+from . import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hotspots
+from .manifest import atomic_write_json
+
+MARKER = '.world-import-owner'
+PREFIX = '.world-scene-import-'
+
+
+def owned(target, token):
+    marker = target / MARKER
+    return (not target.is_symlink() and marker.is_file() and not marker.is_symlink()
+            and marker.stat().st_size <= 100 and marker.read_text() == token)
+
+
+def recover(folder):
+    """The atomic world-directory rename commits its complete scene set.
+
+    A pending world has no published directory. Once that directory is visible,
+    record committed cleanup before removing ownership markers. This also handles
+    a process exit between world publication and recording the committed phase.
+    Called under the shared document lock by scene listing and world imports.
+    """
+    folder = Path(folder)
+    if folder.is_symlink():
+        raise ValueError('Scene library must not be a symbolic link')
+    for staged in sorted(folder.glob(PREFIX+'*')):
+        if staged.is_symlink() or not staged.is_dir():
+            raise ValueError('Invalid world-scene recovery folder')
+        journal = staged/'transaction.json'
+        if not journal.exists():
+            shutil.rmtree(staged)
+            continue
+        if journal.is_symlink() or journal.stat().st_size > 16384:
+            raise ValueError('Invalid world-scene recovery record')
+        value = json.loads(journal.read_text())
+        if (not isinstance(value, dict) or set(value) != {'phase','ids','world_directory','world_id','world_stage'}
+                or value['phase'] not in ('pending','committed')
+                or not isinstance(value['ids'],list) or len(value['ids'])>100
+                or any(not isinstance(key,str) or not re.fullmatch(r'scene_[0-9a-f]{32}',key) for key in value['ids'])
+                or len(set(value['ids']))!=len(value['ids'])
+                or not isinstance(value['world_directory'],str)
+                or value['world_directory'] in ('','.','..','scenes')
+                or '/' in value['world_directory'] or '\\' in value['world_directory']
+                or not isinstance(value['world_id'],str) or not re.fullmatch(r'world_[0-9a-f]{12}',value['world_id'])
+                or not isinstance(value['world_stage'],str) or not re.fullmatch(r'\.import-[a-zA-Z0-9_-]+',value['world_stage'])):
+            raise ValueError('Invalid world-scene recovery record')
+        worlds = folder.parent/value['world_directory']
+        if worlds.is_symlink() or not worlds.is_dir():
+            raise ValueError('World-scene recovery destination is unavailable')
+        world = worlds/value['world_id']; unfinished = worlds/value['world_stage']
+        if world.exists() or world.is_symlink():
+            if not world.is_dir() or (not owned(world,staged.name) and (value['phase']!='committed' or world.is_symlink() or (world/MARKER).exists() or (world/MARKER).is_symlink())):
+                raise ValueError('World-scene recovery ownership could not be verified')
+            if value['phase']=='pending':
+                value['phase']='committed';atomic_write_json(str(journal),value)
+        elif value['phase']=='committed':
+            raise ValueError('Committed imported world is missing; scene copies were kept')
+        for identifier in value['ids']:
+            target = folder/identifier
+            if not target.exists() and not target.is_symlink():
+                continue
+            if not owned(target,staged.name):
+                if value['phase']=='committed' and not target.is_symlink() and not (target/MARKER).exists() and not (target/MARKER).is_symlink():
+                    continue
+                raise ValueError('World-scene recovery ownership could not be verified')
+            if value['phase']=='committed':
+                (target/MARKER).unlink()
+            else:
+                shutil.rmtree(target)
+        if unfinished.exists() or unfinished.is_symlink():
+            if not owned(unfinished,staged.name):
+                raise ValueError('World-scene staging ownership could not be verified')
+            shutil.rmtree(unfinished)
+        if value['phase']=='committed' and (world/MARKER).exists():
+            (world/MARKER).unlink()
+        shutil.rmtree(staged)
+
+
+def prepare(folder, world_stage, manifest, source_world_id, payloads, originals):
+    """Validate every scene and graph before publishing any new scene."""
+    folder=Path(folder);world_stage=Path(world_stage)
+    folder.mkdir(parents=True,exist_ok=True)
+    if folder.is_symlink():
+        raise ValueError('Scene library must not be a symbolic link')
+    recover(folder)
+    if len(list(folder.glob('scene_*')))+len(payloads)>100:
+        raise ValueError('The imported world would exceed 100 active scenes. No projects were imported.')
+    hierarchy.validate_forest(originals)
+    staged=Path(tempfile.mkdtemp(prefix=PREFIX,dir=folder));ready=staged/'ready';ready.mkdir()
+    value=dict(phase='pending',ids=[],world_directory=world_stage.parent.name,
+               world_id=manifest['id'],world_stage=world_stage.name)
+    (world_stage/MARKER).write_text(staged.name)
+    atomic_write_json(str(staged/'transaction.json'),value)
+    imported={}
+    try:
+        for old_id,packed in payloads.items():
+            item=scenes.import_backup(base64.b64encode(packed.read_bytes()).decode(),destination_root=ready,
+                world_rebind=(source_world_id,manifest))
+            imported[old_id]=item
+        for old_id,item in imported.items():
+            parent=hierarchy.parent_of(originals[old_id],originals)
+            if parent:
+                item['parent']=hierarchy.reference(imported[parent['id']]);item.pop('source_parent',None)
+            target=ready/item['id']
+            # import_backup has validated and detached active targets. Use those
+            # original active pins only; archived source_target links stay detached.
+            with zipfile.ZipFile(payloads[old_id]) as archive:
+                pins=json.loads(archive.read('hotspots.json'))['pins'] if 'hotspots.json' in archive.namelist() else []
+            scene_hotspots.rebind(target,originals,imported,pins)
+            if any(pin['target'] and pin['target']['id']==item['id'] for pin in scene_hotspots.read_folder(target)['pins']):
+                raise ValueError('An embedded hotspot cannot target its own scene')
+            atomic_write_json(str(target/'scene.json'),item)
+            (target/MARKER).write_text(staged.name)
+            if (folder/item['id']).exists() or (folder/item['id']).is_symlink():
+                raise ValueError('An imported scene identity already exists')
+        hierarchy.validate_forest({item['id']:item for item in imported.values()})
+        value['ids']=[item['id'] for item in imported.values()]
+        atomic_write_json(str(staged/'transaction.json'),value)
+        return ready,value['ids']
+    except Exception:
+        recover(folder)
+        raise
+
+
+def publish(ready, folder, identifiers):
+    for identifier in identifiers:
+        (ready/identifier).rename(Path(folder)/identifier)

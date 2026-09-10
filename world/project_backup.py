@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import base64
 import os
 import posixpath
 import re
@@ -90,6 +89,8 @@ def export_project_backup(world_dir: str, *,
     if world_path.parent.name == 'worlds' and scene_root.is_dir():
         if scene_root.is_symlink():
             raise ValueError('Scene library must not be a symbolic link')
+        from .world_scene_import import recover
+        recover(scene_root)
         for folder in sorted(scene_root.glob('scene_*')):
             item = scenes.metadata(folder)
             link = item.get('link') or {}
@@ -138,6 +139,8 @@ def _safe_member(info: zipfile.ZipInfo) -> str | None:
 @document_snapshot
 def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
     """Validate and import a backup under a fresh non-colliding world ID."""
+    from .world_scene_import import recover
+    recover(Path(worlds_dir).resolve().parent/'scenes')
     if not zipfile.is_zipfile(archive_path):
         raise ValueError("That file is not an Atlas project backup")
     with zipfile.ZipFile(archive_path) as archive:
@@ -173,7 +176,7 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
             world_id = new_world_id()
         temporary = tempfile.mkdtemp(prefix=".import-", dir=worlds_dir)
         destination = os.path.join(worlds_dir, world_id)
-        imported_scenes = []
+        imported_scene_ids = []
         scene_root = Path(worlds_dir).resolve().parent / 'scenes'
         try:
             for info, relative in members:
@@ -218,20 +221,29 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
                     expanded += sum(info.file_size for info in scene_archive.infolist())
                 if expanded > MAX_UNCOMPRESSED_BYTES:
                     raise ValueError('World and scenes expand beyond the 8 GB safety limit')
-            for name in linked:
-                packed = Path(temporary) / 'linked_scenes' / name
-                if packed.stat().st_size > scenes.MAX_ARCHIVE:
-                    raise ValueError('Embedded scene exceeds the scene backup size limit')
-                item = scenes.import_backup(base64.b64encode(packed.read_bytes()).decode(),
-                    destination_root=scene_root, world_rebind=(metadata.get('source_world_id'), manifest))
-                imported_scenes.append(scene_root / item['id'])
             if linked:
-                shutil.rmtree(Path(temporary) / 'linked_scenes')
+                from . import scene_tree, scene_hierarchy, world_scene_import
+                payloads, originals = {}, {}
+                for name in linked:
+                    packed=Path(temporary)/'linked_scenes'/name
+                    original, _, _=scene_tree.inspect_scene(packed.read_bytes())
+                    identifier=name.removesuffix('.atlas-scene')
+                    if not isinstance(original,dict) or original.get('id')!=identifier:
+                        raise ValueError('Embedded scene identity does not match its inventory')
+                    scene_hierarchy.reference(original)
+                    original['parent']=scene_hierarchy.clean(original.get('parent'))
+                    originals[identifier]=original;payloads[identifier]=packed
+                ready, imported_scene_ids=world_scene_import.prepare(scene_root,Path(temporary),manifest,
+                    metadata.get('source_world_id'),payloads,originals)
+                shutil.rmtree(Path(temporary)/'linked_scenes')
+                world_scene_import.publish(ready,scene_root,imported_scene_ids)
             os.replace(temporary, destination)
+            if linked:
+                world_scene_import.recover(scene_root)
         except Exception:
-            for folder in imported_scenes:
-                shutil.rmtree(folder, ignore_errors=True)
+            from .world_scene_import import recover
+            recover(scene_root)
             shutil.rmtree(temporary, ignore_errors=True)
             raise
     return {"world_id": world_id, "metadata": metadata,
-            "scene_ids": [folder.name for folder in imported_scenes]}
+            "scene_ids": imported_scene_ids}

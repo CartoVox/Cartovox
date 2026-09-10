@@ -1,0 +1,196 @@
+"""World imports reconnect exact identities and publish scenes as one recoverable set."""
+import copy
+import io
+import json
+import zipfile
+from pathlib import Path
+import pytest
+from test_scene_links import linked_world, connect
+from test_scene_hotspots import pin, save
+from world import scene_projects as scenes, scene_hierarchy as hierarchy, scene_hotspots as pins
+from world import project_backup as backup, map_documents as docs, world_scene_import as batch
+from world.manifest import atomic_write_json
+
+
+def setup(folder):
+    parent=scenes.create('Village');child=scenes.create('Tavern',parent_id=parent['id'])
+    for row in [parent,child]:connect(row,folder)
+    save(parent,[pin(child)])
+    return parent,child
+
+
+def imported(result,name):
+    return next(scenes.metadata(scenes.resolve(key)) for key in result['scene_ids'] if scenes.metadata(scenes.resolve(key))['name']==name+' (Imported)')
+
+
+def pack(files):
+    target=io.BytesIO()
+    with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as archive:
+        for name,data in files.items():archive.writestr(name,data)
+    return target.getvalue()
+
+
+def change_archive(source,destination,change):
+    with zipfile.ZipFile(source) as archive:files={name:archive.read(name) for name in archive.namelist()}
+    change(files);destination.write_bytes(pack(files));return str(destination)
+
+
+def test_internal_parent_hotspot_named_maps_and_external_context(linked_world):
+    parent,child=setup(linked_world)
+    external=scenes.create('External parent')
+    third=scenes.create('Outside branch',parent_id=external['id']);connect(third,linked_world)
+    save(child,[pin(external)])
+    folder=scenes.resolve(parent['id']);document=docs.read_document(folder,'composition')
+    alternate=copy.deepcopy(document);alternate.update(id='alternate',revision=0,name='Night map');docs.save_document(folder,alternate)
+    save(parent,[pin(child),{**pin(third),'id':'night','document':'alternate'}],1)
+    before={key:docs.read_document(folder,key) for key in ['composition','alternate']}
+    source_meta={row['id']:scenes.metadata(scenes.resolve(row['id'])) for row in [parent,child,third]}
+    result=backup.import_project_backup(backup.export_project_backup(str(linked_world)),str(linked_world.parent))
+    a,b,c=[imported(result,name) for name in ['Village','Tavern','Outside branch']]
+    assert b['parent']==hierarchy.reference(a) and not b.get('source_parent')
+    assert c.get('parent') is None and c['source_parent']==hierarchy.reference(external)
+    assert hierarchy.read(b['id'])['ancestors']==[hierarchy.reference(a)]
+    restored=pins.read(a['id'])['pins']
+    assert [p['target']['id'] for p in restored]==[b['id'],c['id']]
+    assert all(p['available'] and p['source_target'] is None for p in restored)
+    outside=pins.read(b['id'])['pins'][0]
+    assert outside['target'] is None and outside['source_target']==hierarchy.reference(external)
+    assert all(docs.read_document(scenes.resolve(a['id']),key)==value for key,value in before.items())
+    assert all(scenes.metadata(scenes.resolve(key))==value for key,value in source_meta.items())
+    assert len(scenes.listing()['scenes'])==7
+    assert not list(scenes.root().glob(batch.PREFIX+'*'))
+    assert not list(scenes.root().glob('scene_*/'+batch.MARKER))
+    assert not (linked_world.parent/result['world_id']/batch.MARKER).exists()
+
+
+def test_identity_mismatch_does_not_reconnect_parent_or_pin(linked_world):
+    parent,child=setup(linked_world)
+    save(child,[pin(parent)])
+    meta=scenes.metadata(scenes.resolve(parent['id']));meta['created_at']+=1
+    atomic_write_json(str(scenes.resolve(parent['id'])/'scene.json'),meta)
+    result=backup.import_project_backup(backup.export_project_backup(str(linked_world)),str(linked_world.parent))
+    b=imported(result,'Tavern')
+    assert b.get('parent') is None and b['source_parent']==hierarchy.reference(parent)
+    restored=pins.read(b['id'])['pins'][0]
+    assert restored['target'] is None and restored['source_target']==hierarchy.reference(parent)
+
+
+@pytest.mark.parametrize('fault',['identity','cycle','self-hotspot','corrupt-document'])
+def test_invalid_scene_sets_publish_nothing(linked_world,tmp_path,fault):
+    parent,child=setup(linked_world)
+    source=backup.export_project_backup(str(linked_world))
+    def alter(files):
+        name='project/linked_scenes/'+parent['id']+'.atlas-scene'
+        with zipfile.ZipFile(io.BytesIO(files[name])) as archive:nested={n:archive.read(n) for n in archive.namelist()}
+        meta=json.loads(nested['scene.json'])
+        if fault=='identity':meta['id']=child['id']
+        elif fault=='cycle':meta['parent']=hierarchy.reference(child)
+        elif fault=='self-hotspot':
+            value=json.loads(nested['hotspots.json']);value['pins'][0]['target']=hierarchy.reference(parent);nested['hotspots.json']=json.dumps(value).encode()
+        else:nested[next(n for n in nested if n.startswith('map_documents/snapshot-'))]=b'{}'
+        nested['scene.json']=json.dumps(meta).encode();files[name]=pack(nested)
+    archive=change_archive(source,tmp_path/'damaged.atlas',alter)
+    with pytest.raises(ValueError):backup.import_project_backup(archive,str(linked_world.parent))
+    assert len(scenes.listing()['scenes'])==2
+    assert list(linked_world.parent.iterdir())==[linked_world]
+
+
+def test_capacity_is_checked_for_the_complete_set(linked_world):
+    setup(linked_world);archive=backup.export_project_backup(str(linked_world))
+    for i in range(97):(scenes.root()/('scene_'+f'{i:032x}')).mkdir()
+    with pytest.raises(ValueError,match='100 active'):backup.import_project_backup(archive,str(linked_world.parent))
+    assert len(list(scenes.root().glob('scene_*')))==99
+    assert list(linked_world.parent.iterdir())==[linked_world]
+
+
+class Crash(BaseException):pass
+
+
+@pytest.mark.parametrize('crash',[False,True])
+def test_mid_scene_publication_rolls_back_on_error_or_next_listing(linked_world,monkeypatch,crash):
+    setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=Path.rename;calls=0
+    def fail(source,destination):
+        nonlocal calls
+        if source.name.startswith('scene_') and source.parent.name=='ready' and source.parent.parent.name.startswith(batch.PREFIX):
+            calls+=1
+            if calls==2:raise Crash() if crash else OSError('disk full')
+        return rename(source,destination)
+    monkeypatch.setattr(Path,'rename',fail)
+    with pytest.raises(Crash if crash else OSError):backup.import_project_backup(archive,str(linked_world.parent))
+    if crash:assert len(list(scenes.root().glob('scene_*')))==3
+    assert len(scenes.listing()['scenes'])==2
+    assert list(linked_world.parent.iterdir())==[linked_world]
+    assert not list(scenes.root().glob(batch.PREFIX+'*'))
+
+
+@pytest.mark.parametrize('after_publish',[False,True])
+def test_world_publication_is_the_durable_commit_point(linked_world,monkeypatch,after_publish):
+    setup(linked_world);archive=backup.export_project_backup(str(linked_world));replace=backup.os.replace
+    def interrupt(source,destination):
+        if Path(source).name.startswith('.import-') and Path(destination).name.startswith('world_'):
+            if after_publish:replace(source,destination)
+            raise Crash()
+        return replace(source,destination)
+    monkeypatch.setattr(backup.os,'replace',interrupt)
+    with pytest.raises(Crash):backup.import_project_backup(archive,str(linked_world.parent))
+    inventory=scenes.listing()['scenes']
+    assert len(inventory)==(4 if after_publish else 2)
+    assert len(list(linked_world.parent.iterdir()))==(2 if after_publish else 1)
+    if after_publish:
+        copied=next(row for row in inventory if row['name']=='Village (Imported)')
+        assert pins.read(copied['id'])['pins'][0]['available']
+    assert not list(scenes.root().glob(batch.PREFIX+'*'))
+    assert not list(scenes.root().glob('scene_*/'+batch.MARKER))
+
+
+def test_recovery_does_not_delete_unowned_scene(linked_world,monkeypatch):
+    parent,child=setup(linked_world);archive=backup.export_project_backup(str(linked_world));rename=Path.rename;calls=0
+    def fail(source,destination):
+        nonlocal calls
+        if source.name.startswith('scene_') and source.parent.name=='ready' and source.parent.parent.name.startswith(batch.PREFIX):
+            calls+=1
+            if calls==2:raise Crash()
+        return rename(source,destination)
+    monkeypatch.setattr(Path,'rename',fail)
+    with pytest.raises(Crash):backup.import_project_backup(archive,str(linked_world.parent))
+    published=next(folder for folder in scenes.root().glob('scene_*') if folder.name not in [parent['id'],child['id']])
+    (published/batch.MARKER).unlink()
+    with pytest.raises(ValueError,match='ownership'):scenes.listing()
+    assert published.exists() and scenes.resolve(parent['id']).exists()
+
+
+def test_old_world_backups_without_scene_inventory_still_import(linked_world,tmp_path):
+    source=backup.export_project_backup(str(linked_world))
+    def old(files):
+        value=json.loads(files['atlas-project.json']);value.pop('linked_scenes');files['atlas-project.json']=json.dumps(value).encode()
+    archive=change_archive(source,tmp_path/'old.atlas',old)
+    result=backup.import_project_backup(archive,str(linked_world.parent))
+    assert not result['scene_ids']
+    assert (linked_world.parent/result['world_id']/'world_data.npz').read_bytes()==b'unchanged scientific archive'
+
+
+def test_interrupted_committed_cleanup_is_idempotent(linked_world,monkeypatch):
+    setup(linked_world);archive=backup.export_project_backup(str(linked_world));unlink=Path.unlink;calls=0
+    def interrupt(path,*args,**kwargs):
+        nonlocal calls
+        if path.name==batch.MARKER and path.parent.name.startswith('scene_'):
+            calls+=1
+            if calls==2:raise Crash()
+        return unlink(path,*args,**kwargs)
+    monkeypatch.setattr(Path,'unlink',interrupt)
+    with pytest.raises(Crash):backup.import_project_backup(archive,str(linked_world.parent))
+    assert len(scenes.listing()['scenes'])==4
+    assert len(scenes.listing()['scenes'])==4
+    assert not list(scenes.root().glob(batch.PREFIX+'*'))
+    assert not list(scenes.root().glob('scene_*/'+batch.MARKER))
+
+
+@pytest.mark.parametrize('field,value',[
+    ('world_directory','../worlds'),('world_directory','scenes'),('world_stage','../victim'),
+    ('world_id','../victim'),('ids',['../victim']),('phase','garbage')])
+def test_invalid_recovery_records_cannot_touch_other_paths(linked_world,field,value):
+    parent,_=setup(linked_world);staged=scenes.root()/(batch.PREFIX+'test');staged.mkdir()
+    record=dict(phase='pending',ids=[parent['id']],world_directory='worlds',world_id='world_'+'0'*12,world_stage='.import-test')
+    record[field]=value;atomic_write_json(str(staged/'transaction.json'),record)
+    with pytest.raises(ValueError,match='record'):scenes.listing()
+    assert scenes.resolve(parent['id']).is_dir() and linked_world.is_dir()
