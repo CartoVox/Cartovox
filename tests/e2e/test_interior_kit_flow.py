@@ -1,4 +1,4 @@
-"""Interior collections use the established portable structure workflows."""
+"""Artwork collections use the established portable structure workflows."""
 import pytest
 from playwright.sync_api import expect
 from test_art_capacity_flow import open_scene
@@ -11,7 +11,8 @@ pytestmark=pytest.mark.e2e
 
 @pytest.mark.parametrize('collection,category,count,name,parts,color',[
     ('interiors','furniture',3,'Linen bed',11,'#586e7b'),
-    ('terrain','vegetation',4,'Conifer stand',12,'#3c505d')])
+    ('terrain','vegetation',4,'Conifer stand',12,'#3c505d'),
+    ('fortifications','towers',2,'Square tower',13,'#586e7b')])
 def test_collection_filter_palette_loaded_snapshot_and_library(atlas_page,tmp_path,collection,category,count,name,parts,color):
     page=open_scene(atlas_page);open_kit(page)
     page.get_by_role('combobox',name='Kit category',exact=True).select_option('buildings')
@@ -53,7 +54,8 @@ def test_collection_filter_palette_loaded_snapshot_and_library(atlas_page,tmp_pa
 
 @pytest.mark.parametrize('collection,category,name,parts,other_category,other_count,other_name',[
     ('interiors','decor','Woven rug',17,'storage',3,'Travel chest'),
-    ('terrain','water','Reed pond',16,'rocks',2,'Rocky outcrop')])
+    ('terrain','water','Reed pond',16,'rocks',2,'Rocky outcrop'),
+    ('fortifications','towers','Round tower',15,'passages',3,'Twin-tower gatehouse')])
 def test_kit_keyboard_placement_backup_and_preview_gallery(atlas_page,tmp_path,collection,category,name,parts,other_category,other_count,other_name):
     page=open_scene(atlas_page);open_kit(page)
     page.locator('#render-kit-collection').select_option(collection)

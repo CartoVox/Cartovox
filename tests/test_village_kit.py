@@ -7,7 +7,7 @@ from test_map_structures import run
 from world import map_objects, map_documents as docs, scene_projects as scenes
 
 
-@pytest.mark.parametrize('collection',['village','interiors','terrain'])
+@pytest.mark.parametrize('collection',['village','interiors','terrain','fortifications'])
 @pytest.mark.parametrize('palette',['clay','slate','moss'])
 def test_every_piece_validates_places_and_preserves_geometry(tmp_path,palette,collection):
     result=run(tmp_path,"""
@@ -42,7 +42,7 @@ def test_every_piece_validates_places_and_preserves_geometry(tmp_path,palette,co
         assert map_objects.clean_objects(entry['structure']['objects'],[])==entry['structure']['objects']
 
 
-@pytest.mark.parametrize('collection',['village','interiors','terrain'])
+@pytest.mark.parametrize('collection',['village','interiors','terrain','fortifications'])
 def test_palette_changes_only_colors_and_name_and_calls_are_independent(tmp_path,collection):
     run(tmp_path,"const collection="+json.dumps(collection)+";"+"""
       const first=api.starterKit(catalog,'clay',collection),second=api.starterKit(catalog,'slate',collection);
@@ -69,7 +69,7 @@ def test_kit_capacity_rejection_is_atomic(tmp_path):
     """)
 
 
-@pytest.mark.parametrize('collection',['village','interiors','terrain'])
+@pytest.mark.parametrize('collection',['village','interiors','terrain','fortifications'])
 def test_every_kit_piece_survives_saved_scene_backup_and_svg(tmp_path,monkeypatch,collection):
     entries=run(tmp_path,"process.stdout.write(JSON.stringify(api.starterKit(catalog,'clay',"+json.dumps(collection)+")));")
     monkeypatch.setattr(scenes,'data_root',lambda:tmp_path)
@@ -87,7 +87,7 @@ def test_every_kit_piece_survives_saved_scene_backup_and_svg(tmp_path,monkeypatc
     assert not list(svg.iter('{http://www.w3.org/2000/svg}image'))
 
 
-@pytest.mark.parametrize('collection',['interiors','terrain'])
+@pytest.mark.parametrize('collection',['interiors','terrain','fortifications'])
 def test_kit_png_exports_are_visible_and_identical_across_tiles(tmp_path,monkeypatch,collection):
     import numpy as np
     from world import render_studio as rs

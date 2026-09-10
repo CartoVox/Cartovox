@@ -77,6 +77,7 @@
     village: {name:'Village exteriors', categories:{buildings:'Buildings',street:'Street features',landscape:'Landscape'}},
     interiors: {name:'Rooms and furnishings', categories:{furniture:'Furniture',storage:'Storage',decor:'Hearth and textiles'}},
     terrain: {name:'Terrain and landscape', categories:{vegetation:'Trees and vegetation',rocks:'Rocks and outcrops',water:'Water features'}},
+    fortifications: {name:'Stone fortifications', categories:{walls:'Walls and ruins',towers:'Towers',passages:'Gates and crossings'}},
   };
   function starterKit(catalog, palette='clay', collection='village') {
     if (!Object.hasOwn(kitCollections,collection)) throw Error('Choose an artwork kit.');
@@ -111,6 +112,75 @@
       const structure=validate({format:'atlas-map-structure',version:1,
         name:`${name} — ${p.name}`,canvas_height:1000,assets:[],objects:items},catalog);
       entries.push({id,name,category,description,structure});
+    }
+    if(collection==='fortifications') {
+      function squareTower({rect,line,add},label,x=0,y=0,size=140) {
+        rect(label+' footing',x,y,size+20,size+20,p.dark);
+        rect(label+' stone floor',x,y,size,size,stone);
+        for(const dx of [-1,1])for(const dy of [-1,1])rect(label+' corner merlon',x+dx*size*.38,y+dy*size*.38,35,35,p.cloth);
+        for(const offset of [-.2,.2]){
+          line(label+' floor course',x,y+offset*size,size*.7,0,p.dark,1);
+          line(label+' floor joint',x+offset*size,y,size*.7,90,p.dark,1);
+        }
+        add('polygon',label+' sunlit roof',x,y,size*.6,size*.6,p.light,{points:[[-1,-1],[1,-1],[0,0],[-1,1]]});
+        add('polygon',label+' shaded roof',x,y,size*.6,size*.6,p.roof,{points:[[1,-1],[1,1],[-1,1],[0,0]]});
+        line(label+' roof ridge',x,y,size*.6,45,p.dark,2);
+      }
+      piece('curtain-wall','Curtain wall','walls','A straight battlement with a broad stone walkway and paired merlons.',({rect,add,line})=>{
+        rect('Curtain wall footing',0,0,230,90,p.dark);
+        rect('Curtain wall walkway',0,0,220,65,stone);
+        add('polygon','Wall sunlit edge',0,0,220,65,p.cloth,{points:[[-1,-1],[1,-1],[1,-.55],[-1,-.55]],stroke:stone,width:1});
+        for(const x of [-90,-45,0,45,90])for(const y of [-33,33])rect('Wall merlon',x,y,25,25,p.cloth);
+        for(const x of [-65,0,65])line('Wall paving joint',x,0,35,90,p.dark,1);
+      });
+      piece('corner-wall','Corner wall','walls','An L-shaped wall walk with an open inner corner.',({add,rect,line})=>{
+        const corner=[[-1,-1],[1,-1],[1,-.35],[-.35,-.35],[-.35,1],[-1,1]];
+        add('polygon','Corner wall footing',0,0,200,200,p.dark,{points:corner});
+        add('polygon','Corner wall walk',-2,-2,180,180,stone,{points:corner});
+        for(const [x,y]of [[-80,-80],[-30,-80],[25,-80],[80,-80],[-80,-25],[-80,30],[-80,80],[-35,75],[-35,25],[25,-35],[75,-35]])rect('Corner merlon',x,y,25,25,p.cloth);
+        line('Corner walkway joint',-60,0,30,0,p.dark,1);
+        line('Corner walkway joint',0,-60,30,90,p.dark,1);
+      });
+      piece('ruined-wall','Ruined wall','walls','Broken masonry faces and loose stones around a walkable breach.',({add,line})=>{
+        add('polygon','Ruined western wall',-65,-5,95,80,stone,{points:[[-1,-1],[.6,-1],[1,-.5],[.35,0],[.7,.55],[-1,1]]});
+        add('polygon','Ruined eastern wall',75,5,75,80,stone,{points:[[-.7,-1],[1,-1],[1,1],[-1,.7],[-.5,.15],[-1,-.35]]});
+        add('polygon','Ruined wall lit face',-70,-22,85,35,p.cloth,{points:[[-1,-1],[.6,-1],[1,0],[.4,1],[-1,1]]});
+        for(const [x,y,angle]of [[-20,30,20],[15,-28,-15],[20,32,35],[-30,-45,-30]])add('polygon','Loose masonry',x,y,30,25,p.light,{angle,points:[[-1,-.6],[.4,-1],[1,.5],[-.5,1]],stroke:p.dark});
+        for(const [x,y,angle]of [[-80,5,60],[80,0,90],[-65,-20,0]])line('Broken masonry joint',x,y,30,angle,p.dark,2);
+      });
+      piece('square-tower','Square tower','towers','Corner battlements surround a small pitched lookout roof.',draw=>squareTower(draw,'Square tower'));
+      piece('round-tower','Round tower','towers','A circular lookout with radial paving and eight battlements.',({oval,rect,line})=>{
+        oval('Round tower footing',0,0,185,185,p.dark);
+        oval('Round tower parapet',0,0,165,165,stone);
+        oval('Round tower floor',0,0,110,110,p.light,{stroke:p.dark});
+        for(const angle of [0,45,90,135])line('Tower radial paving',0,0,100,angle,p.dark,1);
+        for(let i=0;i<8;i++){
+          const angle=i*45-180,a=angle*Math.PI/180;
+          rect('Round tower merlon',Math.cos(a)*75,Math.sin(a)*75,30,30,p.cloth,{angle});
+        }
+      });
+      piece('gatehouse','Twin-tower gatehouse','passages','Two roofed towers flank a paved entry with a timber gate.',draw=>{
+        const {rect,line}=draw;
+        rect('Gatehouse entry paving',0,0,220,105,stone);
+        for(const y of [-30,0,30])line('Entry paving joint',0,y,60,0,p.dark,1);
+        rect('Timber gate',0,5,60,25,wood);
+        line('Gate iron strap',0,5,50,0,p.dark,3);
+        squareTower(draw,'West gate tower',-78,0,90);
+        squareTower(draw,'East gate tower',78,0,90);
+      });
+      piece('stone-bridge','Stone bridge','passages','A paved crossing with raised parapets and four end piers.',({rect,line})=>{
+        rect('Bridge deck',0,0,130,220,stone);
+        for(const y of [-75,-38,0,38,75])line('Bridge paving joint',0,y,105,0,p.dark,1);
+        for(const x of [-62,62])rect('Bridge parapet',x,0,25,220,p.light);
+        for(const x of [-62,62])for(const y of [-100,100])rect('Bridge end pier',x,y,35,35,p.cloth);
+      });
+      piece('stone-stairs','Stone stairs','passages','Seven visible treads between stone sidewalls and two landings.',({rect,line})=>{
+        rect('Stair flight',0,0,110,190,stone);
+        for(const y of [-70,-47,-23,0,23,47,70])line('Stair tread',0,y,100,0,p.dark,2);
+        for(const x of [-60,60])rect('Stair sidewall',x,0,25,205,p.light);
+        for(const y of [-100,100])rect('Stair landing',0,y,145,30,p.cloth);
+      });
+      return entries;
     }
     if(collection==='terrain') {
       const water={clay:'#6c9c9e',slate:'#718eac',moss:'#6e9c8e'}[palette];
