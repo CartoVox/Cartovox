@@ -67,7 +67,7 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         from world.campaign import update_campaigns
         from world.manager import invalidate_search_index
         result = update_campaigns(world_dir, body)
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
@@ -108,7 +108,7 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
             brief=manifest.get("brief"),
             extra={"name_count": len(result["applied"])},
         )
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse({
             "applied": result["applied"], "registry": registry,
             "lore": lore,
@@ -155,7 +155,7 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
         brief=manifest.get("brief"),
     )
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse({"choice": choice, "registry": registry, "lore": lore})
 
 
@@ -174,7 +174,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
         brief=manifest.get("brief"),
     )
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse({"overrides": overrides, "lore": lore})
 
 
@@ -195,7 +195,7 @@ def patch_manuscript(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse(result)
 
 

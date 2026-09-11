@@ -60,17 +60,21 @@ def test_search_preserves_filters_refresh_and_numeric_validation(tmp_path):
             {"q": ["harbor"], "limit": ["12"], "kind": ["place"]},
             {"worlds_root": lambda: str(tmp_path)})
     load.assert_called_once_with(str(tmp_path))
-    rebuild.assert_called_once_with()
+    # Rebuilt into the root the index was read from, never this module's.
+    rebuild.assert_called_once_with(str(tmp_path))
     search.assert_called_once_with(
         {"records": []}, "harbor", limit=12, world_id="",
         kinds=["place"])
     assert response.body == {"results": []}
 
+    # Unpatched on purpose: a malformed request must be refused before the
+    # route rebuilds anything, so no index appears in this root or any other.
     invalid = _dispatch(
         tmp_path, "GET", "/api/search", {"limit": ["many"]},
         {"worlds_root": lambda: str(tmp_path)})
     assert invalid.status == 400
     assert invalid.body == {"error": "limit must be a number"}
+    assert not (tmp_path / "search_index.json").exists()
 
 
 def test_world_listing_rebuild_trash_and_status_delegate_explicit_context(

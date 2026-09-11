@@ -59,14 +59,16 @@ def get_search(_world_id: str | None, _world_dir: str | None, query: Query,
     from world.manager import rebuild_search_index
     from world.search_index import load_index, search
 
-    worlds_root = str(_context(context, "worlds_root")())
-    index = load_index(worlds_root)
-    if not index or query_flag(query, "refresh"):
-        index = rebuild_search_index()
+    # A malformed request is refused before any work: rebuilding the index
+    # reads every world in the library.
     try:
         limit = int(query_value(query, "limit", "40"))
     except (TypeError, ValueError):
         return JsonResponse({"error": "limit must be a number"}, 400)
+    worlds_root = str(_context(context, "worlds_root")())
+    index = load_index(worlds_root)
+    if not index or query_flag(query, "refresh"):
+        index = rebuild_search_index(worlds_root)
     kinds = [kind for kind in (query.get("kind") or []) if kind]
     return JsonResponse(search(
         index, query_value(query, "q", "") or "", limit=limit,

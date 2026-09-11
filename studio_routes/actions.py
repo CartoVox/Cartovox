@@ -378,7 +378,7 @@ def import_project_backup_upload(upload_path: str,
     try:
         imported = import_project_backup(upload_path, worlds_root)
         rebuild_index()
-        invalidate_search_index()
+        invalidate_search_index(worlds_root)
         world = get_world(imported["world_id"])
         return JsonResponse({"world": world, **imported}, 201)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:

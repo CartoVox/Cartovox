@@ -102,7 +102,7 @@ class EndpointGuardTests(unittest.TestCase):
             for line in source.splitlines()
             if "os.path.join(worlds_dir(), world_id" in line
             and "``" not in line  # the docstring naming the old mistake
-            # /api/generate mints its own id with create_world_identity(), so
+            # /api/generate mints its own id with create_world_identity(worlds_root), so
             # that one join never sees a request-supplied value.
             and not line.strip().startswith("out_dir =")
         ]
@@ -115,11 +115,11 @@ class EndpointGuardTests(unittest.TestCase):
         source = (REPO / "studio_routes" / "jobs.py").read_text(
             encoding="utf-8")
         block = source.split("def post_generate(")[1]
-        minted = block.index("world_id = create_world_identity()")
+        minted = block.index("world_id = create_world_identity(worlds_root)")
         joined = block.index("out_dir = os.path.join(worlds_root, world_id)")
         self.assertLess(
             minted, joined,
-            "the generate out_dir must come from create_world_identity()",
+            "the generate out_dir must come from create_world_identity(worlds_root)",
         )
 
     def test_resimulate_validates_its_world_before_starting_work(self):
