@@ -22,6 +22,11 @@ Keeping your work safe
 - Forgetting a saved weather sheet, removing the display cache, and removing a manuscript note now ask first.
 - Cmd/Ctrl+F, G and / in the Write tab no longer fire while you are typing in a chapter-plan field, a search box or a note.
 
+Map gallery
+
+- The Library gained a Map gallery: every illustrated plate, style render and city plan of every saved world on one wall, newest first, with filters by world, kind and lettering. Open any sheet in a lightbox, then jump straight to it in its world's Atlas tab or open the world itself. A sheet drawn before the world was later edited or renamed says so.
+- The gallery lists what is already on disk and draws nothing; its thumbnails are the Atlas tab's own previews, built on first view and removable from the display cache.
+
 Honest numbers and a lighter load
 
 - The simulation health report now runs the river-network checks the scientific validator has always measured: reaches that flow uphill on the delivered terrain and a branching ratio outside the dendritic band are scored warnings, and Hack's exponent is reported for information. A world whose rivers climb hills no longer scores 100.

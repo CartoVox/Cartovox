@@ -165,6 +165,7 @@
   <!-- The global preferences surface. Additive: without this file the settings
        dialog renders as a plain, still-usable list of controls. -->
   <link rel="stylesheet" href="app-settings.css">
+  <link rel="stylesheet" href="gallery.css">
   <!-- The redesigned visual language: workspace rail, section bar, the two
        control tiers, and hover hints. Loads last so it speaks over every
        feature sheet without any of them having to know it exists. -->
@@ -4248,6 +4249,8 @@
                  atlas plates, and recoverable deletion.</p>
             </div>
             <div class="btn-row">
+              <button id="btn-open-gallery" type="button" class="btn btn-ghost"
+                      title="Every drawn sheet across every world">Map gallery</button>
               <button id="btn-import-project" type="button" class="btn btn-ghost">Import project backup</button>
               <input id="project-backup-file" class="hidden" type="file" accept=".atlas,.zip,application/zip">
             </div>
@@ -4272,6 +4275,70 @@
         </div>
       </section>
 
+      <!-- The map gallery: every drawn sheet across every world, newest
+           first. A child view of the Library, like Advanced settings is of
+           Create: reached from the Library heading, left by its own Back. -->
+      <section id="tab-gallery" class="tab-view">
+        <div class="page">
+          <header class="page-head">
+            <div>
+              <span class="eyebrow">Every world</span>
+              <h1>Map gallery</h1>
+              <p>The plates, style renders and city plans of every saved world,
+                 newest first. Open any sheet in its world's Atlas.</p>
+            </div>
+            <div class="btn-row">
+              <button id="btn-gallery-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
+              <button id="btn-gallery-back" type="button" class="btn btn-ghost">Back to Library</button>
+            </div>
+          </header>
+          <div class="gallery-toolbar" role="group" aria-label="Gallery filters">
+            <label>World
+              <select id="gallery-world"><option value="">Every world</option></select>
+            </label>
+            <label>Kind
+              <select id="gallery-kind"><option value="">Every kind</option></select>
+            </label>
+            <label>Lettering
+              <select id="gallery-lettering">
+                <option value="">Named and no labels</option>
+                <option value="named">Named</option>
+                <option value="unlabelled">No labels</option>
+              </select>
+            </label>
+            <label>Order
+              <select id="gallery-sort">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="world">By world</option>
+                <option value="title">By title</option>
+              </select>
+            </label>
+            <span id="gallery-count" class="gallery-count" aria-live="polite"></span>
+          </div>
+          <p id="gallery-status" class="gallery-status" role="status" aria-live="polite"></p>
+          <div id="gallery-grid" class="gallery-grid" aria-label="Drawn sheets"></div>
+        </div>
+      </section>
+      <dialog id="gallery-lightbox" class="gallery-lightbox" aria-labelledby="gallery-lightbox-title">
+        <div class="gallery-lightbox-head">
+          <div>
+            <h2 id="gallery-lightbox-title">Sheet</h2>
+            <p id="gallery-lightbox-meta" class="gallery-lightbox-meta"></p>
+          </div>
+          <button id="btn-gallery-close" type="button" class="btn btn-ghost btn-sm" aria-label="Close">Close</button>
+        </div>
+        <figure class="gallery-lightbox-figure">
+          <img id="gallery-lightbox-img" src="" alt="" decoding="async">
+        </figure>
+        <div class="gallery-lightbox-actions">
+          <button id="btn-gallery-open-atlas" type="button" class="btn btn-primary btn-sm">Open in Atlas</button>
+          <button id="btn-gallery-open-world" type="button" class="btn btn-ghost btn-sm">Open the world</button>
+          <a id="gallery-lightbox-full" class="btn btn-ghost btn-sm" href="#" target="_blank">
+            <svg class="icon"><use href="#i-open"/></svg> Original
+          </a>
+        </div>
+      </dialog>
     </main>
 
     <!-- ============================================ Progress dock ==== -->
@@ -5115,6 +5182,7 @@
   <script src="dialogs.js" defer></script>
   <script src="manuscript-design.js" defer></script>
   <script src="library.js" defer></script>
+  <script src="gallery.js" defer></script>
   <script src="job-presentation.js" defer></script>
   <script src="generation-jobs.js" defer></script>
   <script src="map-projection.js" defer></script>

@@ -601,9 +601,22 @@ const workspaceNavigationDomain = window.AtlasWorkspaceNavigation.create({
   renderCompareGrid,
   loadSettingsSchema,
   loadArchive,
+  loadGallery: () => galleryDomain.load(),
   loadWorldIntoStudio,
   loadRegionalProjects,
 });
+
+const galleryDomain = window.AtlasGallery.create({
+  document,
+  state,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml,
+  openWorld: (worldId, options) => loadWorldIntoStudio(worldId, options),
+  switchTab,
+  formatDate: seconds => Formatting.dateStamp(seconds),
+  logError: (...args) => console.error(...args),
+});
+galleryDomain.init();
 
 const planetClassificationDomain = window.AtlasPlanetClassification.create({
   document,

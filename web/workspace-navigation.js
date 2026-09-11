@@ -26,6 +26,7 @@
       const renderCapabilityTour = context.renderCapabilityTour || (() => {});
       const syncMapOverlays = context.syncMapOverlays || (() => {});
       const loadAtlasPlates = context.loadAtlasPlates || (() => {});
+      const loadGallery = context.loadGallery || (() => {});
       const fitAtlasPlate = context.fitAtlasPlate || (() => {});
       const loadTravelLab = context.loadTravelLab || (() => {});
       const loadCampaigns = context.loadCampaigns || (() => {});
@@ -165,6 +166,12 @@
           doc.querySelector(
             '.tab-btn[data-tab="studio"]')?.classList.add('active');
           return loadRegionalProjects();
+        }
+        // The gallery is the Library's child view; the Library workspace
+        // has no tab strip, so nothing is highlighted and Back returns.
+        if (tabId === 'gallery') {
+          schedule(renderCapabilityTour, 0);
+          return loadGallery();
         }
       }
 
