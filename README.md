@@ -1126,7 +1126,10 @@ world. Manuscript imports create one editable chapter set, without a duplicate
 Codex article; existing author pages remain intact. Ambiguous lines after a
 chapter heading stay in the prose. If the manuscript is empty, the filename
 becomes the new book title.
-PDFs need selectable text; scan-only files must be OCRed first.
+PDFs need selectable text; scan-only files must be OCRed first. A PDF's
+running headers, footers and page numbers are dropped, lines are joined back
+into paragraphs across page breaks with end-of-line hyphens mended, and short
+capitalised lines such as journal or letter headings become headings.
 Bold, italic, headings, quotes, lists and scene breaks have buttons and the
 usual shortcuts; `# `, `> `, `- ` and `---` convert as you type. If the
 editor bundle fails to load, the plain text editor takes over.

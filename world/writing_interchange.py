@@ -364,6 +364,18 @@ def _opml_to_markdown(raw: bytes) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
+_PDF_CONTROL_RE = re.compile(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _furniture_key(line: str) -> str:
+    """A header or footer with its page number and glyph noise removed.
+
+    ``Dracula 7``, ``7Free eBooks at Planet eBook.com`` and ``Free eBooks at
+    Planet eBook.com`` must all count as the same repeated line.
+    """
+    return re.sub(r"\s+", " ", re.sub(r"[\d\W_]+", " ", str(line or "").casefold())).strip()
+
+
 def _pdf_boundary_line(lines: list[str], *, first: bool) -> str:
     values = [line.strip() for line in lines if line.strip()]
     if not values:
@@ -425,7 +437,7 @@ def _pdf_to_markdown(raw: bytes) -> str:
             text = page.extract_text() or ""
         except Exception as exc:
             raise ValueError(f"PDF page {page_number} could not be read") from exc
-        text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+        text = _PDF_CONTROL_RE.sub("", text.replace("\x00", "")).replace("\r\n", "\n").replace("\r", "\n")
         extracted_chars += len(text)
         if extracted_chars > MAX_PDF_TEXT_CHARS:
             raise ValueError("PDF expands to more than 32 MB of text")
@@ -439,26 +451,41 @@ def _pdf_to_markdown(raw: bytes) -> str:
     # Remove only a short first/last line repeated on most pages, plus isolated
     # page numbers at those boundaries. Body text is otherwise left intact.
     threshold = max(3, (len(pages) * 3 + 4) // 5)
-    first_counts = Counter(_pdf_boundary_line(page, first=True).casefold()
+    first_counts = Counter(_furniture_key(_pdf_boundary_line(page, first=True))
                            for page in pages)
-    last_counts = Counter(_pdf_boundary_line(page, first=False).casefold()
+    last_counts = Counter(_furniture_key(_pdf_boundary_line(page, first=False))
                           for page in pages)
     repeated_first = {line for line, count in first_counts.items()
                       if line and count >= threshold}
     repeated_last = {line for line, count in last_counts.items()
                      if line and count >= threshold}
+    # Facing pages often swap header and footer, and extraction can drop a
+    # running title anywhere in the page's text. A short line that repeats
+    # at either edge on a third of the pages is furniture wherever it sits.
+    edge_counts = Counter()
+    for page in pages:
+        keys = {_furniture_key(_pdf_boundary_line(page, first=True)),
+                _furniture_key(_pdf_boundary_line(page, first=False))}
+        edge_counts.update(key for key in keys if key)
+    furniture = {line for line, count in edge_counts.items()
+                 if len(pages) >= 8 and count >= max(3, len(pages) // 3)}
     cleaned_pages: list[str] = []
     for lines in pages:
         while lines and not lines[0].strip():
             lines.pop(0)
         while lines and not lines[-1].strip():
             lines.pop()
-        if lines and (_pdf_boundary_line(lines, first=True).casefold() in repeated_first
-                      or re.fullmatch(r"(?:page\s+)?\d+", lines[0].strip(), re.IGNORECASE)):
-            lines.pop(0)
-        if lines and (_pdf_boundary_line(lines, first=False).casefold() in repeated_last
-                      or re.fullmatch(r"(?:page\s+)?\d+", lines[-1].strip(), re.IGNORECASE)):
-            lines.pop()
+        for _ in range(2):
+            if lines and (_furniture_key(_pdf_boundary_line(lines, first=True)) in repeated_first
+                          or re.fullmatch(r"(?:page\s+)?\d+", lines[0].strip(), re.IGNORECASE)):
+                lines.pop(0)
+        for _ in range(2):
+            if lines and (_furniture_key(_pdf_boundary_line(lines, first=False)) in repeated_last
+                          or re.fullmatch(r"(?:page\s+)?\d+", lines[-1].strip(), re.IGNORECASE)):
+                lines.pop()
+        if furniture:
+            lines = [line for line in lines
+                     if not (len(line.strip()) <= 60 and _furniture_key(line) in furniture)]
         cleaned_pages.append("\n".join(lines).strip())
     for page_number, title in outline_pages.items():
         if page_number >= len(cleaned_pages):
@@ -475,12 +502,133 @@ def _pdf_to_markdown(raw: bytes) -> str:
                 cleaned_pages[page_number] = "\n".join(lines)
                 continue
         cleaned_pages[page_number] = f"# {title}\n\n{text}".strip()
-    return "\n\n".join(page for page in cleaned_pages if page).strip() + "\n"
+    return _reflow_pdf_pages(cleaned_pages)
+
+
+_TERMINAL_RE = re.compile(r"[.!?…:;]['’”\")\]]*$|['’”\"]$")
+_SMALL_WORDS = {"a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "s"}
+
+
+def _looks_like_heading(line: str, typical: float) -> bool:
+    """A short line of capitalised words without a sentence's ending."""
+    text = line.strip()
+    if not text or len(text) > max(60, typical * 0.6) or _TERMINAL_RE.search(text) or text.startswith("#"):
+        return False
+    words = text.split()
+    if len(words) > 8 or any(ch.isdigit() for ch in text):
+        return False
+    if text.isupper():
+        return True
+    # A lone capitalised word is a signature or a name, not a title.
+    if len(words) < 2 and typical <= 200:
+        return False
+    for word in words:
+        core = word.strip("’'\"()")
+        if not core or (core.lower() in _SMALL_WORDS and word is not words[0]):
+            continue
+        if not core[0].isupper():
+            return False
+    return True
+
+
+def _heading_text(line: str) -> str:
+    text = line.strip()
+    if text.isupper():
+        text = text.title()
+        text = re.sub(r"(?<=[A-Za-z])([’'])S\b", lambda m: m.group(1) + "s", text)
+    return text
+
+
+def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
+    """Lines that were wrapped by the page become paragraphs again.
+
+    A text PDF gives one line per printed line. In justified prose every
+    line of a paragraph but the last runs to the same width, so a line that
+    is noticeably shorter than the page's typical line and ends with a
+    sentence's punctuation ends the paragraph. A line ending in a hyphen
+    continues the word on the next line; a lone capital is a drop cap; a
+    short line of capitalised words is a heading. Very short documents (a
+    few lines a page) are left as they came.
+    """
+    lines: list[str] = []
+    for page in cleaned_pages:
+        if not page:
+            continue
+        lines.extend(page.splitlines())
+        lines.append("")
+    body = [len(line.strip()) for line in lines if line.strip() and not _chapter_title(line) and not line.startswith("#")]
+    if len(body) < 20:
+        return "\n\n".join(page for page in cleaned_pages if page).strip() + "\n"
+    ordered = sorted(body)
+    typical = float(ordered[int(len(ordered) * 0.75)])
+    paragraphs: list[str] = []
+    current: list[str] = []
+    drop_cap = ""
+
+    def flush() -> None:
+        if current:
+            paragraphs.append(" ".join(current).strip())
+            current.clear()
+
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            # A blank line inside a page is a real break; a page end is not.
+            continue
+        if _chapter_title(line) or line.startswith("#"):
+            flush()
+            drop_cap = ""
+            paragraphs.append(line)
+            continue
+        if re.fullmatch(r"[A-Z]", line) and not current:
+            drop_cap = line
+            continue
+        if drop_cap:
+            line = drop_cap + line
+            drop_cap = ""
+            if _looks_like_heading(line, typical) and not current:
+                paragraphs.append("## " + _heading_text(line))
+                continue
+        elif not current and paragraphs and paragraphs[-1].startswith("## ") \
+                and not _TERMINAL_RE.search(paragraphs[-1]) \
+                and len(line.split()) <= (8 if re.search(r"[-&,]$", paragraphs[-1]) else 4) \
+                and _looks_like_heading(line, 999):
+            # A title that wrapped onto a second printed line, perhaps mid-word.
+            previous = paragraphs[-1]
+            tail = _heading_text(line)
+            if re.search(r"\s?-$", previous):
+                paragraphs[-1] = re.sub(r"\s?-$", "", previous) + tail[:1].lower() + tail[1:]
+            else:
+                paragraphs[-1] = previous + " " + tail
+            continue
+        elif not current and _looks_like_heading(line, typical):
+            paragraphs.append("## " + _heading_text(line))
+            continue
+        if current and re.search(r"\s?-$", current[-1]):
+            previous = current[-1]
+            if line[:1].islower():
+                current[-1] = re.sub(r"\s?-$", "", previous) + line
+            else:
+                current[-1] = previous.rstrip()[:-1].rstrip() + "-" + line
+            piece = current[-1]
+        else:
+            current.append(line)
+            piece = line
+        # Justified lines differ by a few characters; a last line falls
+        # clearly short of the measure.
+        short = len(line) <= typical - 6
+        if short and _TERMINAL_RE.search(piece):
+            flush()
+    flush()
+    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph).strip() + "\n"
 
 
 def _chapter_title(line: str) -> str | None:
     value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip())
     value = re.sub(r"\s+#+\s*$", "", value).strip()
+    # PDF extraction can space out a number's digits: "Chapter 1 3".
+    value = re.sub(r"^(chapter\s+)(\d(?:\s\d)+)$",
+                   lambda m: m.group(1) + m.group(2).replace(" ", ""), value, flags=re.IGNORECASE)
     if not value or len(value) > 120 or re.search(r"\.{3,}\s*\d+\s*$", value):
         return None
     # A contents line such as "Chapter One 17" is an index entry, not a

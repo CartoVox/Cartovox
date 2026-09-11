@@ -135,7 +135,7 @@
         mentions = mentionMatcher();
         if (!mentions && view.worldId && !view.gazetteer) loadGazetteer().then(() => refreshLenses());
       }
-      return { watch, dialogue: dialogueStyle(), mentions };
+      return { watch, dialogue: lensDialogueStyle(), mentions };
     }
 
     /* A capitalised name the world does not know becomes a character page. */
@@ -153,8 +153,17 @@
       return result.character;
     }
 
+    /* The book may fix its quotation style; otherwise each chapter decides
+       from its own marks and the lenses follow the open chapter. */
     function dialogueStyle() {
-      return currentBook()?.style?.dialogue_quotes === 'single' ? 'single' : 'double';
+      const fixed = currentBook()?.style?.dialogue_quotes;
+      return fixed === 'single' || fixed === 'double' ? fixed : 'auto';
+    }
+
+    function lensDialogueStyle() {
+      const fixed = dialogueStyle();
+      if (fixed !== 'auto') return fixed;
+      return chapterResult?.dialogueStyle || Prose.detectDialogueStyle(view.text);
     }
 
     function ignoreList() {

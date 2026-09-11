@@ -255,7 +255,7 @@
     forbid: 'forbade', win: 'won', hiss: 'hissed', 'go on': 'went on', 'call out': 'called out',
   };
   const SPEECH_VERBS = [
-    'say', 'ask', 'tell', 'reply', 'answer', 'whisper', 'shout', 'snap', 'hiss', 'bark',
+    'say', 'ask', 'tell', 'speak', 'reply', 'answer', 'whisper', 'shout', 'snap', 'hiss', 'bark',
     'breathe', 'sigh', 'shriek', 'croak', 'mutter', 'boom', 'call', 'roar', 'spit', 'scream',
     'offer', 'chuckle', 'add', 'echo', 'scoff', 'laugh', 'growl', 'finish', 'grunt', 'chirp',
     'mumble', 'continue', 'admit', 'respond', 'cry', 'murmur', 'repeat', 'suggest', 'interrupt',
@@ -302,7 +302,7 @@
 
   const TAG_FORMS = new Map();
   for (const base of SPEECH_VERBS) for (const form of inflections(base)) if (!TAG_FORMS.has(form)) TAG_FORMS.set(form, base);
-  for (const [base, past] of Object.entries(IRREGULAR_PAST)) if (!TAG_FORMS.has(past)) TAG_FORMS.set(past, base);
+  // Irregular pasts only count for speech verbs: `went` and `put` are beats, not tags.
 
   const PRONOUNS = new Set(['he', 'she', 'they', 'i', 'we', 'you', 'it', 'one', 'someone', 'somebody', 'everyone']);
   const DETERMINERS = new Set(['the', 'a', 'an', 'his', 'her', 'their', 'its', 'my', 'our', 'your', 'this', 'that', 'each', 'one', 'another', 'some', 'every', 'both']);
@@ -611,11 +611,25 @@
     return spans.some(span => offset >= span.from && offset < span.to);
   }
 
+  /* Which quotation marks a text uses for speech: the British single
+     convention when opening single quotes clearly outnumber double ones. */
+  function detectDialogueStyle(text) {
+    const source = String(text || '');
+    const doubles = (source.match(/(?:^|[\s(\[—–-])["“]/gm) || []).length;
+    const singles = (source.match(/(?:^|[\s(\[—–-])[‘']\S/gm) || []).length;
+    return singles > doubles * 2 && singles >= 3 ? 'single' : 'double';
+  }
+
   /* Measure one chapter of Markdown. `options.names` lists world names to
-     count; `options.dialogue` is 'double' or 'single'. */
+     count; `options.dialogue` is 'double', 'single' or 'auto' (the default,
+     decided from the chapter's own quotation marks). */
   function analyze(markdown, options = {}) {
     const result = emptyResult();
     const blocks = plainBlocks(markdown);
+    const wanted = options.dialogue === 'single' || options.dialogue === 'double' ? options.dialogue
+      : detectDialogueStyle(blocks.map(block => block.text).join('\n'));
+    options = { ...options, dialogue: wanted };
+    result.dialogueStyle = wanted;
     const names = Array.isArray(options.names) ? options.names.filter(Boolean) : [];
     const nameRes = names.map(name => ({ name, re: new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu') }));
     let state = { carry: false };
@@ -711,6 +725,8 @@
     const maps = ['lengths', 'vocab', 'caps', 'lower', 'tags', 'tagAdverbs', 'candidates', 'phrases', 'adverbs', 'filters', 'openers', 'names'];
     for (const result of results) {
       if (!result) continue;
+      if (result.dialogueStyle === 'single') total.dialogueStyle = total.dialogueStyle === 'double' ? 'mixed' : 'single';
+      else if (result.dialogueStyle === 'double') total.dialogueStyle = total.dialogueStyle === 'single' ? 'mixed' : 'double';
       for (const key of numeric) total[key] += Number(result[key] || 0);
       result.tiers.forEach((count, index) => { total.tiers[index] += count; });
       for (const key of maps) for (const [name, count] of Object.entries(result[key] || {})) bump(total[key], name, count);
@@ -896,7 +912,7 @@
 
   return Object.freeze({
     plainBlocks, plainText, stripInlineMarkup, wordCount, wordChars,
-    sentenceSpans, dialogueSpans, analyzeParagraph, analyze, merge, summarize,
+    sentenceSpans, dialogueSpans, detectDialogueStyle, analyzeParagraph, analyze, merge, summarize,
     lemmaGroups, stem, isAdverb, inflections,
     reportTables, reportMarkdown, csv, markdownTable,
     TIERS, STOP_WORDS, TAG_FORMS, FILTER_WORDS, WORD_RE,
