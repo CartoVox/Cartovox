@@ -175,18 +175,24 @@
        the intended hierarchy is identical online, offline and in every
        desktop installer. The system faces in styles.css remain failure-safe
        fallbacks for an incomplete development checkout. -->
-  <!-- JS libraries are vendored locally and are never fetched remotely. -->
-  <script src="vendor/three.min.js"></script>
-  <script src="vendor/marked.min.js"></script>
-  <script src="vendor/atlas-editor.min.js"></script>
+  <!-- JS libraries are vendored locally and are never fetched remotely.
+       Every external script is deferred: the document parses without
+       waiting on 1 MB of vendor code, and deferred scripts still run in
+       order, before DOMContentLoaded, so nothing below observes a
+       different sequence. -->
+  <script src="vendor/three.min.js" defer></script>
+  <script src="vendor/marked.min.js" defer></script>
+  <script src="vendor/atlas-editor.min.js" defer></script>
   <script>
     // A successful HTTP response can still contain an incomplete library.
     // Keep recovery local; never replace executable assets from a CDN.
-    (function () {
+    // Deferred scripts have all executed by DOMContentLoaded, which is the
+    // earliest moment this check can see them.
+    document.addEventListener('DOMContentLoaded', function () {
       if (typeof THREE === 'undefined' || typeof marked === 'undefined') {
         window.dispatchEvent(new Event('atlas:startup-failed'));
       }
-    })();
+    }, { once: true });
   </script>
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/map-dock.css">
@@ -5072,119 +5078,119 @@
     <footer id="voxel-controls-help" class="voxel-footer">Drag to orbit · right-drag or Shift-drag to pan · scroll to zoom · two fingers pan &amp; pinch · arrow keys orbit · +/− zoom · Enter inspects center · Home resets</footer>
   </dialog>
 
-  <script src="diagnostics.js"></script>
-  <script src="release-notes.js"></script>
-  <script src="app-settings.js"></script>
-  <script src="desktop-integration.js"></script>
-  <script src="workspace-navigation.js"></script>
-  <script src="planet-classification.js"></script>
-  <script src="climate-lab.js"></script>
-  <script src="weather-year.js"></script>
-  <script src="planet-advisor.js"></script>
-  <script src="erosion-lab.js"></script>
-  <script src="render-scenes.js"></script>
-  <script src="render-art.js"></script>
-  <script src="render-paint.js"></script>
-  <script src="render-curves.js"></script>
-  <script src="render-objects.js"></script>
-  <script src="render-place-labels.js"></script>
-  <script src="render-lettering.js"></script>
-  <script src="render-recipes.js"></script>
-  <script src="render-studio.js"></script>
-  <script src="tester-reports.js"></script>
-  <script src="tectonic-director.js"></script>
-  <script src="nation-brief.js"></script>
-  <script src="tongues.js"></script>
-  <script src="world-brief.js"></script>
-  <script src="candidate-workspace.js"></script>
-  <script src="candidate-results.js"></script>
-  <script src="candidate-preview.js"></script>
-  <script src="world-dashboard.js"></script>
-  <script src="world-panel-manager.js"></script>
-  <script src="units.js"></script>
-  <script src="formatting.js"></script>
+  <script src="diagnostics.js" defer></script>
+  <script src="release-notes.js" defer></script>
+  <script src="app-settings.js" defer></script>
+  <script src="desktop-integration.js" defer></script>
+  <script src="workspace-navigation.js" defer></script>
+  <script src="planet-classification.js" defer></script>
+  <script src="climate-lab.js" defer></script>
+  <script src="weather-year.js" defer></script>
+  <script src="planet-advisor.js" defer></script>
+  <script src="erosion-lab.js" defer></script>
+  <script src="render-scenes.js" defer></script>
+  <script src="render-art.js" defer></script>
+  <script src="render-paint.js" defer></script>
+  <script src="render-curves.js" defer></script>
+  <script src="render-objects.js" defer></script>
+  <script src="render-place-labels.js" defer></script>
+  <script src="render-lettering.js" defer></script>
+  <script src="render-recipes.js" defer></script>
+  <script src="render-studio.js" defer></script>
+  <script src="tester-reports.js" defer></script>
+  <script src="tectonic-director.js" defer></script>
+  <script src="nation-brief.js" defer></script>
+  <script src="tongues.js" defer></script>
+  <script src="world-brief.js" defer></script>
+  <script src="candidate-workspace.js" defer></script>
+  <script src="candidate-results.js" defer></script>
+  <script src="candidate-preview.js" defer></script>
+  <script src="world-dashboard.js" defer></script>
+  <script src="world-panel-manager.js" defer></script>
+  <script src="units.js" defer></script>
+  <script src="formatting.js" defer></script>
   <!-- Hover hints: the product-wide tooltip and the marks that fold standing
        explanations away. DOM-only; it never reads a controller. -->
-  <script src="ui-hints.js"></script>
-  <script src="dialogs.js"></script>
-  <script src="manuscript-design.js"></script>
-  <script src="library.js"></script>
-  <script src="job-presentation.js"></script>
-  <script src="generation-jobs.js"></script>
-  <script src="map-projection.js"></script>
-  <script src="map-annotations.js"></script>
-  <script src="travel.js"></script>
-  <script src="campaign.js"></script>
-  <script src="chronicle.js"></script>
-  <script src="gazetteer.js"></script>
-  <script src="prose-analysis.js"></script>
-  <script src="manuscript-text.js"></script>
-  <script src="manuscript-store.js"></script>
-  <script src="manuscript-surface.js"></script>
-  <script src="manuscript-binder.js"></script>
-  <script src="manuscript-world.js"></script>
-  <script src="manuscript-panels.js"></script>
-  <script src="manuscript-read.js"></script>
-  <script src="manuscript-charts.js"></script>
-  <script src="manuscript-insights.js"></script>
-  <script src="manuscript-scenes.js"></script>
-  <script src="manuscript-tools.js"></script>
-  <script src="manuscript.js"></script>
-  <script src="regional-projects.js"></script>
-  <script src="lore-editor.js"></script>
-  <script src="lands-browser.js"></script>
-  <script src="codex-content.js"></script>
-  <script src="codex-rename.js"></script>
-  <script src="codex-browser.js"></script>
-  <script src="world-exploration.js"></script>
-  <script src="atlas-browser.js"></script>
-  <script src="map-geometry.js"></script>
-  <script src="sculpt-preview.js"></script>
-  <script src="deep-time-editor.js"></script>
-  <script src="geologic-history.js"></script>
-  <script src="map-density.js"></script>
-  <script src="map-workspace.js"></script>
-  <script src="map-measurement.js"></script>
-  <script src="cell-inspector.js"></script>
-  <script src="map-interactions.js"></script>
-  <script src="map-detail.js"></script>
-  <script src="map-legend.js"></script>
-  <script src="map-catalog.js"></script>
-  <script src="map-exports.js"></script>
-  <script src="advanced-settings.js"></script>
-  <script src="celestial-settings.js"></script>
-  <script src="import-viewer.js"></script>
-  <script src="tracing-drafts.js"></script>
-  <script src="coastline-detection.js"></script>
-  <script src="world-canvas.js"></script>
-  <script src="import-interview.js"></script>
-  <script src="import-workshop.js"></script>
-  <script src="generation-recipes.js"></script>
-  <script src="world-recipe.js"></script>
-  <script src="create-workflow.js"></script>
-  <script src="create-routing.js"></script>
-  <script src="creation-checklist.js"></script>
-  <script src="create-presets.js"></script>
-  <script src="create-generation-controls.js"></script>
-  <script src="generation-runner.js"></script>
-  <script src="storage-manager.js"></script>
-  <script src="layout-presets.js"></script>
-  <script src="interaction-state.js"></script>
-  <script src="voxel-geometry.js"></script>
-  <script src="terrain-geometry.js"></script>
-  <script src="terrain-materials.js"></script>
-  <script src="voxels.js"></script>
-  <script src="globe.js"></script>
-  <script src="editor.js"></script>
-  <script src="dashboard-shell.js"></script>
-  <script src="app.js"></script>
+  <script src="ui-hints.js" defer></script>
+  <script src="dialogs.js" defer></script>
+  <script src="manuscript-design.js" defer></script>
+  <script src="library.js" defer></script>
+  <script src="job-presentation.js" defer></script>
+  <script src="generation-jobs.js" defer></script>
+  <script src="map-projection.js" defer></script>
+  <script src="map-annotations.js" defer></script>
+  <script src="travel.js" defer></script>
+  <script src="campaign.js" defer></script>
+  <script src="chronicle.js" defer></script>
+  <script src="gazetteer.js" defer></script>
+  <script src="prose-analysis.js" defer></script>
+  <script src="manuscript-text.js" defer></script>
+  <script src="manuscript-store.js" defer></script>
+  <script src="manuscript-surface.js" defer></script>
+  <script src="manuscript-binder.js" defer></script>
+  <script src="manuscript-world.js" defer></script>
+  <script src="manuscript-panels.js" defer></script>
+  <script src="manuscript-read.js" defer></script>
+  <script src="manuscript-charts.js" defer></script>
+  <script src="manuscript-insights.js" defer></script>
+  <script src="manuscript-scenes.js" defer></script>
+  <script src="manuscript-tools.js" defer></script>
+  <script src="manuscript.js" defer></script>
+  <script src="regional-projects.js" defer></script>
+  <script src="lore-editor.js" defer></script>
+  <script src="lands-browser.js" defer></script>
+  <script src="codex-content.js" defer></script>
+  <script src="codex-rename.js" defer></script>
+  <script src="codex-browser.js" defer></script>
+  <script src="world-exploration.js" defer></script>
+  <script src="atlas-browser.js" defer></script>
+  <script src="map-geometry.js" defer></script>
+  <script src="sculpt-preview.js" defer></script>
+  <script src="deep-time-editor.js" defer></script>
+  <script src="geologic-history.js" defer></script>
+  <script src="map-density.js" defer></script>
+  <script src="map-workspace.js" defer></script>
+  <script src="map-measurement.js" defer></script>
+  <script src="cell-inspector.js" defer></script>
+  <script src="map-interactions.js" defer></script>
+  <script src="map-detail.js" defer></script>
+  <script src="map-legend.js" defer></script>
+  <script src="map-catalog.js" defer></script>
+  <script src="map-exports.js" defer></script>
+  <script src="advanced-settings.js" defer></script>
+  <script src="celestial-settings.js" defer></script>
+  <script src="import-viewer.js" defer></script>
+  <script src="tracing-drafts.js" defer></script>
+  <script src="coastline-detection.js" defer></script>
+  <script src="world-canvas.js" defer></script>
+  <script src="import-interview.js" defer></script>
+  <script src="import-workshop.js" defer></script>
+  <script src="generation-recipes.js" defer></script>
+  <script src="world-recipe.js" defer></script>
+  <script src="create-workflow.js" defer></script>
+  <script src="create-routing.js" defer></script>
+  <script src="creation-checklist.js" defer></script>
+  <script src="create-presets.js" defer></script>
+  <script src="create-generation-controls.js" defer></script>
+  <script src="generation-runner.js" defer></script>
+  <script src="storage-manager.js" defer></script>
+  <script src="layout-presets.js" defer></script>
+  <script src="interaction-state.js" defer></script>
+  <script src="voxel-geometry.js" defer></script>
+  <script src="terrain-geometry.js" defer></script>
+  <script src="terrain-materials.js" defer></script>
+  <script src="voxels.js" defer></script>
+  <script src="globe.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="dashboard-shell.js" defer></script>
+  <script src="app.js" defer></script>
   <!-- The command surface: palette, world switcher, map keys, ambient desk.
        Loads after the controllers because it only dispatches to them. -->
-  <script src="atlas-command.js"></script>
+  <script src="atlas-command.js" defer></script>
   <!-- Map extras: minimap, split view, time strip. Drawn inside the map stage
        so they pan and zoom with it; they only read the transform back. -->
-  <script src="map-extras.js"></script>
-  <script src="map-hover-reading.js"></script>
-  <script src="map-dock.js"></script>
+  <script src="map-extras.js" defer></script>
+  <script src="map-hover-reading.js" defer></script>
+  <script src="map-dock.js" defer></script>
 </body>
 </html>
