@@ -321,15 +321,21 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
           calls.push([url, options ? JSON.parse(options.body) : null]);
           return {{ ok: true, json: async () => responses[url] }};
         }};
-        const manager = storage.create({{ document: doc, request }});
+        const answers = [false, true];
+        const asked = [];
+        const manager = storage.create({{ document: doc, request,
+          requestConfirmation: async question => {{ asked.push(question); return answers.shift(); }} }});
         manager.init();
         (async () => {{
           const blocked = await manager.cleanup();
           const report = await manager.load();
           const preview = await manager.preview();
+          const declined = await manager.cleanup();
+          const declinedStatus = node('storage-status').textContent;
           const result = await manager.cleanup();
           process.stdout.write(JSON.stringify({{
-            blocked, calls, rows: storage.summaryRows(report).map(r => r.key),
+            blocked, declined, declinedStatus, asked, calls,
+            rows: storage.summaryRows(report).map(r => r.key),
             token: manager.currentPlan() === null, result,
             status: node('storage-status').textContent,
           }}));
@@ -340,6 +346,11 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
     assert completed.returncode == 0, completed.stderr
     payload = json.loads(completed.stdout)
     assert payload["blocked"] is None  # cleanup without a preview is refused
+    # Deleting cache files asks first; "no" removes nothing and keeps the plan.
+    assert payload["declined"] is None and payload["declinedStatus"] == "Nothing removed."
+    assert len(payload["asked"]) == 2
+    assert payload["asked"][0]["title"] == "Remove 2 cached display files?"
+    assert payload["asked"][0]["confirmLabel"] == "Remove display cache"
     assert payload["rows"] == ["canonical", "derived_cache"]
     urls = [call[0] for call in payload["calls"]]
     assert urls == ["/api/storage", "/api/storage/cleanup/preview",

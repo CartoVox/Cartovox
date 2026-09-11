@@ -227,7 +227,7 @@ def test_the_module_describes_and_never_rebuilds():
 
 def _savez_keys(name):
     source = _source(name)
-    index = source.index("np.savez_compressed")
+    index = source.index("atomic_savez_compressed(")
     block = source[index:]
     depth, started, end = 0, False, len(block)
     for position, character in enumerate(block):
@@ -290,5 +290,8 @@ def test_both_save_paths_are_still_a_single_savez():
     """The comparison above reads one savez call per file. If either grows a
     second one the comparison would quietly stop covering it."""
     for name in ("generate.py", os.path.join("world", "override.py")):
-        assert _source(name).count("np.savez_compressed") == 1, \
-            f"{name} has more than one savez; the drift check needs updating"
+        source = _source(name)
+        assert source.count("atomic_savez_compressed(") == 1, \
+            f"{name} has more than one archive write; the drift check needs updating"
+        assert "np.savez_compressed(" not in source, \
+            f"{name} writes an archive in place; use atomic_savez_compressed"

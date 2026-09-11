@@ -925,7 +925,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 "geologic_foundation_age_myr": np.array(
                     [tec.foundation_selected_age_myr], dtype=np.float32),
             }
-        np.savez_compressed(
+        from world.manifest import atomic_savez_compressed
+        atomic_savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
             land=land,

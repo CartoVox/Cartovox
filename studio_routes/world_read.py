@@ -15,7 +15,7 @@ from studio_routes.parsers import (
     query_flag, query_value,
 )
 from studio_routes.request import resolve_world_directory
-from world.manifest import load_manifest, read_json
+from world.manifest import UnreadableProjectFile, load_manifest, read_json
 
 
 Query = Mapping[str, Sequence[str]]
@@ -503,10 +503,14 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
 def get_edits(world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.edit_schema import SCHEMA_VERSION, flatten_operations
+    from world.manifest import UnreadableProjectFile
     from world.override import get_world_overrides
 
     manifest = load_manifest(world_dir) or {}
-    overrides = get_world_overrides(world_dir)
+    try:
+        overrides = get_world_overrides(world_dir)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
     return JsonResponse({
         "schema_version": SCHEMA_VERSION,
         "world_id": world_id,
@@ -534,8 +538,25 @@ def get_maps(world_id: str, world_dir: str, _query: Query,
 def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_override import get_lore_overrides
+    from world.manifest import UnreadableProjectFile
 
-    return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+    try:
+        return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+
+
+def unreadable_project_file(exc: UnreadableProjectFile) -> JsonResponse:
+    """The one answer for a project file that exists but cannot be parsed.
+
+    409 rather than 200-with-empty: the world is in a state the author has
+    to look at, and no editor should populate an empty form over it.
+    """
+    return JsonResponse({
+        "error": str(exc),
+        "reason": "unreadable_file",
+        "file": os.path.basename(getattr(exc, "path", "") or ""),
+    }, 409)
 
 
 def get_names(_world_id: str, world_dir: str, _query: Query,

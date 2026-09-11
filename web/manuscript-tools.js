@@ -295,6 +295,15 @@
 
     async function deleteNote(id) {
       if (!view.chapter) return null;
+      // A note has no undo: the anchor leaves the chapter and the text goes
+      // with it. Ask, the way every other destructive action here asks.
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Notes',
+        title: 'Remove this note?',
+        description: 'The note and its anchor in the chapter are removed. The chapter text is not changed.',
+        confirmLabel: 'Remove note',
+      });
+      if (!confirmed || !view.chapter) return null;
       editor.surface?.removeNote?.(id);
       const result = await saveNote(id, '');
       renderNotes();
@@ -591,8 +600,18 @@
       return true;
     }
 
+    function typingInField(target) {
+      // Form fields keep their native shortcuts: Cmd/Ctrl+F inside the
+      // chapter-plan box or a note is the browser's find, not the book
+      // search. The prose surface is contenteditable, not a field, so the
+      // book shortcuts still work while writing.
+      if (!target || target.nodeType !== 1 || typeof target.matches !== 'function') return false;
+      return target.matches('input, textarea, select');
+    }
+
     function onShortcut(event) {
       if (event?.defaultPrevented || !view.chapter) return;
+      if (typingInField(event.target)) return;
       const mod = event.metaKey || event.ctrlKey;
       if (!mod) return;
       const key = String(event.key || '').toLowerCase();

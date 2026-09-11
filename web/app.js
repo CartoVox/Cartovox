@@ -804,6 +804,7 @@ const weatherYearDomain = window.AtlasWeatherYear.create({
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
+  requestConfirmation,
 });
 
 const erosionLabDomain = window.AtlasErosionLab.create({
@@ -1377,6 +1378,7 @@ const storageManagerDomain = window.AtlasStorageManager.create({
   document,
   request: (url, options) => fetch(url, options),
   formatting: Formatting,
+  requestConfirmation,
   logError: (...args) => console.error(...args),
 });
 storageManagerDomain.init();

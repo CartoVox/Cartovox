@@ -371,8 +371,10 @@ def test_storm_helpers_are_pure():
 def test_a_saved_sheet_prefills_the_controls_and_forget_returns_them():
     result = _run(FAKE_DOM + """
       sheet = { saved: true, seed: 9001, world_seed: 4242, frequency: 1.5, intensity: 0.5, variability: 0, steps: 24, label: 'Year of gales' };
+      const answers = [false, true];
       const domain = weatherYear.create({ document: doc, state, fetch: fetchImpl, createImage,
-        escapeHtml: value => String(value ?? ''), window: {} });
+        escapeHtml: value => String(value ?? ''), window: {},
+        requestConfirmation: async () => answers.shift() });
       domain.init();
       domain.open();
       return new Promise(resolve => setTimeout(async () => {
@@ -387,9 +389,13 @@ def test_a_saved_sheet_prefills_the_controls_and_forget_returns_them():
           indexUrl: requests.find(url => url.includes('/weather-year?')),
           eventsUrl: requests.find(url => url.includes('/events')),
         };
+        // Declined first: nothing is sent and the sheet stays saved.
         fire('btn-weather-year-forget', 'click');
         await new Promise(done => setTimeout(done, 10));
-        resolve({ prefilled, patch: patches[0],
+        const declined = { patches: patches.length, status: nodes.get('weather-year-sheet-status').textContent };
+        fire('btn-weather-year-forget', 'click');
+        await new Promise(done => setTimeout(done, 10));
+        resolve({ prefilled, declined, patch: patches[0],
           after: { seed: nodes.get('weather-year-seed').value, status: nodes.get('weather-year-sheet-status').textContent,
             forgetDisabled: nodes.get('btn-weather-year-forget').disabled,
             eventCalls: requests.filter(url => url.includes('/events')).length } });
@@ -402,6 +408,8 @@ def test_a_saved_sheet_prefills_the_controls_and_forget_returns_them():
     assert result["prefilled"]["forgetDisabled"] is False
     assert "steps=24" in result["prefilled"]["indexUrl"], "the saved step count drives the year"
     assert "seed=9001" in result["prefilled"]["eventsUrl"] and "frequency=1.5" in result["prefilled"]["eventsUrl"]
+    assert result["declined"]["patches"] == 0, "a declined dialog forgets nothing"
+    assert "Saved sheet" in result["declined"]["status"]
     assert result["patch"] == {"clear": True}
     assert result["after"]["seed"] == "4242", "after forgetting, the box shows the world's own seed"
     assert "Not saved" in result["after"]["status"] and result["after"]["forgetDisabled"] is True

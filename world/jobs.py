@@ -460,6 +460,23 @@ class JobHandle:
             job = self.job()
             return bool(job and job.get("skip_remaining_atlas"))
 
+    def protect(self, note: str) -> None:
+        """Withdraw cancellation for the rest of this job.
+
+        A rebuild that edits a world in place can stop cleanly only while it
+        is still computing.  Once it begins rewriting maps and the archive, a
+        stop would leave new drawings beside an old archive, so the worker
+        calls this at that boundary: the status the browser polls turns
+        ``cancellable`` off, the reporters stop raising, and a cancel request
+        that arrives afterwards is answered with the usual 409.
+        """
+        with self.lock:
+            job = self.job()
+            if job is None or not job.get("cancellable"):
+                return
+            job["cancellable"] = False
+            job["logs"].append(f"[commit] {note}")
+
     def update(self, **fields: Any) -> None:
         with self.lock:
             job = self.job()

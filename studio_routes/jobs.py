@@ -792,10 +792,14 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
         return JsonResponse(
             {"error": "This world has no saved configuration to "
                       "re-simulate from"}, 400)
-    try:
-        seed = int(saved.get("seed", body.get("seed", 60613)))
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "Seed must be a whole number"}, 400)
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so erosion settings cannot be applied without "
+                      "rebuilding a different world."),
+            "reason": "no_seed",
+        }, 409)
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or body.get("preset") or "balanced"
     label = revision_label(settings)
@@ -853,10 +857,6 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, _body: Body,
 
 def post_resimulate(world_id: str, world_dir: str, body: Body,
                     context: Context) -> JsonResponse:
-    try:
-        seed = int(body.get("seed", 60613))
-    except (TypeError, ValueError):
-        return JsonResponse({"error": "Seed must be a whole number"}, 400)
     preset = body.get("preset", "balanced")
     overrides = body.get("overrides") or {}
     if not isinstance(overrides, dict):
@@ -887,6 +887,32 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             "expected_revision": str(expected_revision),
             "active_revision": current_revision,
         }, 409)
+
+    # The seed is the world's, never the request's. A client that omitted it
+    # used to get a hard-coded default, which re-simulated a different planet
+    # under the same name and id and overwrote the manifest's seed with it.
+    seed = saved_world_seed(world_dir)
+    if seed is None:
+        return JsonResponse({
+            "error": ("This world does not record the seed it was built "
+                      "with, so it cannot be re-simulated without becoming "
+                      "a different world."),
+            "reason": "no_seed",
+        }, 409)
+    requested = body.get("seed")
+    if requested is not None:
+        try:
+            requested = int(requested)
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Seed must be a whole number"}, 400)
+        if requested != seed:
+            return JsonResponse({
+                "error": ("The editor was opened on a different seed than "
+                          "this world records. Reload the world before "
+                          "applying edits."),
+                "reason": "seed_mismatch",
+                "requested_seed": requested, "seed": seed,
+            }, 409)
     spec = job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, overrides, override_strategy)
     # Two re-simulations of one world write the same directory. The registry
@@ -896,7 +922,9 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
         first_line=f"[   0.0s] re-simulating {world_id} with your edits",
         first_step="Applying sculpt edits…",
         runner=lambda handle: job_runners.run_resimulate(handle, spec),
-        kind="resimulate", cancellable=False, world_dir=world_dir,
+        # Cancellable while it is only simulating; the worker withdraws the
+        # offer itself once it starts rewriting the world's files.
+        kind="resimulate", cancellable=True, world_dir=world_dir,
         world_conflict=_project_conflict(world_id),
         started_response={"seed": seed,
                           "override_strategy": override_strategy}))
