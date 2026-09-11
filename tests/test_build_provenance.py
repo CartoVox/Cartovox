@@ -168,6 +168,7 @@ def test_frozen_provenance_is_byte_exact(tmp_path, monkeypatch):
 def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop/build/requirements.txt").read_text()
+    runtime_requirements = (root / "requirements.txt").read_text()
     constraints = (root / "desktop/build/constraints-py312.txt").read_text()
     dependabot = (root / ".github/dependabot.yml").read_text()
     spec = (root / "desktop/build/atlas_studio.spec").read_text()
@@ -177,6 +178,9 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     readme = (root / "README.md").read_text()
 
     assert "-c constraints-py312.txt" in requirements
+    assert any(line.startswith("pypdf")
+               for line in runtime_requirements.splitlines())
+    assert ("pypdf", "runtime") in provenance.DEPENDENCIES
     for dependency in (
         "certifi", "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
         "PyInstaller", "PyQt6", "PyQt6-WebEngine",

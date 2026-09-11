@@ -31,6 +31,7 @@ DEPENDENCIES = (
     ("Pillow", "runtime"),
     ("matplotlib", "runtime"),
     ("opencv-python-headless", "runtime"),
+    ("pypdf", "runtime"),
     ("certifi", "runtime"),
     ("pywebview", "runtime"),
     ("PyQt6", "runtime-linux"),
