@@ -60,12 +60,19 @@ def save_index(data: Dict[str, Any]) -> None:
     atomic_write_json(index_path(), data)
 
 
-def create_world_identity() -> str:
-    """Create an ID independent of seed/preset and verify it is unused."""
-    _ensure_dir()
+def create_world_identity(worlds_root: Optional[str] = None) -> str:
+    """Create an ID independent of seed/preset and verify it is unused.
+
+    ``worlds_root`` is the library the world will be created in; a route
+    that was handed a root checks against that library, not this module's
+    default one.
+    """
+    root = str(worlds_root) if worlds_root else worlds_dir()
+    if os.path.realpath(root) == os.path.realpath(worlds_dir()):
+        _ensure_dir()
     while True:
         world_id = new_world_id()
-        if not os.path.exists(os.path.join(worlds_dir(), world_id)):
+        if not os.path.exists(os.path.join(root, world_id)):
             return world_id
 
 
@@ -251,31 +258,48 @@ def rebuild_index() -> Dict[str, Any]:
     return data
 
 
-def rebuild_search_index() -> Dict[str, Any]:
+def rebuild_search_index(worlds_root: Optional[str] = None) -> Dict[str, Any]:
     """Rebuild the library-wide search index from every world's own files.
 
     Kept separate from `rebuild_index` because that runs on every library
     listing and this reads far more per world. Refreshed when a world is
     committed or renamed, and on demand.
+
+    ``worlds_root`` names the library to index. A caller that read the index
+    from one root must rebuild into that same root: the search route once
+    read from the root its context supplied and rebuilt into this module's,
+    which in a test pointed at the real library.
     """
     from .search_index import write_index
-    _ensure_dir()
+    root = str(worlds_root) if worlds_root else worlds_dir()
+    if os.path.realpath(root) == os.path.realpath(worlds_dir()):
+        _ensure_dir()
+        library = get_index()
+    else:
+        library = read_json(os.path.join(root, "index.json"), {}) or {}
+        if not isinstance(library, dict):
+            library = {}
     names = {row.get("id"): row.get("name", "")
-             for row in get_index().get("worlds", [])}
-    return write_index(worlds_dir(), names=names)
+             for row in library.get("worlds", []) if isinstance(row, dict)}
+    return write_index(root, names=names)
 
 
-def invalidate_search_index() -> None:
+def invalidate_search_index(worlds_root: Optional[str] = None) -> None:
     """Discard the derived library-search cache after searchable data changes.
 
     Search remains lazy: the next query rebuilds one fresh index.  Removing the
     cache is both cheaper and safer than trying to update one world's records
     in place, especially for restores and imports that may replace several
     authoritative files at once.
+
+    A route that was handed a world directory passes that library's root, so
+    it discards the cache beside the world it changed rather than this
+    module's default library.
     """
     from .search_index import INDEX_FILENAME
+    root = str(worlds_root) if worlds_root else worlds_dir()
     try:
-        os.unlink(os.path.join(worlds_dir(), INDEX_FILENAME))
+        os.unlink(os.path.join(root, INDEX_FILENAME))
     except FileNotFoundError:
         pass
 

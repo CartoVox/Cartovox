@@ -78,7 +78,8 @@ def test_chronicle_projects_and_campaigns_delegate_with_stable_errors(tmp_path):
     ):
         response = _dispatch(tmp_path, "campaigns", {"action": "select"})
     update.assert_called_once_with(str(world), {"action": "select"})
-    invalidate.assert_called_once_with()
+    # The cache beside the world that changed, not the module default.
+    invalidate.assert_called_once_with(str(tmp_path))
     assert response.body == {"active_id": "campaign_1"}
 
 
@@ -120,7 +121,8 @@ def test_batch_names_persist_canon_revision_and_search_invalidation(tmp_path):
     assert save.call_args.args[1]["renames"]["realms"]["r1"] == "New Realm"
     reapply.assert_called_once_with(str(world))
     revision.assert_called_once()
-    invalidate.assert_called_once_with()
+    # The cache beside the world that changed, not the module default.
+    invalidate.assert_called_once_with(str(tmp_path))
     assert response.body["applied"] == [selection]
 
 
@@ -139,7 +141,8 @@ def test_lore_and_metadata_mutations_preserve_side_effects(tmp_path):
     save.assert_called_once_with(str(world), overrides)
     reapply.assert_called_once_with(str(world))
     revision.assert_called_once()
-    invalidate.assert_called_once_with()
+    # The cache beside the world that changed, not the module default.
+    invalidate.assert_called_once_with(str(tmp_path))
     assert response.body == {"overrides": overrides, "lore": {"realms": []}}
 
     with patch(

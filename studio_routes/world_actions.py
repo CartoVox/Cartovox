@@ -117,7 +117,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 "chapters": chapters,
                 "manuscript": list_manuscript(world_dir),
             })
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(payload, 201)
     except (OSError, TypeError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)

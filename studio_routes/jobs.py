@@ -631,7 +631,7 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
 
     # A seed is a recipe input, not a project identity. Every commit gets an
     # opaque folder, so repeating a seed/preset is always safe.
-    world_id = create_world_identity()
+    world_id = create_world_identity(worlds_root)
     out_dir = os.path.join(worlds_root, world_id)
 
     n_over = len(user_overrides)
@@ -701,7 +701,7 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
     if error is not None:
         return error
 
-    new_world_id = create_world_identity()
+    new_world_id = create_world_identity(worlds_root)
     out_dir = os.path.join(worlds_root, new_world_id)
     terrain = plan["terrain"]
     n_over = len(plan["overrides"])
@@ -835,7 +835,7 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, _body: Body,
     # A finer grid changes simulated results, so it gets a new opaque project
     # identity.  The Quick world remains an exact, untouched fallback rather
     # than being treated as a rendering cache.
-    target_world_id = create_world_identity()
+    target_world_id = create_world_identity(worlds_root)
     target_dir = os.path.join(worlds_root, target_world_id)
     spec = job_runners.ResolutionUpgradeSpec(
         source_world_id, source_dir, target_world_id, target_dir, seed, preset)
