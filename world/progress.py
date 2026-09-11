@@ -9,8 +9,16 @@ most of the wall clock and the one that grows when you raise the resolution.
 
 The pipeline knows what it is doing. It should say so directly.
 
-The weights below are shares of wall clock measured on a full 1440x720 atlas
-run. They only steer a bar, so being a few points out costs nothing; being in
+The weights below are shares of wall clock. The simulation phases were
+re-measured on 2026-09-11 from a profiled Quick build on an Apple Silicon Mac
+(climate 32%, naming 16%, styles 10%, data maps 9%, tectonics 8%, hydrology
+7%, lore 5%, dossier 4%, the rest under 3% each) and scaled to the third of
+a Full run that is not plate rendering; the plate share is the measured
+two-thirds of a full 1440x720 atlas run. Naming used to be weighted at one
+per cent against a measured sixteen, which is why the bar sat still and the
+ETA stretched while the world was being named.
+
+They only steer a bar, so being a few points out costs nothing; being in
 the right order, monotonic, and honest about which phase is the long one is
 what matters. Phases that are skipped for a given run (no atlas, no fantasy)
 have their weight redistributed automatically.
@@ -22,40 +30,41 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 # (key, label shown to the author, share of wall clock)
 FULL_PIPELINE: Sequence[Tuple[str, str, float]] = (
-    ("tectonics",    "Tectonics — plates, cratons, orogeny",            4.0),
-    ("climate",      "Climate — winds, currents, moisture transport",  16.0),
-    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.5),
-    ("hydrology",    "Hydrology — depressions, flow routing, rivers",   1.0),
-    ("biomes",       "Biomes — Koeppen classification and canopy",      0.5),
-    ("resources",    "Resources — geological prospectivity",            0.5),
-    ("civilisation", "Civilisation — suitability and hearths",          0.5),
-    ("fantasy",      "The impossible layer",                            1.5),
-    ("settlement",   "Roads, realms and sea lanes",                     0.5),
-    ("names",        "Naming the world",                                1.0),
-    ("maps",         "Rendering the data maps",                         2.0),
+    ("tectonics",    "Tectonics — plates, cratons, orogeny",            2.5),
+    ("climate",      "Climate — winds, currents, moisture transport",  10.5),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.2),
+    ("hydrology",    "Hydrology — depressions, flow routing, rivers",   2.3),
+    ("biomes",       "Biomes — Koeppen classification and canopy",      0.8),
+    ("resources",    "Resources — geological prospectivity",            0.6),
+    ("civilisation", "Civilisation — suitability and hearths",          0.3),
+    ("fantasy",      "The impossible layer",                            0.7),
+    ("settlement",   "Roads, realms and sea lanes",                     0.8),
+    ("names",        "Naming the world",                                5.4),
+    ("maps",         "Rendering the data maps",                         2.9),
     ("plates",       "Rendering the atlas plates",                     67.0),
-    ("dossier",      "Measuring the world, writing the dossier",        1.0),
-    ("lore",         "Forging lore, history and the codex vault",       1.0),
-    ("handbooks",    "Realm geography and the novel handbooks",         0.5),
-    ("styles",       "Visual styles and vector exports",                3.5),
+    ("dossier",      "Measuring the world, writing the dossier",        1.2),
+    ("lore",         "Forging lore, history and the codex vault",       1.7),
+    ("handbooks",    "Realm geography and the novel handbooks",         0.1),
+    ("styles",       "Visual styles and vector exports",                3.2),
 )
 
 # Re-simulation skips nothing but spends its time differently: it always
 # re-renders the whole stack, and sculpt edits sit in front of the climate.
 RESIM_PIPELINE: Sequence[Tuple[str, str, float]] = (
-    ("tectonics",    "Tectonics — rebuilding the plate mosaic",         4.0),
-    ("sculpt",       "Applying your terrain sculpt edits",              0.5),
-    ("climate",      "Climate — winds, currents, precipitation",       16.0),
-    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.5),
-    ("hydrology",    "Hydrology — rivers and erosion channels",         1.0),
-    ("biomes",       "Biomes — vegetation and canopy",                  0.5),
-    ("resources",    "Resources — geological prospectivity",            0.5),
-    ("civilisation", "Civilisation — cradles and road networks",        1.0),
-    ("fantasy",      "Fantasy — anomalies and your story pins",         1.5),
-    ("names",        "Naming, lore and the codex vault",                2.0),
-    ("maps",         "Rendering the data maps",                         2.0),
+    ("tectonics",    "Tectonics — rebuilding the plate mosaic",         2.5),
+    ("sculpt",       "Applying your terrain sculpt edits",              0.2),
+    ("climate",      "Climate — winds, currents, precipitation",       10.5),
+    ("glaciation",   "Glacial history — ice flow and terrain legacy",    0.2),
+    ("hydrology",    "Hydrology — rivers and erosion channels",         2.3),
+    ("biomes",       "Biomes — vegetation and canopy",                  0.8),
+    ("resources",    "Resources — geological prospectivity",            0.6),
+    ("civilisation", "Civilisation — cradles and road networks",        1.1),
+    ("fantasy",      "Fantasy — anomalies and your story pins",         0.7),
+    # Naming, lore, dossier and handbooks share one phase here.
+    ("names",        "Naming, lore and the codex vault",                8.4),
+    ("maps",         "Rendering the data maps",                         2.9),
     ("plates",       "Rendering the atlas plates",                     67.0),
-    ("styles",       "Visual styles and vector exports",                4.0),
+    ("styles",       "Visual styles and vector exports",                3.2),
 )
 
 
