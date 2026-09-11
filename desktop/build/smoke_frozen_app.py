@@ -50,6 +50,7 @@ RUNTIME_ASSETS = {
     "vendor/three.min.js": "application/javascript; charset=utf-8",
     "vendor/atlas-editor.min.js": "application/javascript; charset=utf-8",
     "vendor/fonts/Inter-Variable.ttf": "font/ttf",
+    "vendor/fonts/Inter-Variable.woff2": "font/woff2",
 }
 FIXTURE_WORLD_ID = "world_professionalization"
 # A folder name that is not ASCII on purpose: worlds must open from it.

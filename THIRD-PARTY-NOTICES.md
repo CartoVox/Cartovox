@@ -134,11 +134,13 @@ esbuild. `tools/atlas-editor/NOTICE.txt` records the same attribution.
 | Newsreader (variable, roman and italic) | Editorial serif | SIL OFL 1.1 | `web/vendor/fonts/Newsreader-*.ttf` |
 | Cinzel (variable) | Display and wordmark | SIL OFL 1.1 | `web/vendor/fonts/Cinzel-Variable.ttf` |
 
-All four are the unmodified variable TrueType files distributed by the
-[Google Fonts repository](https://github.com/google/fonts). The complete,
-family-specific OFL 1.1 texts ship beside them as `OFL-Inter.txt`,
-`OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with source URLs and SHA-256
-hashes in `web/vendor/fonts/README.md`.
+All four TrueType files are the unmodified variable fonts distributed by the
+[Google Fonts repository](https://github.com/google/fonts). Beside each sits a
+WOFF2 conversion of the same file (identical outlines, axes and name table;
+a Modified Version under the OFL only in format), which the dashboard loads
+first. The complete, family-specific OFL 1.1 texts ship beside them as
+`OFL-Inter.txt`, `OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with
+source URLs and SHA-256 hashes for both forms in `web/vendor/fonts/README.md`.
 
 ### 5.1 SIL Open Font License 1.1 — notice
 
@@ -169,7 +171,8 @@ The OFL 1.1 requires that the following be preserved. The full text is in the th
 >    The requirement for fonts to remain under this license does not apply to any
 >    document created using the Font Software.
 
-Atlas Studio uses these fonts unmodified and does not sell them by themselves. The
+Atlas Studio does not alter the fonts' outlines, names or axes, ships each
+under this licence in both forms, and does not sell them by themselves. The
 requirement in condition 5 that fonts "must not be distributed under any other license"
 applies to the font files only, and does not extend to maps, documents, or other output
 you create with Atlas Studio.

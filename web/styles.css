@@ -15,10 +15,13 @@
 
 /* The dashboard type system is part of the offline application, not a network
    dependency. These variable faces and their OFL license texts live under
-   web/vendor/fonts and are byte-checked by the desktop build. */
+   web/vendor/fonts and are byte-checked by the desktop build. Each face is
+   served as WOFF2 (the same glyphs and axes, less than half the bytes) with
+   the TrueType original as the fallback. */
 @font-face {
   font-family: 'Inter';
-  src: url('vendor/fonts/Inter-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Inter-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Inter-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
@@ -26,7 +29,8 @@
 
 @font-face {
   font-family: 'Newsreader';
-  src: url('vendor/fonts/Newsreader-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Newsreader-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Newsreader-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
@@ -34,7 +38,8 @@
 
 @font-face {
   font-family: 'Newsreader';
-  src: url('vendor/fonts/Newsreader-Italic-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Newsreader-Italic-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Newsreader-Italic-Variable.ttf') format('truetype');
   font-style: italic;
   font-weight: 200 800;
   font-display: swap;
@@ -42,7 +47,8 @@
 
 @font-face {
   font-family: 'Cinzel';
-  src: url('vendor/fonts/Cinzel-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Cinzel-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Cinzel-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 400 900;
   font-display: swap;
