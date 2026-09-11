@@ -463,6 +463,47 @@ def diagnose(metrics: Mapping[str, Any]) -> list[dict[str, str]]:
     return findings
 
 
+def cell_area_km2(radius_km: float, width: int) -> float:
+    """Nominal equatorial cell area for a grid ``width`` cells around."""
+    return (2 * math.pi * float(radius_km)) ** 2 / max(1, 2 * (int(width) ** 2))
+
+
+def network_form_metrics(reaches: Sequence[Mapping[str, Any]], *,
+                         elevation: np.ndarray | None,
+                         drainage_km2: np.ndarray | None,
+                         radius_km: float) -> dict[str, Any]:
+    """The river-network form metrics, from reaches and two fields.
+
+    Shared by ``hydrology_metrics`` (saved world, validator CLI) and the
+    simulation health report (live objects, every build), so the number an
+    author sees in the health panel is the number the validator prints.
+    ``elevation`` and ``drainage_km2`` may be absent; the metrics that need
+    them are then ``None``.
+    """
+    orders = stream_order_distribution(reaches)
+    basin_orders = basin_bifurcation(reaches)
+    width = int(np.asarray(elevation).shape[-1]) if elevation is not None else 0
+    hack = hack_exponent(
+        main_stem_lengths(reaches, drainage_km2),
+        minimum_area_km2=25.0 * (cell_area_km2(radius_km, width) if width else 0.0))
+    monotonic = (reach_monotonicity(reaches, elevation)
+                 if elevation is not None else
+                 {"reach_count": 0, "uphill_count": 0, "uphill_share": None,
+                  "maximum_rise_m": 0.0})
+    return {
+        "orders": orders, "basin_orders": basin_orders, "hack": hack,
+        "monotonicity": monotonic,
+        "metrics": {
+            "bifurcation_ratio_mean": orders["bifurcation_ratio_mean"],
+            "bifurcation_ratio_basin_median": basin_orders["median"],
+            "hack_exponent": hack["exponent"],
+            "reach_uphill_share": monotonic["uphill_share"],
+            "stream_order_max": (float(orders["maximum_order"])
+                                 if reaches else None),
+        },
+    }
+
+
 def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
     """Measure every 8.3 metric from a saved world without changing it."""
 
@@ -484,21 +525,15 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                     fields[name] = np.asarray(saved[name])
     reaches = graph.get("river_reaches") or []
     basins = graph.get("drainage_basins") or []
-    orders = stream_order_distribution(reaches)
-    basin_orders = basin_bifurcation(reaches)
-    cell_km2 = (2 * math.pi * radius_km) ** 2 / max(
-        1, 2 * (fields["land"].shape[1] ** 2)) if "land" in fields else 0.0
-    hack = hack_exponent(
-        main_stem_lengths(reaches, fields.get("drainage_km2")),
-        minimum_area_km2=25.0 * cell_km2)
+    form = network_form_metrics(
+        reaches, elevation=fields.get("elevation"),
+        drainage_km2=fields.get("drainage_km2"), radius_km=radius_km)
+    orders, basin_orders, hack = form["orders"], form["basin_orders"], form["hack"]
     hypsometry = (basin_hypsometry(fields["elevation"], fields["drainage_basin_id"],
                                    fields["land"])
                   if {"elevation", "drainage_basin_id", "land"} <= set(fields)
                   else {"integrals": [], "mean": None})
-    monotonic = (reach_monotonicity(reaches, fields["elevation"])
-                 if "elevation" in fields else
-                 {"reach_count": 0, "uphill_count": 0, "uphill_share": None,
-                  "maximum_rise_m": 0.0})
+    monotonic = form["monotonicity"]
     seasonal = seasonal_flow_closure(fields)
     balance = (water_balance(fields, basins, radius_km=radius_km)
                if "land" in fields else {"ratio": None})

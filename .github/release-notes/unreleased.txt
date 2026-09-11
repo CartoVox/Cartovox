@@ -22,6 +22,14 @@ Keeping your work safe
 - Forgetting a saved weather sheet, removing the display cache, and removing a manuscript note now ask first.
 - Cmd/Ctrl+F, G and / in the Write tab no longer fire while you are typing in a chapter-plan field, a search box or a note.
 
+Honest numbers and a lighter load
+
+- The simulation health report now runs the river-network checks the scientific validator has always measured: reaches that flow uphill on the delivered terrain and a branching ratio outside the dendritic band are scored warnings, and Hack's exponent is reported for information. A world whose rivers climb hills no longer scores 100.
+- The generation progress bar weights each phase by measured wall clock. Naming was weighted at one percent against a measured sixteen, which made the bar stall and the estimate stretch while the world was being named.
+- The in-app manual quotes the measured Full-build times: about seven minutes on a fast Apple Silicon Mac and up to about twenty-one on a comparable Windows machine, with the memory a full-plate run needs.
+- Reloading the dashboard no longer re-downloads every script, style and font: each static file now carries a validator, so a warm reload is answered with 304s instead of about 7 MB.
+- The dashboard's scripts are deferred, so the page parses without waiting on the vendored libraries, and the four interface fonts load as WOFF2 at less than half their previous size, with the original TrueType files as the fallback.
+
 Licence and distribution
 
 - Atlas Studio now ships under its own End User License Agreement instead of the MIT Licence. The first launch after this update shows the agreement and asks you to accept it before Unlock becomes available; a checkbox starts clear and the version you accept is recorded with your key. If a later release changes the terms, Atlas asks again rather than assuming.
