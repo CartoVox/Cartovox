@@ -34,7 +34,9 @@
 .manuscript-chapter-scene span { color: var(--ink-3); white-space: nowrap; }
 .manuscript-chapter-scene:hover { background: var(--bg-hover); color: var(--ink); }
 .manuscript-chapter-scene.active { background: var(--bg-active); color: var(--ink); }
-.manuscript-chapter-beside { margin: 0 0 8px 30px; }
+.manuscript-chapter-beside { margin: 0 0 8px 30px; opacity: 0; transition: opacity 0.12s; }
+.manuscript-chapters li:hover .manuscript-chapter-beside,
+.manuscript-chapters li:focus-within .manuscript-chapter-beside { opacity: 1; }
 .manuscript-chapters li { list-style: none; }
 
 /* Outline view: one card per chapter, one row per scene. */

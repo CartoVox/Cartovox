@@ -249,3 +249,53 @@ def test_studio_exposes_both_transfer_exports_and_import_route():
         encoding="utf-8")
     assert '"/api/worlds/{world_id}/export/scrivener"' in exports
     assert '"/api/worlds/{world_id}/export/ellipsus"' in exports
+
+
+def test_pdf_import_reflows_paragraphs_and_mends_a_novel_layout(tmp_path):
+    header = "Dracula\x18\x18"
+    footer = "\x18\x18Free eBooks at Planet eBook.com"
+    body_1 = [
+        "Chapter 1", "J", "onathan Harker's Journal",
+        "3 May. Bistritz.--Left Munich at 8:35 P.M., on 1st May,",
+        "arriving at Vienna early next morning; should have arrived",
+        "at 6:46, but train was an hour late. Buda-Pesth seems a won-",
+        "derful place, from the glimpse which I got of it from the",
+        "train and the little I could walk through the streets. I feared",
+        "to go very far from the station, as we had arrived late and",
+        "would start as near the correct time as possible.",
+        "The impression I had was that we were leaving the West",
+        "and entering the East; the most western of splendid bridges",
+        "over the Danube, which is here of noble width and depth,",
+        "took us among the traditions of Turkish rule.",
+    ]
+    body_2 = [
+        "We left in pretty good time, and came after nightfall to",
+        "Klausenburgh. Here I stopped for the night at the Hotel",
+        "Royale. I had for dinner, or rather supper, a chicken done up",
+        "some way with red pepper, which was very good but thirsty.",
+        "Chapter 1 3", "M", "INA HARKER'S JOURNAL",
+        "23 September.--Jonathan is better after a bad night. I am",
+        "so glad that he has plenty of work to do, for that keeps his",
+        "mind off the terrible things, and oh, I am rejoiced that he is",
+        "not now weighed down with the responsibility of his new po -",
+        "sition. He will be away all day till late, for he said he could",
+        "not lunch at home.",
+    ]
+    raw = _text_pdf([
+        [header, *body_1, "5" + footer],
+        [header, *body_2, "6" + footer],
+        [header, "The end of the trial.", "7" + footer],
+        [header, "Nothing more.", "8" + footer],
+    ])
+    prepared = prepare_writing_file(raw, "Dracula.pdf", "scrivener")
+    markdown = prepared["markdown"]
+    assert "Planet eBook" not in markdown and "\x18" not in markdown and "Dracula" not in markdown
+    assert [row["title"] for row in prepared["sections"]] == ["Chapter 1", "Chapter 13"]
+    first = prepared["sections"][0]["markdown"]
+    assert first.startswith("## Jonathan Harker’s Journal\n\n3 May. Bistritz.--Left Munich"), first[:80]
+    assert "Buda-Pesth seems a wonderful place" in first
+    assert "as possible.\n\nThe impression I had" in first
+    assert "Turkish rule.\n\nWe left in pretty good time" in first, "a paragraph runs across the page break"
+    second = prepared["sections"][1]["markdown"]
+    assert second.startswith("## Mina Harker’s Journal\n\n23 September.--Jonathan"), second[:80]
+    assert "his new position. He will" in second
