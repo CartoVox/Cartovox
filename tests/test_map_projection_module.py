@@ -76,7 +76,7 @@ def test_the_viewer_loads_the_lens_before_any_consumer_and_offers_the_choice():
                  "map-hover-reading.js"):
         assert lens < index.index(f'src="{name}"'), name
     assert 'id="map-projection-select"' in index and 'id="header-map-projection"' in index
-    for option in ("equirectangular", "equal-earth", "robinson", "mollweide"):
+    for option in ("equirectangular", "equal-earth", "robinson", "mollweide", "gott"):
         assert index.count(f'<option value="{option}"') >= 2, option
     app = (WEB / "app.js").read_text(encoding="utf-8")
     assert "mapProjectionSelect: document.getElementById('map-projection-select')" in app

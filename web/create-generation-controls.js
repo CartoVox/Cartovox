@@ -216,7 +216,7 @@
             lakeProfile.value = saved.lakeDisplayProfile;
           }
           const projection = node('header-map-projection');
-          if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide']
+          if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide', 'gott']
             .includes(saved.mapProjection)) {
             projection.value = saved.mapProjection;
           }

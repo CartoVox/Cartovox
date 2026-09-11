@@ -232,6 +232,8 @@
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
     <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V8a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></symbol>
+    <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="5.5"/><circle cx="17.5" cy="12" r="5.5"/><circle cx="6.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
@@ -1032,7 +1034,8 @@
             <button type="button" class="text-btn" id="btn-create-draw-world"
                     data-open-draw>draw your own</button>
             instead of searching seeds.
-            <button type="button" class="text-btn" data-open-tracing-drafts>Resume tracing</button>
+            <button type="button" class="text-btn" id="btn-create-resume-tracing"
+                    data-open-tracing-drafts>Resume tracing</button>
           </p>
         </div>
 
@@ -1087,6 +1090,7 @@
                         <option value="equal-earth" selected>Equal Earth · natural shapes, true areas</option>
                         <option value="robinson">Robinson · the classic atlas look</option>
                         <option value="mollweide">Mollweide · a full ellipse</option>
+                        <option value="gott">Gott double disk · two hemispheres, fold into a globe</option>
                       </select>
                     </label>
                     <small>How every whole-world map and the world plate are shown. The simulation stays on its own grid; you can change this later from the Maps tab.</small>
@@ -2554,6 +2558,18 @@
                           title="Toggle rotation" aria-label="Toggle planet rotation">
                     <svg class="icon"><use href="#i-rotate"/></svg>
                   </button>
+                  <button id="btn-globe-mode" class="icon-btn" type="button"
+                          title="Show the planet as two disks (Gott double-sided map)"
+                          aria-label="Switch between sphere and two-disk map"
+                          aria-pressed="false">
+                    <svg class="icon"><use href="#i-disks"/></svg>
+                  </button>
+                  <button id="btn-globe-background" class="icon-btn" type="button"
+                          title="Light background, for printing the disks"
+                          aria-label="Switch the planet's background between dark and light"
+                          aria-pressed="false">
+                    <svg class="icon"><use href="#i-contrast"/></svg>
+                  </button>
                   <button id="btn-reset-globe" class="icon-btn" type="button"
                           title="Recentre" aria-label="Recentre planet globe">
                     <svg class="icon"><use href="#i-target"/></svg>
@@ -2894,6 +2910,7 @@
                       <a href="#" id="btn-dl-equal-earth">Current map — Equal Earth PNG (equal-area)</a>
                       <a href="#" id="btn-dl-mollweide">Current map — Mollweide PNG (equal-area)</a>
                       <a href="#" id="btn-dl-robinson">Current map — Robinson PNG (compromise)</a>
+                      <a href="#" id="btn-dl-gott">Current map — Gott double disk PNG (two hemispheres)</a>
                       <a href="#" id="btn-dl-tectonics">Tectonic provenance (JSON)</a>
                       <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
                       <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
@@ -2924,6 +2941,7 @@
                       <option value="equal-earth">Equal Earth</option>
                       <option value="robinson">Robinson</option>
                       <option value="mollweide">Mollweide</option>
+                      <option value="gott">Two hemispheres</option>
                     </select>
                   </label>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields.">
