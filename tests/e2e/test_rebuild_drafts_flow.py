@@ -1135,3 +1135,85 @@ def test_location_dateline_wrapping_drag_and_reset(atlas_page,tmp_path):
     assert svg.get_attribute('viewBox')==view.locator('figure > svg').nth(1).get_attribute('viewBox')
     view.get_by_role('button',name='Fit locations',exact=True).click();assert svg.get_attribute('viewBox')==initial
     assert 'Your decision: not reviewed' in row.inner_text()
+
+
+def crowded_map_fixture(atlas_page):
+    state=manual_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id']);target=folder/'world'
+    summary=read_json(str(target/'world_summary.json'))
+    for town in summary['towns']:town.update(lat=10,lon=20)
+    atomic_write_json(str(target/'world_summary.json'),summary)
+    state['report']=drafts.compare(source,target);drafts._write(folder,state)
+    return state
+
+
+def map_marker_for(browser,key):return browser.locator(f'[data-map-marker~="{key}"]')
+
+
+def test_map_browser_opens_off_page_result_and_filters(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=crowded_map_fixture(atlas_page);source=atlas_page.server.world_dir;before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
+    browser=panel.locator(':scope > .continuity-map-browser');browser.locator(':scope > summary').click()
+    key=next(row['review_key'] for row in state['report']['continuity']['rows'] if row.get('after',{}).get('name')=='Harbour 35')
+    marker=map_marker_for(browser,key);marker.focus();page.keyboard.press('Enter')
+    assert '36 records at this marker' in browser.get_by_role('status',name='Map selection').inner_text()
+    browser.get_by_role('button',name='Next map records',exact=True).click()
+    browser.get_by_role('button',name='Review Harbour 35 · t35 · Town',exact=True).click()
+    row=panel.locator(f'.continuity-result[data-key="{key}"]');assert row.evaluate('el=>el.open')
+    assert page.evaluate('document.activeElement.parentElement.dataset.key')==key
+    assert '21–' in panel.get_by_role('status',name='Correspondence results').inner_text()
+    assert authored_bytes(source)==before
+    panel.get_by_label('Find a place or route',exact=True).fill('Harbour 35')
+    assert '1 of 1 filtered results' in browser.get_by_role('status',name='Map result coverage').inner_text()
+    browser.get_by_label('Map geography',exact=True).select_option('before')
+    assert '0 of 1' in browser.get_by_role('status',name='Map result coverage').inner_text()
+    assert not browser.get_by_role('button',name='Next map records',exact=True).is_visible()
+    assert browser.locator('[data-map-marker]').count()==0
+    browser.get_by_label('Map geography',exact=True).select_option('after')
+    browser.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'map-browser.png'))
+    assert browser.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    assert '0 confirmed' in panel.inner_text()
+
+
+def test_map_candidate_pick_crosses_dropdown_page_without_saving(atlas_page):
+    page=open_sculpt(atlas_page);state=crowded_map_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Alpha');picker=row.locator('.continuity-pairing')
+    picker.locator(':scope > summary').click();browser=picker.locator('.continuity-map-browser');browser.locator(':scope > summary').click()
+    key=next(row['review_key'] for row in state['report']['continuity']['rows'] if row.get('after',{}).get('name')=='Harbour 35')
+    before=drafts._read(folder)
+    assert not browser.get_by_label('Map geography',exact=True).is_visible()
+    map_marker_for(browser,key).click();browser.get_by_role('button',name='Next map records',exact=True).click()
+    browser.get_by_role('button',name='Preview Harbour 35 · t35 · Town',exact=True).click()
+    assert picker.get_by_label('Rebuilt candidate',exact=True).input_value()==key
+    assert '21–35 shown' in picker.get_by_role('status',name='Rebuilt candidates').inner_text()
+    assert 'Selected rebuilt record' in picker.locator('.continuity-candidate-preview').inner_text()
+    after=drafts._read(folder)
+    assert after==before and '0 confirmed' in panel.inner_text()
+    query=picker.get_by_label('Find rebuilt candidates',exact=True)
+    query.fill('Harbour 35');assert '1 of 1 filtered candidates' in browser.inner_text()
+    query.fill('missing harbour');assert '0 of 0 filtered candidates' in browser.inner_text()
+    assert browser.locator('[data-map-marker]').count()==0
+    query.fill('Harbour 35');map_marker_for(browser,key).focus();page.keyboard.press('Space')
+    browser.get_by_role('button',name='Preview Harbour 35 · t35 · Town',exact=True).click()
+    assert picker.get_by_label('Rebuilt candidate',exact=True).input_value()==key
+    assert drafts._read(folder)==before
+    picker.get_by_role('button',name='Use this pair for review',exact=True).click()
+    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
+    assert '0 confirmed' in panel.inner_text()
+    assert row.get_by_role('button',name='Confirm same identity',exact=True).is_enabled()
+
+
+def test_map_browser_pan_zoom_and_missing_route_do_not_choose(atlas_page):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
+    state['report']['continuity'].pop('location_maps');drafts._write(folder,state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);browser=panel.locator(':scope > .continuity-map-browser');browser.locator(':scope > summary').click()
+    assert 'No land backdrop' in browser.inner_text()
+    svg=browser.locator(':scope > svg');initial=svg.get_attribute('data-geo-view');svg.focus();page.keyboard.press('+');page.keyboard.press('ArrowRight')
+    assert svg.get_attribute('data-geo-view')!=initial
+    browser.get_by_role('button',name='Whole world',exact=True).click();assert svg.get_attribute('data-geo-view')==initial
+    svg.scroll_into_view_if_needed();box=svg.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+40,y+20,steps=4);page.mouse.up()
+    assert svg.get_attribute('data-geo-view')!=initial and browser.locator('[data-map-record]').count()==0
+    panel.get_by_label('Record type',exact=True).select_option('route')
+    assert '0 of 1' in browser.get_by_role('status',name='Map result coverage').inner_text()
+    assert not browser.locator('[data-map-marker]').count()
+    assert '0 confirmed' in panel.inner_text()

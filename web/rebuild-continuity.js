@@ -118,6 +118,7 @@
     const reviewTotals=text(section,'p','');
     const bulk=text(section,'button','Confirm unchanged pairs on this page'); bulk.type='button';bulk.className='btn btn-ghost btn-sm';bulk.hidden=!editable;
     const summary=text(section,'p',''); summary.setAttribute('role','status'); summary.setAttribute('aria-label','Correspondence results');
+    const mapBrowser=window.AtlasRebuildMapBrowser?.create(section,{onChoose:key=>{if(saving)return;revealKey=key;draw();const row=[...list.children].find(item=>item.dataset.key===key);row?.scrollIntoView({block:'nearest'});row?.querySelector('summary').focus();}});
     const list=document.createElement('div'); list.className='continuity-results'; section.append(list);
     const nav=document.createElement('div'); nav.className='btn-row'; section.append(nav);
     const prev=text(nav,'button','Previous results'), next=text(nav,'button','Next results');
@@ -150,6 +151,7 @@
       const nav=document.createElement('div');nav.className='btn-row';picker.append(nav);
       const back=text(nav,'button','Previous candidates'),forward=text(nav,'button','Next candidates');
       const preview=document.createElement('div');preview.className='continuity-candidate-preview';preview.setAttribute('aria-live','polite');picker.append(preview);
+      const candidateMap=window.AtlasRebuildMapBrowser?.create(picker,{candidates:true,origin:row.before,onChoose:key=>{if(saving)return;const needle=query.value.trim().toLowerCase();const matches=candidates.filter(item=>JSON.stringify(item.after).toLowerCase().includes(needle));const index=matches.findIndex(item=>item.review_key===key);if(index<0)return;remembered.page=Math.floor(index/pageSize);remembered.key=key;choices();preview.scrollIntoView({block:'nearest'});select.focus();}});
       const use=text(picker,'button','Use this pair for review');
       use.dataset.tip='Save the selected pair as a proposal. Confirm its identity after reviewing both records.';
       for(const button of [back,forward,use]) {button.type='button';button.className='btn btn-ghost btn-sm';}
@@ -172,7 +174,7 @@
         select.disabled=saving || !matches.length;
         count.textContent=matches.length ? `${matches.length} ${matches.length===1?'candidate':'candidates'} · ${start+1}–${Math.min(matches.length,start+pageSize)} shown` : 'No available candidates. Clear the search or remove an existing manual pair to free its record.';
         back.disabled=saving || remembered.page===0;forward.disabled=saving || start+pageSize>=matches.length;
-        selected();
+        selected();candidateMap?.update(data.location_maps,matches,saving);
       }
       query.addEventListener('input',()=>{remembered.page=0;choices();});select.addEventListener('change',selected);
       back.addEventListener('click',()=>{remembered.page--;choices();select.focus();});
@@ -209,6 +211,7 @@
       const query=search.value.trim().toLowerCase();
       const searchable=data.rows.map(row=>({row,search:JSON.stringify(row).toLowerCase()+' '+labels[row.status].toLowerCase()}));
       const rows=searchable.filter(({row,search:haystack})=>(kind.value==='all'||row.category===kind.value) && (status.value==='all'||status.value==='changes'&&row.status!=='unchanged'||row.status===status.value||row.decision===status.value) && (!query||haystack.includes(query))).map(entry=>entry.row);
+      mapBrowser?.update(data.location_maps,rows,saving);
       if(revealKey){const index=rows.findIndex(row=>row.review_key===revealKey);if(index>=0)page=Math.floor(index/pageSize);}
       page=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1));
       const opened=new Set([...list.children].filter(row=>row.open).map(row=>row.dataset.key));

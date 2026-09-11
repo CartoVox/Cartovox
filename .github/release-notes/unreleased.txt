@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Browse filtered rebuild identity results across all pages on a map. Nearby records share numbered markers with paged, keyboard-accessible choices. Open a result or preview a manual-pair candidate by location; confirmation remains separate. Original/rebuilt geography, pan/zoom and missing-location explanations stay inside optional map sections.
+
 - Compare original and rebuilt settlement locations or route paths on synchronized maps inside identity review and manual-pair previews. Fit/world views, zoom, drag and keyboard panning, date-line wrapping, distinct symbols and self-contained SVG downloads keep the evidence accessible. Map snapshots survive saved reviews, revisions and backups. Missing geometry and preview simplification are disclosed; viewing maps never confirms identity.
 
 - Review and apply confirmed settlement-name swaps, cycles and chains together. The collapsed preview shows every owner, destination, lock and final label; one include/remove action handles the complete group. Metadata stays with each name, unresolved owners stay blocked, and later lore saves do not swap exported labels back. Existing background preparation, rollback and revision/backup recovery apply.

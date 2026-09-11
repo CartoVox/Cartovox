@@ -107,5 +107,5 @@
     return detail;
   }
   if(typeof module!=='undefined')module.exports={fit,project,valid};
-  if(typeof window!=='undefined')window.AtlasRebuildLocationMaps={render};
+  if(typeof window!=='undefined')window.AtlasRebuildLocationMaps={render,geometry};
 })();

@@ -9047,3 +9047,13 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .continuity-location-maps figcaption { font-weight:600; margin-top:4px; }
 .continuity-location-maps p, .continuity-location-maps a { overflow-wrap:anywhere; white-space:normal; }
 .continuity-location-maps .btn-row { flex-wrap:wrap; }
+
+.continuity-map-browser { margin:12px 0; }
+.continuity-map-browser > svg { display:block; width:100%; aspect-ratio:2/1; touch-action:none; background:#1b2b3b; cursor:grab; }
+.continuity-map-browser svg:focus-visible, .continuity-map-browser [role="button"]:focus-visible { outline:2px solid var(--accent); }
+.continuity-map-browser .btn-row { flex-wrap:wrap; }
+.map-browser-choices button { display:block; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; margin:5px 0; }
+
+.continuity-map-browser [hidden] { display:none !important; }
+.continuity-map-browser [data-map-marker] { cursor:pointer; }
+.map-browser-choices button { min-height:40px; }
