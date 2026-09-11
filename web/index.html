@@ -933,6 +933,46 @@
                 platform for a bug report. Never paths, keys, environment
                 variables, world names or anything you have written.</p>
             </fieldset>
+
+            <!-- The terms a tester accepted before the app would start. An
+                 agreement nobody can re-read is not much of an agreement, so
+                 both documents stay one click away, served from the build's
+                 own files by GET /api/legal. -->
+            <fieldset class="settings-field">
+              <legend>Licence</legend>
+              <p class="settings-hint" id="legal-summary">
+                Loading the licence terms for this build…</p>
+              <div class="settings-options">
+                <button type="button" id="btn-view-eula"
+                        class="btn btn-ghost btn-sm">Read the licence</button>
+                <button type="button" id="btn-view-third-party"
+                        class="btn btn-ghost btn-sm">Third-party notices</button>
+              </div>
+              <p class="settings-hint">Atlas Studio is proprietary software.
+                You may publish and sell the worlds, maps, and writing you
+                create with it; you may not copy, share, resell, or
+                redistribute the application itself.</p>
+            </fieldset>
+          </section>
+
+          <section id="settings-panel-legal" class="app-settings-panel"
+                   data-settings-panel="legal"
+                   aria-labelledby="settings-heading-legal" hidden>
+            <div class="legal-head">
+              <h3 id="settings-heading-legal">Licence</h3>
+              <div class="settings-options">
+                <button type="button" id="legal-switch-eula"
+                        class="btn btn-ghost btn-sm">Licence</button>
+                <button type="button" id="legal-switch-third-party"
+                        class="btn btn-ghost btn-sm">Third-party notices</button>
+                <button type="button" id="legal-close"
+                        class="btn btn-ghost btn-sm">Back to Updates &amp; support</button>
+              </div>
+            </div>
+            <p class="settings-hint" id="legal-document-meta"
+               role="status" aria-live="polite"></p>
+            <pre id="legal-document-text" class="legal-text" tabindex="0"
+                 aria-labelledby="settings-heading-legal">Loading…</pre>
           </section>
 
           <section id="settings-panel-releases" class="app-settings-panel"

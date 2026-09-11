@@ -1,0 +1,271 @@
+# Third-party notices
+
+Atlas Studio includes the third-party components listed below. Each is licensed to you
+under its own terms, which apply to that component. Where a component's terms conflict
+with the Atlas Studio End User License Agreement (`EULA.md`), that component's terms
+govern that component.
+
+This file is incorporated into the End User License Agreement by reference.
+
+**Atlas Studio version:** 0.8.1
+**Inventory generated:** 11 September 2026
+
+---
+
+## 1. How to read this file
+
+- **Component** — the package or asset as it ships.
+- **Where** — where it lives in an installed copy.
+- **Licence** — the terms declared by the component's own distribution metadata.
+- **Full text** — where the complete licence text is retained.
+
+Every component below is redistributed **unmodified**. Atlas Studio does not patch,
+relicense, or sublicense any of them.
+
+---
+
+## 2. Python runtime libraries
+
+| Component | Version | Licence | Where |
+|---|---|---|---|
+| NumPy | 1.26 or later (2.5.2 in the 0.8.1 build) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| Pillow | 10.0 or later (12.3.0 in the 0.8.1 build) | MIT-CMU (HPND) | `_internal/PIL/` |
+| Matplotlib | 3.8 or later (3.11.1 in the 0.8.1 build) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
+| opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
+| certifi | 2024.7.4 or later (2026.7.22 in the 0.8.1 build) | MPL-2.0 | `_internal/certifi/` |
+| pypdf | 5.x–6.x (added after the 0.8.1 build) | BSD-3-Clause | `_internal/pypdf/` |
+| pywebview | 5.4–6.x (6.2.1 in the 0.8.1 build) | BSD-3-Clause | `_internal/webview/` |
+| CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
+
+`requirements.txt` uses open-ended ranges, so each build resolves its own versions.
+The exact version of every component in an installed copy is recorded in the
+CycloneDX software bill of materials that ships with it at
+`_internal/build-provenance/sbom.cdx.json`; that file, not this table, is
+authoritative for version numbers.
+
+### 2.1 Components bundled inside the libraries above
+
+Matplotlib, NumPy and Pillow each embed additional third-party material. Their own
+licence files ship unchanged inside their packages and cover, at least:
+
+- **Matplotlib** — AMS and BaKoMa Computer Modern fonts, ColorBrewer colour schemes
+  (Apache-2.0), Qhull, STIX Fonts, Solarized, Yorick/Gist colour maps, and a
+  ResizeObserver polyfill (CC0-1.0). See `_internal/matplotlib/LICENSE/`.
+- **NumPy** — a small number of MIT, Zlib, 0BSD and CC0-1.0 sources, enumerated in
+  `_internal/numpy/licenses/`.
+- **Pillow** — its own `LICENSE` file retains the historical PIL notices.
+
+### 2.2 Note on OpenCV and FFmpeg
+
+The `opencv-python-headless` wheels bundle an FFmpeg build for video I/O. Those FFmpeg
+binaries are distributed under LGPL-2.1-or-later with optional components under
+GPL. Atlas Studio uses OpenCV for image analysis only and does not invoke FFmpeg, but
+the binaries are present in the package. If you redistribute Atlas Studio, or if you
+require a build without LGPL/GPL components, replace `opencv-python-headless` with a
+build compiled without FFmpeg.
+
+---
+
+## 3. Desktop shell components (Linux builds)
+
+| Component | Version | Licence | Where |
+|---|---|---|---|
+| PyQt6 | 6.9.1 | **GPL-3.0-only, or commercial from Riverbank Computing** | `_internal/PyQt6/` |
+| PyQt6-WebEngine | 6.9.0 | **GPL-3.0-only, or commercial from Riverbank Computing** | `_internal/PyQt6/` |
+| Qt 6 | 6.9.x | LGPL-3.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PyQt6/Qt6/` |
+
+macOS and Windows builds use the operating system's own web view and do **not**
+include PyQt6 or Qt.
+
+### 3.1 What this means, stated plainly
+
+PyQt6 is offered by its vendor under the GNU General Public License version 3 **or** a
+paid commercial licence. It is not offered under the LGPL.
+
+The GPL-3.0 requires that recipients of a binary be able to obtain the complete
+corresponding source of the combined work under the GPL, and that no further
+restrictions be placed on their GPL rights. **The Atlas Studio End User License
+Agreement's prohibitions on redistribution, resale, and reverse engineering cannot
+lawfully restrict those GPL rights in respect of a Linux build that contains PyQt6.**
+
+Two consequences follow:
+
+1. The Linux build cannot currently be distributed under a proprietary EULA that
+   prohibits redistribution.
+2. The full source corresponding to the Qt-linked work must be made available to
+   recipients of the Linux binary, or a commercial Qt/PyQt licence must be purchased.
+
+The Licensor has deferred the choice between the three lawful resolutions until the
+1.0 launch; it does not affect the beta programme. They are:
+
+- **Purchase a Riverbank PyQt6 commercial licence** (and a Qt commercial licence if
+  required by the deployment), and record it in `docs/reference/licensing.md`.
+- **Replace PyQt6 with PySide6**, which The Qt Company licenses under **LGPL-3.0** and
+  which `pywebview` supports as an alternative Qt backend. This preserves closed-source
+  distribution with dynamic linking and the usual LGPL relinking obligation.
+- **Ship the Linux build under GPL-3.0** with complete corresponding source, and license
+  macOS and Windows builds under the proprietary EULA.
+
+Until one of these is done, `EULA.md` section 8.3 governs: the third-party licence
+prevails for that component, and nothing in the Agreement restricts the rights the GPL
+gives you in respect of the Linux build.
+
+---
+
+## 4. Bundled JavaScript
+
+| Component | Version | Licence | Where |
+|---|---|---|---|
+| three.js | r128 (2021) | MIT | `web/vendor/three.min.js` |
+| marked | 15.0.12 | MIT | `web/vendor/marked.min.js` |
+| ProseMirror (model, state, view, markdown, keymap, commands, history, inputrules, schema-list, dropcursor, gapcursor) | bundled | MIT | `web/vendor/atlas-editor.min.js` |
+| markdown-it | bundled | MIT | `web/vendor/atlas-editor.min.js` |
+
+`web/vendor/atlas-editor.min.js` is built from `tools/atlas-editor/entry.js` with
+esbuild. `tools/atlas-editor/NOTICE.txt` records the same attribution.
+
+---
+
+## 5. Bundled fonts
+
+| Font | Role | Licence | Where |
+|---|---|---|---|
+| Inter (variable) | Interface type | SIL OFL 1.1 | `web/vendor/fonts/Inter-Variable.ttf` |
+| Newsreader (variable, roman and italic) | Editorial serif | SIL OFL 1.1 | `web/vendor/fonts/Newsreader-*.ttf` |
+| Cinzel (variable) | Display and wordmark | SIL OFL 1.1 | `web/vendor/fonts/Cinzel-Variable.ttf` |
+
+All four are the unmodified variable TrueType files distributed by the
+[Google Fonts repository](https://github.com/google/fonts). The complete,
+family-specific OFL 1.1 texts ship beside them as `OFL-Inter.txt`,
+`OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with source URLs and SHA-256
+hashes in `web/vendor/fonts/README.md`.
+
+### 5.1 SIL Open Font License 1.1 — notice
+
+The OFL 1.1 requires that the following be preserved. The full text is in the three
+`OFL-*.txt` files named above.
+
+> **PREAMBLE.** The goals of the Open Font License (OFL) are to stimulate worldwide
+> development of collaborative font projects, to support the font creation efforts of
+> academic and linguistic communities, and to provide a free and open framework in
+> which fonts may be shared and improved in partnership with others.
+>
+> **PERMISSION & CONDITIONS.** Permission is hereby granted, free of charge, to any
+> person obtaining a copy of the Font Software, to use, study, copy, merge, embed,
+> modify, redistribute, and sell modified and unmodified copies of the Font Software,
+> subject to the following conditions:
+>
+> 1. Neither the Font Software nor any of its individual components, in Original or
+>    Modified Versions, may be sold by itself.
+> 2. Original or Modified Versions of the Font Software may be bundled, redistributed
+>    and/or sold with any software, provided that each copy contains the above
+>    copyright notice and this license.
+> 3. No Modified Version of the Font Software may use the Reserved Font Name(s) unless
+>    explicit written permission is granted by the corresponding Copyright Holder.
+> 4. The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall
+>    not be used to promote, endorse or advertise any Modified Version.
+> 5. The Font Software, modified or unmodified, in part or in whole, must be distributed
+>    entirely under this license, and must not be distributed under any other license.
+>    The requirement for fonts to remain under this license does not apply to any
+>    document created using the Font Software.
+
+Atlas Studio uses these fonts unmodified and does not sell them by themselves. The
+requirement in condition 5 that fonts "must not be distributed under any other license"
+applies to the font files only, and does not extend to maps, documents, or other output
+you create with Atlas Studio.
+
+---
+
+## 6. Full MIT licence text
+
+Applies to three.js, marked, ProseMirror, markdown-it, and the MIT-licensed components
+of NumPy and Matplotlib.
+
+```
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+Copyright notices: three.js © 2010–2021 Three.js Authors · marked © 2011–2025
+Christopher Jeffrey · ProseMirror © Marijn Haverbeke and others · markdown-it © Vitaly
+Puzrin and Alex Kocharin.
+
+---
+
+## 7. Full BSD-3-Clause licence text
+
+Applies to NumPy, pypdf, and pywebview.
+
+```
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
+## 8. Other licences referenced
+
+These are not reproduced here because their full texts ship with their packages. Each
+is a permissive, non-copyleft licence except where noted in section 3.
+
+| Licence | Applies to | Full text location |
+|---|---|---|
+| MIT-CMU / HPND | Pillow | `_internal/PIL/LICENSE.txt` |
+| Matplotlib licence (BSD-style) | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE` |
+| Apache-2.0 | OpenCV, ColorBrewer schemes | `_internal/cv2/LICENSE.txt` |
+| MPL-2.0 | certifi | `_internal/certifi/LICENSE` |
+| PSF-2.0 | CPython | `_internal/` Python licence |
+| SIL OFL 1.1 | Inter, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
+| Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
+| CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
+| **GPL-3.0-only** | **PyQt6, PyQt6-WebEngine, Qt 6 (Linux builds only)** | `_internal/PyQt6/Qt6/` |
+
+---
+
+## 9. Maintaining this file
+
+This inventory must be regenerated whenever a dependency is added, removed, or has a
+version range that resolves differently. The packaged build embeds a CycloneDX software
+bill of materials at `_internal/build-provenance/sbom.cdx.json`; that SBOM should carry
+the same licence identifiers as this file.
+
+See `docs/reference/licensing.md` for the maintainer checklist and the outstanding
+items that must be closed before Atlas Studio is sold.

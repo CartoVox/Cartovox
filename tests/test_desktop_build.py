@@ -19,8 +19,10 @@ from desktop.build.build import (
     validate_linux_build_python,
     validate_release_tag,
     verify_frozen_analysis_sources,
+    verify_frozen_licence_documents,
     verify_frozen_linux_python,
     verify_frozen_web_assets,
+    windows_license_text,
     write_windows_version_info,
 )
 from desktop.build.verify_linux_compat import parse_glibc_versions, version_tuple
@@ -439,12 +441,39 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
             "land_regions": 1, "width": 1024, "land_share": 0.25,
             "mask_data_url": "data:image/png;base64,fixture",
         }).encode("utf-8"),
+        "api/legal": json.dumps({
+            "document": "eula",
+            "title": "End User License Agreement",
+            "version": "1.0",
+            "effective_date": "11 September 2026",
+            "text": "End User License Agreement\n" + "terms " * 300,
+        }).encode("utf-8"),
+        "api/legal?document=eula": json.dumps({
+            "document": "eula",
+            "title": "End User License Agreement",
+            "version": "1.0",
+            "effective_date": "11 September 2026",
+            "text": "End User License Agreement\n" + "terms " * 300,
+        }).encode("utf-8"),
+        "api/legal?document=third-party-notices": json.dumps({
+            "document": "third-party-notices",
+            "title": "Third-party notices",
+            "version": "1.0",
+            "effective_date": "11 September 2026",
+            "text": "Third-party notices\n" + "notices " * 300,
+        }).encode("utf-8"),
     }
     content_types = {
         "": "text/html; charset=utf-8",
         "api/creation-checklist": "application/json; charset=utf-8",
         "api/world-canvas/detect-outline": "application/json; charset=utf-8",
+        "api/legal": "application/json; charset=utf-8",
+        "api/legal?document=eula": "application/json; charset=utf-8",
+        "api/legal?document=third-party-notices": "application/json; charset=utf-8",
     }
+    # The licence endpoint reads from the checkout, not the dashboard folder.
+    (tmp_path / "EULA.md").write_text(
+        "# End User License Agreement\n", encoding="utf-8")
     for relative, content_type in RUNTIME_ASSETS.items():
         source = source_web / relative
         source.parent.mkdir(parents=True, exist_ok=True)
@@ -470,8 +499,12 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
         url = request.full_url if isinstance(request, Request) else request
         if isinstance(request, Request):
             assert timeout == 10
-            assert request.method == "POST"
-            assert request.headers["X-atlas-session"] == "smoke-token"
+            if request.method == "POST":
+                assert request.headers["X-atlas-session"] == "smoke-token"
+            else:
+                # GET /api/legal is a read; it carries no session header.
+                assert request.method == "GET"
+                assert "X-atlas-session" not in request.headers
         else:
             assert timeout == 5
         relative = url.removeprefix("http://127.0.0.1:9999/")
@@ -484,6 +517,13 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
 
     content_types["dashboard-shell.js"] = "text/plain"
     with pytest.raises(RuntimeError, match="Unexpected dashboard-shell.js"):
+        verify_runtime_assets("http://127.0.0.1:9999", source_web)
+
+    # A build that dropped the licence documents must fail the smoke test.
+    content_types["dashboard-shell.js"] = "application/javascript; charset=utf-8"
+    payloads["api/legal?document=eula"] = json.dumps(
+        {"text": "too short"}).encode("utf-8")
+    with pytest.raises(RuntimeError, match=r"served no EULA\.md"):
         verify_runtime_assets("http://127.0.0.1:9999", source_web)
 
 
@@ -615,3 +655,88 @@ def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
     assert "check-runtime.sh" in workflow
     assert "SHA256SUMS.txt" in workflow
     assert "BETA_RELEASE_TOKEN" in workflow
+
+
+def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_path):
+    """A build without its terms cannot show a tester what they accepted."""
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "EULA.md").write_text("terms\n", encoding="utf-8")
+    (source / "THIRD-PARTY-NOTICES.md").write_text("notices\n", encoding="utf-8")
+
+    executable = tmp_path / "Atlas Studio" / "Atlas Studio.exe"
+    executable.parent.mkdir()
+    executable.write_bytes(b"exe")
+    internal = executable.parent / "_internal"
+    internal.mkdir()
+    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+        (internal / name).write_bytes((source / name).read_bytes())
+
+    assert verify_frozen_licence_documents(executable, source) == internal
+
+    (internal / "EULA.md").unlink()
+    with pytest.raises(RuntimeError, match="missing: EULA.md"):
+        verify_frozen_licence_documents(executable, source)
+
+    (internal / "EULA.md").write_text("different terms\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="changed: EULA.md"):
+        verify_frozen_licence_documents(executable, source)
+
+
+def test_the_frozen_build_actually_bundles_the_licence_documents():
+    """The spec has to copy both files where `resource_path` looks for them."""
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+        encoding="utf-8")
+    assert 'str(ROOT / "EULA.md"), "."' in spec
+    assert 'str(ROOT / "THIRD-PARTY-NOTICES.md"), "."' in spec
+
+
+def test_the_windows_installer_refuses_to_build_without_licence_terms(
+    tmp_path, monkeypatch
+):
+    """NSIS needs a plain-text licence page; generating it must not be silent."""
+    monkeypatch.setattr(desktop_build, "BUILD_ROOT", tmp_path / "build")
+    generated = windows_license_text()
+    assert generated.is_file()
+    text = generated.read_text(encoding="utf-8")
+    assert "End User License Agreement" in text
+    # Plain text for the installer page: no markdown emphasis, no heading hashes.
+    assert "**" not in text
+    assert not any(line.startswith("#") for line in text.splitlines())
+
+    monkeypatch.setattr(desktop_build, "read_document", lambda _name: None)
+    with pytest.raises(RuntimeError, match="refusing to build"):
+        windows_license_text()
+
+
+def test_the_windows_installer_shows_the_licence_before_it_installs():
+    root = Path(__file__).resolve().parents[1]
+    nsi = (root / "desktop" / "installer" / "windows"
+           / "atlas-studio.nsi").read_text(encoding="utf-8")
+    assert '!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"' in nsi
+    # It must come after the welcome page and before the user picks a folder.
+    assert (nsi.index("MUI_PAGE_WELCOME")
+            < nsi.index("MUI_PAGE_LICENSE")
+            < nsi.index("MUI_PAGE_DIRECTORY"))
+    assert "This build is missing its licence documents" in nsi
+    # PyInstaller 6 places data files under _internal; a check at the install
+    # root would abort every Windows install with that message.
+    assert r'IfFileExists "$INSTDIR\_internal\EULA.md"' in nsi
+    assert r'IfFileExists "$INSTDIR\_internal\THIRD-PARTY-NOTICES.md"' in nsi
+    assert r'IfFileExists "$INSTDIR\EULA.md"' not in nsi
+
+
+def test_the_debian_package_ships_the_copyright_file():
+    """Debian Policy requires /usr/share/doc/<pkg>/copyright; nothing shipped one."""
+    root = Path(__file__).resolve().parents[1]
+    build = (root / "desktop" / "build" / "build.py").read_text(encoding="utf-8")
+    assert '"usr" / "share" / "doc" / "atlas-studio"' in build
+    assert 'LINUX_INSTALLER / "copyright"' in build
+    copyright_text = (root / "desktop" / "installer" / "linux"
+                      / "copyright").read_text(encoding="utf-8")
+    assert copyright_text.startswith("Format: https://www.debian.org/doc/")
+    assert "License: Proprietary" in copyright_text
+    # The Qt components are GPL-3.0-only, and a package must say so.
+    assert "GPL-3.0-only" in copyright_text
+    assert "PyQt6" in copyright_text

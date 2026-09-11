@@ -30,6 +30,7 @@ LINUX_PYTHON_VERSION = (3, 12)
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from desktop.legal import read_document
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
@@ -228,6 +229,52 @@ def verify_frozen_analysis_sources(
     return bundled_root
 
 
+def verify_frozen_licence_documents(
+    output: Path, source_root: Path | None = None
+) -> Path:
+    """Require the shipped build to carry the licence it is distributed under.
+
+    `GET /api/legal` and the first-run gate both read these through
+    `world.paths.resource_path`. A build that drops them cannot show a tester
+    the terms, and `desktop.legal.read_document` returns None rather than
+    inventing text -- so the failure would surface as a licence page that
+    refuses to display. Catch it here instead, where the message names the
+    missing file.
+    """
+    output = Path(output)
+    source_root = Path(source_root) if source_root is not None else ROOT
+    if output.suffix.lower() == ".app":
+        bundled_root = output / "Contents" / "Resources"
+    else:
+        bundled_root = output.parent / "_internal"
+
+    missing: list[str] = []
+    changed: list[str] = []
+    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+        source = source_root / name
+        if not source.is_file():
+            missing.append(name)
+            continue
+        bundled = bundled_root / name
+        if not bundled.is_file():
+            missing.append(name)
+            continue
+        if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
+                bundled.read_bytes()).digest():
+            changed.append(name)
+    if missing or changed:
+        details = []
+        if missing:
+            details.append("missing: " + ", ".join(missing))
+        if changed:
+            details.append("changed: " + ", ".join(changed))
+        raise RuntimeError(
+            "Frozen licence document verification failed ("
+            + "; ".join(details) + ")"
+        )
+    return bundled_root
+
+
 def verify_frozen_build_provenance(
     output: Path, source: Path = PROVENANCE_BUILD_DIR,
 ) -> Path:
@@ -317,6 +364,7 @@ def freeze() -> Path:
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
     verify_frozen_analysis_sources(output)
+    verify_frozen_licence_documents(output)
     verify_frozen_build_provenance(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
@@ -338,6 +386,18 @@ def _macos_installer() -> Path:
     staging.mkdir(parents=True)
     try:
         shutil.copytree(app, staging / app.name, symlinks=True)
+        # Put the terms beside the app in the mounted image, so they are
+        # readable before anything is dragged to Applications. The bundle
+        # already carries both files (see atlas_studio.spec) and the installed
+        # app presents the same agreement at first launch; this is the copy a
+        # user sees while deciding whether to install.
+        for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+            source = ROOT / name
+            if not source.is_file():
+                raise FileNotFoundError(
+                    f"{name} is missing; refusing to build an installer "
+                    "without licence terms")
+            shutil.copy2(source, staging / name)
         os.symlink("/Applications", staging / "Applications")
         run([
             "hdiutil", "create",
@@ -383,8 +443,27 @@ def _windows_installer() -> Path:
         f"/DSOURCE_DIR={source}",
         f"/DOUTPUT_FILE={destination}",
         f"/DICON_FILE={icon}",
+        f"/DLICENSE_FILE={windows_license_text()}",
         str(NSIS_SCRIPT),
     ])
+    return destination
+
+
+def windows_license_text() -> Path:
+    """Write the EULA as the plain text NSIS' licence page requires.
+
+    Generated from the same `EULA.md` the application serves, so the terms a
+    Windows user accepts at install time are the terms the installed app shows.
+    A build that cannot read the agreement fails here rather than producing an
+    installer with no licence page.
+    """
+    text = read_document("eula")
+    if not text:
+        raise RuntimeError("EULA.md is missing or unreadable; refusing to build "
+                           "an installer without licence terms")
+    destination = BUILD_ROOT / "EULA.txt"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(text, encoding="utf-8")
     return destination
 
 
@@ -409,11 +488,17 @@ def stage_linux_package(source: Path, staging: Path, architecture: str) -> Path:
         / "apps" / "atlas-studio.png"
     )
     control_dir = staging / "DEBIAN"
-    for directory in (binary.parent, desktop_entry.parent, icon.parent, control_dir):
+    # Debian Policy requires the copyright file under /usr/share/doc/<pkg>.
+    # Nothing shipped one before, so an installed package carried no licence
+    # at all -- including no notice of the GPL-3.0 Qt components on Linux.
+    docs_dir = staging / "usr" / "share" / "doc" / "atlas-studio"
+    for directory in (binary.parent, desktop_entry.parent, icon.parent,
+                      control_dir, docs_dir):
         directory.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(LINUX_INSTALLER / "atlas-studio", binary)
     shutil.copy2(LINUX_INSTALLER / "atlas-studio.desktop", desktop_entry)
+    shutil.copy2(LINUX_INSTALLER / "copyright", docs_dir / "copyright")
     for script_name in ("postinst", "postrm"):
         shutil.copy2(LINUX_INSTALLER / script_name, control_dir / script_name)
         (control_dir / script_name).chmod(0o755)

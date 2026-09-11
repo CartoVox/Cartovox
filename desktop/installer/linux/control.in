@@ -4,7 +4,7 @@ Section: graphics
 Priority: optional
 Architecture: @ARCHITECTURE@
 Installed-Size: @INSTALLED_SIZE@
-Maintainer: Atlas Studio Project <noreply@github.com>
+Maintainer: Harsit Upadhya <harsit14@users.noreply.github.com>
 Depends: libc6 (>= 2.35), libatomic1, libdbus-1-3, libegl1, libfontconfig1, libfreetype6, libgl1, libglib2.0-0, libice6, libnss3, libsm6, libx11-6, libx11-xcb1, libxcb1, libxcb-cursor0, libxcb-glx0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-util1, libxcb-xfixes0, libxcb-xinerama0, libxcb-xkb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxi6, libxkbcommon0, libxkbcommon-x11-0, libxrandr2, libxrender1
 Homepage: https://github.com/harsit14/FantasyMapGenerator-Beta
 Description: Local fantasy worldbuilding and campaign cartography studio
