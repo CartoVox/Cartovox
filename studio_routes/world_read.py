@@ -1083,7 +1083,7 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     """
     relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
     parts = [part for part in relative.split("/") if part]
-    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans")
+    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
             or not parts[1].lower().endswith(".png") or ".." in parts[1]):
         return JsonResponse({"error": "Invalid preview path"}, 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
@@ -1131,6 +1131,15 @@ def get_annotations(_world_id: str, world_dir: str, _query: Query,
 
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
+    return JsonResponse(world_plate_records(world_id, world_dir))
+
+
+def world_plate_records(world_id: str, world_dir: str) -> dict:
+    """Every drawn sheet of one world: plates, style renders, city plans.
+
+    Shared by the Atlas tab (one world) and the gallery (every world), so a
+    sheet is described the same way wherever it appears.
+    """
     plates = []
     plates_dir = os.path.join(world_dir, "plates")
     if os.path.isdir(plates_dir):
@@ -1176,6 +1185,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                     "key": key,
                     "file": filename,
                     "url": f"/api/worlds/{world_id}/styles/{key}",
+                    "preview_url": f"/api/worlds/{world_id}/plate-preview/styles/{filename}",
                 })
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
@@ -1206,7 +1216,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 "preview_url": f"/api/worlds/{world_id}/plate-preview/{CITY_PLANS_DIR}/{filename}",
             })
     city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
-    return JsonResponse({
+    return {
         "plates": plates,
         "styles": styles,
         "atlas_render": summary.get("atlas_render") or {},
@@ -1216,7 +1226,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 (summary.get("cradles") or [])
                 and os.path.isfile(os.path.join(world_dir, "world_data.npz"))),
         },
-    })
+    }
 
 
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")

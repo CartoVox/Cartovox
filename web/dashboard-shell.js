@@ -191,7 +191,8 @@
   function workspaceForTab(tabId) {
     const tab = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
     return tab?.dataset.workspace || (tabId === 'settings' ? 'create'
-      : tabId === 'region-project' ? 'world' : null);
+      : tabId === 'region-project' ? 'world'
+      : tabId === 'gallery' ? 'home' : null);
   }
 
   function setActiveWorkspace(workspaceId) {

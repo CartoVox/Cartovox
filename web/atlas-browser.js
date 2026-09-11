@@ -55,6 +55,14 @@
       listen(target, type, handler, options, renderListeners);
     }
 
+    /* A sheet the gallery asked to see. Read without spending it while the
+       plate list is rendering; spent by whichever list finds it. */
+    function takePendingPlate(worldId) {
+      const pending = state.pendingAtlasPlate;
+      if (!pending || pending.worldId !== worldId) return null;
+      return pending.url || null;
+    }
+
     function renderMissingAtlasVariantCard(plates) {
       const sheets = new Map();
       // City plans are single sheets by design; only atlas plates pair a
@@ -251,7 +259,20 @@
                 button.dataset.kind, thumb);
             });
           });
-          if (firstPlate) {
+          // The gallery can ask for one sheet by URL; it wins over the first
+          // plate once, then the request is spent.
+          const wanted = takePendingPlate(worldId);
+          const wantedThumb = wanted && Array.from(list.querySelectorAll('.atlas-thumb'))
+            .find(button => button.dataset.url === wanted);
+          const wantedVariant = !wantedThumb && wanted && Array.from(
+            list.querySelectorAll('[data-atlas-variant]'))
+            .find(button => button.dataset.url === wanted);
+          if (wantedThumb) {
+            showAtlasPlate(wantedThumb.dataset.url, wantedThumb.dataset.title,
+              wantedThumb.dataset.kind, wantedThumb);
+          } else if (wantedVariant) {
+            wantedVariant.click();
+          } else if (firstPlate) {
             showAtlasPlate(firstPlate.url, firstPlate.title, firstPlate.kind,
               list.querySelector('.atlas-thumb'));
           }
@@ -278,7 +299,16 @@
             listenForRender(button, 'click', () => showAtlasPlate(
               button.dataset.url, button.dataset.title, 'style', button));
           });
+          const wantedStyle = takePendingPlate(worldId);
+          const styleButton = wantedStyle && Array.from(styles.querySelectorAll('.atlas-thumb'))
+            .find(button => button.dataset.url === wantedStyle);
+          if (styleButton) {
+            showAtlasPlate(styleButton.dataset.url, styleButton.dataset.title, 'style', styleButton);
+          }
         }
+        // Spent, whether or not a list held it: a stale request must not
+        // steer the next world's Atlas tab.
+        if (state.pendingAtlasPlate?.worldId === worldId) state.pendingAtlasPlate = null;
       } catch (error) {
         if (version !== loadVersion || state.activeWorldId !== worldId) return;
         logError('Failed to load plates:', error);

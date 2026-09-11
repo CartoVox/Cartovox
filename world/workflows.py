@@ -34,7 +34,7 @@ SCHEMA_VERSION = 5
 #: that does not exist is a failing test rather than a dead button.
 TABS = ("explorer", "history", "compare", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle", "settings",
-        "dossier", "manuscript", "archive")
+        "dossier", "manuscript", "archive", "gallery")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -102,6 +102,9 @@ WORKSPACE_ROUTES = {
     "dossier": "purpose:writing",
     "manuscript": "purpose:writing",
     "archive": "world prerequisite and purpose:writing",
+    # The Library's child view: every drawn sheet across every world,
+    # reached from the Library heading and left by its own Back.
+    "gallery": "purpose:atlas",
 }
 
 

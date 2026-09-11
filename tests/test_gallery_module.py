@@ -1,0 +1,221 @@
+"""Behaviour contracts for the map gallery frontend module."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "gallery.js").as_posix()
+    source = textwrap.dedent(f"""
+        const gallery = require({json.dumps(module)});
+        const result = (() => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run(
+        [NODE, "-e", source], capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+FAKE_DOM = """
+  const listeners = [];
+  const nodes = new Map();
+  const control = (id, extra = {}) => ({
+    id, value: extra.value ?? '', innerHTML: '', textContent: '', href: '', src: '', alt: '',
+    open: false, classes: new Set(),
+    classList: {
+      toggle(name, force) { if (force) this.owner.classes.add(name); else this.owner.classes.delete(name); },
+    },
+    showModal() { this.open = true; },
+    close() { this.open = false; listeners.filter(row => row.id === id && row.type === 'close').forEach(row => row.handler({})); },
+    addEventListener(type, handler) { listeners.push({ id, type, handler }); },
+    removeEventListener(type, handler) {
+      const at = listeners.findIndex(row => row.id === id && row.type === type && row.handler === handler);
+      if (at >= 0) listeners.splice(at, 1);
+    },
+  });
+  const ids = ['btn-open-gallery', 'btn-gallery-back', 'btn-gallery-refresh', 'gallery-world', 'gallery-kind',
+    'gallery-lettering', 'gallery-sort', 'gallery-count', 'gallery-status', 'gallery-grid', 'gallery-lightbox',
+    'gallery-lightbox-img', 'gallery-lightbox-title', 'gallery-lightbox-meta', 'gallery-lightbox-full',
+    'btn-gallery-open-atlas', 'btn-gallery-open-world', 'btn-gallery-close'];
+  ids.forEach(id => { const node = control(id); node.classList.owner = node; nodes.set(id, node); });
+  const doc = { getElementById: id => nodes.get(id) || null };
+  const item = (world_id, world_name, kind, title, variant, file, drawn_at, stale = null) => ({
+    world_id, world_name, seed: 7, revision: 'r0001', kind, title, variant, file,
+    sheet: world_id + ':' + kind + ':' + file,
+    url: '/api/worlds/' + world_id + '/file/plates/' + file,
+    preview_url: '/api/worlds/' + world_id + '/plate-preview/plates/' + file,
+    drawn_at, stale,
+  });
+  const payload = {
+    schema_version: 1,
+    worlds: [{ id: 'w1', name: 'Hanahara', item_count: 3 }, { id: 'w2', name: 'Vesper', item_count: 2 }],
+    items: [
+      item('w2', 'Vesper', 'world', 'Illustrated world', 'named', '00-world.png', 500),
+      item('w1', 'Hanahara', 'world', 'Illustrated world', 'named', '00-world.png', 400,
+        { revision: 'r0002', kind: 'sculpt', reason: 'the terrain was edited', label: 'Terrain sculpt' }),
+      item('w1', 'Hanahara', 'world', 'Illustrated world', 'unlabelled', '00-world-unlabelled.png', 400),
+      item('w1', 'Hanahara', 'continent', 'Karesato', 'named', '01-karesato.png', 300),
+      item('w2', 'Vesper', 'style', 'Ink style', 'named', 'style_ink.png', 200),
+    ],
+    counts: { worlds: 2, items: 5, by_kind: { world: 3, continent: 1, style: 1 } },
+    kinds: ['world', 'continent', 'region', 'city', 'style'],
+  };
+  const requests = [];
+  const fetchImpl = async url => { requests.push(url); return { ok: true, json: async () => payload }; };
+  const opened = [];
+  const switched = [];
+  const state = {};
+  const fire = (id, type, event = {}) => listeners.filter(row => row.id === id && row.type === type)
+    .forEach(row => row.handler(event));
+  const domain = gallery.create({
+    document: doc, state, fetch: fetchImpl,
+    escapeHtml: value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]),
+    openWorld: async (worldId, options) => { opened.push({ worldId, options: options || null }); },
+    switchTab: tabId => switched.push(tabId),
+    formatDate: seconds => 'day ' + seconds,
+  });
+  domain.init();
+"""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_loading_lists_every_sheet_newest_first_with_filters_populated():
+    result = _run(FAKE_DOM + """
+      return domain.load().then(() => ({
+        requests,
+        cards: (nodes.get('gallery-grid').innerHTML.match(/<article class="gallery-card"/g) || []).length,
+        first: nodes.get('gallery-grid').innerHTML.indexOf('Vesper') < nodes.get('gallery-grid').innerHTML.indexOf('Karesato'),
+        count: nodes.get('gallery-count').textContent,
+        worldOptions: (nodes.get('gallery-world').innerHTML.match(/<option/g) || []).length,
+        kindOptions: nodes.get('gallery-kind').innerHTML,
+        stale: nodes.get('gallery-grid').innerHTML.includes('Before the terrain was edited'),
+        lazy: (nodes.get('gallery-grid').innerHTML.match(/loading="lazy"/g) || []).length,
+        status: nodes.get('gallery-status').textContent,
+      }));
+    """)
+    assert result["requests"] == ["/api/gallery"]
+    assert result["cards"] == 5 and result["first"] is True
+    assert result["count"] == "5 sheets across 2 worlds"
+    assert result["worldOptions"] == 3
+    assert "World sheets (3)" in result["kindOptions"]
+    assert "Regional sheets" not in result["kindOptions"], "empty kinds are not offered"
+    assert result["stale"] is True
+    assert result["lazy"] == 5, "every thumbnail is lazy"
+    assert result["status"] == ""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_filters_narrow_the_wall_and_say_how_many_remain():
+    result = _run(FAKE_DOM + """
+      return domain.load().then(() => {
+        nodes.get('gallery-world').value = 'w1';
+        fire('gallery-world', 'change', { target: { value: 'w1' } });
+        const byWorld = domain.visible().map(row => row.file);
+        nodes.get('gallery-lettering').value = 'unlabelled';
+        fire('gallery-lettering', 'change', { target: { value: 'unlabelled' } });
+        const byLettering = domain.visible().map(row => row.file);
+        const count = nodes.get('gallery-count').textContent;
+        nodes.get('gallery-kind').value = 'style';
+        fire('gallery-kind', 'change', { target: { value: 'style' } });
+        const empty = nodes.get('gallery-grid').innerHTML;
+        return { byWorld, byLettering, count, empty };
+      });
+    """)
+    assert result["byWorld"] == ["00-world.png", "00-world-unlabelled.png", "01-karesato.png"]
+    assert result["byLettering"] == ["00-world-unlabelled.png"]
+    assert result["count"] == "1 of 5 sheets"
+    assert "Nothing matches these filters" in result["empty"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_card_opens_the_lightbox_and_the_lightbox_leads_into_the_atlas():
+    result = _run(FAKE_DOM + """
+      return domain.load().then(async () => {
+        fire('gallery-grid', 'click', { target: { closest: () => ({ dataset: { galleryOpen: '1' } }) } });
+        const lightbox = nodes.get('gallery-lightbox');
+        const shown = {
+          open: lightbox.open,
+          title: nodes.get('gallery-lightbox-title').textContent,
+          meta: nodes.get('gallery-lightbox-meta').textContent,
+          image: nodes.get('gallery-lightbox-img').src,
+          full: nodes.get('gallery-lightbox-full').href,
+        };
+        fire('btn-gallery-open-atlas', 'click');
+        await new Promise(done => setTimeout(done, 0));
+        return { shown, pending: state.pendingAtlasPlate, opened, switched, closed: !lightbox.open,
+                 current: domain.current() };
+      });
+    """)
+    assert result["shown"]["open"] is True
+    assert result["shown"]["title"] == "Illustrated world"
+    assert "Hanahara · world sheet · named · drawn day 400 · before the terrain was edited" == result["shown"]["meta"]
+    assert result["shown"]["image"].endswith("/plate-preview/plates/00-world.png?w=720")
+    assert result["shown"]["full"] == "/api/worlds/w1/file/plates/00-world.png"
+    assert result["pending"] == {"worldId": "w1", "url": "/api/worlds/w1/file/plates/00-world.png"}
+    assert result["opened"] == [{"worldId": "w1", "options": {"restoreTab": False}}]
+    assert result["switched"] == ["atlas"]
+    assert result["closed"] is True and result["current"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_library_button_and_back_button_switch_views():
+    result = _run(FAKE_DOM + """
+      fire('btn-open-gallery', 'click');
+      fire('btn-gallery-back', 'click');
+      return { switched };
+    """)
+    assert result["switched"] == ["gallery", "archive"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_empty_library_explains_where_sheets_come_from():
+    result = _run(FAKE_DOM + """
+      payload.items = []; payload.worlds = []; payload.counts = { worlds: 0, items: 0, by_kind: {} };
+      return domain.load().then(() => nodes.get('gallery-grid').innerHTML);
+    """)
+    assert "No drawn sheets yet" in result
+
+
+def test_the_pure_filter_and_sort_helpers():
+    result = _run("""
+      const rows = [
+        { world_id: 'a', kind: 'world', variant: 'named', title: 'B', world_name: 'Z', drawn_at: 1 },
+        { world_id: 'a', kind: 'world', variant: 'unlabelled', title: 'A', world_name: 'Z', drawn_at: 3 },
+        { world_id: 'b', kind: 'style', variant: 'named', title: 'C', world_name: 'Y', drawn_at: 2 },
+      ];
+      return {
+        world: gallery.filterItems(rows, { world: 'a' }).map(r => r.title),
+        unlabelled: gallery.filterItems(rows, { lettering: 'unlabelled' }).map(r => r.title),
+        newest: gallery.sortItems(rows, 'newest').map(r => r.title),
+        byWorld: gallery.sortItems(rows, 'world').map(r => r.title),
+        byTitle: gallery.sortItems(rows, 'title').map(r => r.title),
+      };
+    """)
+    assert result == {
+        "world": ["B", "A"], "unlabelled": ["A"], "newest": ["A", "C", "B"],
+        "byWorld": ["C", "A", "B"], "byTitle": ["A", "B", "C"],
+    }
+
+
+def test_the_atlas_tab_honours_a_requested_sheet_once():
+    source = (WEB / "atlas-browser.js").read_text(encoding="utf-8")
+    assert "function takePendingPlate(worldId)" in source
+    assert "const wanted = takePendingPlate(worldId);" in source
+    assert "state.pendingAtlasPlate = null;" in source
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "window.AtlasGallery.create({" in app
+    assert "loadGallery: () => galleryDomain.load()," in app

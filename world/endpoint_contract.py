@@ -242,6 +242,7 @@ SERVICE_OWNER_RULES = (
     ("/annotations", "world.annotations"),
     ("/plates", "world.plates"),
     ("/plate-preview/", "world.plates"),
+    ("/gallery", "world.gallery"),
     ("/city-plans", "world.city_plans"),
     ("/export/mercator", "world.projection"),
     ("/export/projection", "world.projection"),

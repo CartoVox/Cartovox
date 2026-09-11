@@ -189,6 +189,21 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     return JsonResponse({"worlds": list_worlds()})
 
 
+def get_gallery(_world_id: str | None, _world_dir: str | None, _query: Query,
+                _params: Mapping[str, str], _context_map: Context) -> JsonResponse:
+    """Every drawn sheet in the library, across worlds, newest first.
+
+    Read-only: it lists what the plates, styles and city-plan folders already
+    hold and never draws anything. Thumbnails come from the same preview
+    cache the Atlas tab uses, built on first view and evictable.
+    """
+    from studio_routes.world_read import world_plate_records
+    from world.gallery import build_gallery
+    from world.manager import list_worlds, worlds_dir
+
+    return JsonResponse(build_gallery(list_worlds(), worlds_dir(), world_plate_records))
+
+
 def get_rebuilt_library(_world_id: str | None, _world_dir: str | None,
                         _query: Query, _params: Mapping[str, str],
                         _context_map: Context) -> JsonResponse:
@@ -269,6 +284,7 @@ LIBRARY_ROUTES = (
                  "/build-record", get_build_record),
     _exact("GET", "/api/worlds", get_worlds),
     _exact("GET", "/api/library/rebuild", get_rebuilt_library),
+    _exact("GET", "/api/gallery", get_gallery),
     _exact("GET", "/api/trash", get_trash),
     _exact("GET", "/api/generate/status", get_generation_status),
     _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),

@@ -1,0 +1,79 @@
+/* The map gallery: every drawn sheet across the library on one wall.
+   Cards reuse the Library's surface, line and type tokens so the wall reads
+   as part of the same desk. Thumbnails are the Atlas tab's previews. */
+
+.gallery-toolbar {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+}
+.gallery-toolbar label {
+  display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 600; color: var(--ink-2);
+}
+.gallery-toolbar select { min-width: 12rem; }
+.gallery-count { margin-left: auto; font-size: 0.8125rem; color: var(--ink-3); }
+.gallery-status { min-height: 1.4em; font-size: 0.8125rem; color: var(--ink-3); }
+.gallery-status.is-error { color: var(--danger); }
+
+.gallery-grid {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.gallery-card {
+  display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--bg-panel); box-shadow: var(--shadow-1);
+}
+/* A fixed frame per card, whatever the sheet's own proportions: the image is
+   absolutely placed so no global image rule can let it set the card height. */
+.gallery-card-open {
+  position: relative; display: block; width: 100%; height: auto; margin: 0; padding: 0;
+  border: 0; overflow: hidden; background: var(--bg-sunken); cursor: zoom-in;
+  aspect-ratio: 16 / 10;
+}
+.gallery-card-open:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+.gallery-card-open img {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+}
+.gallery-card[data-kind="city"] .gallery-card-open img { object-fit: contain; }
+.gallery-card-body {
+  display: grid; gap: 2px; padding: var(--space-3);
+}
+.gallery-card-body strong { font-size: 0.9375rem; color: var(--ink); }
+.gallery-card-body span { font-size: 0.8125rem; color: var(--ink-2); }
+.gallery-card-body small { font-size: 0.75rem; color: var(--ink-3); }
+.gallery-stale {
+  display: inline-block; padding: 0 6px; border-radius: var(--r-pill);
+  background: var(--accent-dim); color: var(--accent); font-weight: 600;
+}
+
+/* The lightbox: a look at one sheet, with the ways out of it. */
+.gallery-lightbox {
+  width: min(96vw, 1280px); max-height: 94vh; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg); background: var(--bg-raised); color: var(--ink);
+  box-shadow: var(--shadow-3);
+}
+.gallery-lightbox::backdrop { background: var(--overlay-scrim); }
+.gallery-lightbox-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line);
+}
+.gallery-lightbox-head h2 { margin: 0; font-size: 1.0625rem; }
+.gallery-lightbox-meta { margin: 0; font-size: 0.8125rem; color: var(--ink-3); }
+.gallery-lightbox-figure {
+  margin: 0; display: grid; place-items: center; background: var(--bg-sunken);
+  max-height: calc(94vh - 9rem); overflow: auto;
+}
+.gallery-lightbox-figure img { display: block; max-width: 100%; max-height: calc(94vh - 9rem); }
+.gallery-lightbox-actions {
+  display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.gallery-lightbox-actions .btn:last-child { margin-left: auto; }
+
+@media (max-width: 700px) {
+  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .gallery-toolbar select { min-width: 0; width: 100%; }
+  .gallery-toolbar label { flex: 1 1 45%; }
+  .gallery-count { margin-left: 0; flex-basis: 100%; }
+}
