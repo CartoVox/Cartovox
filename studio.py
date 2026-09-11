@@ -73,6 +73,7 @@ STATIC_CONTENT_TYPES = {
     ".md": "text/markdown; charset=utf-8",
     ".svg": "image/svg+xml",
     ".ttf": "font/ttf",
+    ".woff2": "font/woff2",
     ".webmanifest": "application/manifest+json; charset=utf-8",
 }
 
@@ -274,6 +275,20 @@ class StudioHandler(BaseHTTPRequestHandler):
                 args.append(response.status)
             return self._send_file(*args, **options)
         raise TypeError("Registered route returned an unsupported response")
+
+    @staticmethod
+    def _file_etag(file_path: str) -> str | None:
+        """A validator for a file on disk, from its size and modification time.
+
+        Cheap enough to compute on every request, and it changes whenever an
+        update replaces the file, which is the only way a bundled asset ever
+        changes.
+        """
+        try:
+            stat = os.stat(file_path)
+        except OSError:
+            return None
+        return f'"{stat.st_size:x}-{stat.st_mtime_ns:x}"'
 
     @staticmethod
     def _body_etag(body: bytes) -> str:
@@ -581,7 +596,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not static_file.startswith(web_root + os.sep):
                 return self._send_json({"error": "Invalid static path"}, 400)
             if os.path.exists(static_file) and os.path.isfile(static_file):
-                return self._send_file(static_file)
+                # `no-cache` means "store, but revalidate": without a
+                # validator the browser had nothing to revalidate against and
+                # re-downloaded every script, style and font on every reload
+                # -- about 7 MB. With one, a warm reload is 304s.
+                return self._send_file(
+                    static_file, etag=self._file_etag(static_file))
 
         self.send_error(404, "Page Not Found")
 

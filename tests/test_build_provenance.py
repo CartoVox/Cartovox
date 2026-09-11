@@ -189,5 +189,11 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     assert desktop_workflow.count("from desktop.build.build_provenance import") == 3
     assert portable_workflow.count(
         "from desktop.build.build_provenance import") == 1
-    assert "never updated silently" in readme
-    assert "urgent security fix" in readme
+    # The release-dependency review policy lives in the installing reference,
+    # which is where install and build detail moved when the README was cut
+    # back to a product front door. The user-facing half of the same promise
+    # stays in the README: Atlas reports updates and never applies one itself.
+    installing = (root / "docs/reference/installing.md").read_text()
+    assert "never updated silently" in installing
+    assert "urgent security fix" in installing
+    assert "never silently replaces itself" in readme

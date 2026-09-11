@@ -447,13 +447,26 @@ class OfflineAssetTests(unittest.TestCase):
             "Newsreader-Italic-Variable.ttf": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792",
             "Cinzel-Variable.ttf": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
         }
+        # WOFF2 conversions of the same files: every glyph and axis, less
+        # than half the bytes. They are what the browser actually loads.
+        expected_woff2 = {
+            "Inter-Variable.woff2": "35e2ad0a8572099e74b390e1f7ba31ee5d1d8393e88418dc2ca8dae3b12abf39",
+            "Newsreader-Variable.woff2": "8fd11a940a645467c2adc6504eaa693de9fbfe744cb9db1577edfe1f52db2144",
+            "Newsreader-Italic-Variable.woff2": "bd937fed3e78cf14a0d583e4c5dfb22e0a9954e752628ffee36b178dd36583f5",
+            "Cinzel-Variable.woff2": "e89c74f119ede3ebc752d35d77b8551f558cf9c88755c9a11a7a49d8f3714d73",
+        }
         font_dir = REPO / "web" / "vendor" / "fonts"
         self.assertEqual(styles.count("@font-face"), len(expected_fonts))
-        for name, expected_digest in expected_fonts.items():
-            asset = font_dir / name
-            self.assertTrue(asset.is_file(), f"{name} must ship with the dashboard")
-            self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), expected_digest)
-            self.assertIn(f"url('vendor/fonts/{name}')", styles)
+        for table in (expected_fonts, expected_woff2):
+            for name, expected_digest in table.items():
+                asset = font_dir / name
+                self.assertTrue(asset.is_file(), f"{name} must ship with the dashboard")
+                self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), expected_digest)
+                self.assertIn(f"url('vendor/fonts/{name}')", styles)
+        for name in expected_woff2:
+            stem = name.removesuffix(".woff2")
+            # WOFF2 is offered first; the TrueType original is the fallback.
+            self.assertLess(styles.index(f"{stem}.woff2"), styles.index(f"{stem}.ttf"))
         for family in ("Inter", "Newsreader", "Cinzel"):
             license_text = (font_dir / f"OFL-{family}.txt").read_text(encoding="utf-8")
             self.assertIn("SIL OPEN FONT LICENSE Version 1.1", license_text)

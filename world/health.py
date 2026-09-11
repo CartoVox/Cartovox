@@ -52,6 +52,8 @@ _ISSUE_TITLES = {
     "hydrology.basin_coverage": "Some land cells lack a drainage basin",
     "hydrology.lake_outlets": "Lake outlets disagree with solved water regimes",
     "hydrology.lake_water_balance": "Lake water budgets do not conserve mass",
+    "hydrology.reach_monotonicity": "Some river reaches flow uphill on the delivered terrain",
+    "hydrology.network_form": "The river network branches outside the dendritic band",
     "civilization.suitability_bounds": "Settlement suitability escaped its normalized range",
     "civilization.hearths_on_land": "Civilization cradles were placed in open water",
     "tectonics.finite_motion_fields": "Plate motion fields contain invalid values",
@@ -909,6 +911,95 @@ def _hydrology_checks(report: _Report, grid: Grid,
         )
 
 
+def _hydrology_network_checks(report: _Report, grid: Grid,
+                              arrays: Mapping[str, np.ndarray],
+                              reaches: Sequence[Mapping[str, Any]],
+                              radius_km: float) -> None:
+    """The validator's river-network metrics, scored where they can be.
+
+    ``validate_science.py --world`` has measured these for a while and the
+    documentation called them warning-level, but the health report never
+    asked, so a world with rivers climbing hills scored 100. Uphill reaches
+    and a non-dendritic branching ratio are warnings; Hack's exponent is
+    reported for information because a single fit over every basin is a
+    coarse instrument on a small world.
+    """
+    from .hydrology_metrics import REFERENCE_RANGES, network_form_metrics
+
+    if not reaches:
+        return
+    form = network_form_metrics(
+        reaches, elevation=arrays.get("elevation"),
+        drainage_km2=arrays.get("drainage_km2"), radius_km=radius_km)
+    monotonic = form["monotonicity"]
+    share = monotonic.get("uphill_share")
+    if share is not None:
+        low, high = REFERENCE_RANGES["reach_uphill_share"]
+        status = "warning" if share > high else "pass"
+        report.add(
+            "hydrology.reach_monotonicity", "Hydrology", status,
+            "River reaches descend on the delivered terrain",
+            (f"{monotonic['uphill_count']:,} of {monotonic['reach_count']:,} "
+             f"reaches ({share:.1%}) end higher than they start; the largest "
+             f"rise is {monotonic['maximum_rise_m']:.0f} m."
+             if monotonic["uphill_count"] else
+             f"All {monotonic['reach_count']:,} reaches end at or below their start."),
+            evidence={"uphill_count": int(monotonic["uphill_count"]),
+                      "reach_count": int(monotonic["reach_count"]),
+                      "uphill_share": round(float(share), 6),
+                      "maximum_rise_m": round(float(monotonic["maximum_rise_m"]), 3),
+                      "reference_range": [low, high]},
+            affected_count=int(monotonic["uphill_count"]),
+            affected_share=round(float(share), 6),
+            expectation=(f"At most {high:.0%} of reaches climb on the delivered "
+                         "surface; routing runs on a conditioned surface, so a "
+                         "small share is expected where terrain was filled."),
+            suggested_action=("Compare the filled and routing surfaces before "
+                              "attributing this to routing; heavy sculpt edits "
+                              "and low-resolution grids raise it."),
+            caveat="Measured on delivered elevation, not the conditioned routing surface.",
+        )
+    median = form["basin_orders"].get("median")
+    if median is not None:
+        low, high = REFERENCE_RANGES["bifurcation_ratio_basin_median"]
+        pooled = form["orders"].get("bifurcation_ratio_mean")
+        status = "warning" if not (low <= float(median) <= high) else "pass"
+        report.add(
+            "hydrology.network_form", "Hydrology", status,
+            "River networks branch like dendritic drainage",
+            (f"The median per-basin Horton bifurcation ratio is {median:.2f} "
+             f"against a {low:.0f}–{high:.0f} dendritic band"
+             + (f"; the pooled ratio is {pooled:.2f}." if pooled is not None else ".")),
+            evidence={"bifurcation_ratio_basin_median": round(float(median), 4),
+                      "bifurcation_ratio_mean": (round(float(pooled), 4)
+                                                 if pooled is not None else None),
+                      "stream_order_max": form["orders"].get("maximum_order"),
+                      "reference_range": [low, high]},
+            expectation="Within-basin Strahler stream counts fall by 3–5× per order.",
+            suggested_action=("The channel threshold and continuity rules set "
+                              "this; see docs/HYDROLOGY-VALIDATION.md."),
+            caveat=("The pooled ratio over every basin runs high on purpose: "
+                    "many independent basins never reach the top order."),
+        )
+    exponent = form["hack"].get("exponent")
+    if exponent is not None:
+        low, high = REFERENCE_RANGES["hack_exponent"]
+        inside = low <= float(exponent) <= high
+        report.add(
+            "hydrology.hack_exponent", "Hydrology", "info",
+            "Hack's law exponent",
+            (f"Main-stem length scales with basin area to the power "
+             f"{exponent:.2f} across {form['hack']['sample']} basins; the "
+             f"Earth-like band is {low:.1f}–{high:.1f}"
+             + ("." if inside else ", so this world sits outside it.")),
+            evidence={"hack_exponent": round(float(exponent), 4),
+                      "sample": int(form["hack"]["sample"]),
+                      "reference_range": [low, high]},
+            confidence="medium",
+            caveat="One log-log fit over every terminal basin; informational only.",
+        )
+
+
 def _civilization_checks(report: _Report, grid: Grid,
                          arrays: Mapping[str, np.ndarray], civilization: Any = None) -> None:
     if "suitability" in arrays:
@@ -958,9 +1049,18 @@ def build_simulation_health(
         tectonics: Any = None,
         tectonic_provenance: Optional[Mapping[str, Any]] = None,
         arrays: Optional[Mapping[str, np.ndarray]] = None,
+        river_reaches: Optional[Sequence[Mapping[str, Any]]] = None,
         source: str = "live simulation") -> Dict[str, Any]:
-    """Build a JSON-safe health report from live objects or supplied fields."""
+    """Build a JSON-safe health report from live objects or supplied fields.
+
+    ``river_reaches`` are the channel-graph reaches: the live hydrology's
+    records during a build, or the saved ``hydrology_graph.json`` reaches for
+    a world inspected later. When neither is available the network checks
+    are skipped rather than guessed.
+    """
     fields: Dict[str, np.ndarray] = dict(arrays or {})
+    if river_reaches is None and hydrology is not None:
+        river_reaches = getattr(hydrology, "river_reaches", None)
     fields.setdefault("elevation", np.asarray(elevation))
     fields.setdefault("land", np.asarray(land))
     if climate is not None:
@@ -1005,6 +1105,9 @@ def build_simulation_health(
     _climate_checks(report, grid, valid_fields, cfg)
     _ecology_checks(report, grid, valid_fields)
     _hydrology_checks(report, grid, valid_fields, hydrology)
+    _hydrology_network_checks(
+        report, grid, valid_fields, list(river_reaches or []),
+        float(getattr(cfg, "radius_km", grid.radius_km)))
     _civilization_checks(report, grid, valid_fields, civilization)
 
     tectonic_scope = dict((tectonic_provenance or {}).get("model_scope") or {})
@@ -1237,9 +1340,12 @@ def build_saved_simulation_health(world_dir: str) -> Dict[str, Any]:
         arrays["moisture_budget_closure_relative"] = np.asarray(
             [moisture["closure_relative"]], dtype=float)
     provenance = read_json(os.path.join(world_dir, "tectonic_provenance.json"), {}) or {}
+    graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
+    reaches = graph.get("river_reaches") if isinstance(graph, dict) else None
     return build_simulation_health(
         grid, cfg, elevation=elevation, land=land, arrays=arrays,
         tectonic_provenance=provenance,
+        river_reaches=reaches if isinstance(reaches, list) else None,
         source="saved numerical fields",
     )
 

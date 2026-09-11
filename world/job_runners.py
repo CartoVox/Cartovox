@@ -654,6 +654,9 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel,
+            commit_callback=lambda: handle.protect(
+                "Writing the updated world; cancellation is no longer "
+                "offered so the maps and the archive cannot disagree."),
             merge_existing=(spec.override_strategy == "append"))
         manifest = load_manifest(world_dir) or {}
         record_revision(

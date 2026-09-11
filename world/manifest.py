@@ -83,6 +83,79 @@ def json_safe(value: Any) -> Any:
     return value
 
 
+class UnreadableProjectFile(RuntimeError):
+    """A project file exists but cannot be parsed.
+
+    Raised instead of silently substituting an empty document: an unreadable
+    overrides file that loads as "no edits" is one save away from erasing the
+    real ones.  ``path`` names the file so a route can say which one.
+    """
+
+    def __init__(self, path: str, reason: str) -> None:
+        self.path = str(path)
+        self.reason = str(reason)
+        name = os.path.basename(self.path)
+        super().__init__(
+            f"{name} could not be read ({self.reason}). Atlas will not "
+            f"replace it with an empty file; repair or remove {name} in the "
+            "world folder, then try again.")
+
+
+def preserve_unreadable_json(path: str) -> Optional[str]:
+    """Move an unparseable JSON file aside and return its new name.
+
+    Called before a save overwrites a project file.  A readable file, or a
+    missing one, is left alone and ``None`` is returned.  The copy is kept
+    beside the original with an ``.unreadable-<utc stamp>`` suffix so nothing
+    an author wrote is destroyed by the write that follows.
+    """
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            json.load(handle)
+        return None
+    except (OSError, ValueError):
+        pass
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    aside = f"{path}.unreadable-{stamp}"
+    counter = 1
+    while os.path.exists(aside):
+        counter += 1
+        aside = f"{path}.unreadable-{stamp}-{counter}"
+    os.replace(path, aside)
+    return aside
+
+
+def atomic_savez_compressed(path: str, **arrays: Any) -> None:
+    """Write a ``.npz`` archive without ever truncating the one on disk.
+
+    ``np.savez_compressed`` on the live path opens it for writing first, so a
+    ``MemoryError`` part-way through leaves a short archive whose central
+    directory lists only the members that fit -- a file ``np.load`` opens
+    happily and the health check then scores as a world.  The archive is
+    written to a temporary file beside the target and renamed over it only
+    once every member is on disk.
+    """
+    import numpy as np
+
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".tmp-", suffix=".npz", dir=parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            np.savez_compressed(handle, **arrays)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def atomic_write_json(path: str, data: Any, *, compact: bool = False) -> None:
     """Write JSON atomically without leaving a half-written project file.
 

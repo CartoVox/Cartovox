@@ -41,9 +41,15 @@ import world.atlas as atlas
 from .plates import (choose_plates, normalise_label_output,
                      plate_output_paths, plate_progress_label,
                      plate_variant_records, reset_plate_dir,
+                     staging_plate_dir, discard_plate_dir, commit_plate_dir,
+                     relocate_plate_records,
                      simulated_plate_count)
+from .jobs import GenerationCancelled
 from .progress import Progress, RESIM_PIPELINE, build_reporters
-from .manifest import atomic_write_json, read_json
+from .manifest import (
+    UnreadableProjectFile, atomic_savez_compressed, atomic_write_json,
+    preserve_unreadable_json, read_json,
+)
 from .edit_schema import (enabled_operations, normalise_overrides)
 from .feature_edits import (apply_biome_feature_removals,
                             apply_civilization_feature_changes,
@@ -73,13 +79,19 @@ def get_world_overrides(world_dir: str) -> Dict[str, Any]:
     `_merge_overrides` copies through every key it is given.
     """
     path = os.path.join(world_dir, "overrides.json")
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return normalise_overrides(json.load(f))
-        except Exception:
-            pass
-    return normalise_overrides({})
+    if not os.path.exists(path):
+        return normalise_overrides({})
+    # Absent means "no edits". Unreadable does not: substituting an empty
+    # set here used to make a corrupt file look like a clean world, and the
+    # next save then wrote that emptiness over the author's real edits.
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise UnreadableProjectFile(path, str(exc)) from exc
+    if not isinstance(data, dict):
+        raise UnreadableProjectFile(path, "not a JSON object")
+    return normalise_overrides(data)
 
 
 def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -107,6 +119,7 @@ def _merge_overrides(stored: Dict[str, Any], incoming: Dict[str, Any]) -> Dict[s
 def save_world_overrides(world_dir: str, data: Dict[str, Any]):
     """Save overrides.json to world directory."""
     path = os.path.join(world_dir, "overrides.json")
+    preserve_unreadable_json(path)
     atomic_write_json(path, normalise_overrides(data))
 
 
@@ -329,15 +342,22 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               log_callback=None,
                               progress_callback=None,
                               cancel_callback=None,
-                              merge_existing: bool = True) -> Dict[str, Any]:
-    """Re-run the world with the author's tongues installed, as the build had them."""
+                              merge_existing: bool = True,
+                              commit_callback=None) -> Dict[str, Any]:
+    """Re-run the world with the author's tongues installed, as the build had them.
+
+    ``commit_callback`` is called once, at the last point where stopping
+    leaves the world exactly as it was: after every simulation phase and
+    before the first file is rewritten.  The Studio uses it to withdraw the
+    cancel offer.
+    """
     from .names import installed_tongues
     from .tongues import specs_from_world_dir
     with installed_tongues(specs_from_world_dir(os.path.join(worlds_dir(), world_id))):
         return _resimulate_with_overrides(
             world_id, seed, preset, overrides_data, log_callback=log_callback,
             progress_callback=progress_callback, cancel_callback=cancel_callback,
-            merge_existing=merge_existing)
+            merge_existing=merge_existing, commit_callback=commit_callback)
 
 
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
@@ -345,7 +365,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                log_callback=None,
                                progress_callback=None,
                                cancel_callback=None,
-                               merge_existing: bool = True) -> Dict[str, Any]:
+                               merge_existing: bool = True,
+                               commit_callback=None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -758,6 +779,13 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     lore_data = apply_lore_overrides(lore_data, get_lore_overrides(out_dir),
                                      names=named)
     stats["lore"] = lore_data
+    # Everything above recomputed in memory; everything below rewrites the
+    # world's files. A cancellation honoured past this line would leave new
+    # drawings beside the old archive, so this is where the offer ends.
+    if cancel_callback is not None:
+        cancel_callback()
+    if commit_callback is not None:
+        commit_callback()
     step("drawing city plans")
     from .city_plans import build_city_plans, fields_from_objects
     stats["city_plans"] = build_city_plans(
@@ -856,6 +884,13 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     deferred_plates = []
     atlas_memory = None
     if has_plates:
+        # New plates are drawn into a staging folder and swapped in only
+        # once at least one exists. This used to wipe `plates/` before the
+        # first plate was drawn and then swallow every failure below, so a
+        # sculpt that ran out of memory deleted a finished atlas and still
+        # reported the world complete.
+        final_pdir = os.path.join(o, "plates")
+        pdir = reset_plate_dir(staging_plate_dir(final_pdir))
         try:
             step("rendering atlas plates", phase="plates")
             plates = choose_plates(grid, cfg, land, elev, hyd, civ, fant, settle,
@@ -871,7 +906,6 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
             if selected_label_output:
                 plates = [dict(plate, label_output=selected_label_output)
                           for plate in plates]
-            pdir = reset_plate_dir(os.path.join(o, "plates"))
             allocator_trim()
             atlas_memory = atlas.atlas_memory_report(grid, cfg, plates)
             for line in atlas_memory["lines"]:
@@ -900,6 +934,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                            "full" if paths["named"] else "none"),
                                        companion_path=companion_path,
                                        progress=plate_progress)
+                except GenerationCancelled:
+                    raise
                 except MemoryError as exc:
                     # One plate, not the rest of them. The outer handler used
                     # to catch this and abandon every remaining sheet with a
@@ -908,11 +944,26 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                     step(f"  {pl['file']} deferred — {note}")
                     deferred_plates.append(deferred_plate(pl, note))
                     continue
+                except Exception as exc:  # noqa: BLE001 - one plate, not the run
+                    # Recorded against the plate so the atlas browser offers
+                    # to draw it later, instead of vanishing into a print().
+                    note = f"{type(exc).__name__}: {exc}"
+                    step(f"  {pl['file']} deferred — {note}")
+                    deferred_plates.append(deferred_plate(pl, note))
+                    continue
                 plates_meta.extend(plate_variant_records(
                     pl, o, paths["named"], atlas.PLATE_AUDITS,
                     paths["unlabelled"]))
-        except Exception as e:
-            print(f"Warning: atlas plate rendering failed: {e}")
+        except BaseException:
+            # Cancellation, memory exhaustion, or a failure preparing the
+            # plate list: the atlas the world already has stays where it is.
+            discard_plate_dir(pdir)
+            raise
+        if plates_meta:
+            commit_plate_dir(pdir, final_pdir)
+            relocate_plate_records(plates_meta, pdir, final_pdir)
+        else:
+            discard_plate_dir(pdir)
     elif available_later:
         # A Quick world carries an exact future plate plan but no plate folder.
         # Refresh that framing after a re-simulation without turning the edit
@@ -992,7 +1043,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "geologic_foundation_age_myr": np.array(
                     [tec.foundation_selected_age_myr], dtype=np.float32),
             }
-        np.savez_compressed(
+        atomic_savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
             land=land,

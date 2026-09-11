@@ -44,12 +44,24 @@ function emptyOverrides() {
 
 async function loadLoreOverrides() {
   if (!state.activeWorldId) { state.loreOverrides = emptyOverrides(); populateLoreEditor(); return; }
+  const status = document.getElementById('lore-editor-status');
   try {
     const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`);
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'The canon edits could not be read');
     state.loreOverrides = data.overrides || emptyOverrides();
+    if (status && status.dataset.unreadable) {
+      status.textContent = ''; status.style.color = ''; delete status.dataset.unreadable;
+    }
   } catch (e) {
+    // An empty form over a file the server refused to read looks exactly
+    // like erased edits. Say what happened; the server refuses saves too.
     state.loreOverrides = emptyOverrides();
+    if (status) {
+      status.textContent = 'error: ' + e.message;
+      status.style.color = 'var(--accent-red)';
+      status.dataset.unreadable = '1';
+    }
   }
   populateLoreEditor();
 }

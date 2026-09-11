@@ -121,6 +121,9 @@
       const state = context.state || {};
       const request = context.fetch;
       const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      // Forgetting a saved sheet is irreversible; without a dialog the answer
+      // is "no", never a silent "yes".
+      const requestConfirmation = context.requestConfirmation || (async () => false);
       const win = context.window || doc.defaultView || (typeof window !== 'undefined' ? window : null);
       const createImage = context.createImage || (() => {
         const Ctor = win?.Image || (typeof Image !== 'undefined' ? Image : null);
@@ -288,6 +291,19 @@
             renderSheetStatus(error.message);
           }
         }
+      }
+
+      async function forgetSheet() {
+        if (!year.worldId) return;
+        const worldId = year.worldId;
+        const confirmed = await requestConfirmation({
+          eyebrow: 'Weather year',
+          title: 'Forget the saved weather sheet?',
+          description: 'The saved storm seed, frequency, intensity, variability and step count are removed from this world. The controls return to the world\'s own weather, and nothing else about the world changes.',
+          confirmLabel: 'Forget the sheet',
+        });
+        if (!confirmed || year.worldId !== worldId) return;
+        await saveSheet(true);
       }
 
       async function saveSheet(clear = false) {
@@ -953,7 +969,7 @@
         listen(node('weather-year-ice'), 'change', changeIce);
         listen(node('btn-weather-year-randomize'), 'click', randomize);
         listen(node('btn-weather-year-save'), 'click', () => saveSheet(false));
-        listen(node('btn-weather-year-forget'), 'click', () => saveSheet(true));
+        listen(node('btn-weather-year-forget'), 'click', () => { forgetSheet(); });
         listen(node('weather-year-seed'), 'change', loadEvents);
         listen(node('weather-year-frequency'), 'change', loadEvents);
         listen(node('weather-year-intensity'), 'change', loadEvents);

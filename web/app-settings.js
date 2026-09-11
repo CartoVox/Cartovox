@@ -749,6 +749,76 @@
       return rows;
     }
 
+    /* The licence the tester accepted before the app would start. It stays
+       readable for as long as the build is installed, from the build's own
+       files, so the agreement is not a screen someone saw once. Both documents
+       render as plain text: the text is the contract, and nothing here should
+       be able to reinterpret it. */
+    const legal = (() => {
+      const body = doc.getElementById('legal-document-text');
+      const meta = doc.getElementById('legal-document-meta');
+      const summary = doc.getElementById('legal-summary');
+      let current = 'eula';
+
+      function setMeta(data) {
+        if (!meta) return;
+        const parts = [data.title];
+        if (data.version) parts.push(`version ${data.version}`);
+        if (data.effective_date) parts.push(`effective ${data.effective_date}`);
+        meta.textContent = parts.join(' · ');
+      }
+
+      async function show(name) {
+        if (!body) return;
+        current = name || 'eula';
+        body.textContent = 'Loading…';
+        if (meta) meta.textContent = '';
+        try {
+          const response = await context.fetch(
+            `/api/legal?document=${encodeURIComponent(current)}`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unavailable');
+          body.textContent = data.text;
+          setMeta(data);
+        } catch (error) {
+          body.textContent = 'The licence terms could not be read from this build.'
+            + (error && error.message ? ` (${error.message})` : '');
+          if (meta) meta.textContent = '';
+        }
+      }
+
+      async function summarise() {
+        if (!summary) return;
+        try {
+          const response = await context.fetch('/api/legal');
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unavailable');
+          summary.textContent = `${data.title}, version ${data.version}, `
+            + `effective ${data.effective_date}. Recorded when you unlocked `
+            + 'this build.';
+        } catch (_error) {
+          summary.textContent = 'The licence terms could not be read from this '
+            + 'build. Reinstall the application if this persists.';
+        }
+      }
+
+      const bind = (id, handler) => {
+        const button = doc.getElementById(id);
+        if (button) button.addEventListener('click', handler);
+      };
+      // `showSection` is this surface's own panel switch, hoisted above; the
+      // `controller` passed to mountSurface is the preferences API and does
+      // not carry it.
+      bind('btn-view-eula', () => { show('eula'); showSection('legal'); });
+      bind('btn-view-third-party',
+        () => { show('third-party-notices'); showSection('legal'); });
+      bind('legal-switch-eula', () => show('eula'));
+      bind('legal-switch-third-party', () => show('third-party-notices'));
+      bind('legal-close', () => showSection('updates'));
+
+      return { show, summarise, current: () => current };
+    })();
+
     function renderAbout() {
       const host = doc.getElementById('settings-about');
       if (!host) return;
@@ -1477,6 +1547,7 @@
     syncControls();
     renderThemeList();
     loadAppInfo();
+    legal.summarise();
 
     // Anything in the page may ask for a specific section — the Manual's
     // support cross-link is the first caller.
