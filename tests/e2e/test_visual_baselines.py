@@ -84,6 +84,15 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
         page.evaluate("document.querySelector('[data-open-draw]').click()")
         page.locator("#world-canvas-canvas").wait_for(state="visible")
         page.wait_for_timeout(400)
+    if name == "home-library":
+        # The world-card image is requested after the library response. A
+        # screenshot must wait for that lazy preview rather than sometimes
+        # recording its empty media background and sometimes its finished map.
+        page.locator("#archive-grid .card-media img").first.wait_for(
+            state="visible")
+        page.wait_for_function("""() => [...document.querySelectorAll(
+          '#archive-grid .card-media img')].every(img => img.complete && img.naturalWidth)
+        """)
     # The stylesheets must have applied: under load a screenshot can land on
     # the unstyled document, which is a race, not a regression.
     page.wait_for_function(

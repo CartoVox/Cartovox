@@ -265,35 +265,11 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
 
 
 @pytest.fixture(scope="session")
-def browser_engine() -> Iterator[Any]:
-    """Launch Chromium without importing Playwright during ordinary tests."""
+def browser_engine(playwright_browser) -> Iterator[Any]:
+    """Share the root browser runtime without opening a nested sync loop."""
     if not E2E_ENABLED:
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError as error:
-        pytest.fail(
-            "Playwright is missing; install requirements-test.txt before "
-            f"running browser tests ({error})")
-
-    with sync_playwright() as runtime:
-        options: dict[str, Any] = {"headless": True}
-        executable = os.environ.get("ATLAS_E2E_EXECUTABLE")
-        if executable:
-            options["executable_path"] = executable
-        # Playwright traces show a failed request but not the socket/parser
-        # events that caused it. Opt in when investigating transport faults;
-        # Chromium's default capture mode omits cookies and credentials.
-        net_log = os.environ.get("ATLAS_E2E_NET_LOG")
-        if net_log:
-            net_log_path = Path(net_log).resolve()
-            net_log_path.parent.mkdir(parents=True, exist_ok=True)
-            options["args"] = [f"--log-net-log={net_log_path}"]
-        browser = runtime.chromium.launch(**options)
-        try:
-            yield browser
-        finally:
-            browser.close()
+    yield playwright_browser
 
 
 @pytest.fixture(params=VIEWPORTS, ids=lambda value: value["name"])

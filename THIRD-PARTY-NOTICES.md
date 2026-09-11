@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**Atlas Studio version:** 0.8.1
+**Atlas Studio version:** 0.8.2
 **Inventory generated:** 11 September 2026
 
 ---
@@ -28,13 +28,13 @@ relicense, or sublicense any of them.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| NumPy | 1.26 or later (2.5.2 in the 0.8.1 build) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
-| Pillow | 10.0 or later (12.3.0 in the 0.8.1 build) | MIT-CMU (HPND) | `_internal/PIL/` |
-| Matplotlib | 3.8 or later (3.11.1 in the 0.8.1 build) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
+| NumPy | 1.26 or later (2.5.2 in the 0.8.2 build) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| Pillow | 10.0 or later (12.3.0 in the 0.8.2 build) | MIT-CMU (HPND) | `_internal/PIL/` |
+| Matplotlib | 3.8 or later (3.11.1 in the 0.8.2 build) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| certifi | 2024.7.4 or later (2026.7.22 in the 0.8.1 build) | MPL-2.0 | `_internal/certifi/` |
-| pypdf | 5.x–6.x (added after the 0.8.1 build) | BSD-3-Clause | `_internal/pypdf/` |
-| pywebview | 5.4–6.x (6.2.1 in the 0.8.1 build) | BSD-3-Clause | `_internal/webview/` |
+| certifi | 2024.7.4 or later (2026.7.22 in the 0.8.2 build) | MPL-2.0 | `_internal/certifi/` |
+| pypdf | 5.x–6.x (6.18.0 in the 0.8.2 build) | BSD-3-Clause | `_internal/pypdf/` |
+| pywebview | 5.4–6.x (6.2.1 in the 0.8.2 build) | BSD-3-Clause | `_internal/webview/` |
 | CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
 
 `requirements.txt` uses open-ended ranges, so each build resolves its own versions.

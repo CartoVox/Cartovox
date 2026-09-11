@@ -32,6 +32,38 @@ from pathlib import Path as _Path
 
 import pytest as _pytest
 
+
+@_pytest.fixture(scope="session")
+def playwright_browser():
+    """One synchronous Chromium runtime shared by every browser-backed suite.
+
+    Playwright's sync context owns an asyncio loop for its whole lifetime. Two
+    session or module fixtures cannot open nested sync contexts on the same
+    thread, so the static-layout and real-journey suites share this browser and
+    continue to isolate their own pages and contexts.
+    """
+    playwright = _pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as runtime:
+        options = {"headless": True}
+        executable = _os.environ.get("ATLAS_E2E_EXECUTABLE")
+        if executable:
+            options["executable_path"] = executable
+        net_log = _os.environ.get("ATLAS_E2E_NET_LOG")
+        if net_log:
+            net_log_path = _Path(net_log).resolve()
+            net_log_path.parent.mkdir(parents=True, exist_ok=True)
+            options["args"] = [f"--log-net-log={net_log_path}"]
+        try:
+            browser = runtime.chromium.launch(**options)
+        except playwright.Error as exc:
+            if "Executable doesn't exist" in str(exc):
+                _pytest.skip("Playwright Chromium is not installed")
+            raise
+        try:
+            yield browser
+        finally:
+            browser.close()
+
 REAL_LIBRARY = _os.path.realpath(str(_Path(__file__).resolve().parents[1] / "worlds"))
 
 
@@ -87,4 +119,3 @@ def _no_writes_to_the_real_library(monkeypatch):
     monkeypatch.setattr(search_index, "write_index", guarded_write_index)
     monkeypatch.setattr(manager, "save_index", guarded_save_index)
     yield
-

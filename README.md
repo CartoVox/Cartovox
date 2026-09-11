@@ -50,10 +50,10 @@ to you.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Atlas-Studio-0.8.1-macOS-arm64.dmg` |
-| Windows x64 | `Atlas-Studio-0.8.1-Windows-Setup.exe` |
-| Debian / Ubuntu x64 | `Atlas-Studio-0.8.1-Linux-x64.deb` |
-| Other glibc 2.28 x86-64 | `Atlas-Studio-0.8.1-Linux-x64-glibc2.28-portable.tar.gz` |
+| macOS (Apple Silicon) | `Atlas-Studio-0.8.2-macOS-arm64.dmg` |
+| Windows x64 | `Atlas-Studio-0.8.2-Windows-Setup.exe` |
+| Debian / Ubuntu x64 | `Atlas-Studio-0.8.2-Linux-x64.deb` |
+| Other glibc 2.28 x86-64 | `Atlas-Studio-0.8.2-Linux-x64-glibc2.28-portable.tar.gz` |
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release

@@ -178,7 +178,7 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
 
     assert "-c constraints-py312.txt" in requirements
     for dependency in (
-        "certifi", "matplotlib", "numpy", "Pillow", "pywebview",
+        "certifi", "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
         "PyInstaller", "PyQt6", "PyQt6-WebEngine",
     ):
         assert any(line.startswith(f"{dependency}==")
