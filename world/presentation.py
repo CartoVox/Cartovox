@@ -54,6 +54,13 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "short": "Mollweide",
         "note": "A full ellipse with true areas; shapes stretch toward the rim.",
     },
+    "gott": {
+        "label": "Gott double disk (two hemispheres)",
+        "short": "Two hemispheres",
+        "note": "The two faces of one flat disk: north on the left, south on the "
+                "right, poles at the centres and the equator round the rim. "
+                "Print, fold and cut for a globe you can hold.",
+    },
 }
 PROJECTION_IDS = tuple(PROJECTIONS)
 
@@ -170,11 +177,29 @@ def _robinson_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.
     return x, y
 
 
+def _gott_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Two unit disks side by side: north centred at x = -1, south at x = +1.
+
+    Each face is azimuthal equidistant from its pole, so distance from the
+    centre is colatitude and the equator is the rim. The southern face is
+    mirrored left to right so that folding the sheet along the line where
+    the disks touch brings the two halves of every coastline together.
+    The prime meridian runs along the sheet's horizontal midline.
+    """
+    north = lat >= 0.0
+    r = 1.0 - np.abs(lat) / (math.pi / 2.0)
+    x = np.where(north, -1.0 + r * np.cos(lon), 1.0 - r * np.cos(lon))
+    y = r * np.sin(lon)
+    return x, y
+
+
 def _extent(projection: str) -> Tuple[float, float]:
     if projection == "equal-earth":
         return _equal_earth_extent()
     if projection == "mollweide":
         return 2.0 * math.sqrt(2.0), math.sqrt(2.0)
+    if projection == "gott":
+        return 2.0, 1.0
     return 0.8487 * math.pi, 1.3523
 
 
@@ -186,7 +211,7 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
     x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
-            "robinson": _robinson_forward}[projection](lon, lat)
+            "robinson": _robinson_forward, "gott": _gott_forward}[projection](lon, lat)
     x_max, y_max = _extent(projection)
     return (x / x_max + 1.0) / 2.0, (1.0 - y / y_max) / 2.0
 
@@ -228,6 +253,13 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
                        math.pi * x / (2.0 * math.sqrt(2.0) * np.maximum(cos_theta, 1e-9)))
         # At the very pole only the meridian's own point exists.
         valid = valid & (~at_pole | (np.abs(x) < 1e-9))
+    elif projection == "gott":
+        north = x < 0.0
+        dx = np.where(north, x + 1.0, 1.0 - x)
+        r = np.hypot(dx, y)
+        valid = r <= 1.0 + 1e-9
+        lat = (1.0 - np.minimum(r, 1.0)) * (math.pi / 2.0) * np.where(north, 1.0, -1.0)
+        lon = np.arctan2(y, dx)
     else:
         ratio = np.abs(y) / 1.3523
         valid = ratio <= 1.0
@@ -375,6 +407,15 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     top = int(round((90.0 - lat_north) / 180.0 * full_height))
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
+    if projection == "gott":
+        # A latitude band is a ring on each disk, not a run of rows, so the
+        # whole two-disk sheet is fitted into the plate instead of cropped.
+        fitted_width = min(width, 2 * height)
+        fitted_height = max(1, fitted_width // 2)
+        fitted = projected.resize((fitted_width, fitted_height), Image.Resampling.LANCZOS)
+        sheet = Image.new("RGB", (width, height), tuple(background))
+        sheet.paste(fitted, ((width - fitted_width) // 2, (height - fitted_height) // 2))
+        return sheet
     _fx, fy_north = forward_fraction(projection, 0.0, lat_north)
     _fx, fy_south = forward_fraction(projection, 0.0, lat_south)
     row_top = int(math.floor(float(fy_north) * projected.height))

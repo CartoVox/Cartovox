@@ -27,6 +27,10 @@
     'equal-earth': { label: 'Equal Earth (natural, areas true)', short: 'Equal Earth', aspect: 2.05458 },
     robinson: { label: 'Robinson (classic atlas look)', short: 'Robinson', aspect: 1.97166 },
     mollweide: { label: 'Mollweide (ellipse, areas true)', short: 'Mollweide', aspect: 2 },
+    /* Gott, Goldberg and Vanderbei's double-sided disk: the northern
+       hemisphere in the left disk, the southern in the right, each drawn
+       azimuthal-equidistant from its pole with the equator as the rim. */
+    gott: { label: 'Gott double disk (two hemispheres)', short: 'Two hemispheres', aspect: 2 },
   });
   const IDS = Object.freeze(Object.keys(PROJECTIONS));
 
@@ -60,6 +64,7 @@
   function extent(id) {
     if (id === 'equal-earth') return equalEarthExtent();
     if (id === 'mollweide') return { x: 2 * SQRT2, y: SQRT2 };
+    if (id === 'gott') return { x: 2, y: 1 };
     return { x: 0.8487 * Math.PI, y: 1.3523 };
   }
 
@@ -92,6 +97,14 @@
       }
       x = 2 * SQRT2 / Math.PI * lonR * Math.cos(theta);
       y = SQRT2 * Math.sin(theta);
+    } else if (projection === 'gott') {
+      // Unit disks centred at x = -1 (north) and x = +1 (south, mirrored
+      // so the faces meet when folded). Radius is colatitude; the prime
+      // meridian lies along the sheet's horizontal midline.
+      const north = latR >= 0;
+      const r = 1 - Math.abs(latR) / (Math.PI / 2);
+      x = north ? -1 + r * Math.cos(lonR) : 1 - r * Math.cos(lonR);
+      y = r * Math.sin(lonR);
     } else {
       const absLat = Math.abs(lat);
       x = 0.8487 * interp(absLat, ROBINSON_LATITUDES, ROBINSON_X) * lonR;
@@ -138,6 +151,13 @@
       lat = Math.asin(Math.max(-1, Math.min(1, (2 * theta + Math.sin(2 * theta)) / Math.PI)));
       const cosTheta = Math.cos(theta);
       lon = cosTheta > 1e-9 ? Math.PI * x / (2 * SQRT2 * cosTheta) : 0;
+    } else if (projection === 'gott') {
+      const north = x < 0;
+      const dx = north ? x + 1 : 1 - x;
+      const r = Math.hypot(dx, y);
+      if (r > 1 + 1e-9) return null;
+      lat = (1 - Math.min(r, 1)) * (Math.PI / 2) * (north ? 1 : -1);
+      lon = Math.atan2(y, dx);
     } else {
       const ratio = Math.abs(y) / 1.3523;
       if (ratio > 1) return null;

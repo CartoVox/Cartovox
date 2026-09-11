@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -74,10 +75,31 @@ class MathsTests(unittest.TestCase):
             self.assertAlmostEqual(float(centre[1]), 0.5)
 
     def test_the_sky_outside_the_world_is_known(self):
-        for projection in ("equal-earth", "robinson", "mollweide"):
+        for projection in ("equal-earth", "robinson", "mollweide", "gott"):
             _lon, _lat, valid = pr.inverse_fraction(projection, [0.0, 0.5], [0.0, 0.5])
             self.assertFalse(valid[0], projection)
             self.assertTrue(valid[1], projection)
+
+    def test_the_double_disk_is_laid_out_as_two_touching_hemispheres(self):
+        # Poles at the disk centres, the northern disk on the left.
+        fx, fy = pr.forward_fraction("gott", 0.0, 90.0)
+        self.assertAlmostEqual(float(fx), 0.25)
+        self.assertAlmostEqual(float(fy), 0.5)
+        fx, fy = pr.forward_fraction("gott", 0.0, -90.0)
+        self.assertAlmostEqual(float(fx), 0.75)
+        self.assertAlmostEqual(float(fy), 0.5)
+        # The equator is the rim, and the southern face is mirrored so every
+        # equatorial point sits at the same rim position on both disks when
+        # the sheet is folded along the line where they touch.
+        for lon in (-150.0, -45.0, 30.0, 90.0, 170.0):
+            nx, ny = pr.forward_fraction("gott", lon, 0.0)
+            sx, sy = pr.forward_fraction("gott", lon, -1e-9)
+            self.assertAlmostEqual(float(nx) + float(sx), 1.0, places=9)
+            self.assertAlmostEqual(float(ny), float(sy), places=9)
+            self.assertAlmostEqual(math.hypot(float(nx) * 2.0 - 0.5, float(ny) - 0.5) * 2.0, 1.0, places=9)
+        # The sky in the pinch above the touching point and in the corners.
+        _lon, _lat, valid = pr.inverse_fraction("gott", [0.5, 0.0, 0.25, 0.75], [0.1, 0.0, 0.5, 0.5])
+        self.assertEqual(valid.tolist(), [False, False, True, True])
 
     @unittest.skipUnless(NODE, "node is required to exercise the browser module")
     def test_the_browser_carries_the_same_formulas(self):
@@ -105,7 +127,7 @@ class MathsTests(unittest.TestCase):
 class WarpTests(unittest.TestCase):
     def test_a_sheet_takes_the_projections_shape_and_its_caption_is_redrawn_not_warped(self):
         data = _png_bytes(caption="Biomes and vegetation")
-        for projection in ("equal-earth", "robinson", "mollweide"):
+        for projection in ("equal-earth", "robinson", "mollweide", "gott"):
             warped = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), projection,
                                       caption="Biomes and vegetation")
             self.assertEqual(warped.mode, "RGBA")
@@ -125,6 +147,17 @@ class WarpTests(unittest.TestCase):
             # The paper shows at the corners where the band curves away.
             self.assertEqual(out.getpixel((0, 0)), (238, 228, 202))
             self.assertEqual(out.getpixel((200, 60)), (30, 120, 40))
+        # On the double disk a latitude band is a ring on each face, so the
+        # plate shows both disks whole, fitted to its own size: the poles at
+        # the centres are paper because the band never reached them, the
+        # ring around each is the band, and the corners are paper.
+        out = pr.project_band(band, "gott", -40.0, 50.0, background=(238, 228, 202))
+        self.assertEqual(out.size, band.size)
+        self.assertEqual(out.getpixel((0, 0)), (238, 228, 202))
+        self.assertEqual(out.getpixel((140, 60)), (238, 228, 202))
+        self.assertEqual(out.getpixel((260, 60)), (238, 228, 202))
+        self.assertEqual(out.getpixel((140 + 45, 60)), (30, 120, 40))
+        self.assertEqual(out.getpixel((260 - 45, 60)), (30, 120, 40))
 
     def test_a_served_file_is_warped_once_per_revision_into_cache(self):
         with tempfile.TemporaryDirectory() as world:

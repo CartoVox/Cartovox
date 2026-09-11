@@ -24,7 +24,7 @@ def _coordinate_image(width=120, height=60):
     return Image.fromarray(pixels, "RGBA")
 
 
-@pytest.mark.parametrize("projection", ["equal-earth", "mollweide", "robinson"])
+@pytest.mark.parametrize("projection", ["equal-earth", "mollweide", "robinson", "gott"])
 def test_full_world_projections_are_deterministic_and_keep_a_transparent_frame(
         projection):
     source = _coordinate_image()
@@ -42,6 +42,48 @@ def test_full_world_projections_are_deterministic_and_keep_a_transparent_frame(
     assert centre[3] == 255
     assert abs(centre[0] - 128) < 8
     assert abs(centre[1] - 128) < 8
+
+
+def test_the_gott_disk_puts_north_on_the_left_and_meets_itself_at_the_rim():
+    """Gott, Goldberg and Vanderbei's double-sided disk, as the paper lays it out.
+
+    The left disk is the northern hemisphere centred on its pole, the right the
+    southern. The southern face is mirrored so a coastline crossing the
+    equator continues across the point where the disks touch; the four
+    corners and the hollows above and below that point are sky.
+    """
+    source = _coordinate_image(width=360, height=180)
+    out = reproject_compromise_image(source, "gott", width=720)
+    assert out.size == (720, 360)
+    pixels = np.asarray(out)
+    # Disk centres are the poles: the top row of the source on the left,
+    # the bottom row on the right.
+    north_centre = pixels[180, 180]
+    south_centre = pixels[180, 540]
+    assert north_centre[3] == 255 and south_centre[3] == 255
+    assert north_centre[1] < 4 and south_centre[1] > 251
+    # Sky: the corners and the pinch above the point where the disks meet.
+    assert pixels[0, 0, 3] == 0 and pixels[359, 719, 3] == 0
+    assert pixels[20, 360, 3] == 0
+    # Both disks are the same size and reach the full sheet height.
+    assert pixels[2, 180, 3] == 255 and pixels[357, 540, 3] == 255
+    assert pixels[180, 2, 3] == 255 and pixels[180, 717, 3] == 255
+    # The prime meridian is the horizontal midline (red channel = longitude,
+    # so 0 degrees east reads mid-grey); it runs through both centres toward
+    # the touching point. 180 degrees runs from each centre to the outer rim.
+    assert abs(int(pixels[180, 300, 0]) - 128) <= 3
+    assert abs(int(pixels[180, 420, 0]) - 128) <= 3
+    # 90W reads a quarter of the way across the source: at the bottom of
+    # the left disk, and (mirrored) at the bottom of the right disk too.
+    assert abs(int(pixels[353, 180, 0]) - 64) <= 4
+    assert abs(int(pixels[353, 540, 0]) - 64) <= 4
+    # The southern face is mirrored: a point just above the equator at 90E
+    # (top of the left disk) continues just below it at the top of the right.
+    top_north = pixels[6, 180]
+    top_south = pixels[6, 540]
+    assert abs(int(top_north[0]) - int(top_south[0])) <= 3
+    assert abs(int(top_north[0]) - 191) <= 4  # 90E is three quarters across
+    assert abs(int(top_north[1]) - 128) <= 6 and abs(int(top_south[1]) - 128) <= 6
 
 
 def test_projection_export_embeds_identity_and_distortion_metadata(tmp_path):
@@ -63,7 +105,7 @@ def test_projection_export_embeds_identity_and_distortion_metadata(tmp_path):
 
 def test_projection_registry_is_deliberate_and_rejects_unknown_names():
     assert set(PROJECTION_SPECS) == {
-        "mercator", "equal-earth", "mollweide", "robinson"}
+        "mercator", "equal-earth", "mollweide", "robinson", "gott"}
     assert projection_spec("equal_earth")["id"] == "equal-earth"
     with pytest.raises(ValueError, match="Projection must be"):
         projection_spec("invented")

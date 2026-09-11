@@ -42,6 +42,8 @@
           exportProjection(event, 'mollweide'));
         listen(node('btn-dl-robinson'), 'click', event =>
           exportProjection(event, 'robinson'));
+        listen(node('btn-dl-gott'), 'click', event =>
+          exportProjection(event, 'gott'));
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -121,6 +123,7 @@
         event?.preventDefault?.();
         const labels = {
           'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
+          gott:'Gott double disk',
         };
         const label = labels[projection] || 'Projection';
         const worldId = requireWorld(

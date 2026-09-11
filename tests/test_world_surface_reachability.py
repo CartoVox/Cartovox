@@ -298,6 +298,7 @@ HOME = {
     "btn-dl-robinson": "MODE:export",
     "btn-dl-mollweide": "MODE:export",
     "btn-dl-equal-earth": "MODE:export",
+    "btn-dl-gott": "MODE:export",
     "btn-dl-svg": "MODE:export",
     "btn-dl-vector-zip": "MODE:export",
     "btn-dl-geojson": "MODE:export",
@@ -311,6 +312,8 @@ HOME = {
 
     # --- globe -----------------------------------------------------------
     "btn-toggle-spin": "NESTED:globe-panel",
+    "btn-globe-mode": "NESTED:globe-panel",
+    "btn-globe-background": "NESTED:globe-panel",
     "btn-reset-globe": "NESTED:globe-panel",
 
     # --- reached from Create, present here for the preview flow ----------

@@ -1387,6 +1387,14 @@ a { color: inherit; text-decoration: none; }
   max-height: 46vh;
   background: var(--bg-sunken);
 }
+/* The two-disk map is a 2:1 sheet, so the stage follows it and both
+   hemispheres fill the width instead of sitting in a letterboxed square. */
+.globe-viewport.two-disks { aspect-ratio: 2 / 1; }
+.world-planet .icon-btn[aria-pressed="true"] { color: var(--accent-hi); background: var(--accent-dim); }
+/* A light sky, as on the printed map: set the background light, print,
+   fold the sheet so the disks are back to back, and cut. The HUD chip keeps
+   its own dark veil so the reading stays legible on paper. */
+.globe-viewport.light-sky { background: #f3eee4; }
 #globe-canvas { width: 100%; height: 100%; display: block; }
 .globe-status {
   position: absolute; inset: 0;
@@ -7676,6 +7684,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio #world-planet .panel-head { padding: 6px 0 4px; border: 0; }
   #tab-studio #world-planet .panel-head h2 { font-size: 0.8125rem; }
   #tab-studio #world-planet .globe-viewport { min-height: 208px; }
+  /* Two disks side by side want twice the width, so the card widens to
+     keep each hemisphere the size the sphere was instead of halving it. */
+  #tab-studio #world-planet:has(.globe-viewport.two-disks) { width: min(512px, calc(100% - 24px)); }
+  #tab-studio #world-planet .globe-viewport.two-disks { min-height: 0; }
   #tab-studio #world-planet .measurements { margin-top: 6px; }
   /* Capped, so what stacks beneath it starts at a known offset rather than
      wherever this world's measurements happen to end. */

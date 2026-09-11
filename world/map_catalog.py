@@ -1202,6 +1202,13 @@ PROJECTION_PRESENTATIONS = {
         "property": "compromise", "coverage": "whole world in a rounded frame",
         "distortion": "Area, distance, direction, and shape are balanced rather than strictly preserved.",
     },
+    "gott": {
+        "id": "gott", "label": "Gott double-sided disk",
+        "property": "azimuthal equidistant",
+        "coverage": "whole world as two hemispheres: north in the left disk, south in the right",
+        "distortion": "Distances from each pole are true and no hemisphere is split; "
+                      "shapes and areas stretch toward the equatorial rim where the disks meet.",
+    },
     "orthographic": {
         "id": "orthographic", "label": "Orthographic globe views",
         "property": "perspective", "coverage": "four overlapping hemispheric views",
