@@ -125,7 +125,8 @@
     const download=text(section,'a','Download correspondence JSON'); download.className='btn btn-ghost btn-sm';
     download.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2)); download.download=`rebuild-${id}-correspondence.json`;
     let page=0, ready=false, saving=false, visible=[], revealKey=null;
-    const pickerState=new Map();
+    const pickerState=new Map(),locationStates=new Map();
+    function locationMap(host,row,key){const state=locationStates.get(key)||{};locationStates.set(key,state);window.AtlasRebuildLocationMaps?.render(host,data.location_maps,row,state);}
     async function save(changes,focusKey,revealRow=false,referenceLocation=null) {
       if(saving) return; saving=true; reviewMessage.textContent=referenceLocation?'Saving reference selection…':'Saving identity review…';
       if(referenceLocation)updateReferences(data.reference_impact,reviewMessage.textContent);
@@ -156,7 +157,7 @@
       function selected() {
         remembered.key=select.value;preview.replaceChildren();
         const chosen=candidates.find(item=>item.review_key===select.value);
-        if(chosen) evidence(preview,chosen.after,'Selected rebuilt record');
+        if(chosen){evidence(preview,chosen.after,'Selected rebuilt record');locationMap(preview,{category:row.category,before:row.before,after:chosen.after},`candidate:${row.review_key}:${chosen.review_key}`);}
         if(window.AtlasInteractionState) window.AtlasInteractionState.setDisabled(use,saving || !chosen,saving?'Wait for the current review to finish saving.':'Select a rebuilt candidate to review this pair.');
         else use.disabled=saving || !chosen;
       }
@@ -230,6 +231,7 @@
           const value=row[side]; if(!value) continue;
           evidence(card,value,side==='before'?'Original':'Rebuilt');
         }
+        locationMap(card,row,row.review_key);
         if(editable && row.reviewable) {
           if(row.category==='settlement') text(card,'p','Rejecting or clearing this decision also clears confirmations for routes that depend on it.');
           if(row.confirmation_hint) text(card,'p',row.confirmation_hint);

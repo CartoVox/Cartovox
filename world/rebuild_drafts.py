@@ -204,10 +204,14 @@ def compare(before, after):
                 row.update(minimum=float(delta.min()), maximum=float(delta.max()))
             rows.append(row)
             change_maps.append(change_map(a, b, original_land, key=key, label=label, unit=unit, tolerance=tolerance))
+        from .rebuild_location_maps import capture as capture_locations
+        rebuilt_land = np.asarray(new['land'], dtype=bool) if 'land' in new.files and new['land'].shape == shape else new['elevation'] > 0
+        location_maps = capture_locations(before, after, original_land, rebuilt_land)
     old_summary = read_json(str(Path(before) / "world_summary.json"), {}) or {}
     new_summary = read_json(str(Path(after) / "world_summary.json"), {}) or {}
     from .rebuild_continuity import compare as compare_continuity
     continuity = compare_continuity(before, after, old_summary, new_summary)
+    continuity["location_maps"] = location_maps
     records = []
     for key, label in (("cradles", "Settlement hearths"), ("secondary_centres", "Secondary settlements"),
                        ("names", "Generated names"), ("lore", "Generated lore")):

@@ -1048,3 +1048,90 @@ def test_name_group_unconfirmed_owner_explained(atlas_page):
     assert 'confirm destination first' in row.inner_text()
     assert 'Review and confirm every related name owner' in row.inner_text()
     assert not row.get_by_role('button',name='Include 2 related name moves',exact=True).count()
+
+
+def location_view(row):
+    view=row.locator(':scope > .continuity-location-maps')
+    view.locator(':scope > summary').click()
+    view.locator('svg').first.wait_for()
+    return view
+
+
+def test_location_maps_keyboard_pan_zoom_download_and_saved_review(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir
+    before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Beta');view=location_view(row)
+    plots=view.locator('figure > svg');assert plots.count()==2
+    assert plots.nth(0).get_attribute('viewBox')==plots.nth(1).get_attribute('viewBox')
+    initial=plots.first.get_attribute('viewBox');plots.first.focus();page.keyboard.press('+')
+    zoomed=plots.first.get_attribute('viewBox');assert zoomed!=initial
+    page.keyboard.press('ArrowRight');assert plots.first.get_attribute('viewBox')!=zoomed
+    assert plots.first.get_attribute('viewBox')==plots.nth(1).get_attribute('viewBox')
+    page.keyboard.press('Home');assert plots.first.get_attribute('viewBox')==initial
+    view.get_by_role('button',name='Whole world',exact=True).click();assert plots.first.get_attribute('viewBox')=='-180 -90 360 180'
+    view.get_by_role('button',name='Fit locations',exact=True).click()
+    view.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'location-comparison.png'))
+    assert view.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event:view.get_by_role('link',name='Download location comparison SVG',exact=True).click()
+    from pathlib import Path
+    text=Path(event.value.path()).read_text();assert 'data:image/png;base64,' in text and 'Original: Beta' in text and 'Rebuilt: Beta' in text
+    assert 'Proximity is not identity' in text
+    assert authored_bytes(source)==before
+    row.get_by_role('button',name='Confirm same identity',exact=True).click()
+    panel.get_by_role('status',name='Identity review status').get_by_text('Identity review saved.',exact=False).wait_for()
+    assert row.locator('.continuity-location-maps').evaluate('el=>el.open')
+    assert row.locator('figure > svg').first.get_attribute('viewBox')==initial
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click();page.locator('#text-input-modal').get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    row=identity_row(identity_panel(page),'Beta');view=location_view(row)
+    assert view.locator('figure > svg').count()==2
+    assert not row.get_by_role('button',name='Confirm same identity',exact=True).count()
+    assert authored_bytes(source)==before
+
+
+@pytest.mark.parametrize('legacy',[False,True])
+def test_location_route_paths_and_missing_evidence(atlas_page,legacy):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir
+    if legacy:
+        state['report']['continuity'].pop('location_maps');drafts._write(drafts._folder(source,state['id']),state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Road');view=location_view(row)
+    if legacy:
+        assert 'older report' in view.inner_text() and 'No endpoint shortcut is drawn' in view.inner_text()
+        assert view.locator('polyline').count()==0
+    else:
+        assert view.locator('polyline[data-location-side="before"]').count()>0
+        assert view.locator('polyline[data-location-side="after"]').count()>0
+    assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
+
+
+def test_location_candidate_map_does_not_confirm_pair(atlas_page):
+    page=open_sculpt(atlas_page);state=manual_fixture(atlas_page)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Alpha');picker=row.locator('.continuity-pairing')
+    original_view=location_view(row);original_box=original_view.locator('figure > svg').first.get_attribute('viewBox')
+    picker.locator(':scope > summary').click();picker.get_by_label('Find rebuilt candidates',exact=True).fill('Harbour 01');picker.get_by_label('Rebuilt candidate',exact=True).select_option(index=1)
+    view=picker.locator('.continuity-location-maps');view.locator(':scope > summary').click()
+    assert 'Original: Alpha (C1)' in view.inner_text() and 'Rebuilt: Harbour 01 (t1)' in view.inner_text()
+    assert view.locator('figure > svg').count()==2
+    assert '0 confirmed' in panel.inner_text()
+    picker.get_by_role('button',name='Use this pair for review',exact=True).click()
+    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
+    assert '0 confirmed' in panel.inner_text()
+    assert row.locator(':scope > .continuity-location-maps').evaluate('el=>el.open')
+    assert row.locator(':scope > .continuity-location-maps figure > svg').first.get_attribute('viewBox')!=original_box
+
+
+def test_location_dateline_wrapping_drag_and_reset(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
+    for directory,longitude in [(source,179.8),(folder/'world',-179.8)]:
+        data=read_json(str(directory/'world_summary.json'));data['cradles'][0]['lon']=longitude;atomic_write_json(str(directory/'world_summary.json'),data)
+    state['source_signature']=drafts.signature(source);state['report']=drafts.compare(source,folder/'world');drafts._write(folder,state)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();row=identity_row(identity_panel(page),'Alpha');view=location_view(row);svg=view.locator('figure > svg').first
+    box=[float(value) for value in svg.get_attribute('viewBox').split()];assert box[2]==2
+    assert svg.evaluate("el=>{const v=el.viewBox.baseVal;return [...el.querySelectorAll('[data-location-side]')].filter(n=>{const b=n.getBBox();return b.x>=v.x&&b.x+b.width<=v.x+v.width;}).length}")==2
+    view.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'location-dateline.png'))
+    bounds=svg.bounding_box();x=bounds['x']+bounds['width']/2;y=bounds['y']+bounds['height']/2
+    initial=svg.get_attribute('viewBox');page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+10,steps=4);page.mouse.up()
+    assert svg.get_attribute('viewBox')!=initial
+    assert svg.get_attribute('viewBox')==view.locator('figure > svg').nth(1).get_attribute('viewBox')
+    view.get_by_role('button',name='Fit locations',exact=True).click();assert svg.get_attribute('viewBox')==initial
+    assert 'Your decision: not reviewed' in row.inner_text()
