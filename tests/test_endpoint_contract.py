@@ -92,7 +92,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
         else:
             assert request["query_parser"] == "none"
             assert request["max_body_bytes"] in {
-                studio.MAX_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
+                studio.MAX_JSON_BODY_BYTES, studio.MAX_SETTLEMENT_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
                 studio.MAX_TRACING_DRAFT_BODY_BYTES,
                 studio.MAX_OUTLINE_JSON_BODY_BYTES,
             }
@@ -260,3 +260,10 @@ def test_endpoint_contract_report_cli_is_reviewable(tmp_path):
     assert "# Atlas endpoint contract report" in markdown_run.stdout
     assert "| Frontend Without Endpoint | 0 |" in markdown_run.stdout
     assert "### Orphan Endpoints" in markdown_run.stdout
+
+
+def test_settlement_creation_body_limit_matches_runtime():
+    from studio_routes.request import MAX_SETTLEMENT_JSON_BODY_BYTES
+    import world.endpoint_contract as contract
+    row = next(row for row in contract.endpoint_contracts() if row["id"] == "POST /api/scenes")
+    assert row["request"]["max_body_bytes"] == MAX_SETTLEMENT_JSON_BODY_BYTES == 64 * 1024 * 1024

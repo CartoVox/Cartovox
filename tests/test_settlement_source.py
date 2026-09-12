@@ -63,7 +63,7 @@ def test_bad_geometry_and_limits(library,monkeypatch):
     value=payload();value['svg']=value['svg'].replace('20 10','nan 10')
     with pytest.raises(ValueError,match='viewBox'):source.clean(value)
     monkeypatch.setattr(source,'MAX_BYTES',10)
-    with pytest.raises(ValueError,match='12 MiB'):source.clean(payload())
+    with pytest.raises(ValueError,match='48 MiB'):source.clean(payload())
 
 
 def test_failure_never_publishes_partial_scene(library,monkeypatch):

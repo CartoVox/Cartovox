@@ -38,6 +38,7 @@ from studio_routes.registry import (
 )
 from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
+    MAX_SETTLEMENT_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
@@ -637,7 +638,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/project-backup/import":
             return self._receive_project_backup(content_len)
-        json_limit = MAX_JSON_BODY_BYTES
+        json_limit = MAX_SETTLEMENT_JSON_BODY_BYTES if path == "/api/scenes" else MAX_JSON_BODY_BYTES
         if path == "/api/tracing-drafts":
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:

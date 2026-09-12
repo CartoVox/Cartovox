@@ -5,7 +5,7 @@ import math
 import re
 import xml.etree.ElementTree as ET
 
-MAX_BYTES = 12 * 1024 * 1024
+MAX_BYTES = 48 * 1024 * 1024
 FORMAT = 'atlas-settlement-source'
 SVG_TAGS = set('svg g path defs use circle rect line polyline polygon ellipse text tspan title desc style clipPath mask linearGradient radialGradient stop pattern symbol metadata textPath'.split())
 
@@ -15,7 +15,7 @@ def clean(value):
         raise ValueError('Unsupported settlement source package')
     encoded = json.dumps(value, ensure_ascii=False, allow_nan=False).encode()
     if len(encoded) > MAX_BYTES:
-        raise ValueError('Settlement SVG and GeoJSON together must fit within 12 MiB')
+        raise ValueError('Settlement SVG and GeoJSON together must fit within 48 MiB')
     svg = value['svg']
     if not isinstance(svg, str) or re.search(r'<!DOCTYPE|<!ENTITY|<\?', svg, re.I):
         # An ordinary XML declaration is harmless; all processing instructions are

@@ -19,7 +19,7 @@ FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'scene_grid', 'captions')
 MAX_ARCHIVE = 24 * 1024 * 1024
 MAX_FILES = 10000
-BACKUP_OVERHEAD = 4096 + 65536 + 12 * 1024 * 1024
+BACKUP_OVERHEAD = 4096 + 65536 + 48 * 1024 * 1024
 
 
 def root():
