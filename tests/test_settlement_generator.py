@@ -248,3 +248,48 @@ for(const seed of [7,42,918,4421]){
  for(const id of group.plots){const field=byId.get(id);assert.equal(field.properties.access_road,access.id);assert.ok(features.some(f=>f.properties.role==='field-boundary'&&f.properties.near===id));}}
 }
 """)
+
+
+def test_population_land_budget_scales_by_area_and_exposes_supply_gap():
+    worker("""
+import {polygonArea} from './web/atlas-settlement-land.js';
+const small=await generate();recipe.settlement.population=12000;const large=await generate();
+const a=small.source.geojson.metadata.agriculture,b=large.source.geojson.metadata.agriculture;
+assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
+assert.ok(b.drawn_hectares>a.drawn_hectares*20);assert.ok(b.plots>100);
+const area=large.semantic.features.filter(f=>f.properties.kind==='field').reduce((n,f)=>n+polygonArea(f.geometry.coordinates[0])/10000,0);
+assert.equal(b.drawn_hectares,area);assert.equal(b.regional_supply_people,Math.max(0,12000-b.estimated_supported_people));
+assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*4);
+recipe.agriculture={hectaresPerPerson:.6,localShare:0};const imported=await generate();
+assert.equal(imported.source.geojson.metadata.agriculture.plots,0);assert.equal(imported.source.geojson.metadata.agriculture.regional_supply_people,12000);
+assert.ok(imported.semantic.bounds.width<large.semantic.bounds.width);
+""")
+
+
+def test_land_suitability_changes_area_demand_and_season_preserves_annual_budget():
+    worker("""
+recipe.worldContext={version:1,season:'annual',design:{forest_fraction:.9,farm_fraction:.2,orientation_rad:0,season_temperature_c:15}};
+const poor=await generate();recipe.worldContext.design.farm_fraction=.9;const rich=await generate();
+assert.ok(poor.source.geojson.metadata.agriculture.required_hectares>rich.source.geojson.metadata.agriculture.required_hectares);
+recipe.worldContext.season='midwinter';recipe.worldContext.design.season_temperature_c=-10;const winter=await generate();
+assert.equal(winter.source.geojson.metadata.agriculture.required_hectares,rich.source.geojson.metadata.agriculture.required_hectares);
+assert.ok(winter.semantic.features.filter(f=>f.properties.kind==='field').every(f=>f.properties.fallow));
+assert.notEqual(winter.source.svg,rich.source.svg);
+for(const agriculture of [{hectaresPerPerson:0},{localShare:2},{invented:1}]){recipe.agriculture=agriculture;assert.ok((await call('generate',{recipe})).error);}
+""")
+
+
+def test_connected_cover_is_editable_and_supply_recomputes_after_field_edits():
+    source=worker("""
+const a=await generate(),scene=structuredClone(a.semantic),field=scene.features.find(f=>f.properties.kind==='field'),forest=scene.features.find(f=>f.properties.kind==='woodland');
+assert.ok(forest);assert.ok(a.source.svg.includes('patternUnits="userSpaceOnUse"'));
+assert.ok(scene.features.some(f=>f.properties.role==='town-clearing'));
+field.properties.hidden=true;forest.properties.colors={land:'#167834'};
+const edited=await call('edit-scene',{scene,metadata:a.source.geojson.metadata});assert.equal(edited.error,undefined);
+assert.ok(edited.source.geojson.metadata.agriculture.drawn_hectares<a.source.geojson.metadata.agriculture.drawn_hectares);
+assert.equal(edited.source.geojson.metadata.agriculture.plots,a.source.geojson.metadata.agriculture.plots-1);
+assert.ok(edited.source.svg.includes('atlas-cover-'));
+console.log(JSON.stringify(edited.source));
+""")
+    from world.settlement_source import clean
+    assert clean(source)==source

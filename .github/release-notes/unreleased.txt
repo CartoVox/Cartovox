@@ -1,3 +1,5 @@
+- Scale settlement countryside by population and an editable agricultural land budget. Generate extensive connected farms, readable crop types, dense orchards and connected biome woodland; report local acreage and regional food-supply needs. New Town/Countryside views keep expanded maps navigable. Field edits recalculate the report. These are explicit planning assumptions, not measured food yields.
+
 Upcoming — v0.8.2 (in development)
 
 - Load and apply settlement data automatically when choosing a place; preserve layout overrides when changing season, and prevent stale responses from changing the active selection. Replace repeated rectangular defaults and bent grids with varied terrain-biased plans and branching street networks. Add connected farm groups with strip fields, furrows, orchards, editable hedges and working buildings, retaining access identities and placement diagnostics in saved/exported geometry.
