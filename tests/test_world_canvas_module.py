@@ -714,9 +714,15 @@ def test_ranges_and_rivers_stay_movable_over_the_sculpted_ground():
       const key=(k,extra={})=>document.listeners.keydown({key:k,target:{tagName:'DIV'},preventDefault(){},...extra});
       const toScreen=(x,y)=>m.canvasToScreen(s.view,x,y);
       const at=(x,y)=>{const i=Math.floor(y)*s.width+Math.floor(x);return [s.field[i],controller.shownField()[i]];};
-      // Flat lowland to build on.
-      controller.setTool('land');controller.setRadius(150);
-      for(let x=100;x<=700;x+=100){const [sx,sy]=toScreen(x,200);down(sx,sy);up();}
+      // Flat lowland to build on. The base coat asks for a brush far wider
+      // than the canvas allows and takes whatever ceiling it is given, so the
+      // fixture does not depend on where that ceiling sits; two rows of dabs
+      // then leave every probe below on saturated lowland rather than on the
+      // partly-raised ground between two dabs.
+      controller.setTool('land');controller.setRadius(10000);
+      for(let y=150;y<=200;y+=50){
+        for(let x=100;x<=700;x+=100){const [sx,sy]=toScreen(x,y);down(sx,sy);up();}
+      }
       flush();
       const groundBefore=at(300,200);
       // A range from (200,200) to (400,200), breadth 30, full strength.
