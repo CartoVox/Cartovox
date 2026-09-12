@@ -69,6 +69,8 @@ def decorate(report, selections, applied=False):
                 row['application_hint'] = 'Two entries would point to the same feature. Review the other entry and select its intended change, or remove this selection. Saving is blocked until this list has unique destinations.'
     from .rebuild_name_apply import decorate as decorate_names
     decorate_names(report, selections)
+    from .rebuild_canon import decorate as decorate_canon
+    decorate_canon(report, selections)
     selected = [r for r in report['rows'] if r['selected']]
     report['selection_count'] = len(selected)
     report['blocked_count'] = sum(bool(r['application_hint']) for r in selected)
@@ -76,14 +78,16 @@ def decorate(report, selections, applied=False):
     report['applied_count'] = len(selected) if applied else 0
     if applied:
         for row in selected:
-            row.update(status='applied', selectable=False, explanation=(('Archived the released authored records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row.get('name_resolution') == 'release' else 'Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.') if row['kind'] == 'author_name' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
+            row.update(status='applied', selectable=False, explanation=(('Archived the released authored records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row.get('name_resolution') == 'release' else 'Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.') if row['kind'] == 'author_name' else 'Applied the reviewed ruler/motto transfer and rebuilt lore in the saved copy. Realm identity was not inferred.' if row['kind']=='canon' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
     return report
 
 
 def validate_files(target, report):
     from .rebuild_name_apply import validate as validate_names
     validate_names(target, report)
-    selected = [r for r in report['rows'] if r.get('selected') and r['kind'] != 'author_name']
+    from .rebuild_canon import validate as validate_canon
+    validate_canon(target, report)
+    selected = [r for r in report['rows'] if r.get('selected') and r['kind'] not in ('author_name','canon')]
     for name in {r['location'].split('#')[0] for r in selected}:
         if name not in FIELDS: raise ValueError('Unsupported reference file')
         if digest(file_bytes(Path(target)/name)) != report['targets']['files'][name]['sha256']:
@@ -94,6 +98,9 @@ def validate_files(target, report):
 def choose(folder, state, payload):
     from .rebuild_identity import project, review_state
     version = payload.get('review_version'); location = payload.get('location'); selected = payload.get('selected')
+    if 'canon_target' in payload:
+        from .rebuild_canon import choose as choose_canon
+        return choose_canon(folder,state,payload)
     if 'name_resolution' in payload:
         from .rebuild_name_owner import choose as choose_owner
         return choose_owner(folder, state, payload)
@@ -101,6 +108,7 @@ def choose(folder, state, payload):
         raise ValueError('Choose a reference and whether to include its change, with a valid review version')
     report = (project(state) or {}).get('reference_impact')
     row = next((r for r in (report or {}).get('rows', []) if r['location'] == location), None)
+    if row and row.get('canon_review'): raise ValueError('Use the explicit realm canon destination review')
     if not row or selected and not row.get('selectable'): raise ValueError('Choose an eligible reference or non-conflicting settlement name with a different confirmed ID')
     choices = dict(state.get('reference_selections') or {})
     related = [row]
@@ -158,7 +166,7 @@ def apply(folder, state, *, names_prepared=False):
     if report['blocked_count']: raise RuntimeError('Selected references have duplicate destinations. Resolve the reference collisions before saving.')
     if names_prepared:
         reference_report = copy.deepcopy(report)
-        reference_report['rows'] = [r for r in report['rows'] if r['kind'] != 'author_name']
+        reference_report['rows'] = [r for r in report['rows'] if r['kind'] not in ('author_name','canon')]
         rows = validate_files(folder/'world', reference_report)
     else:
         rows = validate_files(folder/'world', report)

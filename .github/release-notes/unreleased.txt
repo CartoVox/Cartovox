@@ -1,3 +1,5 @@
+- Review realm ruler and motto transfers after a world rebuild: search for a destination, preview generated and authored values, and explicitly include the move. Other canon fields stay put; occupied destinations and stale evidence are blocked. Accepted copies refresh lore/exports and retain a revision-backed audit record, with the original world unchanged.
+
 - Reconnect individual scenes after accepting a rebuilt world: preview current and proposed context, explicitly retain or clear the regional map, and save against confirmed identity evidence. Former context is retained; stale previews are blocked and successful retries are safe. Scene artwork and both worlds stay unchanged.
 
 - Resolve copied settlement-name owners during rebuild review: propose keeping or archiving an unresolved name, preview the combined final labels, and include releases with related transfers. Accepted copies retain released choices, locks and notes in their reconciliation archive; lore and exports update atomically. Identity decisions remain separate and the original world stays unchanged.

@@ -235,6 +235,8 @@ def compare(before, after):
     from .rebuild_name_review import capture as capture_names
     references = capture(before); references["targets"] = capture_targets(after)
     references["name_evidence"] = capture_names(after)
+    from .rebuild_canon import capture as capture_canon
+    references["canon_evidence"] = capture_canon(before, after)
     return {"references": references, "fields": rows, "records": records, "images": images, "change_maps": change_maps, "continuity": continuity,
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
@@ -372,18 +374,24 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
         restore(folder, state)
         from .rebuild_identity import project, publish
         from . import rebuild_name_apply as names
-        has_names = bool(((project(state) or {}).get('reference_impact') or {}).get('name_transfer_count'))
-        if has_names: progress(.05, 'Checking space and copying the reviewed draft…')
-        stage = names.prepare(folder, state) if has_names else folder
+        impact = (project(state) or {}).get('reference_impact') or {}
+        has_names = bool(impact.get('name_transfer_count'))
+        has_canon = bool(impact.get('canon_transfer_count'))
+        has_text = has_names or has_canon
+        from . import rebuild_canon as canon
+        if has_text: progress(.05, 'Checking space and copying the reviewed draft…')
+        stage = names.prepare(folder, state) if has_text else folder
         target = stage/'world'
         try:
-            if has_names:
+            if has_text:
                 publish(target, {**state, "status": "accepted"})
-                progress(.35, 'Transferring names and rebuilding lore, city plans and exports…')
-                names.apply(target, state)
-            if has_names: progress(.85, 'Checking identities and saving the completed copy…')
-            apply(stage, state, names_prepared=has_names)
-            if not has_names: publish(target, {**state, "status": "accepted"})
+                progress(.35, 'Applying reviewed realm canon and refreshing lore and exports…' if has_canon else 'Transferring names and rebuilding lore, city plans and exports…')
+                if has_canon: canon.apply(target, state)
+                if has_names: names.apply(target, state)
+                elif has_canon: canon.refresh(target)
+            if has_text: progress(.85, 'Checking identities and saving the completed copy…')
+            apply(stage, state, names_prepared=has_text)
+            if not has_text: publish(target, {**state, "status": "accepted"})
             _relocate_config(target, folder/'world', destination)
             manifest = load_manifest(str(target)) or {}
             manifest.update(id=state["target_id"], name=state["name"], project_status="completed")
@@ -395,9 +403,10 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
             if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
                 raise RuntimeError("The source changed during acceptance. Build a fresh draft.")
             if has_names: names.validate(folder/'world', project(state)['reference_impact'])
+            if has_canon: canon.validate(folder/'world', project(state)['reference_impact'])
             os.rename(target, destination)
         finally:
-            if has_names: names.cleanup(folder)
+            if has_text: names.cleanup(folder)
             elif target.exists(): restore(folder, state)
         return _finish_accept(source, folder, state)
 
@@ -413,4 +422,4 @@ def run_name_accept(handle, source, identifier):
             folder, state = _own(source, identifier)
             state['error'] = str(error)
             _write(folder, state)
-        handle.fail(error, 'Name transfer did not finish. The reviewed draft is available to retry.')
+        handle.fail(error, 'Reviewed text changes did not finish. The draft is available to retry.')

@@ -925,14 +925,16 @@ def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Cont
             with drafts.LOCK:
                 folder, state = drafts._own(world_dir, body.get('id'))
                 report = (project(state) or {}).get('reference_impact') or {}
-                if state['status'] == 'ready' and report.get('name_transfer_count'):
+                if state['status'] == 'ready' and (report.get('name_transfer_count') or report.get('canon_transfer_count')):
                     if drafts.signature(world_dir, state.get('signature_version', 1)) != state['source_signature']:
                         raise RuntimeError('The source world changed. Build a fresh draft.')
                     validate(folder/'world', report)
+                    from world.rebuild_canon import validate as validate_canon
+                    validate_canon(folder/'world', report)
                     return _launch(context, JobLaunch(
                         world_id=state['target_id'], seed=state['seed'], preset=state['preset'],
-                        first_line='Saving the rebuilt copy with reviewed settlement names',
-                        first_step='Preparing a temporary copy for name transfer…',
+                        first_line='Saving the rebuilt copy with reviewed canon and names' if report.get('canon_transfer_count') else 'Saving the rebuilt copy with reviewed settlement names',
+                        first_step='Preparing a temporary copy for canon transfer…' if report.get('canon_transfer_count') else 'Preparing a temporary copy for name transfer…',
                         runner=lambda handle: drafts.run_name_accept(handle, world_dir, state['id']),
                         kind='rebuild_accept', cancellable=False, world_dir=str(folder),
                         exclusive=True, exclusive_conflict=_generation_conflict,

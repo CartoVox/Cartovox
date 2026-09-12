@@ -37,6 +37,7 @@ AUTHORITATIVE_FILES = (
     "world_names.generated.json",
     "world_naming_baseline.json",
     "world_name_reconciliation.json",
+    "world_canon_reconciliation.json",
     "world_lore.json",
     "lore_overrides.json",
     "overrides.json",

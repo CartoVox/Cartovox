@@ -214,6 +214,9 @@ def prepare(folder, state):
     folder = Path(folder); source = folder/'world'
     report = project(state)['reference_impact']
     validate(source, report)
+    from .rebuild_canon import validate as validate_canon
+    validate_canon(source, report)
+    evidence = report["name_evidence"]["application"] if rows(report) else report["canon_evidence"]
     cleanup(folder)
     size = sum(path.stat().st_size for path in source.rglob('*') if path.is_file())
     if shutil.disk_usage(folder).free < size * 1.1 + 64 * 1024 * 1024:
@@ -221,7 +224,7 @@ def prepare(folder, state):
     staging = folder/STAGE; staging.mkdir()
     try:
         shutil.copytree(source, staging/'world', copy_function=shutil.copy2)
-        if signature(source) != report['name_evidence']['application']['signature']:
+        if signature(source) != evidence['signature']:
             raise RuntimeError('The copied world changed while preparing name transfer. Build a fresh draft.')
         return staging
     except Exception:
