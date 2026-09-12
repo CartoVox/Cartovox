@@ -87,6 +87,21 @@ DEFAULT_HOMELAND_KM = 600.0
 MIN_HOMELAND_KM = 120.0
 MAX_HOMELAND_KM = 3000.0
 
+#: How far a pinned site may move to find land. A city placed on the canvas is
+#: placed on the canvas, not on the finished world: the heightfield is read
+#: back at the simulation's resolution and a coastline moves by a cell or two,
+#: so a dot on a headland can come back in the water. Snapping this far keeps
+#: the author's placement; further than this the point was drawn in open ocean,
+#: and the honest answer is to say so rather than to relocate the city to
+#: somewhere the author never chose.
+#:
+#: "A cell or two" is the real quantity, so the reach is stated in cells and
+#: the kilometre figure is a floor for grids fine enough that two and a half
+#: cells is less than it. A coarse diagnostic grid has coarse cells, and
+#: refusing to cross one of them there would reject every pin on the map.
+PINNED_SNAP_KM = 140.0
+PINNED_SNAP_CELLS = 2.5
+
 MAX_REALMS = 40
 MAX_CITIES = 12
 
@@ -144,6 +159,13 @@ def _normalise_realm(value: Mapping[str, Any]) -> Dict[str, Any]:
                 "radius_km": round(anno.number(
                     homeland.get("radius_km") or DEFAULT_HOMELAND_KM,
                     MIN_HOMELAND_KM, MAX_HOMELAND_KM, "homeland radius"), 1),
+                # A homeland is normally a region to found *somewhere* in, and
+                # the radius says how far that search may roam. Pinned, the
+                # point is the site itself: the author did not describe a
+                # neighbourhood, they put a city there. The radius still says
+                # how big the realm is, because reconciliation reads the ground
+                # across it; only the founding site stops being a search.
+                "pinned": bool(homeland.get("pinned")),
             }
         except (TypeError, ValueError) as exc:
             realm["warnings"].append(
@@ -202,15 +224,21 @@ def normalise(document: Any) -> Dict[str, Any]:
 # Measuring the ground a request lands on
 # ---------------------------------------------------------------------------
 
-def _homeland_mask(grid, homeland: Mapping[str, Any]) -> np.ndarray:
-    latitude = math.radians(float(homeland["lat"]))
-    longitude = math.radians(float(homeland["lon"]))
+def point_distance_km(grid, lat: float, lon: float) -> np.ndarray:
+    """Great-circle distance from one coordinate to every cell, in km."""
+    latitude = math.radians(float(lat))
+    longitude = math.radians(float(lon))
     centre = np.array([math.cos(latitude) * math.cos(longitude),
                        math.cos(latitude) * math.sin(longitude),
                        math.sin(latitude)])
     angle = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre),
                               -1.0, 1.0))
-    return angle * float(grid.radius_km) <= float(homeland["radius_km"])
+    return angle * float(grid.radius_km)
+
+
+def _homeland_mask(grid, homeland: Mapping[str, Any]) -> np.ndarray:
+    return (point_distance_km(grid, homeland["lat"], homeland["lon"])
+            <= float(homeland["radius_km"]))
 
 
 class Ground:
@@ -270,7 +298,17 @@ class Ground:
         return out
 
     def best_site(self, homeland: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
-        """The most settleable land cell inside a homeland, if any."""
+        """Where a homeland's founding hearth goes, if it can go anywhere.
+
+        A described homeland is a region: take the most settleable land in it.
+        A pinned one is a decision already made: take the land cell the author
+        pointed at, or the nearest one to it if the coast has moved under the
+        point since it was drawn. Suitability is not consulted for a pin — that
+        is the whole difference between the two, and a pin that lands on poor
+        ground is reported rather than quietly improved.
+        """
+        if homeland.get("pinned"):
+            return self.nearest_land_site(homeland["lat"], homeland["lon"])
         mask = _homeland_mask(self.grid, homeland) & self.land
         if not mask.any():
             return None
@@ -280,6 +318,31 @@ class Ground:
         working = np.where(mask, score, -1.0)
         index = int(np.argmax(working))
         return divmod(index, self.grid.w)
+
+    def snap_reach_km(self) -> float:
+        """How far a pin may travel on this grid to find land."""
+        cell_km = math.pi * float(self.grid.radius_km) / max(self.grid.h, 1)
+        return max(PINNED_SNAP_KM, PINNED_SNAP_CELLS * cell_km)
+
+    def nearest_land_site(self, lat: float, lon: float,
+                          reach_km: Optional[float] = None
+                          ) -> Optional[Tuple[int, int]]:
+        """The land cell nearest a coordinate, within the snap reach."""
+        reach_km = self.snap_reach_km() if reach_km is None else reach_km
+        distance = point_distance_km(self.grid, lat, lon)
+        working = np.where(self.land, distance, np.inf)
+        index = int(np.argmin(working))
+        if not np.isfinite(working.reshape(-1)[index]) \
+                or float(working.reshape(-1)[index]) > float(reach_km):
+            return None
+        return divmod(index, self.grid.w)
+
+    def snap_distance_km(self, lat: float, lon: float) -> Optional[float]:
+        """How far the nearest land is from a coordinate, for reporting."""
+        distance = point_distance_km(self.grid, lat, lon)
+        working = np.where(self.land, distance, np.inf)
+        best = float(working.min())
+        return None if not np.isfinite(best) else best
 
 
 # ---------------------------------------------------------------------------
@@ -538,6 +601,18 @@ def anchors(brief: Mapping[str, Any], ground: Ground) -> List[Dict[str, Any]]:
             "row": int(row),
             "column": int(column),
             "index": int(row) * int(ground.grid.w) + int(column),
+            "tier": "cradle",
+            # The name only travels with the anchor when the author put the
+            # city at a point rather than somewhere in a region; a described
+            # homeland still has its capital named by proximity afterwards,
+            # because there is no one cell it belongs to.
+            "name": (realm.get("capital") or "") if homeland.get("pinned") else "",
+            "pinned": bool(homeland.get("pinned")),
+            "moved_km": round(float(_great_circle_km(
+                float(homeland["lat"]), float(homeland["lon"]),
+                float(ground.grid.lat2d_deg[row, column]),
+                float(ground.grid.lon2d_deg[row, column]),
+                float(ground.grid.radius_km))), 1),
         })
     return out
 
@@ -608,11 +683,14 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
              for name, where in (city_sites or {}).items()
              if isinstance(where, (list, tuple)) and len(where) >= 2}
 
+    locked_names: set = set()
+
     def lock(key: str, name: Any) -> None:
         text = str(name or "").strip()
         if text and key not in entities:
             entities[key] = {"selected": text, "name": text, "kind": key.split(":")[0].rstrip("s"),
                              "source": "nation_brief", "locked": True}
+            locked_names.add(text.lower())
 
     def owner_at(record: Mapping[str, Any]) -> Optional[int]:
         if realm_grid is None:
@@ -626,6 +704,18 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
     settlements = ([(f"s{i}", rec) for i, rec in enumerate(secondary, 1)]
                    + [(f"t{i}", rec) for i, rec in enumerate(towns, 1)])
     taken: set = set()
+
+    # A settlement standing on a cell the author pinned already knows its own
+    # name, and takes it before anything is matched by proximity. This is the
+    # difference between a drawn town and a briefed one: a brief names a city
+    # the realm has somewhere, so the nearest of the realm's settlements is
+    # the best guess available, but a city drawn on the canvas *is* a place,
+    # and guessing at it would move a name the author had already placed.
+    for key, record in settlements:
+        pinned = str(record.get("pinned_name") or "").strip()
+        if pinned:
+            taken.add(key)
+            lock(f"cities:{key}", pinned)
     for index, cradle in enumerate(cradles):
         realm = by_id.get(str(cradle.get("nation_realm_id") or ""))
         if realm is None:
@@ -635,6 +725,10 @@ def resolve_name_locks(brief: Mapping[str, Any], cradles: Sequence[Mapping[str, 
         owned = [(key, rec) for key, rec in settlements
                  if key not in taken and owner_at(rec) == index]
         for city in realm.get("cities") or []:
+            # Already standing on its own pinned cell; handing the same name
+            # to a second settlement would put the town on the map twice.
+            if str(city).strip().lower() in locked_names:
+                continue
             if not owned:
                 break
             where = sites.get(str(city).strip().lower())
