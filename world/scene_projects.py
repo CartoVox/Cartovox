@@ -139,6 +139,17 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
         attach_new(item, parent_id)
         if source:
             item.update(settlement_source=True, settlement_fingerprint=digest)
+            context = source['geojson']['metadata'].get('atlas_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
+            if context.get('world_id') and context.get('world_created_at') is not None:
+                from .scene_links import choose
+                try:
+                    link = choose({'world_id': context['world_id']})
+                    if link and link['world_created_at'] == context['world_created_at']:
+                        item.update(link=link, link_revision=1)
+                except (OSError, ValueError, KeyError):
+                    # Cross-installation imports keep the complete source snapshot;
+                    # they must not bind to an unrelated world with a reused id.
+                    pass
             atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={

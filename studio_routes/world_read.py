@@ -1208,7 +1208,27 @@ def get_voxels(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_settlement_catalog(_world_id, world_dir, query, _params):
+    from world.settlement_context import catalog
+    try:
+        return JsonResponse(catalog(world_dir, query=query_value(query, 'q', ''), tier=query_value(query, 'tier', ''), offset=_integer_query(query,'offset','0'),limit=_integer_query(query,'limit','50')))
+    except (ValueError, OSError) as error:
+        return JsonResponse({'error':str(error)},400)
+
+
+def get_settlement_context(world_id, world_dir, query, _params):
+    from world.settlement_context import settlement_context
+    try:
+        return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual')))
+    except FileNotFoundError as error:
+        return JsonResponse({'error':str(error)},404)
+    except (ValueError, OSError, KeyError) as error:
+        return JsonResponse({'error':str(error)},400)
+
+
 WORLD_READ_ROUTES = (
+    _world_route("/api/worlds/{world_id}/settlement-catalog", "settlement-catalog", get_settlement_catalog),
+    _world_route("/api/worlds/{world_id}/settlement-context", "settlement-context", get_settlement_context),
     _world_route("/api/worlds/{world_id}/voxels", "voxels", get_voxels),
     _world_route("/api/worlds/{world_id}/calendar", "calendar", get_calendar),
     _world_route("/api/worlds/{world_id}/domestication", "domestication",

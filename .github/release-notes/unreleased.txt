@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Generate villages and cities from saved world settlements with paged search, seasonal terrain/climate/farming evidence and editable design suggestions. Add varied footprints and direct editing of buildings, trees, fields, roads, water and defences: move, reshape, style, label, add/delete and undo. Edited geometry stays paired with SVG/PNG/tiles, recovery and saved scenes; source evidence travels with the map. Matching world identities link automatically. Regional data guides local design; exact street-level terrain and river banks remain authored approximations.
+
 - Make settlement scenery more natural: orchard trees keep their proportions in irregular plots, crop rows follow field boundaries, woodland forms uneven groves, and useful scenery sits near buildings or fields. Continuous ground replaces the hard green circle. Wall gates now appear where roads actually cross, fixing repeated gate tiles along the perimeter. Generate a new plan to use these changes.
 
 - Enrich generated villages and towns with 28 native vector assets: layered oak, birch, pine, palm and acacia trees; varied roofs and civic landmarks; wells, carts, barrels, gardens and orchards. Groves and scenery follow the landscape and avoid occupied or wet ground. Browse the artwork in a categorized gallery, inspect it with map zoom, and retain detail in SVG/PNG, tiles and saved scenes.
