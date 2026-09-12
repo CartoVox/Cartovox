@@ -152,6 +152,17 @@ class PlanetConfig:
     summit_soft_ceiling_m: float = 6200.0      # relief compresses above this
     ridge_height_m: float = 2200.0             # swell above the abyssal plain
 
+    # --- the grain of a mountain belt -------------------------------------
+    # A belt built as one distance-decayed hump is a sausage, and a sausage is
+    # what a reader calls a blob. Real orogens are a comb of ranges running
+    # parallel to the front -- Occidental, Central and Oriental in the Andes,
+    # the whole Valley-and-Ridge -- separated by longitudinal valleys, and the
+    # flanks between them are cut to pieces by their own drainage.
+    range_spacing_km: float = 128.0     # across-strike spacing of sub-ranges
+    range_relief_share: float = 0.46    # how deep the comb cuts into belt height
+    dissection_m: float = 1800.0        # valley depth carved into an upland
+    dissection_scale: float = 105.0     # its wavelength (higher = finer)
+
     # How far each boundary type's signal reaches, km
     collision_reach_km: float = 620.0
     subduction_reach_km: float = 430.0
@@ -756,6 +767,10 @@ LIMITS = {
     "rift_segment_scale": (1.0, 200.0),
     "rift_sill_floor": (0.0, 0.55),
     "rift_sill_uplift_m": (0.0, 4000.0),
+    "range_spacing_km": (30.0, 600.0),
+    "range_relief_share": (0.0, 0.9),
+    "dissection_m": (0.0, 3000.0),
+    "dissection_scale": (8.0, 400.0),
     "land_break_m": (0.0, 3000.0),
     "land_break_scale": (4.0, 400.0),
     "land_break_reach_km": (0.0, 3000.0),

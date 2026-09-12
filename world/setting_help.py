@@ -848,6 +848,27 @@ DEFINITIONS: Dict[str, str] = {
     "collision_reach_km": "How far inland a continental collision raises "
                           "ground. Wider makes broad plateaux; narrower makes "
                           "a single sharp range.",
+    "range_spacing_km": "How far apart the parallel ranges inside a mountain "
+                        "belt sit — the Andes' three cordilleras, or the "
+                        "ridges of a fold belt. Wider gives a belt two or "
+                        "three great ranges; narrower gives it many. A grid "
+                        "too coarse to draw the spacing asked for widens it "
+                        "rather than deliver one-cell ridges.",
+    "range_relief_share": "How deeply the valleys between those ranges cut "
+                          "into the belt. 0 collapses the belt back to a "
+                          "single smooth swell; high values give deep "
+                          "intermontane basins between sharp ranges. The "
+                          "belt keeps its height either way — the ranges "
+                          "rise by what the basins fall.",
+    "dissection_m": "How far the ridges and valleys carved into high ground "
+                    "stand apart, top to bottom. This is what stops a "
+                    "mountain reading as a dome. It is scaled by how much "
+                    "rock the tectonics piled up, so plains and cratons are "
+                    "untouched however high they lie.",
+    "dissection_scale": "How fine that grain is. Higher means shorter "
+                        "valleys packed closer together; the grid's own "
+                        "resolution caps it, because ridges finer than a few "
+                        "cells render as speckle rather than as ground.",
     "ridge_reach_km": "How far a mid-ocean ridge's swell spreads either side "
                       "of its axis.",
     "trench_reach_km": "How wide a trench is across.",
