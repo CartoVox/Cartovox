@@ -1402,3 +1402,60 @@ def test_occupied_realm_canon_guides_and_applies_atomic_swap(atlas_page,tmp_path
     assert saved['realms'][2]['motto']=='We endure'
     assert saved['realms'][2]['ruler']['name']=='Queen Author'
     assert authored_bytes(source)==source_before
+
+
+def test_culture_faith_and_place_canon_review_and_accept(atlas_page,tmp_path):
+    from tests.test_rebuild_canon import broader_overrides,install_broader_lore
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    atomic_write_json(str(source/'lore_overrides.json'),broader_overrides())
+    state=identity_fixture(atlas_page);target=drafts._folder(source,state['id'])/'world'
+    install_broader_lore(target)
+    state=drafts._read(drafts._folder(source,state['id']));state['report']=drafts.compare(source,target)
+    drafts._write(drafts._folder(source,state['id']),state);source_before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    refs=reference_panel(identity_panel(page))
+    choices=[
+        ('lore_overrides.json#/cultures/culture_1','culture','Culture · Culture 1','culture_3','Environment 3','Hearth: Hearth 3'),
+        ('lore_overrides.json#/religions/religion_1','faith','Faith · Faith 1','religion_2','Faith 2','Sacred site: Site 2'),
+        ('lore_overrides.json#/places_of_power/poi_1','place of power','Place of power · Power 1','poi_3','kind 3','Location: 3.0°N'),
+    ]
+    for location,singular,heading,target,query,anchor in choices:
+        row=application_row(refs,location)
+        assert heading in row.locator(':scope > summary').inner_text()
+        row.get_by_label(f'Find a destination {singular}',exact=True).fill(query)
+        row.get_by_label(f'Destination {singular}',exact=True).select_option(target)
+        row.get_by_text(anchor,exact=False).wait_for()
+        row.get_by_role('button',name=f'Include {singular} canon transfer',exact=True).click()
+        application_row(refs,location).get_by_role(
+            'button',name=f'Keep canon at copied {singular}',exact=True).wait_for()
+    status=refs.get_by_role('status',name='Reference selections').inner_text()
+    assert '3 canon transfers' in status and '1 culture' in status
+    assert '1 faith' in status and '1 place of power' in status
+    with page.expect_download() as event:
+        refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert exported['canon_transfer_counts']=={
+        'cultures':1,'religions':1,'places_of_power':1}
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    refs=reference_panel(identity_panel(page));row=application_row(
+        refs,'lore_overrides.json#/places_of_power/poi_1')
+    assert row.get_by_label('Destination place of power',exact=True).input_value()=='poi_3'
+    assert not row.locator('.canon-field-preview').evaluate('el=>el.open')
+    row.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'broader-canon-review.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    modal=page.locator('#text-input-modal')
+    assert '3 reviewed canon transfers are included' in modal.inner_text()
+    assert 'generated and measured anchors stay with their entities' in modal.inner_text().lower()
+    modal.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for(timeout=30000)
+    result=source.parent/state['target_id'];saved=read_json(str(result/'world_lore.json'))
+    assert saved['cultures'][2]['architecture'].startswith('Courtyards')
+    assert saved['cultures'][2]['primary_hearth']=='Hearth 3'
+    assert saved['religions'][1]['commandment'].startswith('Return a light')
+    assert saved['religions'][1]['sacred_site']=='Site 2'
+    assert saved['places_of_power'][2]['rumored_relic']=='The upstream key'
+    assert saved['places_of_power'][2]['system']['source']=='generated source 3'
+    assert authored_bytes(source)==source_before

@@ -78,7 +78,15 @@ def decorate(report, selections, applied=False):
     report['applied_count'] = len(selected) if applied else 0
     if applied:
         for row in selected:
-            row.update(status='applied', selectable=False, explanation=(('Archived the released authored records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row.get('name_resolution') == 'release' else 'Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.') if row['kind'] == 'author_name' else 'Applied the reviewed ruler/motto transfer and rebuilt lore in the saved copy. Realm identity was not inferred.' if row['kind']=='canon' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
+            if row['kind'] == 'author_name':
+                explanation = ('Archived the released authored records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row.get('name_resolution') == 'release' else 'Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.')
+            elif row['kind'] == 'canon':
+                singular = (row.get('canon_review') or {}).get('singular', 'realm')
+                explanation = (f'Applied the reviewed {singular} canon fields and rebuilt lore in the saved copy. '
+                               f'Generated and measured {singular} anchors stayed with their entities.')
+            else:
+                explanation = 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'
+            row.update(status='applied', selectable=False, explanation=explanation)
     return report
 
 

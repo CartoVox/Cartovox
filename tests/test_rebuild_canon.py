@@ -1,4 +1,4 @@
-"""Explicit realm canon choices apply only inside the rebuilt-copy transaction."""
+"""Explicit authored-canon choices apply only inside the rebuilt-copy transaction."""
 import json
 import pytest
 from tests.test_rebuild_identity import source,prepared,decide
@@ -23,6 +23,78 @@ def fixture(source,monkeypatch,occupied=False):
     atomic_write_json(str(target/'world_lore.json'),lore)
     state=drafts._read(folder);state['report']=drafts.compare(folder/'before',target);drafts._write(folder,state)
     return folder,state
+
+
+def broader_overrides():
+    return {
+        'cultures': {'culture_1': {
+            'architecture': 'Courtyards woven from living willow.',
+            'burial': 'River-stone cairns face the spring thaw.',
+            'primary_hearth': 'The authored old hearth',
+        }},
+        'religions': {'religion_1': {
+            'domain': 'tides and safe returns',
+            'commandment': 'Return a light for every voyage.',
+            'sacred_site': 'The authored old shrine',
+        }},
+        'places_of_power': {'poi_1': {
+            'origin_legend': 'A fallen star opened the first door.',
+            'rumored_relic': 'The upstream key',
+            'system': {'cost': 'A cherished memory.', 'failure_mode': 'The river reverses.',
+                       'source': 'The authored old source'},
+            'lat': 88.0,
+        }},
+    }
+
+
+def install_broader_lore(target):
+    names = {'world': 'Test', 'cities': {'C1': 'Alpha', 'C2': 'Beta', 'C3': 'Gamma'}}
+    lore = {
+        'world_name': 'Test',
+        'realms': [dict(id=f'realm_{i}', name=f'Realm {i}', capital=capital,
+                        government_type='Council', government_desc='A council.',
+                        strategic_strength='Walls', strategic_vulnerability='Imports',
+                        allies=[], rivals=[], disputes=[], motto=f'Generated {i}',
+                        ruler={'name': f'Ruler {i}', 'title': 'Warden'})
+                   for i, capital in enumerate(['Alpha', 'Beta', 'Gamma'], 1)],
+        'cultures': [dict(id=f'culture_{i}', name=f'Culture {i}', demonym=f'Culture {i}',
+                          primary_hearth=f'Hearth {i}', environment=f'Environment {i}',
+                          archetype=f'Archetype {i}', philosophy=f'Philosophy {i}',
+                          architecture=f'Generated architecture {i}', attire=None,
+                          diet=None, taboos=None, military=None, burial=None)
+                     for i in range(1, 4)],
+        'religions': [dict(id=f'religion_{i}', name=f'Faith {i}',
+                           sacred_site=f'Site {i}', domain=f'Generated domain {i}',
+                           holy_symbol=None, clergy_title=None, primary_doctrine=None,
+                           commandment=None)
+                      for i in range(1, 4)],
+        'places_of_power': [dict(id=f'poi_{i}', name=f'Power {i}', kind=f'kind {i}',
+                                 location=f'{i}.0°N', lat=float(i), lon=float(i),
+                                 extent_km2=100 * i,
+                                 origin_legend=f'Generated legend {i}',
+                                 supernatural_phenomenon=f'Generated phenomenon {i}',
+                                 rumored_relic=None,
+                                 system={'source': f'generated source {i}',
+                                         'cost': f'generated cost {i}',
+                                         'constraint': f'generated constraint {i}',
+                                         'failure_mode': None,
+                                         'physical_consequence': f'measured consequence {i}'})
+                            for i in range(1, 4)],
+    }
+    save_generated_names(str(target), names)
+    save_generated_lore(str(target), lore, generated_names=names, names_used=names)
+    summary = read_json(str(target/'world_summary.json')); summary.update(names=names, lore=lore)
+    atomic_write_json(str(target/'world_summary.json'), summary)
+    atomic_write_json(str(target/'world_lore.json'), lore)
+
+
+def broader_fixture(source, monkeypatch):
+    atomic_write_json(str(source/'lore_overrides.json'), broader_overrides())
+    folder, state = prepared(source, monkeypatch); target = folder/'world'
+    install_broader_lore(target)
+    state = drafts._read(folder); state['report'] = drafts.compare(folder/'before', target)
+    drafts._write(folder, state)
+    return folder, state
 
 
 def choose(source,state,target='realm_3',version=None,location=LOCATION):
@@ -97,6 +169,112 @@ def test_occupied_destination_can_form_chain_to_empty_realm(source,monkeypatch):
     overrides=read_json(str(target/'lore_overrides.json'))['realms']
     assert overrides['realm_2']['motto']=='Already authored'
     assert overrides['realm_3']['motto']=='We endure'
+
+
+def test_culture_faith_and_place_canon_move_without_generated_anchors(source, monkeypatch):
+    folder, state = broader_fixture(source, monkeypatch); before = _fingerprints(folder/'world')
+    report = impact(source, state)
+    culture = next(row for row in report['rows'] if row['location'].endswith('/cultures/culture_1'))
+    faith = next(row for row in report['rows'] if row['location'].endswith('/religions/religion_1'))
+    power = next(row for row in report['rows'] if row['location'].endswith('/places_of_power/poi_1'))
+    assert culture['canon_review']['remaining_fields'] == ['primary_hearth']
+    assert faith['canon_review']['remaining_fields'] == ['sacred_site']
+    assert power['canon_review']['remaining_fields'] == ['lat', 'system.source']
+    assert culture['canon_review']['options'][1]['context'][0] == {'label': 'Hearth', 'value': 'Hearth 3'}
+    choose(source, state, 'culture_3', location=culture['location'])
+    choose(source, state, 'religion_2', location=faith['location'])
+    choose(source, state, 'poi_3', location=power['location'])
+    report = impact(source, state)
+    assert report['blocked_count'] == 0 and report['canon_transfer_count'] == 3
+    assert report['canon_transfer_counts'] == {
+        'cultures': 1, 'religions': 1, 'places_of_power': 1}
+    assert _fingerprints(folder/'world') == before
+    drafts.act(source, state['id'], 'accept'); target = source.parent/state['target_id']
+    overrides = read_json(str(target/'lore_overrides.json'))
+    assert overrides['cultures']['culture_1'] == {'primary_hearth': 'The authored old hearth'}
+    assert overrides['cultures']['culture_3']['architecture'].startswith('Courtyards')
+    assert overrides['religions']['religion_1'] == {'sacred_site': 'The authored old shrine'}
+    assert overrides['religions']['religion_2']['commandment'].startswith('Return a light')
+    assert overrides['places_of_power']['poi_1'] == {
+        'system': {'source': 'The authored old source'}, 'lat': 88.0}
+    assert overrides['places_of_power']['poi_3']['system'] == {
+        'cost': 'A cherished memory.', 'failure_mode': 'The river reverses.'}
+    lore = read_json(str(target/'world_lore.json'))
+    assert lore['cultures'][2]['architecture'].startswith('Courtyards')
+    assert lore['cultures'][2]['primary_hearth'] == 'Hearth 3'
+    assert lore['religions'][1]['domain'] == 'tides and safe returns'
+    assert lore['religions'][1]['sacred_site'] == 'Site 2'
+    assert lore['places_of_power'][2]['origin_legend'].startswith('A fallen star')
+    assert lore['places_of_power'][2]['system']['source'] == 'generated source 3'
+    assert lore['places_of_power'][2]['lat'] == 3.0
+    moves = read_json(str(target/canon.FILE))['reviews'][0]['moves']
+    assert {move['bucket'] for move in moves} == {'cultures', 'religions', 'places_of_power'}
+
+
+def test_occupied_culture_canon_uses_same_reviewed_chain(source, monkeypatch):
+    folder, state = broader_fixture(source, monkeypatch)
+    for directory in (source, folder/'before', folder/'world'):
+        value = read_json(str(directory/'lore_overrides.json'))
+        value['cultures']['culture_3'] = {'architecture': 'The hill archive.'}
+        atomic_write_json(str(directory/'lore_overrides.json'), value)
+    stored = drafts._read(folder); stored['report'] = drafts.compare(folder/'before', folder/'world')
+    stored['source_signature'] = drafts.signature(source); drafts._write(folder, stored)
+    first = 'lore_overrides.json#/cultures/culture_1'
+    second = 'lore_overrides.json#/cultures/culture_3'
+    choose(source, state, 'culture_3', location=first)
+    row = next(row for row in impact(source, state)['rows'] if row['location'] == first)
+    assert row['canon_review']['required_owners'] == [{
+        'key': 'culture_3', 'label': 'Culture culture_3', 'location': second}]
+    choose(source, state, 'culture_2', location=second)
+    report = impact(source, state)
+    assert report['blocked_count'] == 0 and report['canon_coordinated_count'] == 1
+    drafts.act(source, state['id'], 'accept'); target = source.parent/state['target_id']
+    overrides = read_json(str(target/'lore_overrides.json'))['cultures']
+    assert overrides['culture_2']['architecture'] == 'The hill archive.'
+    assert overrides['culture_3']['architecture'].startswith('Courtyards')
+
+
+def test_malformed_nested_destination_cannot_be_overwritten(source, monkeypatch):
+    folder, state = broader_fixture(source, monkeypatch)
+    for directory in (source, folder/'before', folder/'world'):
+        value = read_json(str(directory/'lore_overrides.json'))
+        value['places_of_power']['poi_3'] = {'system': 'unsupported legacy value'}
+        atomic_write_json(str(directory/'lore_overrides.json'), value)
+    stored = drafts._read(folder); stored['report'] = drafts.compare(folder/'before', folder/'world')
+    stored['source_signature'] = drafts.signature(source); drafts._write(folder, stored)
+    location = 'lore_overrides.json#/places_of_power/poi_1'
+    row = next(row for row in impact(source, state)['rows'] if row['location'] == location)
+    option = next(option for option in row['canon_review']['options'] if option['id'] == 'poi_3')
+    assert option['blocked'] and set(option['occupied_fields']) == {
+        'system.cost', 'system.failure_mode'}
+    with pytest.raises(ValueError, match='empty or can join'):
+        choose(source, state, 'poi_3', location=location)
+    assert read_json(str(folder/'world'/'lore_overrides.json'))[
+        'places_of_power']['poi_3']['system'] == 'unsupported legacy value'
+
+
+def test_older_realm_only_evidence_remains_reviewable(source, monkeypatch):
+    folder, state = fixture(source, monkeypatch); stored = drafts._read(folder)
+    current = stored['report']['references']['canon_evidence']
+    bucket = current['buckets']['realms']
+    legacy_records = []
+    for row in bucket['records']:
+        capital = next((item['value'] for item in row['context']
+                        if item['label'] == 'Capital'), '')
+        legacy_records.append(dict(id=row['id'], name=row['name'],
+                                   capital=capital, fields=row['fields']))
+    stored['report']['references']['canon_evidence'] = {
+        'version': 1, 'signature': current['signature'],
+        'realms': legacy_records, 'overrides': bucket['overrides'],
+        'items': bucket['items']}
+    drafts._write(folder, stored)
+    row = next(row for row in impact(source, state)['rows'] if row['location'] == LOCATION)
+    assert row['canon_review']['options'][1]['context'] == [
+        {'label': 'Capital', 'value': 'Gamma'}]
+    choose(source, state); drafts.act(source, state['id'], 'accept')
+    target = source.parent/state['target_id']
+    assert read_json(str(target/'lore_overrides.json'))['realms']['realm_3']['motto'] == 'We endure'
+    assert read_json(str(target/canon.FILE))['version'] == canon.ARCHIVE_VERSION
 
 
 @pytest.mark.parametrize('case',['stale','baseline','version','unknown','same','legacy'])
