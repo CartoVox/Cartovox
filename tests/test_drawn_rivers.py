@@ -133,6 +133,102 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         self.assertAlmostEqual(centred["homeland"]["lon"], 0.0, places=3)
         self.assertFalse(centred["capital"])
 
+    def test_evaluate_realms_splits_the_ground_it_did_not_hold(self):
+        # Held, wilderness and rival must add up to the drawn ground, or an
+        # author with a low share cannot tell which remedy they need.
+        realm_grid = np.full((36, 72), -1, dtype=np.int32)
+        land = np.zeros((36, 72), dtype=bool)
+        land[10:26, 20:44] = True
+        realm_grid[10:26, 20:32] = 0        # Vael holds the west half
+        realm_grid[10:26, 32:38] = 1        # a neighbour the next quarter
+        # 38:44 stays land nobody rules.
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-80, 40], [40, 40], [40, -40], [-80, -40]]}]
+        report = dr.evaluate_realms(realms, realm_grid,
+                                    {"C1": "Vael", "C2": "Skell"}, land=land)
+        row = report["realms"][0]
+        self.assertEqual(row["land_cells"], int(land.sum()))
+        self.assertEqual(row["held_cells"] + row["wilderness_cells"]
+                         + row["rival_cells"], row["land_cells"])
+        self.assertAlmostEqual(
+            row["coverage_share"] + row["wilderness_share"] + row["rival_share"],
+            1.0, places=3)
+        self.assertAlmostEqual(row["coverage_share"], 0.5, places=3)
+        self.assertAlmostEqual(row["rival_share"], 0.25, places=3)
+        self.assertAlmostEqual(row["wilderness_share"], 0.25, places=3)
+
+    def test_realm_claims_follow_the_seat_that_carries_the_name(self):
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-20, 10], [20, 10], [20, -10], [-20, -10]]},
+                  {"name": "Nobody", "colour": "#000000",
+                   "points": [[100, 10], [140, 10], [140, -10], [100, -10]]}]
+        seats = [{"nation_realm_name": "Skell"}, {"nation_realm_name": "Vael"}]
+        claims = dr.realm_claims(realms, seats, (36, 72))
+        self.assertIsNotNone(claims)
+        self.assertEqual(int(claims[16, 34]), 1, "Vael's border claims for seat 1")
+        self.assertEqual(int(claims[16, 2]), -1, "outside any border is unclaimed")
+        self.assertEqual(int(claims[16, 64]), -1,
+                         "a border whose realm was never founded claims nothing")
+        # No seat carries any drawn name: the flood runs exactly as before.
+        self.assertIsNone(dr.realm_claims(realms, [{"nation_realm_name": "Other"}],
+                                          (36, 72)))
+        self.assertIsNone(dr.realm_claims(realms, [], (36, 72)))
+
+    def test_a_drawn_capital_pins_its_homeland_and_a_described_one_does_not(self):
+        # The whole difference between the two: a brief describes a region to
+        # found somewhere in, a canvas dot is the site itself.
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-20, 20], [20, 20], [20, -20], [-20, -20]]}]
+        cities = [{"name": "Aurum", "kind": "capital", "realm": "Vael",
+                   "lon": 1.0, "lat": 2.0}]
+        pinned = dr.brief_from_drawing(realms, cities)[0]
+        self.assertTrue(pinned["homeland"]["pinned"])
+        # The radius still describes the realm, because reconciliation reads
+        # the ground across it; only the founding site stops being a search.
+        self.assertGreater(pinned["homeland"]["radius_km"], 100.0)
+        described = dr.brief_from_drawing(realms, [])[0]
+        self.assertFalse(described["homeland"]["pinned"])
+
+    def test_a_drawn_town_anchors_the_cell_it_was_drawn_on(self):
+        from world.nation_brief import Ground
+        from world.sphere import Grid
+
+        grid = Grid(72, 36, 6371.0)
+        land = np.zeros((36, 72), dtype=bool)
+        land[14:22, 30:42] = True          # a block of land around 0N, 0E
+        # Suitability peaks a long way from the drawn dot: a pin must not be
+        # tempted by it, which is what separates this from `best_site`.
+        suitability = np.zeros((36, 72))
+        suitability[15, 40] = 1.0
+        ground = Ground(grid, land, suitability=suitability)
+
+        cities = [{"name": "Brack", "kind": "town", "realm": "Vael",
+                   "lon": -20.0, "lat": 10.0},
+                  {"name": "Aurum", "kind": "capital", "realm": "Vael",
+                   "lon": 0.0, "lat": 0.0}]
+        anchors = dr.town_anchors(cities, ground)
+        self.assertEqual([row["name"] for row in anchors], ["Brack"],
+                         "a capital travels as its realm's homeland, not twice")
+        row = anchors[0]
+        self.assertEqual(row["tier"], "secondary")
+        self.assertTrue(row["pinned"])
+        self.assertLess(abs(float(grid.lat2d_deg[row["row"], row["column"]]) - 10.0), 6.0)
+        self.assertLess(abs(float(grid.lon2d_deg[row["row"], row["column"]]) + 20.0), 6.0)
+        self.assertLess(row["moved_km"], 400.0)
+
+    def test_a_town_drawn_in_open_water_is_dropped_rather_than_relocated(self):
+        from world.nation_brief import Ground
+        from world.sphere import Grid
+
+        grid = Grid(72, 36, 6371.0)
+        land = np.zeros((36, 72), dtype=bool)
+        land[2, 2] = True                   # one cell, on the far side
+        ground = Ground(grid, land)
+        anchors = dr.town_anchors(
+            [{"name": "Adrift", "kind": "town", "realm": "", "lon": 0.0, "lat": 0.0}],
+            ground)
+        self.assertEqual(anchors, [])
+
     def test_city_sites_are_read_back_from_the_recipe(self):
         with tempfile.TemporaryDirectory() as world_dir:
             self.assertEqual(dr.city_sites_from_recipe(world_dir), {})

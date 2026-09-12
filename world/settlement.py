@@ -22,7 +22,7 @@ from .biomes import BIOME_INDEX
 
 class Settlements:
     def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
-                 fantasy=None, surface=None):
+                 fantasy=None, surface=None, drawn_realms=None):
         self.g = grid
         self.cfg = cfg
         self.elev = elev
@@ -32,6 +32,9 @@ class Settlements:
         self.civ = civ
         self.fant = fantasy
         self.surface = surface
+        # Borders the author drew on the canvas, if any. They bias the realm
+        # flood; they do not draw the frontier. See `build_realms`.
+        self.drawn_realms = list(drawn_realms or [])
 
     @staticmethod
     def _place_roles(civilization):
@@ -250,6 +253,24 @@ class Settlements:
 
     # ------------------------------------------------------------------
 
+    def _drawn_claims(self, coarsen, shape):
+        """The drawn borders on the realm flood's own coarse grid.
+
+        Nearest-neighbour, never averaged: a claim is a realm index, and the
+        mean of two realm indices is a third realm that does not exist.
+        """
+        if not self.drawn_realms or not getattr(self, "realm_seats", None):
+            return None
+        from .drawn_rivers import realm_claims
+        claims = realm_claims(self.drawn_realms, self.realm_seats,
+                              self.land.shape)
+        if claims is None:
+            return None
+        height, width = shape
+        rows = np.minimum(np.arange(height) * coarsen, claims.shape[0] - 1)
+        columns = np.minimum(np.arange(width) * coarsen, claims.shape[1] - 1)
+        return claims[np.ix_(rows, columns)]
+
     def build_realms(self):
         """
         Grow a realm outward from each hearth by travel cost.
@@ -294,6 +315,25 @@ class Settlements:
             owner[y, x] = i
             heapq.heappush(pq, (start, y, x, i))
 
+        # A border drawn on the canvas, where the author has one. It does not
+        # draw the frontier: the flood still runs on travel cost from the same
+        # hearths, and a realm that cannot reach ground it was drawn still does
+        # not hold it. What the border changes is price. Ground inside your own
+        # drawn border is cheap to hold and ground inside somebody else's is
+        # dear, which is what a border *is* — not a line on the map but the
+        # reason the next valley is somebody else's problem.
+        #
+        # Without this the drawn border reached the solver only as the homeland
+        # point its capital sat on, so a realm drawn across a continent was
+        # seeded in the right place and then took whatever share of it the
+        # greedy flood happened to leave. On the measured world this was built
+        # against, the realm held 10.3% of its own drawn ground and a stranger
+        # held the rest of it.
+        claims = self._drawn_claims(k, (h, w))
+        hold = float(np.clip(getattr(cfg, "drawn_realm_hold", 1.0), 0.0, 1.0))
+        mine_cost = 1.0 - 0.55 * hold
+        theirs_cost = 1.0 + 2.4 * hold
+
         steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
                  (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
         while pq:
@@ -305,7 +345,14 @@ class Settlements:
                 nx = (x + dx) % w
                 if ny < 0 or ny >= h:
                     continue
-                nd = dcur + cc[ny, nx] * mul
+                price = mul
+                if claims is not None:
+                    claimed = int(claims[ny, nx])
+                    if claimed == who:
+                        price = mul * mine_cost
+                    elif claimed >= 0:
+                        price = mul * theirs_cost
+                nd = dcur + cc[ny, nx] * price
                 if nd < dist[ny, nx] and nd < cfg.realm_max_cost:
                     dist[ny, nx] = nd
                     owner[ny, nx] = who

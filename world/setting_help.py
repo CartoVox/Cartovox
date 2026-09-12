@@ -848,6 +848,17 @@ DEFINITIONS: Dict[str, str] = {
     "collision_reach_km": "How far inland a continental collision raises "
                           "ground. Wider makes broad plateaux; narrower makes "
                           "a single sharp range.",
+    "drawn_realm_hold": "How hard a border you drew on the canvas holds its "
+                        "ground. It changes the price, not the line: ground "
+                        "inside your border is cheap for that realm to hold "
+                        "and dear for anyone else, but territory still grows "
+                        "by travel cost from the hearths the world actually "
+                        "has, so a realm that cannot reach ground you drew "
+                        "for it still will not hold it. 0 ignores your "
+                        "borders and settles the world as if you had drawn "
+                        "none. The world report says, border by border, how "
+                        "much of your ground the realm took, how much a "
+                        "neighbour took, and how much nobody rules.",
     "range_spacing_km": "How far apart the parallel ranges inside a mountain "
                         "belt sit — the Andes' three cordilleras, or the "
                         "ridges of a fold belt. Wider gives a belt two or "

@@ -186,6 +186,13 @@ class PlanetConfig:
     rift_sill_floor: float = 0.18            # how deep the trough is *at* a sill
     rift_sill_uplift_m: float = 420.0  # structural high between grabens
 
+    # How hard a border drawn on the canvas holds its ground. 0 ignores the
+    # drawn borders entirely and the realm flood runs as it does on a world
+    # nobody drew; 1 makes your own drawn ground cheap to hold and somebody
+    # else's dear. It biases the flood, it does not draw the frontier: a realm
+    # that cannot reach ground it was drawn still does not hold it.
+    drawn_realm_hold: float = 1.0
+
     # Narrow, near-waterline land is broken into chains: the simulation does
     # not resolve the cross-valleys that do it in reality.
     land_break_m: float = 260.0        # amplitude of the added detail
@@ -767,6 +774,7 @@ LIMITS = {
     "rift_segment_scale": (1.0, 200.0),
     "rift_sill_floor": (0.0, 0.55),
     "rift_sill_uplift_m": (0.0, 4000.0),
+    "drawn_realm_hold": (0.0, 1.0),
     "range_spacing_km": (30.0, 600.0),
     "range_relief_share": (0.0, 0.9),
     "dissection_m": (0.0, 3000.0),

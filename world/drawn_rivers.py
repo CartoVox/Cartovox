@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -370,9 +370,18 @@ def polygon_area_km2(points: Sequence[Sequence[float]],
 
 
 def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
-                    realm_names: Mapping[str, Any]) -> Dict[str, Any]:
-    """How much of each drawn border the solved realm of that name holds."""
+                    realm_names: Mapping[str, Any],
+                    land: Optional[np.ndarray] = None) -> Dict[str, Any]:
+    """How much of each drawn border the solved realm of that name holds.
+
+    With `land`, the denominator is every land cell inside the border, so the
+    share answers the author's actual question: of the ground I drew, how much
+    is mine? Without it the denominator is the ground somebody rules, which
+    quietly excuses the wilderness inside a border and reads several points
+    higher for it.
+    """
     owners = np.asarray(realm_grid)
+    land = None if land is None else np.asarray(land, dtype=bool)
     height, width = owners.shape
     by_name: Dict[str, int] = {}
     index_to_name: Dict[int, str] = {}
@@ -386,8 +395,11 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
         mask = polygon_mask(realm.get("points") or [], width, height)
         cells = int(mask.sum())
         owner = by_name.get(str(realm.get("name") or "").strip().lower())
+        if land is not None:
+            mask = mask & land
+            cells = int(mask.sum())
         inside = owners[mask] if cells else owners[:0]
-        land_cells = int((inside >= 0).sum())
+        land_cells = int(inside.size) if land is not None else int((inside >= 0).sum())
         held = int((inside == owner).sum()) if owner is not None else 0
         dominant = None
         if land_cells:
@@ -395,6 +407,14 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
             top = int(values[int(np.argmax(counts))])
             dominant = index_to_name.get(top, f"realm {top + 1}")
         share = held / land_cells if land_cells else 0.0
+        # Ground the realm did not take went one of two ways, and they call for
+        # opposite remedies: to nobody, because the wilderness share leaves a
+        # set fraction of every world outside anyone's writ, or to a neighbour
+        # the settlement model founded inside the border. Reporting one number
+        # for both left an author with a low share and no idea whether to draw
+        # a smaller country or to expect fewer of them.
+        wilderness = int((inside < 0).sum()) if land_cells else 0
+        rival = max(0, land_cells - held - wilderness)
         rows.append({
             "index": position,
             "name": realm.get("name"),
@@ -402,6 +422,11 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
             "land_cells": land_cells,
             "held_cells": held,
             "coverage_share": round(share, 4),
+            "wilderness_cells": wilderness,
+            "wilderness_share": (round(wilderness / land_cells, 4)
+                                 if land_cells else 0.0),
+            "rival_cells": rival,
+            "rival_share": round(rival / land_cells, 4) if land_cells else 0.0,
             "honoured": bool(owner is not None and share >= REALM_COVERAGE_SHARE),
             "placed": owner is not None,
             "dominant": dominant,
@@ -411,16 +436,20 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
         "honoured_count": sum(1 for row in rows if row["honoured"]),
         "threshold": REALM_COVERAGE_SHARE,
         "realms": rows,
-        "note": ("A drawn border became a homeland anchor in the nation brief: "
-                 "the realm was seeded inside it and its territory then grew "
-                 "by travel cost like every other realm's. These shares say "
-                 "how much of the drawn ground the solved realm holds. Nothing "
+        "note": ("A drawn border seeds its realm and then makes its own ground "
+                 "cheap for that realm to hold and dear for anyone else. The "
+                 "territory still grows by travel cost from the hearths the "
+                 "world actually has, so a border is a price and not a line: "
+                 "`rival_share` is ground a neighbour founded inside it took, "
+                 "`wilderness_share` is ground the wilderness setting leaves "
+                 "outside anyone's writ. Nothing "
                  "was forced."),
     }
 
 
 def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
-                                names: Mapping[str, Any]) -> Dict[str, Any] | None:
+                                names: Mapping[str, Any],
+                                land: Any = None) -> Dict[str, Any] | None:
     path = os.path.join(world_dir, "terrain_import_recipe.json")
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -432,7 +461,231 @@ def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
     if not realms or realm_grid is None:
         return None
     return evaluate_realms(realms, np.asarray(realm_grid),
-                           (names or {}).get("realms") or {})
+                           (names or {}).get("realms") or {}, land=land)
+
+
+def town_anchors(cities: Sequence[Mapping[str, Any]], ground) -> List[Dict[str, Any]]:
+    """Settlement anchors for every drawn city that is not a capital.
+
+    A drawn capital already reaches the settlement model as its realm's
+    pinned homeland. A drawn *town* reached it as nothing at all: the name
+    travelled, was attached afterwards to whichever of the realm's simulated
+    settlements happened to lie nearest, and the place the author actually
+    chose was never built on. So a world came back with the author's names
+    scattered across the model's own towns — the right words in the wrong
+    places, which is worse than either.
+
+    Each one becomes a second-tier anchor on the land cell nearest where it
+    was drawn. Second tier, not founding: the author marked a town, and a
+    town that quietly outranked every hearth the model chose would be a
+    different request from the one they made.
+    """
+    out: List[Dict[str, Any]] = []
+    for city in cities:
+        if str(city.get("kind") or "town") == "capital":
+            continue
+        site = ground.nearest_land_site(city["lat"], city["lon"])
+        if site is None:
+            continue
+        row, column = site
+        out.append({
+            "realm": str(city.get("realm") or ""),
+            "id": None,
+            "row": int(row),
+            "column": int(column),
+            "index": int(row) * int(ground.grid.w) + int(column),
+            "tier": "secondary",
+            "name": str(city.get("name") or ""),
+            "pinned": True,
+            "moved_km": round(_haversine_km(
+                float(city["lat"]), float(city["lon"]),
+                float(ground.grid.lat2d_deg[row, column]),
+                float(ground.grid.lon2d_deg[row, column]),
+                float(ground.grid.radius_km)), 1),
+        })
+    return out
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float,
+                  radius_km: float) -> float:
+    a, b = math.radians(lat1), math.radians(lat2)
+    d = math.radians(lon2 - lon1)
+    cos = math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(d)
+    return float(math.acos(max(-1.0, min(1.0, cos))) * radius_km)
+
+
+def realm_claims(realms: Sequence[Mapping[str, Any]], seats: Sequence[Any],
+                 shape: Tuple[int, int]) -> Optional[np.ndarray]:
+    """Which drawn realm claims each cell, as an index into `seats`.
+
+    `seats` is the realm-growth seed list in its own order; a drawn border
+    claims ground for whichever seat carries its name. A border whose realm
+    found no seat claims nothing: the author drew a country the settlement
+    model never founded, and pretending otherwise would hand its ground to a
+    stranger.
+
+    -1 means unclaimed, which is most of a world and is exactly how the realm
+    flood behaved everywhere before there were drawn borders at all.
+    """
+    height, width = int(shape[0]), int(shape[1])
+    index_by_name: Dict[str, int] = {}
+    for index, seat in enumerate(seats):
+        name = str((seat or {}).get("nation_realm_name") or "").strip().lower()
+        if name and name not in index_by_name:
+            index_by_name[name] = index
+    claims = np.full((height, width), -1, dtype=np.int16)
+    marked = False
+    for realm in realms:
+        index = index_by_name.get(str(realm.get("name") or "").strip().lower())
+        if index is None:
+            continue
+        mask = polygon_mask(realm.get("points") or [], width, height)
+        if not mask.any():
+            continue
+        # First border wins an overlap. Two drawn realms claiming one cell is
+        # an author contradiction, and resolving it by draw order is at least
+        # a rule they can see, where "whichever the raster wrote last" is not.
+        claims = np.where((claims < 0) & mask, np.int16(index), claims)
+        marked = True
+    return claims if marked else None
+
+
+def drawn_realms_from_recipe(world_dir: str) -> List[Dict[str, Any]]:
+    """Every border drawn on the canvas, as `normalise_realms` rows."""
+    path = os.path.join(world_dir, "terrain_import_recipe.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            recipe = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
+    return normalise_realms(drawn.get("realms")) if isinstance(drawn, Mapping) else []
+
+
+def drawn_cities_from_recipe(world_dir: str) -> List[Dict[str, Any]]:
+    """Every city drawn on the canvas, as `normalise_cities` rows."""
+    path = os.path.join(world_dir, "terrain_import_recipe.json")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            recipe = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
+    return normalise_cities(drawn.get("cities")) if isinstance(drawn, Mapping) else []
+
+
+PLACEMENT_FILENAME = "drawn_placement.json"
+
+#: A drawn city counts as standing where it was drawn when the settlement it
+#: became is no further than this from the dot. A pin lands on a *cell*, so the
+#: real question is whether that is the cell the author pointed at, and the
+#: tolerance is a cell and a half with this as a floor for grids fine enough
+#: that a cell and a half is less than it.
+PLACED_TOLERANCE_KM = 60.0
+PLACED_TOLERANCE_CELLS = 1.5
+
+
+def write_placement_report(world_dir: str, cities: Sequence[Mapping[str, Any]],
+                           civilization: Any, ground: Any,
+                           brief: Optional[Mapping[str, Any]] = None,
+                           anchors: Sequence[Mapping[str, Any]] = (),
+                           ) -> Dict[str, Any]:
+    """Say, city by city, whether the world kept the author's placement.
+
+    Pinning without reporting would be the worse half of the bargain. A city
+    drawn on an ice cap is still built there — it is the author's world — but
+    the ground has an opinion about it, and burying that opinion is how a
+    generator ends up quietly lying. Each row says where the dot was, where
+    the settlement stands, how far that is, and what the settlement model
+    thought of the site it was handed.
+    """
+    from .manifest import atomic_write_json
+
+    settlements = (list(getattr(civilization, "cradles", []))
+                   + list(getattr(civilization, "secondary", []))
+                   + list(getattr(civilization, "towns", [])))
+    by_name = {str(row.get("pinned_name") or "").strip().lower(): row
+               for row in settlements if row.get("pinned_name")}
+    # A pinned capital carries its realm rather than its own name, because the
+    # brief owns the capital's name; find it through the realm the anchor
+    # named instead.
+    by_realm = {str(row.get("nation_realm_name") or "").strip().lower(): row
+                for row in settlements if row.get("nation_realm_name")}
+    capitals = {}
+    for realm in (brief or {}).get("realms") or []:
+        capital = str(realm.get("capital") or "").strip().lower()
+        seat = by_realm.get(str(realm.get("name") or "").strip().lower())
+        if capital and seat is not None:
+            capitals[capital] = seat
+
+    suitability = getattr(ground, "suitability", None)
+    cell_km = math.pi * float(ground.grid.radius_km) / max(ground.grid.h, 1)
+    tolerance_km = max(PLACED_TOLERANCE_KM, PLACED_TOLERANCE_CELLS * cell_km)
+    rows: List[Dict[str, Any]] = []
+    for city in cities:
+        key = str(city.get("name") or "").strip().lower()
+        seat = by_name.get(key) or capitals.get(key)
+        row: Dict[str, Any] = {
+            "name": city.get("name"),
+            "kind": city.get("kind"),
+            "realm": city.get("realm") or None,
+            "drawn": {"lat": city["lat"], "lon": city["lon"]},
+        }
+        if seat is None:
+            nearest = (ground.snap_distance_km(city["lat"], city["lon"])
+                       if hasattr(ground, "snap_distance_km") else None)
+            row.update({
+                "placed": False,
+                "reason": ("drawn too far from any land"
+                           if nearest is None or nearest > ground.snap_reach_km()
+                           else "no settlement carried this name"),
+                "nearest_land_km": (round(float(nearest), 1)
+                                    if nearest is not None else None),
+            })
+            rows.append(row)
+            continue
+        moved = _haversine_km(float(city["lat"]), float(city["lon"]),
+                              float(seat["lat"]), float(seat["lon"]),
+                              float(ground.grid.radius_km))
+        row.update({
+            "placed": True,
+            "at": {"lat": round(float(seat["lat"]), 4),
+                   "lon": round(float(seat["lon"]), 4)},
+            "moved_km": round(moved, 1),
+            "on_the_spot": moved <= tolerance_km,
+            "tier": "cradle" if seat.get("primary") else "secondary",
+        })
+        if suitability is not None:
+            row["site_suitability"] = round(float(
+                np.asarray(suitability)[int(seat["row"]), int(seat["col"])]), 4)
+        rows.append(row)
+
+    report = {
+        "schema_version": 1,
+        "count": len(rows),
+        "placed_count": sum(1 for row in rows if row["placed"]),
+        "moved_count": sum(1 for row in rows
+                           if row["placed"] and not row["on_the_spot"]),
+        "unplaced_count": sum(1 for row in rows if not row["placed"]),
+        "open_water_count": sum(
+            1 for row in rows if not row["placed"]
+            and row.get("reason") == "drawn too far from any land"),
+        "tolerance_km": round(tolerance_km, 1),
+        "snap_km": _pinned_snap_km(ground),
+        "cities": rows,
+        "model_scope": (
+            "A drawn city is author canon: it is built where it was drawn, "
+            "snapped onto land if the solved coastline moved under it. The "
+            "settlement model did not choose these sites and its suitability "
+            "score for them is reported, not applied."
+        ),
+    }
+    atomic_write_json(os.path.join(world_dir, PLACEMENT_FILENAME), report)
+    return report
+
+
+def _pinned_snap_km(ground: Any) -> float:
+    return round(float(ground.snap_reach_km()), 1)
 
 
 def city_sites_from_recipe(world_dir: str) -> Dict[str, Tuple[float, float]]:
@@ -457,6 +710,14 @@ def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
     placed inside it, else the border's centre, with a radius that covers
     the drawn ground. Towns inside the border become the realm's cities, so
     their names are locked the same way the naming studio locks them.
+
+    A drawn capital is a *pinned* homeland. The distinction matters: a
+    homeland described in a brief is a region, and the settlement model is
+    asked to found somewhere good inside it, but a capital put on the canvas
+    with a mouse is not a region — it is the author saying "the city is
+    here". Without the pin the radius covers the whole realm, so the model
+    was free to found the capital several hundred kilometres from the dot and
+    routinely did.
     """
     from .nation_brief import DEFAULT_HOMELAND_KM, MAX_HOMELAND_KM, MIN_HOMELAND_KM
 
@@ -491,6 +752,7 @@ def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
                 "lat": float(capital["lat"]) if capital else centre_lat,
                 "lon": float(capital["lon"]) if capital else centre_lon,
                 "radius_km": round(radius, 1),
+                "pinned": capital is not None,
             },
             "drawn": True,
         })
