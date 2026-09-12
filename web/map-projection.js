@@ -1,7 +1,8 @@
 /* Atlas Studio map projection: the lens the whole-world sheets are shown in.
 
    The simulation grid is equirectangular; a world's presentation may be
-   Equal Earth, Robinson or Mollweide. The server warps the sheets; this
+   Equal Earth, Robinson, Mollweide, Mercator or the Gott double disk.
+   The server warps the sheets; this
    module carries the same forward and inverse formulas so every overlay,
    hover reading, marker and measurement lands on the same spot of the
    warped sheet. Everything works in sheet fractions: (0, 0) top-left,
@@ -21,12 +22,17 @@
     0.5571, 0.6176, 0.6769, 0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0000];
   const SQRT3 = Math.sqrt(3);
   const SQRT2 = Math.sqrt(2);
+  /* The Web Mercator latitude cap, the one that makes the sheet square. */
+  const MERCATOR_MAX_LAT = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
 
   const PROJECTIONS = Object.freeze({
     equirectangular: { label: 'Stretched grid (equirectangular)', short: 'Equirectangular', aspect: 2 },
     'equal-earth': { label: 'Equal Earth (natural, areas true)', short: 'Equal Earth', aspect: 2.05458 },
     robinson: { label: 'Robinson (classic atlas look)', short: 'Robinson', aspect: 1.97166 },
     mollweide: { label: 'Mollweide (ellipse, areas true)', short: 'Mollweide', aspect: 2 },
+    /* Spherical Web Mercator, the same cap and formula the export uses:
+       bearings are straight, the polar caps are off the sheet. */
+    mercator: { label: 'Web Mercator (bearings true, poles omitted)', short: 'Mercator', aspect: 1 },
     /* Gott, Goldberg and Vanderbei's double-sided disk: the northern
        hemisphere in the left disk, the southern in the right, each drawn
        azimuthal-equidistant from its pole with the equator as the rim. */
@@ -65,6 +71,7 @@
     if (id === 'equal-earth') return equalEarthExtent();
     if (id === 'mollweide') return { x: 2 * SQRT2, y: SQRT2 };
     if (id === 'gott') return { x: 2, y: 1 };
+    if (id === 'mercator') return { x: Math.PI, y: Math.PI };
     return { x: 0.8487 * Math.PI, y: 1.3523 };
   }
 
@@ -97,6 +104,12 @@
       }
       x = 2 * SQRT2 / Math.PI * lonR * Math.cos(theta);
       y = SQRT2 * Math.sin(theta);
+    } else if (projection === 'mercator') {
+      // Mercator sends the poles to infinity, so latitude is clamped to the
+      // cap: an overlay beyond it is drawn on the sheet's own edge.
+      const capped = Math.max(-MERCATOR_MAX_LAT, Math.min(MERCATOR_MAX_LAT, lat)) * Math.PI / 180;
+      x = lonR;
+      y = Math.log(Math.tan(Math.PI / 4 + capped / 2));
     } else if (projection === 'gott') {
       // Unit disks centred at x = -1 (north) and x = +1 (south, mirrored
       // so the faces meet when folded). Radius is colatitude; the prime
@@ -151,6 +164,11 @@
       lat = Math.asin(Math.max(-1, Math.min(1, (2 * theta + Math.sin(2 * theta)) / Math.PI)));
       const cosTheta = Math.cos(theta);
       lon = cosTheta > 1e-9 ? Math.PI * x / (2 * SQRT2 * cosTheta) : 0;
+    } else if (projection === 'mercator') {
+      // The square is all world: Mercator has no sky around it, only the
+      // polar caps it never drew.
+      lat = Math.atan(Math.sinh(y));
+      lon = x;
     } else if (projection === 'gott') {
       const north = x < 0;
       const dx = north ? x + 1 : 1 - x;
