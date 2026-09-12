@@ -178,7 +178,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 154
+    assert len(actions) == 155
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {
@@ -190,7 +190,8 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
         'GET /api/scenes/targets', 'GET /api/scenes/{scene_id}/link', 'POST /api/scenes/{scene_id}/link',
         'GET /api/scenes/{scene_id}/hierarchy', 'POST /api/scenes/{scene_id}/hierarchy',
         'GET /api/scenes/{scene_id}/tree-backup', 'POST /api/scenes/import-tree',
-        'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots'}
+        'GET /api/scenes/{scene_id}/hotspots', 'POST /api/scenes/{scene_id}/hotspots',
+        'GET /api/scenes/{scene_id}/settlement-source'}
     assert {row['id'] for row in actions if '/lore-import' in row['id']} == {'POST /api/worlds/{world_id}/lore-import'}
     document_actions = {row['id'] for row in actions if '/map-documents' in row['id']}
     assert document_actions == {'GET /api/worlds/{world_id}/map-documents',

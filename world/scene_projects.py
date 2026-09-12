@@ -19,7 +19,7 @@ FORMAT = 'atlas-scene-project'
 LAYERS = ('scene', 'objects', 'scene_grid', 'captions')
 MAX_ARCHIVE = 24 * 1024 * 1024
 MAX_FILES = 10000
-BACKUP_OVERHEAD = 4096 + 65536
+BACKUP_OVERHEAD = 4096 + 65536 + 12 * 1024 * 1024
 
 
 def root():
@@ -107,22 +107,42 @@ def listing(world_id=None, region_id=None, feature_id=None):
 
 
 @documents.synchronized
-def create(name, canvas='square', parent_id=''):
+def create(name, canvas='square', parent_id='', *, settlement_source=None, image=None, request_id=None):
     from .map_scene import clean
     if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
         raise ValueError('Give the scene a name of 1–80 printable characters')
-    scene = clean({'canvas': canvas, 'space': 'local'})
+    source = None
+    if settlement_source is not None:
+        from . import settlement_source as interchange
+        from .map_reference import clean as clean_reference, DEFAULT
+        source = interchange.clean(settlement_source)
+        if parent_id or canvas != 'square' or not isinstance(request_id, str) or not re.fullmatch(r'[0-9a-f]{32}', request_id):
+            raise ValueError('Settlement imports need a square canvas and a valid request identity')
+        reference = clean_reference({**DEFAULT, 'name': name, 'data': image, 'width': 2048, 'height': 2048, 'opacity': 1, 'export': True})
+        digest = interchange.fingerprint(name, source, image)
+        existing = root() / ('scene_' + request_id)
+        if existing.exists():
+            previous = metadata(resolve(existing.name))
+            if previous.get('settlement_fingerprint') != digest:
+                raise ValueError('This import request already saved different content')
+            return previous
+    scene = clean({'canvas': canvas, 'space': 'local', **({'grid': 'none'} if source else {})})
     require_capacity()
     root().mkdir(parents=True, exist_ok=True)
-    identifier = 'scene_' + uuid4().hex
+    identifier = 'scene_' + (request_id if source else uuid4().hex)
+    if source and (root() / '.trash' / identifier).exists():
+        raise ValueError('This import was moved to trash. Restore it from the scene library.')
     staged = Path(tempfile.mkdtemp(prefix='.create-', dir=root()))
     try:
         item = dict(format=FORMAT, version=1, id=identifier, name=name.strip(), created_at=time.time())
         from .scene_hierarchy import attach_new
         attach_new(item, parent_id)
+        if source:
+            item.update(settlement_source=True, settlement_fingerprint=digest)
+            atomic_write_json(str(staged / 'settlement-source.json'), source)
         atomic_write_json(str(staged / 'scene.json'), item)
         documents.save_document(staged, dict(id='composition', revision=0, name=name.strip(), settings={
-            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene}}))
+            'base': 'full', 'resolution': '1k', 'layers': list(LAYERS), 'appearance': {'scene': scene, **({'reference': reference} if source else {})}}))
         staged.rename(root() / identifier)
     except Exception:
         shutil.rmtree(staged, ignore_errors=True)
@@ -163,6 +183,12 @@ def export_folder(folder):
     paths = [folder / 'scene.json', *sorted((folder / 'map_documents').iterdir())]
     if (folder / 'hotspots.json').exists():
         paths.append(folder / 'hotspots.json')
+    from .settlement_source import read as read_settlement
+    settlement = read_settlement(folder)
+    if bool(metadata(folder).get('settlement_source')) != (settlement is not None):
+        raise ValueError('Scene is missing its settlement source')
+    if settlement is not None:
+        paths.append(folder / 'settlement-source.json')
     paths = [p for p in paths if not p.name.startswith('.tmp-')]
     if len(paths) > MAX_FILES:
         raise ValueError('This scene has too many history assets for one backup')
@@ -199,7 +225,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'settlement-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -207,6 +233,10 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None):
                 with archive.open(item) as source, target.open('wb') as destination:
                     shutil.copyfileobj(source, destination, 1024*1024)
         item = metadata(staged)
+        from .settlement_source import read as read_settlement
+        source = read_settlement(staged)
+        if bool(item.get('settlement_source')) != (source is not None):
+            raise ValueError('Scene backup is missing its settlement source')
         index = documents.list_documents(staged)
         if (index['damaged'] or not any(row['id'] == 'composition' for row in index['documents'])
                 or len(index['documents']) > documents.MAX_DOCUMENTS):

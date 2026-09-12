@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Import matching Settlemaker SVG and schema-4 GeoJSON exports as independent scenes. Review before saving, annotate the map, reopen/download complete original vector data, and retain it through scene backups and trash recovery. Retried saves do not duplicate scenes. Imported buildings remain source geometry; bundled generation and individual building editing are not included yet.
+
 - Browse filtered rebuild identity results across all pages on a map. Nearby records share numbered markers with paged, keyboard-accessible choices. Open a result or preview a manual-pair candidate by location; confirmation remains separate. Original/rebuilt geography, pan/zoom and missing-location explanations stay inside optional map sections.
 
 - Compare original and rebuilt settlement locations or route paths on synchronized maps inside identity review and manual-pair previews. Fit/world views, zoom, drag and keyboard panning, date-line wrapping, distinct symbols and self-contained SVG downloads keep the evidence accessible. Map snapshots survive saved reviews, revisions and backups. Missing geometry and preview simplification are disclosed; viewing maps never confirms identity.

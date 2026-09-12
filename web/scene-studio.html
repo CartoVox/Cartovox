@@ -11,9 +11,11 @@
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
 <button type="submit" class="btn btn-primary">Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
+<p><a class="btn btn-ghost" href="/settlement-import.html">Import settlement plan</a></p>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>
 <section id="scene-editor" hidden><header class="scene-header"><h2 id="scene-title"></h2><div class="btn-row"><button id="scene-back" class="btn btn-ghost">Scene library</button><button id="scene-backup" class="btn btn-ghost">Export scene backup</button><button id="scene-tree-backup" class="btn btn-ghost">Export scene tree</button></div></header>
+<p><a id="scene-settlement-source" class="btn btn-ghost" hidden>Original settlement SVG and geometry</a></p>
 <p id="scene-transfer-status" role="status"></p>
 <details class="scene-backup-help"><summary>Backup contents and limits</summary><p class="side-note">Export scene tree includes this scene and descendants connected through active parents. Trash and branches behind a trashed parent are excluded. Save other open scenes before exporting. Tree backups support 24 MiB and restore internal parents and hotspots; world links need reconnection. World backups include active scenes explicitly linked to that world and reconnect parents and hotspots between those included scenes. Other scene references are retained for manual reconnection; unlinked descendants and trash are not included.</p></details>
 <section id="scene-navigation" aria-label="Scene navigation">

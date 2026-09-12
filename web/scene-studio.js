@@ -209,6 +209,8 @@ let renderStudioDomain;
       if (renderStudioDomain && !await renderStudioDomain.flush()) throw Error('Save the current scene before switching.');
       state.activeWorldId = scene.id;
       node('scene-title').textContent = scene.name;
+      node('scene-settlement-source').hidden=!scene.settlement_source;
+      node('scene-settlement-source').href='/settlement-import.html?scene='+encodeURIComponent(scene.id);
       node('scene-library').hidden = true; node('scene-editor').hidden = false;
       node('scene-filter').hidden = true;
       node('scene-output').hidden = true;
@@ -391,5 +393,6 @@ let renderStudioDomain;
       } catch (e) { status(e.message); } finally { event.target.value = ''; }
     });
     await refresh();
+    if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);}
   } catch (error) { status(error.message + '. Reload to retry.'); }
 }());

@@ -18,7 +18,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots'])] for suffix in suffixes]
 
 
 def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
@@ -29,7 +29,7 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
         if path == '/api/scenes':
             if method == 'GET': return JsonResponse(scenes.listing(**{
                 key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id')}))
-            if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''))}, 201)
+            if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''), settlement_source=body.get('settlement_source'), image=body.get('image'), request_id=body.get('request_id'))}, 201)
         if path == '/api/scenes/import-tree' and method == 'POST':
             return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)
         if path == '/api/scenes/import' and method == 'POST':
@@ -39,6 +39,10 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
         if not match: return JsonResponse({'error': 'Unknown scene endpoint'}, 404)
         identifier, suffix = match.groups()
+        if suffix == 'settlement-source' and method == 'GET':
+            from world.settlement_source import read
+            folder = scenes.resolve(identifier)
+            return JsonResponse({'source': read(folder), 'scene': scenes.metadata(folder)})
         if suffix == 'hotspots':
             if method == 'GET': return JsonResponse(scene_hotspots.read(identifier))
             if method == 'POST': return JsonResponse(scene_hotspots.save(identifier, body))

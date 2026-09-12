@@ -579,8 +579,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         # -------------------------------------------------------------
         if path == "/" or path == "/index.html":
             return self._send_index()
-        elif path == "/scene-studio.html":
-            return self._send_index('scene-studio.html')
+        elif path in ("/scene-studio.html", "/settlement-import.html"):
+            return self._send_index(path[1:])
         elif path.startswith("/"):
             web_root = os.path.realpath(WEB_DIR)
             static_file = os.path.realpath(os.path.join(
