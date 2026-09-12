@@ -251,10 +251,11 @@
             </div>
             <div class="card-body">
               <div class="card-title-row">
-                <h3 class="card-title">${continentCount} ${
+                <h3 class="card-title" title="Share of this world's land area held by its single largest landmass">${
+                  continentCount} ${
                   continentCount === 1 ? 'continent' : 'continents'} · ${
                   escapeHtml(value(Math.round((Number(
-                    metrics.largest_land_share) || 0) * 100), '%'))} dominant</h3>
+                    metrics.largest_land_share) || 0) * 100), '%'))} of land in largest</h3>
                 <span class="card-sub">#${seed}</span>
               </div>
               <ul class="contract-checks">${checks}</ul>
@@ -500,8 +501,9 @@
               <dl class="compare-facts">
                 <dt>Major continents</dt><dd>${
                   escapeHtml(value(metrics.major_continent_count))}</dd>
-                <dt>Largest landmass</dt><dd>${escapeHtml(value(Math.round(
-                  (Number(metrics.largest_land_share) || 0) * 100), '%'))}</dd>
+                <dt title="Share of this world's land area held by its single largest landmass">Land in largest landmass</dt><dd>${
+                  escapeHtml(value(Math.round(
+                    (Number(metrics.largest_land_share) || 0) * 100), '%'))}</dd>
                 <dt>Substantial islands</dt><dd>${
                   escapeHtml(value(metrics.island_count))}</dd>
                 <dt>Enclosed seas</dt><dd>${escapeHtml(displayUnit(
