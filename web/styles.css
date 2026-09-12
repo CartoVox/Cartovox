@@ -8462,6 +8462,11 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .world-canvas-group { display: inline-flex; align-items: center; gap: 6px; }
 .world-canvas-group > span, .world-canvas-group .switch-text { font-size: 0.7rem; color: var(--ink-3); }
 .world-canvas-slider input { width: 92px; }
+/* Strength and hardness are twenty steps between 0 and 1, so 92 px is four
+   pixels a step and plenty. Size is the one people aim, and it gets the room
+   to be aimed: the track is the only thing standing between a hand and a
+   brush radius, and a short one cannot be asked for a small brush. */
+#world-canvas-radius { width: 168px; }
 .world-canvas-slider b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 .world-canvas-zoom { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .world-canvas-seed {

@@ -4659,7 +4659,9 @@
             <div class="wc-brush" id="world-canvas-brush">
               <label class="world-canvas-slider">
                 <span>Size <b id="world-canvas-radius-label">40</b></span>
-                <input type="range" id="world-canvas-radius" min="3" max="200" step="1" value="40" aria-label="Brush size">
+                <!-- A position on a ratio scale, not a radius: world-canvas.js
+                     owns the mapping and re-states these bounds on open. -->
+                <input type="range" id="world-canvas-radius" min="0" max="120" step="1" value="88" aria-label="Brush size" aria-valuetext="40 px">
               </label>
               <label class="world-canvas-slider">
                 <span>Strength</span>

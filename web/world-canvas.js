@@ -176,6 +176,64 @@
     const HD_MAX_HEIGHT = 1024;
     const HD_MAX_FACTOR = 8;
     const HD_MIN_SIDE = 24;
+
+    /* --- brush size ------------------------------------------------------
+       A brush is chosen on a ratio scale, not a linear one. Going from 4 to 8
+       is a different brush; going from 180 to 184 is the same brush. The
+       slider used to run from 3 to a fifth of the canvas width, linearly,
+       across 76 pixels of track: 3..205 on the standard canvas, so a pixel of
+       travel was worth about three radius units and, at the sizes anyone
+       actually draws a coastline with, one pixel of the hand doubled the
+       brush. The bracket keys have always stepped by a constant *ratio*
+       (x1.25); the slider now agrees with them, so a pixel of travel is worth
+       the same proportion of the brush wherever it is grabbed.
+
+       The top is cut to half of what it was. A 205 px radius painted a circle
+       410 px across on a 1024x512 canvas -- two fifths of the world in one
+       dab -- so the upper half of the track produced results nobody could
+       aim, and every pixel spent crossing it was a pixel stolen from the
+       sizes below. The ceiling stays a share of the canvas rather than a
+       fixed number, because the HD region doubles the grid under the same
+       brush; it is a share of the *height* because that is the scarcer
+       dimension of a 2:1 sheet. */
+    const BRUSH_MIN_RADIUS = 3;
+    const BRUSH_MAX_HEIGHT_SHARE = 0.2;
+    /* Enough steps that a step is finer than a pixel of the track, few enough
+       that an arrow key still crosses the slider in about the number of
+       presses a slider normally takes. Each one is a little under 3% of the
+       brush; below about a 30 px brush, rounding to whole pixels is the
+       coarser limit of the two, which is the right way round. */
+    const BRUSH_SLIDER_STEPS = 120;
+
+    function brushMaxRadius(height) {
+      return Math.max(BRUSH_MIN_RADIUS * 2,
+        Math.round((Number(height) || CANVAS_HEIGHT) * BRUSH_MAX_HEIGHT_SHARE));
+    }
+
+    function clampRadius(radius, height) {
+      return Math.max(BRUSH_MIN_RADIUS, Math.min(brushMaxRadius(height),
+        Math.round(Number(radius) || BRUSH_MIN_RADIUS)));
+    }
+
+    /** Slider position (0..BRUSH_SLIDER_STEPS) -> brush radius in canvas px. */
+    function radiusFromSlider(position, height) {
+      const top = brushMaxRadius(height);
+      const t = Math.min(1, Math.max(0,
+        (Number(position) || 0) / BRUSH_SLIDER_STEPS));
+      return Math.round(BRUSH_MIN_RADIUS * ((top / BRUSH_MIN_RADIUS) ** t));
+    }
+
+    /** The inverse, for putting the thumb where a radius says it belongs. */
+    function sliderFromRadius(radius, height) {
+      const top = brushMaxRadius(height);
+      const value = Math.min(top, Math.max(BRUSH_MIN_RADIUS,
+        Number(radius) || BRUSH_MIN_RADIUS));
+      const span = Math.log(top / BRUSH_MIN_RADIUS);
+      if (!(span > 0)) return 0;
+      return Math.round(BRUSH_SLIDER_STEPS
+        * Math.log(value / BRUSH_MIN_RADIUS) / span);
+    }
+
     const PAINT_TOOLS = Object.freeze(
       ['land', 'water', 'raise', 'lower', 'smooth', 'flatten']);
     const LABEL_KINDS = Object.freeze({
@@ -2642,7 +2700,19 @@
         const radiusLabel = node('world-canvas-radius-label');
         if (radiusLabel) radiusLabel.textContent = String(Math.round(state.radius));
         const radius = node('world-canvas-radius');
-        if (radius && Number(radius.value) !== state.radius) radius.value = String(state.radius);
+        if (radius) {
+          // Leave the thumb exactly where the hand put it as long as it still
+          // means this radius: several positions round to the same small
+          // brush, and snapping to the canonical one mid-drag is a stutter.
+          const wanted = String(sliderFromRadius(state.radius, state.height));
+          if (radius.value !== wanted
+              && radiusFromSlider(radius.value, state.height) !== state.radius) {
+            radius.value = wanted;
+          }
+          // The slider's own value is a position on a ratio scale, so it is
+          // not the number to read out. The radius is.
+          radius.setAttribute?.('aria-valuetext', `${Math.round(state.radius)} px`);
+        }
         const undoButton = node('world-canvas-undo');
         if (undoButton) undoButton.disabled = !state.history.length;
         const redoButton = node('world-canvas-redo');
@@ -2708,10 +2778,6 @@
           const key = state.hd ? `${state.hd.parent.width}x${state.hd.parent.height}` : `${state.width}x${state.height}`;
           if (CANVAS_SIZES[key] && sizeSelect.value !== key) sizeSelect.value = key;
           sizeSelect.disabled = Boolean(state.hd);
-        }
-        if (radius) {
-          const maxRadius = Math.max(200, Math.round(state.width / 5));
-          if (Number(radius.max) !== maxRadius) radius.max = String(maxRadius);
         }
         const readout = node('world-canvas-readout');
         if (readout) {
@@ -3257,7 +3323,10 @@
         state.coverShown = null;
         state.history = [];
         state.future = [];
-        state.radius = Math.min(400, Math.max(3, Math.round(state.radius * factor)));
+        // The grid under the brush just got `factor` times finer, so the same
+        // brush has to get `factor` times wider to cover the same ground. The
+        // ceiling is a share of the canvas, and the canvas has just grown.
+        state.radius = clampRadius(state.radius * factor, state.height);
         state.activeRiver = null;
         state.activeOutline = null;
         state.activeRange = null;
@@ -3379,9 +3448,12 @@
           state.cover = resized;
           state.coverSurface = null;
         }
-        state.radius = Math.max(3, Math.round(state.radius * sx));
         state.width = newWidth;
         state.height = newHeight;
+        // After the new size, not before: the brush ceiling is a share of the
+        // canvas, so clamping against the old height would cap the brush at
+        // the old canvas's maximum on the way up.
+        state.radius = clampRadius(state.radius * sx, state.height);
         state.surface = null;
         state.surfaceImage = null;
         state.shown = null;
@@ -4313,8 +4385,10 @@
         return true;
       }
 
+      /** Set the brush radius in canvas pixels. The slider hands over a
+          position rather than a radius; everything else here speaks radii. */
       function setRadius(value) {
-        state.radius = Math.max(3, Math.min(200, Math.round(Number(value) || 3)));
+        state.radius = clampRadius(value, state.height);
         reshapeSelectedRange();
         requestDraw();
       }
@@ -4742,7 +4816,16 @@
             deleteSelected();
           });
         });
-        listen(node('world-canvas-radius'), 'input', event => setRadius(event.target.value));
+        const radiusSlider = node('world-canvas-radius');
+        if (radiusSlider) {
+          // The mapping lives here, so the element carries the position range
+          // rather than a radius range that would have to be kept in step.
+          radiusSlider.min = '0';
+          radiusSlider.max = String(BRUSH_SLIDER_STEPS);
+          radiusSlider.step = '1';
+        }
+        listen(radiusSlider, 'input', event => setRadius(
+          radiusFromSlider(event.target.value, state.height)));
         listen(node('world-canvas-strength'), 'input', (event) => {
           state.strength = clamp01(Number(event.target.value) || 0.05);
           reshapeSelectedRange();
