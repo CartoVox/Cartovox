@@ -30,7 +30,7 @@ async function generate(value=recipe){const result=await call('generate',{recipe
 
 def test_native_engine_has_no_bundled_external_engine_or_artwork():
     assert not VENDOR.exists()
-    for name in ['atlas-settlement.js','atlas-settlement-io.js','settlement-worker.js','settlement-generator.js']:
+    for name in ['atlas-settlement-art.js','atlas-settlement.js','atlas-settlement-io.js','settlement-worker.js','settlement-generator.js']:
         source=(ROOT/'web'/name).read_text()
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source
@@ -152,4 +152,50 @@ assert.ok(saved.url.includes('#atlas='));assert.ok(!saved.url.includes('?'));
 assert.deepEqual((await call('url',{url:saved.url})).recipe,recipe);
 assert.match((await call('url',{url:'http://localhost/?i=not-native'})).error,/Atlas recipe URL/);
 recipe.skin={version:1,name:'External artwork'};assert.match((await call('generate',{recipe})).error,/Atlas skin/);
+""")
+
+
+def test_detailed_artwork_references_resolve_and_rerender():
+    source=worker("""
+import {ASSETS} from './web/atlas-settlement-art.js';
+import {renderScene} from './web/atlas-settlement.js';
+assert.equal(ASSETS.length,28);assert.equal(new Set(ASSETS.map(a=>a.id)).size,28);
+const r=await generate();const svg=r.source.svg;
+const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
+const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
+for(const match of uses)assert.ok(ids.has(match[1]),match[1]);
+for(const asset of ASSETS)assert.ok(svg.includes('id="atlas-art-'+asset.id+'-0"'));
+assert.equal(renderScene(r.semantic),svg);
+assert.ok(svg.includes('data-asset="market"'));assert.ok(svg.includes('data-asset="well"'));
+console.log(JSON.stringify(r.source));
+""")
+    from world import settlement_source
+    assert settlement_source.clean(source)==source
+
+
+def test_landscape_selects_trees_and_complete_scenery_stays_dry():
+    worker("""
+for(const [biome,allowed] of Object.entries({temperate:['oak','birch','pine'],desert:['acacia','palm'],tundra:['pine','birch'],tropical:['palm','oak'],coastal:['pine','palm','oak']})){
+ recipe.settlement.biome=biome;
+ recipe.settlement.coastlineGeometry=[[[30,-10000],[10000,-10000],[10000,10000],[30,10000]]];
+ const a=await generate(),b=await generate();assert.deepEqual(a.source.geojson.features,b.source.geojson.features);
+ const features=a.source.geojson.features,trees=features.filter(f=>f.properties.kind==='tree');assert.ok(trees.length>5);
+ for(const tree of trees)assert.ok(allowed.includes(tree.properties.asset));
+ const scenery=features.filter(f=>['tree','field','well','cart','barrels','crates','bench','haystack','rock','garden','shrub'].includes(f.properties.kind));
+ for(const f of scenery)assert.ok(f.geometry.coordinates[0].every(([x])=>x<=30));
+ const kinds=new Set(scenery.map(f=>f.properties.kind));for(const kind of ['well','cart','garden','tree','field'])assert.ok(kinds.has(kind));
+}
+""")
+
+
+def test_detail_modes_and_custom_glyphs_keep_precedence():
+    worker("""
+recipe.engine='city';recipe.settlement.population=2500;
+const detailed=await generate();assert.ok(detailed.source.svg.includes('<use'));
+recipe.assetSet='schematic';const simple=await generate();assert.ok(!simple.source.svg.includes('<use'));assert.ok(!simple.source.svg.includes('<symbol'));
+assert.deepEqual(simple.source.geojson.features,detailed.source.geojson.features);
+recipe.assetSet='refined';const bold=await generate();assert.notEqual(bold.source.svg,detailed.source.svg);assert.deepEqual(bold.source.geojson.features,detailed.source.geojson.features);
+recipe.skin={format:'atlas-settlement-skin',version:1,glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#12de34'}],tree:[{points:[[-20,-20],[20,-20],[0,20]],fill:'#45de67'}]}};
+const custom=await generate();assert.ok(custom.source.svg.includes('#12de34'));assert.ok(custom.source.svg.includes('#45de67'));
+assert.ok(!custom.source.svg.includes('data-asset="oak"'));assert.ok(!custom.source.svg.includes('data-asset="cottage"'));
 """)
