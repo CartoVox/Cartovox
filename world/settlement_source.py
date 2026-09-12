@@ -51,7 +51,7 @@ def clean(value):
         raise ValueError('Use a GeoJSON FeatureCollection with at most 50,000 features')
     meta = data.get('metadata')
     if not isinstance(meta, dict) or meta.get('schema_version') != 4 or not isinstance(meta.get('settlemaker_version'), str) or meta.get('coordinate_system') not in ('burg_local_y_down', 'local_origin_y_down'):
-        raise ValueError('This importer supports Settlemaker schema 4 local coordinates')
+        raise ValueError('This importer supports settlement schema 4 local coordinates')
     for feature in data['features']:
         if not isinstance(feature, dict) or feature.get('type') != 'Feature' or not isinstance(feature.get('geometry'), dict) or not isinstance(feature.get('properties'), dict):
             raise ValueError('The settlement contains a malformed GeoJSON feature')

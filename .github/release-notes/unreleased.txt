@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Use Atlas Settlement Studio with zoom, Fit map and directional pan controls inside the map view. Drag, scroll or use keyboard shortcuts to inspect details; preview navigation leaves saved geometry unchanged. Everyday labels use Atlas naming, with dependency attribution retained in credits/source.
+
 - Create villages and cities locally from Scenes → Create or import settlement. Use both Settlemaker planners, ten city palettes, village themes, Copperline/Moon Glass/custom skins, road/water recipes, and repeatable seeds. Preview and save an independent scene, restore saved recipes, download SVG/GeoJSON/PNG, render City Scene v2 files, read/export compatible URLs, and export individual tiles or complete bounded tile pyramids. Generation can be cancelled; the last successful plan has device recovery. Source, GPL notices and artwork credits are bundled. Individual building editing and measured world-to-settlement inputs remain future work.
 
 - Import matching Settlemaker SVG and schema-4 GeoJSON exports as independent scenes. Review before saving, annotate the map, reopen/download complete original vector data, and retain it through scene backups and trash recovery. Retried saves do not duplicate scenes. Imported buildings remain source geometry; local generation is available as described below.

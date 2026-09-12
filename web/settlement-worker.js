@@ -46,7 +46,7 @@ function validate(value){
 self.onmessage=async({data})=>{
   try {
     if(data.action==='url'){
-      if(!data.url?.trim())throw Error('Paste a Settlemaker URL first.');
+      if(!data.url?.trim())throw Error('Paste a compatible settlement URL first.');
       const parsed=await engine.parseSettlementUrl(new URL(data.url,'https://settlemaker.com').searchParams);
       self.postMessage({id:data.id,action:'url',recipe:{version:1,engine:'auto',seed:parsed.seedOverride??42,burg:parsed.burg,...(parsed.paletteName?{palette:parsed.paletteName}:{}),...(parsed.themeOverrides?{svg:{theme:parsed.themeOverrides}}:{}),...(parsed.villageThemeName?{villageTheme:parsed.villageThemeName}:{})}});return;
     }
