@@ -17,7 +17,7 @@ def library(tmp_path,monkeypatch):
 
 def payload():
     return {'format':source.FORMAT,'version':1,'svg':'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#879955"/></svg>',
-            'geojson':{'type':'FeatureCollection','metadata':{'schema_version':4,'settlemaker_version':'3.0.1','coordinate_system':'burg_local_y_down','coordinate_units':'metres'},'features':[{'type':'Feature','id':'bld:1','properties':{'kind':'building'},'geometry':{'type':'Polygon','coordinates':[[[0,0],[4,0],[4,3],[0,0]]]}}]}}
+            'geojson':{'type':'FeatureCollection','metadata':{'schema_version':1,'generator':{'id':'atlas-native','version':'1.0.0'},'coordinate_system':'local_metres_y_down','coordinate_units':'metres'},'features':[{'type':'Feature','id':'bld:1','properties':{'kind':'building'},'geometry':{'type':'Polygon','coordinates':[[[0,0],[4,0],[4,3],[0,0]]]}}]}}
 
 
 def picture():
@@ -59,7 +59,7 @@ def test_active_svg_rejected_before_publication(library,injection):
 
 def test_bad_geometry_and_limits(library,monkeypatch):
     value=payload();value['geojson']['metadata']['coordinate_system']='wgs84'
-    with pytest.raises(ValueError,match='local coordinates'):source.clean(value)
+    with pytest.raises(ValueError,match='native settlement geometry'):source.clean(value)
     value=payload();value['svg']=value['svg'].replace('20 10','nan 10')
     with pytest.raises(ValueError,match='viewBox'):source.clean(value)
     monkeypatch.setattr(source,'MAX_BYTES',10)

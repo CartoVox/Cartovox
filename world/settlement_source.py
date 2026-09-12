@@ -50,8 +50,12 @@ def clean(value):
     if not isinstance(data, dict) or data.get('type') != 'FeatureCollection' or not isinstance(data.get('features'), list) or len(data['features']) > 50000:
         raise ValueError('Use a GeoJSON FeatureCollection with at most 50,000 features')
     meta = data.get('metadata')
-    if not isinstance(meta, dict) or meta.get('schema_version') != 4 or not isinstance(meta.get('settlemaker_version'), str) or meta.get('coordinate_system') not in ('burg_local_y_down', 'local_origin_y_down'):
-        raise ValueError('This importer supports settlement schema 4 local coordinates')
+    if (not isinstance(meta, dict) or meta.get('schema_version') != 1
+            or not isinstance(meta.get('generator'), dict)
+            or meta['generator'].get('id') != 'atlas-native'
+            or not isinstance(meta['generator'].get('version'), str)
+            or meta.get('coordinate_system') != 'local_metres_y_down'):
+        raise ValueError('Use Atlas native settlement geometry version 1')
     for feature in data['features']:
         if not isinstance(feature, dict) or feature.get('type') != 'Feature' or not isinstance(feature.get('geometry'), dict) or not isinstance(feature.get('properties'), dict):
             raise ValueError('The settlement contains a malformed GeoJSON feature')

@@ -20,7 +20,7 @@ outputs/
 !/docs/manuscript-design.md
 !/docs/map-appearance.md
 !/docs/map-documents.md
-!/docs/settlemaker-integration.md
+!/docs/settlement-engine.md
 !/docs/geological-survey.md
 !/docs/OCEAN-CURRENT-VALIDATION.md
 !/assets/fonts/README.md
@@ -100,5 +100,3 @@ node_modules/
 !docs/AZGAAR-COMPARISON.md
 
 !docs/INKARNATE-COMPARISON.md
-
-!/web/vendor/settlemaker/README.md
