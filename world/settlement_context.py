@@ -64,6 +64,23 @@ def _snapshot(folder):
     return {name: hashlib.sha256((Path(folder)/name).read_bytes()).hexdigest() if (Path(folder)/name).is_file() else None for name in ('world.json','world_summary.json','world_config.json','world_features.geojson','domestication.json')}
 
 
+def layout_suggestion(seed, population, evidence):
+    """Stable design variety, biased by regional evidence rather than city tier alone."""
+    rough = (evidence.get('regional_relief_m') or 0) > 300
+    river = bool(evidence.get('is_river'))
+    options = [('organic','organic',6), ('twin','organic',3),
+               ('elongated','roadside',4 if rough or river else 2),
+               ('elongated','organic',5 if rough else 2),
+               ('round','radial',1 if rough else 2),
+               ('rectangular','grid',1 if rough else 3 if population>1000 else 1)]
+    roll = int.from_bytes(hashlib.sha256(f'layout:{seed}'.encode()).digest()[:4],'big') / 2**32 * sum(v[2] for v in options)
+    for shape, pattern, weight in options:
+        roll -= weight
+        if roll < 0:
+            return shape, pattern
+    return options[-1][:2]
+
+
 def settlement_context(folder, world_id, settlement_id, season='annual'):
     if season not in SEASONS:
         raise ValueError('Choose an available season')
@@ -175,10 +192,9 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
     canopy = evidence['canopy']
     forest = max(0,min(1,canopy)) if canopy is not None else (.65 if 'forest' in biome else .12)
     relief = evidence['regional_relief_m'] or 0
-    layout = 'organic' if relief>300 else 'grid' if population>1000 else 'organic'
-    shape = 'elongated' if relief>300 else 'organic' if population<=1000 else 'rectangular'
-    design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition'],'illustrate_river':False}
     seed = int.from_bytes(hashlib.sha256(f"{config.get('seed',0)}:{settlement_id}".encode()).digest()[:4],'big')%2147483648
+    shape, layout = layout_suggestion(seed, population, evidence)
+    design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition'],'illustrate_river':False}
     context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':'Saved regional grid evidence; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
     recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads}}
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']

@@ -182,7 +182,7 @@ for(const [biome,allowed] of Object.entries({temperate:['oak','birch','pine'],de
  const features=a.source.geojson.features,trees=features.filter(f=>f.properties.kind==='tree');assert.ok(trees.length>5);
  for(const tree of trees)assert.ok(allowed.includes(tree.properties.asset));
  const scenery=features.filter(f=>['tree','field','well','cart','barrels','crates','bench','haystack','rock','garden','shrub'].includes(f.properties.kind));
- for(const f of scenery)assert.ok(f.geometry.coordinates[0].every(([x])=>x<=30));
+ for(const f of scenery)assert.ok((f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.coordinates).every(([x])=>x<=30));
  const kinds=new Set(scenery.map(f=>f.properties.kind));for(const kind of ['well','cart','garden','tree','field'])assert.ok(kinds.has(kind));
 }
 """)
@@ -228,10 +228,23 @@ for(const seed of [1,42,918,12209]){
  const anchored=features.filter(f=>f.properties.near);assert.ok(anchored.length>10);
  for(const f of anchored)assert.ok(features.some(parent=>parent.id===f.properties.near));
  assert.ok(fields.every(f=>f.geometry.coordinates[0].length===7));
- assert.ok(features.filter(f=>f.properties.kind==='gate').length<=4);
+ const roads=features.filter(f=>f.properties.kind==='road');
+ for(const gate of features.filter(f=>f.properties.kind==='gate')){const poly=gate.geometry.coordinates[0].slice(0,-1),p=[0,1].map(i=>poly.reduce((n,q)=>n+q[i],0)/poly.length);assert.ok(roads.some(road=>road.geometry.coordinates.some((b,i,pts)=>{if(!i)return false;const a=pts[i-1],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<.05;})));}
  assert.ok(r.source.svg.includes('data-ground-washes'));
  assert.ok(r.source.svg.includes('data-field-style'));
  assert.ok(!r.source.svg.includes('data-asset="orchard"'));
  assert.ok(!r.source.svg.split('</defs>')[1].includes('<circle cx="0" cy="0" r='));
+}
+""")
+
+
+def test_farm_groups_have_connected_lanes_boundaries_and_working_buildings():
+    worker("""
+for(const seed of [7,42,918,4421]){
+ recipe.seed=seed;recipe.layout='organic';recipe.settlement.population=400;const r=await generate(),features=r.semantic.features,byId=new Map(features.map(f=>[f.id,f])),farm=r.source.geojson.metadata.farming;
+ assert.ok(farm.groups.length>=2);assert.ok(farm.plots>=6);assert.ok(farm.buildings>0);
+ for(const group of farm.groups){const access=byId.get(group.access),parent=byId.get(access.properties.source_road),p=access.geometry.coordinates[0];assert.equal(parent.properties.kind,'road');assert.equal(access.properties.class,'farm-access');
+ assert.ok(parent.geometry.coordinates.some((b,i,pts)=>{if(!i)return false;const a=pts[i-1],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<.002;}));
+ for(const id of group.plots){const field=byId.get(id);assert.equal(field.properties.access_road,access.id);assert.ok(features.some(f=>f.properties.role==='field-boundary'&&f.properties.near===id));}}
 }
 """)

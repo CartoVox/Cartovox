@@ -49,3 +49,15 @@ def test_world_recipe_roundtrips_through_generator_and_editor(tmp_path):
     recipe['settlement']['population']=400
     recipe['shape']='twin'
     worker("import {validateEditableScene} from './web/atlas-settlement-edit.js';const result=await generate("+json.dumps(recipe)+");validateEditableScene(result.semantic);assert.ok(result.semantic.features.some(f=>f.properties.kind==='road'&&f.properties.route_id));")
+
+
+def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
+    from collections import Counter
+    from world.settlement_context import layout_suggestion
+    flat=[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
+    rough=[layout_suggestion(seed,12000,{'regional_relief_m':800,'is_river':1}) for seed in range(200)]
+    assert len(set(shape for shape,_ in flat))==5
+    assert len(set(pattern for _,pattern in flat))==4
+    assert Counter(shape for shape,_ in rough)['elongated']>Counter(shape for shape,_ in flat)['elongated']
+    assert Counter(shape for shape,_ in flat)['rectangular']<100
+    assert flat==[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
