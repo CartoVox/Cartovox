@@ -1262,3 +1262,45 @@ def test_name_owner_release_preview_keep_reload_export_and_accept(atlas_page,tmp
     assert read_json(str(target/'world_summary.json'))['names']['cities']=={'C1':'Copper','C2':'Beta','C3':'Alpha'}
     assert read_json(str(target/'world_name_reconciliation.json'))['released_names'][0]['name']=='Gamma'
     assert (target/'WORLDBOOK.md').read_text()=='Copper trades with Alpha.'
+
+
+def test_accepted_rebuild_scene_reconnection_preview_and_explicit_save(atlas_page,tmp_path):
+    from world import scene_projects as scenes, rebuild_references as refs
+    from test_rebuild_identity import decide
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    atomic_write_json(str(source/'regional_projects.json'),{'projects':[{'id':'regional_keep','title':'Keep district','center':{'lat':0,'lon':0}}]})
+    state=identity_fixture(atlas_page);folder=drafts._folder(source,state['id'])
+    scene=scenes.create('Rebuild citadel interior');path=scenes.resolve(scene['id'])/'scene.json'
+    item=read_json(str(path));manifest=load_manifest(str(source))
+    item.update(link_revision=1,link=dict(world_id=source.name,world_created_at=manifest['created_at'],
+        world_revision=manifest['active_revision'],world_name=manifest['name'],region_id='regional_keep',
+        region_name='Keep district',feature_id='C1',feature_name='Alpha'))
+    atomic_write_json(str(path),item);before=path.read_bytes();source_before=authored_bytes(source)
+    state=drafts._read(folder);state['report']['references']=refs.capture(source);drafts._write(folder,state)
+    decide(source,state,'C1');drafts.act(source,state['id'],'accept')
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    panel=reference_panel(identity_panel(page));panel.get_by_label('Reference outcome',exact=True).select_option('all')
+    row=application_row(panel,f"scene:{scene['id']}/link")
+    review=row.get_by_role('button',name='Review scene reconnection',exact=True)
+    review.focus();page.keyboard.press('Enter')
+    row.get_by_text('Nothing has changed.',exact=False).wait_for()
+    assert path.read_bytes()==before
+    save=row.get_by_role('button',name='Reconnect this scene',exact=True)
+    assert save.is_disabled()
+    row.get_by_label('Regional map after reconnecting',exact=True).select_option('retain')
+    assert save.is_enabled()
+    assert row.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.screenshot(path=str(tmp_path/'scene-reconnection-review.png'))
+    save.click();row.get_by_text('Scene reconnected:',exact=False).wait_for()
+    current=read_json(str(path));assert current['link']['world_id']==state['target_id']
+    assert current['link']['region_id']=='regional_keep' and current['source_link']==item['link']
+    assert authored_bytes(source)==source_before
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    open_panel(page)
+    page.locator('.rebuild-draft-card > summary').click()
+    panel=reference_panel(identity_panel(page));panel.get_by_label('Reference outcome',exact=True).select_option('all')
+    row=application_row(panel,f"scene:{scene['id']}/link")
+    row.get_by_role('button',name='Review scene reconnection',exact=True).click()
+    row.get_by_text('Already reconnected:',exact=False).wait_for()
+    assert read_json(str(path))==current

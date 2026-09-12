@@ -94,6 +94,7 @@
         spatialReview(card,row.report,row.id);
         window.AtlasRebuildContinuity.render(card,row.report,row.id,{
           editable:row.status==='ready' && !row.stale,
+          accepted:row.status==='accepted',
           save:async payload=>{
             if(busy || owner()!==world) throw Error('Another draft action is in progress, or the active world changed.');
             const ticket=epoch; busy=true; refreshSequence++;

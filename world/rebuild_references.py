@@ -87,7 +87,8 @@ def capture(directory):
                 elif link.get('world_revision') != manifest.get('active_revision'): issue = 'The scene references an older world revision.'
                 add('scene', scene['name'], f"scene:{folder.name}/link", link.get('feature_id') or '(world context)',
                     'context' if not link.get('feature_id') else None, scene_id=folder.name,
-                    region_id=link.get('region_id') or '', binding_issue=issue)
+                    region_id=link.get('region_id') or '', binding_issue=issue,
+                    source_link=copy.deepcopy(link), link_revision=scene.get('link_revision', 0))
             except (OSError, ValueError, KeyError): warnings.append(f'{folder.name}: scene context could not be inspected.')
     except (OSError, ValueError): warnings.append('Scene library unavailable; scene coverage is incomplete.')
     return dict(schema_version=1, source_world_id=manifest.get('id'), captured_at=time.time(), rows=rows, warnings=sorted(set(warnings)), omitted=omitted)

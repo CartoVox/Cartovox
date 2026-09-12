@@ -1,3 +1,5 @@
+- Reconnect individual scenes after accepting a rebuilt world: preview current and proposed context, explicitly retain or clear the regional map, and save against confirmed identity evidence. Former context is retained; stale previews are blocked and successful retries are safe. Scene artwork and both worlds stay unchanged.
+
 - Resolve copied settlement-name owners during rebuild review: propose keeping or archiving an unresolved name, preview the combined final labels, and include releases with related transfers. Accepted copies retain released choices, locks and notes in their reconciliation archive; lore and exports update atomically. Identity decisions remain separate and the original world stays unchanged.
 
 - Scale settlement countryside by population and an editable agricultural land budget. Generate extensive connected farms, readable crop types, dense orchards and connected biome woodland; report local acreage and regional food-supply needs. New Town/Countryside views keep expanded maps navigable. Field edits recalculate the report. These are explicit planning assumptions, not measured food yields.

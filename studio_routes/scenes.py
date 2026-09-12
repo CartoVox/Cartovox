@@ -50,6 +50,10 @@ def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
             if method == 'GET': return JsonResponse(scene_hierarchy.read(identifier))
             if method == 'POST': return JsonResponse(scene_hierarchy.save(identifier, body))
         if suffix == 'link':
+            if 'rebuild_world_id' in query or 'rebuild_world_id' in body:
+                from world import rebuild_scene_links
+                if method == 'GET': return JsonResponse(rebuild_scene_links.preview(identifier, query['rebuild_world_id'][0]))
+                if method == 'POST': return JsonResponse(rebuild_scene_links.save(identifier, body))
             if method == 'GET': return JsonResponse(scene_links.read(identifier))
             if method == 'POST': return JsonResponse(scene_links.save(identifier, body))
         if method == 'POST' and suffix in ('trash', 'restore'):

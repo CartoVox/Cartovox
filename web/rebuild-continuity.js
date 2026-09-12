@@ -15,7 +15,36 @@
     if(Number.isFinite(value.length_km)) text(detail,'dd',`Saved length: ${value.length_km.toFixed(2)} km`);
     host.append(detail);
   }
-  function referenceReview(host,id,editable,onSelect) {
+  function sceneReconnection(card,row) {
+    const area=document.createElement('div');area.className='scene-reconnection';card.append(area);
+    const status=text(area,'p','Review the current scene link against this saved copy. Reconnecting changes this scene only; artwork, child scenes and geographic bounds stay as saved.');status.setAttribute('role','status');
+    const review=text(area,'button','Review scene reconnection');review.type='button';review.className='btn btn-ghost btn-sm';
+    const controls=document.createElement('div');area.append(controls);
+    async function request(body){const url=`/api/scenes/${encodeURIComponent(row.scene_id)}/link`+(body?'':`?rebuild_world_id=${encodeURIComponent(row.target_world_id)}`);const response=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]').content},body:JSON.stringify(body)}:{});const data=await response.json();if(!response.ok)throw Error(data.error||'Scene reconnection failed');return data;}
+    review.addEventListener('click',async()=>{
+      review.disabled=true;controls.replaceChildren();status.textContent='Checking current scene and rebuilt world…';
+      try{
+        const proposal=await request();
+        if(proposal.already_reconnected){status.textContent='Already reconnected: '+proposal.current.message;review.hidden=true;return;}
+        const describe=link=>[link.world_name||link.world_id,link.region_name,link.feature_name].filter(Boolean).join(' → ');
+        text(controls,'p','Saved context: '+describe(proposal.original));
+        text(controls,'p','Proposed context: '+describe(proposal.destination));
+        let choice=null;
+        if(proposal.region_review_required){const label=text(controls,'label','Regional map after reconnecting');choice=document.createElement('select');choice.setAttribute('aria-label','Regional map after reconnecting');label.append(choice);choice.append(new Option('Choose how to handle the saved region',''),new Option('Link without a regional map','clear'));if(proposal.region)choice.append(new Option('Retain '+proposal.region.name+' (review its unchanged bounds)','retain'));text(controls,'p','Copied regional bounds have not been recalculated around the rebuilt place.');}
+        const save=text(controls,'button','Reconnect this scene');save.type='button';save.className='btn btn-primary';save.disabled=!!choice;
+        if(choice)choice.addEventListener('change',()=>{save.disabled=!choice.value;});
+        status.textContent='Nothing has changed. Reconnect only after reviewing the destination. The former link will remain as saved source context.';
+        save.addEventListener('click',async()=>{save.disabled=true;review.disabled=true;if(choice)choice.disabled=true;
+          try{const result=await request({rebuild_world_id:row.target_world_id,revision:proposal.revision,proof:proposal.proof,region_choice:choice?.value||'clear'});controls.replaceChildren();status.textContent='Scene reconnected: '+result.message+'. Its former link is retained as source context.';review.hidden=true;}
+          catch(error){status.textContent=error.message+' Review the current link again before retrying.';controls.replaceChildren();}
+          finally{review.disabled=false;}
+        });
+      }catch(error){status.textContent=error.message;}
+      finally{review.disabled=false;}
+    });
+    const open=text(area,'a','Open scene');open.className='btn btn-ghost btn-sm';open.href='/scene-studio.html?'+new URLSearchParams({scene:row.scene_id});
+  }
+  function referenceReview(host,id,editable,onSelect,accepted) {
     const section=document.createElement('details');section.className='rebuild-reference-impact';host.append(section);
     text(section,'summary','Which references need review?');
     const scope=text(section,'p','');
@@ -47,9 +76,9 @@
       for(const row of rows.slice(page*pageSize,(page+1)*pageSize)){
         const card=document.createElement('details');card.className='reference-result';card.dataset.location=row.location;card.open=opened.has(row.location);
         text(card,'summary',`${row.owner} · ${row.original_name||row.feature_id} · ${kinds[row.kind]} · ${labels[row.status]}`);
-        text(card,'p',`Original reference: ${row.original_name||row.feature_id} (${row.feature_id})`);
-        if(row.target_feature_id&&row.name_resolution!=='release')text(card,'p',`Confirmed destination: ${row.target_name} (${row.target_feature_id}) in the rebuilt copy.`);
-        text(card,'p',row.explanation);
+        if(!(accepted&&row.kind==='scene'))text(card,'p',`Original reference: ${row.original_name||row.feature_id} (${row.feature_id})`);
+        if(!(accepted&&row.kind==='scene')&&row.target_feature_id&&row.name_resolution!=='release')text(card,'p',`Confirmed destination: ${row.target_name} (${row.target_feature_id}) in the rebuilt copy.`);
+        if(!(accepted&&row.kind==='scene'))text(card,'p',row.explanation);
         if(row.application_hint)text(card,'p',row.application_hint);
         if(row.can_review_name_owner){
           const releasing=row.name_resolution==='release';
@@ -85,6 +114,7 @@
           select.dataset.tip=row.kind==='author_name'?'Apply all reviewed name changes together, including their name choices, rename overrides and lock settings. Released records are archived. Saving prepares one temporary world copy and rebuilds lore, city plans and exports. This can take time and extra disk space.':'Queue or remove this ID change for copy acceptance. Regional bounds, campaign history and scene context are not updated.';
           select.addEventListener('click',()=>onSelect({action:'review-reference',location:row.location,selected:!row.selected},row.location));
         }
+        if(row.kind==='scene'&&accepted)sceneReconnection(card,row);
         if(row.region_id)text(card,'p',`Scene regional context also needs review: ${row.region_id}`);
         text(card,'p',`Saved field: ${row.location}`);list.append(card);
       }
@@ -93,7 +123,7 @@
     search.addEventListener('input',()=>draw(true));filter.addEventListener('change',()=>draw(true));
     prev.addEventListener('click',()=>{page--;draw();if(prev.disabled)next.focus();});next.addEventListener('click',()=>{page++;draw();if(next.disabled)prev.focus();});
     return (value,message)=>{data=value;if(message!==undefined)saveStatus.textContent=message;
-      scope.textContent=data?.application_available?'Selected campaign/regional references and eligible settlement names are applied when saving the copy. Name transfers move related saved name records together and rebuild lore and exports using an extra temporary world copy; rendered labels need refresh. Other canon, historical snapshots and scene links still need separate review. Any change to identity decisions clears your reference selections so you can review their destinations again.':'This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Build a new comparison draft to enable checked campaign and regional changes. Existing scenes stay with the original world.';
+      scope.textContent=data?.application_available?'Selected campaign/regional references and eligible settlement names are applied when saving the copy. Name transfers move related saved name records together and rebuild lore and exports using an extra temporary world copy; rendered labels need refresh. After saving the copy, scene rows offer a separate reconnection preview. Other canon and historical snapshots still need manual review. Any change to identity decisions clears your reference selections so you can review their destinations again.':'This report proposes reference changes from confirmed identities. Saving a rebuilt copy does not apply these changes. Build a new comparison draft to enable checked campaign and regional changes. Existing scenes stay with the original world.';
       selectionStatus.textContent=data?.applied_count?`${data.applied_count} reference changes applied in the saved copy.`:data?.application_available?`${data.selection_count} ${data.name_transfer_count?'saved records selected':'selected'} for the rebuilt copy${data.name_transfer_count?` · ${data.name_transfer_count} name ${data.name_release_count?'changes ('+data.name_release_count+' released)':data.name_transfer_count===1?'transfer':'transfers'}`:''}${data.blocked_count?` · ${data.blocked_count} with ${data.name_transfer_count?'conflicts':'duplicate destinations'}; resolve them before saving`:''}.`:'';
       notice.textContent=data?`Captured ${new Date(data.captured_at*1000).toLocaleString()} · ${(data.rows||[]).length} checked references${data.omitted?` · ${data.omitted} additional or invalid references omitted`:''}. ${(data.warnings||[]).join(' ')}`:'Reference inventory is unavailable for this older report. Build a new comparison draft to include it.';
       for(const el of [search.previousElementSibling,search,filter.previousElementSibling,filter,list,nav,download,count])el.hidden=!data;
@@ -105,7 +135,7 @@
     let data=report.continuity;
     if(!data) {text(section,'p','Individual correspondence is unavailable for this older report. Build a new comparison draft to include it. The existing table and save-copy workflow remain available.'); return;}
     const editable=options.editable && data.identity_review_version===1;
-    const updateReferences=referenceReview(section,id,editable,(payload,location)=>save(payload,null,false,location));updateReferences(data.reference_impact);
+    const updateReferences=referenceReview(section,id,editable,(payload,location)=>save(payload,null,false,location),options.accepted);updateReferences(data.reference_impact);
     if(data.identity_review_version===1) text(section,'p',editable ? 'Confirm a pair to keep its identity in the rebuilt copy. Rejected or unreviewed pairs get separate identities. Choose Every result to review unchanged pairs too.' : 'Saved identity decisions are read-only for this draft.');
     else text(section,'p','Identity decisions need a new comparison draft; this older report remains readable.');
     const reviewMessage=text(section,'p',''); reviewMessage.setAttribute('role','status'); reviewMessage.setAttribute('aria-label','Identity review status'); reviewMessage.className='identity-review-status';
