@@ -89,6 +89,25 @@ def test_every_registered_world_read_pattern_matches_its_example_path():
         assert route.expression.fullmatch(path), route.pattern
 
 
+def test_cell_retries_only_a_source_change_once(tmp_path):
+    from world.cell_data import WorldChangedError
+    build_professionalization_world(tmp_path)
+    query = {"lat": ["0"], "lon": ["0"]}
+    with patch("world.cell_inspector.inspect_world_cell",
+               side_effect=[WorldChangedError(), {"fresh": True}]) as inspect:
+        response = _dispatch(tmp_path, "cell", query)
+        assert response.status == 200 and response.body == {"fresh": True}
+        assert inspect.call_count == 2
+    with patch("world.cell_inspector.inspect_world_cell",
+               side_effect=WorldChangedError()) as inspect:
+        assert _dispatch(tmp_path, "cell", query).status == 400
+        assert inspect.call_count == 2
+    with patch("world.cell_inspector.inspect_world_cell",
+               side_effect=ValueError("invalid coordinates")) as inspect:
+        assert _dispatch(tmp_path, "cell", query).status == 400
+        assert inspect.call_count == 1
+
+
 def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):
     build_professionalization_world(tmp_path)
     control_spec = {

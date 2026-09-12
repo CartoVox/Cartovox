@@ -7083,6 +7083,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }
 .director-findings { display: grid; gap: 4px; margin-top: 8px; }
+.director-world-tectonics { font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.director-world-map { display: block; width: 100%; height: auto; margin-bottom: 8px; border-radius: 6px; }
+.director-world-tectonics h4 { margin: 12px 0 5px; }
+.director-world-tectonics ul { padding-left: 18px; }
+.director-world-tectonics li { margin-bottom: 7px; }
+.director-world-tectonics summary { cursor: pointer; font-weight: 600; }
+.director-world-facts { display: grid; gap: 4px; }
+.director-world-facts > div { display: flex; justify-content: space-between; gap: 12px; }
+.director-world-facts dd { margin: 0; }
 
 /* ---- Erosion Lab ---------------------------------------------------------
    The last section is "What this is not" on purpose: the item asks the lab to
@@ -8552,6 +8561,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
 #btn-climate-lab { --icn: var(--icn-lab); }
+#btn-weather-year { --icn: var(--icn-climate); }
 #btn-director-audit { --icn: var(--icn-layers); }
 #btn-erosion-lab { --icn: var(--icn-erosion); }
 #btn-report-map { --icn: var(--icn-flag); }

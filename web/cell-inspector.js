@@ -95,6 +95,11 @@
       }
 
       async function handleDocumentClick(event) {
+        const retry = event.target?.closest?.('[data-cell-retry]');
+        if (retry && activeCoordinates?.worldId === state.activeWorldId) {
+          await inspect(activeCoordinates.latitude, activeCoordinates.longitude);
+          return;
+        }
         const canonLink = event.target?.closest?.('[data-why-open-canon]');
         if (canonLink && activeCoordinates?.worldId === state.activeWorldId) {
           const target = whyHereTarget(canonLink.dataset.whyOpenCanon);
@@ -390,7 +395,8 @@
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
           if (elements.cellInspectorBody) {
             elements.cellInspectorBody.innerHTML =
-              `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
+              `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>
+               <button type="button" class="btn btn-ghost btn-sm" data-cell-retry>Try again</button>`;
           }
         }
       }

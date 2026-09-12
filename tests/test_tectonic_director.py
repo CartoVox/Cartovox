@@ -306,6 +306,31 @@ def test_an_undirected_world_has_nothing_to_have_broken(tmp_path):
     assert report["directed"] is False
     assert report["findings"] == []
     assert "not directed" in report["summary"]
+    saved = report["tectonics"]
+    assert saved["available"]
+    assert saved["source"] == "saved_fields"
+    assert [row["id"] for row in saved["plates"]] == [0, 1, 2, 3]
+    assert sum(row["cells"] for row in saved["boundaries"]) > 0
+
+
+def test_generated_tectonics_uses_recorded_motion_and_settings(tmp_path):
+    world = _synthetic_world(tmp_path)
+    provenance = {"plates": [{"id": 7, "angular_speed_deg_per_myr": 0.123}],
+                  "boundaries": [{"type": "ridge", "cells": 12}],
+                  "model_scope": {"kind": "single kinematic snapshot"}}
+    (tmp_path / "world_dir" / "tectonic_provenance.json").write_text(json.dumps(provenance))
+    (tmp_path / "world_dir" / "world_config.json").write_text('{"seed":42,"n_hotspots":3}')
+    result = td.audit(world)["tectonics"]
+    assert result["source"] == "provenance"
+    assert result["plates"] == provenance["plates"]
+    assert result["boundaries"] == provenance["boundaries"]
+    assert result["settings"] == {"seed": 42, "n_hotspots": 3}
+
+
+def test_no_saved_tectonics_does_not_invent_generated_plates(tmp_path):
+    report = td.audit(str(tmp_path))["tectonics"]
+    assert not report["available"]
+    assert report["plates"] == report["boundaries"] == []
 
 
 def test_a_craton_on_continental_land_is_satisfied(tmp_path):

@@ -863,6 +863,7 @@ const tectonicDirectorDomain = window.AtlasTectonicDirector.create({
   escapeHtml,
   MouseEvent: window.MouseEvent,
   requestConfirmation,
+  selectMapView: (...args) => selectMapView(...args),
 });
 
 const nationBriefDomain = window.AtlasNationBrief.create({

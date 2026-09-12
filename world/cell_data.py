@@ -7,6 +7,7 @@ patterns decides whether a tile is current. JSON reports remain fresh reads.
 from collections import OrderedDict
 from contextlib import contextmanager
 import hashlib
+import json
 import os
 import threading
 
@@ -18,6 +19,13 @@ MAX_CACHE_ENTRIES = 4096
 _tiles = OrderedDict()
 _cache_bytes = 0
 _lock = threading.Lock()
+
+
+class WorldChangedError(ValueError):
+    """A saved-cell read overlapped a change to its source world."""
+
+    def __init__(self):
+        super().__init__('The world changed while reading cell data. Try again.')
 
 
 def clear_cache():
@@ -131,10 +139,20 @@ class _CellData:
         return self._fields[name]
 
 
-def _revision_bytes(path):
+def _revision_token(path):
     try:
         with open(os.path.join(os.path.dirname(path), 'world.json'), 'rb') as stream:
-            return stream.read()
+            content = stream.read()
+        try:
+            manifest = json.loads(content)
+        except (ValueError, UnicodeDecodeError):
+            # An incomplete or malformed manifest must still invalidate a read.
+            return content
+        if not isinstance(manifest, dict):
+            return content
+        # Names, notes, favorites and health reports do not change cell data.
+        # The archive itself is checked independently, including legacy worlds.
+        return manifest.get('active_revision')
     except FileNotFoundError:
         return None
 
@@ -144,14 +162,14 @@ def open_cell_data(path):
     """Pin one archive; refuse a result if it or the revision changes mid-read."""
     # Preserve the selected world's metadata location even for linked archives.
     path = os.path.abspath(path)
-    revision = _revision_bytes(path)
+    revision = _revision_token(path)
     # A buffered reader may satisfy the second digest from bytes retained before
     # an in-place rewrite, especially for small archives. Always reread the file.
     with open(path, 'rb', buffering=0) as stream:
         before = _stamp(os.fstat(stream.fileno()))
         digest = _digest(stream)
         if _stamp(os.fstat(stream.fileno())) != before:
-            raise ValueError('The world changed while reading cell data. Try again.')
+            raise WorldChangedError()
         stream.seek(0)
         with np.load(stream, allow_pickle=False) as saved:
             data = _CellData(saved, (path, digest))
@@ -163,10 +181,10 @@ def open_cell_data(path):
             unchanged = (content_unchanged
                          and _stamp(os.fstat(stream.fileno())) == before
                          and _stamp(os.stat(path)) == before
-                         and _revision_bytes(path) == revision)
+                         and _revision_token(path) == revision)
         except FileNotFoundError:
             unchanged = False
         if not unchanged:
-            raise ValueError('The world changed while reading cell data. Try again.')
+            raise WorldChangedError()
         for key, tile in data.pending.items():
             _put(key, tile)

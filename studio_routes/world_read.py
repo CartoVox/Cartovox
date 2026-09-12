@@ -488,12 +488,19 @@ def get_climate_why(_world_id: str, world_dir: str, query: Query,
 
 def get_cell(_world_id: str, world_dir: str, query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
+    from world.cell_data import WorldChangedError
     from world.cell_inspector import inspect_world_cell
 
     try:
         latitude = float(query_value(query, "lat", ""))
         longitude = float(query_value(query, "lon", ""))
-        return JsonResponse(inspect_world_cell(world_dir, latitude, longitude))
+        try:
+            cell = inspect_world_cell(world_dir, latitude, longitude)
+        except WorldChangedError:
+            # A completed edit may overlap the first read. Start a fresh read;
+            # never return the discarded values or retry unrelated failures.
+            cell = inspect_world_cell(world_dir, latitude, longitude)
+        return JsonResponse(cell)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except FileNotFoundError as exc:
