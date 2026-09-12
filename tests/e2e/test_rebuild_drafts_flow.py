@@ -1348,3 +1348,57 @@ def test_realm_canon_preview_remove_reload_and_accept(atlas_page,tmp_path):
     assert saved['realms'][0]['motto']=='Generated 1' and saved['realms'][2]['motto']=='We endure'
     assert saved['realms'][2]['ruler']['name']=='Queen Author'
     assert authored_bytes(source)==source_before
+
+
+def test_occupied_realm_canon_guides_and_applies_atomic_swap(atlas_page,tmp_path):
+    from world.lore_override import save_generated_names,save_generated_lore
+    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
+    atomic_write_json(str(source/'lore_overrides.json'),{'realms':{
+        'realm_1':{'motto':'We endure','ruler':{'name':'Queen Author'}},
+        'realm_3':{'motto':'Stars guide us'}}})
+    state=identity_fixture(atlas_page);folder=drafts._folder(source,state['id']);target=folder/'world'
+    names={'world':'Test','cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
+    lore={'world_name':'Test','realms':[dict(id=f'realm_{i}',name=f'Realm {i}',capital=capital,
+        government_type='Monarchy',strategic_strength='Walls',strategic_vulnerability='Imports',
+        motto=f'Generated {i}',ruler={'name':f'Ruler {i}'})
+        for i,capital in enumerate(['Alpha','Beta','Gamma'],1)]}
+    save_generated_names(str(target),names)
+    save_generated_lore(str(target),lore,generated_names=names,names_used=names)
+    summary=read_json(str(target/'world_summary.json'));summary.update(names=names,lore=lore)
+    atomic_write_json(str(target/'world_summary.json'),summary)
+    atomic_write_json(str(target/'world_lore.json'),lore)
+    state=drafts._read(folder);state['report']=drafts.compare(source,target);drafts._write(folder,state)
+    source_before=authored_bytes(source)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    refs=reference_panel(identity_panel(page))
+    first=application_row(refs,'lore_overrides.json#/realms/realm_1')
+    first.get_by_label('Destination realm',exact=True).select_option('realm_3')
+    first.get_by_text('Also move realm_3',exact=False).wait_for()
+    first.get_by_role('button',name='Include realm canon transfer',exact=True).click()
+    first=application_row(refs,'lore_overrides.json#/realms/realm_1')
+    plan=first.locator('.canon-transfer-plan');plan.locator(':scope > summary').click()
+    plan.get_by_text('At least one selected destination still owns',exact=False).wait_for()
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_disabled()
+    plan.get_by_role('button',name='Review realm_3 canon',exact=True).click()
+    second=application_row(refs,'lore_overrides.json#/realms/realm_3')
+    assert second.locator(':scope > summary').evaluate('el=>el===document.activeElement')
+    second.get_by_label('Destination realm',exact=True).select_option('realm_1')
+    second.get_by_role('button',name='Include realm canon transfer',exact=True).click()
+    second=application_row(refs,'lore_overrides.json#/realms/realm_3')
+    plan=second.locator('.canon-transfer-plan');plan.locator(':scope > summary').click()
+    plan.get_by_text('Realm 1 → Realm 3',exact=False).wait_for()
+    plan.get_by_text('Realm 3 → Realm 1',exact=False).wait_for()
+    status=refs.get_by_role('status',name='Reference selections').inner_text()
+    assert '2 realm canon transfers' in status and '2 moves use occupied slots' in status
+    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
+    second.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'realm-canon-swap-review.png'))
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    modal=page.locator('#text-input-modal')
+    assert 'vacated and refilled atomically' in modal.inner_text()
+    modal.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for(timeout=30000)
+    result=source.parent/state['target_id'];saved=read_json(str(result/'world_lore.json'))
+    assert saved['realms'][0]['motto']=='Stars guide us'
+    assert saved['realms'][2]['motto']=='We endure'
+    assert saved['realms'][2]['ruler']['name']=='Queen Author'
+    assert authored_bytes(source)==source_before

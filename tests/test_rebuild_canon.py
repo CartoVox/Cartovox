@@ -25,9 +25,9 @@ def fixture(source,monkeypatch,occupied=False):
     return folder,state
 
 
-def choose(source,state,target='realm_3',version=None):
+def choose(source,state,target='realm_3',version=None,location=LOCATION):
     report=drafts.act(source,state['id'],'status')['report']['continuity']
-    return drafts.act(source,state['id'],'review-reference',dict(location=LOCATION,canon_target=target,review_version=report['review_version'] if version is None else version))
+    return drafts.act(source,state['id'],'review-reference',dict(location=location,canon_target=target,review_version=report['review_version'] if version is None else version))
 
 
 def test_preview_apply_repeat_restore_and_archive(source,monkeypatch):
@@ -66,10 +66,37 @@ def test_remove_and_identity_change_clear_canon_choices(source,monkeypatch):
     assert impact(source,state)['canon_transfer_count']==0
 
 
-def test_occupied_destination_is_not_overwritten(source,monkeypatch):
+def test_occupied_destination_waits_for_atomic_swap(source,monkeypatch):
     folder,state=fixture(source,monkeypatch,True);before=_fingerprints(folder/'world')
-    with pytest.raises(ValueError,match='conflicting'):choose(source,state)
+    choose(source,state)
+    report=impact(source,state)
+    first=next(row for row in report['rows'] if row['location']==LOCATION)
+    assert report['blocked_count']==1 and not first['canon_review']['plan']['ready']
+    assert 'move' in first['application_hint'].lower()
+    choose(source,state,'realm_1',location='lore_overrides.json#/realms/realm_3')
+    report=impact(source,state)
+    assert report['blocked_count']==0 and report['canon_transfer_count']==2
+    assert report['canon_coordinated_count']==2
+    assert all(row['canon_review']['plan']['ready'] for row in report['rows'] if row.get('selected'))
     assert _fingerprints(folder/'world')==before
+    drafts.act(source,state['id'],'accept');target=source.parent/state['target_id']
+    overrides=read_json(str(target/'lore_overrides.json'))['realms']
+    assert overrides['realm_1']['motto']=='Already authored'
+    assert overrides['realm_1']['custom_lore']=='Keep this separate.'
+    assert overrides['realm_3']['motto']=='We endure'
+    assert overrides['realm_3']['ruler']['name']=='Queen Author'
+    assert len(read_json(str(target/canon.FILE))['reviews'][0]['moves'])==2
+
+
+def test_occupied_destination_can_form_chain_to_empty_realm(source,monkeypatch):
+    folder,state=fixture(source,monkeypatch,True)
+    choose(source,state)
+    choose(source,state,'realm_2',location='lore_overrides.json#/realms/realm_3')
+    assert impact(source,state)['blocked_count']==0
+    drafts.act(source,state['id'],'accept');target=source.parent/state['target_id']
+    overrides=read_json(str(target/'lore_overrides.json'))['realms']
+    assert overrides['realm_2']['motto']=='Already authored'
+    assert overrides['realm_3']['motto']=='We endure'
 
 
 @pytest.mark.parametrize('case',['stale','baseline','version','unknown','same','legacy'])
@@ -129,10 +156,12 @@ def test_two_canon_records_cannot_compete_for_same_field(source,monkeypatch):
         value=read_json(str(directory/'lore_overrides.json'));value['realms']['realm_2']={'motto':'Other canon'};atomic_write_json(str(directory/'lore_overrides.json'),value)
     stored=drafts._read(folder);stored['report']=drafts.compare(folder/'before',folder/'world');stored['source_signature']=drafts.signature(source);drafts._write(folder,stored)
     choose(source,state)
-    report=drafts.act(source,state['id'],'status')['report']['continuity']
+    choose(source,state,'realm_3',location='lore_overrides.json#/realms/realm_2')
+    report=impact(source,state)
+    assert report['canon_transfer_count']==2 and report['blocked_count']==2
+    assert all('More than one' in row['application_hint'] for row in report['rows'] if row.get('selected'))
     with pytest.raises(RuntimeError,match='conflicts'):
-        drafts.act(source,state['id'],'review-reference',dict(location='lore_overrides.json#/realms/realm_2',canon_target='realm_3',review_version=report['review_version']))
-    assert impact(source,state)['canon_transfer_count']==1
+        drafts.act(source,state['id'],'accept')
 
 
 def test_no_selection_keeps_copied_canon(source,monkeypatch):

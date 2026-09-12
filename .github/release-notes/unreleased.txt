@@ -1,4 +1,6 @@
-- Review realm ruler and motto transfers after a world rebuild: search for a destination, preview generated and authored values, and explicitly include the move. Other canon fields stay put; occupied destinations and stale evidence are blocked. Accepted copies refresh lore/exports and retain a revision-backed audit record, with the original world unchanged.
+- Resolve occupied realm-canon destinations as reviewed swaps or chains. The first move remains visibly blocked until its related owner moves, with a direct review shortcut and one combined plan. Accepted copies vacate and refill ruler/motto fields atomically; competing fields and unsupported owners remain blocked.
+
+- Review realm ruler and motto transfers after a world rebuild: search for a destination, preview generated and authored values, and explicitly include the move. Other canon fields stay put; unsupported occupancy and stale evidence are blocked. Supported occupied destinations use the coordinated workflow above. Accepted copies refresh lore/exports and retain a revision-backed audit record, with the original world unchanged.
 
 - Reconnect individual scenes after accepting a rebuilt world: preview current and proposed context, explicitly retain or clear the regional map, and save against confirmed identity evidence. Former context is retained; stale previews are blocked and successful retries are safe. Scene artwork and both worlds stay unchanged.
 
