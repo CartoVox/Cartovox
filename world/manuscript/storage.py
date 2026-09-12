@@ -101,8 +101,12 @@ def _chapter_path(book_dir: str, chapter: Any) -> str:
 
 
 def _stamp() -> str:
-    now = time.time()
-    return time.strftime("%Y%m%dT%H%M%S", time.gmtime(now)) + f"{now % 1:.3f}"[1:]
+    # Both halves come from one rounded count of milliseconds so they cannot
+    # disagree: rounding the fraction on its own turned .9996 into 1.000 while
+    # gmtime still floored to the second, stamping the end of a second as
+    # though it were the start of one and sorting it before its own past.
+    whole, millis = divmod(round(time.time() * 1000), 1000)
+    return time.strftime("%Y%m%dT%H%M%S", time.gmtime(whole)) + f".{millis:03d}"
 
 
 def _atomic_write_text(path: str, text: str) -> None:
@@ -430,17 +434,27 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
 # Mutations
 # --------------------------------------------------------------------------
 
+def _claim_history_path(history_dir: str, base: str) -> str:
+    """Two saves inside one millisecond share a stamp, so claim the name exclusively.
+
+    Saves arrive on the server's request threads, so testing for the file and
+    then writing it would let one save overwrite the other's copy.
+    """
+    index = 1
+    while True:
+        name = base if index == 1 else f"{base}-{index}"
+        path = os.path.join(history_dir, name + ".md")
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return path
+        except FileExistsError:
+            index += 1
+
+
 def _record_history(book_dir: str, stem: str, previous: str) -> None:
     history_dir = os.path.join(book_dir, HISTORY_DIR, stem)
     os.makedirs(history_dir, exist_ok=True)
-    # Two saves inside one millisecond must not share a copy.
-    base = _stamp()
-    target = os.path.join(history_dir, base + ".md")
-    index = 2
-    while os.path.exists(target):
-        target = os.path.join(history_dir, f"{base}-{index}.md")
-        index += 1
-    _atomic_write_text(target, previous)
+    _atomic_write_text(_claim_history_path(history_dir, _stamp()), previous)
     copies = sorted((name for name in os.listdir(history_dir) if name.endswith(".md")),
                     key=_history_key)
     for name in copies[:-HISTORY_KEEP] if len(copies) > HISTORY_KEEP else []:
