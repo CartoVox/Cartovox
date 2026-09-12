@@ -177,22 +177,29 @@ class NeutralityTests(unittest.TestCase):
     """A world nobody constrained must be the world it always was."""
 
     def test_an_unconstrained_world_matches_its_recorded_geography(self):
-        # Measured before author intent existed; any drift here means the
-        # feature moved a world that never asked for it. The final land mask
-        # thresholds floating-point relief, so x64 and arm64 BLAS/libm builds
-        # may place a boundary cell on opposite sides of sea level. Bound the
-        # portable golden to two cells rather than pretending that boundary
-        # classification is bit-identical across CPU architectures.
+        # Any drift here means the intent feature moved a world that never
+        # asked for it. The final land mask thresholds floating-point relief,
+        # so x64 and arm64 BLAS/libm builds may place a boundary cell on
+        # opposite sides of sea level. Bound the portable golden to two cells
+        # rather than pretending that boundary classification is bit-identical
+        # across CPU architectures.
+        #
+        # Re-measured when mountain belts gained their comb of ranges and
+        # their dissection, and when coastal raggedness started following the
+        # margin type: those changes were to terrain everywhere and on
+        # purpose, so the golden moves with them. What the test still asserts
+        # is what it always asserted -- that *intent* is what leaves this
+        # number alone.
         _grid, tectonics = build(None, seed=60613)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.221790123457, delta=2.0 / (180 * 90))
+                               0.221543209877, delta=2.0 / (180 * 90))
         self.assertIsNone(tectonics.intent)
         self.assertIsNone(tectonics.intent_report)
 
     def test_a_second_unconstrained_seed_also_holds(self):
         _grid, tectonics = build(None, seed=991)
         self.assertAlmostEqual(float(tectonics.land.mean()),
-                               0.216296296296, places=11)
+                               0.216604938272, places=11)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)

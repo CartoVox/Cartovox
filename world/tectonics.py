@@ -24,6 +24,11 @@ NONE, COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM = range(7)
 # continental shelf, drowned but still continent. A world needs at least this
 # ratio or its "land" is exposed ocean floor.
 CRUST_TO_LAND = 1.35
+
+# How many cells a landform needs before a grid can draw it rather than merely
+# store it. Two is Nyquist and is not enough: a ridge one cell wide renders as
+# speckle. Four gives a crest, two flanks, and a valley beside it.
+CELLS_PER_LANDFORM = 4.0
 _CRUST_ADJUSTMENT_NOTICES = set()
 BOUNDARY_NAMES = {
     COLLIDE: "continental collision",
@@ -178,6 +183,9 @@ class Tectonics:
             base_dir=getattr(cfg, "out_dir", None))
         self.intent_report = None
         self._progress = None
+        # Which boundary cell each point belongs to, per boundary class, kept
+        # from the jump flood so belt-segment properties can ride it inland.
+        self._boundary_seed = {}
 
     def _report(self, fraction):
         """Report an internal tectonics boundary and check cancellation."""
@@ -982,6 +990,7 @@ class Tectonics:
             z = np.zeros(self.plate_id.shape)
             return big, z, np.full(self.plate_id.shape, -1, dtype=np.int32)
         dist, seed = jump_flood_distance(self.grid, mask)
+        self._boundary_seed[btype_value] = seed
         inten = self.b_intensity.reshape(-1)[np.maximum(seed, 0)]
         over = self.b_overriding.reshape(-1)[np.maximum(seed, 0)]
         # Jump flooding leaves faint radial seams where seed territories meet.
@@ -991,6 +1000,112 @@ class Tectonics:
         inten = self.grid.smooth(inten, passes=2, weight=0.5)
         return dist, inten, over
 
+    def _carry(self, btype_value, field):
+        """Read a field where the boundary is and carry it inland unchanged.
+
+        Anything that is a property of a *stretch of belt* -- how its ranges
+        are spaced, where they step sideways, which stretch stands highest --
+        must be constant across the strike, or it deforms the very structure
+        it is supposed to vary. Sampled in three dimensions instead, a noise
+        field with any useful wavelength also changes across the width of the
+        belt, which bends the ranges into each other's valleys and smears the
+        comb straight back into the single hump it was meant to replace.
+
+        The jump flood already knows which boundary cell each point belongs
+        to, so carrying the value on those same seeds makes the field constant
+        across the strike by construction, for free, and with the belt's own
+        segmentation rather than a wavelength guessed against it.
+        """
+        seed = self._boundary_seed.get(btype_value)
+        if seed is None:
+            return np.zeros(self.plate_id.shape)
+        carried = np.asarray(field).reshape(-1)[np.maximum(seed, 0)]
+        return self.grid.smooth(carried, passes=2, weight=0.5)
+
+    def _drawable_km(self, wavelength_km):
+        """The finest wavelength, in km, this grid can draw as landform.
+
+        Without this floor a half-resolution diagnostic run asks for ranges
+        two cells apart, draws them one cell wide, and delivers a field of
+        speckle -- which the biome coherence check then reports as raster
+        noise, correctly. Coarser ranges on a coarser grid is the honest
+        answer; one-cell ranges is not.
+        """
+        cell_km = np.pi * self.grid.radius_km / max(self.grid.h, 1)
+        return max(float(wavelength_km), CELLS_PER_LANDFORM * cell_km)
+
+    def _drawable_frequency(self):
+        """The same ceiling, for noise frequency rather than kilometres.
+
+        Frequency ``f`` on unit vectors has a wavelength near ``2R/f`` and a
+        row of cells is ``pi R / h`` across, so a wavelength spans ``2h/(pi f)``
+        cells and the ceiling is ``2h / (pi * CELLS_PER_LANDFORM)``.
+        """
+        return 2.0 * self.grid.h / (np.pi * CELLS_PER_LANDFORM)
+
+    def _resolved_octaves(self, freq, lacunarity, maximum=6):
+        """Octaves whose finest wavelength this grid can still draw.
+
+        Capping the octave count here rather than in the caller is what lets a
+        half-resolution diagnostic run and a production grid describe the
+        *same* world at different sharpness: the coarse grid drops the octaves
+        it could only have faked, and keeps every one it can actually draw.
+        """
+        limit = max(self._drawable_frequency(), float(freq))
+        count, f = 1, float(freq)
+        while count < maximum and f * lacunarity <= limit:
+            f *= lacunarity
+            count += 1
+        return count
+
+    def _range_comb(self, btype, distance_km, spacing_km, offset, share):
+        """Parallel ranges at the spacing a fold belt sets, across the strike.
+
+        A mountain belt is not one hill. Compression stacks thrust sheets and
+        each sheet surfaces as its own range running along the front: the
+        Andes carry three cordilleras with intermontane basins between them,
+        the Zagros and the Valley-and-Ridge are combs of them. Modelling a
+        belt as a single Gaussian in distance-to-boundary throws all of that
+        away, and what is left is a smooth ridge with one summit -- correct in
+        height, correct in position, and unmistakably a blob.
+
+        The distance field already *is* the across-strike coordinate, so the
+        comb is simply a periodic function of it. Three fields then keep it
+        from looking milled, which is the other way this goes wrong:
+
+        * `wander` steps the whole comb sideways by up to a couple of spacings
+          along the belt, so ranges offset and overlap en echelon instead of
+          running its whole length in lockstep.
+        * `stretch` opens and closes the spacing, so no two stretches of one
+          orogen have the same internal grain.
+        * `along` lets a range rise and die along its own length, which is
+          what makes a belt read as a system of named ranges rather than as
+          corrugated iron.
+
+        All three are read at the boundary and carried inland, never sampled
+        in place -- see `_carry` for why that distinction is the whole trick.
+
+        Returned as a multiplier centred on one, so a belt keeps the height
+        its collision paid for: the ranges rise by as much as the basins
+        between them fall.
+        """
+        g, n = self.grid, self.noise
+        spacing_km = self._drawable_km(spacing_km)
+        wander = self._carry(
+            btype, n.fbm(g.xyz, 4, 24.0, 2.05, 0.55, offset=offset)
+        ) * spacing_km * 2.1
+        stretch = 0.70 + 0.60 * (0.5 + 0.5 * self._carry(
+            btype, n.fbm(g.xyz, 3, 11.0, 2.0, 0.5, offset=offset + 13.0)))
+        phase = (distance_km + wander) / np.maximum(spacing_km * stretch, 1.0)
+        # |cos| is a comb of round ridges; the exponent above one narrows the
+        # crests and widens the floors between them, which is the asymmetry
+        # that erosion leaves in a real range and rounded humps do not have.
+        comb = np.abs(np.cos(np.pi * phase)) ** 1.45
+        along = 0.40 + 0.60 * smoothstep(0.22, 0.78, 0.5 + 0.5 * self._carry(
+            btype, n.fbm(g.xyz, 3, 17.0, 2.0, 0.5, offset=offset + 29.0)))
+        comb = (comb - float(np.mean(comb))) / max(float(np.std(comb)), 1e-6)
+        return np.clip(1.0 + float(share) * along * comb * 0.72, 0.10, 2.1)
+
     def build_relief(self):
         cfg, g, rng = self.cfg, self.grid, self.rng
         n = self.noise
@@ -998,9 +1113,40 @@ class Tectonics:
         # --- continental-ness: 1 deep inside continental crust, 0 in ocean.
         signed = self.craton_field.copy()
 
+        # --- how ragged a margin is depends on what kind of margin it is -----
+        #
+        # The three warps below are what make a coastline rather than a circle,
+        # and they were applied at one strength the whole way round every
+        # continent. That is why continents read as the same kind of object
+        # however different their geology: each is a rounded mass with an
+        # evenly ragged fringe, front and back alike.
+        #
+        # Real outlines are not uniform, and the asymmetry is the first thing
+        # anyone reads off a world map. A coast riding over a subduction zone
+        # is held straight by the trench behind it -- Chile runs four thousand
+        # kilometres with barely a gulf, and the whole American west coast is
+        # a line. A rifted margin is free to wander into bays, estuaries and
+        # island scatters, which is the Atlantic on both of its sides.
+        #
+        # So the warp is damped over the trench and lifted away from it, not
+        # merely damped: the coastline is the part of this world a reader
+        # already likes, and the point here is to spend its detail where the
+        # geology says it belongs rather than to spend less of it. One
+        # continent then has a straight ocean-facing front and a bayed,
+        # island-strewn back, and its silhouette says which way the plates
+        # were moving.
+        active_source = np.isin(self.btype, (SUBDUCT, ARC))
+        if active_source.any():
+            self.active_margin_km, _ = jump_flood_distance(g, active_source)
+        else:
+            self.active_margin_km = np.full(
+                self.btype.shape, g.radius_km * np.pi)
+        straight = np.exp(-((self.active_margin_km / 520.0) ** 2))
+
         # Ragged margins: warp the signed distance across three scales so the
         # coastline gains gulfs, then peninsulas, then a fringe of islands.
-        coast_detail = 0.38 if self.foundation is not None else 1.0
+        coast_detail = (0.38 if self.foundation is not None else 1.0) \
+            * (1.18 - 0.68 * straight)
         signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) \
             * 360.0 * coast_detail
         signed += n.fbm(g.xyz, 4, 9.5, 2.0, 0.5, offset=51.3) \
@@ -1068,13 +1214,26 @@ class Tectonics:
         elev += np.where(ocean, swell * (0.55 + 0.45 * ridge_int) + axial, 0.0)
 
         # --- collisional orogeny (continent vs continent): a high, wide belt
-        # with a plateau behind the front. Sinuosity comes from ridged noise.
+        # with a plateau behind the front. Sinuosity comes from ridged noise,
+        # and the belt's internal grain from the comb of ranges across it.
+        #
+        # `fabric` decides which *stretch* of a belt stands high, at a
+        # thousand-kilometre wavelength. `comb` decides where the ranges are
+        # within the belt, at a hundred. Only the first existed before, which
+        # is why a belt came out as one long swell instead of a mountain
+        # system: the whole band of wavelengths a reader recognises as
+        # mountains had no power in it at all.
         d_col, col_int, _ = self._field(COLLIDE)
         fabric = 0.55 + 0.45 * n.ridged(g.xyz, 6, 6.0, 2.05, 0.5, offset=13.1)
+        share = float(np.clip(cfg.range_relief_share, 0.0, 0.9))
+        comb = self._range_comb(COLLIDE, d_col, cfg.range_spacing_km,
+                                227.0, share)
         belt = np.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
         plateau = 0.42 * np.exp(-((d_col / cfg.collision_reach_km) ** 2))
-        elev += (cfg.max_orogeny_m * cfg.relief_scale * col_int
-                 * (belt * fabric + plateau) * (signed > -220))
+        collision = (cfg.max_orogeny_m * cfg.relief_scale * col_int
+                     * (belt * fabric * comb + plateau) * (signed > -220))
+        elev += collision
+        orogen = collision
 
         # --- subduction: arc/cordillera on the overriding plate, trench on the
         # descending one, plus a small outer rise seaward of the trench.
@@ -1082,11 +1241,18 @@ class Tectonics:
         on_over = self.plate_id == sub_over
         cordillera = np.exp(-(((d_sub - 150.0) / 210.0) ** 2))
         backarc = 0.30 * np.exp(-((d_sub / 520.0) ** 2))
-        elev += np.where(
+        # An Andean margin is built of the same parallel cordilleras, at a
+        # slightly tighter spacing because the belt itself is narrower.
+        arc_comb = self._range_comb(
+            SUBDUCT, d_sub, cfg.range_spacing_km * 0.78, 401.0, share)
+        cordillera_m = np.where(
             on_over,
-            5100.0 * cfg.relief_scale * sub_int * (cordillera * fabric + backarc),
+            5100.0 * cfg.relief_scale * sub_int
+            * (cordillera * fabric * arc_comb + backarc),
             0.0,
         )
+        elev += cordillera_m
+        orogen = orogen + cordillera_m
         trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
         outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
         elev += np.where(~on_over & ocean, trench * sub_int + outer_rise, 0.0)
@@ -1098,6 +1264,7 @@ class Tectonics:
         arc_ridge = (4600.0 * cfg.volcanism * arc_int
                      * np.exp(-(((d_arc - 95.0) / 85.0) ** 2)) * beads)
         elev += np.where(arc_over_mask & ocean, arc_ridge, 0.0)
+        orogen = orogen + np.where(arc_over_mask, arc_ridge, 0.0)
         elev += np.where(
             ~arc_over_mask & ocean,
             cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / 150.0) ** 2)),
@@ -1169,13 +1336,17 @@ class Tectonics:
         )
 
         # --- hotspots: mantle plumes fixed while plates slide over them.
-        elev += self._hotspots(elev, ocean)
+        plume = self._hotspots(elev, ocean)
+        elev += plume
+        orogen = orogen + np.maximum(plume, 0.0)
 
         # --- cratons, shields and ancient fold belts inside the continents ---
         interior = smoothstep(120.0, 900.0, signed)
         shield = n.ridged(g.xyz, 5, 4.4, 2.0, 0.55, offset=91.1)
         old_belt = smoothstep(0.25, 0.75, n.fbm(g.xyz, 3, 2.6, 2.0, 0.5, offset=133.7))
-        elev += interior * old_belt * np.maximum(shield, 0) * 1250.0
+        fold_belt = interior * old_belt * np.maximum(shield, 0) * 1250.0
+        elev += fold_belt
+        orogen = orogen + fold_belt
         # Interior sedimentary basins: the broad, diffuse background sag.
         basin = smoothstep(0.30, 0.85, -n.fbm(g.xyz, 3, 2.2, 2.0, 0.5, offset=201.5))
         elev -= interior * basin * 620.0
@@ -1205,6 +1376,52 @@ class Tectonics:
         # above the datum and are dissected, not flooded.
         elev += np.where(rough < 0, rough * (1.0 - 0.62 * land_w), rough)
 
+        # --- the grain of an upland: ridges, spurs, and the valleys between --
+        #
+        # Everything above puts mountains in the right places and gives them
+        # the right envelopes. What has been missing is the scale in between:
+        # the hundred-kilometre grain of individual ranges and of the valleys
+        # that drain them. The global `detail` fbm cannot supply it -- eight
+        # octaves from a base frequency of 2.1 leave barely a percent of their
+        # amplitude in that band, so a 4,000 m orogen picked up a few tens of
+        # metres of texture and stayed a dome. The spectrum, not the geology,
+        # is why mountains read as blobs while the coastline beside them reads
+        # as a coastline: the shoreline has three warps of its own, reaching
+        # down to a wavelength of about a hundred kilometres with hundreds of
+        # metres of amplitude, and the mountains had nothing there at all.
+        #
+        # Ridged noise supplies it, centred on its own mean so the pass is a
+        # redistribution rather than a haircut, and weighted towards building
+        # crests rather than cutting troughs. The weighting is not cosmetic.
+        # Nothing has run a river yet at this point in the pipeline, so a
+        # trough dug here is a hole with no outlet: hydrology fills it, and
+        # the reach that crosses it is measured climbing out of a lake that
+        # only exists because the terrain generator dug one. Building the
+        # ridge instead leaves the low ground where the smooth envelope had
+        # it, which is ground that already drained, and lets the erosion
+        # passes downstream cut the valleys with water, as they should.
+        #
+        # Amplitude follows the rock the tectonics actually piled up here, and
+        # nothing else. Two more obvious gates are both wrong. Local relief --
+        # how far a cell stands above its own neighbourhood -- has a blind spot
+        # exactly where it is needed, because the middle of a massif four
+        # hundred kilometres wide stands no higher than its surroundings: it
+        # *is* its surroundings. It also picks up the metre-scale fbm added
+        # just above, so the gate turns on and off from cell to cell and the
+        # carve arrives as speckle across the whole continent rather than as
+        # valleys in the mountains. Absolute height is no better; it would
+        # gouge any high plain. Uplift has neither fault: it is smooth at
+        # landform scale by construction, and it already says a craton is flat,
+        # a coastal plain is a plain, and a young orogen is cut to pieces.
+        upland = smoothstep(260.0, 2100.0, orogen)
+        scale = min(float(cfg.dissection_scale), self._drawable_frequency())
+        grain = n.ridged(g.xyz, self._resolved_octaves(scale, 2.1, 4),
+                         scale, 2.1, 0.55, offset=163.7)
+        carve = np.clip((1.0 - grain) * 0.5, 0.0, 1.0)
+        carve = carve - float(np.mean(carve))
+        carve = np.where(carve > 0.0, carve * 0.45, carve * 1.55)
+        elev -= upland * cfg.dissection_m * cfg.relief_scale * carve
+
         # Where an arc trench overlaps a subduction trench the two profiles add
         # and dig an implausible hole; a soft floor keeps the deepest sounding
         # in the same range as a real hadal trench.
@@ -1216,6 +1433,12 @@ class Tectonics:
         # rather than clipping it, so summits stay distinct.
         ceil = cfg.summit_soft_ceiling_m * cfg.relief_scale
         elev = np.where(elev > ceil, ceil + np.sqrt(np.maximum(elev - ceil, 0)) * 22.0, elev)
+
+        # The jump-flood seeds are flat indices into this frame, so they stop
+        # meaning anything the moment the map is recentered on a new prime
+        # meridian. Nothing downstream wants them; drop them here rather than
+        # leave six planet-sized index arrays alive and wrong.
+        self._boundary_seed.clear()
 
         self.raw_elevation = elev
         return elev
@@ -1498,13 +1721,16 @@ class Tectonics:
 
         inland, _ = jump_flood_distance(g, ~land)
         offshore, _ = jump_flood_distance(g, land)
-        active_source = np.isin(self.btype, (SUBDUCT, ARC))
-        if active_source.any():
-            active_distance, _ = jump_flood_distance(g, active_source)
-            active = active_distance <= max(
-                cfg.arc_continent_reach_km, cfg.shelf_outer_km)
-        else:
-            active = np.zeros(land.shape, dtype=bool)
+        # Measured once in `build_relief`, where the same distance decides how
+        # ragged the outline is allowed to be. One jump flood, two questions.
+        active_distance = getattr(self, "active_margin_km", None)
+        if active_distance is None:
+            active_source = np.isin(self.btype, (SUBDUCT, ARC))
+            active_distance = (jump_flood_distance(g, active_source)[0]
+                               if active_source.any()
+                               else np.full(land.shape, g.radius_km * np.pi))
+        active = active_distance <= max(
+            cfg.arc_continent_reach_km, cfg.shelf_outer_km)
 
         # At diagnostic resolutions one cell can be wider than the configured
         # physical band. Always include at least the first coastal raster row;

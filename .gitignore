@@ -51,6 +51,8 @@ outputs/
 !docs/screenshots/*.jpg
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.md
+!docs/scientific-evidence/mountain-grain-2026-09-12/*.png
+!docs/scientific-evidence/mountain-grain-2026-09-12/*.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
