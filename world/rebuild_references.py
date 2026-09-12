@@ -93,7 +93,7 @@ def capture(directory):
     return dict(schema_version=1, source_world_id=manifest.get('id'), captured_at=time.time(), rows=rows, warnings=sorted(set(warnings)), omitted=omitted)
 
 
-def project(snapshot, continuity, target_id, selections=None, applied=False):
+def project(snapshot, continuity, target_id, selections=None, applied=False, name_owner_decisions=None):
     if not snapshot or snapshot.get('schema_version') != 1: return None
     result = copy.deepcopy(snapshot)
     mapping = defaultdict(list)
@@ -122,6 +122,13 @@ def project(snapshot, continuity, target_id, selections=None, applied=False):
         reference.update(status='retarget' if changed else 'same_id', explanation=
             'The copied reference still uses the original ID. It needs a reviewed retarget to the confirmed rebuilt ID.' if changed else
             'The confirmed identity keeps this ID. Review its rebuilt name and location before relying on the copied reference.')
+    for reference in result['rows']:
+        eligible = (reference['kind'] == 'author_name' and reference.get('category') == 'settlement'
+                    and reference['status'] in ('unresolved', 'unsupported'))
+        reference['can_review_name_owner'] = eligible
+        if eligible and (name_owner_decisions or {}).get(reference['feature_id']) == 'release':
+            reference.update(status='release_name', name_resolution='release', target_feature_id=reference['feature_id'],
+                             explanation='Proposed release of this copied name. Its authored records will be archived in the rebuilt copy; no entity identity is confirmed. Include the reviewed changes separately to apply them.')
     from .rebuild_name_review import decorate as name_review
     name_review(result)
     from .rebuild_reference_apply import decorate

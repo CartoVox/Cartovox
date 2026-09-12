@@ -1217,3 +1217,48 @@ def test_map_browser_pan_zoom_and_missing_route_do_not_choose(atlas_page):
     assert '0 of 1' in browser.get_by_role('status',name='Map result coverage').inner_text()
     assert not browser.locator('[data-map-marker]').count()
     assert '0 confirmed' in panel.inner_text()
+
+
+def test_name_owner_release_preview_keep_reload_export_and_accept(atlas_page,tmp_path):
+    from test_rebuild_identity import decide
+    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page,True);source=atlas_page.server.world_dir
+    original=(source/'name_choices.json').read_bytes();decide(source,state,'C3','clear')
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
+    refs.get_by_label('Reference outcome',exact=True).select_option('author_names')
+    owner=application_row(refs,'name_choices.json#/entities/cities:C3')
+    owner.get_by_role('button',name='Review release of copied name',exact=True).focus();page.keyboard.press('Enter')
+    owner.get_by_role('button',name='Keep copied name instead',exact=True).wait_for()
+    assert '0 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    row=name_row(refs);row.locator('.name-transfer-preview > summary').click()
+    assert 'Gamma: C3 → archive copied name' in row.inner_text()
+    assert 'C3 · Gamma → Alpha' in row.inner_text() and 'C1 · Alpha → Copper' in row.inner_text()
+    row.get_by_role('button',name='Include 2 related name changes',exact=True).click()
+    row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
+    assert '1 released' in refs.get_by_role('status',name='Reference selections').inner_text()
+    owner=application_row(refs,'name_choices.json#/entities/cities:C3')
+    owner.get_by_role('button',name='Keep copied name instead',exact=True).click()
+    owner.get_by_role('button',name='Review release of copied name',exact=True).wait_for()
+    assert '0 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
+    owner.get_by_role('button',name='Review release of copied name',exact=True).click()
+    owner.get_by_role('button',name='Keep copied name instead',exact=True).wait_for()
+    name_row(refs).get_by_role('button',name='Include 2 related name changes',exact=True).click()
+    name_row(refs).get_by_role('button',name='Remove related name moves',exact=True).wait_for()
+    atlas_page.reload();atlas_page.open_fixture_world()
+    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
+    row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path/'reviewed-name-owner-release.png'))
+    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    with page.expect_download() as event:refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
+    report=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
+    assert report['name_release_count']==1 and report['selection_count']==4
+    assert any(r.get('name_resolution')=='release' for r in report['rows'])
+    page.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    modal=page.locator('#text-input-modal');assert '1 included name release archives the copied authored records' in modal.inner_text()
+    modal.get_by_role('button',name='Save rebuilt copy',exact=True).click()
+    page.get_by_role('link',name='Open rebuilt copy',exact=True).wait_for()
+    target=source.parent/state['target_id']
+    assert (source/'name_choices.json').read_bytes()==original
+    assert read_json(str(target/'world_summary.json'))['names']['cities']=={'C1':'Copper','C2':'Beta','C3':'Alpha'}
+    assert read_json(str(target/'world_name_reconciliation.json'))['released_names'][0]['name']=='Gamma'
+    assert (target/'WORLDBOOK.md').read_text()=='Copper trades with Alpha.'

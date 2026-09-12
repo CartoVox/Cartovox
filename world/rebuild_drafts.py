@@ -336,6 +336,7 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
                 if review_state(state)["version"] != version:
                     state["cleared_reference_selections"] = len(state.get("reference_selections") or {})
                     state["reference_selections"] = {}
+                    state["name_owner_decisions"] = {}
             _write(folder, state)
             return public(source, state)
         if action == "cancel":

@@ -1,7 +1,7 @@
 """Checked settlement-name transfers inside a disposable acceptance copy."""
 import copy
 from pathlib import Path
-from .manifest import atomic_write_json, read_json
+from .manifest import atomic_write_json, read_json, json_safe
 from .rebuild_name_review import ID, folded
 from .name_reconciliation import FILE
 
@@ -43,14 +43,14 @@ def decorate(report, selections):
         for row in rows:
             preview = row['name_review']; target = row.get('target_feature_id')
             hint = ''
-            if row['status'] != 'retarget': hint = 'Confirm a different settlement ID to transfer this name.'
+            if row['status'] not in ('retarget', 'release_name'): hint = 'Confirm a different settlement ID to transfer this name.'
             elif application.get('version') != 1: hint = application.get('error') or 'Build a new comparison draft with verified naming inputs to enable transfers.'
             elif preview['issues']: hint = 'Resolve the name conflicts shown in the preview before transferring this name.'
             elif not all(evidence.get('lore_names', {}).get(key) for key in (original, target)):
                 hint = 'The generation baseline has no lore-input name for both settlements.'
             group = preview.get('group') or {}
             participants = set(group.get('source_ids', [original])) | {target}
-            participants.update(move['destination_id'] for move in group.get('moves', []))
+            participants.update(move['destination_id'] for move in group.get('moves', []) if move['destination_id'])
             labels = [effect[key] for effect in preview['effects'] for key in ('before', 'after')]
             labels += [evidence.get(bucket, {}).get(key, '') for bucket in ('lore_names', 'generated') for key in participants]
             label_set = {folded(label) for label in labels if label}
@@ -71,7 +71,7 @@ def decorate(report, selections):
                 hint = 'A related authored name record is missing from the copied world. Build a fresh comparison.'
             row['selectable'] = not hint
             row['application_hint'] = hint
-            row['selected'] = bool(target and selections.get(row['location']) == target)
+            row['selected'] = selections.get(row['location']) == ('@release' if row.get('name_resolution') == 'release' else target) and bool(target)
             preview['transfer_available'] = not hint
             if row['selected']: selected_groups[original] = rows
     for original, group_rows in groups.items():
@@ -93,6 +93,7 @@ def decorate(report, selections):
         if any(len(by_name[folded(e['after'])]) > 1 for e in group_rows[0]['name_review']['effects']):
             for row in group_rows: row['application_hint'] = 'Selected names would create duplicate labels. Remove the conflicting transfer before saving.'
     report['name_transfer_count'] = len(selected_groups)
+    report['name_release_count'] = sum(rows[0].get('name_resolution') == 'release' for rows in selected_groups.values())
     return report
 
 
@@ -125,13 +126,23 @@ def apply(directory, state):
     choices = read_json(str(directory/'name_choices.json'), {}) or {}
     overrides = read_json(str(directory/'lore_overrides.json'), {}) or {}
     entities = choices.setdefault('entities', {}); renames = overrides.setdefault('renames', {}).setdefault('cities', {})
-    restored = {}; changes = {}; transfers = []; removed = {}
+    restored = {}; changes = {}; transfers = []; removed = {}; released = []
     # Vacate every reviewed source before assigning any destination.
     for original in dict.fromkeys(row['feature_id'] for row in selected):
         removed[original] = (entities.pop('cities:'+original, None), renames.pop(original, None))
     for original in dict.fromkeys(row['feature_id'] for row in selected):
         row = next(row for row in selected if row['feature_id'] == original)
         target = row['target_feature_id']; author = row['author_name']
+        if row.get('name_resolution') == 'release':
+            choice, previous = removed[original]
+            if choice is not None and (not isinstance(choice, dict) or choice.get('selected') != author): raise RuntimeError('The copied authored name changed')
+            if previous is not None and previous != author: raise RuntimeError('The copied rename override changed')
+            if choice is None and previous is None: raise RuntimeError('The copied authored name is missing')
+            released.append(dict(feature_id=original, name=author, choice=choice, rename=previous,
+                                 generated_fallback=evidence['generated'][original]))
+            restored[original] = evidence['generated'][original]
+            changes.update({effect['feature_id']: effect['after'] for effect in row['name_review']['effects']})
+            continue
         if target in renames or 'cities:'+target in entities: raise RuntimeError('The destination already owns an authored name')
         choice, previous = removed[original]
         if choice is not None:
@@ -143,8 +154,13 @@ def apply(directory, state):
         restored[original] = evidence['generated'][original]
         changes.update({effect['feature_id']: effect['after'] for effect in row['name_review']['effects']})
         transfers.append({'from': original, 'to': target, 'name': author, 'entity_id': row['entity_id']})
-    atomic_write_json(str(directory/FILE), {'version': 1, 'baseline_files': baseline['files'],
-                      'restored_cities': restored, 'draft_id': state['id'], 'transfers': transfers})
+    record = {'version': 1, 'baseline_files': baseline['files'], 'restored_cities': restored,
+              'draft_id': state['id'], 'transfers': transfers, 'released_names': released}
+    import json
+    from .name_reconciliation import LIMIT
+    if len(json.dumps(json_safe(record), indent=2, ensure_ascii=False, default=str, allow_nan=False).encode('utf-8')) + 1 > LIMIT:
+        raise RuntimeError('The name reconciliation archive is too large. Review fewer names in this copy.')
+    atomic_write_json(str(directory/FILE), record)
     atomic_write_json(str(directory/'name_choices.json'), choices)
     atomic_write_json(str(directory/'lore_overrides.json'), overrides)
     summary = read_json(str(directory/'world_summary.json'))

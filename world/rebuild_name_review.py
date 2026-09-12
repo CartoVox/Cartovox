@@ -111,6 +111,13 @@ def decorate(report):
         if target not in cities:
             issue('missing_destination', 'The confirmed destination has no saved map name. Rebuild its naming evidence.'); continue
         preview['lore_input_name'] = evidence.get('lore_names', {}).get(original)
+        if row.get('name_resolution') == 'release':
+            preview['released_author_name'] = author
+            author = evidence.get('generated', {}).get(original)
+            if not author:
+                issue('missing_fallback', 'No verified generated fallback is available for this owner.'); continue
+            preview['generated_fallback'] = author
+            preview['notice'] = 'Archive the copied authored records and restore the generated fallback. This does not confirm an identity or change the original world.'
         changed = {target: author}
         if original != target:
             fallback = preview['generated_fallback']
@@ -125,7 +132,7 @@ def decorate(report):
         for key, value in changed.items():
             old = cities.get(key)
             if old is None or old == value: continue
-            preview['effects'].append(dict(feature_id=key, before=old, after=value, role='destination' if key == target else 'release_old_id'))
+            preview['effects'].append(dict(feature_id=key, before=old, after=value, role='release_old_id' if row.get('name_resolution') == 'release' else 'destination' if key == target else 'release_old_id'))
             duplicates = [k for k in by_name[folded(value)][:22] if k != key and folded(changed.get(k, cities[k])) == folded(value)]
             duplicates += [k for k, proposed in changed.items() if k != key and folded(cities.get(k, '')) != folded(value) and folded(proposed) == folded(value)]
             if duplicates: issue('duplicate_name', f'The proposed name for {key} is also used by '+', '.join(sorted(set(duplicates))[:20])+'. Text references would be ambiguous.')
@@ -133,6 +140,7 @@ def decorate(report):
                 issue('ambiguous_old_text', f'Multiple rebuilt settlements currently share the name at {key}. A global text replacement cannot reliably identify the intended place.')
             if old in evidence.get('renames', {}):
                 issue('name_based_override', f'A name-based rename override also addresses {old}. Review its ownership before changing this label.')
+        if row.get('name_resolution') == 'release': continue
         if not preview['effects']: preview['notice'] = 'The saved map label already matches this proposal. Lore, exports and override ownership still need review.'
         else: preview['notice'] = 'These are proposed label changes only. Generated lore, author overrides, text/vector exports, name registry, city plans and rendered map labels must be reconciled together before transfer.'
     return report

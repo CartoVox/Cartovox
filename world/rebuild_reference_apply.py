@@ -76,7 +76,7 @@ def decorate(report, selections, applied=False):
     report['applied_count'] = len(selected) if applied else 0
     if applied:
         for row in selected:
-            row.update(status='applied', selectable=False, explanation=('Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row['kind'] == 'author_name' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
+            row.update(status='applied', selectable=False, explanation=(('Archived the released authored records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.' if row.get('name_resolution') == 'release' else 'Transferred the coupled authored name records and refreshed lore and text/vector exports in the saved copy. Rendered map labels need refresh.') if row['kind'] == 'author_name' else 'Updated this reference to the confirmed destination in the saved rebuilt copy. The original world was not changed.'))
     return report
 
 
@@ -94,6 +94,9 @@ def validate_files(target, report):
 def choose(folder, state, payload):
     from .rebuild_identity import project, review_state
     version = payload.get('review_version'); location = payload.get('location'); selected = payload.get('selected')
+    if 'name_resolution' in payload:
+        from .rebuild_name_owner import choose as choose_owner
+        return choose_owner(folder, state, payload)
     if type(version) is not int or version < 0 or type(selected) is not bool or not isinstance(location, str):
         raise ValueError('Choose a reference and whether to include its change, with a valid review version')
     report = (project(state) or {}).get('reference_impact')
@@ -105,7 +108,7 @@ def choose(folder, state, payload):
         locations = (row.get('name_review', {}).get('group') or {}).get('locations')
         related = [r for r in report['rows'] if r['kind'] == 'author_name' and r.get('category') == 'settlement'
                    and (r['location'] in locations if locations else r['feature_id'] == row['feature_id'])]
-    desired = {r['location']: r.get('target_feature_id') if selected else None for r in related}
+    desired = {r['location']: ('@release' if r.get('name_resolution') == 'release' else r.get('target_feature_id')) if selected else None for r in related}
     review = copy.deepcopy(review_state(state))
     if all(choices.get(key) == value for key, value in desired.items()): return
     if review['version'] != version: raise RuntimeError('The match review changed elsewhere. Refresh drafts before selecting references.')
