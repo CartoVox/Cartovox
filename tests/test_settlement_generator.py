@@ -199,3 +199,39 @@ recipe.skin={format:'atlas-settlement-skin',version:1,glyphs:{house:[{points:[[-
 const custom=await generate();assert.ok(custom.source.svg.includes('#12de34'));assert.ok(custom.source.svg.includes('#45de67'));
 assert.ok(!custom.source.svg.includes('data-asset="oak"'));assert.ok(!custom.source.svg.includes('data-asset="cottage"'));
 """)
+
+
+def test_orchard_canopies_remain_round_in_long_rotated_plots():
+    worker(r"""
+import {fieldArtwork} from './web/atlas-settlement-art.js';
+const p={paper:'#eee5ce',land:'#baca9d',water:'#89b5bd',road:'#d1b88c',roof:'#83654c',ink:'#544b3b'};
+for(const angle of [0,.4,1.2]){
+ const poly=[[-70,-15],[70,-15],[70,15],[-70,15]].map(([x,y])=>[x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)]);
+ const svg=fieldArtwork(poly,{angle,asset:'orchard',detailSeed:42},p);
+ assert.ok(svg.includes('data-orchard-tree'));
+ for(const match of svg.matchAll(/matrix\(([^)]+)\)/g)){
+  const [a,b,c,d]=match[1].split(' ').map(Number);
+  assert.ok(Math.abs(Math.hypot(a,b)-Math.hypot(c,d))<.00001);
+  assert.ok(Math.abs(a*c+b*d)<.00001);
+ }
+ assert.equal(svg,fieldArtwork(poly,{angle,asset:'orchard',detailSeed:42},p));
+}
+""")
+
+
+def test_irregular_farms_and_gates_follow_actual_approaches():
+    worker("""
+for(const seed of [1,42,918,12209]){
+ recipe.seed=seed;recipe.settlement.population=400;
+ const r=await generate(),features=r.source.geojson.features;
+ const fields=features.filter(f=>f.properties.kind==='field');assert.ok(fields.length>=3);
+ const anchored=features.filter(f=>f.properties.near);assert.ok(anchored.length>10);
+ for(const f of anchored)assert.ok(features.some(parent=>parent.id===f.properties.near));
+ assert.ok(fields.every(f=>f.geometry.coordinates[0].length===7));
+ assert.ok(features.filter(f=>f.properties.kind==='gate').length<=4);
+ assert.ok(r.source.svg.includes('data-ground-washes'));
+ assert.ok(r.source.svg.includes('data-field-style'));
+ assert.ok(!r.source.svg.includes('data-asset="orchard"'));
+ assert.ok(!r.source.svg.split('</defs>')[1].includes('<circle cx="0" cy="0" r='));
+}
+""")

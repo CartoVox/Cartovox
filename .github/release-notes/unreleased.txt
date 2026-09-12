@@ -1,5 +1,7 @@
 Upcoming — v0.8.2 (in development)
 
+- Make settlement scenery more natural: orchard trees keep their proportions in irregular plots, crop rows follow field boundaries, woodland forms uneven groves, and useful scenery sits near buildings or fields. Continuous ground replaces the hard green circle. Wall gates now appear where roads actually cross, fixing repeated gate tiles along the perimeter. Generate a new plan to use these changes.
+
 - Enrich generated villages and towns with 28 native vector assets: layered oak, birch, pine, palm and acacia trees; varied roofs and civic landmarks; wells, carts, barrels, gardens and orchards. Groves and scenery follow the landscape and avoid occupied or wet ground. Browse the artwork in a categorized gallery, inspect it with map zoom, and retain detail in SVG/PNG, tiles and saved scenes.
 
 - Replace the settlement dependency and its artwork with Atlas-native generation, geometric artwork and file codecs. Choose winding lanes, grids, ring towns or roadside plans; use native medieval/technological/crystal styles, custom polygon skins, landmarks, water recipes and complete native recipe URLs. Generation, scene saving, recovery, map navigation and vector/tile exports remain available. Earlier experimental formats are intentionally unsupported on this branch. The previous GPL component is removed from the current distribution; original notices remain in Git history.
