@@ -326,6 +326,99 @@ def _validate_docx(archive: zipfile.ZipFile) -> None:
         raise ValueError("DOCX does not contain a document body")
 
 
+#: Word character styles that mean emphasis without setting the toggle.
+_DOCX_ITALIC_STYLES = {"emphasis", "intenseemphasis", "quote", "intensequote",
+                       "booktitle"}
+_DOCX_BOLD_STYLES = {"strong", "intensereference"}
+
+
+def _docx_toggle(properties: Any, name: str) -> bool:
+    """Whether a run property toggle is on. `w:val="0"` means it is off."""
+    node = properties.find(f"{{{W_NS}}}{name}")
+    if node is None:
+        return False
+    value = node.get(f"{{{W_NS}}}val")
+    return value is None or value.lower() not in {"0", "false", "off"}
+
+
+def _docx_run_emphasis(run: Any) -> str:
+    """The markdown markers a run's own formatting asks for."""
+    properties = run.find(f"{{{W_NS}}}rPr")
+    if properties is None:
+        return ""
+    style_node = properties.find(f"{{{W_NS}}}rStyle")
+    style = (style_node.get(f"{{{W_NS}}}val", "") or "").lower() \
+        if style_node is not None else ""
+    italic = (_docx_toggle(properties, "i") or _docx_toggle(properties, "iCs")
+              or style in _DOCX_ITALIC_STYLES)
+    bold = (_docx_toggle(properties, "b") or _docx_toggle(properties, "bCs")
+            or style in _DOCX_BOLD_STYLES)
+    return ("**" if bold else "") + ("*" if italic else "")
+
+
+def _emphasised(pieces: Sequence[tuple[str, str]]) -> str:
+    """Markdown for a sequence of `(markers, text)` pieces.
+
+    Neighbours carrying the same formatting are joined before they are
+    marked, because a word processor splits a sentence into runs wherever it
+    likes and marking each one gives `*I* *will* *not*` where the author
+    wrote one emphasised clause. The markers also move outside any
+    surrounding spaces: markdown does not read `* text *` as emphasis at all.
+    """
+    merged: list[list[str]] = []
+    for markers, text in pieces:
+        if not text:
+            continue
+        if merged and merged[-1][0] == markers:
+            merged[-1][1] += text
+        else:
+            merged.append([markers, text])
+    out = []
+    for markers, text in merged:
+        if not markers or not text.strip():
+            out.append(text)
+            continue
+        lead = text[:len(text) - len(text.lstrip())]
+        trail = text[len(text.rstrip()):]
+        out.append(f"{lead}{markers}{text.strip()}{markers[::-1]}{trail}")
+    return "".join(out)
+
+
+def _markers(bold: bool, italic: bool) -> str:
+    return ("**" if bold else "") + ("*" if italic else "")
+
+
+def _docx_paragraph_text(paragraph: Any, *, emphasis: bool) -> str:
+    """One paragraph's text, keeping the emphasis a novelist wrote into it.
+
+    Only the words used to survive this. Every italic in an imported
+    manuscript was thrown away in silence -- interior thought, a ship's name,
+    the stress that tells a line of dialogue which way to read -- and because
+    the prose all arrived intact, nothing looked wrong until an author read
+    their own book back and found it flattened.
+
+    See `_emphasised` for how the runs are stitched back together.
+    """
+    text_tag = f"{{{W_NS}}}t"
+    break_tag = f"{{{W_NS}}}br"
+    tab_tag = f"{{{W_NS}}}tab"
+    pieces: list[tuple[str, str]] = []          # (markers, text)
+    for run in paragraph.iter(f"{{{W_NS}}}r"):
+        markers = _docx_run_emphasis(run) if emphasis else ""
+        parts = []
+        for node in run:
+            if node.tag == text_tag:
+                parts.append(node.text or "")
+            elif node.tag == break_tag:
+                parts.append("\n")
+            elif node.tag == tab_tag:
+                parts.append("\t")
+        text = "".join(parts)
+        if text:
+            pieces.append((markers, text))
+    return _emphasised(pieces)
+
+
 def _docx_paragraph_lines(stream: Any) -> Iterable[str]:
     """Markdown lines from a DOCX body, one paragraph at a time.
 
@@ -338,7 +431,6 @@ def _docx_paragraph_lines(stream: Any) -> Iterable[str]:
     parser = ET.XMLPullParser(("start", "end"))
     paragraph_tag = f"{{{W_NS}}}p"
     body_tag = f"{{{W_NS}}}body"
-    text_tag = f"{{{W_NS}}}t"
     style_tag = f"{{{W_NS}}}pStyle"
     value_attribute = f"{{{W_NS}}}val"
     body = None
@@ -358,11 +450,15 @@ def _docx_paragraph_lines(stream: Any) -> Iterable[str]:
                 continue
             if element.tag != paragraph_tag:
                 continue
-            text = "".join(node.text or "" for node in element.iter(text_tag))
             style_node = element.find(f".//{style_tag}")
             style = (style_node.get(value_attribute, "")
                      if style_node is not None else "")
             heading = re.match(r"Heading\s*([1-6])", style, re.IGNORECASE)
+            is_heading = bool(heading) or style.lower() == "title"
+            # A chapter heading keeps no emphasis markers. They would say
+            # nothing a reader of the binder wants, and an italic `*Nazar I*`
+            # is a heading the chapter detector no longer recognises.
+            text = _docx_paragraph_text(element, emphasis=not is_heading)
             if style.lower() == "title":
                 yield "# " + text
             elif heading:
@@ -396,22 +492,129 @@ def _docx_to_markdown(raw: bytes) -> str:
     return "\n\n".join(lines).strip() + "\n"
 
 
+#: RTF groups holding machinery rather than writing. Anything marked `\*`
+#: joins them: that is RTF's own way of saying "skip this if you do not
+#: understand it", and a reader that ignores it reads a stylesheet aloud.
+_RTF_MACHINERY = frozenset({
+    "fonttbl", "colortbl", "stylesheet", "info", "listtable", "filetbl",
+    "listoverridetable", "revtbl", "rsidtbl", "pgdsctbl", "generator",
+    "themedata", "colorschememapping", "latentstyles", "datastore",
+    "xmlnstbl", "fldinst", "pict", "objdata", "header", "headerl", "headerr",
+    "headerf", "footer", "footerl", "footerr", "footerf", "xe", "tc", "bkmkstart",
+})
+_RTF_CONTROL = re.compile(r"\\([a-zA-Z]+)(-?\d+)?[ ]?")
+
+
 def _rtf_to_markdown(raw: bytes) -> str:
-    text = raw.decode("latin-1", errors="replace")
-    text = re.sub(r"\\'([0-9a-fA-F]{2})", lambda match: bytes.fromhex(
-        match.group(1)).decode("cp1252", errors="replace"), text)
+    """RTF as markdown, keeping the writing and leaving the machinery behind.
 
-    def unicode_char(match: re.Match) -> str:
-        value = int(match.group(1))
-        return chr(value if value >= 0 else value + 65536)
+    Scrivener's own export is RTF, so this is the door a lot of manuscripts
+    come through. It used to strip every control word with one regular
+    expression and then delete the braces, which had two consequences. The
+    font table, the colour table and the document properties arrived as prose
+    at the top of the book -- `Garamond;Helvetica;;;H. Author` -- and every
+    italic in it was thrown away along with the markup that carried it.
 
-    text = re.sub(r"\\u(-?\d+)\??", unicode_char, text)
-    text = re.sub(r"\\(?:par|line)\b\s?", "\n", text)
-    text = re.sub(r"\\tab\b\s?", "\t", text)
-    text = re.sub(r"\\[a-zA-Z]+-?\d*\s?", "", text)
-    text = text.replace(r"\{", "{").replace(r"\}", "}").replace(r"\\", "\\")
-    text = text.replace("{", "").replace("}", "")
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    Formatting in RTF is a stack: a group inherits its parent's state and
+    hands it back when it closes. That is small enough to read properly, and
+    reading it properly is the only way to tell a brace holding a chapter
+    from a brace holding a colour.
+    """
+    source = raw.decode("latin-1", errors="replace")
+    pieces: list[tuple[str, str]] = []
+    buffer: list[str] = []
+    bold = italic = False
+    skip_from: int | None = None
+    stack: list[tuple[bool, bool, int | None]] = []
+    depth = 0
+    skip_characters = 0          # unicode fallbacks still to swallow
+    unicode_skip = 1
+    index = 0
+    length = len(source)
+
+    def flush() -> None:
+        if buffer:
+            if skip_from is None:
+                pieces.append((_markers(bold, italic), "".join(buffer)))
+            buffer.clear()
+
+    def take(character: str) -> None:
+        nonlocal skip_characters
+        if skip_characters > 0:
+            skip_characters -= 1
+            return
+        buffer.append(character)
+
+    while index < length:
+        character = source[index]
+        if character == "{":
+            flush()
+            stack.append((bold, italic, skip_from))
+            depth += 1
+            index += 1
+        elif character == "}":
+            flush()
+            if stack:
+                bold, italic, skip_from = stack.pop()
+            depth -= 1
+            index += 1
+        elif character == "\\":
+            following = source[index + 1: index + 2]
+            if following == "*":
+                skip_from = depth
+                index += 2
+                continue
+            if following == "'":
+                byte = source[index + 2: index + 4]
+                index += 4
+                try:
+                    take(bytes.fromhex(byte).decode("cp1252", errors="replace"))
+                except ValueError:
+                    pass
+                continue
+            if following in {"\\", "{", "}"}:
+                take(following)
+                index += 2
+                continue
+            match = _RTF_CONTROL.match(source, index)
+            if not match:
+                index += 2 if following else 1
+                continue
+            word, number = match.group(1), match.group(2)
+            index = match.end()
+            if word in _RTF_MACHINERY:
+                skip_from = depth
+            elif word in {"par", "sect", "page"}:
+                # A paragraph break, not a line break. Joining paragraphs with
+                # one newline ran a whole chapter together as a single block
+                # of markdown the moment anything rendered it.
+                take("\n\n")
+            elif word == "line":
+                take("\n")
+            elif word == "tab":
+                take("\t")
+            elif word in {"i", "b"}:
+                flush()
+                on = number not in {"0"}
+                if word == "i":
+                    italic = on
+                else:
+                    bold = on
+            elif word == "plain":
+                flush()
+                bold = italic = False
+            elif word == "uc":
+                unicode_skip = max(0, int(number or 1))
+            elif word == "u":
+                value = int(number or 0)
+                take(chr(value if value >= 0 else value + 65536))
+                skip_characters = unicode_skip
+        else:
+            if character not in "\r\n":
+                take(character)
+            index += 1
+    flush()
+    text = re.sub(r"\n{3,}", "\n\n", _emphasised(pieces)).strip()
     return text + "\n"
 
 
@@ -890,7 +1093,14 @@ def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
     if len(candidates) < MIN_ORDINAL_MARKERS:
         return []
     counts = Counter(stem for _index, stem, _ordinal in candidates)
-    kept = [row for row in candidates if counts[row[1]] >= 2]
+    repeated = [row for row in candidates if counts[row[1]] >= 2]
+    # A name that comes round again is the clearest signal, but a book can
+    # also give every viewpoint its own name and one shared sequence -- so a
+    # run whose numbers simply count up across the whole book qualifies too.
+    numbers = [ordinal for _index, _stem, ordinal in candidates]
+    ascending = numbers == sorted(numbers) and len(set(numbers)) == len(numbers)
+    kept = repeated if len(repeated) >= MIN_ORDINAL_MARKERS else (
+        candidates if ascending else [])
     if len(kept) < MIN_ORDINAL_MARKERS:
         return []
     # Each viewpoint counts up. One that jumps about is a coincidence of

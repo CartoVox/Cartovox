@@ -270,6 +270,20 @@ def test_chapters_named_for_their_viewpoint_are_found(styled):
     assert max(len(row["markdown"].split()) for row in sections) < 1_000
 
 
+def test_viewpoints_with_one_shared_sequence_are_found_too():
+    # Not every book numbers each viewpoint separately; some give every
+    # chapter its own name and one rising sequence across the book.
+    prose = "She waited by the water for a long time and said nothing. " * 40
+    parts = ["Prologue", prose]
+    for heading in ["Aria I", "Bren II", "Cass III", "Dov IV"]:
+        parts += [heading, prose]
+    parts += ["Epilogue", prose]
+    titles = [row["title"] for row in
+              split_writing_chapters("\n\n".join(parts), "Book.txt")]
+    assert titles == ["Prologue", "Aria I", "Bren II", "Cass III", "Dov IV",
+                      "Epilogue"], titles
+
+
 def test_a_repeated_line_of_dialogue_is_not_a_viewpoint_scheme():
     # The viewpoint rule keys on shape, so it has to refuse prose that happens
     # to share it. A name needs a number after it and the numbers have to
@@ -278,6 +292,126 @@ def test_a_repeated_line_of_dialogue_is_not_a_viewpoint_scheme():
     text = "\n\n".join([prose, "Nazar I", prose, "Cherri", prose, "Nazar",
                         prose, "Yes", prose])
     assert len(split_writing_chapters(text, "Book.md")) == 1
+
+
+def _docx_of(paragraphs: list[str]) -> bytes:
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    document = (f'<w:document xmlns:w="{W}"><w:body>'
+                + "".join(paragraphs) + "</w:body></w:document>")
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("_rels/.rels", "<Relationships/>")
+        archive.writestr("word/document.xml", document)
+    return stream.getvalue()
+
+
+def _run(text: str, *, italic=False, bold=False, style="", off=False) -> str:
+    properties = "<w:rPr>"
+    if style:
+        properties += f'<w:rStyle w:val="{style}"/>'
+    if off:
+        properties += '<w:i w:val="0"/>'
+    properties += ("<w:i/>" if italic else "") + ("<w:b/>" if bold else "")
+    properties += "</w:rPr>"
+    return (f'<w:r>{properties}<w:t xml:space="preserve">{text}</w:t></w:r>')
+
+
+def test_docx_import_keeps_the_emphasis_a_novelist_wrote():
+    # Only the words used to survive. Interior thought, a ship's name, the
+    # stress that tells a line of dialogue which way to read -- all of it was
+    # thrown away in silence, and because the prose arrived intact nothing
+    # looked wrong until the author read their own book back flattened.
+    markdown = prepare_writing_file(_docx_of([
+        # Word splits a clause across runs wherever it likes; the markers have
+        # to go round the clause, not round each run.
+        "<w:p>" + _run("She thought, ") + _run("I will ", italic=True)
+        + _run("not", italic=True) + _run(" go back", italic=True)
+        + _run(", and closed the door.") + "</w:p>",
+        "<w:p>" + _run("The ") + _run("Sea Wolf ", italic=True)
+        + _run("came in.") + "</w:p>",
+        "<w:p>" + _run("NO", bold=True) + _run(", he said.") + "</w:p>",
+        "<w:p>" + _run("House style", style="Emphasis") + _run(" counts.") + "</w:p>",
+        "<w:p>" + _run("A toggle turned off", off=True) + _run(" stays plain.") + "</w:p>",
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>'
+        + _run("Nazar I", italic=True) + "</w:p>",
+    ]), "Salt Roads.docx", "scrivener")["markdown"]
+
+    assert "She thought, *I will not go back*, and closed the door." in markdown
+    assert "The *Sea Wolf* came in." in markdown, "markers move outside the space"
+    assert "**NO**, he said." in markdown
+    assert "*House style* counts." in markdown
+    assert "A toggle turned off stays plain." in markdown
+    # A heading keeps no markers: they say nothing in a binder, and an italic
+    # `*Nazar I*` is a heading the chapter detector no longer recognises.
+    assert "# Nazar I" in markdown
+
+
+def test_rtf_import_keeps_emphasis_and_leaves_the_machinery_out(tmp_path):
+    # Scrivener exports RTF, so this is the door a lot of manuscripts come
+    # through. It used to strip every control word and delete the braces,
+    # which put the font table and the author's name at the top of the book
+    # and threw every italic away with the markup that carried it.
+    rtf = "\n".join([
+        r"{\rtf1\ansi\deff0{\fonttbl{\f0\froman Garamond;}{\f1 Helvetica;}}",
+        r"{\colortbl;\red255\green0\blue0;}",
+        r"{\info{\author H. Author}{\title Working title}}",
+        r"{\*\generator Riched20 10.0;}",
+        r"Chapter One\par",
+        r"She thought, \i I will not go back\i0 , and closed the door.\par",
+        r"\b NO\b0 , he said. It cost a caf\'e9 lunch.\par",
+        r"Chapter Two\par",
+        r"It rained.\par}",
+    ]).encode("latin-1")
+    prepared = prepare_writing_file(rtf, "Salt Roads.rtf", "scrivener")
+    markdown = prepared["markdown"]
+
+    assert "She thought, *I will not go back*, and closed the door." in markdown
+    assert "**NO**, he said. It cost a café lunch." in markdown
+    for machinery in ("Garamond", "Helvetica", "H. Author", "Riched20",
+                      "Working title", "red255"):
+        assert machinery not in markdown, machinery
+    assert [row["title"] for row in prepared["sections"]] == [
+        "Chapter One", "Chapter Two"]
+    # Paragraphs stay paragraphs; one newline would render the chapter as a
+    # single block the moment anything displayed it.
+    assert "door.\n\n**NO**" in markdown
+
+
+def test_emphasis_survives_the_round_trip_back_into_word(tmp_path):
+    from world.manuscript import export_book
+
+    world = tmp_path / "world_roundtrip"
+    (world / "codex").mkdir(parents=True)
+    raw = _docx_of([
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' + _run("Nazar I") + "</w:p>",
+        "<w:p>" + _run("The ") + _run("Sea Wolf", italic=True)
+        + _run(" came in. ") + _run("NO", bold=True) + _run(", he said.") + "</w:p>",
+    ])
+    response = _post_writing(world, raw, "Salt Roads.docx")
+    assert response.status == 201
+
+    exported = export_book(str(world), response.body["book"], "docx")
+    path = exported["path"]
+    with zipfile.ZipFile(path) as archive:
+        document = archive.read("word/document.xml").decode("utf-8")
+    italic = re.search(r"<w:r><w:rPr><w:i/></w:rPr><w:t[^>]*>Sea Wolf</w:t>", document)
+    bold = re.search(r"<w:r><w:rPr><w:b/></w:rPr><w:t[^>]*>NO</w:t>", document)
+    assert italic and bold, "Word gets its own formatting back, not asterisks"
+    assert "*Sea Wolf*" not in document
+
+
+def _post_writing(world: Path, raw: bytes, filename: str):
+    import base64
+
+    from studio_routes.world_actions import post_writing_import
+
+    return post_writing_import("w", str(world), {
+        "source": "scrivener", "filename": filename,
+        "data_url": "data:x;base64," + base64.b64encode(raw).decode(),
+        "create_book": True, "book_title": "Salt Roads",
+        "chapter_title": "Salt Roads",
+    }, {})
 
 
 def test_a_pdf_page_number_is_not_a_chapter():
