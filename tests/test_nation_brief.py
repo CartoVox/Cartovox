@@ -1,13 +1,13 @@
 """Author canon entered before the generator invents over it.
 
-Atlas took a *world* brief and nothing about the people, so realms, capitals
+CartoVox took a *world* brief and nothing about the people, so realms, capitals
 and their quarrels were invented wholesale. An author who already knows the
 Hale sit on the northern coast and hate the Vantish had no way to say so.
 
 The word that matters is **constraint**. A flavour prompt is a wish the
 generator may ignore; a constraint is answered. So every request gets one of
 three verdicts, and the third is the reason the module exists: asked for a
-seafaring people in the middle of a continent, Atlas must neither quietly grow
+seafaring people in the middle of a continent, CartoVox must neither quietly grow
 them a coast nor quietly drop the request.
 """
 

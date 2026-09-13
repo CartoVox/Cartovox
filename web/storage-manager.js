@@ -1,11 +1,11 @@
 /*
- * Atlas Studio storage manager.
+ * CartoVox storage manager.
  *
- * Shows where Atlas-owned bytes live (simulation, author content, plates,
+ * Shows where CartoVox-owned bytes live (simulation, author content, plates,
  * rebuildable display cache, exports, revisions, backups, trash) and lets the
  * author reclaim only the rebuildable display cache after a preview. Uses the
  * repository's dual-loading contract: a classic browser script publishes one
- * frozen Atlas* global; CommonJS receives the same factory for DOM-free tests.
+ * frozen CartoVox* global; CommonJS receives the same factory for DOM-free tests.
  *
  * Nothing here can touch simulated fields or author content: the server
  * refuses those categories, and the client only ever sends the categories the

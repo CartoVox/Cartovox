@@ -1,4 +1,4 @@
-/* Atlas Studio Advanced Settings schema, help, rendering, and input lifecycle. */
+/* CartoVox Advanced Settings schema, help, rendering, and input lifecycle. */
 (function attachAtlasAdvancedSettings(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function advancedSettingsModule() {
     'use strict';
 
-    const OPEN_GROUPS_KEY = 'atlasStudio.openSettingsGroups';
+    const OPEN_GROUPS_KEY = 'cartovox.openSettingsGroups';
 
     function create(context = {}) {
       const doc = context.document || {};

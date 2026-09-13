@@ -107,7 +107,7 @@ def test_campaign_identity_visibility_and_pointer_helpers_remain_deterministic()
         };
     """)
     assert result == {
-        "key": "atlasStudio.campaignDraft.world_7.campaign_3",
+        "key": "cartovox.campaignDraft.world_7.campaign_3",
         "revealed": True,
         "secret": False,
         "ordinary": True,
@@ -138,8 +138,8 @@ def test_campaign_loads_after_travel_and_before_app_with_compatibility_shims():
 
 def test_campaign_module_owns_persistence_routes_and_fail_safe_player_mode():
     source = (WEB / "campaign.js").read_text(encoding="utf-8")
-    assert "atlasStudio.campaignDraft." in source
-    assert "atlasStudio.playerMode" in source
+    assert "cartovox.campaignDraft." in source
+    assert "cartovox.playerMode" in source
     assert "/campaigns" in source
     assert "/campaigns/snapshot-diff" in source
     assert "saved.worldId !== state.activeWorldId" in source

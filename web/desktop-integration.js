@@ -1,4 +1,4 @@
-/* Atlas Studio installed-app support, update, and diagnostics controller. */
+/* CartoVox installed-app support, update, and diagnostics controller. */
 (function attachAtlasDesktopIntegration(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,9 +8,9 @@
   function desktopIntegrationModule() {
     'use strict';
 
-    const DESKTOP_WELCOME_KEY = 'atlasStudio.desktopWelcomeVersion';
+    const DESKTOP_WELCOME_KEY = 'cartovox.desktopWelcomeVersion';
     const DESKTOP_UPDATE_DISMISS_KEY =
-      'atlasStudio.dismissedUpdateVersion';
+      'cartovox.dismissedUpdateVersion';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -71,7 +71,7 @@
         const mode = info.packaged ? 'installed build' : 'source launcher';
         if (elements.desktopBuildSummary) {
           elements.desktopBuildSummary.textContent =
-            `${info.name || 'Atlas Studio'} ${info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
+            `${info.name || 'CartoVox'} ${info.version || ''} · ${info.platform || 'desktop'} ${info.architecture || ''} · ${mode}`;
         }
         if (elements.desktopWorldCount) {
           const count = Number(info.world_count || 0);
@@ -80,7 +80,7 @@
         }
         if (elements.desktopWorldsPath) {
           elements.desktopWorldsPath.textContent =
-            info.worlds_path || 'Local Atlas data';
+            info.worlds_path || 'Local CartoVox data';
           elements.desktopWorldsPath.title = info.worlds_path || '';
         }
         elements.desktopDataLocationActions?.classList.toggle(
@@ -147,7 +147,7 @@
         }
         if (!result.update_available) {
           setDesktopUpdateSummary(
-            `You are up to date — Atlas Studio ${result.current_version}.`);
+            `You are up to date — CartoVox ${result.current_version}.`);
           elements.desktopUpdateNotice?.classList.add('hidden');
           syncDesktopUpdateActions();
           return;
@@ -157,12 +157,12 @@
         const staleNote = result.stale
           ? ' The result is cached because GitHub could not be refreshed.' : '';
         const readyText = result.download_ready
-          ? `Atlas Studio ${version} is available. Its installer will be SHA-256 verified before Atlas allows it to open.`
-          : `Atlas Studio ${version} is available, but this release has no verified installer for your platform.`;
+          ? `CartoVox ${version} is available. Its installer will be SHA-256 verified before CartoVox allows it to open.`
+          : `CartoVox ${version} is available, but this release has no verified installer for your platform.`;
         setDesktopUpdateSummary(readyText + staleNote);
         if (elements.desktopUpdateNoticeTitle) {
           elements.desktopUpdateNoticeTitle.textContent =
-            `Atlas Studio ${version} is available`;
+            `CartoVox ${version} is available`;
         }
         if (elements.desktopUpdateNoticeText) {
           elements.desktopUpdateNoticeText.textContent = result.download_ready
@@ -218,7 +218,7 @@
           );
           if (elements.desktopUpdateNoticeTitle && result?.ok) {
             elements.desktopUpdateNoticeTitle.textContent =
-              `Atlas Studio ${result.version} is verified and ready`;
+              `CartoVox ${result.version} is verified and ready`;
           }
           if (elements.desktopUpdateNoticeText) {
             elements.desktopUpdateNoticeText.textContent = result?.ok

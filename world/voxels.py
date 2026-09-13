@@ -143,7 +143,7 @@ def encode(data: dict) -> bytes:
     for name in FIELDS:
         layout.append({"name": name, "dtype": arrays[name].dtype.name, "offset": offset, "count": count})
         offset += (arrays[name].nbytes + 3) // 4 * 4
-    header["encoding"] = {"format": "atlas-voxel-sample", "version": 1, "layout": layout}
+    header["encoding"] = {"format": "cartovox-voxel-sample", "version": 1, "layout": layout}
     text = json.dumps(header, allow_nan=False, separators=(",", ":")).encode("utf-8")
     text += b" " * (-len(text) % 4)
     body = bytearray(MAGIC + struct.pack("<I", len(text)) + text)
@@ -161,7 +161,7 @@ def decode(body: bytes) -> dict:
     start = len(MAGIC) + 4
     header = json.loads(bytes(body[start:start + length]).decode("utf-8"))
     encoding = header.pop("encoding")
-    if encoding.get("format") != "atlas-voxel-sample" or encoding.get("version") != 1:
+    if encoding.get("format") != "cartovox-voxel-sample" or encoding.get("version") != 1:
         raise ValueError("Unsupported voxel sample encoding")
     fields = {}
     for entry in encoding["layout"]:

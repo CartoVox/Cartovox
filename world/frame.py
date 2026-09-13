@@ -1,6 +1,6 @@
 """The world's longitude frame: where the map seam sits, and why it stays.
 
-Longitude is a free choice on a generated planet, so Atlas normally rotates a
+Longitude is a free choice on a generated planet, so CartoVox normally rotates a
 finished world until the map seam falls in open ocean.  Two things must never
 move that frame afterwards:
 

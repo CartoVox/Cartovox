@@ -1,4 +1,4 @@
-/* Atlas Studio candidate shortlist persistence, filters and taste guidance. */
+/* CartoVox candidate shortlist persistence, filters and taste guidance. */
 (function attachAtlasCandidateWorkspace(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

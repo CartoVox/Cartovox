@@ -76,7 +76,7 @@ MAP_STYLES = {
         "sea": ["#151044", "#262276", "#304aab", "#2879cc", "#2babd5", "#54cfdf", "#93e6e3", "#cdf5ec"],
     },
     "classic": {
-        "label": "Classic", "note": "The original Atlas elevation colors and relief lighting.",
+        "label": "Classic", "note": "The original CartoVox elevation colors and relief lighting.",
         "land": [color for _, color in LAND_RAMP_STOPS],
         "sea": [color for _, color in SEA_RAMP_STOPS],
     },

@@ -1,4 +1,4 @@
-/* Atlas Studio map projection: the lens the whole-world sheets are shown in.
+/* CartoVox map projection: the lens the whole-world sheets are shown in.
 
    The simulation grid is equirectangular; a world's presentation may be
    Equal Earth, Robinson, Mollweide, Mercator or the Gott double disk.

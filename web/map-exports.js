@@ -1,4 +1,4 @@
-/* Atlas Studio map, provenance, scientific, and project export ownership. */
+/* CartoVox map, provenance, scientific, and project export ownership. */
 (function attachAtlasMapExports(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

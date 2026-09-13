@@ -1,5 +1,5 @@
 /*
- * Atlas Studio Travel domain.
+ * CartoVox Travel domain.
  *
  * Route mathematics and server contracts stay in world.travel. This module
  * owns browser catalog state, journey rendering, solving, and listeners.
@@ -275,7 +275,7 @@
       ['19_resources', 'Resources', 'resources'],
       ['04_tectonics', 'Tectonic plates', null],
     ]);
-    const TRAVEL_MAP_VIEW_KEY = 'atlasStudio.travelMapView';
+    const TRAVEL_MAP_VIEW_KEY = 'cartovox.travelMapView';
     const storage = context.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
 
     function readTravelMapView() {

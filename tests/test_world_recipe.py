@@ -222,7 +222,7 @@ class NormaliseRecipeTests(unittest.TestCase):
         self.assertEqual(recipe["atlas_options"]["quality"], "publication")
         self.assertEqual(recipe["atlas_options"]["label_output"], "named")
         joined = " ".join(result["notes"])
-        self.assertIn("newer Atlas", joined)
+        self.assertIn("newer CartoVox", joined)
         self.assertIn("'moonbase'", joined)
         self.assertIn("no seed", joined)
         self.assertIn("out_dir", joined)
@@ -236,7 +236,7 @@ class NormaliseRecipeTests(unittest.TestCase):
         settings_recipe = wr.normalise_recipe({"name": "x", "preset": "balanced",
                                                "overrides": {"relief_scale": 2}})
         self.assertIn("settings recipe", settings_recipe["problems"][0])
-        self.assertIn("not an Atlas world recipe",
+        self.assertIn("not a CartoVox world recipe",
                       wr.normalise_recipe({"hello": "world"})["problems"][0])
 
     def test_an_oversized_embedded_map_is_refused_before_decoding_it_all(self):

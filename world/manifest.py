@@ -96,7 +96,7 @@ class UnreadableProjectFile(RuntimeError):
         self.reason = str(reason)
         name = os.path.basename(self.path)
         super().__init__(
-            f"{name} could not be read ({self.reason}). Atlas will not "
+            f"{name} could not be read ({self.reason}). CartoVox will not "
             f"replace it with an empty file; repair or remove {name} in the "
             "world folder, then try again.")
 

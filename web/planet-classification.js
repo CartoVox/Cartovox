@@ -1,4 +1,4 @@
-/* Atlas Studio planet-profile and geography composition controller. */
+/* CartoVox planet-profile and geography composition controller. */
 (function attachAtlasPlanetClassification(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

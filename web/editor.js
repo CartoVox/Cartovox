@@ -1,5 +1,5 @@
 /**
- * Atlas Studio — Map Editor & Story-Seeding Controller
+ * CartoVox — Map Editor & Story-Seeding Controller
  */
 
 // app.js loads after this controller. Resolve its deliberately small

@@ -382,7 +382,7 @@ class ThemeRecoveryTests(unittest.TestCase):
         block = code_between(module, "if (action === 'delete'",
                              "if (action === 'reset-draft'")
         self.assertIn("appliedCustomId === id", block)
-        self.assertIn("theme: 'atlas-dark'", block)
+        self.assertIn("theme: 'cartovox-dark'", block)
 
     def test_a_draft_is_previewed_but_never_saved_until_applied(self):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")

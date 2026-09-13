@@ -1,4 +1,4 @@
-/* Atlas Studio saved-map catalog, selection, and dynamic-filter ownership. */
+/* CartoVox saved-map catalog, selection, and dynamic-filter ownership. */
 (function attachAtlasMapCatalog(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function mapCatalogModule() {
     'use strict';
 
-    const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed';
+    const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -300,8 +300,8 @@
                     data-retry-map-catalog>Retry maps</button>`;
           context.announce?.(
             'retrying', 'Saved maps are temporarily unavailable',
-            options.message || 'Atlas could not reach the saved map catalogue.',
-            'The map files remain on disk. Retry now, or restart Atlas Studio and open this world again.');
+            options.message || 'CartoVox could not reach the saved map catalogue.',
+            'The map files remain on disk. Retry now, or restart CartoVox and open this world again.');
         }
       }
 
@@ -757,7 +757,7 @@
           setMapFiltering(image, false);
           if (elements.activeMapViewDescription) {
             elements.activeMapViewDescription.textContent =
-              'The map file could not be reached. Restart Atlas Studio if needed, then select this layer again.';
+              'The map file could not be reached. Restart CartoVox if needed, then select this layer again.';
           }
         }, { once: true });
         image.addEventListener('load', () => {
@@ -1072,7 +1072,7 @@
         context.logError?.(
           'Failed to load generated map catalogue:', lastError);
         clearMapCatalog('Connection interrupted', {
-          message: 'The saved maps are still on disk, but the local Atlas service could not be reached. Restart Atlas Studio if needed, then retry.',
+          message: 'The saved maps are still on disk, but the local CartoVox service could not be reached. Restart CartoVox if needed, then retry.',
           retry: true,
         });
         return false;

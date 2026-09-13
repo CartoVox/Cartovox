@@ -39,21 +39,21 @@ def test_close_can_be_cancelled_while_world_work_is_running():
 
 
 def test_desktop_debug_flag_is_explicit(monkeypatch):
-    monkeypatch.delenv("ATLAS_STUDIO_DESKTOP_DEBUG", raising=False)
+    monkeypatch.delenv("CARTOVOX_DESKTOP_DEBUG", raising=False)
     assert _debug_enabled() is False
-    monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_DEBUG", "yes")
+    monkeypatch.setenv("CARTOVOX_DESKTOP_DEBUG", "yes")
     assert _debug_enabled() is True
 
 
 def test_desktop_runtime_smoke_duration_is_explicit_and_bounded(monkeypatch):
-    monkeypatch.delenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", raising=False)
+    monkeypatch.delenv("CARTOVOX_DESKTOP_SMOKE_SECONDS", raising=False)
     assert _smoke_test_seconds() is None
 
-    monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", "8")
+    monkeypatch.setenv("CARTOVOX_DESKTOP_SMOKE_SECONDS", "8")
     assert _smoke_test_seconds() == 8.0
 
     for invalid in ("invalid", "0.5", "121"):
-        monkeypatch.setenv("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", invalid)
+        monkeypatch.setenv("CARTOVOX_DESKTOP_SMOKE_SECONDS", invalid)
         with pytest.raises(ValueError):
             _smoke_test_seconds()
 

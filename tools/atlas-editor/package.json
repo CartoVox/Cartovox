@@ -1,7 +1,7 @@
 {
   "name": "atlas-editor-bundle",
   "private": true,
-  "description": "Build recipe (tools/atlas-editor) for web/vendor/atlas-editor.min.js: ProseMirror with a Markdown schema for the Atlas Studio Manuscript tab.",
+  "description": "Build recipe (tools/atlas-editor) for web/vendor/atlas-editor.min.js: ProseMirror with a Markdown schema for the CartoVox Manuscript tab.",
   "scripts": {
     "build": "node build.mjs"
   },

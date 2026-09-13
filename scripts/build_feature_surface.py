@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Atlas Studio's additive feature-preservation manifest.
+"""Build CartoVox's additive feature-preservation manifest.
 
 The manifest is deliberately extracted from the product's existing sources of
 truth.  It is not another feature registry.  Its baseline records the public
@@ -42,7 +42,7 @@ if str(ROOT) not in sys.path:
 
 CONTROL_TAGS = {"a", "button", "input", "select", "summary", "textarea"}
 VOID_TAGS = {"input"}
-STORAGE_PREFIXES = ("atlasStudio.", "fantasymap.", "atlas.")
+STORAGE_PREFIXES = ("cartovox.", "fantasymap.", "atlas.")
 CLI_GLOBS = ("*.py", "world/*.py", "desktop/*.py")
 
 
@@ -282,12 +282,12 @@ def _storage_keys() -> list[str]:
     literal_call = re.compile(
         r"(?:localStorage|sessionStorage)\."
         r"(?:getItem|setItem|removeItem)\(\s*(['\"`])"
-        r"((?:atlasStudio|fantasymap|atlas)\.[^'\"`]+?)\1")
+        r"((?:cartovox|fantasymap|atlas)\.[^'\"`]+?)\1")
     assigned_key = re.compile(
         r"\b(?:const|let|var)\s+[A-Z][A-Z0-9_]*\s*=\s*(['\"`])"
-        r"((?:atlasStudio|fantasymap|atlas)\.[^'\"`]+?)\1")
+        r"((?:cartovox|fantasymap|atlas)\.[^'\"`]+?)\1")
     template_key = re.compile(
-        r"`((?:atlasStudio|fantasymap|atlas)\.[^`]*?\$\{[^`]+)`")
+        r"`((?:cartovox|fantasymap|atlas)\.[^`]*?\$\{[^`]+)`")
     keys = set()
     for path in paths:
         source = path.read_text(encoding="utf-8")

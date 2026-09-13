@@ -78,4 +78,4 @@ def test_a_matching_validator_answers_304_without_the_body(tmp_path):
 
 
 def test_woff2_has_a_stable_content_type():
-    assert studio.static_content_type("C:/Atlas/web/vendor/fonts/Inter.woff2") == "font/woff2"
+    assert studio.static_content_type("C:/CartoVox/web/vendor/fonts/Inter.woff2") == "font/woff2"

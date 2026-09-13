@@ -1,6 +1,6 @@
 """Storage accounting, evictable derived cache, and retention policy.
 
-Atlas owns several kinds of bytes beside a saved world.  This module names
+CartoVox owns several kinds of bytes beside a saved world.  This module names
 them so the app can show where disk goes and reclaim only what is safe:
 
 * ``canonical`` — simulated fields, manifests, saved maps, and every sidecar
@@ -74,7 +74,7 @@ EXPORT_FILES = frozenset({
 })
 EXPORT_DIRS = frozenset({"renders", "handbooks", "vectors"})
 REVISION_DIRS = frozenset({"revisions", "snapshots", ".migration-backup"})
-BACKUP_FILES = frozenset({"project_backup.atlas"})
+BACKUP_FILES = frozenset({"project_backup.cartovox"})
 CACHE_DIRS = frozenset({".atlas-jobs", "previews"})
 CACHE_PREFIXES = ("codex/_generated/",)
 STYLE_CACHE_RE = re.compile(r"^styles/(style_[a-z0-9_]+\.png|\.style_[a-z0-9_]+\.version)$")

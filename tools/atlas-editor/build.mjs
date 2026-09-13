@@ -18,7 +18,7 @@ await build({
   target: ['es2020'],
   legalComments: 'none',
   outfile: '../../web/vendor/atlas-editor.min.js',
-  banner: { js: `/*! Atlas Studio manuscript editor kit. MIT-licensed components: ${versions} (ProseMirror by Marijn Haverbeke; markdown-it by Vitaly Puzrin and Alex Kocharin). Built from tools/atlas-editor/entry.js. */` },
+  banner: { js: `/*! CartoVox manuscript editor kit. MIT-licensed components: ${versions} (ProseMirror by Marijn Haverbeke; markdown-it by Vitaly Puzrin and Alex Kocharin). Built from tools/atlas-editor/entry.js. */` },
   footer: { js: 'if (typeof module === "object" && module.exports) module.exports = AtlasEditorKit;' },
 });
 console.log('built web/vendor/atlas-editor.min.js');

@@ -1061,7 +1061,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.manifest import atomic_write_json
     from world.config import CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD
     saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
-    # So a later Atlas can say exactly which settings it had to fill in.
+    # So a later CartoVox can say exactly which settings it had to fill in.
     saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     if foundation_manifest is not None:
         saved_config["geologic_foundation_path"] = "geologic_foundation.json"

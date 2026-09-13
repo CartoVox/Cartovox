@@ -1,5 +1,5 @@
 /*
- * Atlas Studio optional local diagnostics.
+ * CartoVox optional local diagnostics.
  *
  * Nothing is recorded until the author opts in.  Events stay in this browser
  * profile, are aggressively allowlisted, and can leave it only through the
@@ -15,8 +15,8 @@
   'use strict';
 
   const SCHEMA_VERSION = 1;
-  const ENABLED_KEY = 'atlasStudio.localDiagnosticsEnabled.v1';
-  const JOURNAL_KEY = 'atlasStudio.localDiagnostics.v1';
+  const ENABLED_KEY = 'cartovox.localDiagnosticsEnabled.v1';
+  const JOURNAL_KEY = 'cartovox.localDiagnostics.v1';
   const MAX_EVENTS = 500;
   const MAX_BYTES = 256 * 1024;
   const RETENTION_DAYS = 14;
@@ -200,7 +200,7 @@
     let enabled = readEnabled(storage);
     let events = readEvents(storage, now());
 
-    // Retention applies while collection is off too. Opening Atlas prunes an
+    // Retention applies while collection is off too. Opening CartoVox prunes an
     // existing journal instead of waiting for another event to be recorded.
     try {
       if (storage && storage.getItem(JOURNAL_KEY)) {
@@ -220,7 +220,7 @@
         if (storage) storage.setItem(JOURNAL_KEY, JSON.stringify({
           schema_version: SCHEMA_VERSION, events,
         }));
-      } catch (_error) { /* diagnostics can never stop Atlas */ }
+      } catch (_error) { /* diagnostics can never stop CartoVox */ }
     }
 
     const controller = {
@@ -264,7 +264,7 @@
       supportBundle() {
         return {
           schema_version: SCHEMA_VERSION,
-          product: 'Atlas Studio local diagnostics',
+          product: 'CartoVox local diagnostics',
           generated_at: new Date(now()).toISOString(),
           privacy: {
             local_only: true,

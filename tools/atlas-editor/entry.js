@@ -1,4 +1,4 @@
-/* Atlas Studio manuscript editor kit.
+/* CartoVox manuscript editor kit.
 
    One classic-script bundle (see tools/atlas-editor/build.mjs) publishing `AtlasEditorKit`:
    ProseMirror with the prosemirror-markdown schema extended by a `wikilink`

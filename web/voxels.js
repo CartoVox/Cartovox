@@ -204,7 +204,7 @@
     }
     function initScene() {
       if (renderer) return;
-      if (!T?.WebGLRenderer) throw new Error('The bundled 3D renderer is unavailable. Restart Atlas Studio.');
+      if (!T?.WebGLRenderer) throw new Error('The bundled 3D renderer is unavailable. Restart CartoVox.');
       if (contextLost) replaceLostCanvas();
       contextLost = false;
       renderer = new T.WebGLRenderer({canvas, antialias: true, alpha: false});

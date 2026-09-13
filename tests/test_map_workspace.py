@@ -358,7 +358,7 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
     assert "classesCollapsed ? 'is-collapsed' : ''" in classes
 
     catalog = _uncommented(MAP_CATALOG)
-    assert "const MAP_CLASSES_COLLAPSE_KEY = 'atlasStudio.mapClassesCollapsed'" in catalog
+    assert "const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed'" in catalog
     assert "storage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true'" in catalog
     assert "storage.setItem(" in catalog
     assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in catalog

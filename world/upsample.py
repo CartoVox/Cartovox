@@ -1573,7 +1573,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
             png_metadata = honesty_png_metadata(
                 honesty_report,
                 f"{source_key} {scale}x dashboard drawing",
-                software="Atlas Studio dashboard renderer",
+                software="CartoVox dashboard renderer",
                 extra={
                     "view": source_key,
                     "variant": variant,

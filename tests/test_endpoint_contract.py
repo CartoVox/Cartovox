@@ -239,6 +239,6 @@ def test_endpoint_contract_report_cli_is_reviewable(tmp_path):
         command + ["--format", "markdown"], cwd=ROOT, check=True,
         capture_output=True, text=True,
         env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
-    assert "# Atlas endpoint contract report" in markdown_run.stdout
+    assert "# CartoVox endpoint contract report" in markdown_run.stdout
     assert "| Frontend Without Endpoint | 0 |" in markdown_run.stdout
     assert "### Orphan Endpoints" in markdown_run.stdout

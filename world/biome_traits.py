@@ -1,6 +1,6 @@
 """What a biome *is like*, so the rest of the world can stop naming names.
 
-Atlas's biome vocabulary is twenty-three Koeppen classes, and everything
+CartoVox's biome vocabulary is twenty-three Koeppen classes, and everything
 downstream reads them by name. `travel.py` asks whether a cell is
 `BIOME_INDEX["wetland"]`; `settlement.py` asks the same question again;
 `fantasy.py` lists the three biomes it considers forest. That is fine for a
@@ -160,7 +160,7 @@ class Vocabulary:
 
 
 def terran_vocabulary() -> Vocabulary:
-    """The vocabulary Atlas has always used."""
+    """The vocabulary CartoVox has always used."""
     from .biomes import BIOME_NAMES, BIOMES
     return Vocabulary(TERRAN_VOCABULARY, [row[0] for row in BIOMES],
                       BIOME_NAMES, TERRAN_TRAITS, TERRAN_TRADE_GOODS)

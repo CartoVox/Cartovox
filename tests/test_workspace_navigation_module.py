@@ -101,7 +101,7 @@ def test_world_panel_state_persists_and_resynchronizes_map_surfaces():
     assert result == {
         "calls": [
             ["class", "world-panel-collapsed", True],
-            ["store", "atlasStudio.worldPanelCollapsed", "true"],
+            ["store", "cartovox.worldPanelCollapsed", "true"],
             "frame", "globe", "lore",
         ],
         "title": "Show panel: world details and globe",
@@ -175,7 +175,7 @@ def test_closing_first_run_help_records_version_and_restores_focus():
       return {calls, pending:state.desktopWelcomePending};
     """)
     assert result["pending"] is False
-    assert ["store", "atlasStudio.desktopWelcomeVersion", "0.8.0"] \
+    assert ["store", "cartovox.desktopWelcomeVersion", "0.8.0"] \
         in result["calls"]
     assert "focus-close" in result["calls"]
     assert "focus-return" in result["calls"]

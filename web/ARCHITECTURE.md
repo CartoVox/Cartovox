@@ -1,6 +1,6 @@
-# Atlas Studio frontend architecture
+# CartoVox frontend architecture
 
-Atlas Studio's frontend must run unchanged from the local Python HTTP server
+CartoVox's frontend must run unchanged from the local Python HTTP server
 and from the desktop package. It therefore has no runtime bundler or framework
 bootstrap step.
 
@@ -9,7 +9,7 @@ bootstrap step.
 New shared and domain modules use the same dual-loading wrapper as
 `units.js`, `create-workflow.js`, and `formatting.js`:
 
-- a classic `<script src>` publishes one frozen, namespaced `Atlas*` browser
+- a classic `<script src>` publishes one frozen, namespaced `CartoVox*` browser
   global;
 - the same factory is exported through CommonJS for DOM-free Node tests;
 - dependencies load before consumers in `index.html`;
@@ -30,7 +30,7 @@ that address too, matching the desktop shell's IPv4 loopback URL. Do not replace
 it with `localhost` while the server only listens on IPv4. On macOS, Chromium
 can try `::1` and select a client port equal to the server's ephemeral port. The
 socket then connects to itself and receives its own HTTP request, producing
-`ERR_INVALID_HTTP_RESPONSE` without reaching Atlas. The captured socket chain
+`ERR_INVALID_HTTP_RESPONSE` without reaching CartoVox. The captured socket chain
 and a separate no-listener reproduction are retained under
 `out/astra-startup-2026-09-05/`.
 
@@ -117,7 +117,7 @@ world field, and `tests/test_manuscript.py` hashes every other file in a world
 across a full editing session to prove it.
 
 Saving is the trust boundary. A keystroke mirrors the text into
-`localStorage` under `atlasStudio.manuscriptDraft.v1:<world>/<book>/<chapter>`
+`localStorage` under `cartovox.manuscriptDraft.v1:<world>/<book>/<chapter>`
 and arms a 1.5 s autosave; blur, tab changes (`flushManuscript` from
 `workspace-navigation.js`), `visibilitychange` and Ctrl/Cmd+S flush at once.
 A save carries the version it was based on; HTTP 409 opens the conflict

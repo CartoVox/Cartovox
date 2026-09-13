@@ -1,4 +1,4 @@
-/* Atlas Studio saved-map drawing density, preload, and honesty ownership. */
+/* CartoVox saved-map drawing density, preload, and honesty ownership. */
 (function attachAtlasMapDetail(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -22,7 +22,7 @@
       const setTimeoutFn = context.setTimeout || setTimeout;
       const clearTimeoutFn = context.clearTimeout || clearTimeout;
       const bestDrawingKeyPrefix = context.bestDrawingKeyPrefix
-        || 'atlasStudio.bestMapDrawing.';
+        || 'cartovox.bestMapDrawing.';
       let initialized = false;
 
       function node(id) {

@@ -108,7 +108,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     }
     assert result["order"].index("remember:archipelago") < \
         result["order"].index("request")
-    assert "store:atlas.lastJob:world-18" in result["order"]
+    assert "store:cartovox.lastJob:world-18" in result["order"]
     assert result["notes"][0] is None
     assert result["state"]["activeJobId"] == "world-18"
     assert result["state"]["rememberedRecipe"] == {"id": "auto"}
@@ -201,7 +201,7 @@ def test_saved_render_terminals_keep_their_identity_and_actual_completeness(kind
     """)
     assert result['title'] == title
     assert result['destination'] == 'atlas'
-    assert result['button'] == 'View in Atlas'
+    assert result['button'] == 'View in CartoVox'
     assert result['docks'][0]['kind'] == kind
     assert result['opened'] == []  # Saved rendering does not force Map navigation.
     if status == 'completed':

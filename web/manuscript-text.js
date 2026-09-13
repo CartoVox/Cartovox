@@ -14,8 +14,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptTextModule(Design, Prose) {
   'use strict';
 
-  const DRAFT_PREFIX = 'atlasStudio.manuscriptDraft.v1:';
-  const SELECTION_PREFIX = 'atlasStudio.manuscriptSelection.v1:';
+  const DRAFT_PREFIX = 'cartovox.manuscriptDraft.v1:';
+  const SELECTION_PREFIX = 'cartovox.manuscriptSelection.v1:';
   const ZOOM_LEVELS = Object.freeze([75, 85, 100, 110, 125, 150, 175, 200]);
   const AUTOSAVE_DELAY_MS = 1500;
   const LINK_MENU_LIMIT = 8;

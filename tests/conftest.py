@@ -19,7 +19,7 @@ __all__ = ("code_between", "strip_comments")
 # The real library is not a fixture.
 #
 # `worlds/` at the repository root is the developer's own library, and with
-# no ATLAS_STUDIO_DATA_DIR set it is also where `world.manager` resolves the
+# no CARTOVOX_DATA_DIR set it is also where `world.manager` resolves the
 # library by default. A test that reaches a library-cache writer without
 # pointing it elsewhere rewrites real files: on 2026-09-10 the search route
 # test rebuilt `worlds/search_index.json` from every real world, silently, on
@@ -79,7 +79,7 @@ def _no_writes_to_the_real_library(monkeypatch):
     def refuse(what, path):
         raise AssertionError(
             f"this test writes into the real library: {what} -> {path}. "
-            "Point it at a temporary root (ATLAS_STUDIO_DATA_DIR, a "
+            "Point it at a temporary root (CARTOVOX_DATA_DIR, a "
             "worlds_root context, or a patch) instead.")
 
     real_write_json = manifest.atomic_write_json

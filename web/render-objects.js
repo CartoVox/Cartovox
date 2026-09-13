@@ -870,7 +870,7 @@
         if (file.size > 4194304) throw Error('Art packs must be smaller than 4 MiB.');
         const pack = JSON.parse(await file.text());
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
-        if (pack.format !== 'atlas-art-pack' || pack.version !== 1) throw Error('Choose an Atlas art pack.');
+        if (pack.format !== 'cartovox-art-pack' || pack.version !== 1) throw Error('Choose a CartoVox art pack.');
         const incoming = artTools.validate(pack.assets);
         await artTools.verifyImages(incoming);
         if (!alive || owner !== state.activeWorldId || appearance !== studio.appearance) return;
@@ -891,11 +891,11 @@
 
     function exportArtPack() {
       try {
-        const pack = {format: 'atlas-art-pack', version: 1, assets: artTools.validate(assets())};
+        const pack = {format: 'cartovox-art-pack', version: 1, assets: artTools.validate(assets())};
         const url = urls.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], {type: 'application/json'}));
         const link = doc.createElement('a');
         link.href = url;
-        link.download = 'atlas-art-pack.json';
+        link.download = 'cartovox-art-pack.json';
         doc.body.append(link);
         link.click();
         link.remove();

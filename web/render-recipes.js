@@ -10,12 +10,12 @@
   const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
-  const STORAGE_KEY = 'atlas.renderRecipes.v1';
+  const STORAGE_KEY = 'cartovox.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
   //: every recipe and recent composition that uses them.
-  const ART_KEY = 'atlas.renderArt.v1';
+  const ART_KEY = 'cartovox.renderArt.v1';
   //: Browsers allow about 5 MiB of localStorage per origin, shared with every
-  //: other Atlas preference. Recipes and their art stay under this together.
+  //: other CartoVox preference. Recipes and their art stay under this together.
   const STORE_LIMIT = 3.5 * 1024 * 1024;
   const RECENT_LIMIT = 30;
   const FORMAT = 'atlas-cartography-recipe';
@@ -79,7 +79,7 @@
 
   function validate(raw, catalog) {
     if (!raw || raw.format !== FORMAT || raw.version !== 1 || !raw.settings) {
-      throw new Error('Choose an Atlas cartography recipe JSON file (version 1).');
+      throw new Error('Choose a CartoVox cartography recipe JSON file (version 1).');
     }
     const input = raw.settings;
     const ids = catalog.layers.map(x => x.id);

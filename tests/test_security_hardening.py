@@ -179,7 +179,7 @@ class MarkdownRenderingTests(unittest.TestCase):
         ids = [payload["id"] for payload in payloads]
         self.assertEqual(len(ids), len(set(ids)), "payload ids must be unique")
         self.assertIn("imported", self.payload_matrix["threat_model"].lower())
-        self.assertIn(".atlas", self.payload_matrix["threat_model"])
+        self.assertIn(".cartovox", self.payload_matrix["threat_model"])
         categories = {payload["category"] for payload in payloads}
         self.assertTrue({
             "active-nodes", "namespaces", "attributes", "url-schemes",
@@ -213,7 +213,7 @@ class MarkdownRenderingTests(unittest.TestCase):
             }
             metadata = {
                 "schema_version": 1,
-                "format": "atlas-project-backup",
+                "format": "cartovox-project-backup",
                 "source_world_id": manifest["id"],
             }
             with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -377,7 +377,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
 
 
 class OfflineAssetTests(unittest.TestCase):
-    """Atlas must not fetch executable code from a third party."""
+    """CartoVox must not fetch executable code from a third party."""
 
     def setUp(self):
         self.index = (REPO / "web" / "index.html").read_text(encoding="utf-8")
@@ -394,23 +394,23 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertIn("vendor/three.min.js", self.index)
         self.assertIn("atlas:startup-failed", self.index)
         self.assertIn('id="atlas-startup-error"', self.index)
-        self.assertIn("Reload Atlas Studio", self.index)
+        self.assertIn("Reload CartoVox", self.index)
 
     def test_dashboard_asset_mime_types_do_not_depend_on_the_windows_registry(self):
         with mock.patch.object(
             studio.mimetypes, "guess_type", return_value=("text/plain", None)
         ) as platform_guess:
             self.assertEqual(
-                studio.static_content_type("C:/Atlas/web/app.js"),
+                studio.static_content_type("C:/CartoVox/web/app.js"),
                 "application/javascript; charset=utf-8",
             )
             self.assertEqual(
-                studio.static_content_type("C:/Atlas/web/vendor/three.min.js"),
+                studio.static_content_type("C:/CartoVox/web/vendor/three.min.js"),
                 "application/javascript; charset=utf-8",
             )
             self.assertEqual(
                 studio.static_content_type(
-                    "C:/Atlas/web/vendor/fonts/Inter-Variable.ttf"
+                    "C:/CartoVox/web/vendor/fonts/Inter-Variable.ttf"
                 ),
                 "font/ttf",
             )
@@ -424,7 +424,7 @@ class OfflineAssetTests(unittest.TestCase):
             )
 
     def test_the_dashboard_requests_nothing_from_the_network(self):
-        # Not just scripts. Atlas fetched three webfonts from Google on every
+        # Not just scripts. CartoVox fetched three webfonts from Google on every
         # launch, which told a third party each time the app was opened and
         # left an offline machine waiting on a stylesheet.
         loaded = re.findall(

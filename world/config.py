@@ -608,7 +608,7 @@ class PlanetConfig:
     atlas_depth_contours: bool = True          # engraved isobaths in open water
     atlas_sea_rhumbs: bool = True              # faint portolan web over the sea
     # Which biome vocabulary the world is classified in. "terran" is the
-    # twenty-three Koeppen classes Atlas has always used; another is supplied
+    # twenty-three Koeppen classes CartoVox has always used; another is supplied
     # by an extension and registered by name.
     biome_vocabulary: str = "terran"            # biome vocabulary this world is written in
 
@@ -695,7 +695,7 @@ SETTING_CHOICES = {
         ("major", "Major only"),
     ),
     "palette": (
-        ("atlas", "Atlas"),
+        ("atlas", "CartoVox"),
         ("parchment", "Parchment"),
     ),
 }
@@ -1071,7 +1071,7 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 
 #: Bumped whenever a field is added to, removed from, or renamed in
 #: PlanetConfig. A saved world records the version it was written with, so a
-#: later Atlas can say precisely what it had to fill in.
+#: later CartoVox can say precisely what it had to fill in.
 #:
 #: 1  every world written before the version was recorded at all
 #: 2  adds biome_model_version, climate_samples_per_year, the igneous province
@@ -1114,7 +1114,7 @@ _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD}
 def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
     """Rebuild a config from a saved snapshot, and report what changed.
 
-    Atlas has always tolerated an old `world_config.json` — missing fields
+    CartoVox has always tolerated an old `world_config.json` — missing fields
     simply kept their current defaults, and unknown ones were skipped. What it
     never did was *say so*. An author re-simulating a world built three
     releases ago got a different planet with no indication that eight new

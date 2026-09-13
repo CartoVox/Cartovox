@@ -131,7 +131,7 @@ def test_update_check_preserves_verified_installer_presentation():
     """)
     assert result["calls"] == [["check", True]]
     assert "SHA-256 verified" in result["summary"]
-    assert result["title"] == "Atlas Studio 0.8.0 is available"
+    assert result["title"] == "CartoVox 0.8.0 is available"
     assert "without exposing your worlds" in result["notice"]
     assert result["action"] == {
         "text": "Download & verify", "hidden": False, "disabled": False,
@@ -149,7 +149,7 @@ def test_first_run_help_respects_the_automatic_update_preference():
       }}
       const window = {pywebview:{api:{
         async get_app_info(){calls.push('info'); return {ok:true,
-          name:'Atlas Studio', version:'0.8.0', packaged:true};},
+          name:'CartoVox', version:'0.8.0', packaged:true};},
         async check_for_updates(){calls.push('check'); return {ok:true};},
       }}, dispatchEvent(event){events.push([event.type, event.detail.version]);}};
       const manual = [], state = {};

@@ -21,7 +21,7 @@ def worlds_dir() -> str:
     """The library root, resolved on every call.
 
     These were module constants captured at import. The desktop shell sets
-    ``ATLAS_STUDIO_DATA_DIR`` before importing anything, so it worked — but it
+    ``CARTOVOX_DATA_DIR`` before importing anything, so it worked — but it
     made the library's location a function of import order, and it left this
     module disagreeing with ``world.trash``, which has always resolved per
     call. Two modules deciding where worlds live by different rules is the
@@ -111,7 +111,7 @@ def saved_world_seed(world_dir: str) -> int | None:
     world that has not been adopted yet.  A caller that cannot establish the
     seed is expected to refuse rather than guess: re-deriving an existing
     world under a different seed is exactly the silent change of geography
-    Atlas promises not to make.
+    CartoVox promises not to make.
     """
     manifest = load_manifest(world_dir) or {}
     seed = manifest.get("seed")

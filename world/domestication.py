@@ -1,6 +1,6 @@
 """Wild founder crops, and the few places a farming revolution could start.
 
-Atlas scores settlement suitability from climate, soil, water and resources.
+CartoVox scores settlement suitability from climate, soil, water and resources.
 That is a *score*: it says a place would be good to live, and then a hearth is
 placed where the score is high. It never says *why* agriculture began there
 rather than in the next valley, which is the question the world's own design

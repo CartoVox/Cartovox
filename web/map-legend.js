@@ -1,4 +1,4 @@
-/* Atlas Studio map scale, property, class-filter, and static legend rendering. */
+/* CartoVox map scale, property, class-filter, and static legend rendering. */
 (function attachAtlasMapLegend(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

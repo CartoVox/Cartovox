@@ -23,7 +23,7 @@ from world import paths
 class TrashTestCase(unittest.TestCase):
     """Each test gets its own data root so nothing touches a real library.
 
-    Every Atlas path now resolves through ``world.paths.worlds_root`` on each
+    Every CartoVox path now resolves through ``world.paths.worlds_root`` on each
     call, so one patch redirects the manager, the trash and the HTTP layer
     together — they used to be three separate module constants that could
     drift apart.

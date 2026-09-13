@@ -1,4 +1,4 @@
-/* Manuscript: books and chapters written inside Atlas Studio.
+/* Manuscript: books and chapters written inside CartoVox.
 
    The chapter text lives in the world's codex vault as plain Markdown; the
    controller only reads and writes it through the manuscript routes.

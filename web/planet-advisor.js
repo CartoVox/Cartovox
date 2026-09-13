@@ -1,4 +1,4 @@
-/* Atlas Studio Planet Advisor: could this world exist, and who would live in it.
+/* CartoVox Planet Advisor: could this world exist, and who would live in it.
 
    One panel on the World map that reads what the simulation already knows
    and answers the questions an author asks first:

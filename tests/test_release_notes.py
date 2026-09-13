@@ -19,11 +19,11 @@ def archive(tmp_path, monkeypatch):
     directory.mkdir(parents=True)
     for version in ("0.8.0", "0.9.0", "0.10.0"):
         (directory / f"v{version}.txt").write_text(
-            f"Atlas Studio {version}\n\n## Changes\n\n- Bundled {version}", encoding="utf-8")
+            f"CartoVox {version}\n\n## Changes\n\n- Bundled {version}", encoding="utf-8")
     (directory / "unreleased.txt").write_text("Upcoming\n\nStill in development.")
     monkeypatch.setattr(notes, "APP_VERSION", "0.9.0")
     monkeypatch.setattr(notes, "resource_root", lambda: tmp_path / "bundle")
-    monkeypatch.setenv("ATLAS_STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
     return directory
 
 
@@ -102,7 +102,7 @@ def test_actual_bundle_contains_every_version_and_uses_frozen_resource_root(tmp_
     import sys
     from world.paths import resource_root
 
-    monkeypatch.setenv("ATLAS_STUDIO_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(sys, "_MEIPASS", str(ROOT), raising=False)
     monkeypatch.setattr(notes, "resource_root", resource_root)
     history = notes.release_history()
@@ -110,5 +110,5 @@ def test_actual_bundle_contains_every_version_and_uses_frozen_resource_root(tmp_
                 for path in (ROOT / ".github" / "release-notes").glob("*.txt")}
     assert {note["version"] for note in history["releases"]} == expected
     assert any(note["status"] == "current" and note["body"] for note in history["releases"])
-    spec = (ROOT / "desktop" / "build" / "atlas_studio.spec").read_text()
+    spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text()
     assert '".github/release-notes"' in spec

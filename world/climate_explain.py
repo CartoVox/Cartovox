@@ -1,6 +1,6 @@
 """Why is the climate here what it is?
 
-Atlas shows a temperature map, a rainfall map and a wind map, and leaves the
+CartoVox shows a temperature map, a rainfall map and a wind map, and leaves the
 author to infer the model that connects them. The commonest question people
 asked after seeing it was some form of *why is it like that there* — which the
 maps cannot answer, because a map shows a value and the question is about a

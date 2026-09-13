@@ -1,4 +1,4 @@
-"""Author-facing consequences of Atlas's planet, star, orbit and moon inputs.
+"""Author-facing consequences of CartoVox's planet, star, orbit and moon inputs.
 
 The generator already uses these values across climate, hydrology, tides and
 calendar building.  This module does not invent a second simulation.  It turns
@@ -50,7 +50,7 @@ def _rotation_regime(hours: float) -> tuple[str, str]:
     if hours < 18.0:
         return (
             "fast",
-            "Fast rotation strengthens Coriolis steering in Atlas climate, "
+            "Fast rotation strengthens Coriolis steering in CartoVox climate, "
             "tightening wind and current bands.",
         )
     if hours <= 36.0:
@@ -67,7 +67,7 @@ def _rotation_regime(hours: float) -> tuple[str, str]:
         )
     return (
         "very_slow",
-        "Very slow rotation pushes Atlas toward its long-day climate response; "
+        "Very slow rotation pushes CartoVox toward its long-day climate response; "
         "it is still a zonal climatology, not a permanent day/night solver.",
     )
 
@@ -85,7 +85,7 @@ def _year_consistency(ratio: float) -> tuple[str, str]:
     return (
         "review",
         "The authored year conflicts materially with the selected star mass and "
-        "orbital distance. Atlas preserves it, but offers the physical value.",
+        "orbital distance. CartoVox preserves it, but offers the physical value.",
     )
 
 
@@ -236,7 +236,7 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "affected_stages": ["tides", "coastal ecology", "calendar"],
         },
         "model_limits": [
-            "Atlas models stellar luminosity and mass, not stellar colour, spectrum, flares, or age.",
+            "CartoVox models stellar luminosity and mass, not stellar colour, spectrum, flares, or age.",
             "The orbit is a prescribed climatology, not an N-body stability simulation.",
             "One dominant moon drives tides and the calendar; additional satellites are not yet simulated.",
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",

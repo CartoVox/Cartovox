@@ -1,4 +1,4 @@
-/* Atlas Studio command surface.
+/* CartoVox command surface.
 
    Four things that make the desk feel like one instrument:
 
@@ -21,7 +21,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (design) {
   'use strict';
 
-  const RECENT_KEY = 'atlasStudio.commandRecent.v1';
+  const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
     create: 'Create', world: 'World', write: 'Write', home: 'Library',
   });
@@ -255,7 +255,7 @@
         { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
         { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
         { id: 'set:updates', group: 'Settings', label: 'Updates & support', run: settingsTab('updates') },
-        { id: 'set:theme-dark', group: 'Settings', label: 'Theme: Atlas Dark', run: theme('atlas-dark') },
+        { id: 'set:theme-dark', group: 'Settings', label: 'Theme: CartoVox Dark', run: theme('cartovox-dark') },
         { id: 'set:theme-light', group: 'Settings', label: 'Theme: Parchment Light', run: theme('parchment-light') },
         { id: 'set:theme-system', group: 'Settings', label: 'Theme: Follow system', run: theme('system') },
         { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },

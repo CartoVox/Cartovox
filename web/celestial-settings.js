@@ -1,4 +1,4 @@
-/* Atlas Studio author-facing star, orbit, rotation and moon controls. */
+/* CartoVox author-facing star, orbit, rotation and moon controls. */
 (function attachAtlasCelestialSettings(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -165,7 +165,7 @@
           <article class="celestial-consequence">
             <span>Stellar heating</span>
             <strong>${numberText(summary.star.annual_mean_flux_w_m2)} W/m² · ${
-              numberText(summary.star.flux_ratio_to_atlas_reference)}× Atlas reference</strong>
+              numberText(summary.star.flux_ratio_to_atlas_reference)}× CartoVox reference</strong>
             <p>${escapeHtml(summary.star.effect)}</p>
           </article>
           <article class="celestial-consequence">
@@ -176,7 +176,7 @@
             <p>${escapeHtml(summary.satellite.effect)}</p>
           </article>
           <details class="celestial-limits">
-            <summary>What Atlas does not simulate</summary>
+            <summary>What CartoVox does not simulate</summary>
             <ul>${(summary.model_limits || []).map(limit =>
               `<li>${escapeHtml(limit)}</li>`).join('')}</ul>
           </details>`;

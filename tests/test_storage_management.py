@@ -56,7 +56,7 @@ def _world(root: Path, world_id: str = "world_store") -> Path:
     (world / "revisions" / "r0001").mkdir(parents=True)
     (world / "revisions" / "r0001" / "world.json").write_text("{}")
     (world / "codex_vault.zip").write_bytes(b"z" * 400)
-    (world / "project_backup.atlas").write_bytes(b"b" * 600)
+    (world / "project_backup.cartovox").write_bytes(b"b" * 600)
     (world / ".atlas-jobs").mkdir()
     (world / ".atlas-jobs" / "checkpoint.json").write_text("{}")
     (world / "unknown_future_sidecar.json").write_text("{}")
@@ -81,7 +81,7 @@ def test_classification_never_treats_project_or_authored_files_as_cache():
     assert storage.classify_path("codex_vault.zip") == "exports"
     assert storage.classify_path("revisions/r0001/world.json") == "revisions"
     assert storage.classify_path(".migration-backup/x/world.json") == "revisions"
-    assert storage.classify_path("project_backup.atlas") == "backups"
+    assert storage.classify_path("project_backup.cartovox") == "backups"
 
 
 def test_report_breaks_down_worlds_categories_and_owned_folders(tmp_path):
@@ -147,7 +147,7 @@ def test_preview_lists_only_rebuildable_files_and_apply_refuses_stale_plans(
     assert (world / "codex" / "notes.md").is_file()
     assert (world / "renders" / "full-4096" / "sheet.png").is_file()
     assert (world / "plates" / "00-world.png").is_file()
-    assert (world / "project_backup.atlas").is_file()
+    assert (world / "project_backup.cartovox").is_file()
 
 
 def test_retention_policy_is_clamped_persisted_and_enforced(tmp_path):

@@ -1,5 +1,5 @@
 /*
- * Atlas Studio Library and recoverable-trash domain.
+ * CartoVox Library and recoverable-trash domain.
  *
  * The controller owns Library rendering, trash commands, and the listeners on
  * the Trash surface. Dependencies that cross into another domain are injected
@@ -94,7 +94,7 @@
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'Atlas Studio closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">

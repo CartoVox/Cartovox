@@ -17,7 +17,7 @@ def run(script):
       const win={crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},Blob,
         URL:{createObjectURL:blob=>{globalThis.downloadBlob=blob;return 'blob:local';},revokeObjectURL(){}},
         addEventListener:(name,fn)=>handlers[name]=fn};
-      let draft={format:'atlas-tracing-draft',version:1,name:'Coast.png',polygons:[],active:null,
+      let draft={format:'cartovox-tracing-draft',version:1,name:'Coast.png',polygons:[],active:null,
         source_data_url:'data:image/png;base64,AAAA',land_mask_data_url:''};
       const getDraft=images=>{const result=JSON.parse(JSON.stringify(draft));
         if(!images){delete result.source_data_url;delete result.land_mask_data_url;}return result;};
@@ -68,7 +68,7 @@ def test_failed_save_keeps_dirty_work_downloadable_and_warns_before_exit():
     assert 'Disk full' in result['status'] and 'not saved' in result['status']
     assert result['portable']['active']['points'] == [[2, 3], [4, 5]]
     assert result['portable']['source_data_url']
-    assert result['downloads'] == ['Coast.atlas-trace.json']
+    assert result['downloads'] == ['Coast.cartovox-trace.json']
     assert result['prevented'] and result['recovered']
 
 

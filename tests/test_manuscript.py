@@ -1,4 +1,4 @@
-"""Books and chapters written inside Atlas Studio stay portable and safe."""
+"""Books and chapters written inside CartoVox stay portable and safe."""
 
 from __future__ import annotations
 
@@ -334,7 +334,7 @@ def _post(root: Path, suffix: str, body: dict):
 
 def test_writing_import_previews_the_plan_without_writing_anything(tmp_path):
     # An import used to be blind: the author picked a file and found out what
-    # Atlas had made of it afterwards. Asking first is what makes a wrong
+    # CartoVox had made of it afterwards. Asking first is what makes a wrong
     # split a cancelled dialog instead of a book to unpick.
     root = _world(tmp_path).parent
     prose = "She waited by the water for a long time and said nothing.\n"

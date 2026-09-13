@@ -1,6 +1,6 @@
 """Background job registry, resilience metadata, and memory-aware queueing.
 
-Atlas Studio runs generation, re-simulation, revision restore, resolution
+CartoVox runs generation, re-simulation, revision restore, resolution
 upgrades, later atlas plates, and Render Studio sheets on daemon threads that
 live only inside the local server process.  This module owns the shared job
 records those threads report into, so the HTTP layer can authorize, validate,
@@ -318,7 +318,7 @@ def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:
         "progress": progress,
         "interrupted_at": checkpoint.get("updated_at"),
         "explanation": (
-            f"The local Atlas process stopped during {stage}"
+            f"The local CartoVox process stopped during {stage}"
             + (f" at {float(progress):.0f}%" if isinstance(
                 progress, (int, float)) else "")
             + f". {state['summary']}"),
@@ -653,7 +653,7 @@ class JobRegistry:
             "running": running,
             "finished": finished,
             "busy": any(row["status"] == "running" for row in running),
-            "note": ("One full simulation at a time. Everything else in Atlas "
+            "note": ("One full simulation at a time. Everything else in CartoVox "
                      "stays usable while it runs, and navigating away will "
                      "not stop it."),
         }

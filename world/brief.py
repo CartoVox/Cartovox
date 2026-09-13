@@ -279,7 +279,7 @@ THESIS_CUES = (
 #: numbers. Each of these is a vetted profile from ``planet_classes`` — the
 #: same bundle the Planet type pills apply — so a cue lands on a combination
 #: that has been built and looked at, rather than on one lever pulled alone.
-#: Atlas ships an example thesis for every one of these profiles; before this
+#: CartoVox ships an example thesis for every one of these profiles; before this
 #: table, pasting its own example produced no suggestion at all.
 THESIS_PLANET_CUES = (
     (r"\b(great moon|huge moon|enormous moon|vast tides?|macrotidal|"
@@ -570,14 +570,14 @@ THESIS_SETTING_CUES = (
      "irrigated farming along desert rivers"),
 )
 
-#: What a thesis may ask for that Atlas does not model. Saying so is the
+#: What a thesis may ask for that CartoVox does not model. Saying so is the
 #: point: the reading used to answer these with silence, which reads as
 #: agreement. Each is reported as author canon — kept with the world, never
 #: simulated — with the reason in the model's own words.
 THESIS_UNSUPPORTED = (
     (r"\b(two moons|twin moons|three moons|second moon|many moons|"
      r"moons hang)\b",
-     "Atlas models one dominant moon. A second moon stays author canon: "
+     "CartoVox models one dominant moon. A second moon stays author canon: "
      "it will not appear in the tide model."),
     (r"\b(tidally locked|one face|eternal day and night|eyeball world|"
      r"the sun never moves)\b",
@@ -589,7 +589,7 @@ THESIS_UNSUPPORTED = (
      "Kept as author canon."),
     (r"\b(hollow world|flat world|world on the back of|disc ?world|"
      r"world tree|infinite plane)\b",
-     "Atlas simulates a sphere. A hollow, flat or stacked world is author "
+     "CartoVox simulates a sphere. A hollow, flat or stacked world is author "
      "canon the maps cannot carry."),
     (r"\b(no sun|sunless|starless sky|the sun went out)\b",
      "A sunless world has no climate to solve — insolation drives the "
@@ -602,7 +602,7 @@ THESIS_UNSUPPORTED = (
      "change insolation or the seasons."),
     (r"\b(floating islands?|sky ?islands?|islands? in the sky|"
      r"levitating (rock|stone|land))\b",
-     "Floating land is not terrain Atlas can build; it can only exist as "
+     "Floating land is not terrain CartoVox can build; it can only exist as "
      "a place of power in the impossible layer and in your own lore."),
 )
 
@@ -757,7 +757,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     A cue lands on the highest-level control that carries its meaning: a
     brief control where one exists, a whole planet profile where the phrase
     names a planet, and an Advanced field where only the Advanced sheet can
-    say it. What Atlas cannot model at all is reported too, rather than
+    say it. What CartoVox cannot model at all is reported too, rather than
     passed over in a silence that reads as agreement.
     """
     text = str(thesis or "").strip()
@@ -845,7 +845,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     if continent:
         cues.insert(0, {**continent, "kind": "brief", "at": -1})
 
-    # --- what Atlas will not pretend to model -----------------------------
+    # --- what CartoVox will not pretend to model -----------------------------
     unsupported = [note for pattern, note in THESIS_UNSUPPORTED
                    if re.search(pattern, lowered)]
 
@@ -1016,7 +1016,7 @@ def validate_brief(raw: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
         messages.append({
             "level": "warning", "field": "naming.family_count",
             "message": ("The family range is wider than the allowed pool; "
-                        "Atlas will use every available family at most."),
+                        "CartoVox will use every available family at most."),
         })
     from .metrics import describe_brief_contract
     messages.extend({"level": "error", "field": "must_have", "message": message}

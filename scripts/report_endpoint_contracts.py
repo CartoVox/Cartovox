@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print Atlas Studio's deterministic endpoint/action contract report."""
+"""Print CartoVox's deterministic endpoint/action contract report."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from world.endpoint_contract import endpoint_contract_report  # noqa: E402
 
 def markdown(report: dict) -> str:
     rows = [
-        "# Atlas endpoint contract report",
+        "# CartoVox endpoint contract report",
         "",
         f"Contract schema: {report['schema_version']}",
         "",

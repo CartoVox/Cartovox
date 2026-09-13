@@ -1,6 +1,6 @@
 """The Climate Lab: inspect the model rather than infer it from nine maps.
 
-Atlas solves insolation, pressure, winds, currents, moisture transport and
+CartoVox solves insolation, pressure, winds, currents, moisture transport and
 rainfall, then shows the author separate pictures of the output and leaves
 them to work out how those pictures relate. People interested in the climate
 pipeline asked for the pipeline.

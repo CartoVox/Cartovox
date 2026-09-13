@@ -1,6 +1,6 @@
 """Author-supplied tectonic inputs: pin the intention, solve the consequences.
 
-Atlas could already score a seed until it happened to comply, nudge finished
+CartoVox could already score a seed until it happened to comply, nudge finished
 terrain after the fact, or replace terrain wholesale. It could not say "there
 is a shield here, these two plates converge along this margin" and let the
 solver work out the rest.

@@ -1,6 +1,6 @@
 """Who owns which piece of remembered state.
 
-Atlas remembers things in three quite different senses, and the App settings
+CartoVox remembers things in three quite different senses, and the App settings
 work is the first feature that has to tell them apart:
 
 * **app / workspace preference** — how this installation looks and behaves.
@@ -61,71 +61,71 @@ RETAIN = "retain on reset"
 #: `reason` is filled in only where retaining is the surprising answer.
 STATE_OWNERSHIP = {
     # --- appearance / workspace preferences: the settings page owns these ---
-    "atlasStudio.appPreferences.v1": ("app-settings.js", CLEAR, ""),
-    "atlasStudio.customThemes.v1": ("app-settings.js", CLEAR, ""),
-    "atlasStudio.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
-    "atlasStudio.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
-    "atlasStudio.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
-    "atlasStudio.worldPanelCollapsed": (
+    "cartovox.appPreferences.v1": ("app-settings.js", CLEAR, ""),
+    "cartovox.customThemes.v1": ("app-settings.js", CLEAR, ""),
+    "cartovox.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
+    "cartovox.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
+    "cartovox.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
+    "cartovox.worldPanelCollapsed": (
         "workspace-navigation.js", CLEAR, ""),
-    "atlasStudio.mapClassesCollapsed": ("map-catalog.js", CLEAR, ""),
-    "atlasStudio.openSettingsGroups": ("advanced-settings.js", CLEAR, ""),
-    "atlasStudio.generationOptions": (
+    "cartovox.mapClassesCollapsed": ("map-catalog.js", CLEAR, ""),
+    "cartovox.openSettingsGroups": ("advanced-settings.js", CLEAR, ""),
+    "cartovox.generationOptions": (
         "create-generation-controls.js", CLEAR, ""),
-    "atlas.creationChecklist": ("creation-checklist.js", CLEAR, ""),
-    "atlas.createRoute": ("create-routing.js", CLEAR, ""),
-    "atlas.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
-    "atlasStudio.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
-    "atlasStudio.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
-    "atlasStudio.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
-    "atlasStudio.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
-    "atlasStudio.mapMinimap": ("map-extras.js", CLEAR, ""),
-    "atlasStudio.mapGrid": ("map-extras.js", CLEAR, ""),
-    "atlasStudio.dismissedUpdateVersion": (
+    "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
+    "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
+    "cartovox.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
+    "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
+    "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
+    "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
+    "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
+    "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
+    "cartovox.dismissedUpdateVersion": (
         "desktop-integration.js", CLEAR, ""),
-    "atlasStudio.desktopWelcomeVersion": (
+    "cartovox.desktopWelcomeVersion": (
         "workspace-navigation.js", CLEAR, ""),
-    "atlasStudio.localDiagnosticsEnabled.v1": (
+    "cartovox.localDiagnosticsEnabled.v1": (
         "diagnostics.js", CLEAR, "explicit opt-in for local diagnostics"),
-    "atlasStudio.localDiagnostics.v1": (
+    "cartovox.localDiagnostics.v1": (
         "diagnostics.js", CLEAR, "bounded local diagnostic events"),
     # --- authored work and live selection: never cleared by a preference reset
-    "atlas.nationBrief": (
+    "cartovox.nationBrief": (
         "nation-brief.js", RETAIN, "an authored draft, not a preference"),
-    "atlasStudio.worldPlanetVisible": (
+    "cartovox.worldPlanetVisible": (
         "world-panel-manager.js", CLEAR,
         "whether the rotating globe is shown in the World workspace. A "
         "display preference in the plainest sense -- it holds no author work, "
         "and someone resetting the interface to defaults is asking for the "
         "planet back"),
-    "atlasStudio.settingsDraft.v1": (
+    "cartovox.settingsDraft.v1": (
         "generation-recipes.js", RETAIN,
         "the Advanced Settings sheet as it stood, so a reload does not put an "
         "author back at preset defaults. Unnamed work is still work: it is a "
         "recipe that has not been saved yet, and a theme change is not a "
         "reason to discard it"),
-    "atlas.renderRecipes.v1": (
+    "cartovox.renderRecipes.v1": (
         "render-recipes.js", RETAIN,
         "named cartography recipes and each world's last composition. "
         "Captions, place-label edits and placed artwork are authored work, "
         "so a theme reset must not discard them"),
-    "atlas.renderArt.v1": (
+    "cartovox.renderArt.v1": (
         "render-recipes.js", RETAIN,
         "the embedded PNG stamps those recipes reference, stored once by "
         "content hash. Authored artwork, never a display preference"),
-    "atlasStudio.recipes.v1": (
+    "cartovox.recipes.v1": (
         "generation-recipes.js", RETAIN,
         "saved Advanced Settings recipes. Half an hour of tuning across 288 "
         "inputs is authored work, not a display preference; clearing it "
         "because someone reset their theme is exactly what this table exists "
         "to prevent"),
-    "atlas.tectonicIntent": (
+    "cartovox.tectonicIntent": (
         "tectonic-director.js", RETAIN, "authored tectonic intent"),
-    "atlas.tectonicIntentDraft": (
+    "cartovox.tectonicIntentDraft": (
         "tectonic-director.js", RETAIN, "unsaved authored intent"),
     "fantasymap.worldBrief": (
         "world-brief.js", RETAIN, "the author's brief text"),
-    "atlas.worldCanvasDraft": (
+    "cartovox.worldCanvasDraft": (
         "world-canvas.js", RETAIN,
         "the blank-canvas drawing in progress: continents an author raised "
         "by hand are authored work, and Create's own reset clears them "
@@ -135,7 +135,7 @@ STATE_OWNERSHIP = {
     "fantasymap.candidateWorkspace": (
         "candidate-workspace.js", RETAIN,
         "an in-progress shortlist, not a preference"),
-    "atlasStudio.playerMode": (
+    "cartovox.playerMode": (
         "campaign.js", RETAIN,
         "presentation safety state; clearing it mid-session could reveal "
         "author-only UI"),
@@ -144,29 +144,29 @@ STATE_OWNERSHIP = {
 #: Keys built per world at runtime. Same rules, but the scanner cannot see a
 #: literal, so they are matched by the template that produces them.
 PREFIXED_STATE_OWNERSHIP = {
-    "atlasStudio.loreOverlay.": (
+    "cartovox.loreOverlay.": (
         "world-exploration.js", CLEAR, "per-world overlay choices"),
-    "atlasStudio.campaignDraft.": (
+    "cartovox.campaignDraft.": (
         "campaign.js", RETAIN,
         "unsaved campaign profile text and visibility choices"),
-    "atlasStudio.regionalProjectDraft.": (
+    "cartovox.regionalProjectDraft.": (
         "regional-projects.js", RETAIN,
         "unsaved regional child-map title, description, notes, and view"),
-    "atlasStudio.regionalRouteDraft.": (
+    "cartovox.regionalRouteDraft.": (
         "regional-projects.js", RETAIN,
         "an unfinished authored route, scoped to its world and project"),
     "fantasymap.pendingEdits.": (
         "editor.js", RETAIN, "unsaved sculpt edits — authored work"),
-    "atlasStudio.manuscriptDraft.v1:": (
+    "cartovox.manuscriptDraft.v1:": (
         "manuscript-store.js", RETAIN, "unsaved chapter text — authored work"),
-    "atlasStudio.manuscriptSelection.v1:": (
+    "cartovox.manuscriptSelection.v1:": (
         "manuscript-store.js", RETAIN,
         "the book and chapter last open per world; harmless and world-scoped"),
 }
 
 #: Deliberately session-scoped: gone on restart, so a reset need not touch it.
 SESSION_STATE_OWNERSHIP = {
-    "atlas.lastJob": ("generation-runner.js", "session only", ""),
+    "cartovox.lastJob": ("generation-runner.js", "session only", ""),
 }
 
 
@@ -252,8 +252,8 @@ class StateOwnershipTests(unittest.TestCase):
         # The point of the table: a reset that promises "restore defaults" must
         # not be able to delete a brief, an intent draft, or unsaved edits.
         protected = {
-            "atlas.nationBrief", "atlas.tectonicIntent",
-            "atlas.tectonicIntentDraft", "fantasymap.worldBrief",
+            "cartovox.nationBrief", "cartovox.tectonicIntent",
+            "cartovox.tectonicIntentDraft", "fantasymap.worldBrief",
             "fantasymap.candidateWorkspace",
         }
         for key in protected:
@@ -265,9 +265,9 @@ class StateOwnershipTests(unittest.TestCase):
     def test_the_new_preference_record_is_classified_like_everything_else(self):
         # Phase 1 added it, so it has to appear in the table like any other key
         # rather than being special-cased by the feature that introduced it.
-        self.assertIn("atlasStudio.appPreferences.v1", STATE_OWNERSHIP)
+        self.assertIn("cartovox.appPreferences.v1", STATE_OWNERSHIP)
         self.assertEqual(
-            STATE_OWNERSHIP["atlasStudio.appPreferences.v1"][1], CLEAR)
+            STATE_OWNERSHIP["cartovox.appPreferences.v1"][1], CLEAR)
 
 
 @unittest.skipUnless(NODE, "node is required to exercise the browser module")
@@ -285,7 +285,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             }));
         """)
         self.assertEqual(result["first"], "vandalised")
-        self.assertEqual(result["second"], "atlas-dark",
+        self.assertEqual(result["second"], "cartovox-dark",
                          "defaults() handed out a shared object")
         self.assertTrue(result["frozen"])
 
@@ -323,7 +323,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                               units: 'nautical' },
             }).appearance));
         """)
-        self.assertEqual(result, {"theme": "atlas-dark", "density": "compact",
+        self.assertEqual(result, {"theme": "cartovox-dark", "density": "compact",
                                   "textScale": 1.25, "motion": "reduced",
                                   "units": "metric"})
 
@@ -335,7 +335,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                 somethingFromLater: { keep: 'me' },
             })));
         """)
-        self.assertEqual(result["appearance"]["theme"], "atlas-dark")
+        self.assertEqual(result["appearance"]["theme"], "cartovox-dark")
         self.assertTrue(result["appearance"]["experimentalGlow"],
                         "an unknown key inside a known section was dropped")
         self.assertEqual(result["somethingFromLater"], {"keep": "me"},
@@ -357,9 +357,9 @@ class PreferenceSchemaTests(unittest.TestCase):
                 missing: settings.read(null).appearance.theme,
             }));
         """)
-        self.assertEqual(result, {"read": "atlas-dark", "wrote": "compact",
-                                  "cleared": "atlas-dark",
-                                  "missing": "atlas-dark"})
+        self.assertEqual(result, {"read": "cartovox-dark", "wrote": "compact",
+                                  "cleared": "cartovox-dark",
+                                  "missing": "cartovox-dark"})
 
     def test_following_the_system_is_stored_as_a_choice_not_a_result(self):
         result = _run_settings("""
@@ -374,9 +374,9 @@ class PreferenceSchemaTests(unittest.TestCase):
         """)
         self.assertEqual(result["stored"], "system",
                          "a resolved value was written back over the choice")
-        self.assertEqual(result["dark"], "atlas-dark")
+        self.assertEqual(result["dark"], "cartovox-dark")
         self.assertEqual(result["light"], "parchment-light")
-        self.assertEqual(result["unknownSystem"], "atlas-dark")
+        self.assertEqual(result["unknownSystem"], "cartovox-dark")
         self.assertEqual(result["fixed"], "parchment-light",
                          "a fixed choice must ignore the system preference")
 
@@ -456,8 +456,8 @@ class FirstPaintBootstrapTests(unittest.TestCase):
                 f"{name} has drifted between the bootstrap and app-settings.js")
 
     def test_the_bootstrap_uses_the_same_key_and_colours_as_the_module(self):
-        self.assertIn("'atlasStudio.appPreferences.v1'", self.bootstrap)
-        for theme in ("atlas-dark", "parchment-light"):
+        self.assertIn("'cartovox.appPreferences.v1'", self.bootstrap)
+        for theme in ("cartovox-dark", "parchment-light"):
             colour = re.search(
                 rf"'{theme}': '(#[0-9a-f]{{6}})'", self.module).group(1)
             self.assertIn(f"'{theme}': '{colour}'", self.bootstrap,
@@ -503,9 +503,9 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         block = module[module.index("const RESET_KEYS = ["):]
         block = block[:block.index("]")]
-        for protected in ("atlas.nationBrief", "atlas.tectonicIntent",
+        for protected in ("cartovox.nationBrief", "cartovox.tectonicIntent",
                           "fantasymap.worldBrief", "fantasymap.pendingEdits",
-                          "fantasymap.activeWorldId", "atlasStudio.playerMode"):
+                          "fantasymap.activeWorldId", "cartovox.playerMode"):
             self.assertNotIn(protected, block)
 
     def test_the_module_is_loaded_before_the_controllers_that_use_it(self):
@@ -641,8 +641,8 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         # it, which is a different thing: clearing a key is not owning it.
         # Comments are stripped first — prose explaining the rule is not a
         # breach of it.
-        self.assertNotIn("atlasStudio.generationOptions", _code(surface))
-        self.assertIn("'atlasStudio.generationOptions',",
+        self.assertNotIn("cartovox.generationOptions", _code(surface))
+        self.assertIn("'cartovox.generationOptions',",
                       self.module[self.module.index("const RESET_KEYS = ["):])
 
     def test_both_surfaces_follow_each_other(self):

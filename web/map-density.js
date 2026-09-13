@@ -1,5 +1,5 @@
 /*
- * Atlas Studio dashboard map-density policy.
+ * CartoVox dashboard map-density policy.
  *
  * Kept free of DOM access so the Auto/DPR and filter-compatibility rules can
  * run under Node as well as in the browser. The renderer still owns what a

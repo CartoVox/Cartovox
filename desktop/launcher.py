@@ -1,4 +1,4 @@
-"""Native Atlas Studio entry point.
+"""Native CartoVox entry point.
 
 Development:
     python3 -m desktop.launcher
@@ -32,7 +32,7 @@ from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
 from desktop.version import EULA_EFFECTIVE_DATE, EULA_VERSION
 
 
-APP_TITLE = "Atlas Studio"
+APP_TITLE = "CartoVox"
 
 
 def _eula_text() -> str:
@@ -53,24 +53,24 @@ def _eula_text() -> str:
 
 
 def _debug_enabled() -> bool:
-    value = os.environ.get("ATLAS_STUDIO_DESKTOP_DEBUG", "").strip().lower()
+    value = os.environ.get("CARTOVOX_DESKTOP_DEBUG", "").strip().lower()
     return value in {"1", "true", "yes", "on"}
 
 
 def _smoke_test_seconds() -> float | None:
     """Return the bounded headless runtime-smoke duration requested by CI."""
-    value = os.environ.get("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", "").strip()
+    value = os.environ.get("CARTOVOX_DESKTOP_SMOKE_SECONDS", "").strip()
     if not value:
         return None
     try:
         seconds = float(value)
     except ValueError as exc:
         raise ValueError(
-            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be a number"
+            "CARTOVOX_DESKTOP_SMOKE_SECONDS must be a number"
         ) from exc
     if not 1.0 <= seconds <= 120.0:
         raise ValueError(
-            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be between 1 and 120"
+            "CARTOVOX_DESKTOP_SMOKE_SECONDS must be between 1 and 120"
         )
     return seconds
 
@@ -101,7 +101,7 @@ main {{ max-width:540px; padding:42px; }}
 h1 {{ font:600 28px Georgia,serif; color:#e9c46a; }}
 p {{ line-height:1.55; color:#b7bdc9; }}
 .path {{ font-size:13px; }} code {{ overflow-wrap:anywhere; color:#d7dae0; }}
-</style></head><body><main><h1>Atlas Studio could not open</h1>
+</style></head><body><main><h1>CartoVox could not open</h1>
 <p>{safe_message}</p>{log_note}</main></body></html>"""
 
 
@@ -214,7 +214,7 @@ def _activation_html(eula_text: str, stored_key: str = "") -> str:
 _ACTIVATION_TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Atlas Studio beta access</title><style>
+<title>CartoVox beta access</title><style>
 :root { color-scheme:dark; --gold:#e9c46a; --ink:#111317; --panel:#191c22;
   --line:#343943; --copy:#e9e4da; --muted:#aeb5c1; --bad:#ef8f87; }
 * { box-sizing:border-box; }
@@ -271,7 +271,7 @@ button.ghost:hover { border-color:var(--gold); color:var(--gold); }
 #menu kbd { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); }
 </style></head><body><main>
 <div class="eyebrow">Private technical alpha</div>
-<h1>Unlock Atlas Studio</h1>
+<h1>Unlock CartoVox</h1>
 <p>This build is limited to invited testers. __KEY_NOTE__
 Both steps happen entirely on this computer.</p>
 
@@ -285,7 +285,7 @@ Both steps happen entirely on this computer.</p>
   <label class="accept" for="accept-eula">
     <input type="checkbox" id="accept-eula"__EULA_DISABLED__>
     <span>I have read and accept the End User License Agreement, including that
-      I may not copy, share, resell, or redistribute Atlas Studio.</span>
+      I may not copy, share, resell, or redistribute CartoVox.</span>
   </label>
 </section>
 
@@ -295,11 +295,11 @@ Both steps happen entirely on this computer.</p>
       title="Paste the key from the clipboard">Paste</button></div>
   <textarea id="key" name="key" spellcheck="false" autocomplete="off"
     placeholder="ATLAS-BETA-1.…" required>__STORED_KEY__</textarea>
-  <div class="actions"><button id="activate" type="submit" disabled>Unlock Atlas</button>
+  <div class="actions"><button id="activate" type="submit" disabled>Unlock CartoVox</button>
     <span id="status" role="status" aria-live="polite"></span></div>
 </form>
 <p class="privacy">No account, telemetry, or internet connection is required.
-The key is stored only in Atlas Studio's private application-data folder.</p>
+The key is stored only in CartoVox's private application-data folder.</p>
 </main>
 <ul id="menu" role="menu" aria-label="Key box" hidden>
   <li><button type="button" role="menuitem" data-command="paste">Paste <kbd>⌘/Ctrl+V</kbd></button></li>
@@ -405,7 +405,7 @@ document.getElementById('paste').addEventListener('click', pasteKey);
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!TERMS_AVAILABLE || !accept.checked) {
-    show('Accept the licence terms before unlocking Atlas Studio.', true);
+    show('Accept the licence terms before unlocking CartoVox.', true);
     return;
   }
   button.disabled = true; show('Checking key…');
@@ -415,12 +415,12 @@ form.addEventListener('submit', async event => {
       document.getElementById('key').value
     );
     if (!activation.ok) { show(activation.error || 'That key could not be used.', true); return; }
-    show('Key accepted. Starting Atlas…');
+    show('Key accepted. Starting CartoVox…');
     const startup = await window.pywebview.api.start_beta();
-    if (!startup.ok) { show(startup.error || 'Atlas could not start.', true); return; }
+    if (!startup.ok) { show(startup.error || 'CartoVox could not start.', true); return; }
     window.location.replace(startup.url);
   } catch (error) {
-    show(error?.message || 'Atlas could not verify that key.', true);
+    show(error?.message || 'CartoVox could not verify that key.', true);
   } finally { syncAcceptance(); }
 });
 </script></body></html>"""
@@ -463,7 +463,7 @@ class BetaDesktopApi(DesktopApi):
             logging.getLogger(LOGGER_NAME).exception("Could not store beta access")
             return {
                 "ok": False,
-                "error": "The key is valid, but Atlas could not save it on this computer.",
+                "error": "The key is valid, but CartoVox could not save it on this computer.",
             }
 
     def read_clipboard(self) -> dict:
@@ -495,7 +495,7 @@ class BetaDesktopApi(DesktopApi):
             return {"ok": False, "error": str(exc)}
         except BaseException as exc:
             logging.getLogger(LOGGER_NAME).exception("Licensed beta startup failed")
-            return {"ok": False, "error": f"Atlas could not start: {exc}"}
+            return {"ok": False, "error": f"CartoVox could not start: {exc}"}
 
     def get_app_info(self) -> dict:
         info = super().get_app_info()
@@ -569,7 +569,7 @@ def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
             # open by default, with an explicit native escape route.
             if window.create_confirmation_dialog(
                     'Tracing progress could not be saved',
-                    'Atlas could not confirm that tracing progress was saved. '
+                    'CartoVox could not confirm that tracing progress was saved. '
                     'Cancel to return and save a draft file, or OK to close anyway.'):
                 window._atlas_close_ready = True
                 window.destroy()
@@ -587,9 +587,9 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
     count = len(jobs)
     noun = "operation is" if count == 1 else "operations are"
     message = (
-        f"{count} world {noun} still running. Closing Atlas now will stop "
+        f"{count} world {noun} still running. Closing CartoVox now will stop "
         "that work and may leave incomplete local files.\n\n"
-        "Choose Cancel to return to Atlas and let it finish, or OK to close anyway."
+        "Choose Cancel to return to CartoVox and let it finish, or OK to close anyway."
     )
     try:
         return bool(window.create_confirmation_dialog("World work in progress", message))
@@ -659,7 +659,7 @@ def main() -> int:
                 session.log_path,
             )
 
-        # Atlas handles downloads itself through explicit API responses.
+        # CartoVox handles downloads itself through explicit API responses.
         webview.settings["ALLOW_DOWNLOADS"] = True
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = BetaDesktopApi(session, licenses)

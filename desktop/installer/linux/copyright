@@ -1,18 +1,18 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: Atlas Studio
+Upstream-Name: CartoVox
 Source: https://github.com/harsit14/FantasyMapGenerator-Beta
 
 Files: *
 Copyright: 2026 Harsit Upadhya
 License: Proprietary
- Atlas Studio is proprietary software. All rights reserved.
+ CartoVox is proprietary software. All rights reserved.
  .
- This package is distributed under the Atlas Studio End User License
+ This package is distributed under the CartoVox End User License
  Agreement, which ships with the application at
- /opt/atlas-studio/_internal/EULA.md and is also readable inside the application from
+ /opt/cartovox/_internal/EULA.md and is also readable inside the application from
  App settings, Updates & support, Licence.
  .
- In summary: you may install and use Atlas Studio for your own worldbuilding,
+ In summary: you may install and use CartoVox for your own worldbuilding,
  and you may publish, print, and sell the worlds, maps, atlases, lore, and
  manuscripts you create with it, with no royalty. You may NOT copy, publish,
  distribute, share, upload, sell, resell, rent, lease, sublicense, or
@@ -24,7 +24,7 @@ License: Proprietary
  On Debian systems the complete text of the GNU General Public License
  version 3 is available at /usr/share/common-licenses/GPL-3.
 
-Files: opt/atlas-studio/_internal/PyQt6/*
+Files: opt/cartovox/_internal/PyQt6/*
 Copyright: Riverbank Computing Limited
 License: GPL-3.0-only
  This package bundles PyQt6 and PyQt6-WebEngine, which Riverbank Computing
@@ -37,20 +37,20 @@ License: GPL-3.0-only
  IMPORTANT: because these components are GPL-3.0-only, the recipients of
  this binary are entitled to the complete corresponding source of the
  combined work under the terms of the GPL, and no additional restriction may
- be placed on those rights. The Atlas Studio End User License Agreement
+ be placed on those rights. The CartoVox End User License Agreement
  cannot restrict redistribution or reverse engineering of this package to
  the extent the GPL applies to it. See THIRD-PARTY-NOTICES.md section 3 in
  the installed application.
 
-Files: opt/atlas-studio/_internal/numpy/*
+Files: opt/cartovox/_internal/numpy/*
 Copyright: 2005-2025, NumPy Developers
 License: BSD-3-Clause
 
-Files: opt/atlas-studio/_internal/PIL/*
+Files: opt/cartovox/_internal/PIL/*
 Copyright: 2010-2025, Jeffrey A. Clark (Alex) and contributors
 License: MIT-CMU
 
-Files: opt/atlas-studio/_internal/matplotlib/*
+Files: opt/cartovox/_internal/matplotlib/*
 Copyright: 2012- Matplotlib Development Team
 License: Matplotlib
  This component additionally bundles AMS and BaKoMa Computer Modern fonts,
@@ -58,42 +58,42 @@ License: Matplotlib
  Yorick/Gist colour maps, and a ResizeObserver polyfill (CC0-1.0). The full
  texts ship inside the package under _internal/matplotlib/LICENSE/.
 
-Files: opt/atlas-studio/_internal/cv2/*
+Files: opt/cartovox/_internal/cv2/*
 Copyright: 2000-2025, Intel Corporation, Willow Garage Inc. and contributors
 License: Apache-2.0
  The opencv-python-headless wheels bundle an FFmpeg build for video I/O.
  Those binaries are distributed under LGPL-2.1-or-later with optional
- components under the GPL. Atlas Studio uses OpenCV for image analysis only
+ components under the GPL. CartoVox uses OpenCV for image analysis only
  and does not invoke FFmpeg, but the binaries are present in the package.
 
-Files: opt/atlas-studio/_internal/certifi/*
+Files: opt/cartovox/_internal/certifi/*
 Copyright: 2015-2025, Kenneth Reitz and contributors
 License: MPL-2.0
 
-Files: opt/atlas-studio/_internal/pypdf/*
+Files: opt/cartovox/_internal/pypdf/*
 Copyright: 2006-2008, Mathieu Fenniak and contributors
 License: BSD-3-Clause
 
-Files: opt/atlas-studio/_internal/webview/*
+Files: opt/cartovox/_internal/webview/*
 Copyright: 2014-2025, Roman Ishchenko and contributors
 License: BSD-3-Clause
 
-Files: opt/atlas-studio/_internal/web/vendor/three.min.js
+Files: opt/cartovox/_internal/web/vendor/three.min.js
 Copyright: 2010-2021 Three.js Authors
 License: MIT
 
-Files: opt/atlas-studio/_internal/web/vendor/marked.min.js
+Files: opt/cartovox/_internal/web/vendor/marked.min.js
 Copyright: 2011-2025, Christopher Jeffrey
 License: MIT
 
-Files: opt/atlas-studio/_internal/web/vendor/atlas-editor.min.js
+Files: opt/cartovox/_internal/web/vendor/atlas-editor.min.js
 Copyright: Marijn Haverbeke and others; Vitaly Puzrin and Alex Kocharin
 License: MIT
  Bundles ProseMirror (prosemirror-model, -state, -view, -markdown, -keymap,
  -commands, -history, -inputrules, -schema-list, -dropcursor, -gapcursor) and
  markdown-it.
 
-Files: opt/atlas-studio/_internal/web/vendor/fonts/*
+Files: opt/cartovox/_internal/web/vendor/fonts/*
 Copyright: The Inter Project Authors; Production Type; Natanael Gama
 License: OFL-1.1
  The Inter, Newsreader and Cinzel variable TrueType fonts are the

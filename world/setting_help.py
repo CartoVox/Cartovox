@@ -395,7 +395,7 @@ KNOWN_INERT: Tuple[str, ...] = ()
 # ---------------------------------------------------------------------------
 # Rebuild cost
 # ---------------------------------------------------------------------------
-# Atlas re-runs the whole cascade when it re-simulates, so "cost" here is not
+# CartoVox re-runs the whole cascade when it re-simulates, so "cost" here is not
 # about which code executes. It is about how much of the world would come out
 # different, which is the question an author is actually asking before they
 # spend forty minutes.
@@ -428,7 +428,7 @@ COSTS: Dict[str, Dict[str, str]] = {
         "id": "deep",
         "label": "Physical simulation",
         "detail": "Changes one or more simulated physical or biosphere "
-                  "artifacts. Atlas performs a full rebuild; the declared "
+                  "artifacts. CartoVox performs a full rebuild; the declared "
                   "affected systems identify what is expected to differ.",
     },
     "tooling": {
@@ -636,7 +636,7 @@ def broken_gates() -> Dict[str, Tuple[str, ...]]:
     return {k: tuple(sorted(v)) for k, v in sorted(broken.items())}
 
 #: Settings that cost real time or memory, with the measurement rather than an
-#: adjective. Every figure here is one Atlas has actually recorded.
+#: adjective. Every figure here is one CartoVox has actually recorded.
 EXPENSIVE: Dict[str, str] = {
     "climate_samples_per_year": "Rainfall is the most expensive phase in the "
                                 "run. Twelve samples roughly triples it — "
@@ -1040,11 +1040,11 @@ DEFINITIONS: Dict[str, str] = {
                   "simulated.",
 
     # --- naming ---
-    "name_family_min": "The fewest distinct language families Atlas should "
+    "name_family_min": "The fewest distinct language families CartoVox should "
                        "select for the founding hearths. The available "
                        "family pool and number of hearths can lower this "
                        "floor, while one-family mode fixes it at one.",
-    "name_family_max": "The most distinct language families Atlas should "
+    "name_family_max": "The most distinct language families CartoVox should "
                        "select for the founding hearths. Related-cluster "
                        "worlds choose within the minimum-to-maximum range; "
                        "varied worlds aim for this ceiling, and explicit "
@@ -1353,7 +1353,7 @@ LABEL_OVERRIDES = {
 
 DEFAULT_RATIONALES: Dict[str, str] = {
     "radius_km": "A slightly smaller-than-Earth baseline keeps distances "
-                 "familiar while leaving Atlas worlds distinct from Earth.",
+                 "familiar while leaving CartoVox worlds distinct from Earth.",
     "gravity": "Near-Earth gravity keeps the equilibrium tide baseline near "
                "the range used to calibrate the coastal tide model.",
     "axial_tilt_deg": "A near-Earth tilt produces recognizable seasons without "

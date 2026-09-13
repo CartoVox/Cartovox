@@ -56,7 +56,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
             # Say what would happen, and write nothing.
             #
             # Importing was a blind operation: an author chose a file and
-            # found out what Atlas had made of it only afterwards. That is how
+            # found out what CartoVox had made of it only afterwards. That is how
             # a book whose chapter breaks were missed became a single
             # eighty-five-thousand-word chapter nobody had agreed to, and how
             # a second book could be poured into the first without anyone

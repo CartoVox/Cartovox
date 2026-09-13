@@ -1,6 +1,6 @@
 """A biome vocabulary that can be replaced, without replacing anything else.
 
-Atlas classifies biomes into twenty-three Koeppen classes, and everything
+CartoVox classifies biomes into twenty-three Koeppen classes, and everything
 downstream read them *by name*: `travel.py` asked whether a cell was
 `BIOME_INDEX["wetland"]`, `settlement.py` asked again, `fantasy.py` listed the
 three biomes it considered forest. Fine for Earth's biomes and impossible

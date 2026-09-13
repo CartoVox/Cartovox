@@ -1,4 +1,4 @@
-/* Atlas Studio world recipes: one file that rebuilds a world somewhere else.
+/* CartoVox world recipes: one file that rebuilds a world somewhere else.
 
    A settings recipe holds the changes an author made to a preset. A world
    recipe holds everything a generation was made from — seed, preset, those
@@ -16,7 +16,7 @@
   function worldRecipeModule() {
     'use strict';
 
-    const RECIPE_KIND = 'atlas-world-recipe';
+    const RECIPE_KIND = 'cartovox-world-recipe';
     const MAX_RECIPE_BYTES = 48 * 1024 * 1024;
 
     function slug(value) {
@@ -40,7 +40,7 @@
         if (raw.overrides && typeof raw.overrides === 'object' && !('seed' in raw)) {
           return ['This is a settings recipe, not a world recipe. Use Import recipe for it.'];
         }
-        return ['This file is not an Atlas world recipe.'];
+        return ['This file is not a CartoVox world recipe.'];
       }
       return [];
     }
@@ -149,7 +149,7 @@
             : '';
           setStatus(`Exported ${fileName(recipe)}. It holds the seed, preset, settings, brief, nations, tectonic intent and foundation map — no maps, lore or paths.${notes}`);
           announce('success', 'World recipe exported', fileName(recipe),
-            'Anyone with Atlas Studio can import it in Create to rebuild this world.');
+            'Anyone with CartoVox can import it in Create to rebuild this world.');
           return recipe;
         } catch (error) {
           setStatus(error.message);

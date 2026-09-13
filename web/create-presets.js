@@ -1,4 +1,4 @@
-/* Atlas Studio Create preset loading, rendering, and selection lifecycle. */
+/* CartoVox Create preset loading, rendering, and selection lifecycle. */
 (function attachAtlasCreatePresets(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

@@ -9,8 +9,8 @@ import pytest
 
 pytestmark = pytest.mark.e2e
 
-ENABLED_KEY = "atlasStudio.localDiagnosticsEnabled.v1"
-JOURNAL_KEY = "atlasStudio.localDiagnostics.v1"
+ENABLED_KEY = "cartovox.localDiagnosticsEnabled.v1"
+JOURNAL_KEY = "cartovox.localDiagnostics.v1"
 
 
 def test_local_diagnostics_opt_in_export_delete_and_persist(atlas_page):

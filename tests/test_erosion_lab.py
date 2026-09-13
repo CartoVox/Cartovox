@@ -156,7 +156,7 @@ def test_the_bench_scales_the_kernels_absolute_area_thresholds():
 def test_the_mass_balance_is_right_about_its_own_direction(world):
     """An earlier draft said "lighter" regardless.
 
-    Atlas's floodplain term adds far more than stream power removes, so a
+    CartoVox's floodplain term adds far more than stream power removes, so a
     surface that finishes *heavier* is the normal case and a hardcoded word
     would have been wrong on essentially every world.
     """

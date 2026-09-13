@@ -58,7 +58,7 @@ def test_diagnostics_are_off_until_the_author_explicitly_enables_them():
             "max_bytes": 262144,
             "retention_days": 14,
             "location": (
-                "Browser storage key atlasStudio.localDiagnostics.v1"),
+                "Browser storage key cartovox.localDiagnostics.v1"),
         },
         "enabledValue": "true",
     }

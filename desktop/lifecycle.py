@@ -25,23 +25,23 @@ from typing import Callable, Optional, Protocol, Type
 from world.paths import DATA_DIR_ENV, data_root, logs_root, user_data_root
 
 
-LOGGER_NAME = "atlas_studio.desktop"
-LOG_FILENAME = "atlas-studio.log"
-SERVER_LOG_FILENAME = "atlas-studio-server.log"
-LOCK_FILENAME = "atlas-studio.lock"
+LOGGER_NAME = "cartovox.desktop"
+LOG_FILENAME = "cartovox.log"
+SERVER_LOG_FILENAME = "cartovox-server.log"
+LOCK_FILENAME = "cartovox.lock"
 DESKTOP_PORT = 47138
 # The window process never runs a simulation.  It spawns one worker process
 # (the same executable, marked with this variable) that owns the local server
 # and every generation, re-simulation, and render, so a long pure-Python
 # stretch can never hold the window's interpreter lock and freeze the window.
-WORKER_ENV = "ATLAS_STUDIO_SERVER_WORKER"
-WORKER_PORT_ENV = "ATLAS_STUDIO_SERVER_WORKER_PORT"
-WORKER_LOG_DIR_ENV = "ATLAS_STUDIO_SERVER_WORKER_LOG_DIR"
+WORKER_ENV = "CARTOVOX_SERVER_WORKER"
+WORKER_PORT_ENV = "CARTOVOX_SERVER_WORKER_PORT"
+WORKER_LOG_DIR_ENV = "CARTOVOX_SERVER_WORKER_LOG_DIR"
 WORKER_STOP_GRACE_SECONDS = 4.0
 
 
 class AlreadyRunningError(RuntimeError):
-    """Raised when another Atlas Studio process owns the data directory."""
+    """Raised when another CartoVox process owns the data directory."""
 
 
 class StudioServer(Protocol):
@@ -58,7 +58,7 @@ ActiveWorkProbe = Callable[[str], list[dict]]
 
 
 class SingleInstanceLock:
-    """A process-wide advisory lock scoped to one Atlas data directory.
+    """A process-wide advisory lock scoped to one CartoVox data directory.
 
     The file itself may survive a crash.  Ownership is determined by the OS
     lock, not by the file's existence, so stale files do not block startup.
@@ -100,7 +100,7 @@ class SingleInstanceLock:
         except (OSError, BlockingIOError) as exc:
             handle.close()
             raise AlreadyRunningError(
-                "Atlas Studio is already open for this user."
+                "CartoVox is already open for this user."
             ) from exc
 
         owner = str(os.getpid()).encode("ascii")[:31].ljust(31, b" ")
@@ -370,7 +370,7 @@ def default_desktop_state_root() -> Path:
     root = data_root()
     if os.environ.get(DATA_DIR_ENV):
         return root
-    return root / ".atlas-studio"
+    return root / ".cartovox"
 
 
 def _default_readiness_probe(url: str) -> bool:
@@ -395,7 +395,7 @@ def _default_active_work_probe(url: str) -> list[dict]:
 
 
 class DesktopSession:
-    """Own one Atlas Studio server for exactly one native GUI session."""
+    """Own one CartoVox server for exactly one native GUI session."""
 
     def __init__(
         self,
@@ -457,7 +457,7 @@ class DesktopSession:
         self._lock.acquire()
         if getattr(sys, "frozen", False):
             # PyInstaller intentionally chooses a fresh Matplotlib cache for
-            # one-file bundles. Atlas is a stable one-folder app, so retaining
+            # one-file bundles. CartoVox is a stable one-folder app, so retaining
             # the font cache avoids rebuilding it on every desktop launch.
             matplotlib_cache = self.app_data_dir / "cache" / "matplotlib"
             matplotlib_cache.mkdir(parents=True, exist_ok=True)
@@ -486,7 +486,7 @@ class DesktopSession:
             self.stop()
             raise
 
-        logger.info("Atlas Studio started at %s (%s mode)", self.url,
+        logger.info("CartoVox started at %s (%s mode)", self.url,
                     self.server_mode)
         return self
 
@@ -557,7 +557,7 @@ class DesktopSession:
         deadline = time.monotonic() + self._startup_timeout
         while time.monotonic() < deadline:
             if self._thread is not None and not self._thread.is_alive():
-                raise RuntimeError("The local Atlas server stopped during startup")
+                raise RuntimeError("The local CartoVox server stopped during startup")
             if self._process is not None and self._process.poll() is not None:
                 raise RuntimeError(
                     "The server worker stopped during startup "
@@ -566,7 +566,7 @@ class DesktopSession:
             if self._readiness_probe(self.url):
                 return
             time.sleep(0.05)
-        raise TimeoutError("The local Atlas server did not become ready in time")
+        raise TimeoutError("The local CartoVox server did not become ready in time")
 
     def active_jobs(self) -> list[dict]:
         """Return background jobs that make an immediate close potentially unsafe."""
@@ -605,7 +605,7 @@ class DesktopSession:
             finally:
                 self._lock.release()
                 if server is not None or process is not None:
-                    logging.getLogger(LOGGER_NAME).info("Atlas Studio stopped cleanly")
+                    logging.getLogger(LOGGER_NAME).info("CartoVox stopped cleanly")
 
     @staticmethod
     def _stop_worker_process(process: subprocess.Popen) -> None:

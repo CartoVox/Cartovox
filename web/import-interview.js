@@ -1,4 +1,4 @@
-/* Atlas Studio import interview: the questions a map leaves open.
+/* CartoVox import interview: the questions a map leaves open.
 
    The server decides which questions a map cannot answer for itself (see
    world/import_interview.py) and offers a few worded answers, each of which
@@ -56,8 +56,8 @@
       const total = questions(interview).length;
       if (!total) return '';
       const answered = answeredCount(interview, answers);
-      if (!answered) return `${total} question${total === 1 ? '' : 's'} · all left to Atlas`;
-      return `${answered} of ${total} answered · the rest left to Atlas`;
+      if (!answered) return `${total} question${total === 1 ? '' : 's'} · all left to CartoVox`;
+      return `${answered} of ${total} answered · the rest left to CartoVox`;
     }
 
     /** Every settings field any option of this question can touch. */

@@ -72,7 +72,7 @@ def test_desktop_session_owns_server_and_stops_idempotently(tmp_path):
     assert server.close_calls == 1
 
     # A clean stop also releases the single-instance guard.
-    with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
+    with SingleInstanceLock(tmp_path / "cartovox.lock"):
         pass
 
 
@@ -88,7 +88,7 @@ def test_startup_failure_releases_single_instance_lock(tmp_path):
     with pytest.raises(RuntimeError, match="no server"):
         session.start()
 
-    with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
+    with SingleInstanceLock(tmp_path / "cartovox.lock"):
         pass
 
 
@@ -107,7 +107,7 @@ def test_server_that_exits_during_startup_closes_without_shutdown(tmp_path):
 
     assert server.shutdown_calls == 0
     assert server.close_calls == 1
-    with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
+    with SingleInstanceLock(tmp_path / "cartovox.lock"):
         pass
 
 
@@ -179,7 +179,7 @@ def test_process_mode_serves_from_a_worker_and_stops_it(tmp_path, monkeypatch):
     if os.name != "nt":
         with pytest.raises((ProcessLookupError, PermissionError, OSError)):
             os.kill(pid, 0)
-    with SingleInstanceLock(tmp_path / "atlas-studio.lock"):
+    with SingleInstanceLock(tmp_path / "cartovox.lock"):
         pass
 
 
@@ -217,7 +217,7 @@ def test_logger_stream_forwards_whole_lines_to_the_logger():
         def emit(self, record):
             records.append(record.getMessage())
 
-    logger = logging.getLogger("atlas_studio.test.logger_stream")
+    logger = logging.getLogger("cartovox.test.logger_stream")
     logger.setLevel(logging.INFO)
     logger.propagate = False
     logger.addHandler(Sink())
@@ -274,7 +274,7 @@ raise SystemExit(run_server_worker(
     finally:
         if process.poll() is None:
             process.kill()
-    log_text = (tmp_path / "logs" / "atlas-studio-server.log").read_text(
+    log_text = (tmp_path / "logs" / "cartovox-server.log").read_text(
         encoding="utf-8")
     assert "generation step 3999" in log_text
     assert "LAST-LINE-PRINTED" in log_text

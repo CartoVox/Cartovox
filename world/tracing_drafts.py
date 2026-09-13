@@ -38,8 +38,8 @@ def _number(value, low, high):
 
 def validate_draft(raw, *, saved_source=None):
     """Strictly validate before replacing either a file or a live tracing session."""
-    if not isinstance(raw, dict) or raw.get('format') != 'atlas-tracing-draft' or raw.get('version') != 1:
-        raise ValueError('Choose an Atlas tracing draft (.atlas-trace.json), version 1')
+    if not isinstance(raw, dict) or raw.get('format') != 'cartovox-tracing-draft' or raw.get('version') != 1:
+        raise ValueError('Choose a CartoVox tracing draft (.cartovox-trace.json), version 1')
     width = _number(raw.get('source_width'), 8, 40000)
     height = _number(raw.get('source_height'), 8, 40000)
     if width * height > 80_000_000 or int(width) != width or int(height) != height:
@@ -70,7 +70,7 @@ def validate_draft(raw, *, saved_source=None):
             raise ValueError('The draft exceeds 4096 outlines')
         return [polygon(value) for value in values]
 
-    result = dict(format='atlas-tracing-draft', version=1,
+    result = dict(format='cartovox-tracing-draft', version=1,
                   name=str(raw.get('name') or 'Untitled map')[:200],
                   source_width=int(width), source_height=int(height),
                   polygons=polygons(raw.get('polygons')),

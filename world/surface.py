@@ -170,7 +170,7 @@ class SurfaceGeology:
         #
         # Limestone on a warm shelf is the accumulated skeletons of the reef
         # that grew there — the reef builds the rim and the platform fills in
-        # behind it. Atlas already classifies reef water in `biomes`, from the
+        # behind it. CartoVox already classifies reef water in `biomes`, from the
         # same shelf depth and sea temperature, and then this rule ignored it
         # and re-derived a warm coast from scratch, gated on a noise field.
         # Two independent answers to one question, and the noise gate meant

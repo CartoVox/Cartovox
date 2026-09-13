@@ -289,7 +289,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     }
     planet["tides"] = tide_stats
 
-    # What kind of planet this is, and what Atlas did not simulate about it.
+    # What kind of planet this is, and what CartoVox did not simulate about it.
     # Derived from the configuration rather than stored as an input, so a
     # world built before the taxonomy existed is classified by reading what it
     # actually is, and nothing in the run changes.

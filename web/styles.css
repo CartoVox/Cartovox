@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Atlas Studio
+   CartoVox
 
    The maps are the only saturated thing that should be on this screen. So the
    chrome is a warm neutral charcoal with a single brass accent spent sparingly
@@ -123,7 +123,7 @@
      every one of those pairs clears AA in the dark default.
 
      A themed token cannot be the answer here: the surface deliberately does
-     not follow the theme, so its text must not either. These carry the Atlas
+     not follow the theme, so its text must not either. These carry the CartoVox
      Dark values as their own literals for the same reason --map-scrim does,
      and are aliased over the themed names once, below, for the whole dock. */
   --dock-ink:       #eceef2;
@@ -2932,7 +2932,7 @@ input[type=range]::-moz-range-thumb {
    Deliberately not scoped to the redesign's width query, though the World
    half of the list is only a scrim inside it. Scoping was tried: below the
    breakpoint the workspace has no designed layout at all -- an unstyled
-   column that fails 22 pairs in Atlas Dark before any of this -- and handing
+   column that fails 22 pairs in CartoVox Dark before any of this -- and handing
    those panels back to the theme took Parchment Light from 37 failures to
    59. The packaged window cannot go below 960px wide (desktop/launcher.py),
    so the honest fix for that layout is to design it, not to make one token
@@ -6497,7 +6497,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-style: italic;
 }
 
-/* The import workshop: what Atlas read, before it builds on it. */
+/* The import workshop: what CartoVox read, before it builds on it. */
 .import-workshop {
   margin-top: 10px; padding: 10px 12px;
   border: 1px solid var(--line); border-radius: 8px;
@@ -6949,7 +6949,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* ---- Tectonic Director ---------------------------------------------------
    Six stages, each stating its own limit. The limit line is styled like a
    caveat rather than like help text because it is one: "place a craton"
-   without "cratons are placed, not sized" is a promise Atlas does not keep. */
+   without "cratons are placed, not sized" is a promise CartoVox does not keep. */
 .director-panel { display: block; margin: 12px 0; }
 .director-panel > summary {
   list-style: none; cursor: pointer; padding: 6px 0; color: var(--ink-2);
@@ -7191,7 +7191,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .erosion-approximation li { font-size: 0.77rem; line-height: 1.45; margin-bottom: 4px; }
 
 /* ---- Planet classification (PF1) -----------------------------------------
-   The card exists to state what Atlas will *not* simulate about a class. That
+   The card exists to state what CartoVox will *not* simulate about a class. That
    is the whole reason the taxonomy was built before more presets. */
 .planet-class-card {
   margin: 10px 0 4px; padding: 9px 11px;
@@ -7325,10 +7325,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
    World workspace — the map is the workspace
    ==========================================================================
 
-   Atlas is a desktop application and this is not a phone breakpoint. The
+   CartoVox is a desktop application and this is not a phone breakpoint. The
    desktop shell sets `min_size: (960, 640)` in desktop/launcher.py, so the
    floating layout always applies in the app itself; the guard sits below
-   that floor deliberately. What it protects is the other way Atlas is
+   that floor deliberately. What it protects is the other way CartoVox is
    actually used -- served to a browser on localhost -- where a window can be
    dragged to any width at all.
 

@@ -1,6 +1,6 @@
 """Author canon entered before the generator invents over it.
 
-Atlas already takes a *world* brief — topology, climate, coastlines — and
+CartoVox already takes a *world* brief — topology, climate, coastlines — and
 scores candidate seeds against it. It takes nothing about the people. Realms,
 capitals, cultures and their relationships are invented wholesale, and an
 author who already knows that the Hale sit on the northern coast and hate the
@@ -15,7 +15,7 @@ request here gets one of three verdicts against the measured world:
     impossible    the ground contradicts it, and here is why
 
 The third verdict is the point of the module. Asked for a seafaring people in
-the middle of a continent, Atlas must not quietly grow them a coast, and must
+the middle of a continent, CartoVox must not quietly grow them a coast, and must
 not quietly drop the request either. It says the nearest water is eleven
 hundred kilometres away and offers the choice back.
 
@@ -29,7 +29,7 @@ How it connects to what already exists
   replacing it: a requested homeland is taken first, and everything else is
   chosen the way it always was.
 * **Validation** reuses the annotation primitive, so coordinates and text are
-  checked the same way as everywhere else in Atlas.
+  checked the same way as everywhere else in CartoVox.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ def normalise(document: Any) -> Dict[str, Any]:
     """Validate a nation brief, dropping realms it cannot read.
 
     One unreadable realm loses itself, not the author's whole brief — the
-    rule every other author-data surface in Atlas follows.
+    rule every other author-data surface in CartoVox follows.
     """
     document = document if isinstance(document, Mapping) else {}
     realms, skipped = anno.normalise_all(document.get("realms"),

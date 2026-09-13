@@ -1,8 +1,8 @@
-"""The routing layer: which way into Atlas, and what the world is for.
+"""The routing layer: which way into CartoVox, and what the world is for.
 
 Create opened on "choose a recipe and reproducible seed", which assumes the
 author already wanted the candidate search. That assumption is why people who
-had seen the project kept asking whether Atlas can import a map or explain its
+had seen the project kept asking whether CartoVox can import a map or explain its
 winds — it can, and they could not find it.
 
 These tests hold the two things that make a routing layer trustworthy: every

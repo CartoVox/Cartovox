@@ -20,7 +20,7 @@ from desktop.build import smoke_frozen_app as smoke
 @pytest.fixture
 def source_server(tmp_path, monkeypatch):
     data_root = smoke.make_data_root(tmp_path)
-    monkeypatch.setenv("ATLAS_STUDIO_DATA_DIR", str(data_root))
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(data_root))
     world_dir = smoke.prepare_fixture_world(data_root)
     from world.manager import rebuild_index
     rebuild_index()

@@ -1,4 +1,4 @@
-"""Writing-app transfers preserve Atlas and author-owned content."""
+"""Writing-app transfers preserve CartoVox and author-owned content."""
 
 import io
 import json
@@ -93,7 +93,7 @@ def test_scrivener_transfer_has_rtf_outline_pages_and_portable_links(tmp_path):
             archive.read(name).decode("utf-8")
             for name in names if name.startswith("pages/"))
 
-    assert {"Atlas Codex.rtf", "Atlas Binder.opml", "README.txt"} <= names
+    assert {"CartoVox Codex.rtf", "CartoVox Binder.opml", "README.txt"} <= names
     assert manifest["target"] == "scrivener"
     assert manifest["page_count"] == 3
     assert "the North" in pages
@@ -106,7 +106,7 @@ def test_ellipsus_transfer_has_valid_docx_and_individual_markdown(tmp_path):
     bundle = export_writing_bundle(str(world), "ellipsus")
 
     with zipfile.ZipFile(bundle) as archive:
-        docx = archive.read("Atlas Codex.docx")
+        docx = archive.read("CartoVox Codex.docx")
         assert "README.txt" in archive.namelist()
         assert sum(name.startswith("pages/") for name in archive.namelist()) == 3
     with zipfile.ZipFile(io.BytesIO(docx)) as document:
@@ -118,7 +118,7 @@ def test_ellipsus_transfer_has_valid_docx_and_individual_markdown(tmp_path):
 
 def test_world_transfers_carry_emphasis_rather_than_typing_it_out(tmp_path):
     # The book export had always converted emphasis; these two never had, so a
-    # page of notes left Atlas with `*its emphasis*` spelled out in asterisks
+    # page of notes left CartoVox with `*its emphasis*` spelled out in asterisks
     # -- the loss the import used to inflict, in the other direction.
     from world.writing_interchange import _combined_docx, _combined_rtf
 
@@ -580,16 +580,16 @@ def test_chapter_detection_does_not_turn_contents_entries_into_empty_chapters():
 
 def test_pdf_import_removes_page_furniture_and_detects_all_chapters(tmp_path):
     raw = _text_pdf([
-        ["Atlas Draft", "Salt Roads", "H. Author", "1"],
-        ["Atlas Draft", "CHAPTER ONE", "THE ARRIVAL", "Mara came ashore.", "2"],
-        ["Atlas Draft", "CHAPTER TWO: The Bell", "It rang at dusk.", "3"],
-        ["Atlas Draft", "EPILOGUE", "The tide returned.", "4"],
+        ["CartoVox Draft", "Salt Roads", "H. Author", "1"],
+        ["CartoVox Draft", "CHAPTER ONE", "THE ARRIVAL", "Mara came ashore.", "2"],
+        ["CartoVox Draft", "CHAPTER TWO: The Bell", "It rang at dusk.", "3"],
+        ["CartoVox Draft", "EPILOGUE", "The tide returned.", "4"],
     ])
     prepared = prepare_writing_file(raw, "Salt Roads.pdf", "scrivener")
     assert [row["title"] for row in prepared["sections"]] == [
         "Front matter", "Chapter One", "Chapter Two: The Bell", "Epilogue",
     ]
-    assert "Atlas Draft" not in prepared["markdown"]
+    assert "CartoVox Draft" not in prepared["markdown"]
     assert prepared["sections"][2]["markdown"] == "It rang at dusk.\n"
 
     world = _world(tmp_path)

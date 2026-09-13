@@ -1,4 +1,4 @@
-"""Transport policy shared by every Atlas Studio HTTP route."""
+"""Transport policy shared by every CartoVox HTTP route."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def mutation_error(headers: Mapping[str, str], server_port: int,
     if not expected_token or not hmac.compare_digest(
             supplied, expected_token):
         return RequestPolicyError(
-            "Missing or invalid Atlas session token", 403)
+            "Missing or invalid CartoVox session token", 403)
     return None
 
 

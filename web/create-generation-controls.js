@@ -1,4 +1,4 @@
-/* Atlas Studio Create action policy, persisted options, and static controls. */
+/* CartoVox Create action policy, persisted options, and static controls. */
 (function attachAtlasCreateGenerationControls(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function createGenerationControlsModule() {
     'use strict';
 
-    const CREATE_GENERATION_OPTIONS_KEY = 'atlasStudio.generationOptions';
+    const CREATE_GENERATION_OPTIONS_KEY = 'cartovox.generationOptions';
     const QUALITY_VALUES = Object.freeze(['draft', 'publication']);
     const LABEL_OUTPUT_VALUES = Object.freeze(['named', 'unlabelled', 'both']);
     const LABEL_PROFILE_VALUES = Object.freeze(['quiet', 'balanced', 'reference']);

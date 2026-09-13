@@ -1,6 +1,6 @@
 """The shared annotation primitive, and the four systems now built on it.
 
-Atlas Studio grew four annotation systems that each validated coordinates,
+CartoVox grew four annotation systems that each validated coordinates,
 colours and text their own way. B13 was one defect — a single unparsable
 record raising out of a list comprehension and discarding every other record
 in the file — found and fixed three separate times, in three files, because

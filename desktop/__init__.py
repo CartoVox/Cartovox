@@ -1,2 +1,2 @@
-"""Native desktop shell for Atlas Studio."""
+"""Native desktop shell for CartoVox."""
 
