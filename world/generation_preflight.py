@@ -35,7 +35,7 @@ GIB = 1024 ** 3
 LONG_PUBLICATION_SECONDS = 10 * 60
 FREE_SPACE_RESERVE_BYTES = 1 * GIB
 
-# "Large" is a question about this disk, not about a number. Atlas can read
+# "Large" is a question about this disk, not about a number. CartoVox can read
 # free space, so a run is only worth warning about when it would take a real
 # share of what is left: half. The flat 500 MiB line warned about a 100 MB run
 # on a machine reporting 506 GiB free, which teaches an author to ignore the
@@ -47,7 +47,7 @@ STORAGE_WARNING_BYTES = 500 * MIB
 
 REFERENCE_MACHINE = "fast Apple Silicon development Mac"
 REFERENCE_NOTE = (
-    "Atlas reference: a Quick world measured 63 seconds and the standard "
+    "CartoVox reference: a Quick world measured 63 seconds and the standard "
     "full publication batch measured 20–25 minutes on a fast Apple Silicon "
     "development Mac."
 )
@@ -182,7 +182,7 @@ def _same_history_shape(row: Mapping[str, Any], shape: Mapping[str, Any]) -> boo
     if not shape["atlas"]:
         return True
 
-    # Atlas rows written before build-history schema 2 do not identify their
+    # CartoVox rows written before build-history schema 2 do not identify their
     # finish, supersampling, or selected sheets.  They may be tiny test plates,
     # and are therefore evidence of nothing about a publication batch.
     required = ("atlas_quality", "atlas_supersample", "sheet_types",
@@ -342,7 +342,7 @@ def _format_bytes(value: float) -> str:
 
 
 def disk_space(path: Optional[os.PathLike[str] | str] = None) -> Dict[str, Any]:
-    """Free space for an Atlas-owned path, or an unavailable record."""
+    """Free space for a CartoVox-owned path, or an unavailable record."""
     try:
         probe = Path(path) if path is not None else Path.cwd()
         while not probe.exists() and probe != probe.parent:
@@ -388,7 +388,7 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
         # and dense labels without pretending the generated crop is known.
         low += pixels * .6
         high += pixels * 2.0
-        source = ("Atlas reference output sizes plus the delivered pixels of "
+        source = ("CartoVox reference output sizes plus the delivered pixels of "
                   "the selected plate ceiling")
     values = [int(low), int(max(low, high))]
     space = disk_space(storage_path)
@@ -461,7 +461,7 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
                 "title": "Large local output",
                 "text": (f"This run may add {storage['range_text']}, which is "
                          f"{round(share * 100)}% of the "
-                         f"{storage['free']['free_text']} Atlas can see free."),
+                         f"{storage['free']['free_text']} CartoVox can see free."),
             })
     elif upper > STORAGE_WARNING_BYTES:
         warnings.append({
@@ -476,7 +476,7 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
         warnings.append({
             "id": "low-disk",
             "title": "Low free disk space",
-            "text": (f"Atlas can see {storage['free']['free_text']} free. "
+            "text": (f"CartoVox can see {storage['free']['free_text']} free. "
                      "The upper estimate plus the 1 GiB safety reserve does "
                      "not fit comfortably."),
         })

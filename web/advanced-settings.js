@@ -1,4 +1,4 @@
-/* Atlas Studio Advanced Settings schema, help, rendering, and input lifecycle. */
+/* CartoVox Advanced Settings schema, help, rendering, and input lifecycle. */
 (function attachAtlasAdvancedSettings(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function advancedSettingsModule() {
     'use strict';
 
-    const OPEN_GROUPS_KEY = 'atlasStudio.openSettingsGroups';
+    const OPEN_GROUPS_KEY = 'cartovox.openSettingsGroups';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -510,6 +510,29 @@
           () => loadSettingsHelp({ inPlace: true }), 200);
       }
 
+      /* Write a group of settings from outside the sheet — a thesis cue, or
+         anything else that names Advanced fields. A name the loaded schema
+         does not know is refused rather than stored, because an unknown key
+         would count as an override, travel in the recipe and never reach a
+         control the author could see or undo. */
+      function applyValues(values) {
+        const applied = [];
+        Object.entries(values || {}).forEach(([name, value]) => {
+          if (state.settingsBaseline[name] === undefined) return;
+          state.settingsValues[name] = value;
+          applied.push(name);
+        });
+        if (!applied.length) return applied;
+        if (doc.getElementById?.('settings-body')?.children?.length) {
+          renderSettings();
+        } else {
+          updateOverrideCount();
+        }
+        applied.forEach(name => context.onSettingChange?.(name,
+          state.settingsValues[name]));
+        return applied;
+      }
+
       function updateOverrideCount() {
         const count = Object.keys(collectSettingsOverrides()).length;
         const status = doc.getElementById?.('settings-override-count');
@@ -614,6 +637,7 @@
         isSettingsGate,
         scheduleSettingsHelpRefresh,
         updateOverrideCount,
+        applyValues,
         renderResolvedSettings,
         dispose,
       });

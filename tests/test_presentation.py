@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import numpy as np
 from PIL import Image, PngImagePlugin
 
 from world import presentation as pr
+from world.projection import WEB_MERCATOR_MAX_LAT
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
@@ -39,8 +41,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(pr.normalise_projection(None), "equal-earth")
         self.assertEqual(pr.normalise_projection("Equal_Earth"), "equal-earth")
         self.assertEqual(pr.normalise_projection("stretched"), "equirectangular")
-        self.assertEqual(pr.normalise_projection("mercator"), "equal-earth",
-                         "Mercator is an export, not a way to show a world")
+        self.assertEqual(pr.normalise_projection("mercator"), "mercator",
+                         "Mercator is offered as a view, not only as an export")
         self.assertEqual([row["id"] for row in pr.projection_options()],
                          list(pr.PROJECTION_IDS))
 
@@ -58,10 +60,16 @@ class ChoiceTests(unittest.TestCase):
 
 class MathsTests(unittest.TestCase):
     POINTS = ([-180, -90, 0, 45, 179.9, 0, 0, 120], [0, 30, 0, -60, 10, 89.9, -89.9, -45])
+    #: Mercator has no room for the polar caps, so its round trip is checked
+    #: on the latitudes it can actually draw. The clamp is its own contract.
+    MERCATOR_POINTS = ([-180, -90, 0, 45, 179.9, 0, 0, 120], [0, 30, 0, -60, 10, 85, -85, -45])
+
+    def _points(self, projection):
+        return self.MERCATOR_POINTS if projection == "mercator" else self.POINTS
 
     def test_forward_and_inverse_are_one_another_in_every_projection(self):
-        lon, lat = (np.asarray(v, dtype=float) for v in self.POINTS)
         for projection in pr.PROJECTION_IDS:
+            lon, lat = (np.asarray(v, dtype=float) for v in self._points(projection))
             fx, fy = pr.forward_fraction(projection, lon, lat)
             self.assertTrue(np.all((fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)), projection)
             back_lon, back_lat, valid = pr.inverse_fraction(projection, fx, fy)
@@ -73,26 +81,70 @@ class MathsTests(unittest.TestCase):
             self.assertAlmostEqual(float(centre[0]), 0.5)
             self.assertAlmostEqual(float(centre[1]), 0.5)
 
+    def test_mercator_is_square_and_stops_at_its_cap_rather_than_the_pole(self):
+        """What a Mercator view can and cannot say, held where it is used.
+
+        The sheet is square, every point of it is world -- there is no sky
+        around a Mercator sheet, only the caps it never drew -- and latitude
+        past the limit is clamped to the sheet's edge instead of vanishing.
+        """
+        self.assertAlmostEqual(pr.sheet_aspect("mercator"), 1.0, places=6)
+        cap = float(WEB_MERCATOR_MAX_LAT)
+        _fx, fy_cap = pr.forward_fraction("mercator", 0.0, cap)
+        _fx, fy_pole = pr.forward_fraction("mercator", 0.0, 90.0)
+        self.assertAlmostEqual(float(fy_cap), 0.0, places=9)
+        self.assertAlmostEqual(float(fy_pole), 0.0, places=9)
+        _lon, lat_back, valid = pr.inverse_fraction("mercator", 0.5, 0.0)
+        self.assertTrue(bool(valid))
+        self.assertAlmostEqual(float(lat_back), cap, places=6)
+        # Both corners are world, unlike every framed projection beside it.
+        _lon, _lat, corners = pr.inverse_fraction("mercator", [0.0, 1.0], [0.0, 1.0])
+        self.assertTrue(corners.all())
+
     def test_the_sky_outside_the_world_is_known(self):
-        for projection in ("equal-earth", "robinson", "mollweide"):
+        for projection in ("equal-earth", "robinson", "mollweide", "gott"):
             _lon, _lat, valid = pr.inverse_fraction(projection, [0.0, 0.5], [0.0, 0.5])
             self.assertFalse(valid[0], projection)
             self.assertTrue(valid[1], projection)
 
+    def test_the_double_disk_is_laid_out_as_two_touching_hemispheres(self):
+        # Poles at the disk centres, the northern disk on the left.
+        fx, fy = pr.forward_fraction("gott", 0.0, 90.0)
+        self.assertAlmostEqual(float(fx), 0.25)
+        self.assertAlmostEqual(float(fy), 0.5)
+        fx, fy = pr.forward_fraction("gott", 0.0, -90.0)
+        self.assertAlmostEqual(float(fx), 0.75)
+        self.assertAlmostEqual(float(fy), 0.5)
+        # The equator is the rim, and the southern face is mirrored so every
+        # equatorial point sits at the same rim position on both disks when
+        # the sheet is folded along the line where they touch.
+        for lon in (-150.0, -45.0, 30.0, 90.0, 170.0):
+            nx, ny = pr.forward_fraction("gott", lon, 0.0)
+            sx, sy = pr.forward_fraction("gott", lon, -1e-9)
+            self.assertAlmostEqual(float(nx) + float(sx), 1.0, places=9)
+            self.assertAlmostEqual(float(ny), float(sy), places=9)
+            self.assertAlmostEqual(math.hypot(float(nx) * 2.0 - 0.5, float(ny) - 0.5) * 2.0, 1.0, places=9)
+        # The sky in the pinch above the touching point and in the corners.
+        _lon, _lat, valid = pr.inverse_fraction("gott", [0.5, 0.0, 0.25, 0.75], [0.1, 0.0, 0.5, 0.5])
+        self.assertEqual(valid.tolist(), [False, False, True, True])
+
     @unittest.skipUnless(NODE, "node is required to exercise the browser module")
     def test_the_browser_carries_the_same_formulas(self):
-        points = list(zip(*self.POINTS))
+        points = {projection: list(zip(*self._points(projection)))
+                  for projection in pr.PROJECTION_IDS}
         script = (
             "const p=require(%s); const pts=%s; const out={};"
-            "for (const id of p.IDS) out[id]=pts.map(([lon,lat])=>{const f=p.toFraction(id,lon,lat);"
+            "for (const id of p.IDS) out[id]=pts[id].map(([lon,lat])=>{const f=p.toFraction(id,lon,lat);"
             "const b=p.fromFraction(id,f.x,f.y); return [f.x,f.y,b?b.lon:null,b?b.lat:null];});"
             "process.stdout.write(JSON.stringify(out));"
         ) % (json.dumps(os.path.join(ROOT, "web", "map-projection.js")), json.dumps(points))
         result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         browser = json.loads(result.stdout)
-        lon, lat = (np.asarray(v, dtype=float) for v in self.POINTS)
+        self.assertEqual(sorted(browser), sorted(pr.PROJECTION_IDS),
+                         "the browser offers exactly the studio's projections")
         for projection in pr.PROJECTION_IDS:
+            lon, lat = (np.asarray(v, dtype=float) for v in self._points(projection))
             fx, fy = pr.forward_fraction(projection, lon, lat)
             rows = np.asarray(browser[projection], dtype=float)
             self.assertLess(float(np.abs(rows[:, 0] - fx).max()), 1e-9, projection)
@@ -105,7 +157,7 @@ class MathsTests(unittest.TestCase):
 class WarpTests(unittest.TestCase):
     def test_a_sheet_takes_the_projections_shape_and_its_caption_is_redrawn_not_warped(self):
         data = _png_bytes(caption="Biomes and vegetation")
-        for projection in ("equal-earth", "robinson", "mollweide"):
+        for projection in ("equal-earth", "robinson", "mollweide", "gott"):
             warped = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), projection,
                                       caption="Biomes and vegetation")
             self.assertEqual(warped.mode, "RGBA")
@@ -116,6 +168,30 @@ class WarpTests(unittest.TestCase):
             self.assertEqual(warped.getpixel((5, 5))[3], 110)
         self.assertEqual(pr.project_png_bytes(data, "equirectangular"), data)
 
+    def test_a_mercator_sheet_is_a_full_square_with_no_sky_around_it(self):
+        """Mercator fills its frame: the world is cropped, not framed.
+
+        Every other presentation leaves transparent sky beyond the world's
+        rim. Mercator's rim is the sheet's own edge, so the corners are map.
+        The sheet is still handed on as RGBA like the rest of them.
+        """
+        warped = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), "mercator",
+                                  caption="Biomes and vegetation")
+        self.assertEqual(warped.mode, "RGBA")
+        self.assertAlmostEqual(warped.width / warped.height, 1.0, delta=0.02)
+        # Below the caption band every edge and corner is map, where the
+        # framed projections would have transparent sky.
+        for spot in ((0, warped.height - 1), (warped.width - 1, warped.height - 1),
+                     (0, warped.height // 2), (warped.width - 1, warped.height // 2)):
+            self.assertEqual(warped.getpixel(spot)[3], 255, spot)
+        # The caption band is still drawn over the sheet, not warped into it.
+        self.assertEqual(warped.getpixel((5, 5))[3], 110)
+        # A sheet wanted on an opaque background must not fail for want of
+        # an alpha channel to paste through.
+        opaque = pr.project_image(Image.new("RGB", (360, 180), (10, 20, 200)), "mercator",
+                                  background=(238, 228, 202))
+        self.assertEqual(opaque.mode, "RGB")
+
     def test_a_latitude_band_keeps_its_own_size(self):
         band = Image.new("RGB", (400, 120), (30, 120, 40))
         for projection in ("equal-earth", "robinson"):
@@ -125,6 +201,24 @@ class WarpTests(unittest.TestCase):
             # The paper shows at the corners where the band curves away.
             self.assertEqual(out.getpixel((0, 0)), (238, 228, 202))
             self.assertEqual(out.getpixel((200, 60)), (30, 120, 40))
+        # In Mercator a latitude band is still a run of rows across the whole
+        # sheet, so the plate holds map edge to edge rather than paper.
+        out = pr.project_band(band, "mercator", -40.0, 50.0, background=(238, 228, 202))
+        self.assertEqual(out.size, band.size)
+        self.assertEqual(out.mode, "RGB")
+        self.assertEqual(out.getpixel((200, 60)), (30, 120, 40))
+        self.assertNotEqual(out.getpixel((0, 60)), (238, 228, 202))
+        # On the double disk a latitude band is a ring on each face, so the
+        # plate shows both disks whole, fitted to its own size: the poles at
+        # the centres are paper because the band never reached them, the
+        # ring around each is the band, and the corners are paper.
+        out = pr.project_band(band, "gott", -40.0, 50.0, background=(238, 228, 202))
+        self.assertEqual(out.size, band.size)
+        self.assertEqual(out.getpixel((0, 0)), (238, 228, 202))
+        self.assertEqual(out.getpixel((140, 60)), (238, 228, 202))
+        self.assertEqual(out.getpixel((260, 60)), (238, 228, 202))
+        self.assertEqual(out.getpixel((140 + 45, 60)), (30, 120, 40))
+        self.assertEqual(out.getpixel((260 - 45, 60)), (30, 120, 40))
 
     def test_a_served_file_is_warped_once_per_revision_into_cache(self):
         with tempfile.TemporaryDirectory() as world:
@@ -222,7 +316,10 @@ class CatalogueAndRouteTests(unittest.TestCase):
             changed = patch_presentation("w", world, {"projection": "mollweide"}, {})
             self.assertEqual(changed.body["projection"], "mollweide")
             self.assertEqual(get_presentation("w", world, {}, {}).body["projection"], "mollweide")
-            refused = patch_presentation("w", world, {"projection": "mercator"}, {})
+            shown_in_mercator = patch_presentation("w", world, {"projection": "mercator"}, {})
+            self.assertEqual(shown_in_mercator.body["projection"], "mercator")
+            self.assertEqual(get_presentation("w", world, {}, {}).body["projection"], "mercator")
+            refused = patch_presentation("w", world, {"projection": "orthographic"}, {})
             self.assertEqual(refused.status, 400)
 
     def test_the_creation_option_reaches_the_world_and_the_recipe(self):
@@ -233,7 +330,10 @@ class CatalogueAndRouteTests(unittest.TestCase):
         self.assertEqual(options["projection"], "robinson")
         default, _error = _atlas_options({"atlas_options": {}})
         self.assertEqual(default["projection"], "equal-earth")
-        _options, error = _atlas_options({"atlas_options": {"projection": "mercator"}})
+        mercator, error = _atlas_options({"atlas_options": {"projection": "mercator"}})
+        self.assertIsNone(error)
+        self.assertEqual(mercator["projection"], "mercator")
+        _options, error = _atlas_options({"atlas_options": {"projection": "orthographic"}})
         self.assertEqual(error.status, 400)
         self.assertEqual(_normalise_atlas_options({"projection": "equal-earth"})["projection"], "equal-earth")
         self.assertEqual(_normalise_atlas_options({})["projection"], "equal-earth")

@@ -88,6 +88,12 @@ HARNESS = """
       if (options.method === 'PATCH') {
         const body = JSON.parse(options.body);
         await beforePatch(body);
+        if (body.action === 'move_scene') {
+          server.chapter = { markdown: server.moved || '', version: 'v-moved' };
+          return json({ moved: { markdown: server.chapter.markdown, version: 'v-moved', words: 0, updated_at: 9,
+                                 scenes: [{ id: 's1', title: 'Moved', pov: '', location: '', when: '', summary: '', words: 2, index: 0 }] },
+                        manuscript: { books: server.books } });
+        }
         if (body.action === 'save_chapter') {
           if (server.saveStatus === 409) {
             return { ok: false, status: 409, json: async () => ({
@@ -135,7 +141,7 @@ def test_word_count_and_draft_keys_are_stable():
     """)
     assert result == {
         "empty": 0, "words": 6, "markdown": 3,
-        "key": "atlasStudio.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
+        "key": "cartovox.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
     }
 
 
@@ -356,6 +362,8 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
           searchMarkup: control('manuscript-search-results').innerHTML,
           replacements, text: controller.view.text,
           outline: manuscript.chapterOutline(controller.view.text),
+          scenes: manuscript.chapterScenes(controller.view.text),
+          sceneId: controller.view.sceneId, sceneList: control('manuscript-scenes-list').innerHTML,
           styleOpen: control('manuscript-style-toggle').classList.has('active'),
           zoom: controller.view.zoom, savedZoom: store.get(manuscript.ZOOM_KEY),
           session: control('manuscript-session').textContent,
@@ -367,11 +375,13 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
     }
     assert result["found"] == 2 and 'data-search-chapter="One"' in result["searchMarkup"]
     assert result["replacements"] == 2
-    assert result["text"] == "Snow came. Snow stayed.\n\n## Typed\n\n"
-    assert result["outline"] == [{"level": 2, "title": "Typed", "line": 3}]
+    assert result["text"] == "Snow came. Snow stayed.\n\n<!-- atlas:scene id=s1 -->\n\n"
+    assert result["outline"] == []
+    assert [(row["id"], row["words"]) for row in result["scenes"]] == [("open", 4), ("s1", 0)]
+    assert result["sceneId"] == "s1" and "Scene 2" in result["sceneList"]
     assert result["styleOpen"] is True
     assert result["zoom"] == 150 and result["savedZoom"] == "150"
-    assert result["session"] == "Session +1"
+    assert result["session"] == ""
 
 
 def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
@@ -399,8 +409,8 @@ def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
     assert 'data-workspace="write" data-tab="manuscript"' in INDEX
     assert 'data-collapse-icon-only="true"' in INDEX
     assert 'id="manuscript-focus"' not in INDEX
-    assert '<script src="manuscript.js"></script>' in INDEX
-    assert INDEX.index('<script src="manuscript.js">') < INDEX.index('<script src="app.js">')
+    assert '<script src="manuscript.js" defer></script>' in INDEX
+    assert INDEX.index('<script src=\"manuscript.js\" defer>') < INDEX.index('<script src=\"app.js\" defer>')
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -420,8 +430,8 @@ def test_a_server_without_the_routes_is_named_instead_of_a_shrug():
     """)
     assert result == [[
         "failed", "Manuscript change not applied",
-        "The running Atlas Studio server does not know the Manuscript routes. "
-        "Restart Atlas Studio and try again.",
+        "The running CartoVox server does not know the Manuscript routes. "
+        "Restart CartoVox and try again.",
     ]]
 
 
@@ -436,19 +446,20 @@ KIT = (WEB / "vendor" / "atlas-editor.min.js").as_posix()
 def test_editor_kit_round_trips_wiki_links_emphasis_and_embeds():
     result = _run(f"""
         const kit = require({json.dumps(KIT)});
-        const md = '# One\\n\\nOut of [[Harrowgate]] ran *north* into the **rain**.\\n\\nSee [[lands/Mithiath (phys_0035)|Mithiath]] and ![[map.png]] here.\\n\\n> quote';
+        const md = '# One\\n\\nOut of [[Harrowgate]] ran *north* into the **rain**.\\n\\n<!-- atlas:scene id=s2 -->\\n\\nSee [[lands/Mithiath (phys_0035)|Mithiath]] and ![[map.png]] here.\\n\\n> quote';
         const doc = kit.parseMarkdown(md);
         const links = [];
-        doc.descendants(node => {{ if (node.type.name === 'wikilink' || node.type.name === 'embed') links.push({{ ...node.attrs, kind: node.type.name }}); }});
+        doc.descendants(node => {{ if (['wikilink', 'embed', 'scene_break'].includes(node.type.name)) links.push({{ ...node.attrs, kind: node.type.name }}); }});
         return {{ out: kit.serializeMarkdown(doc), links, text: doc.textContent,
                  label: kit.wikilinkLabel({{ target: 'lands/X (phys_1)', alias: null }}),
                  split: kit.splitWikilink(' a/b | Alias ') }};
     """)
     assert result["out"] == (
-        "# One\n\nOut of [[Harrowgate]] ran *north* into the **rain**.\n\n"
+        "# One\n\nOut of [[Harrowgate]] ran *north* into the **rain**.\n\n<!-- atlas:scene id=s2 -->\n\n"
         "See [[lands/Mithiath (phys_0035)|Mithiath]] and ![[map.png]] here.\n\n> quote")
     assert result["links"] == [
         {"target": "Harrowgate", "alias": None, "kind": "wikilink"},
+        {"id": "s2", "kind": "scene_break"},
         {"target": "lands/Mithiath (phys_0035)", "alias": "Mithiath", "kind": "wikilink"},
         {"target": "map.png", "alias": None, "kind": "embed"},
     ]
@@ -554,12 +565,12 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
         "manuscript-import-writing", "manuscript-import-file", "manuscript-import-status",
     ):
         assert f'id="{control}"' in INDEX, control
-    assert '<script src="vendor/atlas-editor.min.js"></script>' in INDEX
-    assert INDEX.index('vendor/atlas-editor.min.js') < INDEX.index('<script src="manuscript.js">')
+    assert '<script src="vendor/atlas-editor.min.js" defer></script>' in INDEX
+    assert INDEX.index('vendor/atlas-editor.min.js') < INDEX.index('<script src=\"manuscript.js\" defer>')
     for name in ("bold", "italic", "heading", "quote", "list", "break", "link", "undo", "redo"):
         assert f'data-format="{name}"' in INDEX, name
     bundle = (WEB / "vendor" / "atlas-editor.min.js").read_text(encoding="utf-8")
-    assert bundle.startswith("/*! Atlas Studio manuscript editor kit.")
+    assert bundle.startswith("/*! CartoVox manuscript editor kit.")
     assert "eval(" not in bundle and "new Function(" not in bundle
 
 
@@ -896,3 +907,123 @@ def test_world_panel_opens_a_dossier_beside_the_vault_page_and_pins_it():
     assert result["failed"] is None and result["failedKind"] == "No page in the vault yet"
     assert "Brief copied" in result["announced"] and "Pinned to chapter notes" in result["announced"]
     assert "The world could not answer" in result["announced"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_insights_tab_measures_the_open_chapter_and_keeps_lens_choices():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        server.chapter = { markdown: '"Go now," she said. He looked and looked, just looking.\\n\\nThe rain fell.', version: 'v1' };
+        controller.init();
+        await controller.load();
+        controller.setSideTab('insights');
+        await runTimers();
+        const side = control('manuscript-insights-body').innerHTML;
+        const scope = control('manuscript-insights-scope').innerHTML;
+        const chapter = controller.chapterInsights();
+        controller.setLens('rhythm', true);
+        controller.setLens('tags', true);
+        const stored = store.get('cartovox.manuscriptLenses.v1');
+        controller.onInput({ target: { value: 'Only one line here.' } });
+        await runTimers();
+        const after = controller.chapterInsights();
+        return { tab: controller.view.sideTab, hasTiles: side.includes('ms-stat'), hasTags: side.includes('said'),
+                 scopeButtons: (scope.match(/data-insights-scope/g) || []).length,
+                 words: chapter && chapter.words, sentences: chapter && chapter.sentences, tags: chapter && chapter.tags,
+                 stored, afterWords: after && after.words, title: control('manuscript-words').title };
+    """)
+    assert result["tab"] == "insights"
+    assert result["hasTiles"] and result["hasTags"]
+    assert result["scopeButtons"] == 3
+    assert result["words"] == 13 and result["sentences"] == 3 and result["tags"] == {"said": 1}
+    assert json.loads(result["stored"]) == {"rhythm": True, "dialogue": False, "overused": False, "tags": True, "mentions": True}
+    assert result["afterWords"] == 4
+    assert "4 words per sentence" in result["title"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_scene_details_save_by_id_and_moves_adopt_the_rewritten_text():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0,
+                       scenes: [{ id: 's1', title: 'The landing', pov: 'Mara', location: '', when: '', summary: '', words: 2 }] }] }];
+        server.chapter = { markdown: 'Opening two.\\n\\n<!-- atlas:scene id=s1 -->\\n\\nLanding words here.', version: 'v1' };
+        server.moved = '<!-- atlas:scene id=s2 -->\\n\\nLanding words here.\\n\\n<!-- atlas:scene id=s1 -->\\n\\nOpening two.\\n';
+        controller.init();
+        await controller.load();
+        controller.view.chapter.scenes = server.books[0].chapters[0].scenes;
+        controller.setSideTab('plan');
+        const listed = control('manuscript-scenes-list').innerHTML;
+        const before = controller.scenes().map(row => [row.id, row.words, row.title]);
+        controller.selectScene('s1', { jump: false });
+        const heading = control('manuscript-scene-heading').textContent;
+        control('manuscript-scene-title').value = 'The vow';
+        handlers.get('manuscript-scene-title:input')();
+        control('manuscript-scene-when').value = 'Day 3';
+        handlers.get('manuscript-scene-when:input')();
+        await runTimers();
+        const setCall = calls.filter(row => row.body?.action === 'set_scene').pop().body;
+        const moved = await controller.moveScene('s1', -1);
+        const moveCall = calls.filter(row => row.body?.action === 'move_scene').pop().body;
+        return { listed: listed.includes('Scene 1') && listed.includes('Scene 2 · The landing'), before, heading,
+                 setCall, moveCall, text: controller.view.text, version: controller.view.version,
+                 status: controller.view.status, dirty: controller.isDirty(), movedScenes: moved && moved.scenes.length,
+                 position: control('manuscript-scene-position').textContent };
+    """)
+    assert result["listed"] is True
+    assert result["before"] == [["open", 2, ""], ["s1", 3, "The landing"]]
+    assert result["heading"] == "Scene 2 · The landing · 3 words"
+    assert result["setCall"] == {"action": "set_scene", "book": "Book", "chapter": "One", "scene": "s1",
+                                 "details": {"title": "The vow", "pov": "Mara", "location": "", "when": "Day 3", "summary": "",
+                                             "day": "", "hour": "", "year": "", "location_id": ""}}
+    assert result["moveCall"]["scene"] == "s1" and result["moveCall"]["direction"] == -1 and result["moveCall"]["base_version"] == "v1"
+    assert result["text"].startswith("<!-- atlas:scene id=s2 -->") and result["version"] == "v-moved"
+    assert result["status"] == "saved" and result["dirty"] is False and result["movedScenes"] == 1
+    assert result["position"] == "Scene 2 of 2" or result["position"] == "Scene 1 of 2"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_find_options_book_replace_diff_and_daily_goal_share_the_open_chapter():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = true; const announcements = []; const state = { activeWorldId: 'w1' }; const controller")
+                  .replace("if (body.action === 'move_scene') {", """if (body.action === 'replace_book') {
+          server.chapter = { markdown: 'Snow came. Snow stayed.', version: 'v-replaced' };
+          return json({ replaced: { replaced: 2, chapters: [{ file: 'One', title: 'One', count: 2, version: 'v-replaced', markdown: server.chapter.markdown, words: 4 }] },
+                        manuscript: { books: server.books } });
+        }
+        if (body.action === 'log_words') return json({ goals: { daily_words: 500, log: { [body.date]: body.words } }, manuscript: { books: server.books } });
+        if (body.action === 'move_scene') {""") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 4, target_words: 0, goals: { daily_words: 500, log: {} },
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 4, target_words: 0 }] }];
+        server.chapter = { markdown: 'Rain came. Rain stayed.', version: 'v1' };
+        controller.init();
+        await controller.load();
+        const tools = require(""" + json.dumps((WEB / "manuscript-tools.js").as_posix()) + """);
+        const patterns = ['rain', 'Rain'].map(q => String(controller.view.text.match(new RegExp(q, 'gi')) || []).split(',').length);
+        control('manuscript-replace-find').value = 'rain';
+        control('manuscript-replace-with').value = 'Snow';
+        control('manuscript-find-case').checked = true;
+        const caseOnly = controller.view.text.replace(new RegExp('rain', 'gu'), 'x');
+        control('manuscript-find-case').checked = false;
+        const replaced = await controller.replaceInBook();
+        const replaceCall = calls.filter(row => row.body?.action === 'replace_book').pop().body;
+        const textAfterReplace = controller.view.text;
+        const versionAfterReplace = controller.view.version;
+        const diff = tools.diffMarkdown('One two three.\\n\\nOld paragraph here.\\n\\nSame.', 'One two four.\\n\\nSame.\\n\\nNew paragraph.');
+        controller.onInput({ target: { value: 'Snow came. Snow stayed. And then the rain came back.' } });
+        await runTimers();
+        await runTimers();
+        const logCall = calls.filter(row => row.body?.action === 'log_words').pop();
+        return { patterns, caseOnly, replaced: replaced && replaced.replaced, replaceCall, text: textAfterReplace, version: versionAfterReplace,
+                 status: controller.view.status, diff: diff.map(row => row.kind), change: diff.find(row => row.kind === 'change'),
+                 goal: control('manuscript-goal-progress').textContent, logCall: logCall && logCall.body };
+    """)
+    assert result["patterns"] == [2, 2]
+    assert result["caseOnly"] == "Rain came. Rain stayed."
+    assert result["replaced"] == 2
+    assert result["replaceCall"] == {"action": "replace_book", "book": "Book", "find": "rain", "replace": "Snow", "case": False, "whole": False, "regex": False}
+    assert result["text"] == "Snow came. Snow stayed." and result["version"] == "v-replaced" and result["status"] == "saved"
+    assert result["diff"] == ["change", "delete", "equal", "insert"]
+    assert [op for op in result["change"]["words"] if op[0] != "equal"] == [["delete", "three."], ["insert", "four."]]
+    assert result["logCall"]["words"] == 6 and result["logCall"]["book"] == "Book"
+    assert "6 of 500 words today" in result["goal"]

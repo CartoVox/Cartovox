@@ -1,5 +1,5 @@
 /*
- * Atlas Studio map-workspace state transitions.
+ * CartoVox map-workspace state transitions.
  *
  * The large dashboard controller still owns DOM rendering and network I/O.
  * This module owns the deterministic decisions shared by catalogue selection,

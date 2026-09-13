@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect Atlas saved-field invariants and analytical reference contracts."""
+"""Inspect CartoVox saved-field invariants and analytical reference contracts."""
 
 from __future__ import annotations
 

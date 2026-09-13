@@ -7,9 +7,9 @@ Authors following GPlates or Artifexian-style methods want to constrain
 *causes* — where the ancient shields are, which margins close, where a plume
 sits — rather than paint the result after the simulation has finished. S5 built
 the input half of that. This module is the other half: the part that says
-whether the world Atlas built actually did what was asked.
+whether the world CartoVox built actually did what was asked.
 
-**There is no constraint solver here, and one must not be smuggled in.** Atlas
+**There is no constraint solver here, and one must not be smuggled in.** CartoVox
 does not place plate boundaries; it classifies them from plate motion. So a
 request like "these two converge" is a request about motion, resolved by
 arithmetic in `tectonic_intent.resolve_margins`, and whether it was *granted*
@@ -25,7 +25,7 @@ request:
   pinned, and the elevation there says how much;
 * a **plate seed** is satisfied when the cell it was pinned at belongs to that
   plate — the noise-warped Voronoi can and does take a seed's own cell;
-* a **margin** is satisfied when the boundary Atlas classified between those
+* a **margin** is satisfied when the boundary CartoVox classified between those
   two plates is one the requested kind implies, and the report names what it
   got instead when it is not — including the case where the two plates never
   touch at all;
@@ -83,7 +83,7 @@ STAGES: Tuple[Dict[str, Any], ...] = (
                      "a seed says where a plate starts, not where it ends."},
     {"id": "margins", "step": 3, "label": "Margins",
      "what": "Say which pairs of plates converge, diverge or slide past.",
-     "honest_limit": "Atlas classifies boundaries from motion rather than "
+     "honest_limit": "CartoVox classifies boundaries from motion rather than "
                      "placing them. A margin sets both plates' drift; whether "
                      "the classifier agrees is checked after the run."},
     {"id": "hotspots", "step": 4, "label": "Hotspots",
@@ -115,7 +115,7 @@ def catalog() -> Dict[str, Any]:
         ],
         "verdicts": list(VERDICTS),
         "boundary_names": list(BOUNDARY_NAMES),
-        "note": ("Atlas constrains causes, not results. Nothing here paints "
+        "note": ("CartoVox constrains causes, not results. Nothing here paints "
                  "terrain: it sets what the tectonic solver starts from, and "
                  "the conflict report says what came of it."),
     }
@@ -170,8 +170,8 @@ def audit(world_dir: str, intent: Optional[Mapping[str, Any]] = None
     """Compare what the author asked for against what the planet did.
 
     Reads the saved fields. Raises FileNotFoundError when there is nothing to
-    read and returns an empty report when the world was not directed at all —
-    an undirected world has no constraints to have broken.
+    read for a directed world. Every world includes its saved tectonic evidence;
+    an undirected world has no constraint findings to add to that evidence.
     """
     if intent is None:
         path = os.path.join(world_dir, INTENT_FILENAME)
@@ -181,12 +181,14 @@ def audit(world_dir: str, intent: Optional[Mapping[str, Any]] = None
         except (OSError, ValueError):
             intent = None
 
+    tectonics = saved_tectonics(world_dir)
     if is_empty(intent):
         return {
             "schema_version": SCHEMA_VERSION,
             "directed": False,
-            "summary": "This world was not directed: no tectonic intent was "
-                       "supplied, so there is nothing to check it against.",
+            "summary": "This world was not directed by an authored brief. "
+                       "Its saved tectonics are shown below.",
+            "tectonics": tectonics,
             "counts": {verdict: 0 for verdict in VERDICTS},
             "findings": [],
         }
@@ -253,11 +255,56 @@ def audit(world_dir: str, intent: Optional[Mapping[str, Any]] = None
     return {
         "schema_version": SCHEMA_VERSION,
         "directed": True,
+        "tectonics": tectonics,
         "name": intent.get("name") or "Author tectonic intent",
         "counts": counts,
         "summary": _summarise(counts),
         "findings": findings,
     }
+
+
+def saved_tectonics(world_dir: str) -> Dict[str, Any]:
+    """Expose the generator's saved evidence, including undirected worlds.
+
+    Older worlds can lack the provenance sidecar. In that case report only
+    plate IDs and boundary counts actually present in their numeric archive.
+    Never reconstruct random motions from today's generator or its defaults.
+    """
+    def read(name):
+        try:
+            with open(os.path.join(world_dir, name), encoding="utf-8") as stream:
+                value = json.load(stream)
+            return value if isinstance(value, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    provenance = read("tectonic_provenance.json")
+    config = read("world_config.json")
+    report = {
+        "source": "provenance" if provenance else "saved_fields",
+        "model_scope": provenance.get("model_scope", {}),
+        "plate_motion": provenance.get("plate_motion", {}),
+        "plates": provenance.get("plates", []),
+        "boundaries": provenance.get("boundaries", []),
+        "settings": {key: config[key] for key in (
+            "seed", "n_plates", "n_cratons", "n_hotspots") if key in config},
+        "map_available": os.path.isfile(os.path.join(world_dir, "04_tectonics.png")),
+    }
+    path = os.path.join(world_dir, "world_data.npz")
+    if not provenance and os.path.isfile(path):
+        with np.load(path, allow_pickle=False) as data:
+            if "plate_id" in data.files:
+                ids = np.unique(data["plate_id"])
+                report["plates"] = [{"id": int(value)} for value in ids if value >= 0]
+            if "boundary_type" in data.files:
+                codes, counts = np.unique(data["boundary_type"], return_counts=True)
+                report["boundaries"] = [
+                    {"code": int(code), "type": BOUNDARY_NAMES[int(code)],
+                     "cells": int(count)}
+                    for code, count in zip(codes, counts)
+                    if 0 < code < len(BOUNDARY_NAMES)]
+    report["available"] = bool(provenance or report["plates"] or report["boundaries"])
+    return report
 
 
 def _summarise(counts: Mapping[str, int]) -> str:
@@ -413,7 +460,7 @@ def _audit_margins(intent, plate_id, boundary):
         else:
             findings.append(_finding(
                 "margin", margin["id"], "impossible",
-                f"{label} was asked to {margin['kind']}, and Atlas classified "
+                f"{label} was asked to {margin['kind']}, and CartoVox classified "
                 f"that boundary as {dominant} instead.",
                 "The drift the margin implies was overruled — check whether "
                 "this plate carries another margin, or a bearing set by hand.",

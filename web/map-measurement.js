@@ -1,4 +1,4 @@
-/* Atlas Studio transient great-circle measurement ownership. */
+/* CartoVox transient great-circle measurement ownership. */
 (function attachAtlasMapMeasurement(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

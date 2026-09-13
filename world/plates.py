@@ -19,6 +19,7 @@ and reproducible rather than a number somebody typed once.
 """
 
 import os
+import shutil
 
 import numpy as np
 
@@ -138,6 +139,46 @@ def reset_plate_dir(pdir):
     else:
         os.makedirs(pdir, exist_ok=True)
     return pdir
+
+
+def staging_plate_dir(pdir):
+    """Where a rebuild draws new plates while the finished ones stay live."""
+    return str(pdir).rstrip("/\\") + ".staging"
+
+
+def discard_plate_dir(pdir):
+    """Remove a staging or retired plate folder; a missing one is fine."""
+    if os.path.isdir(pdir):
+        shutil.rmtree(pdir, ignore_errors=True)
+
+
+def commit_plate_dir(staging, final):
+    """Make the staged plates the live ones with two renames, not a wipe.
+
+    The previous folder is renamed aside first and removed last, so at no
+    point between "a finished atlas exists" and "the new atlas exists" is
+    there a moment with neither.  A crash in between leaves ``plates.old``
+    beside the new folder rather than an empty one.
+    """
+    retired = str(final).rstrip("/\\") + ".old"
+    discard_plate_dir(retired)
+    if os.path.isdir(final):
+        os.replace(final, retired)
+    os.replace(staging, final)
+    discard_plate_dir(retired)
+    return final
+
+
+def relocate_plate_records(records, staging, final):
+    """Rewrite the relative ``path`` of records drawn into the staging folder."""
+    staging_name = os.path.basename(str(staging).rstrip("/\\"))
+    final_name = os.path.basename(str(final).rstrip("/\\"))
+    for record in records:
+        path = str(record.get("path") or "")
+        head, _sep, tail = path.replace("\\", "/").partition("/")
+        if head == staging_name and tail:
+            record["path"] = os.path.join(final_name, tail)
+    return records
 
 
 def _km_per_deg_lat(grid):

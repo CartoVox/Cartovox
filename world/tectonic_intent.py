@@ -1,6 +1,6 @@
 """Author-supplied tectonic inputs: lock the intention, solve the consequences.
 
-Atlas already had four ways for an author to influence terrain, and none of
+CartoVox already had four ways for an author to influence terrain, and none of
 them was this one:
 
     Brief ``must_have`` / ``avoid``   soft, scored during seed search
@@ -64,7 +64,7 @@ MAX_HOTSPOTS = 32
 
 #: What an author can ask a margin between two plates to be, and which
 #: boundary classes the existing solver would have to produce to satisfy it.
-#: Atlas does not place boundaries; it classifies them from plate motion. So a
+#: CartoVox does not place boundaries; it classifies them from plate motion. So a
 #: margin request is a request about *motion*, and whether it was granted is
 #: something only the finished world can answer.
 MARGIN_KINDS: Dict[str, Dict[str, Any]] = {
@@ -333,7 +333,7 @@ def normalise(document: Any) -> Dict[str, Any]:
     """Validate an intent document, dropping records it cannot read.
 
     A malformed plate loses itself, not the whole document — the same rule
-    every other author-data surface in Atlas follows.
+    every other author-data surface in CartoVox follows.
     """
     document = document if isinstance(document, Mapping) else {}
     plates, skipped_plates = anno.normalise_all(
@@ -361,7 +361,7 @@ def normalise(document: Any) -> Dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "name": anno.text(document.get("name"), 120),
         "notes": anno.text(document.get("notes"), 2000),
-        # Atlas normally rotates the finished map so its seam falls in open
+        # CartoVox normally rotates the finished map so its seam falls in open
         # water. That slides every longitude — a shield pinned at 34W came
         # out at 20E — which defeats the entire point of placing things by
         # hand. An intent therefore holds the author's frame by default, and

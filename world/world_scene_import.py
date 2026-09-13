@@ -97,7 +97,7 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals)
     staged=Path(tempfile.mkdtemp(prefix=PREFIX,dir=folder));ready=staged/'ready';ready.mkdir()
     value=dict(phase='pending',ids=[],world_directory=world_stage.parent.name,
                world_id=manifest['id'],world_stage=world_stage.name)
-    (world_stage/MARKER).write_text(staged.name)
+    (world_stage/MARKER).write_text(staged.name, encoding='utf-8')
     atomic_write_json(str(staged/'transaction.json'),value)
     imported={}
     try:
@@ -118,7 +118,7 @@ def prepare(folder, world_stage, manifest, source_world_id, payloads, originals)
             if any(pin['target'] and pin['target']['id']==item['id'] for pin in scene_hotspots.read_folder(target)['pins']):
                 raise ValueError('An embedded hotspot cannot target its own scene')
             atomic_write_json(str(target/'scene.json'),item)
-            (target/MARKER).write_text(staged.name)
+            (target/MARKER).write_text(staged.name, encoding='utf-8')
             if (folder/item['id']).exists() or (folder/item['id']).is_symlink():
                 raise ValueError('An imported scene identity already exists')
         hierarchy.validate_forest({item['id']:item for item in imported.values()})

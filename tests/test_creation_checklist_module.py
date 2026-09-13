@@ -103,7 +103,7 @@ def _run(script):
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_persisted_progress_is_sanitized_and_request_payload_is_exact():
     result = _run("""
-      values.set('atlas.creationChecklist',JSON.stringify({open:'review',
+      values.set('cartovox.creationChecklist',JSON.stringify({open:'review',
         visited:['begin',4,null],expert:true,compact:false}));
       const controller=checklistModule.create(base);controller.readChecklistState();
       const normal=controller.checklistPayload();
@@ -111,7 +111,7 @@ def test_persisted_progress_is_sanitized_and_request_payload_is_exact():
       base.route.purpose='__skipped__';const skipped=controller.checklistPayload();
       controller.saveChecklistState();
       process.stdout.write(JSON.stringify({normal,skipped,state:controller.checklist,
-        stored:JSON.parse(values.get('atlas.creationChecklist'))}));
+        stored:JSON.parse(values.get('cartovox.creationChecklist'))}));
     """)
     assert result["normal"] == {
         "path": "generate", "purpose": "writing", "preset": "balanced",

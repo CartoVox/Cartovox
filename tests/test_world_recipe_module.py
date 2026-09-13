@@ -69,7 +69,7 @@ def _run(script):
 
 
 RECIPE = {
-    "kind": "atlas-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
+    "kind": "cartovox-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
     "seed": 4471, "preset": "inland_sea", "quick": True, "atlas": False,
     "atlas_options": {"quality": "draft", "label_output": "named",
                       "include_continents": False},
@@ -116,7 +116,7 @@ def test_pure_helpers_name_files_and_refuse_the_wrong_kind_of_file():
     assert result["bare"] == "atlas-world.atlas-recipe.json"
     assert result["ok"] == []
     assert "settings recipe" in result["settings"][0]
-    assert "not an Atlas world recipe" in result["other"][0]
+    assert "not a CartoVox world recipe" in result["other"][0]
     assert "JSON object" in result["array"][0]
     assert result["line"].startswith("Loads seed 4471, the inland_sea preset, 2 changed settings, "
                                      "the World Brief and thesis, 1 described nation, "
@@ -198,7 +198,7 @@ def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothin
       const initialised=controller.init();
       const notJson=await controller.importFile({name:'a.json',size:10,text:'{nope'});
       const settings=await controller.importRaw({name:'x',preset:'balanced',overrides:{relief_scale:2}});
-      const refused=await controller.importRaw({kind:'atlas-world-recipe',seed:1});
+      const refused=await controller.importRaw({kind:'cartovox-world-recipe',seed:1});
       const huge=await controller.importFile({name:'d.json',size:recipeModule.MAX_RECIPE_BYTES+1,text:'{}'});
       process.stdout.write(JSON.stringify({initialised,notJson,settings,refused,huge,calls,statuses}));
     """)
@@ -361,6 +361,58 @@ def test_the_thesis_reading_suggests_and_applies_cues():
         "an archetype cue goes through the silhouette path, not a brief select"
     assert result["afterExample"] == {"thesis": "Example one.", "confirmations": 1}
     assert result["timersLeft"] == 0, "dispose cancels the pending reading"
+
+
+def test_apply_all_puts_the_silhouette_before_the_advanced_cues():
+    """Order is the whole correctness of Apply all.
+
+    A silhouette reloads the settings baseline for its preset, which
+    discards Advanced changes. Applied in the order the author happened to
+    write the sentences, an Apply all could therefore throw away the very
+    settings it had just applied — and differently each time, depending on
+    which clause came first.
+    """
+    result = _run("""
+      ['brief-thesis','brief-thesis-reading','brief-geology-age','brief-must-have',
+       'brief-avoid'].forEach(node);
+      const order=[];
+      const reading={word_count:20,strength:'strong',conflict_count:3,advice:[],cues:[
+        {kind:'setting',field:'settings.n_hotspots',value:{n_hotspots:15},
+         label:'hotspot chains',evidence:'island arcs',agrees:false,control:'settings-body'},
+        {kind:'brief',field:'geology.age',value:'young',label:'young geology',
+         evidence:'volcanic',agrees:false,control:'brief-geology-age'},
+        {kind:'brief',field:'topology.archetype',value:'inland_sea',label:'an inner sea',
+         evidence:'inner sea',agrees:false,control:'header-preset-select'},
+        {kind:'planet',field:'planet.profile',value:'macrotidal',label:'a great moon',
+         evidence:'great moon',agrees:false,control:'planet-pills'}]};
+      const controller=briefModule.create({document,state,storage,escapeHtml:v=>String(v),...timing,
+        fetch:async()=>({ok:true,json:async()=>reading}),
+        applyArchetype:async value=>{order.push('archetype:'+value);return true;},
+        applyPlanetProfile:async value=>{order.push('planet:'+value);return true;},
+        applySettings:values=>{order.push('settings:'+Object.keys(values).join(','));}});
+      controller.init();
+      node('brief-thesis').value='An inner sea under a great moon; volcanic island arcs.';
+      node('brief-thesis').listeners.input({target:node('brief-thesis')});
+      runTimers();await new Promise(resolve=>setTimeout(resolve,0));
+      await controller.applyAllCues();
+      const declined=briefModule.create({document,state,storage,escapeHtml:v=>String(v),...timing,
+        fetch:async()=>({ok:true,json:async()=>reading}),
+        applyArchetype:async()=>false});
+      declined.init();node('brief-geology-age').value='mature';
+      await declined.readThesis();
+      const refused=await declined.applyCue('topology.archetype','inland_sea');
+      controller.dispose();declined.dispose();
+      process.stdout.write(JSON.stringify({order,refused,
+        ageAfterRefusal:node('brief-geology-age').value}));
+    """)
+    assert result["order"][:2] == ["archetype:inland_sea", "planet:macrotidal"], (
+        "the two that rebuild the settings baseline must go first")
+    assert result["order"][-1] == "settings:n_hotspots", (
+        "Advanced cues must land on the sheet that will be generated from")
+    assert result["refused"] is False, (
+        "a silhouette the author declined must not report itself applied")
+    assert result["ageAfterRefusal"] == "mature", (
+        "and it must not have changed anything else on its way out")
 
 
 def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosaves():

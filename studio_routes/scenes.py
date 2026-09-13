@@ -1,7 +1,9 @@
 """Scene library and shared authoring routes, rooted outside simulated worlds."""
+from collections.abc import Mapping
 import re
+from typing import Any
 import zipfile
-from .parsers import JsonResponse, BinaryResponse
+from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse
 from . import world_actions, world_tools, jobs
 from world import scene_projects as scenes
 from world import scene_links, scene_hierarchy, scene_tree, scene_hotspots
@@ -21,7 +23,10 @@ SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffix
     [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots'])] for suffix in suffixes]
 
 
-def dispatch_scene_route(method, path, *, body=None, query=None, context=None):
+def dispatch_scene_route(
+        method: str, path: str, *, body: Mapping[str, Any] | None = None,
+        query: QueryParams | None = None,
+        context: Mapping[str, Any] | None = None) -> RouteResponse | None:
     if path != '/api/scenes' and not path.startswith('/api/scenes/'):
         return None
     body, query, context = body or {}, query or {}, context or {}

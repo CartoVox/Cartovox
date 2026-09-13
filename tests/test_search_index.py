@@ -233,7 +233,7 @@ class SearchCacheTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.env = mock.patch.dict(
-            os.environ, {"ATLAS_STUDIO_DATA_DIR": self.tmp.name})
+            os.environ, {"CARTOVOX_DATA_DIR": self.tmp.name})
         self.env.start()
         self.addCleanup(self.env.stop)
 

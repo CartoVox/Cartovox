@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from desktop.legal import payload as legal_payload
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from desktop.release_notes import release_history
 from world.build_history import summary as build_history_summary
@@ -15,17 +16,17 @@ from world.tester_report import catalog as report_catalog
 from world.import_limits import import_limit
 from world.paths import worlds_root
 
-from studio_routes.parsers import JsonResponse
+from studio_routes.parsers import JsonResponse, QueryParams
 
 
 def get_health() -> JsonResponse:
     """Return the minimal local-server liveness contract."""
 
-    return JsonResponse({"status": "ok", "app": "Atlas Studio"})
+    return JsonResponse({"status": "ok", "app": "CartoVox"})
 
 
 def get_app_state(active_jobs: Iterable[Mapping[str, Any]]) -> JsonResponse:
-    """Describe whether closing Atlas would interrupt a running build."""
+    """Describe whether closing CartoVox would interrupt a running build."""
 
     jobs = [dict(job) for job in active_jobs]
     return JsonResponse({
@@ -56,6 +57,23 @@ def get_release_notes() -> JsonResponse:
 
 def post_release_notes_refresh() -> JsonResponse:
     return JsonResponse(release_history(refresh=True))
+
+
+def get_legal(query: QueryParams) -> JsonResponse:
+    """Serve the licence terms this build was distributed under.
+
+    The terms have to stay readable after installation: an agreement a user
+    cannot re-read is not much of an agreement.  The version, effective date
+    and text all come from `desktop.legal`, which is also what the first-run
+    gate reads, so the two surfaces cannot drift apart.
+    """
+
+    values = query.get("document") or ()
+    requested = str(values[0]).strip().lower() if values else ""
+    document = legal_payload(requested or "eula")
+    if document is None:
+        return JsonResponse({"error": "Unknown legal document"}, 404)
+    return JsonResponse(document)
 
 
 def get_generation_activity(snapshot: Mapping[str, Any]) -> JsonResponse:

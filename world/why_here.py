@@ -1,6 +1,6 @@
 """Inspectable causal evidence for an author-selected saved-world cell.
 
-The feature deliberately explains only what Atlas has actually saved.  It
+The feature deliberately explains only what CartoVox has actually saved.  It
 connects a selected subject to measured fields, their source maps, and the
 matching inspector section; it does not turn local correlation into a claim
 about human intention or future events.
@@ -157,7 +157,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_map_label="Settlement",
                     inspector_section="cell-section-story",
                     inspector_label="Story layer", source_field="author canon",
-                    note="Atlas does not infer demographics or a human reason for founding this place."),
+                    note="CartoVox does not infer demographics or a human reason for founding this place."),
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
             limitation="Placement fit is not population, prosperity, or historical inevitability."))
@@ -439,7 +439,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_map_label="Landmarks & routes",
                     inspector_section="cell-section-story",
                     inspector_label="Story layer", source_field="lore canon",
-                    note="Atlas does not extend supernatural effects beyond the saved region without author canon."),
+                    note="CartoVox does not extend supernatural effects beyond the saved region without author canon."),
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
             limitation="The footprint is saved evidence; supernatural interpretation is generated or authored lore."))

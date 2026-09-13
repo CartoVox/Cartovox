@@ -1,4 +1,4 @@
-/* Atlas Studio active-world summary, provenance, and revision ownership. */
+/* CartoVox active-world summary, provenance, and revision ownership. */
 (function attachAtlasWorldDashboard(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -303,7 +303,7 @@
         if (!await context.requestConfirmation?.({
           eyebrow: 'Full simulation rebuild',
           title: `Rebuild ${world.name || sourceWorldId} at ${target}?`,
-          description: 'Atlas will create a separate full-resolution project from '
+          description: 'CartoVox will create a separate full-resolution project from '
             + 'the same seed and saved recipe, then re-run tectonics, climate, rivers, '
             + 'biomes, settlements, names, lore, and the complete Map Library. '
             + `Moving from ${source} to ${target} adds real simulated detail, so broad `
@@ -427,7 +427,7 @@
                     data-ui-action="export-world-recipe"
                     title="One JSON file with the seed, preset, settings, brief, nations, tectonic intent and foundation map">Export recipe</button>
           </div>
-          <p class="side-note">The recipe is one file another Atlas can import
+          <p class="side-note">The recipe is one file another CartoVox can import
             in Create to rebuild this exact world. It carries inputs only: no
             maps, lore or file paths.</p>
           ${renderReseedPanel(data)}`;
@@ -469,7 +469,7 @@
         const scopes = [
           ['world', 'Everything the seed decides',
             imported
-              ? 'New relief inside your coastline, new land beyond your map if Atlas completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.'
+              ? 'New relief inside your coastline, new land beyond your map if CartoVox completed it, new climate detail, rivers, hearths, names and lore. Your coastline, painted cover and drawn features stay.'
               : 'New continents, climate, rivers, hearths, names and lore built the same way.'],
           ['story', 'The story only',
             'Rebuilds from the saved physical seed and settings, with a new seed for places of power, names, realms and lore. Model updates can change the physical result. Worlds with sculpt or feature edits cannot be reseeded.'],

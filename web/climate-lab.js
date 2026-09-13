@@ -1,4 +1,4 @@
-/* Atlas Studio seasonal climate inspection and comparison controller. */
+/* CartoVox seasonal climate inspection and comparison controller. */
 (function attachAtlasClimateLab(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

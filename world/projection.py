@@ -52,6 +52,19 @@ PROJECTION_SPECS = {
         "property": "compromise",
         "distortion": "Area, distance, direction, and shape are balanced rather than strictly preserved.",
     },
+    # Gott, Goldberg and Vanderbei (2021): the two faces of one flat disk.
+    # Each hemisphere is drawn azimuthal-equidistant from its pole, the
+    # equator is the shared rim, and the southern face is mirrored so the
+    # coastlines meet when the sheet is folded back to back.
+    "gott": {
+        "name": "Gott double-sided disk",
+        "suffix": "gott",
+        "aspect": 2.0,
+        "coverage": "whole world as two hemispheres: north in the left disk, south in the right",
+        "property": "azimuthal equidistant",
+        "distortion": "Distances from each pole are true and no hemisphere is split; "
+                      "shapes and areas stretch toward the equatorial rim where the disks meet.",
+    },
 }
 
 # Robinson tabular coefficients at five-degree latitude intervals. These are
@@ -71,7 +84,8 @@ def projection_spec(projection: str) -> dict:
     key = str(projection or "").strip().lower().replace("_", "-")
     if key not in PROJECTION_SPECS:
         raise ValueError(
-            "Projection must be Mercator, Equal Earth, Mollweide, or Robinson")
+            "Projection must be Mercator, Equal Earth, Mollweide, Robinson, "
+            "or the Gott double-sided disk")
     return {"id": key, **PROJECTION_SPECS[key]}
 
 
@@ -327,9 +341,27 @@ def _robinson_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, 
     return longitude, latitude, np.abs(longitude) <= np.pi
 
 
+def _gott_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One sheet row of the double-sided disk: unit disks centred at x = -1 and x = +1.
+
+    The left disk is the northern hemisphere seen from above its pole, the
+    right disk the southern, mirrored so that a point on the equator sits at
+    the same rim position on both faces.  Distance from a disk centre is
+    colatitude; the angle round the centre is longitude, with the prime
+    meridian running along the horizontal midline of the whole sheet.
+    """
+    north = x < 0.0
+    dx = np.where(north, x + 1.0, 1.0 - x)
+    r = np.hypot(dx, y)
+    valid = r <= 1.0 + 1e-9
+    latitude = (1.0 - np.minimum(r, 1.0)) * (np.pi / 2.0) * np.where(north, 1.0, -1.0)
+    longitude = np.arctan2(y, dx)
+    return longitude, latitude, valid
+
+
 def reproject_compromise_image(image: Image.Image, projection: str, *,
                                width: Optional[int] = None) -> Image.Image:
-    """Render a full-world Equal Earth, Mollweide, or Robinson PNG."""
+    """Render a full-world Equal Earth, Mollweide, Robinson, or Gott double-disk PNG."""
     spec = projection_spec(projection)
     if spec["id"] == "mercator":
         return reproject_equirectangular_image(image, width=width)
@@ -350,6 +382,8 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
         y_max = a1 * theta + a2 * theta ** 3 + a3 * theta ** 7 + a4 * theta ** 9
         x_max = 2.0 * math.sqrt(3.0) * math.pi / (3.0 * a1)
         inverse = _equal_earth_inverse
+    elif spec["id"] == "gott":
+        x_max, y_max, inverse = 2.0, 1.0, _gott_inverse
     else:
         x_max, y_max, inverse = 0.8487 * math.pi, 1.3523, _robinson_inverse
 

@@ -1,4 +1,4 @@
-"""Native Atlas Studio entry point.
+"""Native CartoVox entry point.
 
 Development:
     python3 -m desktop.launcher
@@ -28,30 +28,49 @@ from desktop.lifecycle import (
     is_worker_process,
     run_server_worker,
 )
+from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
+from desktop.version import EULA_EFFECTIVE_DATE, EULA_VERSION
 
 
-APP_TITLE = "Atlas Studio"
+APP_TITLE = "CartoVox"
+
+
+def _eula_text() -> str:
+    """Return the bundled agreement as plain text, or the refusal message.
+
+    The text is read through `desktop.legal`, the same reader `GET /api/legal`
+    uses, so the activation gate and the settings surface cannot present
+    different terms. `EULA_UNAVAILABLE` is a refusal rather than an empty box:
+    a licence gate that silently showed no terms would record an acceptance
+    nobody gave.
+    """
+    text = read_document("eula")
+    if text is None:
+        logging.getLogger(LOGGER_NAME).error(
+            "The bundled licence terms could not be read")
+        return EULA_UNAVAILABLE
+    return text
 
 
 def _debug_enabled() -> bool:
-    value = os.environ.get("ATLAS_STUDIO_DESKTOP_DEBUG", "").strip().lower()
+    value = os.environ.get("CARTOVOX_DESKTOP_DEBUG", "").strip().lower()
     return value in {"1", "true", "yes", "on"}
 
 
 def _smoke_test_seconds() -> float | None:
     """Return the bounded headless runtime-smoke duration requested by CI."""
-    value = os.environ.get("ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS", "").strip()
+    value = os.environ.get("CARTOVOX_DESKTOP_SMOKE_SECONDS", "").strip()
     if not value:
         return None
     try:
         seconds = float(value)
     except ValueError as exc:
         raise ValueError(
-            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be a number"
+            "CARTOVOX_DESKTOP_SMOKE_SECONDS must be a number"
         ) from exc
     if not 1.0 <= seconds <= 120.0:
         raise ValueError(
-            "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS must be between 1 and 120"
+            "CARTOVOX_DESKTOP_SMOKE_SECONDS must be between 1 and 120"
         )
     return seconds
 
@@ -82,7 +101,7 @@ main {{ max-width:540px; padding:42px; }}
 h1 {{ font:600 28px Georgia,serif; color:#e9c46a; }}
 p {{ line-height:1.55; color:#b7bdc9; }}
 .path {{ font-size:13px; }} code {{ overflow-wrap:anywhere; color:#d7dae0; }}
-</style></head><body><main><h1>Atlas Studio could not open</h1>
+</style></head><body><main><h1>CartoVox could not open</h1>
 <p>{safe_message}</p>{log_note}</main></body></html>"""
 
 
@@ -153,23 +172,61 @@ def _clipboard_text() -> str:
     raise OSError("No clipboard reader is available on this computer.")
 
 
-def _activation_html() -> str:
-    """Return the self-contained first-launch gate for controlled beta builds."""
-    return """<!doctype html>
+def _activation_html(eula_text: str, stored_key: str = "") -> str:
+    """Return the self-contained first-launch gate for controlled beta builds.
+
+    The licence is presented here, before the local server starts, because this
+    is the only screen an installed build shows before it can be used.  The
+    acceptance is affirmative (a checkbox the tester must tick), recorded with
+    the licence version, and re-checked on every launch, so publishing a new
+    agreement re-prompts rather than grandfathering testers in silently.
+
+    ``stored_key`` is the key already on this computer, when it still
+    verifies: a tester re-prompted by a new licence version has it filled in
+    and only has to accept the terms, never to find the key again.
+    """
+    terms_available = eula_text != EULA_UNAVAILABLE
+    if stored_key:
+        key_note = ("Your beta key from the previous version is already filled "
+                    "in: read and accept the updated licence below, then press "
+                    "Unlock.")
+    else:
+        key_note = ("Read and accept the licence below, then paste the unique "
+                    "beta key sent to you by the project owner.")
+    page = _ACTIVATION_TEMPLATE
+    for token, value in (
+        # Already plain text: `desktop.legal.read_document` strips the markdown
+        # markers, so the gate and the settings surface show the same wording.
+        ("__EULA_TEXT__", html.escape(eula_text)),
+        ("__EULA_VERSION__", html.escape(EULA_VERSION)),
+        ("__EULA_EFFECTIVE__", html.escape(EULA_EFFECTIVE_DATE)),
+        ("__EULA_DISABLED__", "" if terms_available else " disabled"),
+        ("__KEY_NOTE__", html.escape(key_note)),
+        ("__STORED_KEY__", html.escape(stored_key)),
+        ("__TERMS_AVAILABLE__", "true" if terms_available else "false"),
+    ):
+        page = page.replace(token, value)
+    return page
+
+
+# Kept as a literal rather than an f-string so every CSS and JavaScript brace
+# stays a brace. The seven __TOKENS__ are substituted once, above.
+_ACTIVATION_TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Atlas Studio beta access</title><style>
+<title>CartoVox beta access</title><style>
 :root { color-scheme:dark; --gold:#e9c46a; --ink:#111317; --panel:#191c22;
   --line:#343943; --copy:#e9e4da; --muted:#aeb5c1; --bad:#ef8f87; }
 * { box-sizing:border-box; }
 body { margin:0; min-height:100vh; display:grid; place-items:center; padding:28px;
   background:radial-gradient(circle at 50% 5%,#252b35 0,var(--ink) 55%);
   color:var(--copy); font:16px/1.5 system-ui,-apple-system,sans-serif; }
-main { width:min(680px,100%); padding:42px; border:1px solid var(--line);
+main { width:min(720px,100%); padding:42px; border:1px solid var(--line);
   border-radius:20px; background:rgba(25,28,34,.97); box-shadow:0 24px 80px #0008; }
 .eyebrow { color:var(--gold); font-size:12px; font-weight:750; letter-spacing:.16em;
   text-transform:uppercase; }
 h1 { margin:.35rem 0 .65rem; font:600 clamp(30px,5vw,44px) Georgia,serif; }
+h2 { margin:0 0 .3rem; font:600 17px system-ui,sans-serif; }
 p { color:var(--muted); }
 label { display:block; margin:26px 0 8px; font-weight:700; color:var(--copy); }
 textarea { width:100%; min-height:124px; resize:vertical; padding:14px 15px;
@@ -179,7 +236,7 @@ textarea:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
 .actions { display:flex; align-items:center; gap:16px; margin-top:16px; }
 button { border:0; border-radius:10px; padding:12px 20px; color:#17140d;
   background:var(--gold); font:750 15px system-ui,sans-serif; cursor:pointer; }
-button:disabled { opacity:.55; cursor:wait; }
+button:disabled { opacity:.4; filter:grayscale(.6); cursor:not-allowed; }
 #status { min-height:24px; color:var(--muted); }
 #status.error { color:var(--bad); }
 .privacy { margin-top:26px; padding-top:18px; border-top:1px solid var(--line);
@@ -189,6 +246,19 @@ button:disabled { opacity:.55; cursor:wait; }
 button.ghost { padding:6px 12px; color:var(--copy); background:transparent;
   border:1px solid #464d59; font-weight:600; font-size:13px; }
 button.ghost:hover { border-color:var(--gold); color:var(--gold); }
+.licence { margin-top:26px; padding-top:18px; border-top:1px solid var(--line); }
+.licence-head { display:flex; align-items:baseline; justify-content:space-between;
+  gap:12px; margin-bottom:10px; }
+.licence-version { color:var(--muted); font-size:12px; white-space:nowrap; }
+#eula { max-height:230px; overflow-y:auto; margin:0; padding:14px 16px;
+  border:1px solid #464d59; border-radius:11px; background:#0e1014;
+  color:#d8d3c9; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+  white-space:pre-wrap; overflow-wrap:break-word; }
+#eula:focus { outline:2px solid #e9c46a77; border-color:var(--gold); }
+.accept { display:flex; align-items:flex-start; gap:10px; margin:14px 0 4px;
+  font-weight:600; color:var(--copy); cursor:pointer; }
+.accept input { margin:4px 0 0; width:16px; height:16px; accent-color:var(--gold);
+  flex:0 0 auto; }
 #menu { position:fixed; z-index:10; min-width:172px; margin:0; padding:6px;
   list-style:none; border:1px solid #464d59; border-radius:10px;
   background:#1f232b; box-shadow:0 12px 40px #000a; }
@@ -201,20 +271,35 @@ button.ghost:hover { border-color:var(--gold); color:var(--gold); }
 #menu kbd { font:12px ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--muted); }
 </style></head><body><main>
 <div class="eyebrow">Private technical alpha</div>
-<h1>Unlock Atlas Studio</h1>
-<p>This build is limited to invited testers. Paste the unique beta key sent to
-you by the project owner. Activation happens entirely on this computer.</p>
+<h1>Unlock CartoVox</h1>
+<p>This build is limited to invited testers. __KEY_NOTE__
+Both steps happen entirely on this computer.</p>
+
+<section class="licence" aria-labelledby="licence-title">
+  <div class="licence-head">
+    <h2 id="licence-title">End User License Agreement</h2>
+    <span class="licence-version">Version __EULA_VERSION__ &middot;
+      effective __EULA_EFFECTIVE__</span>
+  </div>
+  <pre id="eula" tabindex="0" aria-label="End User License Agreement, full text">__EULA_TEXT__</pre>
+  <label class="accept" for="accept-eula">
+    <input type="checkbox" id="accept-eula"__EULA_DISABLED__>
+    <span>I have read and accept the End User License Agreement, including that
+      I may not copy, share, resell, or redistribute CartoVox.</span>
+  </label>
+</section>
+
 <form id="activation-form">
   <div class="field-head"><label for="key">Beta access key</label>
     <button id="paste" class="ghost" type="button"
       title="Paste the key from the clipboard">Paste</button></div>
   <textarea id="key" name="key" spellcheck="false" autocomplete="off"
-    placeholder="ATLAS-BETA-1.…" required></textarea>
-  <div class="actions"><button id="activate" type="submit">Unlock Atlas</button>
+    placeholder="ATLAS-BETA-1.…" required>__STORED_KEY__</textarea>
+  <div class="actions"><button id="activate" type="submit" disabled>Unlock CartoVox</button>
     <span id="status" role="status" aria-live="polite"></span></div>
 </form>
 <p class="privacy">No account, telemetry, or internet connection is required.
-The key is stored only in Atlas Studio's private application-data folder.</p>
+The key is stored only in CartoVox's private application-data folder.</p>
 </main>
 <ul id="menu" role="menu" aria-label="Key box" hidden>
   <li><button type="button" role="menuitem" data-command="paste">Paste <kbd>⌘/Ctrl+V</kbd></button></li>
@@ -223,11 +308,27 @@ The key is stored only in Atlas Studio's private application-data folder.</p>
   <li><button type="button" role="menuitem" data-command="select-all">Select all <kbd>⌘/Ctrl+A</kbd></button></li>
 </ul>
 <script>
+const TERMS_AVAILABLE = __TERMS_AVAILABLE__;
 const form = document.getElementById('activation-form');
 const button = document.getElementById('activate');
 const status = document.getElementById('status');
+const accept = document.getElementById('accept-eula');
 function show(message, error=false) {
   status.textContent = message; status.classList.toggle('error', error);
+}
+// Unlocking is only offered once the tester has affirmatively accepted the
+// terms.  Keeping this in one function means a keyboard submit and a mouse
+// click cannot disagree about whether acceptance happened.
+function syncAcceptance() {
+  button.disabled = !TERMS_AVAILABLE || !accept.checked;
+}
+accept.addEventListener('change', () => {
+  syncAcceptance();
+  if (accept.checked) show('');
+});
+syncAcceptance();
+if (!TERMS_AVAILABLE) {
+  show('The licence terms could not be read from this installation.', true);
 }
 // The embedded browser hides its own right-click menu, so testers who copy
 // the key from an email had no Paste to reach for. This menu, and the Paste
@@ -302,20 +403,25 @@ window.addEventListener('blur', hideMenu);
 window.addEventListener('resize', hideMenu);
 document.getElementById('paste').addEventListener('click', pasteKey);
 form.addEventListener('submit', async event => {
-  event.preventDefault(); button.disabled = true; show('Checking key…');
+  event.preventDefault();
+  if (!TERMS_AVAILABLE || !accept.checked) {
+    show('Accept the licence terms before unlocking CartoVox.', true);
+    return;
+  }
+  button.disabled = true; show('Checking key…');
   try {
     if (!window.pywebview?.api) throw new Error('The native bridge is not ready yet.');
     const activation = await window.pywebview.api.activate_beta(
       document.getElementById('key').value
     );
     if (!activation.ok) { show(activation.error || 'That key could not be used.', true); return; }
-    show('Key accepted. Starting Atlas…');
+    show('Key accepted. Starting CartoVox…');
     const startup = await window.pywebview.api.start_beta();
-    if (!startup.ok) { show(startup.error || 'Atlas could not start.', true); return; }
+    if (!startup.ok) { show(startup.error || 'CartoVox could not start.', true); return; }
     window.location.replace(startup.url);
   } catch (error) {
-    show(error?.message || 'Atlas could not verify that key.', true);
-  } finally { button.disabled = false; }
+    show(error?.message || 'CartoVox could not verify that key.', true);
+  } finally { syncAcceptance(); }
 });
 </script></body></html>"""
 
@@ -327,14 +433,29 @@ class BetaDesktopApi(DesktopApi):
         super().__init__(session)
         self._licenses = licenses
 
-    def activate_beta(self, key: str) -> dict:
+    def _gate_is_up(self) -> bool:
+        """True while the activation page, not the dashboard, should be shown."""
+        return (
+            self._licenses.current_license() is None
+            or not self._licenses.acceptance_is_current(EULA_VERSION)
+        )
+
+    def activate_beta(self, key: str, eula_version: str = "") -> dict:
+        """Record a verified key against the licence version being shipped.
+
+        The version is taken from this build rather than from the page, so a
+        modified or replayed request cannot record acceptance of terms that
+        were never displayed.
+        """
         try:
-            claims = self._licenses.activate(key)
-            logging.getLogger(LOGGER_NAME).info("Accepted a valid beta access key")
+            claims = self._licenses.activate(key, eula_version=EULA_VERSION)
+            logging.getLogger(LOGGER_NAME).info(
+                "Accepted a valid beta access key under EULA %s", EULA_VERSION)
             return {
                 "ok": True,
                 "license_id": claims["id"],
                 "cohort": claims["cohort"],
+                "eula_version": EULA_VERSION,
             }
         except LicenseError as exc:
             return {"ok": False, "error": str(exc)}
@@ -342,16 +463,17 @@ class BetaDesktopApi(DesktopApi):
             logging.getLogger(LOGGER_NAME).exception("Could not store beta access")
             return {
                 "ok": False,
-                "error": "The key is valid, but Atlas could not save it on this computer.",
+                "error": "The key is valid, but CartoVox could not save it on this computer.",
             }
 
     def read_clipboard(self) -> dict:
         """Clipboard text for the activation page's Paste, and only for it.
 
-        Offered while the gate is up: once a key is stored the dashboard has
-        no Paste of its own to serve, so the bridge stops answering.
+        Offered while the gate is up: once a key is stored and the current
+        licence is accepted, the dashboard has no Paste of its own to serve, so
+        the bridge stops answering.
         """
-        if self._licenses.current_license() is not None:
+        if not self._gate_is_up():
             return {"ok": False, "error": "The clipboard is only read while unlocking."}
         try:
             text = _clipboard_text()
@@ -363,8 +485,9 @@ class BetaDesktopApi(DesktopApi):
         return {"ok": True, "text": text[:MAX_CLIPBOARD_CHARS]}
 
     def start_beta(self) -> dict:
-        if self._licenses.current_license() is None:
-            return {"ok": False, "error": "A valid beta key is required."}
+        if self._gate_is_up():
+            return {"ok": False,
+                    "error": "A valid beta key and an accepted licence are required."}
         try:
             self._session.start()
             return {"ok": True, "url": self._session.url}
@@ -372,7 +495,7 @@ class BetaDesktopApi(DesktopApi):
             return {"ok": False, "error": str(exc)}
         except BaseException as exc:
             logging.getLogger(LOGGER_NAME).exception("Licensed beta startup failed")
-            return {"ok": False, "error": f"Atlas could not start: {exc}"}
+            return {"ok": False, "error": f"CartoVox could not start: {exc}"}
 
     def get_app_info(self) -> dict:
         info = super().get_app_info()
@@ -448,7 +571,7 @@ def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
             # open by default, with an explicit native escape route.
             if window.create_confirmation_dialog(
                     'Authoring changes could not be saved',
-                    'Atlas could not confirm that authoring changes were saved. '
+                    'CartoVox could not confirm that authoring changes were saved. '
                     'Cancel to return and save or export your work, or OK to close anyway.'):
                 window._atlas_close_ready = True
                 window.destroy()
@@ -466,9 +589,9 @@ def _confirm_close_if_busy(window, session: DesktopSession) -> bool:
     count = len(jobs)
     noun = "operation is" if count == 1 else "operations are"
     message = (
-        f"{count} world {noun} still running. Closing Atlas now will stop "
+        f"{count} world {noun} still running. Closing CartoVox now will stop "
         "that work and may leave incomplete local files.\n\n"
-        "Choose Cancel to return to Atlas and let it finish, or OK to close anyway."
+        "Choose Cancel to return to CartoVox and let it finish, or OK to close anyway."
     )
     try:
         return bool(window.create_confirmation_dialog("World work in progress", message))
@@ -508,8 +631,13 @@ def main() -> int:
             session.stop()
 
     licenses = BetaLicenseManager(session.app_data_dir)
-    activation_required = (
-        beta_gate_required() and licenses.current_license() is None
+    # Two things can bring the gate up: no usable key, or a key whose recorded
+    # acceptance is not for the licence this build ships.  The second case is
+    # what makes a new EULA version a real re-prompt rather than a silent
+    # grandfather clause.
+    activation_required = beta_gate_required() and (
+        licenses.current_license() is None
+        or not licenses.acceptance_is_current(EULA_VERSION)
     )
     if not activation_required:
         try:
@@ -533,7 +661,7 @@ def main() -> int:
                 session.log_path,
             )
 
-        # Atlas handles downloads itself through explicit API responses.
+        # CartoVox handles downloads itself through explicit API responses.
         webview.settings["ALLOW_DOWNLOADS"] = True
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = BetaDesktopApi(session, licenses)
@@ -546,7 +674,8 @@ def main() -> int:
             "text_select": True,
         }
         if activation_required:
-            window_options["html"] = _activation_html()
+            window_options["html"] = _activation_html(
+                _eula_text(), stored_key=licenses.stored_token())
         else:
             window_options["url"] = session.url
         window = webview.create_window(APP_TITLE, **window_options)

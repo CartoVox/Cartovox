@@ -152,6 +152,17 @@ class PlanetConfig:
     summit_soft_ceiling_m: float = 6200.0      # relief compresses above this
     ridge_height_m: float = 2200.0             # swell above the abyssal plain
 
+    # --- the grain of a mountain belt -------------------------------------
+    # A belt built as one distance-decayed hump is a sausage, and a sausage is
+    # what a reader calls a blob. Real orogens are a comb of ranges running
+    # parallel to the front -- Occidental, Central and Oriental in the Andes,
+    # the whole Valley-and-Ridge -- separated by longitudinal valleys, and the
+    # flanks between them are cut to pieces by their own drainage.
+    range_spacing_km: float = 128.0     # across-strike spacing of sub-ranges
+    range_relief_share: float = 0.46    # how deep the comb cuts into belt height
+    dissection_m: float = 1800.0        # valley depth carved into an upland
+    dissection_scale: float = 105.0     # its wavelength (higher = finer)
+
     # How far each boundary type's signal reaches, km
     collision_reach_km: float = 620.0
     subduction_reach_km: float = 430.0
@@ -174,6 +185,13 @@ class PlanetConfig:
     rift_segment_scale: float = 44.0           # segment length; higher = shorter
     rift_sill_floor: float = 0.18            # how deep the trough is *at* a sill
     rift_sill_uplift_m: float = 420.0  # structural high between grabens
+
+    # How hard a border drawn on the canvas holds its ground. 0 ignores the
+    # drawn borders entirely and the realm flood runs as it does on a world
+    # nobody drew; 1 makes your own drawn ground cheap to hold and somebody
+    # else's dear. It biases the flood, it does not draw the frontier: a realm
+    # that cannot reach ground it was drawn still does not hold it.
+    drawn_realm_hold: float = 1.0
 
     # Narrow, near-waterline land is broken into chains: the simulation does
     # not resolve the cross-valleys that do it in reality.
@@ -590,7 +608,7 @@ class PlanetConfig:
     atlas_depth_contours: bool = True          # engraved isobaths in open water
     atlas_sea_rhumbs: bool = True              # faint portolan web over the sea
     # Which biome vocabulary the world is classified in. "terran" is the
-    # twenty-three Koeppen classes Atlas has always used; another is supplied
+    # twenty-three Koeppen classes CartoVox has always used; another is supplied
     # by an extension and registered by name.
     biome_vocabulary: str = "terran"            # biome vocabulary this world is written in
 
@@ -677,7 +695,7 @@ SETTING_CHOICES = {
         ("major", "Major only"),
     ),
     "palette": (
-        ("atlas", "Atlas"),
+        ("atlas", "CartoVox"),
         ("parchment", "Parchment"),
     ),
 }
@@ -756,6 +774,11 @@ LIMITS = {
     "rift_segment_scale": (1.0, 200.0),
     "rift_sill_floor": (0.0, 0.55),
     "rift_sill_uplift_m": (0.0, 4000.0),
+    "drawn_realm_hold": (0.0, 1.0),
+    "range_spacing_km": (30.0, 600.0),
+    "range_relief_share": (0.0, 0.9),
+    "dissection_m": (0.0, 3000.0),
+    "dissection_scale": (8.0, 400.0),
     "land_break_m": (0.0, 3000.0),
     "land_break_scale": (4.0, 400.0),
     "land_break_reach_km": (0.0, 3000.0),
@@ -1048,7 +1071,7 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 
 #: Bumped whenever a field is added to, removed from, or renamed in
 #: PlanetConfig. A saved world records the version it was written with, so a
-#: later Atlas can say precisely what it had to fill in.
+#: later CartoVox can say precisely what it had to fill in.
 #:
 #: 1  every world written before the version was recorded at all
 #: 2  adds biome_model_version, climate_samples_per_year, the igneous province
@@ -1091,7 +1114,7 @@ _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD}
 def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
     """Rebuild a config from a saved snapshot, and report what changed.
 
-    Atlas has always tolerated an old `world_config.json` — missing fields
+    CartoVox has always tolerated an old `world_config.json` — missing fields
     simply kept their current defaults, and unknown ones were skipped. What it
     never did was *say so*. An author re-simulating a world built three
     releases ago got a different planet with no indication that eight new

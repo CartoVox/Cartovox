@@ -95,14 +95,14 @@ def test_hover_reading_lines_say_what_and_why():
 
 def test_the_hover_module_and_grid_are_wired_into_the_page():
     index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert '<script src="map-hover-reading.js"></script>' in index
+    assert '<script src="map-hover-reading.js" defer></script>' in index
     assert index.index('map-extras.js') < index.index('map-hover-reading.js'), \
         "the reading module borrows the plate box from map extras"
     extras = (WEB / "map-extras.js").read_text(encoding="utf-8")
-    assert "'atlasStudio.mapGrid'" in extras
+    assert "'cartovox.mapGrid'" in extras
     assert "hudButton('btn-map-grid'" in extras
     settings = (WEB / "app-settings.js").read_text(encoding="utf-8")
-    assert "'atlasStudio.mapGrid'" in settings
+    assert "'cartovox.mapGrid'" in settings
 
 
 def test_the_grid_overlay_hides_through_the_attribute_an_svg_honours():
@@ -126,7 +126,7 @@ def test_the_grid_overlay_hides_through_the_attribute_an_svg_honours():
       };
       const win = { localStorage: { getItem() { return null; }, setItem() {} },
         addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false }),
-        AtlasStudioState: {} };
+        CartoVoxState: {} };
       const api = extras.create ? extras.create(doc, win) : null;
       if (!api) { process.stdout.write(JSON.stringify({skipped: true})); }
       else {

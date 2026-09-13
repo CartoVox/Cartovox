@@ -1,9 +1,9 @@
-Atlas Studio @VERSION@ - portable Linux x86-64 build
+CartoVox @VERSION@ - portable Linux x86-64 build
 =====================================================
 
 This archive is for Slackware 15.0 and other non-Debian x86-64 Linux systems.
 It is built against a glibc @GLIBC_BASELINE@ compatibility baseline. Do not
-replace your system glibc and do not add a private glibc just for Atlas Studio.
+replace your system glibc and do not add a private glibc just for CartoVox.
 
 Run it
 ------
@@ -13,9 +13,9 @@ Run it
    directory.
 2. In a terminal, enter the extracted directory.
 3. Run ./check-runtime.sh to identify any missing graphics libraries.
-4. Run ./atlas-studio to start Atlas Studio.
+4. Run ./run-cartovox to start CartoVox.
 
-The bundle is relocatable. Keep the Atlas Studio directory beside the two
+The bundle is relocatable. Keep the CartoVox directory beside the two
 shell scripts and do not run the inner executable by itself.
 
 System requirements
@@ -34,9 +34,9 @@ What it changes
 ---------------
 
 Running the portable bundle does not install a system package and does not
-write into /usr. Atlas Studio stores its generated worlds, settings, beta key,
-logs, and update downloads in ~/.local/share/atlas-studio unless you explicitly
+write into /usr. CartoVox stores its generated worlds, settings, beta key,
+logs, and update downloads in ~/.local/share/cartovox unless you explicitly
 override the application data directory.
 
 The app is an unsigned invited-test build. Obtain installers and access keys
-only from the official Atlas Studio community and verify the release checksum.
+only from the official CartoVox community and verify the release checksum.

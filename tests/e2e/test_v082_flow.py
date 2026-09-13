@@ -62,7 +62,7 @@ def test_reading_keeps_coastline_controls_open(atlas_page):
     page.locator('#import-viewer-apply').click()
     assert page.locator('#import-viewer').is_visible()
     page.locator('#import-viewer-close').click()
-    assert not page.locator('#import-viewer').is_visible()
+    page.locator('#import-viewer').wait_for(state='hidden')
 
 
 def test_geojson_import_opens_inspection(atlas_page):

@@ -1,4 +1,4 @@
-/* Atlas Studio layered whole-world render controller. */
+/* CartoVox layered whole-world render controller. */
 (function attachAtlasRenderStudio(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

@@ -80,7 +80,12 @@ def post_tongue_preview(body: Mapping[str, Any]) -> JsonResponse:
 
 
 def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
-    """Read a thesis against the structured brief; suggest, never change."""
+    """Read a thesis against the structured brief; suggest, never change.
+
+    The author's Advanced changes and planet type come with the request so a
+    cue that names one of those can say whether it is already set, rather
+    than offering to apply something that is on already.
+    """
 
     thesis = body.get("thesis")
     if thesis is not None and not isinstance(thesis, str):
@@ -88,7 +93,11 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     if isinstance(thesis, str) and len(thesis) > 4000:
         return JsonResponse({"error": "A thesis is at most 4000 characters"}, 400)
     brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
-    return JsonResponse(read_thesis(thesis or "", brief))
+    settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
+    profile = body.get("planet_profile")
+    profile = str(profile) if isinstance(profile, str) else None
+    return JsonResponse(read_thesis(thesis or "", brief, settings=settings,
+                                    planet_profile=profile))
 
 
 def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:

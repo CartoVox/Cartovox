@@ -195,9 +195,20 @@ HOME = {
     "btn-render-save-recipe": "MODE:render",
     "btn-render-art-direction-apply": "MODE:render",
     "btn-render-art-direction-preview": "MODE:render",
+    "btn-render-showcase-apply": "MODE:render",
+    "btn-render-showcase-compare": "MODE:render",
+    "btn-render-showcase-retain": "MODE:render",
     "render-contour-interval": "MODE:render",
     "render-art-direction": "MODE:render",
     "render-art-direction-objects": "MODE:render",
+    "render-showcase-brief": "MODE:render",
+    "render-showcase-coherence": "MODE:render",
+    "render-showcase-direction": "MODE:render",
+    "render-showcase-objects": "MODE:render",
+    "render-showcase-readability": "MODE:render",
+    "render-showcase-review-panel": "MODE:render",
+    "render-showcase-usefulness": "MODE:render",
+    "render-showcase-verdict": "MODE:render",
     "render-filter": "MODE:render",
     "render-grid-step": "MODE:render",
     "render-import-recipe": "MODE:render",
@@ -481,6 +492,7 @@ HOME = {
     "btn-dl-robinson": "MODE:export",
     "btn-dl-mollweide": "MODE:export",
     "btn-dl-equal-earth": "MODE:export",
+    "btn-dl-gott": "MODE:export",
     "btn-dl-svg": "MODE:export",
     "btn-dl-vector-zip": "MODE:export",
     "btn-dl-geojson": "MODE:export",
@@ -494,6 +506,8 @@ HOME = {
 
     # --- globe -----------------------------------------------------------
     "btn-toggle-spin": "NESTED:globe-panel",
+    "btn-globe-mode": "NESTED:globe-panel",
+    "btn-globe-background": "NESTED:globe-panel",
     "btn-reset-globe": "NESTED:globe-panel",
 
     # --- reached from Create, present here for the preview flow ----------
@@ -586,11 +600,11 @@ STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
 
 def test_the_layout_guard_sits_below_the_desktop_windows_own_floor():
-    """Not a phone breakpoint: Atlas is a desktop application.
+    """Not a phone breakpoint: CartoVox is a desktop application.
 
     `desktop/launcher.py` refuses a window narrower than 960px, so the
     floating layout always applies in the app itself. The guard exists for the
-    other way Atlas is used -- served to a browser, where a window can be any
+    other way CartoVox is used -- served to a browser, where a window can be any
     width at all -- and it has to stay below the shell's floor, or the app
     could open into the stacked fallback.
     """
@@ -629,7 +643,7 @@ def test_the_dock_ramp_is_not_scoped_to_a_width():
     principled. Measured, it was worse -- Parchment Light went from 37
     failing pairs to 59 -- because below the breakpoint the workspace has no
     designed layout at all, an unstyled column that already fails 22 pairs in
-    Atlas Dark. The packaged window cannot go below 960px wide, so that
+    CartoVox Dark. The packaged window cannot go below 960px wide, so that
     layout wants designing, not a second token list.
     """
     source = re.sub(r"/\*.*?\*/", "", STYLES, flags=re.S)
@@ -937,12 +951,12 @@ def test_the_choice_survives_a_reload_and_a_reset_clears_it():
     brings the planet back -- which is why it is CLEAR rather than RETAIN in
     the storage-ownership table.
     """
-    assert "PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible'" in PANEL_JS
+    assert "PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible'" in PANEL_JS
     assert "storage.setItem(PLANET_VISIBLE_KEY" in PANEL_JS
     assert "catch (_error)" in PANEL_JS[
         PANEL_JS.index("function planetIsVisible"):PANEL_JS.index("function applyPlanetVisibility")]
     settings = (ROOT / "web" / "app-settings.js").read_text(encoding="utf-8")
-    assert "'atlasStudio.worldPlanetVisible'," in settings
+    assert "'cartovox.worldPlanetVisible'," in settings
 
 
 def test_showing_the_planet_again_tells_the_renderer_to_resize():

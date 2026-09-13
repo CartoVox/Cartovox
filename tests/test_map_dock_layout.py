@@ -8,17 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture(scope="module")
-def browser():
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as pw:
-        try:
-            instance = pw.chromium.launch(headless=True)
-        except playwright.Error as exc:
-            if "Executable doesn't exist" in str(exc):
-                pytest.skip("Playwright Chromium is not installed")
-            raise
-        yield instance
-        instance.close()
+def browser(playwright_browser):
+    return playwright_browser
 
 
 @pytest.fixture

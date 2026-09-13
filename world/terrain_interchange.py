@@ -1,6 +1,6 @@
 """Bounded GeoJSON coastlines and Z-up OBJ/STL terrain interchange.
 
-Meshes use X east, Y north, Z elevation in source units (metres in Atlas).
+Meshes use X east, Y north, Z elevation in source units (metres in CartoVox).
 Imports sample the upper surface; holes outside triangles become ocean.
 """
 from __future__ import annotations
@@ -194,7 +194,7 @@ def mesh_bytes(elevation, kind: str):
     vertices, faces = terrain_mesh(elevation)
     if kind == 'obj':
         output = io.StringIO()
-        output.write('# Atlas terrain: X east, Y north, Z up; metres; open surface\n')
+        output.write('# CartoVox terrain: X east, Y north, Z up; metres; open surface\n')
         np.savetxt(output, vertices, fmt='v %.9g %.9g %.9g')
         np.savetxt(output, faces + 1, fmt='f %d %d %d')
         data = output.getvalue().encode()
@@ -205,7 +205,7 @@ def mesh_bytes(elevation, kind: str):
         dtype = np.dtype([('normal', '<f4', (3,)), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')])
         records = np.zeros(len(faces), dtype=dtype)
         records['normal'], records['vertices'] = normals, triangles
-        data = b'Atlas terrain; metres; X east Y north Z up; open surface'.ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
+        data = b'CartoVox terrain; metres; X east Y north Z up; open surface'.ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
     return data
 
 

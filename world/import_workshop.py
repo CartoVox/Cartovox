@@ -1,8 +1,8 @@
-"""Bring your own map: see what Atlas read before it builds a world on it.
+"""Bring your own map: see what CartoVox read before it builds a world on it.
 
 Importing a map already works. What it does not do is *show its working*. An
 author picks a file and the next thing they see is a finished planet, so if
-Atlas read their coastline wrongly — took the label ink for mountains, or the
+CartoVox read their coastline wrongly — took the label ink for mountains, or the
 sea for land because the image was inverted — they discover it several minutes
 later in the shape of a world they did not draw.
 
@@ -81,15 +81,15 @@ INTENTS = {
                             "These need a data export."},
     "borders": {"label": "Realm borders",
                 "from_image": False,
-                "note": "Atlas grows realms from travel cost and hearths. "
+                "note": "CartoVox grows realms from travel cost and hearths. "
                         "Imported borders need a data export."},
     "routes": {"label": "Roads and routes",
                "from_image": False,
-               "note": "Atlas routes roads over the terrain it ends up with. "
+               "note": "CartoVox routes roads over the terrain it ends up with. "
                        "Imported routes need a data export."},
 }
 
-#: Every layer Atlas rebuilds on top of an imported surface, in pipeline
+#: Every layer CartoVox rebuilds on top of an imported surface, in pipeline
 #: order. Listed so an author knows what is theirs and what is derived.
 REBUILT_LAYERS = (
     ("climate", "Insolation, winds, currents, temperature and rainfall"),
@@ -415,7 +415,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
                 "confidence": round(confidence, 3),
                 "reason": (
                     f"A finished colour map with {significant_colours} major "
-                    "colour families. Atlas will infer the ocean palette and "
+                    "colour families. CartoVox will infer the ocean palette and "
                     "ignore political fills, labels and drawn detail."),
                 "saturation": round(saturation, 3),
                 "blue_water_share": round(blue_water, 4),
@@ -439,7 +439,7 @@ def detect_kind(source: Mapping[str, Any]) -> Dict[str, Any]:
             "confidence": 0.55,
             "reason": (
                 f"A complex illustrated map with {significant_colours} major "
-                "colour families, but no strong blue-water convention. Atlas "
+                "colour families, but no strong blue-water convention. CartoVox "
                 "will start from the dominant edge colour; check the preview."),
             "saturation": round(saturation, 3),
             "blue_water_share": round(blue_water, 4),
@@ -696,7 +696,7 @@ def apply_operations(source: Mapping[str, Any],
                 applied.append({"op": name, "axis": int(axis)})
             elif name == "roll":
                 # Moving the seam, which is what an author wants when their
-                # map is centred on a different meridian from Atlas's.
+                # map is centred on a different meridian from CartoVox's.
                 by = int(step.get("columns", 0))
                 field = np.roll(field, by, axis=1)
                 if rgb is not None:
@@ -813,7 +813,7 @@ def preview(source: Mapping[str, Any],
             ocean_sensitivity: float = 0.22,
             width: int = PREVIEW_WIDTH,
             height: int = PREVIEW_HEIGHT) -> Dict[str, Any]:
-    """What Atlas would read from this file, before it builds anything.
+    """What CartoVox would read from this file, before it builds anything.
 
     Reports the coastline it infers and the drainage that would run on it, so
     an inverted image or a mistaken sea level is caught here rather than
@@ -870,7 +870,7 @@ def preview(source: Mapping[str, Any],
         "land_mask": land,
         "_trace_land": trace_land,
         "elevation": elevation,
-        "note": ("This is what Atlas reads, not what it will build. Every "
+        "note": ("This is what CartoVox reads, not what it will build. Every "
                  "layer below the surface is re-simulated on it. The land "
                  "share and landmass count below are the two numbers worth "
                  "checking before you commit."),
@@ -990,7 +990,7 @@ def _drainage(elevation: np.ndarray, land: np.ndarray) -> Dict[str, Any]:
         "largest_catchment_cells": int(accumulation[land].max()),
         "largest_catchment_share_of_land": round(
             float(accumulation[land].max() / land_cells), 4),
-        "note": ("Drainage on the surface as read. Atlas cannot tell an "
+        "note": ("Drainage on the surface as read. CartoVox cannot tell an "
                  "inverted heightfield from a correct one — both drain "
                  "perfectly well — so check the coastline below is the way "
                  "round you drew it."),
@@ -1005,7 +1005,7 @@ def intent_report(requested: Sequence[str],
                   source_kind: str = "image") -> Dict[str, Any]:
     """Which of the author's intentions this file can actually carry.
 
-    Asked to preserve names or borders from a PNG, Atlas must say that the
+    Asked to preserve names or borders from a PNG, CartoVox must say that the
     file does not contain them rather than accepting the request and
     generating its own.
     """
@@ -1032,12 +1032,12 @@ def intent_report(requested: Sequence[str],
 
 
 def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
-    """Exactly what Atlas keeps from the file and what it re-simulates."""
+    """Exactly what CartoVox keeps from the file and what it re-simulates."""
     kept = ["The coastline you supplied"]
     if source_kind == "elevation-metres":
         kept.append("Your elevations, in metres")
     elif source_kind in ("heightfield", "hypsometric-map"):
-        kept.append("Your surface, mapped onto Atlas's height range")
+        kept.append("Your surface, mapped onto CartoVox's height range")
     else:
         kept.append("Nothing else — a flat mask has no surface, so relief is "
                     "borrowed from a generated world inside your coastline")
@@ -1047,7 +1047,7 @@ def rebuild_plan(source_kind: str = "image") -> Dict[str, Any]:
                     for stage, detail in REBUILT_LAYERS],
         "note": ("Everything in the second list is solved on your terrain "
                  "rather than carried over. That is the point of importing "
-                 "into Atlas rather than drawing on top of it."),
+                 "into CartoVox rather than drawing on top of it."),
     }
 
 
@@ -1158,7 +1158,7 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
             "suggested": "region", "edge_land_share": round(edge_land, 4),
             "land_share": round(land_share, 4),
             "reason": ("The land sits inside the picture with water all round it: "
-                       "this reads as one region of a larger planet. Atlas can "
+                       "this reads as one region of a larger planet. CartoVox can "
                        "generate the rest of the world around it."),
         }
     return {

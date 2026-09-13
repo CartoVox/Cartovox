@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Freeze Atlas Studio and optionally create a native platform installer."""
+"""Freeze CartoVox and optionally create a native platform installer."""
 
 from __future__ import annotations
 
@@ -21,8 +21,8 @@ BUILD_ROOT = DESKTOP / ".build"
 PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
 APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
-SPEC = Path(__file__).with_name("atlas_studio.spec")
-NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "atlas-studio.nsi"
+SPEC = Path(__file__).with_name("cartovox.spec")
+NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "cartovox.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
 LINUX_PORTABLE_GLIBC = "2.28"
 LINUX_PYTHON_VERSION = (3, 12)
@@ -30,6 +30,7 @@ LINUX_PYTHON_VERSION = (3, 12)
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from desktop.legal import read_document
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
@@ -77,8 +78,8 @@ VSVersionInfo(
   ),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'Atlas Studio Project'),
-      StringStruct('FileDescription', 'Atlas Studio fantasy world generator'),
+      StringStruct('CompanyName', 'CartoVox Project'),
+      StringStruct('FileDescription', 'CartoVox fantasy world generator'),
       StringStruct('FileVersion', '{APP_VERSION}'),
       StringStruct('InternalName', '{APP_DISPLAY_NAME}'),
       StringStruct('OriginalFilename', '{APP_DISPLAY_NAME}.exe'),
@@ -228,6 +229,52 @@ def verify_frozen_analysis_sources(
     return bundled_root
 
 
+def verify_frozen_licence_documents(
+    output: Path, source_root: Path | None = None
+) -> Path:
+    """Require the shipped build to carry the licence it is distributed under.
+
+    `GET /api/legal` and the first-run gate both read these through
+    `world.paths.resource_path`. A build that drops them cannot show a tester
+    the terms, and `desktop.legal.read_document` returns None rather than
+    inventing text -- so the failure would surface as a licence page that
+    refuses to display. Catch it here instead, where the message names the
+    missing file.
+    """
+    output = Path(output)
+    source_root = Path(source_root) if source_root is not None else ROOT
+    if output.suffix.lower() == ".app":
+        bundled_root = output / "Contents" / "Resources"
+    else:
+        bundled_root = output.parent / "_internal"
+
+    missing: list[str] = []
+    changed: list[str] = []
+    for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+        source = source_root / name
+        if not source.is_file():
+            missing.append(name)
+            continue
+        bundled = bundled_root / name
+        if not bundled.is_file():
+            missing.append(name)
+            continue
+        if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
+                bundled.read_bytes()).digest():
+            changed.append(name)
+    if missing or changed:
+        details = []
+        if missing:
+            details.append("missing: " + ", ".join(missing))
+        if changed:
+            details.append("changed: " + ", ".join(changed))
+        raise RuntimeError(
+            "Frozen licence document verification failed ("
+            + "; ".join(details) + ")"
+        )
+    return bundled_root
+
+
 def verify_frozen_build_provenance(
     output: Path, source: Path = PROVENANCE_BUILD_DIR,
 ) -> Path:
@@ -272,7 +319,7 @@ def prepare_windows_build_output() -> None:
         blocked = error.filename or str(output)
         raise RuntimeError(
             f"Windows cannot remove the previous build file: {blocked}. "
-            "Close Atlas Studio, including any background Atlas Studio.exe "
+            "Close CartoVox, including any background CartoVox.exe "
             "process, then retry the build. If no app is running, check this "
             "file's permissions or security-software lock. Compilation has "
             "not started; the installer was not rebuilt."
@@ -317,6 +364,7 @@ def freeze() -> Path:
         raise FileNotFoundError(f"PyInstaller did not create {output}")
     verify_frozen_web_assets(output)
     verify_frozen_analysis_sources(output)
+    verify_frozen_licence_documents(output)
     verify_frozen_build_provenance(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
@@ -330,7 +378,7 @@ def _macos_installer() -> Path:
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     architecture = macos_architecture_tag()
     destination = INSTALLER_DIST / (
-        f"Atlas-Studio-{APP_VERSION}-macOS-{architecture}.dmg"
+        f"CartoVox-{APP_VERSION}-macOS-{architecture}.dmg"
     )
     staging = BUILD_ROOT / "dmg-staging"
     if staging.exists():
@@ -338,6 +386,18 @@ def _macos_installer() -> Path:
     staging.mkdir(parents=True)
     try:
         shutil.copytree(app, staging / app.name, symlinks=True)
+        # Put the terms beside the app in the mounted image, so they are
+        # readable before anything is dragged to Applications. The bundle
+        # already carries both files (see cartovox.spec) and the installed
+        # app presents the same agreement at first launch; this is the copy a
+        # user sees while deciding whether to install.
+        for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
+            source = ROOT / name
+            if not source.is_file():
+                raise FileNotFoundError(
+                    f"{name} is missing; refusing to build an installer "
+                    "without licence terms")
+            shutil.copy2(source, staging / name)
         os.symlink("/Applications", staging / "Applications")
         run([
             "hdiutil", "create",
@@ -373,8 +433,8 @@ def _windows_installer() -> Path:
     if not makensis:
         raise RuntimeError("NSIS makensis is required to build the Windows installer")
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
-    destination = INSTALLER_DIST / f"Atlas-Studio-{APP_VERSION}-Windows-Setup.exe"
-    icon = BUILD_ROOT / "icons" / "AtlasStudio.ico"
+    destination = INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Windows-Setup.exe"
+    icon = BUILD_ROOT / "icons" / "CartoVox.ico"
     if not icon.is_file():
         raise FileNotFoundError(f"Generate the application icon first: {icon}")
     run([
@@ -383,8 +443,27 @@ def _windows_installer() -> Path:
         f"/DSOURCE_DIR={source}",
         f"/DOUTPUT_FILE={destination}",
         f"/DICON_FILE={icon}",
+        f"/DLICENSE_FILE={windows_license_text()}",
         str(NSIS_SCRIPT),
     ])
+    return destination
+
+
+def windows_license_text() -> Path:
+    """Write the EULA as the plain text NSIS' licence page requires.
+
+    Generated from the same `EULA.md` the application serves, so the terms a
+    Windows user accepts at install time are the terms the installed app shows.
+    A build that cannot read the agreement fails here rather than producing an
+    installer with no licence page.
+    """
+    text = read_document("eula")
+    if not text:
+        raise RuntimeError("EULA.md is missing or unreadable; refusing to build "
+                           "an installer without licence terms")
+    destination = BUILD_ROOT / "EULA.txt"
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(text, encoding="utf-8")
     return destination
 
 
@@ -396,30 +475,36 @@ def stage_linux_package(source: Path, staging: Path, architecture: str) -> Path:
     """
     if staging.exists():
         shutil.rmtree(staging)
-    payload = staging / "opt" / "atlas-studio"
+    payload = staging / "opt" / "cartovox"
     payload.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, payload, symlinks=True)
 
-    binary = staging / "usr" / "bin" / "atlas-studio"
+    binary = staging / "usr" / "bin" / "cartovox"
     desktop_entry = (
-        staging / "usr" / "share" / "applications" / "atlas-studio.desktop"
+        staging / "usr" / "share" / "applications" / "cartovox.desktop"
     )
     icon = (
         staging / "usr" / "share" / "icons" / "hicolor" / "512x512"
-        / "apps" / "atlas-studio.png"
+        / "apps" / "cartovox.png"
     )
     control_dir = staging / "DEBIAN"
-    for directory in (binary.parent, desktop_entry.parent, icon.parent, control_dir):
+    # Debian Policy requires the copyright file under /usr/share/doc/<pkg>.
+    # Nothing shipped one before, so an installed package carried no licence
+    # at all -- including no notice of the GPL-3.0 Qt components on Linux.
+    docs_dir = staging / "usr" / "share" / "doc" / "cartovox"
+    for directory in (binary.parent, desktop_entry.parent, icon.parent,
+                      control_dir, docs_dir):
         directory.mkdir(parents=True, exist_ok=True)
 
-    shutil.copy2(LINUX_INSTALLER / "atlas-studio", binary)
-    shutil.copy2(LINUX_INSTALLER / "atlas-studio.desktop", desktop_entry)
+    shutil.copy2(LINUX_INSTALLER / "cartovox", binary)
+    shutil.copy2(LINUX_INSTALLER / "cartovox.desktop", desktop_entry)
+    shutil.copy2(LINUX_INSTALLER / "copyright", docs_dir / "copyright")
     for script_name in ("postinst", "postrm"):
         shutil.copy2(LINUX_INSTALLER / script_name, control_dir / script_name)
         (control_dir / script_name).chmod(0o755)
     binary.chmod(0o755)
 
-    generated_icon = BUILD_ROOT / "icons" / "AtlasStudio.png"
+    generated_icon = BUILD_ROOT / "icons" / "CartoVox.png"
     if not generated_icon.is_file():
         from desktop.build.make_icons import generate_icons
 
@@ -451,7 +536,7 @@ def _linux_installer() -> Path:
     release_arch, package_arch = linux_architecture_tags()
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     destination = INSTALLER_DIST / (
-        f"Atlas-Studio-{APP_VERSION}-Linux-{release_arch}.deb"
+        f"CartoVox-{APP_VERSION}-Linux-{release_arch}.deb"
     )
     destination.unlink(missing_ok=True)
     staging = stage_linux_package(
@@ -469,14 +554,14 @@ def stage_linux_portable(source: Path, staging: Path) -> Path:
     The Debian package remains the convenient choice on Debian-family
     desktops.  This bundle deliberately avoids package-manager assumptions so
     Slackware and other glibc distributions can extract it anywhere and run
-    Atlas without installing or replacing the system C library.
+    CartoVox without installing or replacing the system C library.
     """
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
     shutil.copytree(source, staging / APP_DISPLAY_NAME, symlinks=True)
 
-    launcher = staging / "atlas-studio"
+    launcher = staging / "run-cartovox"
     diagnostic = staging / "check-runtime.sh"
     readme = staging / "README.txt"
     shutil.copy2(LINUX_INSTALLER / "portable-launcher", launcher)
@@ -504,7 +589,7 @@ def _linux_portable() -> Path:
     verify_frozen_linux_python(executable)
     release_arch, _package_arch = linux_architecture_tags()
     bundle_name = (
-        f"Atlas-Studio-{APP_VERSION}-Linux-{release_arch}-"
+        f"CartoVox-{APP_VERSION}-Linux-{release_arch}-"
         f"glibc{LINUX_PORTABLE_GLIBC}-portable"
     )
     staging = stage_linux_portable(
@@ -556,7 +641,7 @@ def main() -> int:
 
     if args.check_release_tag:
         validate_release_tag(args.check_release_tag)
-        print(f"Release tag matches Atlas Studio {APP_VERSION}")
+        print(f"Release tag matches CartoVox {APP_VERSION}")
         return 0
 
     if not args.skip_freeze:

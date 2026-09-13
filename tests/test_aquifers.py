@@ -1,6 +1,6 @@
 """Groundwater as bodies with geometry, not as a number per cell.
 
-Atlas already solved `substrate_permeability` and `groundwater_storage_mm`,
+CartoVox already solved `substrate_permeability` and `groundwater_storage_mm`,
 both scalars. Neither answers the question an author has: where the water is,
 how much of it there is, and whether that city on the dry plain has any
 business existing.

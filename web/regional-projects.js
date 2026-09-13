@@ -35,8 +35,8 @@
       ownedListeners.push({ target, type, handler, options });
     }
 
-const REGIONAL_PROJECT_DRAFT_PREFIX = 'atlasStudio.regionalProjectDraft.';
-const REGIONAL_ROUTE_DRAFT_PREFIX = 'atlasStudio.regionalRouteDraft.';
+const REGIONAL_PROJECT_DRAFT_PREFIX = 'cartovox.regionalProjectDraft.';
+const REGIONAL_ROUTE_DRAFT_PREFIX = 'cartovox.regionalRouteDraft.';
 
 function regionalProjectElements() {
   return {

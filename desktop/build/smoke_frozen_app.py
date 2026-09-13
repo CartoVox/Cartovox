@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a frozen Atlas Studio runtime and verify it as an installed product.
+"""Start a frozen CartoVox runtime and verify it as an installed product.
 
 The smoke checks (Phase 6.2 / 10.2 packaged smoke) run against the executable
 exactly as an author would launch it, with an isolated data root:
@@ -36,7 +36,7 @@ from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[2]
-STARTED_RE = re.compile(r"Atlas Studio started at (http://127\.0\.0\.1:\d+)")
+STARTED_RE = re.compile(r"CartoVox started at (http://127\.0\.0\.1:\d+)")
 SESSION_TOKEN_RE = re.compile(
     br'<meta name="atlas-session-token" content="([^"]+)">'
 )
@@ -50,10 +50,11 @@ RUNTIME_ASSETS = {
     "vendor/three.min.js": "application/javascript; charset=utf-8",
     "vendor/atlas-editor.min.js": "application/javascript; charset=utf-8",
     "vendor/fonts/Inter-Variable.ttf": "font/ttf",
+    "vendor/fonts/Inter-Variable.woff2": "font/woff2",
 }
 FIXTURE_WORLD_ID = "world_professionalization"
 # A folder name that is not ASCII on purpose: worlds must open from it.
-NON_ASCII_DATA_DIRNAME = "Atlas Stüdio — 世界 ✓"
+NON_ASCII_DATA_DIRNAME = "CartoVox Stüdio — 世界 ✓"
 
 
 def _start_url(log_path: Path) -> str | None:
@@ -76,10 +77,10 @@ def wait_for_start_url(
         return_code = process.poll()
         if return_code is not None:
             raise RuntimeError(
-                f"Frozen Atlas Studio exited before startup (status {return_code})"
+                f"Frozen CartoVox exited before startup (status {return_code})"
             )
         time.sleep(0.1)
-    raise TimeoutError(f"Frozen Atlas Studio did not start within {timeout:.1f}s")
+    raise TimeoutError(f"Frozen CartoVox did not start within {timeout:.1f}s")
 
 
 def fetch_asset(base_url: str, relative: str) -> tuple[bytes, str]:
@@ -128,12 +129,40 @@ def verify_checklist_endpoint(base_url: str, html: bytes) -> None:
         raise RuntimeError("Frozen setup-guide endpoint returned no preflight")
 
 
+def verify_legal_endpoint(base_url: str, source_root: Path) -> None:
+    """Prove the packaged build carries the licence it was distributed under.
+
+    `GET /api/legal` reads EULA.md and THIRD-PARTY-NOTICES.md through
+    `world.paths.resource_path`. A frozen build that dropped them from the
+    bundle would still start, and would show a tester an empty licence gate --
+    so the packaged smoke test asks for both, requires each to be a full
+    document with a version, and checks that the default document is the
+    agreement itself. Byte equality with the checkout is enforced earlier, at
+    build time, by `verify_frozen_licence_documents`.
+    """
+    for key, filename in (("eula", "EULA.md"),
+                          ("third-party-notices", "THIRD-PARTY-NOTICES.md")):
+        payload = fetch_json(base_url, f"api/legal?document={key}", timeout=10.0)
+        text = payload.get("text")
+        if not isinstance(text, str) or len(text) < 1000:
+            raise RuntimeError(f"Frozen build served no {filename}")
+        if not payload.get("version") or not payload.get("effective_date"):
+            raise RuntimeError(f"Frozen build served {filename} without a version")
+
+    source = source_root / "EULA.md"
+    if not source.is_file():
+        raise RuntimeError("EULA.md is missing from the source checkout")
+    if "End User License Agreement" not in fetch_json(
+            base_url, "api/legal", timeout=10.0)["text"]:
+        raise RuntimeError("Frozen build served the wrong licence document")
+
+
 def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
     html, content_type = fetch_asset(base_url, "")
     if content_type != "text/html; charset=utf-8":
         raise RuntimeError(f"Unexpected dashboard content type: {content_type!r}")
-    if b"<title>Atlas Studio</title>" not in html:
-        raise RuntimeError("Frozen dashboard did not serve the Atlas Studio shell")
+    if b"<title>CartoVox</title>" not in html:
+        raise RuntimeError("Frozen dashboard did not serve the CartoVox shell")
 
     for relative, expected_type in RUNTIME_ASSETS.items():
         payload, content_type = fetch_asset(base_url, relative)
@@ -146,6 +175,7 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
             raise RuntimeError(f"Frozen runtime changed {relative}")
 
     verify_checklist_endpoint(base_url, html)
+    verify_legal_endpoint(base_url, source_web.parent)
     # Exercise the packaged OpenCV extension, not just its Python import.
     outline = fetch_json(base_url, "api/world-canvas/detect-outline",
                          token=session_token(html), timeout=10.0, body={
@@ -340,9 +370,9 @@ def smoke_frozen_app(
         environment = os.environ.copy()
         environment.update(
             {
-                "ATLAS_STUDIO_DATA_DIR": str(data_root),
-                "ATLAS_STUDIO_BETA_GATE": "0",
-                "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
+                "CARTOVOX_DATA_DIR": str(data_root),
+                "CARTOVOX_BETA_GATE": "0",
+                "CARTOVOX_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
                 "MPLCONFIGDIR": str(state / "matplotlib"),
             }
         )
@@ -354,7 +384,7 @@ def smoke_frozen_app(
             stderr=subprocess.DEVNULL,
         )
         try:
-            log_path = data_root / "logs" / "atlas-studio.log"
+            log_path = data_root / "logs" / "cartovox.log"
             base_url = wait_for_start_url(process, log_path, timeout)
             run_verifications(base_url, source_web, data_root, world_dir,
                               expected_version)
@@ -367,13 +397,13 @@ def smoke_frozen_app(
                     process.kill()
                     process.wait(timeout=5)
                     raise RuntimeError(
-                        "Frozen Atlas Studio did not shut down cleanly on SIGTERM")
+                        "Frozen CartoVox did not shut down cleanly on SIGTERM")
             else:
                 status = process.returncode
         # A clean shutdown exits 0 (smoke mode) or by the terminate signal.
         if status not in (0, -15, 143, 15, 0xC000013A & 0xFFFFFFFF, 1):
             raise RuntimeError(
-                f"Frozen Atlas Studio exited with status {status}")
+                f"Frozen CartoVox exited with status {status}")
         verify_library_survives(world_dir)
         return base_url
     finally:
@@ -399,7 +429,7 @@ def main() -> int:
         args.executable, args.source_web, args.timeout,
         keep_data=args.keep_data, long_path=args.long_path)
     print(
-        "Frozen Atlas Studio served matching local assets, reported a healthy "
+        "Frozen CartoVox served matching local assets, reported a healthy "
         f"bridge and version, opened the compact fixture, exported a backup, "
         f"and shut down cleanly from {base_url}"
     )

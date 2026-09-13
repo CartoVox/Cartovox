@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_health_and_browser_identity_are_minimal_and_versioned():
     assert read.get_health() == JsonResponse({
-        "status": "ok", "app": "Atlas Studio",
+        "status": "ok", "app": "CartoVox",
     })
     assert read.get_app_info() == JsonResponse({
         "name": read.APP_DISPLAY_NAME,

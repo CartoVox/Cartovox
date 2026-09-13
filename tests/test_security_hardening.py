@@ -102,7 +102,7 @@ class EndpointGuardTests(unittest.TestCase):
             for line in source.splitlines()
             if "os.path.join(worlds_dir(), world_id" in line
             and "``" not in line  # the docstring naming the old mistake
-            # /api/generate mints its own id with create_world_identity(), so
+            # /api/generate mints its own id with create_world_identity(worlds_root), so
             # that one join never sees a request-supplied value.
             and not line.strip().startswith("out_dir =")
         ]
@@ -115,11 +115,11 @@ class EndpointGuardTests(unittest.TestCase):
         source = (REPO / "studio_routes" / "jobs.py").read_text(
             encoding="utf-8")
         block = source.split("def post_generate(")[1]
-        minted = block.index("world_id = create_world_identity()")
+        minted = block.index("world_id = create_world_identity(worlds_root)")
         joined = block.index("out_dir = os.path.join(worlds_root, world_id)")
         self.assertLess(
             minted, joined,
-            "the generate out_dir must come from create_world_identity()",
+            "the generate out_dir must come from create_world_identity(worlds_root)",
         )
 
     def test_resimulate_validates_its_world_before_starting_work(self):
@@ -179,7 +179,7 @@ class MarkdownRenderingTests(unittest.TestCase):
         ids = [payload["id"] for payload in payloads]
         self.assertEqual(len(ids), len(set(ids)), "payload ids must be unique")
         self.assertIn("imported", self.payload_matrix["threat_model"].lower())
-        self.assertIn(".atlas", self.payload_matrix["threat_model"])
+        self.assertIn(".cartovox", self.payload_matrix["threat_model"])
         categories = {payload["category"] for payload in payloads}
         self.assertTrue({
             "active-nodes", "namespaces", "attributes", "url-schemes",
@@ -213,7 +213,7 @@ class MarkdownRenderingTests(unittest.TestCase):
             }
             metadata = {
                 "schema_version": 1,
-                "format": "atlas-project-backup",
+                "format": "cartovox-project-backup",
                 "source_world_id": manifest["id"],
             }
             with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -377,7 +377,7 @@ class InlineHandlerEscapingTests(unittest.TestCase):
 
 
 class OfflineAssetTests(unittest.TestCase):
-    """Atlas must not fetch executable code from a third party."""
+    """CartoVox must not fetch executable code from a third party."""
 
     def setUp(self):
         self.index = (REPO / "web" / "index.html").read_text(encoding="utf-8")
@@ -394,23 +394,23 @@ class OfflineAssetTests(unittest.TestCase):
         self.assertIn("vendor/three.min.js", self.index)
         self.assertIn("atlas:startup-failed", self.index)
         self.assertIn('id="atlas-startup-error"', self.index)
-        self.assertIn("Reload Atlas Studio", self.index)
+        self.assertIn("Reload CartoVox", self.index)
 
     def test_dashboard_asset_mime_types_do_not_depend_on_the_windows_registry(self):
         with mock.patch.object(
             studio.mimetypes, "guess_type", return_value=("text/plain", None)
         ) as platform_guess:
             self.assertEqual(
-                studio.static_content_type("C:/Atlas/web/app.js"),
+                studio.static_content_type("C:/CartoVox/web/app.js"),
                 "application/javascript; charset=utf-8",
             )
             self.assertEqual(
-                studio.static_content_type("C:/Atlas/web/vendor/three.min.js"),
+                studio.static_content_type("C:/CartoVox/web/vendor/three.min.js"),
                 "application/javascript; charset=utf-8",
             )
             self.assertEqual(
                 studio.static_content_type(
-                    "C:/Atlas/web/vendor/fonts/Inter-Variable.ttf"
+                    "C:/CartoVox/web/vendor/fonts/Inter-Variable.ttf"
                 ),
                 "font/ttf",
             )
@@ -424,7 +424,7 @@ class OfflineAssetTests(unittest.TestCase):
             )
 
     def test_the_dashboard_requests_nothing_from_the_network(self):
-        # Not just scripts. Atlas fetched three webfonts from Google on every
+        # Not just scripts. CartoVox fetched three webfonts from Google on every
         # launch, which told a third party each time the app was opened and
         # left an offline machine waiting on a stylesheet.
         loaded = re.findall(
@@ -447,13 +447,26 @@ class OfflineAssetTests(unittest.TestCase):
             "Newsreader-Italic-Variable.ttf": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792",
             "Cinzel-Variable.ttf": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
         }
+        # WOFF2 conversions of the same files: every glyph and axis, less
+        # than half the bytes. They are what the browser actually loads.
+        expected_woff2 = {
+            "Inter-Variable.woff2": "35e2ad0a8572099e74b390e1f7ba31ee5d1d8393e88418dc2ca8dae3b12abf39",
+            "Newsreader-Variable.woff2": "8fd11a940a645467c2adc6504eaa693de9fbfe744cb9db1577edfe1f52db2144",
+            "Newsreader-Italic-Variable.woff2": "bd937fed3e78cf14a0d583e4c5dfb22e0a9954e752628ffee36b178dd36583f5",
+            "Cinzel-Variable.woff2": "e89c74f119ede3ebc752d35d77b8551f558cf9c88755c9a11a7a49d8f3714d73",
+        }
         font_dir = REPO / "web" / "vendor" / "fonts"
         self.assertEqual(styles.count("@font-face"), len(expected_fonts))
-        for name, expected_digest in expected_fonts.items():
-            asset = font_dir / name
-            self.assertTrue(asset.is_file(), f"{name} must ship with the dashboard")
-            self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), expected_digest)
-            self.assertIn(f"url('vendor/fonts/{name}')", styles)
+        for table in (expected_fonts, expected_woff2):
+            for name, expected_digest in table.items():
+                asset = font_dir / name
+                self.assertTrue(asset.is_file(), f"{name} must ship with the dashboard")
+                self.assertEqual(hashlib.sha256(asset.read_bytes()).hexdigest(), expected_digest)
+                self.assertIn(f"url('vendor/fonts/{name}')", styles)
+        for name in expected_woff2:
+            stem = name.removesuffix(".woff2")
+            # WOFF2 is offered first; the TrueType original is the fallback.
+            self.assertLess(styles.index(f"{stem}.woff2"), styles.index(f"{stem}.ttf"))
         for family in ("Inter", "Newsreader", "Cinzel"):
             license_text = (font_dir / f"OFL-{family}.txt").read_text(encoding="utf-8")
             self.assertIn("SIL OPEN FONT LICENSE Version 1.1", license_text)

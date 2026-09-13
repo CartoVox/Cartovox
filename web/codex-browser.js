@@ -1,5 +1,5 @@
 /*
- * Atlas Studio Codex browser.
+ * CartoVox Codex browser.
  *
  * Lore may arrive through an imported project, so this module owns the inert
  * Markdown sanitization boundary as well as Codex navigation and search.
@@ -412,7 +412,7 @@
       if (!state.activeWorldId) {
         announce(
           'unavailable', 'Writing import needs a saved world',
-          'Generate or open a committed world before bringing writing into Atlas.');
+          'Generate or open a committed world before bringing writing into CartoVox.');
         return;
       }
       if (!file || typeof fetcher !== 'function') return;
@@ -510,7 +510,7 @@
         if (!state.activeWorldId) {
           announce(
             'unavailable', 'Writing import needs a saved world',
-            'Generate or open a committed world before bringing writing into Atlas.');
+            'Generate or open a committed world before bringing writing into CartoVox.');
           return;
         }
         elements.writingImportFile?.click?.();

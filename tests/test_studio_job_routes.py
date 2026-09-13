@@ -167,7 +167,7 @@ def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
     assert "1 custom setting" in spec.first_line and "quick" in spec.first_line
     conflict = spec.exclusive_conflict("world_other", {"progress": 5})
     assert conflict["status"] == "generation_in_progress"
-    assert "Atlas builds one world at a time" in conflict["error"]
+    assert "CartoVox builds one world at a time" in conflict["error"]
     with patch("world.job_runners.run_generation") as run:
         spec.runner("handle")
     generation = run.call_args.args[1]
@@ -189,14 +189,32 @@ def test_resimulate_and_erosion_validate_before_launching(tmp_path):
                        {"seed": "many"})
     assert bad.status == 400 and bad.body["error"] == "Seed must be a whole number"
 
-    response, launcher = _dispatch(
+    # A client whose seed disagrees with the world's is stale, not right.
+    stale_seed, launcher = _dispatch(
         tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
         {"seed": 5, "overrides": {"elevation_nudges": [1, 2]},
          "active_revision": "r0002"})
+    assert stale_seed.status == 409
+    assert stale_seed.body["reason"] == "seed_mismatch"
+    assert stale_seed.body["seed"] == 991 and launcher.launches == []
+
+    response, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
+        {"seed": 991, "overrides": {"elevation_nudges": [1, 2]},
+         "active_revision": "r0002"})
     assert response.status == 200
     assert response.body["override_strategy"] == "append"
+    assert response.body["seed"] == 991
+    assert launcher.launches[0].seed == 991
+    assert launcher.launches[0].cancellable is True
     assert launcher.launches[0].world_conflict["status"] == (
         "generation_in_progress")
+
+    # Omitting the seed uses the world's own, never a default.
+    omitted, launcher = _dispatch(
+        tmp_path, f"/api/worlds/{WORLD_ID}/resimulate",
+        {"overrides": {}, "active_revision": "r0002"})
+    assert omitted.status == 200 and launcher.launches[0].seed == 991
 
     bad, _ = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/erosion-lab/accept",
                        {"settings": "loud"})

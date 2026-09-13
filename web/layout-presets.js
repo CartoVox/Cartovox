@@ -1,5 +1,5 @@
 /*
- * Curated Atlas Studio layout presets.
+ * Curated CartoVox layout presets.
  *
  * This module is deliberately DOM-free. The dashboard shell remains the only
  * writer of visible state; this file owns the versioned preference contract,

@@ -95,6 +95,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
                 studio.MAX_JSON_BODY_BYTES, studio.MAX_SETTLEMENT_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
                 studio.MAX_TRACING_DRAFT_BODY_BYTES,
                 studio.MAX_OUTLINE_JSON_BODY_BYTES,
+                studio.MAX_WRITING_IMPORT_BODY_BYTES,
             }
             assert row["authorization"] == {
                 "policy": (
@@ -178,7 +179,7 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 157
+    assert len(actions) == 159
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {
@@ -257,7 +258,7 @@ def test_endpoint_contract_report_cli_is_reviewable(tmp_path):
         command + ["--format", "markdown"], cwd=ROOT, check=True,
         capture_output=True, text=True,
         env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
-    assert "# Atlas endpoint contract report" in markdown_run.stdout
+    assert "# CartoVox endpoint contract report" in markdown_run.stdout
     assert "| Frontend Without Endpoint | 0 |" in markdown_run.stdout
     assert "### Orphan Endpoints" in markdown_run.stdout
 

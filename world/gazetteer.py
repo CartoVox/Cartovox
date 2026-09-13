@@ -58,11 +58,12 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("oceans", "Ocean", "waters"),
     ("waters", "Sea or bay", "waters"),
     ("powers", "Place of power", "places"),
+    ("characters", "Character", "peoples"),
 )
 KIND_LABELS = {kind: label for kind, label, _group in KINDS}
 # Search order when scores tie: the things a writer names most often first.
 KIND_RANK = {
-    "cities": 0, "world": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
+    "characters": 0, "cities": 0, "world": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "cultures": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5,
 }
@@ -643,7 +644,8 @@ _INDEX_CACHE: Dict[str, Tuple[tuple, dict]] = {}
 def _stamp(world_dir: str) -> tuple:
     parts = []
     for name in ("world_summary.json", "world_lore.json", "physiography.json",
-                 os.path.join("codex", "_generated"), os.path.join("city_plans", "city_plans.json")):
+                 os.path.join("codex", "_generated"), os.path.join("city_plans", "city_plans.json"),
+                 os.path.join("codex", "characters")):
         try:
             parts.append(os.stat(os.path.join(world_dir, name)).st_mtime_ns)
         except OSError:
@@ -818,6 +820,17 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             "powers", f"P{index}", str(name), str(row.get("kind") or "place of power"),
             row.get("lat"), row.get("lon"),
             world.page_for("places_of_power", str(name))))
+
+    # Author-made characters: their pages in codex/characters.
+    try:
+        from .manuscript.characters import list_characters
+        for person in list_characters(world_dir):
+            fields = person.get("fields") or {}
+            bits = [fields.get("role"), fields.get("home"), fields.get("culture")]
+            entries.append(_entry("characters", person["id"], person["name"], " · ".join(bit for bit in bits if bit),
+                                  None, None, {"path": person["path"]}, person.get("aliases") or ()))
+    except Exception:  # noqa: BLE001 - a broken page must not hide the world
+        pass
 
     kinds = []
     counts: Dict[str, int] = {}
@@ -2435,6 +2448,39 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    from .manuscript.characters import list_characters
+    person = next((row for row in list_characters(world.dir) if row["id"] == fid), None)
+    if person is None:
+        raise KeyError(f"No character {fid!r} in this world")
+    fields = person.get("fields") or {}
+    subtitle = " · ".join(bit for bit in (fields.get("role"), fields.get("home")) if bit)
+    home_entry = None
+    if fields.get("home"):
+        index = build_gazetteer_index(world.dir)
+        wanted = str(fields["home"]).strip()
+        home_entry = next((row for row in index["entries"] if row["id"] == wanted
+                           or row["name"].casefold() == wanted.casefold()), None)
+    dossier = _base("characters", fid, person["name"], subtitle,
+                    home_entry["lat"] if home_entry else None, home_entry["lon"] if home_entry else None)
+    facts = []
+    if person.get("aliases"):
+        facts.append(_fact("Also called", ", ".join(person["aliases"]), "authored"))
+    for key, label in (("pronouns", "Pronouns"), ("role", "Role"), ("born", "Born"), ("realm", "Realm"),
+                       ("culture", "Culture"), ("tongue", "Tongue")):
+        if fields.get(key):
+            facts.append(_fact(label, fields[key], "authored"))
+    if home_entry:
+        facts.append(_fact("Home", home_entry["name"], "authored"))
+        dossier["related"] = [{"id": home_entry["id"], "name": home_entry["name"], "kind": home_entry["kind"],
+                               "kind_label": home_entry.get("kind_label")}]
+    elif fields.get("home"):
+        facts.append(_fact("Home", fields["home"], "authored"))
+    dossier["sections"].append(_section("person", "The person", facts))
+    dossier["pages"] = [{"path": person["path"], "title": person["name"]}]
+    return _finish(world, dossier)
+
+
 def build_gazetteer_entry(world_dir: str, entry_id: str) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it."""
     world = _World(world_dir)
@@ -2467,6 +2513,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str) -> Dict[str, Any]:
         return _sea_dossier(world, kind, fid)
     if kind == "powers":
         return _power_dossier(world, fid)
+    if kind == "characters":
+        return _character_dossier(world, fid)
     raise KeyError(f"Unknown gazetteer kind {kind!r}")
 
 

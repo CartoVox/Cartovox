@@ -1,6 +1,6 @@
 """The world's natural regions, derived rather than drawn.
 
-Atlas had realms (travel-cost territories grown from hearths) and regional
+CartoVox had realms (travel-cost territories grown from hearths) and regional
 lenses (windows an author chose). Neither answers "what are the natural
 regions of this world?" — the Broken Coast, the Ash Barrens. A realm is a
 polity and moves when the politics move; a natural region is the ground.

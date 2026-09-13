@@ -15,7 +15,7 @@ from studio_routes.parsers import (
     query_flag, query_value,
 )
 from studio_routes.request import resolve_world_directory
-from world.manifest import load_manifest, read_json
+from world.manifest import UnreadableProjectFile, load_manifest, read_json
 
 
 Query = Mapping[str, Sequence[str]]
@@ -488,12 +488,19 @@ def get_climate_why(_world_id: str, world_dir: str, query: Query,
 
 def get_cell(_world_id: str, world_dir: str, query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
+    from world.cell_data import WorldChangedError
     from world.cell_inspector import inspect_world_cell
 
     try:
         latitude = float(query_value(query, "lat", ""))
         longitude = float(query_value(query, "lon", ""))
-        return JsonResponse(inspect_world_cell(world_dir, latitude, longitude))
+        try:
+            cell = inspect_world_cell(world_dir, latitude, longitude)
+        except WorldChangedError:
+            # A completed edit may overlap the first read. Start a fresh read;
+            # never return the discarded values or retry unrelated failures.
+            cell = inspect_world_cell(world_dir, latitude, longitude)
+        return JsonResponse(cell)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     except FileNotFoundError as exc:
@@ -503,10 +510,14 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
 def get_edits(world_id: str, world_dir: str, _query: Query,
               _params: Mapping[str, str]) -> JsonResponse:
     from world.edit_schema import SCHEMA_VERSION, flatten_operations
+    from world.manifest import UnreadableProjectFile
     from world.override import get_world_overrides
 
     manifest = load_manifest(world_dir) or {}
-    overrides = get_world_overrides(world_dir)
+    try:
+        overrides = get_world_overrides(world_dir)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
     return JsonResponse({
         "schema_version": SCHEMA_VERSION,
         "world_id": world_id,
@@ -534,8 +545,25 @@ def get_maps(world_id: str, world_dir: str, _query: Query,
 def get_lore_overrides(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     from world.lore_override import get_lore_overrides
+    from world.manifest import UnreadableProjectFile
 
-    return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+    try:
+        return JsonResponse({"overrides": get_lore_overrides(world_dir)})
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+
+
+def unreadable_project_file(exc: UnreadableProjectFile) -> JsonResponse:
+    """The one answer for a project file that exists but cannot be parsed.
+
+    409 rather than 200-with-empty: the world is in a state the author has
+    to look at, and no editor should populate an empty form over it.
+    """
+    return JsonResponse({
+        "error": str(exc),
+        "reason": "unreadable_file",
+        "file": os.path.basename(getattr(exc, "path", "") or ""),
+    }, 409)
 
 
 def get_names(_world_id: str, world_dir: str, _query: Query,
@@ -885,9 +913,10 @@ def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
     from world.manuscript import search_book
 
     try:
+        flag = lambda name: str(query_value(query, name, "") or "").lower() in ("1", "true", "yes")  # noqa: E731
         return JsonResponse(search_book(
             world_dir, query_value(query, "book", ""),
-            query_value(query, "q", "")))
+            query_value(query, "q", ""), case=flag("case"), whole=flag("whole"), regex=flag("regex")))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 
@@ -967,6 +996,42 @@ def get_manuscript_continuity(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def get_manuscript_text(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """Every chapter of one book with text and version, for Insights."""
+    from world.manuscript import list_book_text
+
+    try:
+        return JsonResponse(list_book_text(world_dir, query_value(query, "book", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
+                                 _params: Mapping[str, str]) -> JsonResponse:
+    """What the world knows about a scene's place on its day."""
+    from world.manuscript.scene_context import scene_context
+
+    try:
+        return JsonResponse(scene_context(
+            world_dir, query_value(query, "location", ""), query_value(query, "day", None),
+            query_value(query, "hour", None), query_value(query, "from", None), query_value(query, "from_day", None)))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
+def get_manuscript_scene_map(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> JsonResponse:
+    """A relief crop around a scene's place, saved as an embeddable figure."""
+    from world.manuscript.scene_map import scene_map
+
+    try:
+        return JsonResponse(scene_map(world_dir, query_value(query, "location", ""),
+                                      query_value(query, "km", None), query_value(query, "sheet", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
 def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> RouteResponse:
     """One book in chapter order as docx, Markdown or a Scrivener package."""
@@ -1025,7 +1090,7 @@ def get_plate_preview(_world_id: str, world_dir: str, query: Query,
     """
     relative = urllib.parse.unquote(params.get("path", "")).replace("\\", "/")
     parts = [part for part in relative.split("/") if part]
-    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans")
+    if (len(parts) != 2 or parts[0] not in ("plates", "city_plans", "styles")
             or not parts[1].lower().endswith(".png") or ".." in parts[1]):
         return JsonResponse({"error": "Invalid preview path"}, 400)
     source = os.path.realpath(os.path.join(world_dir, parts[0], parts[1]))
@@ -1073,6 +1138,15 @@ def get_annotations(_world_id: str, world_dir: str, _query: Query,
 
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
+    return JsonResponse(world_plate_records(world_id, world_dir))
+
+
+def world_plate_records(world_id: str, world_dir: str) -> dict:
+    """Every drawn sheet of one world: plates, style renders, city plans.
+
+    Shared by the Atlas tab (one world) and the gallery (every world), so a
+    sheet is described the same way wherever it appears.
+    """
     plates = []
     plates_dir = os.path.join(world_dir, "plates")
     if os.path.isdir(plates_dir):
@@ -1118,6 +1192,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                     "key": key,
                     "file": filename,
                     "url": f"/api/worlds/{world_id}/styles/{key}",
+                    "preview_url": f"/api/worlds/{world_id}/plate-preview/styles/{filename}",
                 })
     summary = read_json(
         os.path.join(world_dir, "world_summary.json"), {}) or {}
@@ -1148,7 +1223,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 "preview_url": f"/api/worlds/{world_id}/plate-preview/{CITY_PLANS_DIR}/{filename}",
             })
     city_plan_count = sum(1 for row in plates if row.get("kind") == "city")
-    return JsonResponse({
+    return {
         "plates": plates,
         "styles": styles,
         "atlas_render": summary.get("atlas_render") or {},
@@ -1158,7 +1233,7 @@ def get_plates(world_id: str, world_dir: str, _query: Query,
                 (summary.get("cradles") or [])
                 and os.path.isfile(os.path.join(world_dir, "world_data.npz"))),
         },
-    })
+    }
 
 
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
@@ -1208,7 +1283,9 @@ def get_voxels(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
-def get_settlement_catalog(_world_id, world_dir, query, _params):
+def get_settlement_catalog(
+        _world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
     from world.settlement_context import catalog
     try:
         return JsonResponse(catalog(world_dir, query=query_value(query, 'q', ''), tier=query_value(query, 'tier', ''), offset=_integer_query(query,'offset','0'),limit=_integer_query(query,'limit','50')))
@@ -1216,7 +1293,9 @@ def get_settlement_catalog(_world_id, world_dir, query, _params):
         return JsonResponse({'error':str(error)},400)
 
 
-def get_settlement_context(world_id, world_dir, query, _params):
+def get_settlement_context(
+        world_id: str, world_dir: str, query: Query,
+        _params: Mapping[str, str]) -> JsonResponse:
     from world.settlement_context import settlement_context
     try:
         return JsonResponse(settlement_context(world_dir,world_id,query_value(query,'settlement',''),query_value(query,'season','annual')))
@@ -1320,6 +1399,12 @@ WORLD_READ_ROUTES = (
                  "manuscript/figures", get_manuscript_figures),
     _world_route("/api/worlds/{world_id}/manuscript/continuity",
                  "manuscript/continuity", get_manuscript_continuity),
+    _world_route("/api/worlds/{world_id}/manuscript/scene-context",
+                 "manuscript/scene-context", get_manuscript_scene_context),
+    _world_route("/api/worlds/{world_id}/manuscript/scene-map",
+                 "manuscript/scene-map", get_manuscript_scene_map),
+    _world_route("/api/worlds/{world_id}/manuscript/text",
+                 "manuscript/text", get_manuscript_text),
     _world_route("/api/worlds/{world_id}/manuscript/export",
                  "manuscript/export", get_manuscript_export),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",

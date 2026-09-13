@@ -1,4 +1,4 @@
-"""Bring your own map: see what Atlas read before it builds a world on it.
+"""Bring your own map: see what CartoVox read before it builds a world on it.
 
 Importing already worked; what it never did was show its working. An author
 picked a file and the next thing they saw was a finished planet, so a
@@ -405,7 +405,7 @@ class PreviewTests(unittest.TestCase):
         self.assertGreater(len(shares), 1)
 
     def test_the_drainage_note_does_not_claim_to_detect_inversion(self):
-        # Atlas cannot tell an inverted heightfield from a correct one; both
+        # CartoVox cannot tell an inverted heightfield from a correct one; both
         # drain perfectly well. Saying otherwise would be a false promise.
         source = iw.read_source(png_bytes(np.stack([height_map()] * 3, -1)),
                                 "t.png")

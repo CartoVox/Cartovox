@@ -132,6 +132,71 @@ def test_route_removal_excludes_the_pair_inside_the_least_cost_builder():
         settlement, [operation])[0]["status"] == "applied"
 
 
+def _two_hearth_world():
+    """Two hearths facing each other across flat, uniform ground."""
+    shape = (16, 32)
+    grid = Grid(shape[1], shape[0], 1000.0)
+    config = replace(CONFIG, build_realms=True, road_coarsen=1,
+                     n_minor_realms=0, wilderness_share=0.0,
+                     realm_max_cost=1.0e9)
+    civilization = SimpleNamespace(
+        cradles=[{"row": 8, "col": 4, "coast_distance_km": 9999.0,
+                  "suitability": 1.0, "nation_realm_name": "Vael"},
+                 {"row": 8, "col": 20, "coast_distance_km": 9999.0,
+                  "suitability": 1.0, "nation_realm_name": "Skell"}],
+        secondary=[])
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    return shape, grid, config, civilization, hydrology
+
+
+def _held(settlement, grid, points):
+    from world.drawn_rivers import polygon_mask
+    mask = polygon_mask(points, grid.w, grid.h)
+    inside = settlement.realm[mask]
+    return float((inside == 0).mean()) if inside.size else 0.0
+
+
+def test_a_drawn_border_makes_its_own_ground_cheap_and_a_rivals_dear():
+    # Two identical hearths on featureless ground split it down the middle.
+    # A border drawn well past the middle should move the frontier towards the
+    # rival -- without forcing it, and without touching a world nobody drew.
+    shape, grid, config, civilization, hydrology = _two_hearth_world()
+    # Vael's drawn country reaches well past the halfway line, and stays
+    # under 180 degrees wide so the seam unwrap cannot read it inside out.
+    points = [[-120.0, 70.0], [45.0, 70.0], [45.0, -70.0], [-120.0, -70.0]]
+    drawn = [{"name": "Vael", "colour": "#e4b85f", "points": points}]
+
+    plain = Settlements(grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+                        hydrology, np.zeros(shape, dtype=np.int16), civilization)
+    plain.build_realms()
+    bordered = Settlements(grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+                           hydrology, np.zeros(shape, dtype=np.int16), civilization,
+                           drawn_realms=drawn)
+    bordered.build_realms()
+
+    before, after = _held(plain, grid, points), _held(bordered, grid, points)
+    assert before < 0.7, "the frontier falls near the midpoint without a border"
+    assert after > 0.85, (before, after)
+    # The rival still exists; a border is a price, not a wall.
+    assert int((bordered.realm == 1).sum()) > 0
+
+    # A world nobody drew on is untouched by any of this.
+    ignored = Settlements(grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+                          hydrology, np.zeros(shape, dtype=np.int16), civilization,
+                          drawn_realms=[])
+    ignored.build_realms()
+    assert np.array_equal(ignored.realm, plain.realm)
+
+    # And the knob turns it off without removing the drawing.
+    off = Settlements(grid, replace(config, drawn_realm_hold=0.0),
+                      np.zeros(shape), np.ones(shape, dtype=bool), hydrology,
+                      np.zeros(shape, dtype=np.int16), civilization,
+                      drawn_realms=drawn)
+    off.build_realms()
+    assert np.array_equal(off.realm, plain.realm)
+
+
 def test_realm_preview_and_replay_move_one_band_but_protect_places(tmp_path):
     shape, realm = _saved_world(tmp_path)
     feature_id = "settlement:realm:0:2-3"

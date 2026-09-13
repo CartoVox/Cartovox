@@ -410,7 +410,7 @@ def svg_document(appearance, width, height):
     from . import map_paint
     root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width), "height": str(height),
                               "viewBox": f"0 0 {width} {height}"})
-    ET.SubElement(root, "desc").text = ("Atlas author decorations; not simulated terrain or settlement data. "
+    ET.SubElement(root, "desc").text = ("CartoVox author decorations; not simulated terrain or settlement data. "
                                         "Apply the composition global filter after combining layers.")
     defs = ET.SubElement(root, "defs")
     assets = {a["id"]: a for a in appearance.get("assets", [])}

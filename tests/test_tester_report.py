@@ -176,7 +176,7 @@ def test_the_report_says_what_it_withheld(world):
 
 
 def test_the_report_admits_it_cannot_redact_the_testers_own_prose(world):
-    """Atlas can withhold what it collected. It cannot withhold what you typed."""
+    """CartoVox can withhold what it collected. It cannot withhold what you typed."""
     report = tr.build(world, observed="Anoren's north coast is wrong")
     markdown = tr.to_markdown(report)
     assert "included exactly as you typed it" in markdown

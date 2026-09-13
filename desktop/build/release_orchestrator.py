@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build, stage, verify, and publish an Atlas Studio desktop release.
+"""Build, stage, verify, and publish a CartoVox desktop release.
 
 The orchestrator is deliberately resumable.  Each platform can build and upload
 its own native artifact from the same tagged source commit; any machine with the
@@ -214,7 +214,7 @@ def release_notes_source(context: ReleaseContext) -> Path:
     text = source.read_text(encoding="utf-8")
     if context.version not in text.splitlines()[0]:
         raise ReleaseError(
-            f"The first release-notes line must identify Atlas Studio {context.version}"
+            f"The first release-notes line must identify CartoVox {context.version}"
         )
     return source
 
@@ -421,7 +421,7 @@ def start_release(
     notes = prepare_release_notes(
         context, source_commit, persist=not runner.dry_run
     )
-    title = f"CURRENT TESTER BUILD — Atlas Studio {context.tag}"
+    title = f"CURRENT TESTER BUILD — CartoVox {context.tag}"
     info = release_info(context, runner) if not runner.dry_run else None
     if info is not None:
         if not info.get("isDraft"):
@@ -525,18 +525,18 @@ def current_platform_asset_names(
         raise ReleaseError("--portable is valid only for the Linux build")
     if system == "darwin":
         if machine not in {"arm64", "aarch64"}:
-            raise ReleaseError("Atlas Studio releases support Apple Silicon macOS only")
-        return [f"Atlas-Studio-{version}-macOS-arm64.dmg"]
+            raise ReleaseError("CartoVox releases support Apple Silicon macOS only")
+        return [f"CartoVox-{version}-macOS-arm64.dmg"]
     if system == "windows":
         if machine not in {"amd64", "x86_64"}:
-            raise ReleaseError("Atlas Studio Windows releases require x64 Windows")
-        return [f"Atlas-Studio-{version}-Windows-Setup.exe"]
+            raise ReleaseError("CartoVox Windows releases require x64 Windows")
+        return [f"CartoVox-{version}-Windows-Setup.exe"]
     if system == "linux":
         if machine not in {"amd64", "x86_64"}:
-            raise ReleaseError("Atlas Studio Linux releases require x64 Linux")
+            raise ReleaseError("CartoVox Linux releases require x64 Linux")
         if portable:
             return [portable_linux_name(version)]
-        return [f"Atlas-Studio-{version}-Linux-x64.deb"]
+        return [f"CartoVox-{version}-Linux-x64.deb"]
     raise ReleaseError(f"Unsupported release platform: {system}")
 
 
@@ -608,7 +608,7 @@ def build_current_platform(
             [
                 sys.executable,
                 ROOT / "desktop" / "build" / "verify_linux_compat.py",
-                ROOT / "desktop" / "dist" / "app" / "Atlas Studio",
+                ROOT / "desktop" / "dist" / "app" / "CartoVox",
                 "--max-glibc",
                 "2.28",
             ],
@@ -753,7 +753,7 @@ def finalize_release(
             "--repo",
             context.repository,
             "--pattern",
-            "Atlas-Studio-*",
+            "CartoVox-*",
             "--dir",
             context.download_dir,
             "--clobber",
@@ -777,7 +777,7 @@ def finalize_release(
     complete = ensure_remote_draft(context, runner)
     verify_remote_assets(complete, complete_assets, expected_names=complete_names)
 
-    title = f"CURRENT TESTER BUILD — Atlas Studio {context.tag}"
+    title = f"CURRENT TESTER BUILD — CartoVox {context.tag}"
     runner.run(
         [
             "gh",
@@ -836,7 +836,7 @@ def finalize_release(
                     "--repo",
                     context.repository,
                     "--title",
-                    f"SUPERSEDED — Atlas Studio {resolved_previous}",
+                    f"SUPERSEDED — CartoVox {resolved_previous}",
                 ],
                 mutating=True,
             )
@@ -851,7 +851,7 @@ def finalize_release(
 
 def print_status(context: ReleaseContext, runner: Runner) -> None:
     state = load_release_state(context)
-    print(f"Atlas Studio {context.version} ({context.tag})")
+    print(f"CartoVox {context.version} ({context.tag})")
     print(f"Repository: {context.repository}")
     print(f"Local state: {state.status if state else 'not started'}")
     local_names = {path.name for path in staged_installer_assets(context)}

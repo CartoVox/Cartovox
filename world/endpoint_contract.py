@@ -1,4 +1,4 @@
-"""Governed contracts for Atlas Studio's local HTTP surface.
+"""Governed contracts for CartoVox's local HTTP surface.
 
 The compatibility dispatcher and declarative exact-route registry are the
 runtime sources of truth. This module inventories both, adds reviewed
@@ -17,6 +17,7 @@ from studio_routes.request import (
     MAX_JSON_BODY_BYTES,
     MAX_SETTLEMENT_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
+    MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
 )
@@ -252,6 +253,7 @@ SERVICE_OWNER_RULES = (
     ("/annotations", "world.annotations"),
     ("/plates", "world.plates"),
     ("/plate-preview/", "world.plates"),
+    ("/gallery", "world.gallery"),
     ("/city-plans", "world.city_plans"),
     ("/export/mercator", "world.projection"),
     ("/export/projection", "world.projection"),
@@ -417,6 +419,8 @@ def endpoint_contracts(studio_path: Path | None = None) -> list[dict[str, Any]]:
             max_body = MAX_TRACING_DRAFT_BODY_BYTES
         if accepts_body and pattern in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             max_body = MAX_OUTLINE_JSON_BODY_BYTES
+        if accepts_body and pattern.endswith("/writing/import"):
+            max_body = MAX_WRITING_IMPORT_BODY_BYTES
         contracts.append({
             "schema_version": ENDPOINT_CONTRACT_SCHEMA_VERSION,
             "id": route["identity"],

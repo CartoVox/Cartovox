@@ -35,15 +35,20 @@ def _tree(relative_path: str) -> ast.Module:
 
 def _save_call(relative_path: str) -> tuple[ast.Module, ast.Call]:
     tree = _tree(relative_path)
+    # The archive is written through `atomic_savez_compressed`, which takes
+    # the same keyword arguments as `np.savez_compressed` and renames the
+    # file into place only once every member is on disk.
     calls = [
         node for node in ast.walk(tree)
         if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "savez_compressed"
+        and ((isinstance(node.func, ast.Attribute)
+              and node.func.attr == "savez_compressed")
+             or (isinstance(node.func, ast.Name)
+                 and node.func.id == "atomic_savez_compressed"))
     ]
     if len(calls) != 1:
         raise AssertionError(
-            f"{relative_path} has {len(calls)} np.savez_compressed calls; "
+            f"{relative_path} has {len(calls)} archive write calls; "
             "the expression scanner needs one authoritative saved archive")
     return tree, calls[0]
 

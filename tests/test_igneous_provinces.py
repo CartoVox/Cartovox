@@ -2,7 +2,7 @@
 
 A hotspot track is the tail of a mantle plume. The head arrives first and far
 larger, and leaves flood basalt rather than a volcano — the Deccan and Siberian
-Traps. Atlas modelled the tail and not the head, which meant it had no way to
+Traps. CartoVox modelled the tail and not the head, which meant it had no way to
 express the single most narratively loaded geology there is.
 """
 

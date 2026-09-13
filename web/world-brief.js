@@ -1,4 +1,4 @@
-/* Atlas Studio authored World Brief form, starter catalog and autosave. */
+/* CartoVox authored World Brief form, starter catalog and autosave. */
 (function attachAtlasWorldBrief(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -22,8 +22,12 @@
       'brief-thesis', 'brief-must-have', 'brief-avoid',
     ]);
     const READING_DELAY_MS = 450;
+    /* How many cues of one kind stand open before the rest fold away. */
+    const VISIBLE_CUES = 4;
     /* Which control a thesis cue lands in. The archetype is the header
-       silhouette, not a brief select, so it goes through the preset path. */
+       silhouette, not a brief select, so it goes through the preset path.
+       The reading also sends each cue's own control id; this is the
+       fallback for a reply that predates it. */
     const CUE_CONTROLS = Object.freeze({
       'climate.temperature': 'brief-temperature',
       'climate.wetness': 'brief-wetness',
@@ -35,6 +39,28 @@
       'civilisation.density': 'brief-density',
       'hydrology.great_rivers': 'brief-rivers',
       'magic.prevalence': 'brief-magic',
+      'topology.land_fraction': 'brief-land',
+      'story_frame': 'brief-story-frame',
+    });
+    /* How each kind of cue is introduced, so a suggestion that moves the
+       planet or the Advanced sheet says so before it is applied. */
+    const CUE_GROUPS = Object.freeze([
+      { kind: 'brief', title: 'Your brief' },
+      { kind: 'planet', title: 'Planet type' },
+      { kind: 'setting', title: 'Advanced settings' },
+    ]);
+    /* What each collapsed constraint panel says about itself. A disclosure
+       that only says "Land & sea" makes the author open all three to find
+       out what the brief currently asks for; these read the answers back on
+       the summary line, so the whole brief is legible closed. */
+    const BRIEF_SUMMARIES = Object.freeze({
+      land: ['brief-geology-age', 'brief-coasts', 'brief-land', 'brief-mountains'],
+      climate: ['brief-temperature', 'brief-wetness', 'brief-seasons',
+        'brief-rivers'],
+      peoples: ['brief-density', 'brief-maritime', 'brief-magic',
+        'brief-magic-source', 'brief-magic-cost'],
+      languages: ['brief-family-relation', 'brief-family-min',
+        'brief-family-max', 'brief-name-length', 'brief-apostrophes'],
     });
 
     function copy(value) {
@@ -108,6 +134,39 @@
           });
       }
 
+      /* The label of what a select currently holds, shortened to the part
+         before its explanation: "Varied — Earth-like" reads as "Varied" on
+         a one-line summary. */
+      function chosenLabel(id) {
+        const node = doc.getElementById?.(id);
+        if (!node) return '';
+        const options = node.options || [];
+        const chosen = Array.from(options).find(
+          option => option.value === node.value) || options[node.selectedIndex];
+        const text = String(chosen?.textContent ?? chosen?.label ?? node.value);
+        return text.split(/\s+[—·(]/)[0].trim();
+      }
+
+      function renderGroupSummaries() {
+        Object.entries(BRIEF_SUMMARIES).forEach(([group, ids]) => {
+          const host = doc.querySelector?.(`[data-brief-summary="${group}"]`);
+          if (!host) return;
+          const tongues = (state.activeBrief?.naming?.tongues || []).length;
+          const parts = group === 'languages'
+            ? [chosenLabel('brief-family-relation'),
+               `${chosenLabel('brief-family-min')}–${
+                 chosenLabel('brief-family-max')} families`,
+               chosenLabel('brief-name-length') + ' names',
+               tongues ? `${tongues} tongue${tongues === 1 ? '' : 's'}` : '']
+            : ids.map(chosenLabel);
+          const summary = parts.filter(Boolean).join(' · ');
+          host.textContent = summary;
+          // The column is narrow enough to ellipsise four answers, so the
+          // whole line is always available on hover.
+          host.title = summary;
+        });
+      }
+
       function fill(brief) {
         if (!brief) return;
         // Dynamic language options must exist before restoring selections.
@@ -161,6 +220,7 @@
         setMany('brief-family-allowed', brief.naming?.allowed_families || []);
         setMany('brief-family-forbidden', brief.naming?.forbidden_families || []);
         syncFamilyRange();
+        renderGroupSummaries();
         set('brief-must-have', (brief.must_have || [])
           .map(value => typeof value === 'string' ? value : value.rule)
           .join(', '));
@@ -262,6 +322,7 @@
             .map(rule => ({ rule, priority: 'avoid' })),
         });
         save();
+        renderGroupSummaries();
         renderContract();
         return state.activeBrief;
       }
@@ -309,6 +370,36 @@
         }, READING_DELAY_MS);
       }
 
+      /* One cue, as the author reads it. A cue that moves several Advanced
+         fields says which, because "Apply" on an invisible sheet is a
+         promise the author cannot check. */
+      function renderCue(cue) {
+        const fields = Object.entries(cue.value || {})
+          .map(([field, value]) => `${field} → ${value}`).join(' · ');
+        // One line, ellipsised, with the whole list in the tooltip: the
+        // author can see what Apply writes without the reading turning into
+        // a settings sheet of its own.
+        const detail = cue.kind === 'setting'
+          ? `<small class="thesis-cue-fields" title="${escapeHtml(fields)}">${
+            escapeHtml(fields)}</small>`
+          : '';
+        const label = cue.field === 'must_have.continent_count'
+          ? (cue.current?.length ? 'Replace check' : 'Apply check') : 'Apply';
+        // An Advanced cue carries several fields, so the button addresses
+        // the cue by the control it names rather than by a single value.
+        const value = typeof cue.value === 'string'
+          ? ` data-thesis-value="${escapeHtml(cue.value)}"` : '';
+        return `
+          <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
+            <span>“${escapeHtml(cue.evidence)}” reads as ${escapeHtml(cue.label)}</span>
+            ${cue.agrees
+              ? '<em>set</em>'
+              : `<button type="button" class="text-btn" data-thesis-apply="${
+                escapeHtml(cue.field)}"${value}>${label}</button>`}
+            ${detail}
+          </li>`;
+      }
+
       function renderReading(host, data) {
         if (!host) return;
         const plan = data.search_contract || {};
@@ -316,8 +407,11 @@
         const measured = checks.filter(check => check.scored);
         const review = checks.filter(check => !check.scored);
         const method = measured.find(check => check.method)?.method;
+        // Open while the reading has nothing else to say; once cues fill
+        // the panel the checks are one click away rather than 265px of it.
         const searchContract = checks.length ? `
-          <details class="thesis-search-contract" open>
+          <details class="thesis-search-contract"${
+            (data.cues || []).length ? '' : ' open'}>
             <summary><strong>Search checks</strong> · ${measured.length} measurable · ${review.length} for your review</summary>
             <ul>${checks.map(check => `<li><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
@@ -327,6 +421,12 @@
             <p>${escapeHtml(plan.note || '')}</p>
             ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
           </details>` : '';
+        /* What CartoVox will not model is said out loud. Silence about a
+           second moon reads as agreement, and the author only finds out
+           when the finished world has one moon in it. */
+        const unsupported = (data.unsupported || []).length
+          ? `<ul class="thesis-unsupported">${data.unsupported.map(note =>
+            `<li>${escapeHtml(note)}</li>`).join('')}</ul>` : '';
         if (data.strength === 'empty') {
           host.innerHTML = '<p class="thesis-reading-empty">Two or three sentences: '
             + 'what the world is, what is scarce or contested, and what the map '
@@ -336,25 +436,33 @@
         }
         const strength = { thin: 'Thin', workable: 'Workable', strong: 'Strong' }[
           data.strength] || 'Read';
-        const cues = (data.cues || []).map(cue => `
-          <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}">
-            <span>“${escapeHtml(cue.evidence)}” reads as ${escapeHtml(cue.label)}</span>
-            ${cue.agrees
-              ? '<em>set</em>'
-              : `<button type="button" class="text-btn" data-thesis-apply="${
-                escapeHtml(cue.field)}" data-thesis-value="${escapeHtml(cue.value)}">${cue.field === 'must_have.continent_count'
-                  ? (cue.current?.length ? 'Replace check' : 'Apply check') : 'Apply'}</button>`}
-          </li>`).join('');
+        const all = data.cues || [];
+        const groups = CUE_GROUPS.map(group => {
+          const rows = all.filter(cue => (cue.kind || 'brief') === group.kind);
+          if (!rows.length) return '';
+          // A thesis that says a great deal produces a reading that says a
+          // great deal back, and the brief below it still has to be
+          // reachable. The first few stand; the rest are one click away and
+          // still applied by Apply all.
+          const rest = rows.slice(VISIBLE_CUES);
+          return `<li class="thesis-cue-group"><strong>${
+            escapeHtml(group.title)}</strong><ul class="thesis-cues">${
+            rows.slice(0, VISIBLE_CUES).map(renderCue).join('')}</ul>${
+            rest.length ? `<details class="thesis-cue-more"><summary>${
+              rest.length} more</summary><ul class="thesis-cues">${
+              rest.map(renderCue).join('')}</ul></details>` : ''}</li>`;
+        }).join('');
         const conflicts = Number(data.conflict_count) || 0;
         host.innerHTML = `
           <div class="thesis-reading-head">
             <strong>${strength} thesis</strong>
             <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
-              (data.cues || []).length} cue${(data.cues || []).length === 1 ? '' : 's'} read${
+              all.length} cue${all.length === 1 ? '' : 's'} read${
               conflicts ? ` · ${conflicts} differ${conflicts === 1 ? 's' : ''} from the controls` : ''}</span>
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
           </div>
-          ${cues ? `<ul class="thesis-cues">${cues}</ul>` : ''}
+          ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
+          ${unsupported}
           ${searchContract}
           ${(data.advice || []).length
             ? `<ul class="thesis-advice">${data.advice.map(line =>
@@ -370,7 +478,15 @@
           const response = await request('/api/brief/reading', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ thesis, brief: state.activeBrief || null }),
+            // The Advanced changes and the planet type go with the thesis so
+            // a cue that names one can say "set" instead of offering to
+            // apply something already on.
+            body: JSON.stringify({
+              thesis,
+              brief: state.activeBrief || null,
+              settings: context.settingsOverrides?.() || {},
+              planet_profile: context.planetProfile?.() || null,
+            }),
           });
           const data = await response.json();
           if (!initialized || version !== readingVersion) return null;
@@ -385,21 +501,46 @@
         }
       }
 
-      function applyCue(field, value) {
+      /* Applying a cue means writing it into the control that owns it —
+         never into a hidden shadow of the brief. A brief cue sets its
+         select, a planet cue presses its pill, and an Advanced cue writes
+         the fields into the settings sheet, where the override count and
+         the recipe pick them up exactly as if they had been typed there. */
+      async function applyCue(field, value) {
+        // A cue is addressed by the control it names. The reading holds the
+        // rest of it — which kind of control that is, and for an Advanced
+        // cue the several fields it sets.
+        return applyCueRow((lastReading?.cues || []).find(row => row.field === field
+          && (value === undefined || typeof row.value !== 'string'
+            || row.value === value))
+          || (value === undefined ? null : { field, value, kind: 'brief' }));
+      }
+
+      async function applyCueRow(cue) {
+        if (!cue) return false;
+        const field = cue.field;
         if (field === 'must_have.continent_count') {
-          const cue = lastReading?.cues?.find(row => row.field === field && row.value === value);
           const control = doc.getElementById?.('brief-must-have');
-          if (!cue || !control) return false;
+          if (!control) return false;
           const rules = control.value.split(',').map(rule => rule.trim()).filter(Boolean);
           const replaced = new Set(cue.replace_rules || []);
           control.value = [...new Set([...rules.filter(rule => !replaced.has(rule)),
             cue.label])].join(', ');
         } else if (field === 'topology.archetype') {
-          applyArchetype(value);
+          // A silhouette rebuilds the settings baseline, so it is awaited:
+          // it may ask the author first, and it may be declined.
+          if (await applyArchetype(cue.value) === false) return false;
+        } else if (cue.kind === 'planet') {
+          if (!context.applyPlanetProfile) return false;
+          await context.applyPlanetProfile(cue.value);
+        } else if (cue.kind === 'setting') {
+          if (!context.applySettings) return false;
+          context.applySettings(cue.value || {});
         } else {
-          const control = doc.getElementById?.(CUE_CONTROLS[field] || '');
+          const control = doc.getElementById?.(
+            cue.control || CUE_CONTROLS[field] || '');
           if (!control) return false;
-          control.value = value;
+          control.value = cue.value;
         }
         collect();
         updateOverrideCount();
@@ -408,10 +549,26 @@
         return true;
       }
 
-      function applyAllCues() {
-        (lastReading?.cues || [])
+      /* Order matters here, and only here. Choosing a silhouette or a planet
+         reloads the settings baseline for the new preset, which discards
+         Advanced changes — so those two go first and the Advanced cues land
+         on the sheet that will actually be generated from. Applied in text
+         order, an Apply all could silently throw away half of itself
+         depending on which sentence the author wrote first. */
+      function cueRank(cue) {
+        if (cue.kind === 'planet' || cue.field === 'topology.archetype') return 0;
+        return cue.kind === 'setting' ? 2 : 1;
+      }
+
+      async function applyAllCues() {
+        const pending = (lastReading?.cues || [])
           .filter(cue => !cue.agrees)
-          .forEach(cue => applyCue(cue.field, cue.value));
+          .map((cue, index) => ({ cue, index }))
+          .sort((a, b) => cueRank(a.cue) - cueRank(b.cue) || a.index - b.index);
+        // Each cue is carried by value: the reading is re-read after every
+        // apply, so looking them up again mid-loop would race it.
+        for (const row of pending) await applyCueRow(row.cue);
+        return pending.length;
       }
 
       function exampleThesis() {
@@ -507,6 +664,7 @@
         init,
         readThesis,
         applyCue,
+        applyAllCues,
         useExample,
         dispose,
         load,
@@ -515,6 +673,7 @@
         syncFamilyRange,
         collect,
         save,
+        renderGroupSummaries,
         state: () => ({
           activeBrief: copy(state.activeBrief),
           starters: copy(state.briefStarters || []),

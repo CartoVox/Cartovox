@@ -1,4 +1,4 @@
-"""Contract tests for Atlas Studio's shared interaction-state language."""
+"""Contract tests for CartoVox's shared interaction-state language."""
 
 import json
 from pathlib import Path

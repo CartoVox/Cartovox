@@ -1,0 +1,541 @@
+/* Manuscript binder: the books and chapters rail and what changes them.
+
+   Book and chapter lists, the structure commands (new, rename, move,
+   duplicate, trash, restore), writing import, chapter history and the
+   ordered exports. Every mutation flushes the open chapter first so a
+   rename or move never races a save. */
+(function attachAtlasManuscriptBinder(root, factory) {
+  const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const api = factory(text);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptBinder = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptBinderModule(Text) {
+  'use strict';
+
+  const { wordCount, formatWords, STATUS_LABELS } = Text;
+
+  function create(ctx) {
+    const { view, ids, hub, deps, el, listen } = ctx;
+    const { escapeHtml, announceInteraction, requestConfirmation, requestTextInput, openExternal, FileReaderClass } = deps;
+
+    const api = (...args) => hub.api(...args);
+    const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
+    const runCommand = (...args) => hub.runCommand(...args);
+    const structureChanged = (...args) => hub.structureChanged(...args);
+    const currentBook = (...args) => hub.currentBook(...args);
+    const flush = (...args) => hub.flush(...args);
+    const save = (...args) => hub.save(...args);
+    const openChapter = (...args) => hub.openChapter(...args);
+    const closeChapter = (...args) => hub.closeChapter(...args);
+    const rememberSelection = (...args) => hub.rememberSelection(...args);
+    const applyManuscript = (...args) => hub.applyManuscript(...args);
+    const clearDraft = (...args) => hub.clearDraft(...args);
+    const writeDraft = (...args) => hub.writeDraft(...args);
+    const setStatus = (...args) => hub.setStatus(...args);
+    const render = (...args) => hub.render(...args);
+    const buildReadView = (...args) => hub.buildReadView(...args);
+
+    // ------------------------------------------------------------------
+    // Books
+    // ------------------------------------------------------------------
+
+    async function newBook() {
+      if (!view.worldId) return null;
+      const title = await requestTextInput({
+        title: 'New book', description: 'A folder with this name is created in the codex vault.',
+        confirmLabel: 'Create book',
+      });
+      if (!title) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({ action: 'create_book', title });
+      if (!result) return null;
+      closeChapter();
+      view.bookId = result.book.id;
+      view.checks = null;
+      rememberSelection();
+      render();
+      return result.book;
+    }
+
+    async function renameBook() {
+      const book = currentBook();
+      if (!book) return null;
+      const title = await requestTextInput({
+        title: 'Rename book', initial: book.title, confirmLabel: 'Rename',
+        description: 'The vault folder is renamed with the book.',
+      });
+      if (!title || title === book.title) return null;
+      if (!await flush()) return null;
+      const openChapterId = view.chapter?.chapter || null;
+      const result = await runCommand({ action: 'rename_book', book: book.id, title });
+      if (!result) return null;
+      view.bookId = result.book.id;
+      structureChanged();
+      if (view.chapter) {
+        view.chapter.book = result.book.id;
+        rememberSelection();
+      }
+      render();
+      if (openChapterId && !view.chapter) await openChapter(result.book.id, openChapterId);
+      return result.book;
+    }
+
+    async function deleteBook() {
+      const book = currentBook();
+      if (!book) return null;
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Move to trash',
+        title: `Move “${book.title}” to the manuscript trash?`,
+        description: `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} and their history move to codex/novels/.trash inside the world folder. Nothing is deleted.`,
+        confirmLabel: 'Move to trash',
+      });
+      if (!confirmed) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({ action: 'delete_book', book: book.id });
+      if (!result) return null;
+      structureChanged();
+      closeChapter();
+      view.bookId = view.manuscript.books[0]?.id || null;
+      rememberSelection();
+      render();
+      const next = currentBook();
+      if (next?.chapters?.[0]) await openChapter(next.id, next.chapters[0].file);
+      return result;
+    }
+
+    async function selectBook(bookId) {
+      if (!bookId || bookId === view.bookId) return null;
+      if (!await flush()) return null;
+      closeChapter();
+      view.bookId = bookId;
+      view.checks = null;
+      view.bookSearch = '';
+      view.searchResults = null;
+      rememberSelection();
+      render();
+      const first = currentBook()?.chapters?.[0];
+      if (first) openChapter(bookId, first.file);
+      if (view.reading) buildReadView();
+      return currentBook();
+    }
+
+    // ------------------------------------------------------------------
+    // Chapters
+    // ------------------------------------------------------------------
+
+    async function newChapter() {
+      const book = currentBook();
+      if (!book) return null;
+      const title = await requestTextInput({
+        title: 'New chapter', description: 'A Markdown file with this name is created in the book folder.',
+        confirmLabel: 'Create chapter',
+      });
+      if (!title) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({
+        action: 'create_chapter', book: book.id, title,
+        after: view.chapter?.chapter || null,
+      });
+      if (!result) return null;
+      structureChanged();
+      const created = result.book.chapters.find(row => row.title === title)
+        || result.book.chapters.find(row => row.file.toLowerCase() === title.trim().toLowerCase());
+      render();
+      if (created) await openChapter(result.book.id, created.file);
+      return created || null;
+    }
+
+    function writingFileData(file) {
+      return new Promise((resolve, reject) => {
+        if (!FileReaderClass) {
+          reject(new Error('This browser cannot read local writing files.'));
+          return;
+        }
+        const reader = new FileReaderClass();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('The selected writing file could not be read.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setImportStatus(message, isError = false) {
+      const status = el(ids.importStatus);
+      if (!status) return;
+      status.textContent = message;
+      status.classList?.toggle?.('is-error', isError);
+    }
+
+    /* What the import found, before it writes anything. The chapter list is
+       the part that matters: a book that came apart wrongly is obvious in it
+       at a glance, where after the fact it is an editor full of the wrong
+       chapters and a long walk back. */
+    function confirmImport(file, plan, intoBook) {
+      const chapters = Array.isArray(plan.chapters) ? plan.chapters : [];
+      const count = Number(plan.chapter_count) || chapters.length;
+      const words = Number(plan.word_count) || 0;
+      const shown = chapters.slice(0, 8).map(
+        row => `  ${row.title} · ${Number(row.words).toLocaleString()} words`);
+      if (count > shown.length) shown.push(`  … and ${count - shown.length} more`);
+      const destination = intoBook
+        ? `It is added to “${intoBook.title}”, after the chapter you have open.`
+        : `They go into a new book of their own.`;
+      return requestConfirmation({
+        eyebrow: 'Import writing',
+        title: count === 1
+          ? `One chapter from ${file.name}`
+          : `${count} chapters from ${file.name}`,
+        description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
+          + `${destination} The original file is kept in the world either way.`,
+        confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
+      });
+    }
+
+    async function importChapter(file) {
+      const book = currentBook();
+      if (!view.worldId || !file) return null;
+      const button = el(ids.importWriting);
+      const input = el(ids.importFile);
+      if (button) button.disabled = true;
+      setImportStatus(`Importing ${file.name}…`);
+      try {
+        if (!await flush()) return null;
+        const dataUrl = await writingFileData(file);
+        const title = String(file.name || 'Imported writing').replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt)$/i, '');
+        const endpoint = `/api/worlds/${encodeURIComponent(view.worldId)}/writing/import`;
+        const send = extra => api(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'scrivener', filename: file.name, data_url: dataUrl,
+            chapter_title: title, book_title: title, ...extra,
+          }),
+        });
+
+        setImportStatus(`Reading ${file.name}…`);
+        const looked = await send({ preview: true });
+        if (!looked.ok) throw new Error(looked.body?.error || 'Writing import failed.');
+        const plan = looked.body?.preview || {};
+        // A file that comes apart into chapters is a book, and goes into one
+        // of its own. Only a single chapter joins whatever is already open —
+        // otherwise importing a sequel poured it into its predecessor, and
+        // said nothing about having done so.
+        const wholeBook = !book || (plan.chapter_count || 1) > 1;
+        if (!await confirmImport(file, plan, wholeBook ? null : book)) {
+          setImportStatus('Import cancelled; nothing was changed.');
+          return null;
+        }
+        setImportStatus(`Importing ${file.name}…`);
+        const result = await send({
+          book: wholeBook ? null : book.id,
+          create_book: wholeBook,
+          after: wholeBook ? null : (view.chapter?.chapter || null),
+        });
+        if (!result.ok) throw new Error(result.body?.error || 'Writing import failed.');
+        applyManuscript(result.body.manuscript);
+        if (result.body.book) view.bookId = result.body.book;
+        structureChanged();
+        const imported = Array.isArray(result.body.chapters) ? result.body.chapters : [];
+        const first = imported[0];
+        if (!first) throw new Error('The import finished without creating a chapter.');
+        setImportStatus(imported.length === 1
+          ? `Imported ${first.title}; the original file is preserved.`
+          : `Imported ${imported.length} chapters; the original file is preserved.`);
+        render();
+        if (first?.file) await openChapter(result.body.book || book?.id, first.file);
+        announceInteraction('completed',
+          imported.length === 1 ? 'Chapter imported' : `${imported.length} chapters imported`,
+          `${file.name} is now editable in this manuscript; CartoVox kept the original in the world.`);
+        return first;
+      } catch (error) {
+        setImportStatus(error?.message || 'Writing import failed.', true);
+        announceInteraction('failed', 'Writing not imported',
+          error?.message || 'The selected file could not be added to this book.');
+        return null;
+      } finally {
+        if (input) input.value = '';
+        if (button) button.disabled = !view.worldId;
+      }
+    }
+
+    async function renameChapter() {
+      if (!view.chapter) return null;
+      const title = await requestTextInput({
+        title: 'Rename chapter', initial: view.chapter.title, confirmLabel: 'Rename',
+        description: 'The chapter file and its history are renamed together.',
+      });
+      if (!title || title === view.chapter.title) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({
+        action: 'rename_chapter', book: view.bookId, chapter: view.chapter.chapter, title,
+      });
+      if (!result) return null;
+      structureChanged();
+      const renamed = result.book.chapters.find(row => row.title === title)
+        || result.book.chapters.find(row => row.file.toLowerCase() === title.trim().toLowerCase());
+      if (renamed) {
+        clearDraft(view.worldId, view.bookId, view.chapter.chapter);
+        view.chapter.chapter = renamed.file;
+        view.chapter.title = renamed.title;
+        rememberSelection();
+        writeDraft();
+      }
+      render();
+      return renamed || null;
+    }
+
+    async function deleteChapter() {
+      if (!view.chapter) return null;
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Move to trash',
+        title: `Move “${view.chapter.title}” to the manuscript trash?`,
+        description: 'The chapter and its history move to codex/novels/.trash inside the world folder. Nothing is deleted.',
+        confirmLabel: 'Move to trash',
+      });
+      if (!confirmed) return null;
+      if (!await flush()) return null;
+      const chapterId = view.chapter.chapter;
+      const result = await runCommand({
+        action: 'delete_chapter', book: view.bookId, chapter: chapterId,
+      });
+      if (!result) return null;
+      structureChanged();
+      clearDraft(view.worldId, view.bookId, chapterId);
+      closeChapter();
+      render();
+      const next = currentBook()?.chapters?.[0];
+      if (next) await openChapter(view.bookId, next.file);
+      return result;
+    }
+
+    async function moveChapter(direction) {
+      const book = currentBook();
+      if (!book || !view.chapter) return null;
+      const order = book.chapters.map(row => row.file);
+      const index = order.indexOf(view.chapter.chapter);
+      const target = index + direction;
+      if (index < 0 || target < 0 || target >= order.length) return null;
+      if (!await flush()) return null;
+      [order[index], order[target]] = [order[target], order[index]];
+      const result = await runCommand({ action: 'reorder', book: book.id, order });
+      render();
+      return result;
+    }
+
+    async function duplicateChapter() {
+      if (!view.chapter) return null;
+      const title = await requestTextInput({
+        title: 'Duplicate chapter', initial: `${view.chapter.title} copy`,
+        description: 'Copies the prose, synopsis, point of view, setting, labels, and notes.',
+        confirmLabel: 'Duplicate',
+      });
+      if (!title) return null;
+      if (!await flush()) return null;
+      const result = await runCommand({
+        action: 'duplicate_chapter', book: view.bookId,
+        chapter: view.chapter.chapter, title,
+      });
+      if (!result) return null;
+      structureChanged();
+      const created = result.book.chapters.find(row => row.title === title)
+        || result.book.chapters.find(row => row.file.toLowerCase() === title.trim().toLowerCase());
+      render();
+      if (created) await openChapter(result.book.id, created.file);
+      return created || null;
+    }
+
+    async function restoreTrashItem(item) {
+      if (!item) return null;
+      const result = await runCommand({ action: 'restore_trash', item });
+      if (!result) return null;
+      structureChanged();
+      const restored = result.restored || {};
+      if (restored.kind === 'book') {
+        closeChapter();
+        view.bookId = restored.book;
+        const first = currentBook()?.chapters?.[0];
+        render();
+        if (first) await openChapter(restored.book, first.file);
+      } else if (restored.kind === 'chapter') {
+        view.bookId = restored.book;
+        render();
+        await openChapter(restored.book, restored.chapter);
+      }
+      announceInteraction('completed', 'Writing restored',
+        restored.kind === 'book' ? 'The book is back in the manuscript.' : 'The chapter is back in its book.');
+      return restored;
+    }
+
+    async function restoreHistory(stamp) {
+      if (!view.chapter || !stamp) return null;
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/history', {
+          book: view.bookId, chapter: view.chapter.chapter, stamp,
+        }));
+      } catch (error) {
+        result = { ok: false, status: 0, body: { error: error.message } };
+      }
+      if (!result.ok) {
+        announceInteraction('failed', 'History copy not available',
+          result.body?.error || 'The copy could not be read.');
+        return null;
+      }
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Restore history',
+        title: 'Replace the editor text with this earlier copy?',
+        description: `The earlier copy has ${formatWords(result.body.words)}; the editor holds ${formatWords(wordCount(view.text))}. The current text is kept in history when the restore saves.`,
+        confirmLabel: 'Restore copy',
+      });
+      if (!confirmed) return null;
+      view.text = result.body.markdown || '';
+      setStatus('unsaved');
+      render();
+      writeDraft();
+      return save({ reason: 'restore' });
+    }
+
+    async function exportBook(format) {
+      const worldId = view.worldId;
+      const book = currentBook();
+      if (!book || !format) return null;
+      if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
+      const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
+      openExternal(url, '_self');
+      return url;
+    }
+
+    // ------------------------------------------------------------------
+    // Rendering
+    // ------------------------------------------------------------------
+
+    function renderBooks() {
+      const select = el(ids.bookSelect);
+      const books = view.manuscript?.books || [];
+      if (select) {
+        select.innerHTML = books.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === view.bookId ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+        select.disabled = books.length === 0;
+      }
+      const book = currentBook();
+      const bookWords = el(ids.bookWords);
+      if (bookWords) {
+        bookWords.textContent = book
+          ? (book.target_words
+            ? `${formatWords(book.words)} of ${Number(book.target_words).toLocaleString()}`
+            : formatWords(book.words))
+          : '';
+      }
+      for (const id of [ids.renameBook, ids.deleteBook, ids.newChapter, ids.export]) {
+        const control = el(id);
+        if (control) control.disabled = !book;
+      }
+      const newBook_ = el(ids.newBook);
+      if (newBook_) newBook_.disabled = !view.worldId;
+      const importWriting = el(ids.importWriting);
+      if (importWriting) importWriting.disabled = !view.worldId;
+    }
+
+    function renderChapters() {
+      const list = el(ids.chapterList);
+      if (!list) return;
+      const book = currentBook();
+      const rows = book?.chapters || [];
+      if (!book) {
+        list.innerHTML = '';
+        return;
+      }
+      if (!rows.length) {
+        list.innerHTML = '<li class="manuscript-chapter-empty">No chapters yet. Add the first one.</li>';
+        return;
+      }
+      list.innerHTML = rows.map((row, index) => {
+        const active = view.chapter && view.chapter.chapter === row.file;
+        const words = (active && !view.saving) ? wordCount(view.text) : row.words;
+        const target = Number(row.target_words || 0);
+        const progress = target ? Math.min(100, Math.round(words / target * 100)) : 0;
+        const labels = (row.labels || []).slice(0, 3);
+        return `<li><button type="button" class="manuscript-chapter${active ? ' active' : ''}"
+            data-chapter="${escapeHtml(row.file)}" aria-current="${active ? 'true' : 'false'}">
+          <span class="manuscript-chapter-index">${index + 1}</span>
+          <span class="manuscript-chapter-title">${escapeHtml(row.title)}</span>
+          <span class="manuscript-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${formatWords(words)}</span>
+          ${labels.length ? `<span class="manuscript-labels">${labels.map(label => `<span class="manuscript-label">${escapeHtml(label)}</span>`).join('')}</span>` : ''}
+          ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
+        </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
+          !active && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" title="Read this chapter beside the one you are writing">Open beside</button>` : ''}</li>`;
+      }).join('');
+    }
+
+    function renderTrash() {
+      const rows = view.manuscript?.trash || [];
+      const count = el(ids.trashCount);
+      if (count) count.textContent = rows.length ? `(${rows.length})` : '';
+      const list = el(ids.trashList);
+      if (!list) return;
+      list.innerHTML = rows.length ? rows.map(row => {
+        const detail = row.kind === 'book'
+          ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
+          : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
+        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button></li>`;
+      }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>';
+    }
+
+    function bind() {
+      listen(el(ids.bookSelect), 'change', event => { selectBook(event?.target?.value); });
+      listen(el(ids.newBook), 'click', () => { newBook(); });
+      listen(el(ids.importWriting), 'click', () => { el(ids.importFile)?.click?.(); });
+      listen(el(ids.importFile), 'change', event => {
+        const file = event?.target?.files?.[0];
+        if (file) importChapter(file);
+      });
+      listen(el(ids.renameBook), 'click', () => { renameBook(); });
+      listen(el(ids.deleteBook), 'click', () => { deleteBook(); });
+      listen(el(ids.newChapter), 'click', () => { newChapter(); });
+      listen(el(ids.renameChapter), 'click', () => { renameChapter(); });
+      listen(el(ids.duplicateChapter), 'click', () => { duplicateChapter(); });
+      listen(el(ids.deleteChapter), 'click', () => { deleteChapter(); });
+      listen(el(ids.moveUp), 'click', () => { moveChapter(-1); });
+      listen(el(ids.moveDown), 'click', () => { moveChapter(1); });
+      listen(el(ids.chapterList), 'click', async event => {
+        const beside = event?.target?.closest?.('[data-chapter-beside]');
+        if (beside && view.bookId) { hub.openChapterBeside?.(view.bookId, beside.dataset.chapterBeside); return; }
+        const scene = event?.target?.closest?.('[data-scene-jump]');
+        if (scene && view.bookId) {
+          const file = scene.dataset.sceneChapter;
+          if (file && view.chapter?.chapter !== file && !await openChapter(view.bookId, file)) return;
+          hub.jumpToScene?.(Number(scene.dataset.sceneJump));
+          return;
+        }
+        const button = event?.target?.closest?.('[data-chapter]');
+        if (!button || !view.bookId) return;
+        openChapter(view.bookId, button.dataset.chapter);
+      });
+      listen(el(ids.history), 'change', event => {
+        const stamp = event?.target?.value;
+        if (event?.target) event.target.value = '';
+        if (stamp) restoreHistory(stamp);
+      });
+      listen(el(ids.export), 'change', event => {
+        const format = event?.target?.value;
+        if (event?.target) event.target.value = '';
+        if (format) exportBook(format);
+      });
+      listen(el(ids.trashList), 'click', event => {
+        const button = event?.target?.closest?.('[data-restore-trash]');
+        if (button && !button.disabled) restoreTrashItem(button.dataset.restoreTrash);
+      });
+    }
+
+    const binder = {
+      newBook, renameBook, deleteBook, selectBook,
+      newChapter, importChapter, renameChapter, deleteChapter, moveChapter,
+      duplicateChapter, restoreTrashItem, restoreHistory, exportBook,
+      renderBooks, renderChapters, renderTrash,
+      bindBinder: bind,
+    };
+    Object.assign(hub, binder);
+    return binder;
+  }
+
+  return Object.freeze({ create });
+}));

@@ -80,7 +80,7 @@ def test_missing_release_dependency_fails_closed(monkeypatch):
 def _deterministic_sources(monkeypatch):
     dependencies = [{
         "name": "Runtime", "normalized_name": "runtime", "version": "1.2.3",
-        "scope": "runtime", "direct": True, "required_by": ["atlas-studio"],
+        "scope": "runtime", "direct": True, "required_by": ["cartovox"],
         "requires": [],
         "content_fingerprint": {
             "algorithm": "SHA-256", "value": "a" * 64,
@@ -109,7 +109,7 @@ def test_build_documents_are_deterministic_and_link_the_complete_sbom(monkeypatc
     assert record["source"] == {"commit": "1" * 40, "dirty": False}
     assert record["builder"]["node"] == "v24.0.0"
     assert record["expected_artifacts"] == [
-        f"Atlas-Studio-{APP_VERSION}-Windows-Setup.exe"]
+        f"CartoVox-{APP_VERSION}-Windows-Setup.exe"]
 
     encoded = (json.dumps(
         sbom, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
@@ -151,7 +151,7 @@ def test_frozen_provenance_is_byte_exact(tmp_path, monkeypatch):
     _deterministic_sources(monkeypatch)
     source = tmp_path / "source"
     provenance.write_build_provenance(source)
-    executable = tmp_path / "Atlas Studio" / "Atlas Studio.exe"
+    executable = tmp_path / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir(parents=True)
     executable.write_bytes(b"app")
     bundled = executable.parent / "_internal" / "build-provenance"
@@ -168,17 +168,21 @@ def test_frozen_provenance_is_byte_exact(tmp_path, monkeypatch):
 def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop/build/requirements.txt").read_text()
+    runtime_requirements = (root / "requirements.txt").read_text()
     constraints = (root / "desktop/build/constraints-py312.txt").read_text()
     dependabot = (root / ".github/dependabot.yml").read_text()
-    spec = (root / "desktop/build/atlas_studio.spec").read_text()
+    spec = (root / "desktop/build/cartovox.spec").read_text()
     desktop_workflow = (root / ".github/workflows/build-desktop.yml").read_text()
     portable_workflow = (
         root / ".github/workflows/build-linux-portable.yml").read_text()
     readme = (root / "README.md").read_text()
 
     assert "-c constraints-py312.txt" in requirements
+    assert any(line.startswith("pypdf")
+               for line in runtime_requirements.splitlines())
+    assert ("pypdf", "runtime") in provenance.DEPENDENCIES
     for dependency in (
-        "certifi", "matplotlib", "numpy", "Pillow", "pywebview",
+        "certifi", "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
         "PyInstaller", "PyQt6", "PyQt6-WebEngine",
     ):
         assert any(line.startswith(f"{dependency}==")
@@ -189,5 +193,11 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     assert desktop_workflow.count("from desktop.build.build_provenance import") == 3
     assert portable_workflow.count(
         "from desktop.build.build_provenance import") == 1
-    assert "never updated silently" in readme
-    assert "urgent security fix" in readme
+    # The release-dependency review policy lives in the installing reference,
+    # which is where install and build detail moved when the README was cut
+    # back to a product front door. The user-facing half of the same promise
+    # stays in the README: CartoVox reports updates and never applies one itself.
+    installing = (root / "docs/reference/installing.md").read_text()
+    assert "never updated silently" in installing
+    assert "urgent security fix" in installing
+    assert "never silently replaces itself" in readme

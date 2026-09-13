@@ -22,7 +22,7 @@ MAX_PAGES = 20
 
 
 def _cache_path() -> Path:
-    return data_root() / ".atlas-studio" / "release-notes.json"
+    return data_root() / ".cartovox" / "release-notes.json"
 
 
 def _published_notes(payload: list) -> dict:
@@ -39,7 +39,7 @@ def _published_notes(payload: list) -> dict:
             continue
         notes[version] = {
             "version": version,
-            "title": str(item.get("name") or f"Atlas Studio {version}"),
+            "title": str(item.get("name") or f"CartoVox {version}"),
             "body": body.strip(),
             "published_at": str(item.get("published_at") or ""),
             "prerelease": bool(item.get("prerelease")),
@@ -59,7 +59,7 @@ def _fetch_history() -> list:
             f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases"
             f"?per_page=100&page={page}",
             headers={"Accept": "application/vnd.github+json",
-                     "User-Agent": f"Atlas-Studio/{APP_VERSION}",
+                     "User-Agent": f"CartoVox/{APP_VERSION}",
                      "X-GitHub-Api-Version": "2022-11-28"},
         )
         with trusted_urlopen(request, timeout=min(6, remaining)) as response:

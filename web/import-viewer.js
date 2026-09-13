@@ -1,4 +1,4 @@
-/* Atlas Studio import viewer: zoom into an uploaded map, and trace a coastline
+/* CartoVox import viewer: zoom into an uploaded map, and trace a coastline
    over it by hand when the automatic reading is not acceptable. */
 (function attachAtlasImportViewer(root, factory) {
   'use strict';
@@ -355,7 +355,7 @@
         edges: null,
         detectionSize: { width: 1024, height: 512 },
         traceSummary: null,
-        landMask: '',             // the coastline Atlas read, as a mask data URL
+        landMask: '',             // the coastline CartoVox read, as a mask data URL
         view: { zoom: 1, x: 0, y: 0 },
         source: null,
         preview: null,
@@ -483,7 +483,7 @@
           } else if (state.tool === 'edit') {
             status.textContent = state.polygons.length
               ? 'Edit: click an outline to show its points. Drag open map to pan.'
-              : 'Nothing to edit yet: draw an outline, or press Auto trace to start from the coastline Atlas read.';
+              : 'Nothing to edit yet: draw an outline, or press Auto trace to start from the coastline CartoVox read.';
           } else if (state.polygons[state.selected]) {
             const kind = state.polygons[state.selected].kind === 'water' ? 'Water' : 'Land';
             status.textContent = `${kind} outline ${state.selected + 1} selected · Delete removes it · Edit reshapes it · click open map to deselect`;
@@ -716,7 +716,7 @@
         return true;
       }
 
-      /* Auto trace: the coastline Atlas read, as outlines to edit. It
+      /* Auto trace: the coastline CartoVox read, as outlines to edit. It
          replaces what is drawn; Undo brings that back. */
       async function autoTrace() {
         if (!state.landMask || state.tracing) return false;
@@ -1289,7 +1289,7 @@
           return kept;
         };
         return {
-          format: 'atlas-tracing-draft', version: 1, name: state.name,
+          format: 'cartovox-tracing-draft', version: 1, name: state.name,
           source_width: state.sourceWidth, source_height: state.sourceHeight,
           ...(includeImages ? { source_data_url: state.source.src } : {}),
           land_mask_data_url: state.landMask,

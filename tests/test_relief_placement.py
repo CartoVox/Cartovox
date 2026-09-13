@@ -1,6 +1,6 @@
 """Where borrowed relief gathers inside a coastline mask.
 
-A silhouette import has no heights; Atlas rescales the tectonic seed's
+A silhouette import has no heights; CartoVox rescales the tectonic seed's
 relief inside it. The interview lets the author say whether that relief
 should gather along the coasts, deep inland, or stay low. What these
 tests defend: the default placement is a no-op byte for byte, the coast

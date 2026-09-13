@@ -1,3 +1,46 @@
+Upcoming — in development
+
+Atlas Studio is now CartoVox. The name, the logo and every place the old name
+was written have changed together; the simulation, the worlds it builds and the
+Atlas plates it draws are untouched.
+
+## The application is now called CartoVox
+
+- New name and new artwork throughout: the window and browser-tab title, the
+  header mark, the home logo, the installers, the desktop entry and every
+  platform icon. The logo is supplied as two paintings, one for the dark theme
+  and one for the parchment theme, because the plate behind the gold belongs to
+  the drawing.
+- The dark theme is now called CartoVox Dark.
+- Installers and archives are named `CartoVox-<version>-…`. The macOS bundle
+  identifier is now `io.github.harsit14.cartovox`, so macOS treats this as a
+  new application rather than an update of Atlas Studio.
+- The portable Linux launcher is `./run-cartovox`, renamed so the script and the
+  `CartoVox` payload directory beside it cannot collide on a case-insensitive
+  filesystem.
+- The Atlas tab, Atlas plates, Atlas lettering and the illustrated-atlas
+  settings keep their names: those name the publication atlas the app draws,
+  not the app.
+
+## Settings, saved files and data move to the new name
+
+There is no automatic migration. Worlds and settings kept under the old name
+stay where they are and the new build will not read them; move them across by
+hand if you want them.
+
+- Worlds, settings, logs and update downloads now live under `CartoVox` in the
+  per-user application-data directory, and under `~/.local/share/cartovox` on
+  Linux. The override variable is `CARTOVOX_DATA_DIR`.
+- Stored interface preferences use `cartovox.*` keys, so a browser profile that
+  used the old build starts from defaults.
+- Project backups are `project_backup.cartovox` and coastline tracing drafts are
+  `.cartovox-trace.json`. World recipes, art packs, tracing drafts, project
+  backups and voxel samples declare `cartovox-*` formats, so files exported by
+  0.8.2 or earlier are not accepted.
+
+## Additional map, scene and world authoring work
+
+- Integrate the map, scene and settlement authoring work with the current CartoVox shell. The four-workspace dashboard, Map Gallery, manuscript tools and current saved-world navigation remain in place; Library now presents Scenes, Map Gallery and project import together with responsive wrapping. Standalone authoring pages and project backup filenames use CartoVox identity, while established atlas interchange contracts remain compatible.
 - Coordinate an entire world map or local scene with Illustrated adventure, Engraved parchment or Clear tabletop art directions. Preview the real result without changing the document, apply palette/linework/lettering/markers/atmosphere as one Undo step, optionally harmonize editable vectors, and retain authored content, geometry, lights, textures, canvas scale and imported images through recipes, saved maps, backups and render manifests. The scene control lives under Layers & style, while the world control leads Render Studio.
 
 - Place saved geographic names with an adaptive hierarchy-aware layout. Primary, Secondary and Supporting labels try eight sides before lower-priority names are omitted; Spacious, Balanced and Detailed density presets control map-wide crowding. Filter placement diagnostics, promote or demote names, choose a side, force an intentional overlap, add leader lines or move text directly on the preview. Settings use unified Undo/Redo and persist through maps, recipes, backups, seamless PNG tiles and editable `labels.svg` output without changing canonical world places.
@@ -8,7 +51,7 @@
 
 - Work beside the scene canvas instead of hunting through a long control stack. Draw and arrange now has direct Select, Stamp, Path / wall, Area, Brush and Erase tools plus a contextual Tool/Objects/Arrange/Look/Layers inspector. It reports the active object and instruction, opens the right context from tool search, supports keyboard tabs, and stacks cleanly on compact screens while preserving the existing editing, Undo, save and export behavior.
 
-- Review a versioned local-regeneration boundary before rebuilding a sculpted world. Atlas now records the saved-grid footprint, date-line-safe bounds, affected pipeline stages, protection overlap, concrete partial-solve blockers, revision and edit SHA-256; the same portable JSON evidence remains available in comparison drafts. Apply still runs the full-world solver until checkpoints, boundary conditions, blending and independent feature locks are implemented.
+- Review a versioned local-regeneration boundary before rebuilding a sculpted world. CartoVox now records the saved-grid footprint, date-line-safe bounds, affected pipeline stages, protection overlap, concrete partial-solve blockers, revision and edit SHA-256; the same portable JSON evidence remains available in comparison drafts. Apply still runs the full-world solver until checkpoints, boundary conditions, blending and independent feature locks are implemented.
 
 - Review and transfer authored culture, faith and place-of-power canon when saving a rebuilt copy. Search destinations using hearth, environment, sacred-site, kind and location context; preview exact field changes behind concise disclosures; retain generated and measured anchors; and resolve occupied fields through the existing atomic swap/chain workflow. Lore, Codex pages, handbooks, exports and the reconciliation archive update inside the temporary-copy transaction while the original world remains unchanged.
 
@@ -22,8 +65,6 @@
 
 - Scale settlement countryside by population and an editable agricultural land budget. Generate extensive connected farms, readable crop types, dense orchards and connected biome woodland; report local acreage and regional food-supply needs. New Town/Countryside views keep expanded maps navigable. Field edits recalculate the report. These are explicit planning assumptions, not measured food yields.
 
-Upcoming — v0.8.2 (in development)
-
 - Use one 40-step Undo/Redo history across world maps and scenes: artwork, captions, drawing layers, masks, place lettering, appearance, recipes, canvas/grid and output settings now follow one clearly labelled timeline. Object edits restore their selection and active layer, keyboard shortcuts work from the canvas, divergent edits clear Redo, and reopening a saved map starts a fresh session while retaining saved content and versions.
 
 - Load and apply settlement data automatically when choosing a place; preserve layout overrides when changing season, and prevent stale responses from changing the active selection. Replace repeated rectangular defaults and bent grids with varied terrain-biased plans and branching street networks. Add connected farm groups with strip fields, furrows, orchards, editable hedges and working buildings, retaining access identities and placement diagnostics in saved/exported geometry.
@@ -36,7 +77,7 @@ Upcoming — v0.8.2 (in development)
 
 - Replace the settlement dependency and its artwork with Atlas-native generation, geometric artwork and file codecs. Choose winding lanes, grids, ring towns or roadside plans; use native medieval/technological/crystal styles, custom polygon skins, landmarks, water recipes and complete native recipe URLs. Generation, scene saving, recovery, map navigation and vector/tile exports remain available. Earlier experimental formats are intentionally unsupported on this branch. The previous GPL component is removed from the current distribution; original notices remain in Git history.
 
-- Use Atlas Settlement Studio with zoom, Fit map and directional pan controls inside the map view. Drag, scroll or use keyboard shortcuts to inspect details; preview navigation leaves saved geometry unchanged. Everyday labels use Atlas naming, with dependency attribution retained in credits/source.
+- Use CartoVox Settlement Studio with zoom, Fit map and directional pan controls inside the map view. Drag, scroll or use keyboard shortcuts to inspect details; preview navigation leaves saved geometry unchanged. Everyday labels use CartoVox naming.
 
 
 
@@ -105,9 +146,9 @@ Upcoming — v0.8.2 (in development)
 - Coastline tracing now saves recoverable drafts on the device, including unfinished outlines, the reference image, zoom/pan and recent undo history. Resume tracing from Create, or save/load portable .atlas-trace.json files. Desktop closing waits for the final tracing save.
 - Added GeoJSON land-outline import and ASCII/binary STL and OBJ terrain import through the coastline review workflow.
 - GeoJSON export now includes land outlines, including for existing saved worlds. Added saved-world STL and OBJ terrain-surface downloads.
-- Draw your world can save PNG, GeoJSON, STL, and OBJ. Complete project saves remain available as .atlas backups.
+- Draw your world can save PNG, GeoJSON, STL, and OBJ. Complete project saves remain available as .cartovox backups.
 
-Terrain interchange transfers outlines or elevation surfaces; simulation and project content are preserved by .atlas backups. STL/OBJ exports are open Z-up surfaces in metres. See docs/terrain-interchange.md for supported geometry, working resolutions, and printing preparation.
+Terrain interchange transfers outlines or elevation surfaces; simulation and project content are preserved by .cartovox backups. STL/OBJ exports are open Z-up surfaces in metres. See docs/terrain-interchange.md for supported geometry, working resolutions, and printing preparation.
 
 - Protect sculpt areas from later terrain brushes using World → Sculpt → Protect area. Circular boundaries support preview, Undo/Redo, reload and saved applied-edit disable/remove. Earlier sculpt edits remain. Erosion, climate, rivers and settlements still regenerate; this does not yet freeze terrain through a full local rebuild.
 

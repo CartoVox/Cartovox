@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and verify the SHA-256 manifest for Atlas Studio release assets."""
+"""Create and verify the SHA-256 manifest for CartoVox release assets."""
 
 from __future__ import annotations
 
@@ -23,14 +23,14 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
     return {
-        f"Atlas-Studio-{version}-macOS-arm64.dmg",
-        f"Atlas-Studio-{version}-Windows-Setup.exe",
-        f"Atlas-Studio-{version}-Linux-x64.deb",
+        f"CartoVox-{version}-macOS-arm64.dmg",
+        f"CartoVox-{version}-Windows-Setup.exe",
+        f"CartoVox-{version}-Linux-x64.deb",
     }
 
 
 def portable_linux_name(version: str = APP_VERSION) -> str:
-    return f"Atlas-Studio-{version}-Linux-x64-glibc2.28-portable.tar.gz"
+    return f"CartoVox-{version}-Linux-x64-glibc2.28-portable.tar.gz"
 
 
 def _file_sha256(path: Path) -> str:
@@ -43,11 +43,11 @@ def _file_sha256(path: Path) -> str:
 
 def release_assets(asset_dir: Path, version: str = APP_VERSION) -> list[Path]:
     asset_dir = Path(asset_dir)
-    prefix = f"Atlas-Studio-{version}-"
+    prefix = f"CartoVox-{version}-"
     candidates = sorted(
         path
         for path in asset_dir.iterdir()
-        if path.name.startswith("Atlas-Studio-")
+        if path.name.startswith("CartoVox-")
     )
     invalid = [path.name for path in candidates if not path.name.startswith(prefix)]
     if invalid:
@@ -60,7 +60,7 @@ def release_assets(asset_dir: Path, version: str = APP_VERSION) -> list[Path]:
             f"Release assets must be ordinary files: {', '.join(unsafe)}"
         )
     if not candidates:
-        raise RuntimeError(f"No Atlas Studio {version} release assets were found")
+        raise RuntimeError(f"No CartoVox {version} release assets were found")
     return candidates
 
 
@@ -161,7 +161,7 @@ def main() -> int:
     else:
         manifest = args.asset_dir / MANIFEST_NAME
     entries = verify_manifest(args.asset_dir, assets)
-    print(f"Verified {len(entries)} Atlas Studio release checksums in {manifest}")
+    print(f"Verified {len(entries)} CartoVox release checksums in {manifest}")
     return 0
 
 

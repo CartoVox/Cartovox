@@ -1,0 +1,288 @@
+/* Manuscript read view: the whole book as pages, and printing it.
+
+   Read flows every chapter through the book style with running headers
+   previewed in place; the browser handles page breaks, running headers and
+   page numbers when the author prints. Read, chapter changes and print all
+   wait for pending writes so a page never shows text the disk lacks. */
+(function attachAtlasManuscriptRead(root, factory) {
+  const text = typeof module === 'object' && module.exports ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const design = typeof module === 'object' && module.exports ? require('./manuscript-design.js') : root.AtlasManuscriptDesign;
+  const api = factory(text, design);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptRead = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptReadModule(Text, Design) {
+  'use strict';
+
+  const { wordCount, formatWords, figureSrc, figureEmbeds, styleToCss, printStyles,
+          chapterHeading, runningText, PAGE_SIZES } = Text;
+
+  function create(ctx) {
+    const { view, editor, ids, hub, deps, el, listen } = ctx;
+    const { document, announceInteraction, renderMarkdown, printPage, window } = deps;
+
+    const api = (...args) => hub.api(...args);
+    const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
+    const currentBook = (...args) => hub.currentBook(...args);
+    const currentStyle = (...args) => hub.currentStyle(...args);
+    const flush = (...args) => hub.flush(...args);
+
+    let readSequence = 0;
+    let printRoot = null;
+    let printing = false;
+
+    async function setReading(flag) {
+      if (flag && !await flush()) return false;
+      if (flag && view.insightsOpen) { view.insightsOpen = false; hub.renderInsightsState?.(); }
+      if (flag && view.outlineOpen) { view.outlineOpen = false; hub.renderOutlineState?.(); }
+      if (flag && view.diffOpen) { view.diffOpen = false; hub.renderDiffState?.(); }
+      view.reading = Boolean(flag);
+      if (!view.reading) readSequence += 1;
+      renderReadState();
+      if (view.reading) {
+        const ready = await buildReadView();
+        if (ready && el(ids.readPages)) el(ids.readPages).scrollTop = 0;
+        return ready;
+      }
+      return true;
+    }
+
+    function renderReadState() {
+      const body = el(ids.body);
+      const read = el(ids.read);
+      const toggle = el(ids.readToggle);
+      const format = el(ids.format);
+      const surface = editor.surface;
+      if (body) body.classList?.toggle?.('hidden', view.reading || Boolean(view.insightsOpen) || Boolean(view.outlineOpen) || Boolean(view.diffOpen));
+      el(ids.main)?.classList?.toggle?.('ms-reading', view.reading);
+      el('manuscript-layout')?.classList?.toggle?.('ms-reading', view.reading);
+      if (read) read.classList?.toggle?.('hidden', !view.reading);
+      if (format && surface) format.classList?.toggle?.('hidden', view.reading || Boolean(view.insightsOpen) || Boolean(view.outlineOpen) || Boolean(view.diffOpen) || surface.kind !== 'prosemirror');
+      if (toggle) {
+        toggle.setAttribute?.('aria-pressed', view.reading ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', view.reading);
+        toggle.textContent = view.reading ? 'Write' : 'Read';
+      }
+    }
+
+    async function chapterTexts(book, worldId) {
+      const texts = [];
+      for (const row of book.chapters) {
+        if (view.worldId === worldId && view.bookId === book.id && view.chapter?.chapter === row.file) {
+          texts.push(view.text);
+          continue;
+        }
+        const result = await api(manuscriptUrl(worldId, '/chapter', { book: book.id, chapter: row.file }));
+        if (!result.ok) throw new Error(result.body?.error || `“${row.title}” could not be loaded.`);
+        texts.push(result.body.markdown || '');
+      }
+      return texts;
+    }
+
+    function blockElements(container, markdown, figures) {
+      const blocks = [];
+      const children = Array.from(container.childNodes || []);
+      let layout = null;
+      for (const node of children) {
+        if (node.nodeType === 3) {
+          if (!String(node.textContent || '').trim()) continue;
+          const wrapper = document.createElement('p');
+          wrapper.textContent = node.textContent;
+          blocks.push(wrapper);
+          continue;
+        }
+        const raw = String(node.textContent || '').trim();
+        const hint = /^%%ATLASLAY:(left|center|right|justify|inherit):([0-4]):([a-z]*)%%$/.exec(raw);
+        if (hint) { layout = { align: hint[1], indent: Number(hint[2]), style: hint[3] }; continue; }
+        if (raw === '%%ATLASPAGEBREAK%%') {
+          const divider = document.createElement('div'); divider.className = 'manuscript-page-break';
+          divider.textContent = 'Page break'; blocks.push(divider); continue;
+        }
+        if (raw === '%%ATLASSCENE%%') {
+          // A marker at the very top starts the chapter; no ornament above it.
+          if (!blocks.length) continue;
+          const ornament = document.createElement('div'); ornament.className = 'manuscript-scene-ornament';
+          ornament.textContent = '* * *'; blocks.push(ornament); continue;
+        }
+        if (layout && node.style) {
+          node.style.textAlign = layout.align; node.style.marginLeft = `${layout.indent * 2}em`;
+          if (layout.style && layout.style !== 'plain') node.classList?.add?.(`ms-style-${layout.style}`);
+          layout = null;
+        }
+        const match = /^%%ATLASFIG(\d+)%%$/.exec(String(node.textContent || '').trim());
+        if (match && figures[Number(match[1])]) {
+          const figure = figures[Number(match[1])];
+          const element = document.createElement('figure');
+          element.className = 'manuscript-page-figure';
+          element.style.width = figure.width + '%';
+          element.dataset.align = figure.align;
+          const image = document.createElement('img');
+          image.src = figureSrc(view.worldId, figure.path);
+          image.alt = figure.caption || figure.path;
+          image.loading = 'eager';
+          element.appendChild(image);
+          if (figure.caption) {
+            const caption = document.createElement('figcaption');
+            caption.textContent = figure.caption;
+            element.appendChild(caption);
+          }
+          blocks.push(element);
+          continue;
+        }
+        blocks.push(node);
+      }
+      return blocks;
+    }
+
+    async function buildReadView() {
+      const book = currentBook();
+      const worldId = view.worldId;
+      const pagesHost = el(ids.readPages);
+      const info = el(ids.readInfo);
+      const printButton = el(ids.readPrint);
+      if (!book || !pagesHost || typeof document.createElement !== 'function') return false;
+      const sequence = ++readSequence;
+      if (printButton) printButton.disabled = true;
+      if (info) info.textContent = 'Loading the book…';
+      const style = currentStyle();
+      const size = PAGE_SIZES[style.page_size] || PAGE_SIZES.letter;
+      const css = styleToCss(style);
+      let texts;
+      try {
+        texts = await chapterTexts(book, worldId);
+      } catch (error) {
+        if (sequence !== readSequence) return false;
+        pagesHost.replaceChildren();
+        if (info) info.textContent = `Book not ready · ${error.message} Reopen Read to retry.`;
+        return false;
+      }
+      if (sequence !== readSequence || view.worldId !== worldId || currentBook()?.id !== book.id) return false;
+      pagesHost.replaceChildren();
+      pagesHost.style.setProperty('--ms-page-width', `${size.width}px`);
+      pagesHost.style.setProperty('--ms-page-height', `${size.height}px`);
+      pagesHost.style.setProperty('--ms-page-ratio', String(size.width / size.height));
+      pagesHost.style.setProperty('--ms-page-margin', `${css.pageMargin}px`);
+      if (style.cover_enabled) {
+        const titlePage = document.createElement('article');
+        titlePage.className = 'manuscript-page manuscript-page-title';
+        titlePage.style.page = 'atlas-ms-title';
+        titlePage.style.aspectRatio = `${size.width} / ${size.height}`;
+        titlePage.innerHTML = Design.coverHtml(worldId, book, style);
+        pagesHost.appendChild(titlePage);
+      }
+      book.chapters.forEach((row, index) => {
+        const article = document.createElement('article');
+        article.className = 'manuscript-page manuscript-read-chapter';
+        article.dataset.chapter = row.file;
+        article.style.page = `atlas-ms-${index}`;
+        const heading = document.createElement('h2');
+        heading.className = 'manuscript-page-chapter';
+        heading.textContent = chapterHeading(row, index, style);
+        const running = runningText(book, style, heading.textContent);
+        for (const where of ['header', 'footer']) {
+          if (!running[where]) continue;
+          const line = document.createElement('div');
+          line.className = `ms-running-preview ms-running-${where}`;
+          line.style.textAlign = style[where + '_align'];
+          line.textContent = running[where].replaceAll('{page}', 'Page number');
+          article.appendChild(line);
+        }
+        article.appendChild(heading);
+        const { text: embedded, figures } = figureEmbeds(texts[index]);
+        const text = embedded.replace(/<!-- \/?atlas:note(?: id=[A-Za-z0-9_-]+)? -->/g, '')
+          .replace(/^<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=([a-z]+))? -->$/gm,
+          (_, align, indent, style) => `\n\n%%ATLASLAY:${align}:${indent}:${style || ''}%%\n\n`)
+          .replace(/^<!-- atlas:pagebreak -->$/gm, '\n\n%%ATLASPAGEBREAK%%\n\n')
+          .replace(/^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$/gm, '\n\n%%ATLASSCENE%%\n\n');
+        const container = document.createElement('div');
+        if (typeof renderMarkdown === 'function') {
+          try { renderMarkdown(container, text); } catch (error) { container.textContent = text; }
+        } else {
+          for (const paragraph of text.split(/\n\s*\n/)) {
+            if (!paragraph.trim()) continue;
+            const p = document.createElement('p');
+            p.textContent = paragraph;
+            container.appendChild(p);
+          }
+        }
+        const body = document.createElement('div');
+        body.className = 'manuscript-page-body';
+        for (const node of blockElements(container, text, figures)) body.appendChild(node);
+        article.appendChild(body);
+        article.appendChild(article.querySelector('.ms-running-footer') || document.createTextNode(''));
+        pagesHost.appendChild(article);
+      });
+      if (printButton) printButton.disabled = false;
+      if (info) info.textContent = `${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${formatWords(texts.reduce((sum, text) => sum + wordCount(text), 0))} · Print: ${size.label}`;
+      return true;
+    }
+
+    function scrollReadToChapter(file) {
+      const pagesHost = el(ids.readPages);
+      const chapter = Array.from(pagesHost?.querySelectorAll?.('[data-chapter]') || [])
+        .find(row => row.dataset.chapter === file);
+      chapter?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    }
+
+    function finishPrint() {
+      document.body?.classList?.remove?.('manuscript-printing');
+      printRoot?.remove?.();
+      printRoot = null;
+      printing = false;
+    }
+
+    async function printBook() {
+      if (printing) return false;
+      printing = true;
+      try {
+        if (!await flush() || !await buildReadView()) { finishPrint(); return false; }
+        const book = currentBook();
+        const style = currentStyle();
+        const css = styleToCss(style);
+        printRoot = document.createElement('div');
+        printRoot.id = 'manuscript-print-root';
+        printRoot.classList.toggle('ms-indent', css.indent);
+        printRoot.classList.toggle('ms-gap', css.gap);
+        for (const [key, value] of Object.entries({
+          font: css.font, 'heading-font': css.headingFont, size: css.size, line: css.lineHeight, align: style.text_align, 'heading-align': style.heading_align,
+        })) printRoot.style.setProperty(`--ms-${key}`, value);
+        const content = el(ids.readPages).cloneNode(true);
+        content.id = 'manuscript-print-content';
+        printRoot.appendChild(content);
+        const rules = document.createElement('style');
+        rules.textContent = printStyles(book, style);
+        printRoot.appendChild(rules);
+        document.body.appendChild(printRoot);
+        await document.fonts?.ready;
+        await Promise.all(Array.from(content.querySelectorAll('img')).map(img => img.decode()));
+        document.body.classList.add('manuscript-printing');
+        printPage();
+        return true;
+      } catch (error) {
+        finishPrint();
+        announceInteraction('failed', 'Book could not be printed', error.message);
+        return false;
+      } finally {
+        // window.print blocks until its dialog closes. afterprint also
+        // handles hosts that expose a non-blocking native print dialog.
+        if (!window) finishPrint();
+        else if (!document.body?.classList?.contains?.('manuscript-printing')) finishPrint();
+      }
+    }
+
+    function bind() {
+      listen(el(ids.readToggle), 'click', () => { setReading(!view.reading); });
+      listen(el(ids.readClose), 'click', () => { setReading(false); });
+      listen(el(ids.readPrint), 'click', () => { printBook(); });
+      listen(window, 'afterprint', finishPrint);
+    }
+
+    const read = {
+      setReading, renderReadState, buildReadView, scrollReadToChapter, printBook, finishPrint,
+      bindRead: bind, disposeRead: finishPrint,
+    };
+    Object.assign(hub, read);
+    return read;
+  }
+
+  return Object.freeze({ create });
+}));

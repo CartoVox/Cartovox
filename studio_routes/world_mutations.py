@@ -9,6 +9,8 @@ import re
 from typing import Any, Literal
 
 from studio_routes.parsers import JsonResponse, error_text
+from studio_routes.world_read import unreadable_project_file
+from world.manifest import UnreadableProjectFile
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json, record_revision
 
@@ -67,7 +69,7 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         from world.campaign import update_campaigns
         from world.manager import invalidate_search_index
         result = update_campaigns(world_dir, body)
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
@@ -89,8 +91,11 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
         from world.manager import invalidate_search_index
         from world.naming import choose_names
 
+        try:
+            overrides = get_lore_overrides(world_dir)
+        except UnreadableProjectFile as exc:
+            return unreadable_project_file(exc)
         result = choose_names(world_dir, selections, locked=True)
-        overrides = get_lore_overrides(world_dir)
         renames = overrides.setdefault("renames", {})
         for selection in result["applied"]:
             bucket, feature_id = selection["entity_id"].split(":", 1)
@@ -108,7 +113,7 @@ def patch_names_batch(_world_id: str, world_dir: str, body: Body,
             brief=manifest.get("brief"),
             extra={"name_count": len(result["applied"])},
         )
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse({
             "applied": result["applied"], "registry": registry,
             "lore": lore,
@@ -132,10 +137,13 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
     from world.manifest import update_manifest
     from world.naming import choose_name, load_name_choices, write_name_registry
 
+    try:
+        overrides = get_lore_overrides(world_dir)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
     choice = choose_name(
         world_dir, entity_id, selected, body.get("locked", True))
     bucket, feature_id = entity_id.split(":", 1)
-    overrides = get_lore_overrides(world_dir)
     overrides.setdefault("renames", {}).setdefault(
         bucket, {})[feature_id] = selected
     save_lore_overrides(world_dir, overrides)
@@ -155,16 +163,25 @@ def patch_name(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
         brief=manifest.get("brief"),
     )
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse({"choice": choice, "registry": registry, "lore": lore})
 
 
 def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
                          _params: Mapping[str, str]) -> JsonResponse:
-    from world.lore_override import save_lore_overrides, reapply_to_world
+    from world.lore_override import (
+        get_lore_overrides, reapply_to_world, save_lore_overrides,
+    )
     from world.manager import invalidate_search_index
 
     overrides = body.get("overrides", body)
+    # A whole-document save over a file that cannot be read would replace
+    # the author's canon with whatever the browser happened to hold. Refuse
+    # until the file on disk is readable again.
+    try:
+        get_lore_overrides(world_dir)
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
     save_lore_overrides(world_dir, overrides)
     lore = reapply_to_world(world_dir)
     manifest = load_manifest(world_dir) or {}
@@ -174,7 +191,7 @@ def patch_lore_overrides(_world_id: str, world_dir: str, body: Body,
             os.path.join(world_dir, "world_config.json"), {}),
         brief=manifest.get("brief"),
     )
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse({"overrides": overrides, "lore": lore})
 
 
@@ -195,7 +212,7 @@ def patch_manuscript(_world_id: str, world_dir: str, body: Body,
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    invalidate_search_index()
+    invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
     return JsonResponse(result)
 
 

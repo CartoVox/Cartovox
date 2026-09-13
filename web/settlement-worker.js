@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT. Atlas native worker protocol, September 2026. */
+/* SPDX-License-Identifier: MIT. CartoVox native worker protocol, September 2026. */
 import {generate,renderScene,CATALOG,VERSION,waterReport} from './atlas-settlement.js';
 import {agricultureReport} from './atlas-settlement-land.js';
 import {readRecipeUrl,recipeUrl,tile,pyramid} from './atlas-settlement-io.js';

@@ -1,4 +1,4 @@
-/* Atlas Studio non-destructive erosion preview and re-simulation controller. */
+/* CartoVox non-destructive erosion preview and re-simulation controller. */
 (function attachAtlasErosionLab(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

@@ -1,6 +1,6 @@
 """Groundwater as bodies with geometry, not as a number per cell.
 
-Atlas already solved groundwater: `substrate_permeability` says how readily
+CartoVox already solved groundwater: `substrate_permeability` says how readily
 rock admits water, and `groundwater_storage_mm` is the equilibrated shallow
 store. Both are scalars per cell. Neither answers the question an author
 actually has, which is *where the water is and how much of it there is* —

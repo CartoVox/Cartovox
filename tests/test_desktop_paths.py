@@ -68,7 +68,7 @@ class DesktopPathTests(unittest.TestCase):
         home = Path("/Users/example")
         self.assertEqual(
             paths.user_data_root(platform="darwin", environ={}, home=home),
-            home / "Library" / "Application Support" / "Atlas Studio",
+            home / "Library" / "Application Support" / "CartoVox",
         )
         self.assertEqual(
             paths.user_data_root(
@@ -76,7 +76,7 @@ class DesktopPathTests(unittest.TestCase):
                 environ={"LOCALAPPDATA": r"C:\Users\Example\AppData\Local"},
                 home=Path(r"C:\Users\Example"),
             ),
-            Path(r"C:\Users\Example\AppData\Local") / "Atlas Studio",
+            Path(r"C:\Users\Example\AppData\Local") / "CartoVox",
         )
         self.assertEqual(
             paths.user_data_root(
@@ -84,7 +84,7 @@ class DesktopPathTests(unittest.TestCase):
                 environ={"XDG_DATA_HOME": "/home/example/.data"},
                 home=Path("/home/example"),
             ),
-            Path("/home/example/.data/atlas-studio"),
+            Path("/home/example/.data/cartovox"),
         )
 
     def test_frozen_resources_resolve_inside_the_bundle(self):

@@ -1,4 +1,4 @@
-/* Atlas Studio local-only tester report and annotated map capture controller. */
+/* CartoVox local-only tester report and annotated map capture controller. */
 (function attachAtlasTesterReports(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

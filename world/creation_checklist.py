@@ -1,6 +1,6 @@
 """Creating a world as a sequence, not as a character sheet.
 
-The tester's finding was that Atlas "exposes too much of its model at once,
+The tester's finding was that CartoVox "exposes too much of its model at once,
 with too little guidance about sequence, necessity, and consequence". C1 fixed
 *where am I* by routing the opening question; the dashboard overhaul fixed
 *where does this live*. What neither fixed is **what do I do next, and am I
@@ -83,7 +83,7 @@ def is_headline(field: Mapping[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 # `required` means the sequence cannot produce a valid world without an answer.
 # Exactly one step is required, and that is worth stating plainly rather than
-# decorating thirty fields with asterisks: every setting in Atlas has a
+# decorating thirty fields with asterisks: every setting in CartoVox has a
 # recommended default, and the only thing an author must choose is how to
 # begin.
 
@@ -126,7 +126,7 @@ STEPS: Tuple[Dict[str, Any], ...] = (
                "define — French with a little Russian, Old English and "
                "Cherokee — names every river, city and realm that speaks it.",
         "required": False,
-        "optional_note": "Optional. Skipping it lets Atlas invent the peoples "
+        "optional_note": "Optional. Skipping it lets CartoVox invent the peoples "
                          "and pick from its six installed families.",
         "settings_step": None,
         "tab": "explorer",
@@ -249,14 +249,14 @@ APPLICABILITY: Dict[str, Dict[str, Dict[str, str]]] = {
     },
 }
 
-#: Paths that cannot be combined, and what happens if they are. Atlas raises on
+#: Paths that cannot be combined, and what happens if they are. CartoVox raises on
 #: this pairing rather than choosing one, which is right — and saying so before
 #: the run is better than saying it forty seconds in.
 EXCLUSIONS: Tuple[Dict[str, str], ...] = (
     {
         "fields": "terrain_heightmap_path + geologic_foundation_path",
         "text": "An imported heightfield and a promoted deep-time era both "
-                "replace the terrain, so Atlas refuses the pair rather than "
+                "replace the terrain, so CartoVox refuses the pair rather than "
                 "silently picking one. Choose one starting point.",
     },
 )

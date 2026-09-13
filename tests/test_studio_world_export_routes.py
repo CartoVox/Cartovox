@@ -106,7 +106,7 @@ def test_projection_export_preserves_source_selection_and_legacy_alias(tmp_path)
         tmp_path, "export/projection", {"projection": ["impossible"]})
     assert invalid.status == 400
     assert invalid.body == {
-        "error": "Projection must be Mercator, Equal Earth, Mollweide, or Robinson",
+        "error": "Projection must be Mercator, Equal Earth, Mollweide, Robinson, or the Gott double-sided disk",
     }
 
 
@@ -145,7 +145,7 @@ def test_project_backup_requires_a_committed_revision(tmp_path):
         response = _dispatch(tmp_path, "export/project_backup")
     export.assert_called_once_with(str(world), include_cache=False)
     assert isinstance(response, FileResponse)
-    assert response.download_name == f"{WORLD_ID}_project.atlas"
+    assert response.download_name == f"{WORLD_ID}_project.cartovox"
     assert response.content_type == "application/zip"
 
 

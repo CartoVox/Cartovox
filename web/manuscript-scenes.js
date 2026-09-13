@@ -1,0 +1,661 @@
+/* Manuscript scenes: the chapter as a sequence of scenes.
+
+   A scene starts at a marker the editor draws as an ornament; the text
+   before the first marker is Scene 1. Titles, point of view, place, time
+   and summary live in the manifest keyed by the marker id, so the prose
+   stays plain Markdown. This module keeps the Chapter panel's scene list
+   and form, follows the caret from scene to scene, moves scenes through
+   the server (a text rewrite kept in history), draws the book Outline
+   view, and lends the binder its per-chapter scene rows. */
+(function attachAtlasManuscriptScenes(root, factory) {
+  const isNode = typeof module === 'object' && module.exports;
+  const text = isNode ? require('./manuscript-text.js') : root.AtlasManuscriptText;
+  const world = isNode ? require('./manuscript-world.js') : root.AtlasManuscriptWorld;
+  const api = factory(text, world);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AtlasManuscriptScenes = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptScenesModule(Text, World) {
+  'use strict';
+
+  const { chapterScenes, nextSceneId, sceneLabel, formatWords, STATUS_LABELS } = Text;
+  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'location', 'when', 'summary', 'day', 'hour', 'year']);
+  const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
+  const CONTEXT_DEBOUNCE_MS = 400;
+  const PLACE_LIMIT = 8;
+  const DETAILS_DEBOUNCE_MS = 700;
+  const SELECTION_DEBOUNCE_MS = 150;
+
+  function create(ctx) {
+    const { view, editor, ids, hub, deps, el, listen } = ctx;
+    const { escapeHtml, announceInteraction, schedule, cancel, focusMap } = deps;
+    const api = (...args) => hub.api(...args);
+    const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
+    const loadGazetteer = (...args) => hub.loadGazetteer(...args);
+    const loadLinkTargets = (...args) => hub.loadLinkTargets(...args);
+
+    const runCommand = (...args) => hub.runCommand(...args);
+    const currentBook = (...args) => hub.currentBook(...args);
+    const flush = (...args) => hub.flush(...args);
+    const openChapter = (...args) => hub.openChapter(...args);
+    const setSideTab = (...args) => hub.setSideTab(...args);
+    const render = (...args) => hub.render(...args);
+    const renderChapters = (...args) => hub.renderChapters(...args);
+    const renderReadState = (...args) => hub.renderReadState(...args);
+    const openLinkTarget = (...args) => hub.openLinkTarget(...args);
+
+    view.sceneId = null;
+    view.outlineOpen = false;
+    view.sceneStatus = '';
+
+    let selectionTimer = null;
+    let detailsTimer = null;
+    let detailsPromise = null;
+    let dirtyScene = null;
+    let dirtyDetails = null;
+    // The picked place for the selected scene, and the world card behind it.
+    let chosen = { sceneId: null, id: '', name: '' };
+    let placeRows = [];
+    let contextTimer = null;
+    let contextSequence = 0;
+    let context = { key: '', data: null, error: '', busy: false };
+
+    // ------------------------------------------------------------------
+    // What the chapter holds
+    // ------------------------------------------------------------------
+
+    function metadata() {
+      return Array.isArray(view.chapter?.scenes) ? view.chapter.scenes : [];
+    }
+
+    function scenes() {
+      if (!view.chapter) return [];
+      return chapterScenes(view.text, metadata());
+    }
+
+    function sceneById(id) {
+      return scenes().find(scene => scene.id === id) || null;
+    }
+
+    function selectedScene() {
+      const rows = scenes();
+      return rows.find(scene => scene.id === view.sceneId) || rows[caretIndex(rows)] || null;
+    }
+
+    function caretIndex(rows) {
+      const index = editor.surface?.currentSceneIndex?.();
+      return Number.isFinite(index) ? Math.max(0, Math.min(rows.length - 1, index)) : 0;
+    }
+
+    /* The label the editor draws on a marker. */
+    function sceneLabelFor(id) {
+      const rows = scenes();
+      const index = rows.findIndex(scene => scene.id === id);
+      if (index < 0) return 'Scene';
+      return sceneLabel(rows[index], index);
+    }
+
+    function nextId() {
+      return nextSceneId(view.text, metadata());
+    }
+
+    // ------------------------------------------------------------------
+    // Following the caret
+    // ------------------------------------------------------------------
+
+    function onSelectionChange() {
+      if (selectionTimer) cancel(selectionTimer);
+      selectionTimer = schedule(() => {
+        selectionTimer = null;
+        followCaret();
+      }, SELECTION_DEBOUNCE_MS);
+    }
+
+    function followCaret() {
+      if (!view.chapter || dirtyScene) return;
+      const rows = scenes();
+      const scene = rows[caretIndex(rows)];
+      const next = scene ? scene.id : null;
+      if (next === view.sceneId) { renderPosition(); return; }
+      view.sceneId = next;
+      renderScenes();
+    }
+
+    function selectScene(id, { reveal = false, jump = true } = {}) {
+      const rows = scenes();
+      const index = rows.findIndex(scene => scene.id === id);
+      if (index < 0) return null;
+      view.sceneId = id;
+      if (reveal) setSideTab('plan');
+      if (jump) editor.surface?.goToScene?.(index);
+      renderScenes();
+      return rows[index];
+    }
+
+    function jumpToScene(index) {
+      const rows = scenes();
+      const scene = rows[Number(index)];
+      if (!scene) return false;
+      view.sceneId = scene.id;
+      editor.surface?.goToScene?.(Number(index));
+      renderScenes();
+      return true;
+    }
+
+    // ------------------------------------------------------------------
+    // New scene, move scene
+    // ------------------------------------------------------------------
+
+    function newScene() {
+      if (!view.chapter || !editor.surface) return null;
+      const id = nextId();
+      editor.surface.insertSceneBreak(id);
+      view.sceneId = id;
+      renderScenes();
+      const title = el(ids.sceneTitle);
+      if (title && typeof title.focus === 'function') title.focus();
+      return sceneById(id);
+    }
+
+    async function moveScene(id, direction) {
+      if (!view.chapter) return null;
+      if (!await flush()) return null;
+      const bookId = view.bookId;
+      const chapterId = view.chapter.chapter;
+      const result = await runCommand({
+        action: 'move_scene', book: bookId, chapter: chapterId, scene: id,
+        direction: Number(direction), base_version: view.version,
+      });
+      const moved = result?.moved;
+      if (!moved || view.bookId !== bookId || view.chapter?.chapter !== chapterId) return null;
+      // The server rewrote the file; adopt its text as the saved copy.
+      view.text = moved.markdown;
+      view.savedText = moved.markdown;
+      view.version = moved.version || view.version;
+      view.chapter.scenes = moved.scenes || [];
+      view.chapter.updated_at = moved.updated_at || view.chapter.updated_at;
+      if (Array.isArray(moved.history)) view.chapter.history = moved.history;
+      editor.text = moved.markdown;
+      editor.surface?.setText(moved.markdown);
+      hub.writeDraft();
+      hub.setStatus('saved');
+      const rows = scenes();
+      const moving = rows.find(scene => scene.id === id) || rows.find(scene => scene.id === view.sceneId);
+      view.sceneId = moving ? moving.id : null;
+      render();
+      if (moving) editor.surface?.goToScene?.(moving.index);
+      return moved;
+    }
+
+    // ------------------------------------------------------------------
+    // Scene details
+    // ------------------------------------------------------------------
+
+    function detailsFromForm() {
+      const details = {};
+      for (const field of SCENE_FIELDS) details[field] = String(el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`])?.value || '');
+      // A typed name that no longer matches the picked entry drops the id.
+      details.location_id = chosen.name && details.location === chosen.name ? chosen.id : '';
+      return details;
+    }
+
+    // ------------------------------------------------------------------
+    // Place picker: gazetteer entries by name
+    // ------------------------------------------------------------------
+
+    function renderPlaceResults() {
+      const list = el(ids.scenePlaceResults);
+      if (!list) return;
+      if (!placeRows.length) { list.innerHTML = ''; list.classList?.add?.('hidden'); return; }
+      list.innerHTML = placeRows.map(row =>
+        `<li><button type="button" role="option" data-place-id="${escapeHtml(row.gazetteerId || '')}" data-place-name="${escapeHtml(row.title)}">${escapeHtml(row.title)}<span>${escapeHtml(row.kindLabel || row.kind || '')}</span></button></li>`).join('');
+      list.classList?.remove?.('hidden');
+    }
+
+    async function searchPlaces(query) {
+      const needle = String(query || '').trim();
+      if (needle.length < 2) { placeRows = []; renderPlaceResults(); return; }
+      await Promise.all([loadGazetteer(), loadLinkTargets()]);
+      const rows = searchWorld(view.gazetteer, view.linkTargets, needle, '', PLACE_LIMIT).filter(row => row.gazetteerId);
+      placeRows = rows.map(row => ({ title: row.title, gazetteerId: row.gazetteerId, kind: row.kind, kindLabel: row.kindLabel || row.label }));
+      renderPlaceResults();
+    }
+
+    function pickPlace(id, name) {
+      const scene = selectedScene();
+      if (!scene) return;
+      chosen = { sceneId: scene.id, id: String(id || ''), name: String(name || '') };
+      const input = el(ids.sceneLocation);
+      if (input) input.value = chosen.name;
+      placeRows = [];
+      renderPlaceResults();
+      scheduleDetailsSave();
+      scheduleContext();
+    }
+
+    // ------------------------------------------------------------------
+    // The world beside the scene
+    // ------------------------------------------------------------------
+
+    function previousLocated(scene) {
+      const rows = scenes();
+      for (let index = (scene?.index ?? 0) - 1; index >= 0; index -= 1) {
+        if (rows[index].location_id) return rows[index];
+      }
+      return null;
+    }
+
+    function contextParams() {
+      const scene = selectedScene();
+      const details = dirtyScene === scene?.id && dirtyDetails ? dirtyDetails : scene;
+      if (!scene || !details?.location_id) return null;
+      const params = { location: details.location_id };
+      if (details.day !== null && details.day !== undefined && details.day !== '') params.day = details.day;
+      if (details.hour !== null && details.hour !== undefined && details.hour !== '') params.hour = details.hour;
+      const before = previousLocated(scene);
+      if (before) {
+        params.from = before.location_id;
+        if (before.day !== null && before.day !== undefined && before.day !== '') params.from_day = before.day;
+      }
+      return params;
+    }
+
+    function scheduleContext() {
+      if (contextTimer) cancel(contextTimer);
+      contextTimer = schedule(() => { contextTimer = null; loadContext(); }, CONTEXT_DEBOUNCE_MS);
+    }
+
+    async function loadContext() {
+      const params = contextParams();
+      const key = params ? JSON.stringify(params) : '';
+      if (!key) { context = { key: '', data: null, error: '', busy: false }; renderContext(); return null; }
+      if (context.key === key && (context.data || context.busy)) return context.data;
+      const sequence = ++contextSequence;
+      context = { key, data: null, error: '', busy: true };
+      renderContext();
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/scene-context', params));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      if (sequence !== contextSequence) return null;
+      context = result.ok ? { key, data: result.body, error: '', busy: false }
+        : { key, data: null, error: result.body?.error || 'The world could not answer.', busy: false };
+      renderContext();
+      return context.data;
+    }
+
+    function fact(label, value) {
+      return value === null || value === undefined || value === '' ? ''
+        : `<div class="ms-world-fact"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+    }
+
+    function renderContext() {
+      const box = el(ids.sceneWorld);
+      if (!box) return;
+      const scene = selectedScene();
+      if (!scene || !contextParams()) {
+        box.innerHTML = scene ? '<p class="ms-world-note">Pick a place from the world to see its weather, daylight, season and people on the scene\'s day.</p>' : '';
+        return;
+      }
+      if (context.busy) { box.innerHTML = '<p class="ms-world-note">Asking the world…</p>'; return; }
+      if (context.error) { box.innerHTML = `<p class="ms-world-note is-error">${escapeHtml(context.error)}</p>`; return; }
+      const data = context.data;
+      if (!data) { box.innerHTML = ''; return; }
+      const parts = [];
+      parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>
+        <span class="ms-world-tools">
+          <button type="button" class="btn btn-ghost btn-sm" data-world-open="${escapeHtml(data.entry.id)}">Dossier</button>
+          ${data.entry.lat !== null && typeof focusMap === 'function' ? `<button type="button" class="btn btn-ghost btn-sm" data-world-map="${escapeHtml(data.entry.id)}">Map</button>` : ''}
+          ${data.entry.lat !== null && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm" data-world-figure="${escapeHtml(data.entry.id)}" title="Crop the relief map around this place and place it in the chapter">Insert map</button>` : ''}
+        </span></div>`);
+      if (data.date) {
+        parts.push(`<div class="ms-world-group"><h5>Date</h5>${fact('Day', data.date.label)}${fact('Season here', data.date.local_season)}${fact('Moon', data.date.moon)}</div>`);
+      }
+      if (data.daylight) {
+        parts.push(`<div class="ms-world-group"><h5>Daylight</h5>${fact('Sunrise', data.daylight.sunrise)}${fact('Sunset', data.daylight.sunset)}${fact('Hours of light', data.daylight.hours)}${fact('At this hour', data.daylight.hour_word)}${fact('Note', data.daylight.note)}</div>`);
+      }
+      if (data.weather) {
+        const next = (data.weather.next || []).map(row => `<li>Day ${row.day}: ${escapeHtml(row.sky)}, ${escapeHtml(row.water)}, ${row.temperature_c} °C</li>`).join('');
+        parts.push(`<div class="ms-world-group"><h5>Weather</h5>${fact('Sky', `${data.weather.sky}, ${data.weather.water}`)}${fact('Temperature', `${data.weather.temperature_c} °C`)}${fact('Wind', `${data.weather.wind} from the ${data.weather.wind_from}`)}
+          ${(data.weather.storms || []).map(storm => fact('Storm', `${storm.name || storm.kind} ${storm.distance_km} km away, winds ${storm.wind} m/s`)).join('')}
+          ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note">From the four saved seasons; re-simulate the world for day-by-day weather.</p>' : ''}</div>`);
+      }
+      if (data.place && (data.place.facts || []).length) {
+        parts.push(`<div class="ms-world-group"><h5>The place</h5>${data.place.facts.map(row => fact(row.label, row.value)).join('')}</div>`);
+      }
+      if (data.people) {
+        const facts = data.people.facts || {};
+        const lexicon = (data.people.lexicon || []).map(row => `<span class="ms-scene-chip" title="${escapeHtml(row.meaning)}">${escapeHtml(row.form)}</span>`).join('');
+        parts.push(`<div class="ms-world-group"><h5>People</h5>${fact('Realm', facts.Realm)}${fact('Culture', facts.Culture)}${fact('Tongue', facts.Tongue)}${lexicon ? `<div class="ms-world-lexicon">${lexicon}</div>` : ''}</div>`);
+      }
+      if (data.travel) {
+        const legs = (data.travel.estimates || []).map(row => `${row.label}: ${row.days} days`).join(' · ');
+        parts.push(`<div class="ms-world-group"><h5>From ${escapeHtml(data.travel.from.name)}</h5>${fact('Distance', `${data.travel.distance_km} km to the ${data.travel.bearing}`)}${fact('Travel', legs)}
+          ${data.travel.elapsed_days !== undefined ? fact('Days between scenes', data.travel.elapsed_days) : ''}
+          ${data.travel.too_far ? '<p class="ms-world-note is-error">Not enough days pass between the scenes for this journey.</p>' : ''}</div>`);
+      }
+      if ((data.prose || []).length) {
+        parts.push(`<div class="ms-world-group"><h5>Insert as prose</h5><ul class="ms-world-prose">${data.prose.map((line, index) =>
+          `<li><span>${escapeHtml(line)}</span><button type="button" class="btn btn-ghost btn-sm" data-world-insert="${index}" title="Insert this sentence at the cursor">Insert</button></li>`).join('')}</ul></div>`);
+      }
+      box.innerHTML = parts.join('');
+    }
+
+    async function insertSceneMap(entryId) {
+      if (!view.chapter) return null;
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/scene-map', { location: entryId, km: 400 }));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      if (!result.ok) {
+        announceInteraction('failed', 'Map not made', result.body?.error || 'The map could not be cropped.');
+        return null;
+      }
+      hub.insertFigure?.(result.body.path, result.body.caption);
+      announceInteraction('completed', 'Map placed', `${result.body.caption} is in the chapter and saved under ${result.body.path}.`);
+      return result.body;
+    }
+
+    function scheduleDetailsSave() {
+      const scene = selectedScene();
+      if (!scene) return;
+      dirtyScene = scene.id;
+      dirtyDetails = detailsFromForm();
+      view.sceneStatus = 'Unsaved scene details';
+      renderSceneStatus();
+      if (detailsTimer) cancel(detailsTimer);
+      detailsTimer = schedule(() => {
+        detailsTimer = null;
+        saveSceneDetails();
+      }, DETAILS_DEBOUNCE_MS);
+    }
+
+    async function saveSceneDetails() {
+      if (!view.chapter || !dirtyScene) return null;
+      if (detailsPromise) return detailsPromise;
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      const sceneId = dirtyScene;
+      const details = dirtyDetails;
+      const bookId = view.bookId;
+      const chapterId = view.chapter.chapter;
+      view.sceneStatus = 'Saving scene…';
+      renderSceneStatus();
+      detailsPromise = (async () => {
+        const result = await runCommand({ action: 'set_scene', book: bookId, chapter: chapterId, scene: sceneId, details });
+        const stillOpen = view.chapter && view.bookId === bookId && view.chapter.chapter === chapterId;
+        if (!result) {
+          if (stillOpen) { view.sceneStatus = 'Scene not saved'; renderSceneStatus(); }
+          return null;
+        }
+        if (stillOpen) {
+          const row = (result.book?.chapters || []).find(item => item.file === chapterId);
+          if (row) view.chapter.scenes = row.scenes || [];
+          if (dirtyScene === sceneId && JSON.stringify(dirtyDetails) === JSON.stringify(details)) {
+            dirtyScene = null;
+            dirtyDetails = null;
+            view.sceneStatus = 'Scene saved';
+          }
+          editor.surface?.refreshScenes?.();
+          renderScenes();
+          renderChapters();
+          scheduleContext();
+        }
+        return result;
+      })();
+      try {
+        return await detailsPromise;
+      } finally {
+        detailsPromise = null;
+        if (dirtyScene && !detailsTimer) {
+          detailsTimer = schedule(() => { detailsTimer = null; saveSceneDetails(); }, 0);
+        }
+      }
+    }
+
+    async function flushSceneDetails() {
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      if (detailsPromise) await detailsPromise;
+      if (dirtyScene) await saveSceneDetails();
+      return !dirtyScene;
+    }
+
+    function cancelSceneDetails() {
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      if (contextTimer) { cancel(contextTimer); contextTimer = null; }
+      dirtyScene = null;
+      dirtyDetails = null;
+      view.sceneId = null;
+      view.sceneStatus = '';
+      chosen = { sceneId: null, id: '', name: '' };
+      context = { key: '', data: null, error: '', busy: false };
+      placeRows = [];
+    }
+
+    // ------------------------------------------------------------------
+    // Rendering: the Chapter panel list and form, the status position
+    // ------------------------------------------------------------------
+
+    function chip(label, value) {
+      return value ? `<span class="ms-scene-chip" title="${escapeHtml(label)}">${escapeHtml(value)}</span>` : '';
+    }
+
+    function renderSceneStatus() {
+      const status = el(ids.sceneSave);
+      if (status) status.textContent = view.sceneStatus || '';
+    }
+
+    function renderPosition() {
+      const position = el(ids.scenePosition);
+      if (!position) return;
+      const rows = scenes();
+      if (!view.chapter || rows.length < 2) { position.textContent = ''; return; }
+      const index = rows.findIndex(scene => scene.id === view.sceneId);
+      position.textContent = index >= 0 ? `Scene ${index + 1} of ${rows.length}` : `${rows.length} scenes`;
+    }
+
+    function renderScenes() {
+      const list = el(ids.scenesList);
+      const rows = scenes();
+      const selected = selectedScene();
+      if (selected && view.sceneId !== selected.id) view.sceneId = selected.id;
+      if (list) {
+        list.innerHTML = rows.length ? rows.map((scene, index) =>
+          `<li class="ms-scene-row${scene.id === view.sceneId ? ' active' : ''}">
+            <button type="button" class="manuscript-scene" data-scene-jump="${index}" aria-current="${scene.id === view.sceneId ? 'true' : 'false'}">
+              <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
+              <span>${escapeHtml(formatWords(scene.words))}${scene.pov ? ` · ${escapeHtml(scene.pov)}` : ''}${scene.location ? ` · ${escapeHtml(scene.location)}` : ''}</span>
+            </button>
+            <span class="ms-scene-tools">
+              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="-1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene up"${index === 0 ? ' disabled' : ''}>▲</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''}>▼</button>
+            </span>
+          </li>`).join('')
+          : '<li class="manuscript-scene-empty">One scene so far. Add a scene break where the next one begins.</li>';
+      }
+      const form = el(ids.sceneForm);
+      if (form) form.classList?.toggle?.('hidden', !selected);
+      const heading = el(ids.sceneHeading);
+      if (heading) heading.textContent = selected ? `${sceneLabel(selected, selected.index)} · ${formatWords(selected.words)}` : 'Scene';
+      if (selected && dirtyScene !== selected.id) {
+        for (const field of SCENE_FIELDS) {
+          const control = el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]);
+          const value = selected[field] === null || selected[field] === undefined ? '' : selected[field];
+          if (control && String(control.value ?? '') !== String(value)) control.value = value;
+        }
+        if (chosen.sceneId !== selected.id) {
+          chosen = { sceneId: selected.id, id: selected.location_id || '', name: selected.location_id ? (selected.location || '') : '' };
+          placeRows = [];
+          renderPlaceResults();
+          scheduleContext();
+        }
+      }
+      renderContext();
+      for (const field of SCENE_FIELDS) {
+        const control = el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]);
+        if (control) control.disabled = !selected;
+      }
+      const add = el(ids.newScene);
+      if (add) add.disabled = !view.chapter;
+      renderSceneStatus();
+      renderPosition();
+    }
+
+    /* Scene rows under a chapter in the binder: live for the open chapter,
+       from the manifest summary for the rest. */
+    function chapterScenesHtml(row, active) {
+      const rows = active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []);
+      if (rows.length < 2 && !active) return '';
+      if (!rows.length) return '';
+      return `<ol class="manuscript-chapter-scenes">${rows.map((scene, index) =>
+        `<li><button type="button" class="manuscript-chapter-scene${active && scene.id === view.sceneId ? ' active' : ''}" data-scene-jump="${index}" data-scene-chapter="${escapeHtml(row.file)}">${escapeHtml(sceneLabel(scene, index))} <span>${escapeHtml(formatWords(scene.words))}</span></button></li>`).join('')}</ol>`;
+    }
+
+    // ------------------------------------------------------------------
+    // Outline view
+    // ------------------------------------------------------------------
+
+    function renderOutlineState() {
+      const box = el(ids.outline);
+      const toggle = el(ids.outlineToggle);
+      if (box) box.classList?.toggle?.('hidden', !view.outlineOpen);
+      el(ids.main)?.classList?.toggle?.('ms-outline-open', view.outlineOpen);
+      if (toggle) {
+        toggle.setAttribute?.('aria-pressed', view.outlineOpen ? 'true' : 'false');
+        toggle.classList?.toggle?.('active', view.outlineOpen);
+        toggle.disabled = !currentBook();
+      }
+      renderReadState();
+    }
+
+    function renderOutline() {
+      const body = el(ids.outlineBody);
+      const info = el(ids.outlineInfo);
+      const book = currentBook();
+      if (!body) return;
+      if (!book) { body.innerHTML = '<p class="ms-insights-empty">Open a book to outline it.</p>'; return; }
+      let sceneCount = 0;
+      const cards = book.chapters.map((row, chapterIndex) => {
+        const active = view.chapter?.chapter === row.file;
+        const rows = active ? scenes() : (Array.isArray(row.scenes) ? row.scenes : []);
+        sceneCount += rows.length;
+        const words = active ? Text.wordCount(view.text) : row.words;
+        const sceneCards = rows.map((scene, index) => `
+          <li class="ms-outline-scene${active && scene.id === view.sceneId ? ' active' : ''}">
+            <button type="button" class="ms-outline-scene-open" data-outline-chapter="${escapeHtml(row.file)}" data-outline-scene="${index}">
+              <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
+              <span class="ms-outline-meta">${chip('Point of view', scene.pov)}${chip('Place', scene.location)}${chip('When', scene.when)}<span class="ms-scene-chip ms-scene-words">${escapeHtml(formatWords(scene.words))}</span></span>
+              ${scene.summary ? `<p>${escapeHtml(scene.summary)}</p>` : '<p class="ms-outline-empty">No summary yet.</p>'}
+            </button>
+          </li>`).join('');
+        return `<section class="ms-outline-chapter${active ? ' active' : ''}">
+          <header>
+            <button type="button" class="ms-outline-chapter-open" data-outline-chapter="${escapeHtml(row.file)}">
+              <span class="manuscript-chapter-index">${chapterIndex + 1}</span>
+              <strong>${escapeHtml(row.title)}</strong>
+            </button>
+            <span class="ms-outline-chapter-meta">${escapeHtml(STATUS_LABELS[row.status] || row.status)} · ${escapeHtml(formatWords(words))}${row.pov ? ` · ${escapeHtml(row.pov)}` : ''}</span>
+          </header>
+          ${row.synopsis ? `<p class="ms-outline-synopsis">${escapeHtml(row.synopsis)}</p>` : ''}
+          <ol class="ms-outline-scenes">${sceneCards || '<li class="ms-outline-empty">No text yet.</li>'}</ol>
+        </section>`;
+      });
+      body.innerHTML = cards.join('') || '<p class="ms-insights-empty">No chapters yet.</p>';
+      if (info) info.textContent = `${book.title} · ${book.chapters.length} chapter${book.chapters.length === 1 ? '' : 's'} · ${sceneCount} scene${sceneCount === 1 ? '' : 's'}`;
+    }
+
+    async function setOutlineOpen(flag) {
+      if (flag && !await flush()) return false;
+      if (flag && view.reading) await hub.setReading(false);
+      if (flag && view.insightsOpen) await hub.setInsightsOpen(false);
+      if (flag && view.diffOpen) { view.diffOpen = false; hub.renderDiffState?.(); }
+      view.outlineOpen = Boolean(flag);
+      renderOutlineState();
+      if (view.outlineOpen) renderOutline();
+      return true;
+    }
+
+    async function openOutlineTarget(file, sceneIndex) {
+      const bookId = view.bookId;
+      if (!bookId || !file) return;
+      await setOutlineOpen(false);
+      if (view.chapter?.chapter !== file) {
+        const opened = await openChapter(bookId, file);
+        if (!opened) return;
+      }
+      if (sceneIndex !== undefined && sceneIndex !== null && sceneIndex !== '') jumpToScene(Number(sceneIndex));
+    }
+
+    // ------------------------------------------------------------------
+    // Wiring
+    // ------------------------------------------------------------------
+
+    function bind() {
+      listen(el(ids.newScene), 'click', () => { newScene(); });
+      listen(el(ids.scenesList), 'click', event => {
+        const move = event?.target?.closest?.('[data-scene-move]');
+        if (move && !move.disabled) { moveScene(move.dataset.sceneId, Number(move.dataset.sceneMove)); return; }
+        const jump = event?.target?.closest?.('[data-scene-jump]');
+        if (jump) jumpToScene(Number(jump.dataset.sceneJump));
+      });
+      for (const field of SCENE_FIELDS) {
+        listen(el(ids[`scene${field[0].toUpperCase()}${field.slice(1)}`]), 'input', () => {
+          scheduleDetailsSave();
+          if (['day', 'hour', 'year'].includes(field)) scheduleContext();
+        });
+      }
+      listen(el(ids.sceneLocation), 'input', event => { searchPlaces(event?.target?.value); });
+      listen(el(ids.sceneLocation), 'blur', () => { schedule(() => { placeRows = []; renderPlaceResults(); }, 200); });
+      listen(el(ids.scenePlaceResults), 'mousedown', event => {
+        const button = event?.target?.closest?.('[data-place-id]');
+        if (!button) return;
+        event.preventDefault?.();
+        pickPlace(button.dataset.placeId, button.dataset.placeName);
+      });
+      listen(el(ids.sceneWorld), 'click', event => {
+        const open = event?.target?.closest?.('[data-world-open]');
+        if (open) { hub.openGazetteerEntry?.(open.dataset.worldOpen, { reveal: true }); return; }
+        const map = event?.target?.closest?.('[data-world-map]');
+        if (map && context.data?.entry && typeof focusMap === 'function') { focusMap(context.data.entry.lat, context.data.entry.lon); return; }
+        const figure = event?.target?.closest?.('[data-world-figure]');
+        if (figure) { insertSceneMap(figure.dataset.worldFigure); return; }
+        const insert = event?.target?.closest?.('[data-world-insert]');
+        if (insert && context.data) {
+          const line = context.data.prose[Number(insert.dataset.worldInsert)];
+          if (line) editor.surface?.insertText?.(line + ' ');
+        }
+      });
+      listen(el(ids.outlineToggle), 'click', () => { setOutlineOpen(!view.outlineOpen); });
+      listen(el(ids.outlineClose), 'click', () => { setOutlineOpen(false); });
+      listen(el(ids.outlineBody), 'click', event => {
+        const scene = event?.target?.closest?.('[data-outline-scene]');
+        if (scene) { openOutlineTarget(scene.dataset.outlineChapter, scene.dataset.outlineScene); return; }
+        const chapter = event?.target?.closest?.('[data-outline-chapter]');
+        if (chapter) openOutlineTarget(chapter.dataset.outlineChapter);
+      });
+    }
+
+    function dispose() {
+      if (selectionTimer) { cancel(selectionTimer); selectionTimer = null; }
+      if (detailsTimer) { cancel(detailsTimer); detailsTimer = null; }
+      if (contextTimer) { cancel(contextTimer); contextTimer = null; }
+    }
+
+    const scenesApi = {
+      scenes, selectedScene, sceneLabelFor, nextSceneId: nextId,
+      onSelectionChange, selectScene, jumpToScene, newScene, moveScene,
+      saveSceneDetails, flushSceneDetails, cancelSceneDetails,
+      renderScenes, renderPosition, chapterScenesHtml,
+      renderOutline, renderOutlineState, setOutlineOpen, openOutlineTarget,
+      loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap,
+      openChapterBeside: (bookId, file) => openLinkTarget(`codex/novels/${bookId}/${file}`, { reveal: true }),
+      bindScenes: bind, disposeScenes: dispose,
+    };
+    Object.assign(hub, scenesApi);
+    return scenesApi;
+  }
+
+  return Object.freeze({ create, SCENE_FIELDS });
+}));

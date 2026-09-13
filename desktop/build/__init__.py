@@ -1,2 +1,2 @@
-"""Reproducible native build tooling for Atlas Studio."""
+"""Reproducible native build tooling for CartoVox."""
 

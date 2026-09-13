@@ -56,7 +56,7 @@ def _world(root: Path, world_id: str = "world_store") -> Path:
     (world / "revisions" / "r0001").mkdir(parents=True)
     (world / "revisions" / "r0001" / "world.json").write_text("{}")
     (world / "codex_vault.zip").write_bytes(b"z" * 400)
-    (world / "project_backup.atlas").write_bytes(b"b" * 600)
+    (world / "project_backup.cartovox").write_bytes(b"b" * 600)
     (world / ".atlas-jobs").mkdir()
     (world / ".atlas-jobs" / "checkpoint.json").write_text("{}")
     (world / "unknown_future_sidecar.json").write_text("{}")
@@ -81,7 +81,7 @@ def test_classification_never_treats_project_or_authored_files_as_cache():
     assert storage.classify_path("codex_vault.zip") == "exports"
     assert storage.classify_path("revisions/r0001/world.json") == "revisions"
     assert storage.classify_path(".migration-backup/x/world.json") == "revisions"
-    assert storage.classify_path("project_backup.atlas") == "backups"
+    assert storage.classify_path("project_backup.cartovox") == "backups"
 
 
 def test_report_breaks_down_worlds_categories_and_owned_folders(tmp_path):
@@ -147,7 +147,7 @@ def test_preview_lists_only_rebuildable_files_and_apply_refuses_stale_plans(
     assert (world / "codex" / "notes.md").is_file()
     assert (world / "renders" / "full-4096" / "sheet.png").is_file()
     assert (world / "plates" / "00-world.png").is_file()
-    assert (world / "project_backup.atlas").is_file()
+    assert (world / "project_backup.cartovox").is_file()
 
 
 def test_retention_policy_is_clamped_persisted_and_enforced(tmp_path):
@@ -321,15 +321,21 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
           calls.push([url, options ? JSON.parse(options.body) : null]);
           return {{ ok: true, json: async () => responses[url] }};
         }};
-        const manager = storage.create({{ document: doc, request }});
+        const answers = [false, true];
+        const asked = [];
+        const manager = storage.create({{ document: doc, request,
+          requestConfirmation: async question => {{ asked.push(question); return answers.shift(); }} }});
         manager.init();
         (async () => {{
           const blocked = await manager.cleanup();
           const report = await manager.load();
           const preview = await manager.preview();
+          const declined = await manager.cleanup();
+          const declinedStatus = node('storage-status').textContent;
           const result = await manager.cleanup();
           process.stdout.write(JSON.stringify({{
-            blocked, calls, rows: storage.summaryRows(report).map(r => r.key),
+            blocked, declined, declinedStatus, asked, calls,
+            rows: storage.summaryRows(report).map(r => r.key),
             token: manager.currentPlan() === null, result,
             status: node('storage-status').textContent,
           }}));
@@ -340,6 +346,11 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
     assert completed.returncode == 0, completed.stderr
     payload = json.loads(completed.stdout)
     assert payload["blocked"] is None  # cleanup without a preview is refused
+    # Deleting cache files asks first; "no" removes nothing and keeps the plan.
+    assert payload["declined"] is None and payload["declinedStatus"] == "Nothing removed."
+    assert len(payload["asked"]) == 2
+    assert payload["asked"][0]["title"] == "Remove 2 cached display files?"
+    assert payload["asked"][0]["confirmLabel"] == "Remove display cache"
     assert payload["rows"] == ["canonical", "derived_cache"]
     urls = [call[0] for call in payload["calls"]]
     assert urls == ["/api/storage", "/api/storage/cleanup/preview",

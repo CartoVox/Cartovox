@@ -21,7 +21,9 @@ import numpy as np
 from PIL import Image
 
 from .manifest import atomic_write_json, read_json
-from .projection import PROJECTION_SPECS, _ROBINSON_X, _ROBINSON_Y
+from .projection import (PROJECTION_SPECS, WEB_MERCATOR_MAX_LAT,
+                         inverse_mercator_latitude, mercator_y,
+                         _ROBINSON_X, _ROBINSON_Y)
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
@@ -53,6 +55,21 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "label": "Mollweide (ellipse, areas true)",
         "short": "Mollweide",
         "note": "A full ellipse with true areas; shapes stretch toward the rim.",
+    },
+    "mercator": {
+        "label": "Web Mercator (bearings true, poles omitted)",
+        "short": "Mercator",
+        "note": "A compass bearing is a straight line and local shapes are "
+                "true, but land swells enormously toward the top and bottom "
+                f"and everything past {WEB_MERCATOR_MAX_LAT:.0f}° of "
+                "latitude is off the sheet. Read areas from Equal Earth.",
+    },
+    "gott": {
+        "label": "Gott double disk (two hemispheres)",
+        "short": "Two hemispheres",
+        "note": "The two faces of one flat disk: north on the left, south on the "
+                "right, poles at the centres and the equator round the rim. "
+                "Print, fold and cut for a globe you can hold.",
     },
 }
 PROJECTION_IDS = tuple(PROJECTIONS)
@@ -170,11 +187,44 @@ def _robinson_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.
     return x, y
 
 
+def _mercator_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Spherical Mercator, sharing the export's own cap and formula.
+
+    Mercator sends the poles to infinity, so the sheet stops at the Web
+    Mercator limit and the polar caps are simply not on it. Latitude beyond
+    the limit is clamped to the sheet's edge rather than dropped: an overlay
+    at 88 degrees is drawn at the top of the sheet, which is the nearest true
+    thing this projection can say about it.
+    """
+    return lon, mercator_y(np.degrees(lat))
+
+
+def _gott_forward(lon: np.ndarray, lat: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Two unit disks side by side: north centred at x = -1, south at x = +1.
+
+    Each face is azimuthal equidistant from its pole, so distance from the
+    centre is colatitude and the equator is the rim. The southern face is
+    mirrored left to right so that folding the sheet along the line where
+    the disks touch brings the two halves of every coastline together.
+    The prime meridian runs along the sheet's horizontal midline.
+    """
+    north = lat >= 0.0
+    r = 1.0 - np.abs(lat) / (math.pi / 2.0)
+    x = np.where(north, -1.0 + r * np.cos(lon), 1.0 - r * np.cos(lon))
+    y = r * np.sin(lon)
+    return x, y
+
+
 def _extent(projection: str) -> Tuple[float, float]:
     if projection == "equal-earth":
         return _equal_earth_extent()
     if projection == "mollweide":
         return 2.0 * math.sqrt(2.0), math.sqrt(2.0)
+    if projection == "gott":
+        return 2.0, 1.0
+    if projection == "mercator":
+        # The cap is chosen so the whole-world sheet comes out square.
+        return math.pi, float(mercator_y(WEB_MERCATOR_MAX_LAT))
     return 0.8487 * math.pi, 1.3523
 
 
@@ -186,7 +236,8 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
     x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
-            "robinson": _robinson_forward}[projection](lon, lat)
+            "robinson": _robinson_forward, "gott": _gott_forward,
+            "mercator": _mercator_forward}[projection](lon, lat)
     x_max, y_max = _extent(projection)
     return (x / x_max + 1.0) / 2.0, (1.0 - y / y_max) / 2.0
 
@@ -228,6 +279,19 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
                        math.pi * x / (2.0 * math.sqrt(2.0) * np.maximum(cos_theta, 1e-9)))
         # At the very pole only the meridian's own point exists.
         valid = valid & (~at_pole | (np.abs(x) < 1e-9))
+    elif projection == "mercator":
+        # Every point of the square is world: the sheet is the world minus
+        # its polar caps, so there is no sky around it.
+        valid = np.abs(x) <= math.pi + 1e-9
+        lat = np.radians(inverse_mercator_latitude(y))
+        lon = x
+    elif projection == "gott":
+        north = x < 0.0
+        dx = np.where(north, x + 1.0, 1.0 - x)
+        r = np.hypot(dx, y)
+        valid = r <= 1.0 + 1e-9
+        lat = (1.0 - np.minimum(r, 1.0)) * (math.pi / 2.0) * np.where(north, 1.0, -1.0)
+        lon = np.arctan2(y, dx)
     else:
         ratio = np.abs(y) / 1.3523
         valid = ratio <= 1.0
@@ -262,6 +326,10 @@ def project_image(image: Image.Image, projection: str, *,
         return warped if background is None else warped.convert("RGB")
     from .projection import reproject_compromise_image
     warped = reproject_compromise_image(image, projection, width=width)
+    # Mercator's warp keeps the source's own mode -- it has no sky to leave
+    # transparent -- but every presented sheet is handled as RGBA from here.
+    if warped.mode != "RGBA":
+        warped = warped.convert("RGBA")
     if caption:
         _draw_caption(warped, caption)
     if background is None:
@@ -375,6 +443,15 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     top = int(round((90.0 - lat_north) / 180.0 * full_height))
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
+    if projection == "gott":
+        # A latitude band is a ring on each disk, not a run of rows, so the
+        # whole two-disk sheet is fitted into the plate instead of cropped.
+        fitted_width = min(width, 2 * height)
+        fitted_height = max(1, fitted_width // 2)
+        fitted = projected.resize((fitted_width, fitted_height), Image.Resampling.LANCZOS)
+        sheet = Image.new("RGB", (width, height), tuple(background))
+        sheet.paste(fitted, ((width - fitted_width) // 2, (height - fitted_height) // 2))
+        return sheet
     _fx, fy_north = forward_fraction(projection, 0.0, lat_north)
     _fx, fy_south = forward_fraction(projection, 0.0, lat_south)
     row_top = int(math.floor(float(fy_north) * projected.height))

@@ -1,4 +1,4 @@
-"""Isolated real-browser fixtures for Atlas Studio.
+"""Isolated real-browser fixtures for CartoVox.
 
 The ordinary unit suite collects these tests but skips them unless
 ``ATLAS_E2E=1``.  That keeps a browser download out of normal development and
@@ -197,15 +197,15 @@ def recovery_page(atlas_page: AtlasBrowserPage) -> Iterator[AtlasBrowserPage]:
 
 @pytest.fixture(scope="session")
 def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServer]:
-    """Serve one disposable Atlas library on an ephemeral loopback port."""
+    """Serve one disposable CartoVox library on an ephemeral loopback port."""
     if not E2E_ENABLED:
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
 
     data_root = tmp_path_factory.mktemp("atlas-e2e-data")
     matplotlib_root = tmp_path_factory.mktemp("atlas-e2e-matplotlib")
-    prior_data = os.environ.get("ATLAS_STUDIO_DATA_DIR")
+    prior_data = os.environ.get("CARTOVOX_DATA_DIR")
     prior_matplotlib = os.environ.get("MPLCONFIGDIR")
-    os.environ["ATLAS_STUDIO_DATA_DIR"] = str(data_root)
+    os.environ["CARTOVOX_DATA_DIR"] = str(data_root)
     os.environ["MPLCONFIGDIR"] = str(matplotlib_root)
 
     import studio
@@ -243,7 +243,7 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
                         break
             except OSError:
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("Atlas Studio test server did not start")
+                    raise RuntimeError("CartoVox test server did not start")
                 time.sleep(0.05)
         yield AtlasServer(
             url=url, data_root=data_root, world_dir=world_dir, logs=logs)
@@ -255,9 +255,9 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
             thread.join(timeout=5)
         studio.StudioHandler.log_message = original_log_message
         if prior_data is None:
-            os.environ.pop("ATLAS_STUDIO_DATA_DIR", None)
+            os.environ.pop("CARTOVOX_DATA_DIR", None)
         else:
-            os.environ["ATLAS_STUDIO_DATA_DIR"] = prior_data
+            os.environ["CARTOVOX_DATA_DIR"] = prior_data
         if prior_matplotlib is None:
             os.environ.pop("MPLCONFIGDIR", None)
         else:
@@ -265,35 +265,11 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
 
 
 @pytest.fixture(scope="session")
-def browser_engine() -> Iterator[Any]:
-    """Launch Chromium without importing Playwright during ordinary tests."""
+def browser_engine(playwright_browser) -> Iterator[Any]:
+    """Share the root browser runtime without opening a nested sync loop."""
     if not E2E_ENABLED:
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
-    try:
-        from playwright.sync_api import sync_playwright
-    except ImportError as error:
-        pytest.fail(
-            "Playwright is missing; install requirements-test.txt before "
-            f"running browser tests ({error})")
-
-    with sync_playwright() as runtime:
-        options: dict[str, Any] = {"headless": True}
-        executable = os.environ.get("ATLAS_E2E_EXECUTABLE")
-        if executable:
-            options["executable_path"] = executable
-        # Playwright traces show a failed request but not the socket/parser
-        # events that caused it. Opt in when investigating transport faults;
-        # Chromium's default capture mode omits cookies and credentials.
-        net_log = os.environ.get("ATLAS_E2E_NET_LOG")
-        if net_log:
-            net_log_path = Path(net_log).resolve()
-            net_log_path.parent.mkdir(parents=True, exist_ok=True)
-            options["args"] = [f"--log-net-log={net_log_path}"]
-        browser = runtime.chromium.launch(**options)
-        try:
-            yield browser
-        finally:
-            browser.close()
+    yield playwright_browser
 
 
 @pytest.fixture(params=VIEWPORTS, ids=lambda value: value["name"])
@@ -349,10 +325,10 @@ def atlas_page(
     context = browser_engine.new_context(
         viewport={"width": viewport["width"], "height": viewport["height"]})
     context.add_init_script("""
-        if (!sessionStorage.getItem('atlas.e2eInitialized')) {
+        if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
-          localStorage.setItem('atlas.capabilityTourDismissed.v1', 'true');
-          sessionStorage.setItem('atlas.e2eInitialized', 'true');
+          localStorage.setItem('cartovox.capabilityTourDismissed.v1', 'true');
+          sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }
     """)
     # Network/DOM snapshots are enough to reproduce a UI failure. Embedding
@@ -392,7 +368,7 @@ def atlas_page(
         page.locator("#tab-archive.active").wait_for(state="visible")
         page.locator("#archive-grid article.world-card").first.wait_for(
             state="visible")
-        # Atlas has long-lived pollers; its own ready state is the contract.
+        # CartoVox has long-lived pollers; its own ready state is the contract.
         page.wait_for_function("""
           document.querySelector('#tab-explorer')?.dataset.createRouteState
             !== 'loading'

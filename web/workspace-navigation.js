@@ -1,4 +1,4 @@
-/* Atlas Studio workspace, panel, and Help navigation controller. */
+/* CartoVox workspace, panel, and Help navigation controller. */
 (function attachAtlasWorkspaceNavigation(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,8 +8,8 @@
   function workspaceNavigationModule() {
     'use strict';
 
-    const WORLD_PANEL_COLLAPSE_KEY = 'atlasStudio.worldPanelCollapsed';
-    const DESKTOP_WELCOME_KEY = 'atlasStudio.desktopWelcomeVersion';
+    const WORLD_PANEL_COLLAPSE_KEY = 'cartovox.worldPanelCollapsed';
+    const DESKTOP_WELCOME_KEY = 'cartovox.desktopWelcomeVersion';
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -26,6 +26,7 @@
       const renderCapabilityTour = context.renderCapabilityTour || (() => {});
       const syncMapOverlays = context.syncMapOverlays || (() => {});
       const loadAtlasPlates = context.loadAtlasPlates || (() => {});
+      const loadGallery = context.loadGallery || (() => {});
       const fitAtlasPlate = context.fitAtlasPlate || (() => {});
       const loadTravelLab = context.loadTravelLab || (() => {});
       const loadCampaigns = context.loadCampaigns || (() => {});
@@ -165,6 +166,12 @@
           doc.querySelector(
             '.tab-btn[data-tab="studio"]')?.classList.add('active');
           return loadRegionalProjects();
+        }
+        // The gallery is the Library's child view; the Library workspace
+        // has no tab strip, so nothing is highlighted and Back returns.
+        if (tabId === 'gallery') {
+          schedule(renderCapabilityTour, 0);
+          return loadGallery();
         }
       }
 

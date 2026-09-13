@@ -1,8 +1,8 @@
-"""Which way into Atlas, and what the world is for.
+"""Which way into CartoVox, and what the world is for.
 
 The Create tab opens on "choose a recipe and reproducible seed". That assumes
 the author already knows they want the candidate search, and it is why people
-who had seen the project kept asking whether Atlas can import a map, simulate
+who had seen the project kept asking whether CartoVox can import a map, simulate
 erosion, or explain its winds. It can do all three. They could not find them.
 
 That is a routing problem, and adding more advanced settings makes it worse.
@@ -34,7 +34,7 @@ SCHEMA_VERSION = 5
 #: that does not exist is a failing test rather than a dead button.
 TABS = ("explorer", "history", "compare", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle", "settings",
-        "dossier", "manuscript", "archive")
+        "dossier", "manuscript", "archive", "gallery")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -102,6 +102,9 @@ WORKSPACE_ROUTES = {
     "dossier": "purpose:writing",
     "manuscript": "purpose:writing",
     "archive": "world prerequisite and purpose:writing",
+    # The Library's child view: every drawn sheet across every world,
+    # reached from the Library heading and left by its own Back.
+    "gallery": "purpose:atlas",
 }
 
 
@@ -133,8 +136,8 @@ PATHS: tuple = (
         "id": "import",
         "name": "Import my existing map",
         "summary": "Start from a heightfield or map you already have and let "
-                   "Atlas build the climate, rivers and civilisation on it.",
-        "detail": "Atlas reads a PNG, JPEG, TIFF or numeric height grid as "
+                   "CartoVox build the climate, rivers and civilisation on it.",
+        "detail": "CartoVox reads a PNG, JPEG, TIFF or numeric height grid as "
                   "terrain, then runs every downstream stage over it. Your "
                   "coastline is preserved; everything derived from it is "
                   "solved rather than drawn.",
@@ -147,7 +150,7 @@ PATHS: tuple = (
         "id": "draw",
         "name": "Draw my own world",
         "summary": "Start from an empty ocean, raise continents and relief "
-                   "with brushes, then let Atlas simulate everything else on "
+                   "with brushes, then let CartoVox simulate everything else on "
                    "top of your drawing.",
         "detail": "A blank planet-sized canvas with land, water, raise, "
                   "lower, smooth and flatten brushes. What you paint becomes "
@@ -230,7 +233,7 @@ PURPOSES: tuple = (
         "name": "An illustrated atlas",
         "summary": "Hand-drawn plates of the world, its continents and its "
                    "regions.",
-        "detail": "The slowest thing Atlas does — often twenty minutes or "
+        "detail": "The slowest thing CartoVox does — often twenty minutes or "
                   "more on its own — and the only output that looks drawn "
                   "rather than measured. Titles and labels stay on.",
         "config": {},
@@ -305,7 +308,7 @@ CAPABILITY_TOUR: tuple = (
         "id": "import_map",
         "label": "Bring in an existing map",
         "summary": "Choose a heightfield or simple land-and-water image, then "
-                   "let Atlas simulate everything downstream.",
+                   "let CartoVox simulate everything downstream.",
         "tab": "settings",
         "element": "heightfield-drop",
         "requires_world": False,
@@ -455,7 +458,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
     steps: List[Dict[str, Any]] = [dict(path["first_action"])]
     if path["id"] == "import":
         steps.append(_action("Review the imported coastline", "studio",
-                             "Check what Atlas read before committing"))
+                             "Check what CartoVox read before committing"))
         steps.append(_action(
             "Generate publication atlas" if purpose["atlas"]
             else "Create Quick world",
@@ -463,7 +466,7 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
             "btn-generate-full"))
     elif path["id"] == "draw":
         steps.append(_action("Review the drawn coastline", "settings",
-                             "Check the coastline Atlas read from your "
+                             "Check the coastline CartoVox read from your "
                              "drawing before committing",
                              "import-workshop"))
         steps.append(_action(

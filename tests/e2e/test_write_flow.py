@@ -148,7 +148,7 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     assert draft in page.locator('#dossier-content').inner_text()
     # Finish the author loop through the real download control. A saved
     # answer is not a usable deliverable if the exported pages lose it or
-    # their image links only work while Atlas is running.
+    # their image links only work while CartoVox is running.
     with page.expect_download() as download:
         page.locator('#btn-export-obsidian-zip').click()
     archive = tmp_path / 'reader-vault.zip'
@@ -227,12 +227,19 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator("#manuscript-plan-save").filter(
             has_text="Plan saved").wait_for(state="visible", timeout=10_000)
 
+        # A scene break is a marker in the prose; its title lives in the
+        # manifest and shows on the marker, in the list and in the binder.
         page.locator("#manuscript-new-scene").click()
-        _submit_text(page, "Add scene", "The Drowned Bell")
+        page.locator(".manuscript-scene-break").wait_for(state="attached", timeout=10_000)
+        page.locator("#manuscript-scene-title").fill("The Drowned Bell")
         page.locator("#manuscript-scenes-list").filter(
-            has_text="The Drowned Bell").wait_for(state="visible")
+            has_text="The Drowned Bell").wait_for(state="visible", timeout=10_000)
+        page.locator("#manuscript-scene-save").filter(
+            has_text="Scene saved").wait_for(state="visible", timeout=10_000)
         page.locator("#manuscript-status").filter(
             has_text="Saved").wait_for(state="visible", timeout=10_000)
+        assert "The Drowned Bell" in page.locator(".manuscript-scene-break").text_content()
+        assert "The Drowned Bell" in page.locator("#manuscript-chapter-list").inner_text()
 
         page.locator("#manuscript-search-toggle").click()
         page.locator("#manuscript-book-search").fill("Baraziath")
@@ -274,7 +281,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator("#manuscript-book-select").select_option(book)
         page.locator('[data-chapter="The Salt Gate"]').click()
         editor.wait_for(state="visible")
-        assert "The Drowned Bell" in editor.inner_text()
+        assert "The Drowned Bell" in editor.text_content()
         page.locator("#manuscript-plan-toggle").click()
         assert page.locator("#manuscript-plan-pov").input_value() == "Mara Venn"
         assert page.locator("#manuscript-plan-setting").input_value() == "Salt Gate"
@@ -288,6 +295,12 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
             "buffer": (b"# Imported scene\n\nThe courier returned to Baraziath.\n\n"
                        b"# Homecoming\n\nThe gate opened again.\n"),
         })
+        modal = page.locator("#text-input-modal")
+        modal.wait_for(state="visible", timeout=10_000)
+        assert "Imported scene" in modal.inner_text()
+        assert "Homecoming" in modal.inner_text()
+        modal.get_by_role("button", name="Import 2 chapters", exact=True).click()
+        modal.wait_for(state="hidden")
         page.locator("#manuscript-import-status").filter(
             has_text="Imported 2 chapters").wait_for(state="visible", timeout=10_000)
         editor.wait_for(state="visible")

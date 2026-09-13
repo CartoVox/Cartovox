@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Atlas Studio's reproducible structural calibration cohorts."""
+"""Run CartoVox's reproducible structural calibration cohorts."""
 
 from __future__ import annotations
 

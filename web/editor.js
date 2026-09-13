@@ -1,5 +1,5 @@
 /**
- * Atlas Studio — Map Editor & Story-Seeding Controller
+ * CartoVox — Map Editor & Story-Seeding Controller
  */
 
 // app.js loads after this controller. Resolve its deliberately small
@@ -2281,7 +2281,7 @@ class MapEditor {
       const review = await response.json();
       if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
       if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
-      const description = this.rebuildReviewText(review);
+      const description = `${this.rebuildReviewText(review)}\n\nA new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
       if (host) {
         host.replaceChildren();
         const summary = document.createElement('p');

@@ -1,5 +1,5 @@
 /*
- * Shared interaction-state contract for Atlas Studio.
+ * Shared interaction-state contract for CartoVox.
  *
  * Empty, loading, unavailable, failed, deferred, retrying, and completed are
  * product states, not seven unrelated styling decisions. The pure functions
@@ -164,7 +164,7 @@
     host = doc.createElement('div');
     host.id = 'interaction-notices';
     host.className = 'interaction-notices';
-    host.setAttribute('aria-label', 'Atlas status messages');
+    host.setAttribute('aria-label', 'CartoVox status messages');
     doc.body.appendChild(host);
     return host;
   }
@@ -250,7 +250,7 @@
   function controlIsDisabled(control) {
     if (!control) return false;
     // Native controls use their actual disabled property as the source of
-    // truth. Atlas mirrors it to aria-disabled, but feature code historically
+    // truth. CartoVox mirrors it to aria-disabled, but feature code historically
     // enables controls by clearing `.disabled`; treating the old ARIA mirror
     // as a second lock would immediately disable them again.
     if ('disabled' in control) return Boolean(control.disabled);

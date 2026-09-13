@@ -1,4 +1,4 @@
-"""Transport policy shared by every Atlas Studio HTTP route."""
+"""Transport policy shared by every CartoVox HTTP route."""
 
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
 MAX_SETTLEMENT_JSON_BODY_BYTES = 64 * 1024 * 1024  # 48 MiB source plus encoded PNG.
 MAX_TRACING_DRAFT_BODY_BYTES = 96 * 1024 * 1024
 MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
+# A manuscript arrives base64-encoded inside its JSON body, which costs a third
+# again on top of the file. The general 36 MB ceiling capped an import at about
+# a 26 MB file; that is under a heavily-edited novel with a cover image in it,
+# and the author met a refusal that talked about request bodies.
+MAX_WRITING_IMPORT_BODY_BYTES = 176 * 1024 * 1024  # a 128 MB file, base64.
 MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024
 
 
@@ -66,7 +71,7 @@ def mutation_error(headers: Mapping[str, str], server_port: int,
     if not expected_token or not hmac.compare_digest(
             supplied, expected_token):
         return RequestPolicyError(
-            "Missing or invalid Atlas session token", 403)
+            "Missing or invalid CartoVox session token", 403)
     return None
 
 

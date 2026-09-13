@@ -1,0 +1,768 @@
+"""Ordered exports: Word, Markdown and a Scrivener bundle."""
+
+from __future__ import annotations
+
+import html
+import io
+import json
+import os
+import re
+import time
+import zipfile
+from typing import Any, Iterable
+from .base import (
+    DOCX_FIGURE_MAX_PX,
+    DOCX_FONTS,
+    EXPORT_DIR,
+    EXPORT_FORMATS,
+    ManuscriptError,
+    PAGE_MARGINS_TWIPS,
+    PAGE_SIZES_TWIPS,
+    SCHEMA_VERSION,
+    W_NS,
+)
+from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
+from .figures import figure_options, is_figure_path
+from . import storage
+from .storage import _book_dir, _inside, _load_manifest, _novels_root
+
+
+def _furniture_text(text: str, manifest: dict[str, Any], chapter: str = "") -> str:
+    replacements = {"title": manifest["title"], "author": manifest["style"].get("author", ""), "chapter": chapter}
+    return re.sub(r"\{(title|author|chapter)\}", lambda match: replacements[match[1]], text)
+
+
+_NOTE_RE = re.compile(r"<!-- /?atlas:note(?: id=[A-Za-z0-9_-]+)? -->")
+#: A markdown footnote, as an import writes it: `[^1]` where the reference
+#: stands and `[^1]: …` on a line of its own. Word gets a real footnote back.
+_FOOTNOTE_DEF_RE = re.compile(r"^\s*\[\^([^\]\s]+)\]:\s*(.*)$")
+_FOOTNOTE_REF_RE = re.compile(r"\[\^([^\]\s]+)\]")
+_DOCX_SPLIT_RE = re.compile(
+    r"\[([^\]]+)\]\(((?:https?://|mailto:)[^\s)]+)\)|\[\^([^\]\s]+)\]")
+LAYOUT_RE = re.compile(r"<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))? -->")
+
+
+def _portable(text: str) -> str:
+    from ..writing_interchange import _portable_markdown
+    # A scene marker is CartoVox's own; other tools see the ornament. Notes are
+    # private and leave with their anchors.
+    text = re.sub(r"^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$", "* * *", text, flags=re.M)
+    text = _NOTE_RE.sub("", text)
+    parts, start = [], 0
+    for match in re.finditer(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", text):
+        parts.append(_portable_markdown(text[start:match.start()]))
+        if is_figure_path(match[1]):
+            options = figure_options(match[2] or "")
+            caption = options["caption"].replace("[", "(").replace("]", ")")
+            parts.append(f"![{caption}](../../{match[1]})")
+        else:
+            parts.append(_portable_markdown(match[0]))
+        start = match.end()
+    parts.append(_portable_markdown(text[start:]))
+    return "".join(parts)
+
+
+def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    pages = []
+    for index, row in enumerate(manifest["chapters"], 1):
+        path = os.path.join(book_dir, row["file"] + ".md")
+        text = storage._read_text(path)
+        title = row["title"]
+        if manifest["style"].get("chapter_numbers"):
+            title = f"Chapter {index}: {title}" if not re.match(r"^(chapter|prologue|epilogue)\b", title, re.I) else title
+        pages.append({"source": f"{row['file']}.md", "title": title, "markdown": text.strip() + "\n"})
+    return pages
+
+
+#: Kept under its old name for the package surface; the one definition lives
+#: in `writing_interchange`, where every writer of a word-processor file
+#: reaches it.
+_INLINE_RE = INLINE_MARKDOWN_RE
+
+
+def _docx_runs(text: str) -> str:
+    """Bold, italic and code from the Markdown line, as Word runs.
+
+    The split lives in `writing_interchange` so the book export and the two
+    world transfers all read a line the same way; they used to disagree, and
+    the transfers simply typed the asterisks out.
+    """
+    runs = []
+    for content, bold, italic, code in inline_markdown(text):
+        props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
+        if code:
+            props += '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
+        props = f"<w:rPr>{props}</w:rPr>" if props else ""
+        runs.append(f'<w:r>{props}<w:t xml:space="preserve">{html.escape(content, quote=False)}</w:t></w:r>')
+    return "".join(runs)
+
+
+def _docx_ornament() -> str:
+    """A centred `* * *` scene break as one literal run, never emphasis."""
+    return ('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+            '<w:r><w:t xml:space="preserve">* * *</w:t></w:r></w:p>')
+
+
+def _docx_para(text: str, style: str = "", extra: str = "") -> str:
+    props = ""
+    if style or extra:
+        props = "<w:pPr>" + (f'<w:pStyle w:val="{style}"/>' if style else "") + extra + "</w:pPr>"
+    return f"<w:p>{props}{_docx_runs(text)}</w:p>"
+
+
+def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_dir: str | None = None) -> bytes:
+    style = manifest["style"]
+    pages = list(pages)
+    font = DOCX_FONTS[style["font"]]
+    heading_font = {"display": "Cinzel", "serif": font, "sans": "Inter"}[style["heading_font"]]
+    # CSS pixels become Word half-points; Word line spacing uses 240ths.
+    font_size = round(style["font_size"] * 1.5)
+    line_spacing = round(float(style["line_height"]) * 240)
+    width, height = PAGE_SIZES_TWIPS.get(style["page_size"], PAGE_SIZES_TWIPS["letter"])
+    margin = PAGE_MARGINS_TWIPS.get(style.get("page_margin"), PAGE_MARGINS_TWIPS["normal"])
+    media = []
+    links = []
+    # Footnotes, gathered per chapter before anything is written. A chapter
+    # numbers its own notes from one, so the ids are made unique across the
+    # book here; Word renumbers them for the reader anyway.
+    footnotes: list[str] = []
+    note_ids: list[dict[str, int]] = []
+    for page in pages:
+        found: dict[str, int] = {}
+        for line in str(page.get("markdown") or "").splitlines():
+            definition = _FOOTNOTE_DEF_RE.match(line)
+            if definition and definition[2].strip():
+                found[definition[1]] = len(footnotes) + 1
+                footnotes.append(definition[2].strip())
+        note_ids.append(found)
+
+    def image_paragraph(path, caption="", percent=100, align="center"):
+        if not world_dir or not is_figure_path(path):
+            return _docx_para(caption or path)
+        full = os.path.realpath(os.path.join(world_dir, path))
+        if not _inside(world_dir, full) or not os.path.isfile(full):
+            return _docx_para(f"[Missing map: {caption or path}]")
+        from PIL import Image
+        with Image.open(full) as image:
+            image.load()
+            figure = image.convert("RGB")
+            # A page is at most ~6.5 in wide; 2400 px is already 370 dpi
+            # there. Embedding an 8K plate would only bloat the document.
+            if max(figure.size) > DOCX_FIGURE_MAX_PX:
+                ratio = DOCX_FIGURE_MAX_PX / max(figure.size)
+                figure = figure.resize((max(1, round(figure.width * ratio)),
+                                        max(1, round(figure.height * ratio))),
+                                       Image.Resampling.LANCZOS)
+            iw, ih = figure.size
+            buffer = io.BytesIO()
+            figure.save(buffer, format="PNG", optimize=True)
+        media.append(buffer.getvalue())
+        number = len(media)
+        twips = (width - 2 * margin) * percent / 100
+        scale = min(twips / iw, (height - 2 * margin) * .65 / ih)
+        cx, cy = round(iw * scale * 635), round(ih * scale * 635)
+        pic = (f'<w:p><w:pPr><w:jc w:val="{align}"/><w:keepNext/></w:pPr><w:r><w:drawing>'
+               f'<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0">'
+               f'<wp:extent cx="{cx}" cy="{cy}"/><wp:docPr id="{number}" name="Map {number}" descr="{html.escape(caption, quote=True)}"/>'
+               '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+               '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr>'
+               f'<pic:cNvPr id="{number}" name="Map {number}"/><pic:cNvPicPr/></pic:nvPicPr>'
+               f'<pic:blipFill><a:blip r:embed="rIdImage{number}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+               f'<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+               '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>')
+        if caption:
+            pic += _docx_para(caption, "Caption", f'<w:jc w:val="{align}"/>')
+        return pic
+
+    def paragraph(text, paragraph_style="", extra="", notes=None):
+        # Keep website/email links clickable while retaining their visible
+        # text, and turn a markdown footnote marker into a footnote Word knows
+        # is one, rather than leaving `[^1]` sitting in the prose.
+        parts = []
+        last = 0
+        for match in _DOCX_SPLIT_RE.finditer(text):
+            identifier = (notes or {}).get(match[3]) if match[3] else None
+            if match[3] and identifier is None:
+                continue          # a marker with no note stays as it is
+            parts.append(_docx_runs(text[last:match.start()]))
+            if identifier is not None:
+                parts.append(
+                    '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+                    f'<w:footnoteReference w:id="{identifier}"/></w:r>')
+            else:
+                links.append(match[2])
+                parts.append(f'<w:hyperlink r:id="rIdLink{len(links)}">{_docx_runs(match[1])}</w:hyperlink>')
+            last = match.end()
+        if not parts:
+            return _docx_para(text, paragraph_style, extra)
+        parts.append(_docx_runs(text[last:]))
+        props = f'<w:pStyle w:val="{paragraph_style}"/>' if paragraph_style else ''
+        return f'<w:p><w:pPr>{props}{extra}</w:pPr>{"".join(parts)}</w:p>'
+
+    body: list[str] = []
+    if style.get("cover_enabled", True):
+        align = style.get("cover_align", "center")
+        spacing = {"top": 240, "center": 2400, "bottom": 4800}[style.get("cover_position", "center")]
+        if style.get("cover_image"):
+            body.append(image_paragraph(style["cover_image"]))
+            spacing = 240
+        body.append(_docx_para(style.get("cover_title") or manifest["title"], "Title", f'<w:jc w:val="{align}"/><w:spacing w:before="{spacing}"/>'))
+        if style.get("subtitle"):
+            body.append(_docx_para(style["subtitle"], "Subtitle", f'<w:jc w:val="{align}"/>'))
+        if style.get("author"):
+            body.append(_docx_para(style["author"], "", f'<w:jc w:val="{align}"/><w:spacing w:before="600"/>'))
+    if style.get("cover_enabled", True):
+        # A real cover section keeps its furniture empty and lets the first
+        # chapter restart numbering, independently of the cover's length.
+        body.append(f'<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/>'
+                    f'<w:pgSz w:w="{width}" w:h="{height}"/>'
+                    f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}"/>'
+                    '</w:sectPr></w:pPr></w:p>')
+    indent = style.get("paragraphs") in ("indent", "both")
+    spaced = style.get("paragraphs") in ("spaced", "both")
+    for index, page in enumerate(pages):
+        notes = note_ids[index]
+        if index:
+            body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
+        body.append(_docx_para(page["title"], "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
+        first = True
+        layout = None
+        # Put figures on their own paragraphs before handling ordinary Markdown.
+        source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n", page["markdown"])
+        for line in source.splitlines():
+            hint = LAYOUT_RE.fullmatch(line.strip())
+            if hint:
+                layout = hint[1], int(hint[2]), hint[3] or ""; continue
+            if line == "<!-- atlas:pagebreak -->":
+                body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>'); first = True; continue
+            if re.fullmatch(r"\s*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->\s*", line):
+                if not first:
+                    body.append(_docx_ornament())
+                first = True; continue
+            figure = re.fullmatch(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", line.strip())
+            if figure and is_figure_path(figure[1]):
+                opts = figure_options(figure[2] or "")
+                body.append(image_paragraph(figure[1], opts["caption"], opts["width"], opts["align"])); continue
+            line = _portable(line)
+            # Its text is the footnote now; printing it again would put the
+            # note in the body as well as at the foot of the page.
+            if _FOOTNOTE_DEF_RE.match(line) and notes.get(
+                    _FOOTNOTE_DEF_RE.match(line)[1]):
+                continue
+            heading = re.match(r"^(#{1,6})\s+(.+)$", line)
+            alignment = (layout[0] if layout and layout[0] != "inherit" else style.get("text_align", "left"))
+            alignment = "both" if alignment == "justify" else alignment
+            extra = f'<w:jc w:val="{alignment}"/>'
+            if layout and layout[1]:
+                extra += f'<w:ind w:left="{layout[1] * 480}"/>'
+            style_name = layout[2] if layout and len(layout) > 2 else ""
+            if style_name == "epigraph":
+                extra = '<w:jc w:val="center"/><w:ind w:left="1440" w:right="1440"/>'
+                line = f"*{line.strip('*')}*" if line.strip() else line
+            elif style_name == "letter":
+                extra = f'<w:jc w:val="{alignment}"/><w:ind w:left="1080" w:right="1080"/>'
+            elif style_name == "verse":
+                extra = f'<w:jc w:val="{alignment}"/><w:ind w:left="1080"/>'
+            if heading:
+                body.append(paragraph(heading[2], f"Heading{min(len(heading[1]) + 1, 3)}", extra, notes)); first = True
+            elif re.fullmatch(r"\s*(?:---|\*\*\*|\* \* \*)\s*", line):
+                body.append(_docx_ornament()); first = True
+            elif line.startswith(">"):
+                body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>', notes))
+            elif line.strip():
+                if not first and indent and not (layout and layout[1]) and style_name in ("", "plain"): extra += '<w:ind w:firstLine="480"/>'
+                if spaced: extra += '<w:spacing w:after="240"/>'
+                body.append(paragraph(line, "", extra, notes)); first = False
+            if line.strip(): layout = None
+    header_text = {
+        "author-title": " · ".join(part for part in (style.get("author"), manifest["title"]) if part),
+        "author": style.get("author") or "",
+        "title": manifest["title"],
+        "chapter": manifest["title"],
+        "custom": _furniture_text(style.get("header_text", ""), manifest, "{chapter}"),
+        "none": "",
+    }.get(style.get("header"), manifest["title"])
+    footer_kind = style.get("footer", "page")
+    page_field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                  '<w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
+                  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+                  '<w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>')
+    header_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:hdr xmlns:w="{W_NS}"><w:p><w:pPr><w:jc w:val="{style.get("header_align", "center")}"/></w:pPr>'
+        f'<w:r><w:t xml:space="preserve">{html.escape(header_text, quote=False)}</w:t></w:r></w:p></w:hdr>')
+    if style.get("header") == "chapter":
+        # STYLEREF follows the current chapter heading on every Word page.
+        # The cached value also makes the first header readable before an
+        # importing editor updates fields.
+        chapter_title = html.escape(pages[0]["title"] if pages else "", quote=False)
+        header_xml = header_xml.replace(
+            '</w:p></w:hdr>',
+            '<w:r><w:t xml:space="preserve"> · </w:t></w:r>'
+            '<w:fldSimple w:instr=" STYLEREF &quot;Heading 1&quot; " w:dirty="true">'
+            f'<w:r><w:t>{chapter_title}</w:t></w:r></w:fldSimple></w:p></w:hdr>')
+    def custom_runs(template):
+        runs = []
+        for part in re.split(r"(\{page\}|\{chapter\})", _furniture_text(template, manifest, "{chapter}")):
+            if part == "{page}": runs.append(page_field)
+            elif part == "{chapter}":
+                title = html.escape(pages[0]["title"] if pages else "", quote=False)
+                runs.append('<w:fldSimple w:instr=" STYLEREF &quot;Heading 1&quot; " w:dirty="true">'
+                            f'<w:r><w:t>{title}</w:t></w:r></w:fldSimple>')
+            else: runs.append(_docx_runs(part))
+        return "".join(runs)
+    if style.get("header") == "custom":
+        header_xml = (f'<w:hdr xmlns:w="{W_NS}"><w:p><w:pPr><w:jc w:val="{style.get("header_align", "center")}"/></w:pPr>'
+                      + custom_runs(style.get("header_text", "")) + '</w:p></w:hdr>')
+    footer_runs = ""
+    if footer_kind in ("page", "page-title"):
+        prefix = (html.escape(manifest["title"], quote=False) + " · ") if footer_kind == "page-title" else ""
+        footer_runs = (f'<w:r><w:t xml:space="preserve">{prefix}</w:t></w:r>' if prefix else "") + page_field
+    if footer_kind == "custom":
+        footer_runs = custom_runs(style.get("footer_text", ""))
+    footer_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:ftr xmlns:w="{W_NS}"><w:p><w:pPr><w:jc w:val="{style.get("footer_align", "center")}"/></w:pPr>{footer_runs}</w:p></w:ftr>')
+    rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    refs = ""
+    if style.get("header") != "none":
+        refs += f'<w:headerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdHeader"/>'
+    if footer_kind != "none":
+        refs += f'<w:footerReference xmlns:r="{rel_ns}" w:type="default" r:id="rIdFooter"/>'
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}" xmlns:r="{rel_ns}"><w:body>'
+        + "".join(body)
+        + f'<w:sectPr>{refs}<w:pgNumType w:start="{style.get("page_start", 1)}"/><w:pgSz w:w="{width}" w:h="{height}"/>'
+          f'<w:pgMar w:top="{margin}" w:right="{margin}" w:bottom="{margin}" w:left="{margin}" w:header="{margin // 2}" w:footer="{margin // 2}"/>'
+          '</w:sectPr></w:body></w:document>')
+    styles_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:styles xmlns:w="{W_NS}">'
+        '<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="Caption"/><w:rPr><w:i/><w:sz w:val="20"/></w:rPr></w:style>'
+        f'<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}"/>'
+        f'<w:sz w:val="{font_size}"/></w:rPr></w:rPrDefault>'
+        f'<w:pPrDefault><w:pPr><w:spacing w:line="{line_spacing}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
+        f'<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="56"/></w:rPr></w:style>'
+        '<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:rPr><w:i/><w:sz w:val="32"/></w:rPr></w:style>'
+        f'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
+        f'<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="200"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="32"/></w:rPr></w:style>'
+        f'<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:i/><w:sz w:val="28"/></w:rPr></w:style>'
+        + ('<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/>'
+           '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
+           f'<w:rPr><w:sz w:val="{max(12, font_size - 6)}"/></w:rPr></w:style>'
+           '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>'
+           '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>' if footnotes else '')
+        + '</w:styles>')
+    # Word keeps its notes in a part of their own, with two entries of
+    # machinery at the top -- the rule drawn above the notes, and the one
+    # drawn when a note runs on to the next page. Without those two Word
+    # opens the file and reports it as damaged.
+    footnotes_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:footnotes xmlns:w="{W_NS}">'
+        '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr>'
+        '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+        '<w:r><w:separator/></w:r></w:p></w:footnote>'
+        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr>'
+        '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+        '<w:r><w:continuationSeparator/></w:r></w:p></w:footnote>'
+        + "".join(
+            f'<w:footnote w:id="{number}"><w:p>'
+            '<w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>'
+            '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+            '<w:footnoteRef/></w:r>'
+            '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
+            f'{_docx_runs(_portable(text))}</w:p></w:footnote>'
+            for number, text in enumerate(footnotes, 1))
+        + '</w:footnotes>')
+    ctype = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>'
+        f'<Override PartName="/word/document.xml" ContentType="{ctype}.document.main+xml"/>'
+        f'<Override PartName="/word/styles.xml" ContentType="{ctype}.styles+xml"/>'
+        f'<Override PartName="/word/header1.xml" ContentType="{ctype}.header+xml"/>'
+        f'<Override PartName="/word/footer1.xml" ContentType="{ctype}.footer+xml"/>'
+        + (f'<Override PartName="/word/footnotes.xml" ContentType="{ctype}.footnotes+xml"/>'
+           if footnotes else '')
+        + '</Types>')
+    relationships = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+        '</Relationships>')
+    document_rels = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rIdStyles" Type="{rel_ns}/styles" Target="styles.xml"/>'
+        f'<Relationship Id="rIdHeader" Type="{rel_ns}/header" Target="header1.xml"/>'
+        f'<Relationship Id="rIdFooter" Type="{rel_ns}/footer" Target="footer1.xml"/>'
+        + (f'<Relationship Id="rIdFootnotes" Type="{rel_ns}/footnotes" Target="footnotes.xml"/>'
+           if footnotes else '')
+        + '</Relationships>')
+    additions = ''.join(f'<Relationship Id="rIdImage{i}" Type="{rel_ns}/image" Target="media/map{i}.png"/>' for i in range(1, len(media) + 1))
+    additions += ''.join(f'<Relationship Id="rIdLink{i}" Type="{rel_ns}/hyperlink" Target="{html.escape(url, quote=True)}" TargetMode="External"/>' for i, url in enumerate(links, 1))
+    document_rels = document_rels.replace('</Relationships>', additions + '</Relationships>')
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        for i, data in enumerate(media, 1):
+            archive.writestr(f"word/media/map{i}.png", data)
+        archive.writestr("[Content_Types].xml", content_types)
+        archive.writestr("_rels/.rels", relationships)
+        archive.writestr("word/document.xml", document)
+        archive.writestr("word/styles.xml", styles_xml)
+        archive.writestr("word/header1.xml", header_xml)
+        archive.writestr("word/footer1.xml", footer_xml)
+        if footnotes:
+            archive.writestr("word/footnotes.xml", footnotes_xml)
+        archive.writestr("word/_rels/document.xml.rels", document_rels)
+    return output.getvalue()
+
+
+def _book_markdown(manifest: dict[str, Any], pages: Iterable[dict[str, Any]]) -> str:
+    style = manifest["style"]
+    parts = [f"# {manifest['title']}"]
+    if style.get("subtitle"):
+        parts.append(f"*{style['subtitle']}*")
+    if style.get("author"):
+        parts.append(f"by {style['author']}")
+    for page in pages:
+        parts.append("")
+        parts.append(f"## {page['title']}")
+        parts.append("")
+        # Chapters are `##`, so a chapter's own headings sit two levels down.
+        parts.append(re.sub(r"^(#{1,6})\s", lambda m: "#" * min(len(m.group(1)) + 2, 6) + " ",
+                            _portable(page["markdown"]).rstrip(), flags=re.M))
+    return "\n".join(parts).rstrip() + "\n"
+
+
+# --------------------------------------------------------------------------
+# HTML and EPUB
+# --------------------------------------------------------------------------
+
+_INLINE_HTML = (
+    (re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*"), r"<strong>\1</strong>"),
+    (re.compile(r"(?<![\w*])\*(?=\S)(.+?)(?<=\S)\*(?![\w*])"), r"<em>\1</em>"),
+    (re.compile(r"(?<!\w)_(?=\S)(.+?)(?<=\S)_(?!\w)"), r"<em>\1</em>"),
+    (re.compile(r"`([^`]+)`"), r"<code>\1</code>"),
+)
+_LINK_HTML = re.compile(r"\[([^\]]+)\]\(((?:https?://|mailto:)[^)\s]+)\)")
+
+
+def _inline_html(text: str) -> str:
+    """Emphasis, code, web links and wiki links as XHTML, everything else escaped."""
+    text = _NOTE_RE.sub("", text)
+    text = re.sub(r"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: (m.group(2) or m.group(1).rsplit("/", 1)[-1]).strip(), text)
+    out = html.escape(text, quote=False)
+    for pattern, repl in _INLINE_HTML:
+        out = pattern.sub(repl, out)
+    out = _LINK_HTML.sub(lambda m: f'<a href="{html.escape(m.group(2), quote=True)}">{m.group(1)}</a>', out)
+    return out
+
+
+def _chapter_html(markdown: str, image_prefix: str,
+                  key: str = "c1") -> tuple[str, list[str]]:
+    """One chapter's Markdown as XHTML blocks; returns the figure paths used.
+
+    Footnotes become what a reader expects of them: a superscript link where
+    the reference stood, and the notes themselves under a rule at the end of
+    the chapter, each linking back. `key` keeps the anchors unique across a
+    book, since every chapter numbers its own notes from one.
+    """
+    notes: dict[str, str] = {}
+    for line in markdown.splitlines():
+        definition = _FOOTNOTE_DEF_RE.match(line)
+        if definition and definition[2].strip():
+            notes[definition[1]] = definition[2].strip()
+
+    def reference(match: re.Match) -> str:
+        name = match[1]
+        if name not in notes:
+            return match[0]
+        anchor = html.escape(f"{key}-{name}", quote=True)
+        number = list(notes).index(name) + 1
+        return (f'<sup class="fn"><a id="fnref-{anchor}" href="#fn-{anchor}">'
+                f"{number}</a></sup>")
+
+    figures: list[str] = []
+    parts: list[str] = []
+    layout: tuple[str, int, str] | None = None
+    in_list: str | None = None
+    paragraph: list[str] = []
+    first = True
+
+    def close_list() -> None:
+        nonlocal in_list
+        if in_list:
+            parts.append(f"</{in_list}>")
+            in_list = None
+
+    def flush_paragraph() -> None:
+        nonlocal paragraph, layout, first
+        if not paragraph:
+            return
+        text = " ".join(paragraph).strip()
+        paragraph = []
+        if not text:
+            return
+        classes = []
+        style = ""
+        if layout:
+            if layout[0] != "inherit":
+                style += f"text-align:{layout[0]};"
+            if layout[1]:
+                style += f"margin-left:{layout[1] * 2}em;"
+            if layout[2] and layout[2] != "plain":
+                classes.append(f"ms-style-{layout[2]}")
+        if first:
+            classes.append("first")
+        attrs = (f' class="{" ".join(classes)}"' if classes else "") + (f' style="{style}"' if style else "")
+        parts.append(f"<p{attrs}>{_FOOTNOTE_REF_RE.sub(reference, _inline_html(text))}</p>")
+        layout = None
+        first = False
+
+    source = re.sub(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", lambda m: "\n" + m[0] + "\n", markdown)
+    for raw in source.splitlines():
+        line = raw.rstrip()
+        stripped = line.strip()
+        hint = LAYOUT_RE.fullmatch(stripped)
+        if hint:
+            flush_paragraph()
+            layout = (hint[1], int(hint[2]), hint[3] or "")
+            continue
+        if stripped == "<!-- atlas:pagebreak -->":
+            flush_paragraph(); close_list()
+            parts.append('<div class="page-break"></div>'); first = True
+            continue
+        if re.fullmatch(r"<!-- atlas:scene id=[A-Za-z0-9_-]+ -->", stripped):
+            flush_paragraph(); close_list()
+            if parts:
+                parts.append('<p class="scene-break">* * *</p>')
+            first = True
+            continue
+        if not stripped:
+            flush_paragraph(); close_list()
+            continue
+        if _FOOTNOTE_DEF_RE.match(stripped) and notes.get(
+                _FOOTNOTE_DEF_RE.match(stripped)[1]):
+            flush_paragraph(); close_list()
+            continue          # printed under the rule at the end instead
+        figure = re.fullmatch(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", stripped)
+        if figure and is_figure_path(figure[1]):
+            flush_paragraph(); close_list()
+            opts = figure_options(figure[2] or "")
+            figures.append(figure[1])
+            name = html.escape(image_prefix + figure[1], quote=True)
+            caption = f"<figcaption>{_inline_html(opts['caption'])}</figcaption>" if opts["caption"] else ""
+            parts.append(f'<figure class="align-{opts["align"]}" style="width:{opts["width"]}%"><img src="{name}" alt="{html.escape(opts["caption"] or figure[1], quote=True)}"/>{caption}</figure>')
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+?)\s*#*$", stripped)
+        if heading:
+            flush_paragraph(); close_list()
+            level = min(len(heading[1]) + 1, 6)
+            parts.append(f"<h{level}>{_inline_html(heading[2])}</h{level}>"); first = True
+            continue
+        if re.fullmatch(r"(?:---+|\*\*\*+|\* \* \*)", stripped):
+            flush_paragraph(); close_list()
+            parts.append('<p class="scene-break">* * *</p>'); first = True
+            continue
+        if stripped.startswith(">"):
+            flush_paragraph(); close_list()
+            parts.append(f"<blockquote><p>{_inline_html(stripped.lstrip('> '))}</p></blockquote>")
+            continue
+        item = re.match(r"^(?:([-*+])|(\d+)[.)])\s+(.*)$", stripped)
+        if item:
+            flush_paragraph()
+            kind = "ul" if item[1] else "ol"
+            if in_list != kind:
+                close_list()
+                parts.append(f"<{kind}>"); in_list = kind
+            parts.append(f"<li>{_inline_html(item[3])}</li>")
+            continue
+        if in_list:
+            close_list()
+        paragraph.append(stripped)
+    flush_paragraph(); close_list()
+    if notes:
+        rows = []
+        for number, (name, text) in enumerate(notes.items(), 1):
+            anchor = html.escape(f"{key}-{name}", quote=True)
+            rows.append(f'<li id="fn-{anchor}">{_inline_html(text)} '
+                        f'<a class="fn-back" href="#fnref-{anchor}">\u21a9</a></li>')
+        parts.append('<aside class="footnotes"><hr/><ol>'
+                     + "".join(rows) + "</ol></aside>")
+    return "\n".join(parts), figures
+
+
+BOOK_CSS = """body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.6; max-width: 38em; margin: 2em auto; padding: 0 1em; color: #1a1a1a; }
+h1, h2, h3 { font-weight: 600; line-height: 1.25; }
+h1.book { text-align: center; margin-top: 3em; } p.author { text-align: center; font-style: italic; }
+section.chapter { margin-top: 4em; } section.chapter > h2 { text-align: center; margin-bottom: 2em; }
+p { margin: 0 0 0.9em; text-indent: 1.5em; } p.first, p.scene-break, p.ms-style-epigraph, p.ms-style-verse, p.ms-style-letter, blockquote p { text-indent: 0; }
+p.scene-break { text-align: center; letter-spacing: 0.4em; margin: 1.5em 0; }
+p.ms-style-epigraph { text-align: center; font-style: italic; margin: 1.5em 3em; }
+p.ms-style-letter { font-style: italic; margin: 1em 2em; } p.ms-style-verse { margin-left: 2em; white-space: pre-line; }
+figure { margin: 1.5em auto; } figure img { width: 100%; height: auto; } figcaption { font-size: 0.85em; text-align: center; color: #555; }
+figure.align-left { margin-left: 0; } figure.align-right { margin-left: auto; margin-right: 0; }
+sup.fn a { text-decoration: none; } aside.footnotes { margin-top: 3em; font-size: 0.88em; }
+aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 0 0 1em; }
+aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
+.page-break { page-break-after: always; }
+"""
+
+
+def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_prefix: str = "../../") -> tuple[str, list[str]]:
+    style = manifest["style"]
+    title = html.escape(manifest["title"], quote=False)
+    head = [f'<h1 class="book">{title}</h1>']
+    if style.get("subtitle"):
+        head.append(f'<p class="author">{html.escape(style["subtitle"], quote=False)}</p>')
+    if style.get("author"):
+        head.append(f'<p class="author">by {html.escape(style["author"], quote=False)}</p>')
+    sections = []
+    figures: list[str] = []
+    for index, page in enumerate(pages, 1):
+        body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}")
+        figures.extend(used)
+        chapter_title = html.escape(page["title"], quote=False)
+        if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
+            chapter_title = f"Chapter {index}: {chapter_title}"
+        sections.append(f'<section class="chapter" id="chapter-{index}"><h2>{chapter_title}</h2>\n{body}\n</section>')
+    document = ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"/>'
+                f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
+                + "\n".join(head) + "\n" + "\n".join(sections) + "\n</body></html>\n")
+    return document, figures
+
+
+def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: str) -> bytes:
+    """A minimal EPUB 3: one XHTML file per chapter, figures bundled."""
+    import uuid
+    style = manifest["style"]
+    title = html.escape(manifest["title"], quote=False)
+    author = html.escape(style.get("author") or "", quote=False)
+    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "cartovox:" + manifest["title"]))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        archive.writestr("META-INF/container.xml", (
+            '<?xml version="1.0" encoding="utf-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>\n'),
+            compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
+        items, spine, nav, figures_used = [], [], [], []
+        for index, page in enumerate(pages, 1):
+            body, used = _chapter_html(page["markdown"], "images/", f"c{index}")
+            figures_used.extend(used)
+            chapter_title = html.escape(page["title"], quote=False)
+            if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
+                chapter_title = f"Chapter {index}: {chapter_title}"
+            name = f"chapter-{index:03d}.xhtml"
+            archive.writestr(f"OEBPS/{name}", (
+                '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+                '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head>'
+                f'<title>{chapter_title}</title><link rel="stylesheet" type="text/css" href="style.css"/></head>'
+                f'<body><section class="chapter" epub:type="chapter"><h2>{chapter_title}</h2>\n{body}\n</section></body></html>\n'),
+                compress_type=zipfile.ZIP_DEFLATED)
+            items.append(f'<item id="c{index}" href="{name}" media-type="application/xhtml+xml"/>')
+            spine.append(f'<itemref idref="c{index}"/>')
+            nav.append(f'<li><a href="{name}">{chapter_title}</a></li>')
+        seen = set()
+        for path in figures_used:
+            if path in seen:
+                continue
+            seen.add(path)
+            source = os.path.join(world_dir, path)
+            if not os.path.isfile(source):
+                continue
+            with open(source, "rb") as handle:
+                archive.writestr(f"OEBPS/images/{path}", handle.read(), compress_type=zipfile.ZIP_DEFLATED)
+            items.append(f'<item id="img{len(seen)}" href="images/{path}" media-type="image/png"/>')
+        archive.writestr("OEBPS/nav.xhtml", (
+            '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>'
+            f'<body><nav epub:type="toc" id="toc"><h1>{title}</h1><ol>' + "".join(nav) + '</ol></nav></body></html>\n'),
+            compress_type=zipfile.ZIP_DEFLATED)
+        archive.writestr("OEBPS/content.opf", (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            f'<dc:identifier id="bookid">{book_id}</dc:identifier><dc:title>{title}</dc:title>'
+            + (f'<dc:creator>{author}</dc:creator>' if author else "") +
+            '<dc:language>en</dc:language>'
+            f'<meta property="dcterms:modified">{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}</meta></metadata>'
+            '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+            '<item id="css" href="style.css" media-type="text/css"/>' + "".join(items) + '</manifest>'
+            '<spine>' + "".join(spine) + '</spine></package>\n'),
+            compress_type=zipfile.ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
+def export_book(world_dir: str, book: Any, fmt: Any) -> dict[str, Any]:
+    """The book in chapter order as one document, kept under renders/."""
+    from ..writing_interchange import _combined_rtf, _opml
+
+    form = str(fmt or "").strip().lower()
+    if form not in EXPORT_FORMATS:
+        raise ManuscriptError("Export format must be one of " + ", ".join(EXPORT_FORMATS))
+    book_dir = _book_dir(world_dir, book)
+    manifest = _load_manifest(book_dir)
+    pages = _book_pages(book_dir, manifest)
+    if not pages:
+        raise ManuscriptError("This book has no chapters to export yet")
+    stem = os.path.basename(book_dir)
+    out_dir = os.path.join(world_dir, EXPORT_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    if form == "docx":
+        path = os.path.join(out_dir, stem + ".docx")
+        data = _book_docx(manifest, pages, world_dir)
+        content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif form == "markdown":
+        path = os.path.join(out_dir, stem + ".md")
+        data = _book_markdown(manifest, pages).encode("utf-8")
+        content_type = "text/markdown; charset=utf-8"
+    elif form == "html":
+        path = os.path.join(out_dir, stem + ".html")
+        data = _book_html(manifest, pages)[0].encode("utf-8")
+        content_type = "text/html; charset=utf-8"
+    elif form == "epub":
+        path = os.path.join(out_dir, stem + ".epub")
+        data = _book_epub(manifest, pages, world_dir)
+        content_type = "application/epub+zip"
+    else:
+        path = os.path.join(out_dir, stem + "_scrivener.zip")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for index, page in enumerate(pages, 1):
+                safe = re.sub(r"[^A-Za-z0-9._-]+", "-", page["source"]).strip(".-")
+                archive.writestr(f"chapters/{index:03d}-{safe}", _portable(page["markdown"]))
+            archive.writestr(f"{stem}.rtf", _combined_rtf(
+                [{**page, "markdown": _portable(page["markdown"])} for page in pages]))
+            archive.writestr(f"{stem} Binder.opml", _opml(
+                [{**page, "source": page["source"], "markdown": _portable(page["markdown"])} for page in pages]))
+            archive.writestr("atlas-manuscript-manifest.json", json.dumps({
+                "schema_version": SCHEMA_VERSION, "book": manifest["title"],
+                "style": manifest["style"], "created_at": int(time.time()),
+                "chapters": [page["source"] for page in pages],
+            }, indent=2, ensure_ascii=False) + "\n")
+        data = buffer.getvalue()
+        content_type = "application/zip"
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return {"path": path, "download_name": os.path.basename(path),
+            "content_type": content_type, "chapters": len(pages)}
+
+
+def manuscript_relative_paths(world_dir: str) -> list[str]:
+    """Every file the manuscript owns, relative to the world folder."""
+    root = _novels_root(world_dir)
+    rows = []
+    if not os.path.isdir(root):
+        return rows
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            full = os.path.join(folder, name)
+            rows.append(os.path.relpath(full, world_dir).replace(os.sep, "/"))
+    return sorted(rows)

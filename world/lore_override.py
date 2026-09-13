@@ -25,7 +25,9 @@ from typing import Any, Dict, List, Optional
 
 from .lore_status import (FIELD_STATUS_KEY, ensure_lore_field_status,
                           mark_author_fields)
-from .manifest import atomic_write_json, read_json
+from .manifest import (
+    UnreadableProjectFile, preserve_unreadable_json, atomic_write_json, read_json,
+)
 
 
 EMPTY_OVERRIDES: Dict[str, Any] = {
@@ -51,19 +53,25 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
 def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
     """Load lore_overrides.json, or an empty override set."""
     path = os.path.join(world_dir, "lore_overrides.json")
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            return _merge_defaults(data)
-        except Exception:
-            pass
-    return copy.deepcopy(EMPTY_OVERRIDES)
+    if not os.path.exists(path):
+        return copy.deepcopy(EMPTY_OVERRIDES)
+    # Absent means "no canon edits". Unreadable is refused rather than
+    # defaulted: an empty override set that loads without complaint is
+    # indistinguishable from erased edits, and the next save makes it so.
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise UnreadableProjectFile(path, str(exc)) from exc
+    if not isinstance(data, dict):
+        raise UnreadableProjectFile(path, "not a JSON object")
+    return _merge_defaults(data)
 
 
 def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     """Persist the author's lore overrides next to the terrain overrides."""
     path = os.path.join(world_dir, "lore_overrides.json")
+    preserve_unreadable_json(path)
     atomic_write_json(path, _merge_defaults(data or {}))
 
 

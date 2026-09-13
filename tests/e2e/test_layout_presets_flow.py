@@ -7,7 +7,7 @@ import pytest
 
 pytestmark = pytest.mark.e2e
 
-LAYOUT_STORE = "atlasStudio.layoutPreferences.v1"
+LAYOUT_STORE = "cartovox.layoutPreferences.v1"
 
 
 def _open_layout(atlas_page):

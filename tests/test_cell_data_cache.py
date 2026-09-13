@@ -181,3 +181,15 @@ def test_linked_archive_uses_selected_world_revision(tmp_path):
         with cell_data.open_cell_data(world/'world_data.npz') as data:
             data['elevation'][1,1]
             (world/'world.json').write_text('{"active_revision":"new"}')
+
+
+def test_project_metadata_edits_do_not_invalidate_saved_cells(tmp_path):
+    path = tmp_path / 'world_data.npz'
+    expected = write(path, 6)
+    manifest = tmp_path / 'world.json'
+    manifest.write_text('{"active_revision":"r0001","name":"Before"}')
+    with cell_data.open_cell_data(path) as data:
+        assert data['elevation'][1, 1] == expected['elevation'][1, 1]
+        manifest.write_text('{"name":"After","notes":"New notes",'
+                            '"updated_at":123,"active_revision":"r0001"}')
+    assert cell_data.cache_info()['entries'] > 0

@@ -1,11 +1,11 @@
 /*
- * Atlas Studio storage manager.
+ * CartoVox storage manager.
  *
- * Shows where Atlas-owned bytes live (simulation, author content, plates,
+ * Shows where CartoVox-owned bytes live (simulation, author content, plates,
  * rebuildable display cache, exports, revisions, backups, trash) and lets the
  * author reclaim only the rebuildable display cache after a preview. Uses the
  * repository's dual-loading contract: a classic browser script publishes one
- * frozen Atlas* global; CommonJS receives the same factory for DOM-free tests.
+ * frozen CartoVox* global; CommonJS receives the same factory for DOM-free tests.
  *
  * Nothing here can touch simulated fields or author content: the server
  * refuses those categories, and the client only ever sends the categories the
@@ -60,6 +60,9 @@
     const request = context.request;
     const formatting = context.formatting || null;
     const logError = context.logError || (() => {});
+    // Removing cache files is a deletion, previewed or not. Without a
+    // dialog to ask, the answer is "no".
+    const requestConfirmation = context.requestConfirmation || (async () => false);
     let disposed = false;
     let plan = null;
     let listeners = [];
@@ -224,6 +227,17 @@
     async function cleanup() {
       if (!plan || !plan.plan_token) {
         say('Preview the cleanup first.', true);
+        return null;
+      }
+      const count = Number(plan.entry_count) || 0;
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Storage',
+        title: `Remove ${count} cached display file${count === 1 ? '' : 's'}?`,
+        description: `${formatBytes(plan.total_bytes, formatting)} of rebuildable display cache is deleted. Simulation data, maps, lore and manuscripts are untouched; views rebuild their cache the next time they open.`,
+        confirmLabel: 'Remove display cache',
+      });
+      if (!confirmed) {
+        say('Nothing removed.');
         return null;
       }
       say('Removing the previewed display cache…');

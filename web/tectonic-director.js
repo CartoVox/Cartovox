@@ -1,4 +1,4 @@
-/* Atlas Studio authored tectonic brief, map editor, preflight and audit controller. */
+/* CartoVox authored tectonic brief, map editor, preflight and audit controller. */
 (function attachAtlasTectonicDirector(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,8 +8,8 @@
   function tectonicDirectorModule() {
     'use strict';
 
-    const APPLIED_STORE = 'atlas.tectonicIntent';
-    const DRAFT_STORE = 'atlas.tectonicIntentDraft';
+    const APPLIED_STORE = 'cartovox.tectonicIntent';
+    const DRAFT_STORE = 'cartovox.tectonicIntentDraft';
     const MAP_RECT = { left: 0, top: 0, width: 1000, height: 500 };
     const MAP_TOOLS = new Set([
       'select', 'plate', 'craton', 'motion', 'margin', 'delete',
@@ -1015,6 +1015,8 @@
         toggle?.setAttribute('aria-expanded', 'true');
         summary.textContent = 'Reading the finished world…';
         host.innerHTML = '';
+        const overview = doc.getElementById?.('director-world-tectonics');
+        if (overview) overview.innerHTML = '';
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/tectonic-director/audit`);
@@ -1023,6 +1025,7 @@
           if (!initialized || version !== auditVersion
               || state.activeWorldId !== worldId) return null;
           summary.textContent = data.summary;
+          renderSavedTectonics(data.tectonics, worldId);
           (data.findings || []).forEach((finding) => {
             const item = doc.createElement('div');
             item.className = `verdict verdict-${finding.verdict}`;
@@ -1049,6 +1052,57 @@
           }
           return null;
         }
+      }
+
+      function renderSavedTectonics(saved, worldId) {
+        const host = doc.getElementById?.('director-world-tectonics');
+        if (!host || !saved) return;
+        const number = value => finite(value) ? Number(value).toLocaleString() : 'Not saved';
+        const plates = saved.plates || [];
+        const boundaries = (saved.boundaries || []).filter(row => row.cells > 0);
+        const scope = saved.model_scope || {};
+        const settings = saved.settings || {};
+        host.innerHTML = `
+          ${saved.map_available ? `<img class="director-world-map"
+            src="/api/worlds/${encodeURIComponent(worldId)}/file/04_tectonics.png"
+            alt="Saved tectonic plate map for this world">` : ''}
+          ${saved.map_available ? `<button type="button" class="btn btn-ghost btn-sm"
+            data-director-saved-map>Show tectonic plates on map</button>` : ''}
+          <p>${saved.available
+            ? (saved.source === 'provenance' ? 'Recorded when this world was generated.'
+              : 'Read from saved plate and boundary fields. Original motion details were not saved.')
+            : 'This world has no saved tectonic records.'}</p>
+          ${scope.kind ? `<h4>${escapeHtml(scope.kind)}</h4>` : ''}
+          ${scope.boundary_basis ? `<p>${escapeHtml(scope.boundary_basis)}</p>` : ''}
+          ${scope.relief_basis ? `<p>${escapeHtml(scope.relief_basis)}</p>` : ''}
+          <dl class="director-world-facts">
+            ${plates.length ? `<div><dt>Recorded plates</dt><dd>${plates.length}</dd></div>` : ''}
+            ${[['seed', 'Seed'], ['n_plates', 'Requested plates'],
+              ['n_cratons', 'Requested cratons'], ['n_hotspots', 'Requested hotspots']]
+              .filter(([key]) => finite(settings[key])).map(([key, label]) =>
+                `<div><dt>${label}</dt><dd>${number(settings[key])}</dd></div>`).join('')}
+          </dl>
+          ${boundaries.length ? `<h4>Generated boundaries</h4><ul>${boundaries.map(row =>
+            `<li><strong>${escapeHtml(row.type)}</strong> · ${number(row.cells)} cells${
+              finite(row.approx_length_km) ? ` · about ${number(row.approx_length_km)} km` : ''}${
+              finite(row.median_relative_speed_cm_per_year)
+                ? ` · ${number(row.median_relative_speed_cm_per_year)} cm/year median relative speed` : ''}</li>`).join('')}</ul>` : ''}
+          ${plates.length ? `<details><summary>Plate motions and crust (${plates.length})</summary>
+            <ul>${plates.map(plate => `<li><strong>Plate ${escapeHtml(plate.id)}</strong>${
+              finite(plate.area_mkm2) ? ` · ${number(plate.area_mkm2)} million km²` : ''}${
+              finite(plate.continental_crust_share)
+                ? ` · ${number(Math.round(plate.continental_crust_share * 100))}% continental crust` : ''}${
+              finite(plate.angular_speed_deg_per_myr)
+                ? ` · ${number(plate.angular_speed_deg_per_myr)}°/Myr` : ''}${
+              plate.euler_pole ? ` · Euler pole ${number(plate.euler_pole.latitude_deg)}° latitude,
+                ${number(plate.euler_pole.longitude_deg)}° longitude` : ''}</li>`).join('')}</ul></details>` : ''}`;
+        // This node is replaced on every load; its handler has the same lifetime.
+        host.querySelector?.('[data-director-saved-map]')?.addEventListener('click', () => {
+          if (state.activeWorldId === worldId) {
+            closeAudit();
+            context.selectMapView?.('tectonics');
+          }
+        });
       }
 
       function closeAudit() {

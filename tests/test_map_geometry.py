@@ -34,7 +34,7 @@ from world.map_frame import CACHE_FILE, measure_plate_frame, plate_frame
 
 REPO = Path(__file__).resolve().parents[1]
 
-# The real geometry of an Atlas analytical sheet, read off the tick marks
+# The real geometry of a CartoVox analytical sheet, read off the tick marks
 # matplotlib drew in `06_temperature_annual.png`: a 1760x946 page whose plate
 # runs from x 53 to x 1622 and y 47 to y 906, with a colour bar to its right.
 SHEET_SIZE = (1760, 946)

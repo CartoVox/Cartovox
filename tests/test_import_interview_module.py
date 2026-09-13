@@ -21,12 +21,12 @@ INTERVIEW = {
     "questions": [
         {"id": "relief_placement", "title": "Where should the mountains rise?",
          "why": "No heights.", "default": "keep", "options": [
-             {"id": "keep", "label": "Leave it to Atlas", "detail": "As is.", "settings": {}},
+             {"id": "keep", "label": "Leave it to CartoVox", "detail": "As is.", "settings": {}},
              {"id": "coastal", "label": "Along the coasts", "detail": "Andes.",
               "settings": {"terrain_relief_placement": "coastal"}}]},
         {"id": "peak_height", "title": "How high?", "why": "No scale.", "default": "keep",
          "options": [
-             {"id": "keep", "label": "Leave it to Atlas", "detail": "", "settings": {}},
+             {"id": "keep", "label": "Leave it to CartoVox", "detail": "", "settings": {}},
              {"id": "towering", "label": "Towering", "detail": "10 km",
               "settings": {"terrain_land_max_m": 9500, "terrain_range_height_m": 3200}}]},
     ],
@@ -60,9 +60,9 @@ def test_render_presses_the_answer_in_force_and_counts_only_real_answers():
     assert 'data-option="coastal"\n                  aria-pressed="true"' in out["html"]
     assert out["html"].count('aria-pressed="true"') == 2   # coastal + the other keep
     assert "What your map doesn't say" in out["html"]
-    assert out["summary"] == "1 of 2 answered · the rest left to Atlas"
-    assert out["untouched"] == "2 questions · all left to Atlas"
-    assert out["bogus"] == "2 questions · all left to Atlas"
+    assert out["summary"] == "1 of 2 answered · the rest left to CartoVox"
+    assert out["untouched"] == "2 questions · all left to CartoVox"
+    assert out["bogus"] == "2 questions · all left to CartoVox"
     assert out["empty"] == ""
 
 

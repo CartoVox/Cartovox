@@ -97,7 +97,7 @@
       const url = win.URL.createObjectURL(blob);
       const link = doc.createElement('a');
       link.href = url;
-      link.download = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.atlas-trace.json`;
+      link.download = `${String(draft.name || 'map').replace(/\.[^.]+$/, '').replace(/[^\w.-]+/g, '-')}.cartovox-trace.json`;
       link.click();
       schedule(() => win.URL.revokeObjectURL(url), 1000);
       return true;

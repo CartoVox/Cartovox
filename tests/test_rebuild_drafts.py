@@ -13,7 +13,7 @@ from studio_routes.jobs import post_rebuild_drafts
 
 @pytest.fixture
 def source(tmp_path, monkeypatch):
-    monkeypatch.setenv('ATLAS_STUDIO_DATA_DIR', str(tmp_path))
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path))
     (tmp_path / 'worlds').mkdir()
     source = _world(tmp_path / 'worlds')
     (source / 'manuscript').mkdir(); (source / 'manuscript' / 'story.md').write_text('Keep my story')

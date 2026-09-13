@@ -1,4 +1,4 @@
-"""Behavioral contract for curated Atlas Studio layout presets."""
+"""Behavioral contract for curated CartoVox layout presets."""
 
 import json
 from pathlib import Path

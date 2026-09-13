@@ -1,6 +1,6 @@
-"""Köppen-Geiger climate codes reconstructed from a saved Atlas world.
+"""Köppen-Geiger climate codes reconstructed from a saved CartoVox world.
 
-Atlas keeps annual temperature and precipitation, twelve-phase temperature
+CartoVox keeps annual temperature and precipitation, twelve-phase temperature
 extremes, the exact Köppen aridity ratio used by the biome model, and four
 solved seasonal climate frames.  That is enough for the familiar codes while
 remaining honest about resolution: rainfall season letters come from four

@@ -29,7 +29,7 @@ def test_failed_startup_can_reload_without_losing_saved_work(
       // Chromium can create an opaque blank document during navigation.
       // Test preferences only belong to the real local app document.
       if (location.protocol === 'http:') {
-        localStorage.setItem('atlas.capabilityTourDismissed.v1', 'true');
+        localStorage.setItem('cartovox.capabilityTourDismissed.v1', 'true');
       }
     """)
     context.tracing.start(screenshots=True, snapshots=True, sources=False)
@@ -64,9 +64,9 @@ def test_failed_startup_can_reload_without_losing_saved_work(
     page.route(pattern, break_asset)
     try:
         page.goto(atlas_server.url, wait_until='domcontentloaded')
-        dialog = page.get_by_role('dialog', name='Atlas could not finish loading')
+        dialog = page.get_by_role('dialog', name='CartoVox could not finish loading')
         expect(dialog).to_be_visible()
-        retry = dialog.get_by_role('button', name='Reload Atlas Studio')
+        retry = dialog.get_by_role('button', name='Reload CartoVox')
         expect(retry).to_be_focused()
         assert dialog.evaluate("element => element.matches(':modal')")
         page.keyboard.press('Escape')
@@ -79,7 +79,7 @@ def test_failed_startup_can_reload_without_losing_saved_work(
         assert bounds['y'] + bounds['height'] <= viewport['height']
         assert all(url.endswith('/' + asset) for url in failed_requests)
         assert bool(failed_requests) is not empty_response
-        page.evaluate("localStorage.setItem('atlas.e2eStartupDraft', 'Keep this draft')")
+        page.evaluate("localStorage.setItem('cartovox.e2eStartupDraft', 'Keep this draft')")
         artifacts.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(artifacts / 'recovery.png'))
         (artifacts / 'injected-failure.json').write_text(json.dumps({
@@ -102,7 +102,7 @@ def test_failed_startup_can_reload_without_losing_saved_work(
         expect(dialog).not_to_be_visible()
         expect(page.get_by_role(
             'button', name='Open Meridian Test World', exact=True)).to_be_visible()
-        assert page.evaluate("localStorage.getItem('atlas.e2eStartupDraft')") == 'Keep this draft'
+        assert page.evaluate("localStorage.getItem('cartovox.e2eStartupDraft')") == 'Keep this draft'
         assert manifest.read_bytes() == saved_manifest
         # Once startup finishes, operation faults must not replace the app
         # with the startup dialog. Those have their own recovery surfaces.

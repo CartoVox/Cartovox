@@ -1,6 +1,6 @@
 """Portable writing interchange for Scrivener and Ellipsus.
 
-Atlas never edits a native writing-app project.  It exports documented import
+CartoVox never edits a native writing-app project.  It exports documented import
 formats and converts supported documents into author-owned Codex pages while
 retaining the original upload for recovery.
 """
@@ -17,7 +17,7 @@ import re
 import time
 import zipfile
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Optional, Sequence
 from xml.etree import ElementTree as ET
 
 from .manifest import atomic_write_json, read_json
@@ -29,20 +29,46 @@ except ImportError:  # A stale source checkout should still open non-PDF worlds.
 
 
 SCHEMA_VERSION = 1
-MAX_IMPORT_BYTES = 24 * 1024 * 1024
-MAX_DOCX_ENTRIES = 256
-MAX_DOCX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
-MAX_PDF_PAGES = 2_500
-MAX_PDF_TEXT_CHARS = 32 * 1024 * 1024
-MAX_IMPORTED_CHAPTERS = 500
+
+# --- what an import is allowed to be ---------------------------------------
+#
+# These bounds exist to stop a malicious file exhausting the machine, and that
+# is all they are for. They had drifted into refusing ordinary books.
+#
+# The one that bit hardest measured the wrong thing entirely: a flat ceiling on
+# the size of a DOCX's `document.xml`. That number is not how long a book is,
+# it is how much editing churn Word has left in it. A manuscript worked on for
+# a year comes back with every word in its own `<w:r>` element carrying a font,
+# a language and two revision ids, so 85,000 words -- a normal novel -- weighs
+# 19 MB of XML inside a 1.35 MB file. It was refused as "too large" while a
+# 250,000-word draft that had never been edited sailed through. The ceiling is
+# gone: the body is parsed incrementally now, one paragraph at a time, so the
+# memory it costs no longer depends on the document's length at all.
+#
+# What is left is bounded on the two things that can actually hurt: the bytes
+# the machine has to hold, and the ratio a zip claims to expand by, which is
+# what a decompression bomb is and what an author's novel never is.
+MAX_IMPORT_BYTES = 128 * 1024 * 1024
+MAX_DOCX_ENTRIES = 4_096
+MAX_DOCX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024
+#: A real DOCX compresses about fifteen to one. A bomb claims thousands.
+MAX_DOCX_EXPANSION_RATIO = 400
+MAX_PDF_PAGES = 20_000
+#: Roughly five million words -- eight times the longest novel ever published.
+MAX_WRITING_CHARS = 32 * 1024 * 1024
+MAX_PDF_TEXT_CHARS = MAX_WRITING_CHARS
+MAX_IMPORTED_CHAPTERS = 5_000
 TARGET_EXTENSIONS = {
     "scrivener": {".docx", ".md", ".markdown", ".opml", ".pdf", ".rtf", ".txt"},
     "ellipsus": {".docx", ".md", ".markdown", ".txt"},
 }
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+# "Part" and "Book" divide a manuscript exactly as "Chapter" does, and some
+# novels use nothing else. Reading only "Chapter" left those books as one
+# section per named piece of front matter and a single enormous middle.
 _CHAPTER_RE = re.compile(
     r"^(?P<title>(?:prologue|epilogue|foreword|afterword|introduction|"
-    r"interlude(?:\s+[\w'’.-]+){0,6}|chapter\s+(?:\d+|[ivxlcdm]+|"
+    r"interlude(?:\s+[\w'’.-]+){0,6}|(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+|"
     r"[a-z][\w'’.-]*)(?:\s*(?::|[-–—])\s*.+|(?:\s+[\w'’.-]+){1,12})?))$",
     re.IGNORECASE,
 )
@@ -78,7 +104,7 @@ def _portable_markdown(text: str) -> str:
 
     def embed(match: re.Match) -> str:
         target = match.group(1).strip()
-        return f"[Embedded Atlas reference: {target}]"
+        return f"[Embedded CartoVox reference: {target}]"
 
     def wiki(match: re.Match) -> str:
         target = match.group(1).strip()
@@ -132,6 +158,35 @@ def _archive_name(index: int, page: dict) -> str:
     return f"pages/{index:03d}-{source or 'page.md'}"
 
 
+#: Inline markdown emphasis, in the order a line has to be split on it.
+INLINE_MARKDOWN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`)")
+
+
+def inline_markdown(text: str) -> list[tuple[str, bool, bool, bool]]:
+    """A markdown line as `(text, bold, italic, code)` pieces.
+
+    One definition, used by everything that writes a word-processor file.
+    The book export had its own and the two world transfers had none at all,
+    so a page of notes left CartoVox with `*its emphasis*` spelled out in
+    asterisks -- the same loss the import used to inflict, in the other
+    direction.
+    """
+    pieces: list[tuple[str, bool, bool, bool]] = []
+    for part in INLINE_MARKDOWN_RE.split(str(text or "")):
+        if not part:
+            continue
+        if part.startswith("**") and part.endswith("**") and len(part) > 4:
+            pieces.append((part[2:-2], True, False, False))
+        elif ((part.startswith("*") and part.endswith("*")
+               or part.startswith("_") and part.endswith("_")) and len(part) > 2):
+            pieces.append((part[1:-1], False, True, False))
+        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
+            pieces.append((part[1:-1], False, False, True))
+        else:
+            pieces.append((part, False, False, False))
+    return pieces
+
+
 def _rtf_escape(text: str) -> str:
     parts = []
     for char in text:
@@ -148,6 +203,18 @@ def _rtf_escape(text: str) -> str:
     return "".join(parts)
 
 
+def _rtf_inline(text: str) -> str:
+    """One markdown line as RTF, with its emphasis carried rather than typed."""
+    out = []
+    for piece, bold, italic, code in inline_markdown(text):
+        opening = ("\\b " if bold else "") + ("\\i " if italic else "") \
+            + ("\\f1 " if code else "")
+        closing = ("\\b0 " if bold else "") + ("\\i0 " if italic else "") \
+            + ("\\f0 " if code else "")
+        out.append(opening + _rtf_escape(piece) + closing)
+    return "".join(out)
+
+
 def _combined_rtf(pages: Iterable[dict]) -> bytes:
     body = [r"{\rtf1\ansi\deff0{\fonttbl{\f0 Georgia;}{\f1 Menlo;}}"]
     for page in pages:
@@ -157,7 +224,7 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
             if line.startswith("#"):
                 body.append(r"\b " + _rtf_escape(clean) + r"\b0\par ")
             else:
-                body.append(_rtf_escape(clean) + r"\par ")
+                body.append(_rtf_inline(clean) + r"\par ")
     body.append("}")
     return "".join(body).encode("ascii", errors="strict")
 
@@ -165,7 +232,7 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
 def _opml(pages: Iterable[dict]) -> bytes:
     root = ET.Element("opml", {"version": "2.0"})
     head = ET.SubElement(root, "head")
-    ET.SubElement(head, "title").text = "Atlas Studio Codex"
+    ET.SubElement(head, "title").text = "CartoVox Codex"
     body = ET.SubElement(root, "body")
     groups: dict[str, ET.Element] = {}
     for page in pages:
@@ -184,15 +251,23 @@ def _opml(pages: Iterable[dict]) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def _docx_paragraph(text: str, style: str = "") -> str:
+def _docx_paragraph(text: str, style: str = "", *, emphasis: bool = True) -> str:
     props = (f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else "")
     runs = []
     for index, line in enumerate(str(text).split("\n")):
         if index:
             runs.append("<w:r><w:br/></w:r>")
-        runs.append(
-            '<w:r><w:t xml:space="preserve">'
-            + html.escape(line, quote=False) + "</w:t></w:r>")
+        pieces = (inline_markdown(line) if emphasis
+                  else [(line, False, False, False)])
+        for piece, bold, italic, code in pieces:
+            run_props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
+            if code:
+                run_props += ('<w:rFonts w:ascii="Courier New" '
+                              'w:hAnsi="Courier New"/>')
+            run_props = f"<w:rPr>{run_props}</w:rPr>" if run_props else ""
+            runs.append(
+                f'<w:r>{run_props}<w:t xml:space="preserve">'
+                + html.escape(piece, quote=False) + "</w:t></w:r>")
     return f"<w:p>{props}{''.join(runs)}</w:p>"
 
 
@@ -201,7 +276,7 @@ def _combined_docx(pages: Iterable[dict]) -> bytes:
     for page_index, page in enumerate(pages):
         if page_index:
             paragraphs.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-        paragraphs.append(_docx_paragraph(page["title"], "Title"))
+        paragraphs.append(_docx_paragraph(page["title"], "Title", emphasis=False))
         for line in page["markdown"].splitlines():
             heading = re.match(r"^(#{1,6})\s+(.+)$", line)
             if heading:
@@ -249,7 +324,7 @@ def export_writing_bundle(world_dir: str, target: str) -> str:
         "created_at": int(time.time()),
         "page_count": len(pages),
         "sources": [page["source"] for page in pages],
-        "ownership": "Portable copies only; Atlas did not modify a writing-app project.",
+        "ownership": "Portable copies only; CartoVox did not modify a writing-app project.",
     }
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for index, page in enumerate(pages, 1):
@@ -257,20 +332,20 @@ def export_writing_bundle(world_dir: str, target: str) -> str:
         archive.writestr("atlas-transfer-manifest.json", json.dumps(
             manifest, indent=2, ensure_ascii=False) + "\n")
         if target == "scrivener":
-            archive.writestr("Atlas Codex.rtf", _combined_rtf(pages))
-            archive.writestr("Atlas Binder.opml", _opml(pages))
+            archive.writestr("CartoVox Codex.rtf", _combined_rtf(pages))
+            archive.writestr("CartoVox Binder.opml", _opml(pages))
             archive.writestr("README.txt", (
-                "ATLAS STUDIO -> SCRIVENER\n\n"
+                "CARTOVOX -> SCRIVENER\n\n"
                 "Unzip this package. In Scrivener, use File > Import > Files to "
-                "import Atlas Codex.rtf or the individual Markdown pages. "
-                "Atlas Binder.opml is included as an optional outline/binder "
+                "import CartoVox Codex.rtf or the individual Markdown pages. "
+                "CartoVox Binder.opml is included as an optional outline/binder "
                 "starting point. This package is not a native .scriv project and "
                 "does not modify one.\n"))
         else:
-            archive.writestr("Atlas Codex.docx", _combined_docx(pages))
+            archive.writestr("CartoVox Codex.docx", _combined_docx(pages))
             archive.writestr("README.txt", (
-                "ATLAS STUDIO -> ELLIPSUS\n\n"
-                "Unzip this package, then import Atlas Codex.docx or select the "
+                "CARTOVOX -> ELLIPSUS\n\n"
+                "Unzip this package, then import CartoVox Codex.docx or select the "
                 "individual Markdown pages in Ellipsus. Markdown is text-only; "
                 "use the DOCX when document formatting matters.\n"))
     return output_path
@@ -281,60 +356,470 @@ def _validate_docx(archive: zipfile.ZipFile) -> None:
     if len(entries) > MAX_DOCX_ENTRIES:
         raise ValueError("DOCX contains too many files")
     total = 0
+    compressed = 0
     for entry in entries:
         normalized = entry.filename.replace("\\", "/")
         if normalized.startswith("/") or ".." in normalized.split("/"):
             raise ValueError("DOCX contains an unsafe file path")
         total += entry.file_size
+        compressed += entry.compress_size
         if total > MAX_DOCX_UNCOMPRESSED_BYTES:
             raise ValueError("DOCX expands beyond the safe import limit")
+    # A decompression bomb is defined by its ratio, not its size. Judging by
+    # size alone is what refused real manuscripts: Word's markup compresses
+    # about fifteen to one, so the biggest honest books look enormous unpacked
+    # while staying small on disk.
+    if compressed and total / compressed > MAX_DOCX_EXPANSION_RATIO:
+        raise ValueError("DOCX expands beyond the safe import limit")
     if "word/document.xml" not in archive.namelist():
         raise ValueError("DOCX does not contain a document body")
+
+
+#: Word character styles that mean emphasis without setting the toggle.
+_DOCX_ITALIC_STYLES = {"emphasis", "intenseemphasis", "quote", "intensequote",
+                       "booktitle"}
+_DOCX_BOLD_STYLES = {"strong", "intensereference"}
+
+
+def _docx_toggle(properties: Any, name: str) -> bool:
+    """Whether a run property toggle is on. `w:val="0"` means it is off."""
+    node = properties.find(f"{{{W_NS}}}{name}")
+    if node is None:
+        return False
+    value = node.get(f"{{{W_NS}}}val")
+    return value is None or value.lower() not in {"0", "false", "off"}
+
+
+def _docx_run_emphasis(run: Any) -> str:
+    """The markdown markers a run's own formatting asks for."""
+    properties = run.find(f"{{{W_NS}}}rPr")
+    if properties is None:
+        return ""
+    style_node = properties.find(f"{{{W_NS}}}rStyle")
+    style = (style_node.get(f"{{{W_NS}}}val", "") or "").lower() \
+        if style_node is not None else ""
+    italic = (_docx_toggle(properties, "i") or _docx_toggle(properties, "iCs")
+              or style in _DOCX_ITALIC_STYLES)
+    bold = (_docx_toggle(properties, "b") or _docx_toggle(properties, "bCs")
+            or style in _DOCX_BOLD_STYLES)
+    return ("**" if bold else "") + ("*" if italic else "")
+
+
+#: Word's own separator notes, which are rules and spacing rather than writing.
+_DOCX_NOTE_MACHINERY = {"separator", "continuationSeparator", "continuationNotice"}
+
+
+def _new_notes() -> dict[str, Any]:
+    """State for gathering a document's footnotes as it is read.
+
+    Notes arrive as markdown footnotes -- `[^1]` where the reference stood and
+    `[^1]: …` in its own paragraph straight after the one that referred to it.
+    Keeping the definition beside its reference rather than collecting them at
+    the end of the document is what lets a note survive being split into
+    chapters: gathered at the end, every note in the book would have landed in
+    the last chapter, a long way from the sentence that raised it.
+
+    They are not turned into CartoVox notes. A CartoVox note is private and appears
+    in no export; a footnote in a novel is part of the published text, and
+    filing one as the other would lose it just as completely as dropping it.
+    """
+    return {"texts": {}, "numbers": {}, "pending": []}
+
+
+def _note_marker(notes: dict, kind: str, identifier: Any) -> str:
+    """The `[^n]` for one reference, numbering notes in the order they appear."""
+    key = (kind, str(identifier))
+    text = notes["texts"].get(key)
+    if text is None:
+        return ""
+    number = notes["numbers"].get(key)
+    if number is None:
+        number = len(notes["numbers"]) + 1
+        notes["numbers"][key] = number
+    notes["pending"].append(f"[^{number}]: {text}")
+    return f"[^{number}]"
+
+
+def _emphasised(pieces: Sequence[tuple[str, str]]) -> str:
+    """Markdown for a sequence of `(markers, text)` pieces.
+
+    Neighbours carrying the same formatting are joined before they are
+    marked, because a word processor splits a sentence into runs wherever it
+    likes and marking each one gives `*I* *will* *not*` where the author
+    wrote one emphasised clause. The markers also move outside any
+    surrounding spaces: markdown does not read `* text *` as emphasis at all.
+    """
+    merged: list[list[str]] = []
+    for markers, text in pieces:
+        if not text:
+            continue
+        if merged and merged[-1][0] == markers:
+            merged[-1][1] += text
+        else:
+            merged.append([markers, text])
+    out = []
+    for markers, text in merged:
+        if not markers or not text.strip():
+            out.append(text)
+            continue
+        lead = text[:len(text) - len(text.lstrip())]
+        trail = text[len(text.rstrip()):]
+        out.append(f"{lead}{markers}{text.strip()}{markers[::-1]}{trail}")
+    return "".join(out)
+
+
+def _markers(bold: bool, italic: bool) -> str:
+    return ("**" if bold else "") + ("*" if italic else "")
+
+
+#: Revision wrappers whose contents are not part of the manuscript. A
+#: deletion's words are the ones the author took out, and `moveFrom` is a
+#: passage's old position -- keeping it printed the passage twice, once where
+#: it used to be and once where it now is.
+_DOCX_REVISION_DROPPED = frozenset({
+    f"{{{W_NS}}}del", f"{{{W_NS}}}moveFrom", f"{{{W_NS}}}pPrChange",
+    f"{{{W_NS}}}rPrChange", f"{{{W_NS}}}sectPrChange",
+})
+
+
+def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
+                         notes: Optional[dict] = None) -> str:
+    """One paragraph's text, keeping the emphasis a novelist wrote into it.
+
+    Only the words used to survive this. Every italic in an imported
+    manuscript was thrown away in silence -- interior thought, a ship's name,
+    the stress that tells a line of dialogue which way to read -- and because
+    the prose all arrived intact, nothing looked wrong until an author read
+    their own book back and found it flattened.
+
+    The walk is recursive rather than a flat sweep of every `w:r` in the
+    paragraph, because what a run is *inside* decides whether it belongs to
+    the book. Tracked insertions and moved-to passages are the manuscript and
+    are read; deletions and moved-from passages are not, and a flat sweep has
+    no way to tell.
+
+    See `_emphasised` for how the runs are stitched back together.
+    """
+    text_tag = f"{{{W_NS}}}t"
+    break_tag = f"{{{W_NS}}}br"
+    tab_tag = f"{{{W_NS}}}tab"
+    run_tag = f"{{{W_NS}}}r"
+    reference_tags = {f"{{{W_NS}}}footnoteReference": "footnote",
+                      f"{{{W_NS}}}endnoteReference": "endnote"}
+    pieces: list[tuple[str, str]] = []          # (markers, text)
+
+    def walk(node: Any) -> None:
+        for child in node:
+            if child.tag in _DOCX_REVISION_DROPPED:
+                continue
+            if child.tag != run_tag:
+                walk(child)
+                continue
+            markers = _docx_run_emphasis(child) if emphasis else ""
+            parts = []
+            for item in child:
+                if item.tag == text_tag:
+                    parts.append(item.text or "")
+                elif item.tag == break_tag:
+                    parts.append("\n")
+                elif item.tag == tab_tag:
+                    parts.append("\t")
+                elif item.tag in reference_tags and notes is not None:
+                    marker = _note_marker(
+                        notes, reference_tags[item.tag],
+                        item.get(f"{{{W_NS}}}id"))
+                    if marker:
+                        pieces.append(("", marker))
+            text = "".join(parts)
+            if text:
+                pieces.append((markers, text))
+
+    walk(paragraph)
+    return _emphasised(pieces)
+
+
+def _docx_note_texts(archive: zipfile.ZipFile) -> dict:
+    """Every footnote and endnote in a DOCX, by the id the body refers to.
+
+    They live in their own parts, which the reader never opened, so a note in
+    an imported manuscript was simply gone -- and in fiction a note is not
+    apparatus, it is the joke, the aside, the translator speaking.
+
+    Small by nature and read whole for that reason: the notes of a novel are a
+    page or two even when the novel is a trilogy.
+    """
+    notes = _new_notes()
+    for part, kind in (("word/footnotes.xml", "footnote"),
+                       ("word/endnotes.xml", "endnote")):
+        if part not in archive.namelist():
+            continue
+        try:
+            root = ET.fromstring(archive.read(part))
+        except (ET.ParseError, KeyError, OSError):
+            continue
+        for element in root:
+            if element.get(f"{{{W_NS}}}type") in _DOCX_NOTE_MACHINERY:
+                continue
+            identifier = element.get(f"{{{W_NS}}}id")
+            if identifier is None:
+                continue
+            body = " ".join(
+                part_text for paragraph in element.iter(f"{{{W_NS}}}p")
+                for part_text in [_docx_paragraph_text(paragraph, emphasis=True)]
+                if part_text.strip())
+            body = re.sub(r"\s+", " ", body).strip()
+            if body:
+                notes["texts"][(kind, str(identifier))] = body
+    return notes
+
+
+def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None) -> Iterable[str]:
+    """Markdown lines from a DOCX body, one paragraph at a time.
+
+    Incremental on purpose. Reading the body whole and calling `fromstring`
+    costs memory in proportion to the manuscript, which is what forced a
+    ceiling on the manuscript; parsing paragraph by paragraph and dropping
+    each one costs the same for a short story and for a trilogy, so there is
+    nothing left for a ceiling to protect.
+    """
+    parser = ET.XMLPullParser(("start", "end"))
+    paragraph_tag = f"{{{W_NS}}}p"
+    body_tag = f"{{{W_NS}}}body"
+    style_tag = f"{{{W_NS}}}pStyle"
+    value_attribute = f"{{{W_NS}}}val"
+    body = None
+    characters = 0
+    while True:
+        chunk = stream.read(1 << 20)
+        if not chunk:
+            break
+        try:
+            parser.feed(chunk)
+        except ET.ParseError as exc:
+            raise ValueError("DOCX document XML is not readable") from exc
+        for event, element in parser.read_events():
+            if event == "start":
+                if body is None and element.tag == body_tag:
+                    body = element
+                continue
+            if element.tag != paragraph_tag:
+                continue
+            style_node = element.find(f".//{style_tag}")
+            style = (style_node.get(value_attribute, "")
+                     if style_node is not None else "")
+            heading = re.match(r"Heading\s*([1-6])", style, re.IGNORECASE)
+            is_heading = bool(heading) or style.lower() == "title"
+            # A chapter heading keeps no emphasis markers. They would say
+            # nothing a reader of the binder wants, and an italic `*Nazar I*`
+            # is a heading the chapter detector no longer recognises.
+            text = _docx_paragraph_text(element, emphasis=not is_heading,
+                                        notes=notes)
+            if style.lower() == "title":
+                yield "# " + text
+            elif heading:
+                yield "#" * int(heading.group(1)) + " " + text
+            else:
+                yield text
+            # A note's text follows the paragraph that raised it, so it stays
+            # in that chapter when the book is split.
+            if notes is not None and notes["pending"]:
+                for definition in notes["pending"]:
+                    yield definition
+                notes["pending"].clear()
+            characters += len(text)
+            if characters > MAX_WRITING_CHARS:
+                raise ValueError(
+                    "That document holds more writing than one import can carry")
+            element.clear()
+            # Detach the finished paragraph so the tree never grows. Anything
+            # still open keeps its own children, so no text is lost.
+            if body is not None:
+                body.clear()
+    try:
+        parser.close()
+    except ET.ParseError as exc:
+        raise ValueError("DOCX document XML is not readable") from exc
 
 
 def _docx_to_markdown(raw: bytes) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             _validate_docx(archive)
-            document = archive.read("word/document.xml")
+            notes = _docx_note_texts(archive)
+            with archive.open("word/document.xml") as stream:
+                lines = [line for line in _docx_paragraph_lines(stream, notes)
+                         if line.strip()]
     except zipfile.BadZipFile as exc:
         raise ValueError("That DOCX file is damaged or incomplete") from exc
-    if len(document) > 8 * 1024 * 1024:
-        raise ValueError("DOCX document body is too large")
-    try:
-        root = ET.fromstring(document)
-    except ET.ParseError as exc:
-        raise ValueError("DOCX document XML is not readable") from exc
-    lines = []
-    for paragraph in root.iter(f"{{{W_NS}}}p"):
-        text = "".join(node.text or "" for node in paragraph.iter(f"{{{W_NS}}}t"))
-        style_node = paragraph.find(f".//{{{W_NS}}}pStyle")
-        style = style_node.get(f"{{{W_NS}}}val", "") if style_node is not None else ""
-        match = re.match(r"Heading\s*([1-6])", style, re.IGNORECASE)
-        if style.lower() == "title":
-            lines.append("# " + text)
-        elif match:
-            lines.append("#" * int(match.group(1)) + " " + text)
-        else:
-            lines.append(text)
-    return "\n\n".join(line for line in lines if line.strip()).strip() + "\n"
+    return "\n\n".join(lines).strip() + "\n"
+
+
+#: RTF groups holding machinery rather than writing. Anything marked `\*`
+#: joins them: that is RTF's own way of saying "skip this if you do not
+#: understand it", and a reader that ignores it reads a stylesheet aloud.
+_RTF_MACHINERY = frozenset({
+    "fonttbl", "colortbl", "stylesheet", "info", "listtable", "filetbl",
+    "listoverridetable", "revtbl", "rsidtbl", "pgdsctbl", "generator",
+    "themedata", "colorschememapping", "latentstyles", "datastore",
+    "xmlnstbl", "fldinst", "pict", "objdata", "header", "headerl", "headerr",
+    "headerf", "footer", "footerl", "footerr", "footerf", "xe", "tc", "bkmkstart",
+})
+_RTF_CONTROL = re.compile(r"\\([a-zA-Z]+)(-?\d+)?[ ]?")
 
 
 def _rtf_to_markdown(raw: bytes) -> str:
-    text = raw.decode("latin-1", errors="replace")
-    text = re.sub(r"\\'([0-9a-fA-F]{2})", lambda match: bytes.fromhex(
-        match.group(1)).decode("cp1252", errors="replace"), text)
+    """RTF as markdown, keeping the writing and leaving the machinery behind.
 
-    def unicode_char(match: re.Match) -> str:
-        value = int(match.group(1))
-        return chr(value if value >= 0 else value + 65536)
+    Scrivener's own export is RTF, so this is the door a lot of manuscripts
+    come through. It used to strip every control word with one regular
+    expression and then delete the braces, which had two consequences. The
+    font table, the colour table and the document properties arrived as prose
+    at the top of the book -- `Garamond;Helvetica;;;H. Author` -- and every
+    italic in it was thrown away along with the markup that carried it.
 
-    text = re.sub(r"\\u(-?\d+)\??", unicode_char, text)
-    text = re.sub(r"\\(?:par|line)\b\s?", "\n", text)
-    text = re.sub(r"\\tab\b\s?", "\t", text)
-    text = re.sub(r"\\[a-zA-Z]+-?\d*\s?", "", text)
-    text = text.replace(r"\{", "{").replace(r"\}", "}").replace(r"\\", "\\")
-    text = text.replace("{", "").replace("}", "")
+    Formatting in RTF is a stack: a group inherits its parent's state and
+    hands it back when it closes. That is small enough to read properly, and
+    reading it properly is the only way to tell a brace holding a chapter
+    from a brace holding a colour -- or a footnote from a font.
+
+    Two things ride on that stack besides emphasis. `\\deleted` marks text a
+    tracked change has taken out, which was arriving in the manuscript as
+    though the author had never cut it. And a footnote is a group of its own,
+    which the blanket `\\*` rule threw away entire; it is captured instead and
+    written out as a markdown footnote beside the paragraph that raised it.
+    """
+    source = raw.decode("latin-1", errors="replace")
+    pieces: list[tuple[str, str]] = []
+    buffer: list[str] = []
+    notes = _new_notes()
+    note_buffer: list[tuple[str, str]] = []
+    bold = italic = deleted = False
+    skip_from: int | None = None
+    note_from: int | None = None
+    stack: list[tuple[bool, bool, bool, int | None, int | None]] = []
+    depth = 0
+    note_count = 0
+    skip_characters = 0          # unicode fallbacks still to swallow
+    unicode_skip = 1
+    index = 0
+    length = len(source)
+
+    def flush() -> None:
+        if buffer:
+            if note_from is not None:
+                note_buffer.append((_markers(bold, italic), "".join(buffer)))
+            elif skip_from is None and not deleted:
+                pieces.append((_markers(bold, italic), "".join(buffer)))
+            buffer.clear()
+
+    def take(character: str) -> None:
+        nonlocal skip_characters
+        if skip_characters > 0:
+            skip_characters -= 1
+            return
+        buffer.append(character)
+
+    while index < length:
+        character = source[index]
+        if character == "{":
+            flush()
+            stack.append((bold, italic, deleted, skip_from, note_from))
+            depth += 1
+            index += 1
+        elif character == "}":
+            flush()
+            closing_note = note_from is not None and note_from == depth
+            if stack:
+                bold, italic, deleted, skip_from, note_from = stack.pop()
+            depth -= 1
+            index += 1
+            if closing_note:
+                text = re.sub(r"\s+", " ", _emphasised(note_buffer)).strip()
+                note_buffer.clear()
+                if text:
+                    key = ("footnote", str(note_count))
+                    notes["texts"][key] = text
+                    marker = _note_marker(notes, *key)
+                    if marker:
+                        pieces.append(("", marker))
+        elif character == "\\":
+            following = source[index + 1: index + 2]
+            if following == "*":
+                skip_from = depth
+                index += 2
+                continue
+            if following == "'":
+                byte = source[index + 2: index + 4]
+                index += 4
+                try:
+                    take(bytes.fromhex(byte).decode("cp1252", errors="replace"))
+                except ValueError:
+                    pass
+                continue
+            if following in {"\\", "{", "}"}:
+                take(following)
+                index += 2
+                continue
+            match = _RTF_CONTROL.match(source, index)
+            if not match:
+                index += 2 if following else 1
+                continue
+            word, number = match.group(1), match.group(2)
+            index = match.end()
+            if word == "footnote":
+                # Captured, not skipped: the note is writing.
+                note_count += 1
+                note_from = depth
+                skip_from = None
+                note_buffer.clear()
+            elif word in _RTF_MACHINERY:
+                skip_from = depth
+            elif word == "deleted":
+                flush()
+                deleted = number not in {"0"}
+            elif word in {"par", "sect", "page"}:
+                # A paragraph break, not a line break. Joining paragraphs with
+                # one newline ran a whole chapter together as a single block
+                # of markdown the moment anything rendered it.
+                take("\n\n")
+            elif word == "line":
+                take("\n")
+            elif word == "tab":
+                take("\t")
+            elif word in {"i", "b"}:
+                flush()
+                on = number not in {"0"}
+                if word == "i":
+                    italic = on
+                else:
+                    bold = on
+            elif word == "plain":
+                flush()
+                bold = italic = False
+            elif word == "uc":
+                unicode_skip = max(0, int(number or 1))
+            elif word == "u":
+                value = int(number or 0)
+                take(chr(value if value >= 0 else value + 65536))
+                skip_characters = unicode_skip
+        else:
+            if character not in "\r\n":
+                take(character)
+            index += 1
+    flush()
+    text = _emphasised(pieces)
+    # A note's definition follows the paragraph that raised it, so it stays in
+    # that chapter when the book is split.
+    if notes["pending"]:
+        lines = []
+        pending = list(notes["pending"])
+        for paragraph in text.split("\n\n"):
+            lines.append(paragraph)
+            for _ in range(paragraph.count("[^")):
+                if pending:
+                    lines.append(pending.pop(0))
+        lines.extend(pending)
+        text = "\n\n".join(lines)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text + "\n"
 
@@ -362,6 +847,18 @@ def _opml_to_markdown(raw: bytes) -> str:
     if not lines:
         raise ValueError("OPML outline has no writing to import")
     return "\n".join(lines).strip() + "\n"
+
+
+_PDF_CONTROL_RE = re.compile(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _furniture_key(line: str) -> str:
+    """A header or footer with its page number and glyph noise removed.
+
+    ``Dracula 7``, ``7Free eBooks at Planet eBook.com`` and ``Free eBooks at
+    Planet eBook.com`` must all count as the same repeated line.
+    """
+    return re.sub(r"\s+", " ", re.sub(r"[\d\W_]+", " ", str(line or "").casefold())).strip()
 
 
 def _pdf_boundary_line(lines: list[str], *, first: bool) -> str:
@@ -401,7 +898,7 @@ def _pdf_to_markdown(raw: bytes) -> str:
     """Extract a text PDF without pretending that image-only pages are prose."""
     if PdfReader is None:
         raise ValueError(
-            "PDF import is unavailable in this build. Reinstall Atlas Studio "
+            "PDF import is unavailable in this build. Reinstall CartoVox "
             "or install its pypdf dependency.")
     try:
         reader = PdfReader(io.BytesIO(raw), strict=False)
@@ -425,40 +922,55 @@ def _pdf_to_markdown(raw: bytes) -> str:
             text = page.extract_text() or ""
         except Exception as exc:
             raise ValueError(f"PDF page {page_number} could not be read") from exc
-        text = text.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+        text = _PDF_CONTROL_RE.sub("", text.replace("\x00", "")).replace("\r\n", "\n").replace("\r", "\n")
         extracted_chars += len(text)
         if extracted_chars > MAX_PDF_TEXT_CHARS:
             raise ValueError("PDF expands to more than 32 MB of text")
         pages.append(text.splitlines())
     if not any(line.strip() for page in pages for line in page):
         raise ValueError(
-            "This PDF has no selectable text. Atlas cannot import scanned "
+            "This PDF has no selectable text. CartoVox cannot import scanned "
             "pages until the file has been OCRed.")
 
     # Page furniture is useful in the source PDF and poisonous in a chapter.
     # Remove only a short first/last line repeated on most pages, plus isolated
     # page numbers at those boundaries. Body text is otherwise left intact.
     threshold = max(3, (len(pages) * 3 + 4) // 5)
-    first_counts = Counter(_pdf_boundary_line(page, first=True).casefold()
+    first_counts = Counter(_furniture_key(_pdf_boundary_line(page, first=True))
                            for page in pages)
-    last_counts = Counter(_pdf_boundary_line(page, first=False).casefold()
+    last_counts = Counter(_furniture_key(_pdf_boundary_line(page, first=False))
                           for page in pages)
     repeated_first = {line for line, count in first_counts.items()
                       if line and count >= threshold}
     repeated_last = {line for line, count in last_counts.items()
                      if line and count >= threshold}
+    # Facing pages often swap header and footer, and extraction can drop a
+    # running title anywhere in the page's text. A short line that repeats
+    # at either edge on a third of the pages is furniture wherever it sits.
+    edge_counts = Counter()
+    for page in pages:
+        keys = {_furniture_key(_pdf_boundary_line(page, first=True)),
+                _furniture_key(_pdf_boundary_line(page, first=False))}
+        edge_counts.update(key for key in keys if key)
+    furniture = {line for line, count in edge_counts.items()
+                 if len(pages) >= 8 and count >= max(3, len(pages) // 3)}
     cleaned_pages: list[str] = []
     for lines in pages:
         while lines and not lines[0].strip():
             lines.pop(0)
         while lines and not lines[-1].strip():
             lines.pop()
-        if lines and (_pdf_boundary_line(lines, first=True).casefold() in repeated_first
-                      or re.fullmatch(r"(?:page\s+)?\d+", lines[0].strip(), re.IGNORECASE)):
-            lines.pop(0)
-        if lines and (_pdf_boundary_line(lines, first=False).casefold() in repeated_last
-                      or re.fullmatch(r"(?:page\s+)?\d+", lines[-1].strip(), re.IGNORECASE)):
-            lines.pop()
+        for _ in range(2):
+            if lines and (_furniture_key(_pdf_boundary_line(lines, first=True)) in repeated_first
+                          or re.fullmatch(r"(?:page\s+)?\d+", lines[0].strip(), re.IGNORECASE)):
+                lines.pop(0)
+        for _ in range(2):
+            if lines and (_furniture_key(_pdf_boundary_line(lines, first=False)) in repeated_last
+                          or re.fullmatch(r"(?:page\s+)?\d+", lines[-1].strip(), re.IGNORECASE)):
+                lines.pop()
+        if furniture:
+            lines = [line for line in lines
+                     if not (len(line.strip()) <= 60 and _furniture_key(line) in furniture)]
         cleaned_pages.append("\n".join(lines).strip())
     for page_number, title in outline_pages.items():
         if page_number >= len(cleaned_pages):
@@ -475,17 +987,139 @@ def _pdf_to_markdown(raw: bytes) -> str:
                 cleaned_pages[page_number] = "\n".join(lines)
                 continue
         cleaned_pages[page_number] = f"# {title}\n\n{text}".strip()
-    return "\n\n".join(page for page in cleaned_pages if page).strip() + "\n"
+    return _reflow_pdf_pages(cleaned_pages)
+
+
+_TERMINAL_RE = re.compile(r"[.!?…:;]['’”\")\]]*$|['’”\"]$")
+_SMALL_WORDS = {"a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "s"}
+
+
+def _looks_like_heading(line: str, typical: float) -> bool:
+    """A short line of capitalised words without a sentence's ending."""
+    text = line.strip()
+    if not text or len(text) > max(60, typical * 0.6) or _TERMINAL_RE.search(text) or text.startswith("#"):
+        return False
+    words = text.split()
+    if len(words) > 8 or any(ch.isdigit() for ch in text):
+        return False
+    if text.isupper():
+        return True
+    # A lone capitalised word is a signature or a name, not a title.
+    if len(words) < 2 and typical <= 200:
+        return False
+    for word in words:
+        core = word.strip("’'\"()")
+        if not core or (core.lower() in _SMALL_WORDS and word is not words[0]):
+            continue
+        if not core[0].isupper():
+            return False
+    return True
+
+
+def _heading_text(line: str) -> str:
+    text = line.strip()
+    if text.isupper():
+        text = text.title()
+        text = re.sub(r"(?<=[A-Za-z])([’'])S\b", lambda m: m.group(1) + "s", text)
+    return text
+
+
+def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
+    """Lines that were wrapped by the page become paragraphs again.
+
+    A text PDF gives one line per printed line. In justified prose every
+    line of a paragraph but the last runs to the same width, so a line that
+    is noticeably shorter than the page's typical line and ends with a
+    sentence's punctuation ends the paragraph. A line ending in a hyphen
+    continues the word on the next line; a lone capital is a drop cap; a
+    short line of capitalised words is a heading. Very short documents (a
+    few lines a page) are left as they came.
+    """
+    lines: list[str] = []
+    for page in cleaned_pages:
+        if not page:
+            continue
+        lines.extend(page.splitlines())
+        lines.append("")
+    body = [len(line.strip()) for line in lines if line.strip() and not _chapter_title(line) and not line.startswith("#")]
+    if len(body) < 20:
+        return "\n\n".join(page for page in cleaned_pages if page).strip() + "\n"
+    ordered = sorted(body)
+    typical = float(ordered[int(len(ordered) * 0.75)])
+    paragraphs: list[str] = []
+    current: list[str] = []
+    drop_cap = ""
+
+    def flush() -> None:
+        if current:
+            paragraphs.append(" ".join(current).strip())
+            current.clear()
+
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            # A blank line inside a page is a real break; a page end is not.
+            continue
+        if _chapter_title(line) or line.startswith("#"):
+            flush()
+            drop_cap = ""
+            paragraphs.append(line)
+            continue
+        if re.fullmatch(r"[A-Z]", line) and not current:
+            drop_cap = line
+            continue
+        if drop_cap:
+            line = drop_cap + line
+            drop_cap = ""
+            if _looks_like_heading(line, typical) and not current:
+                paragraphs.append("## " + _heading_text(line))
+                continue
+        elif not current and paragraphs and paragraphs[-1].startswith("## ") \
+                and not _TERMINAL_RE.search(paragraphs[-1]) \
+                and len(line.split()) <= (8 if re.search(r"[-&,]$", paragraphs[-1]) else 4) \
+                and _looks_like_heading(line, 999):
+            # A title that wrapped onto a second printed line, perhaps mid-word.
+            previous = paragraphs[-1]
+            tail = _heading_text(line)
+            if re.search(r"\s?-$", previous):
+                paragraphs[-1] = re.sub(r"\s?-$", "", previous) + tail[:1].lower() + tail[1:]
+            else:
+                paragraphs[-1] = previous + " " + tail
+            continue
+        elif not current and _looks_like_heading(line, typical):
+            paragraphs.append("## " + _heading_text(line))
+            continue
+        if current and re.search(r"\s?-$", current[-1]):
+            previous = current[-1]
+            if line[:1].islower():
+                current[-1] = re.sub(r"\s?-$", "", previous) + line
+            else:
+                current[-1] = previous.rstrip()[:-1].rstrip() + "-" + line
+            piece = current[-1]
+        else:
+            current.append(line)
+            piece = line
+        # Justified lines differ by a few characters; a last line falls
+        # clearly short of the measure.
+        short = len(line) <= typical - 6
+        if short and _TERMINAL_RE.search(piece):
+            flush()
+    flush()
+    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph).strip() + "\n"
 
 
 def _chapter_title(line: str) -> str | None:
     value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip())
     value = re.sub(r"\s+#+\s*$", "", value).strip()
+    # PDF extraction can space out a number's digits: "Chapter 1 3".
+    value = re.sub(r"^((?:chapter|part|book)\s+)(\d(?:\s\d)+)$",
+                   lambda m: m.group(1) + m.group(2).replace(" ", ""), value, flags=re.IGNORECASE)
     if not value or len(value) > 120 or re.search(r"\.{3,}\s*\d+\s*$", value):
         return None
     # A contents line such as "Chapter One 17" is an index entry, not a
     # second copy of the chapter. A bare "Chapter 17" still remains valid.
-    chapter_tail = re.fullmatch(r"chapter\s+\S+(.*)", value, re.IGNORECASE)
+    chapter_tail = re.fullmatch(r"(?:chapter|part|book)\s+\S+(.*)", value,
+                                re.IGNORECASE)
     if (chapter_tail and chapter_tail.group(1).strip()
             and re.search(r"\s\d+\s*$", value)
             and not re.search(r"[:–—-]", chapter_tail.group(1))):
@@ -494,14 +1128,16 @@ def _chapter_title(line: str) -> str | None:
     if not match:
         return None
     title = re.sub(r"\s+", " ", match.group("title")).strip()
-    numbered = re.fullmatch(r"chapter\s+([^\s:–—-]+)(.*)", title, re.IGNORECASE)
+    numbered = re.fullmatch(r"(chapter|part|book)\s+([^\s:–—-]+)(.*)", title,
+                            re.IGNORECASE)
     if numbered:
-        number = numbered.group(1)
+        word = numbered.group(1).title()
+        number = numbered.group(2)
         if re.fullmatch(r"[ivxlcdm]+", number, re.IGNORECASE):
             number = number.upper()
         elif number.isalpha():
             number = number.title()
-        title = f"Chapter {number}{numbered.group(2)}"
+        title = f"{word} {number}{numbered.group(3)}"
     if title.isupper():
         title = title.title()
         title = re.sub(r"\b[ivxlcdm]+\b", lambda row: row.group(0).upper(),
@@ -509,35 +1145,266 @@ def _chapter_title(line: str) -> str | None:
     return title
 
 
+#: Words a chapter number can be spelled as. Novels number chapters up into
+#: the forties and occasionally past a hundred; beyond that they use figures.
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+    "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+    "eighty": 80, "ninety": 90,
+}
+_ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100, "d": 500, "m": 1000}
+
+#: A chapter is thousands of words; a page number is a page apart. An ordinal
+#: run only counts as a chapter scheme when its markers are at least this far
+#: apart, which is what keeps a PDF's page numbers, a numbered list and verse
+#: numbering from each cutting a book into hundreds of pieces.
+MIN_ORDINAL_MARKERS = 3
+MIN_ORDINAL_GAP_WORDS = 200
+
+#: Markers packed this close together, near the top of a document, and
+#: repeated later on, are a table of contents rather than the chapters.
+CONTENTS_GAP_LINES = 4
+CONTENTS_HEAD_SHARE = 0.15
+
+
+def _roman_value(text: str) -> int | None:
+    if not text or not re.fullmatch(r"[ivxlcdm]+", text, re.IGNORECASE):
+        return None
+    values = [_ROMAN_VALUES[character] for character in text.lower()]
+    total = 0
+    for position, value in enumerate(values):
+        total += -value if any(later > value for later in values[position + 1:]) else value
+    return total or None
+
+
+def _ordinal_value(text: str) -> int | None:
+    """The chapter number a bare heading carries: 7, VII, Seven, or "7.".
+
+    Bare is the point. Novels number chapters with nothing but the number far
+    more often than they write the word "Chapter", and a line reading `12` was
+    invisible to a detector that only looked for the word.
+    """
+    value = re.sub(r"^#{1,6}\s+", "", str(text or "").strip())
+    value = value.strip(" \t.·—–-*#").strip()
+    if not value or len(value) > 24:
+        return None
+    if value.isdigit():
+        number = int(value)
+        return number if 0 < number <= 999 else None
+    roman = _roman_value(value)
+    if roman is not None:
+        return roman if roman <= 999 else None
+    words = re.split(r"[\s-]+", value.lower())
+    if not words or len(words) > 2 or any(word not in _NUMBER_WORDS for word in words):
+        return None
+    total = sum(_NUMBER_WORDS[word] for word in words)
+    if len(words) == 2 and (_NUMBER_WORDS[words[0]] < 20
+                            or _NUMBER_WORDS[words[0]] % 10):
+        return None                      # "one two" is not a number
+    return total or None
+
+
+def _heading_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
+    """Boundaries the document itself declares, at its own chapter level.
+
+    A Word manuscript styled with Heading 1, a Scrivener export, an outline —
+    all of them arrive here as markdown headings, and an author who has told
+    their word processor where the chapters are has already answered the
+    question this module otherwise has to guess at. The shallowest level with
+    more than one heading is that answer: a deeper level is scenes inside
+    chapters, and a lone heading is the title page.
+    """
+    by_level: dict[int, list[tuple[int, str]]] = {}
+    for index, line in enumerate(lines):
+        match = re.fullmatch(r"(#{1,6})\s+(.+?)\s*#*", line.strip())
+        if not match:
+            continue
+        title = match.group(2).strip()
+        if title and len(title) <= 120:
+            by_level.setdefault(len(match.group(1)), []).append((index, title))
+    for level in sorted(by_level):
+        if len(by_level[level]) >= 2:
+            return by_level[level]
+    return []
+
+
+def _ordinal_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
+    """The longest ascending run of bare chapter numbers, if it is a scheme.
+
+    One line reading `4` proves nothing. Twenty of them, ascending, thousands
+    of words apart, is how most novels mark their chapters — and telling the
+    two apart is the whole job, because the same test run loosely turns every
+    page number in a PDF into a chapter.
+    """
+    candidates = [(index, value, line.strip())
+                  for index, line in enumerate(lines)
+                  for value in [_ordinal_value(line)] if value is not None]
+    best: list[tuple[int, int, str]] = []
+    run: list[tuple[int, int, str]] = []
+    for candidate in candidates:
+        if run and candidate[1] != run[-1][1] + 1:
+            run = []
+        run.append(candidate)
+        if len(run) > len(best):
+            best = list(run)
+    if len(best) < MIN_ORDINAL_MARKERS or best[0][1] > 2:
+        return []
+    # Far enough apart to be chapters rather than pages or list items.
+    gaps = [sum(len(lines[row].split())
+                for row in range(best[position][0], best[position + 1][0]))
+            for position in range(len(best) - 1)]
+    if not gaps or sorted(gaps)[len(gaps) // 2] < MIN_ORDINAL_GAP_WORDS:
+        return []
+    return [(index, text) for index, _value, text in best]
+
+
+def _label_parts(line: str) -> tuple[str, int] | None:
+    """A heading of the form `Nazar I` split into its name and its number."""
+    text = re.sub(r"^#{1,6}\s+", "", str(line or "").strip()).strip("*_ ")
+    if not text or len(text) > 48 or _TERMINAL_RE.search(text):
+        return None
+    words = text.split()
+    if not 2 <= len(words) <= 5:
+        return None
+    ordinal = _ordinal_value(words[-1])
+    if ordinal is None:
+        return None
+    stem = " ".join(words[:-1])
+    # A name, not a sentence: every word starts a word, none of them is a
+    # lower-case connective dragged in from prose.
+    if not all(word[:1].isupper() for word in stem.split()):
+        return None
+    return stem.casefold(), ordinal
+
+
+def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
+    """Chapters titled for their point of view: `Nazar I`, `Cherri I`.
+
+    Modern fantasy names chapters after whoever is telling them and numbers
+    each viewpoint separately. Nothing that looks for the word "chapter" or
+    for a bare numeral reaches those, so a manuscript written that way came
+    back as one section per named piece of front matter with the entire book
+    sitting between them.
+
+    The words can be anything, so the shape is what identifies them: short
+    lines, no sentence ending, a number at the end, and a name that comes
+    round again -- a name used once is a line of dialogue, a name used eight
+    times with a rising number is a viewpoint.
+    """
+    candidates = [(index, *parts) for index, line in enumerate(lines)
+                  for parts in [_label_parts(line)] if parts is not None]
+    if len(candidates) < MIN_ORDINAL_MARKERS:
+        return []
+    counts = Counter(stem for _index, stem, _ordinal in candidates)
+    repeated = [row for row in candidates if counts[row[1]] >= 2]
+    # A name that comes round again is the clearest signal, but a book can
+    # also give every viewpoint its own name and one shared sequence -- so a
+    # run whose numbers simply count up across the whole book qualifies too.
+    numbers = [ordinal for _index, _stem, ordinal in candidates]
+    ascending = numbers == sorted(numbers) and len(set(numbers)) == len(numbers)
+    kept = repeated if len(repeated) >= MIN_ORDINAL_MARKERS else (
+        candidates if ascending else [])
+    if len(kept) < MIN_ORDINAL_MARKERS:
+        return []
+    # Each viewpoint counts up. One that jumps about is a coincidence of
+    # short lines, not a scheme.
+    for stem in {row[1] for row in kept}:
+        numbers = [ordinal for _index, name, ordinal in kept if name == stem]
+        if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
+            return []
+    gaps = [sum(len(lines[row].split())
+                for row in range(kept[position][0], kept[position + 1][0]))
+            for position in range(len(kept) - 1)]
+    if not gaps or sorted(gaps)[len(gaps) // 2] < MIN_ORDINAL_GAP_WORDS:
+        return []
+    return [(index, re.sub(r"^#{1,6}\s+", "", lines[index].strip()).strip("*_ "))
+            for index, _stem, _ordinal in kept]
+
+
+def _merge_adjacent(markers: list[tuple[int, str, bool]],
+                    lines: Sequence[str]) -> list[tuple[int, str]]:
+    """Two headings with nothing between them are one chapter, not two.
+
+    Books announce a chapter on more than one line all the time: a number, a
+    blank, then the chapter's name. So do PDFs, which is where this surfaced
+    -- `Chapter 1` followed by `Jonathan Harker's Journal` was read as two
+    boundaries and produced a chapter with no text in it at all.
+
+    Where a pair collides, the one that names itself a chapter wins over a
+    plain heading. That rule settles both ways the collision happens: a
+    running title after a chapter number keeps the number, and a book's title
+    styled as a heading above its prologue keeps the prologue.
+    """
+    merged: list[tuple[int, str, bool]] = []
+    for index, title, is_named in markers:
+        if merged and not any(lines[row].strip()
+                              for row in range(merged[-1][0] + 1, index)):
+            if is_named and not merged[-1][2]:
+                merged[-1] = (merged[-1][0], title, True)
+            continue
+        merged.append((index, title, is_named))
+    return [(index, title) for index, title, _named in merged]
+
+
+def _drop_contents_block(markers: list[tuple[int, str]],
+                         line_count: int) -> list[tuple[int, str]]:
+    """Remove a table of contents without losing a repeated chapter title.
+
+    Preferring the last occurrence of every title -- which is what this used
+    to do -- silently deleted real boundaries from any book whose chapters
+    share names, and books do: "Mara", "Mara", "Mara" is an ordinary scheme.
+    A contents page is recognisable by its shape instead: several entries a
+    line or two apart, near the front, every one of them said again later.
+    """
+    if len(markers) < 4:
+        return markers
+    head = max(1, int(line_count * CONTENTS_HEAD_SHARE))
+    block: list[tuple[int, str]] = []
+    for index, title in markers:
+        if index >= head:
+            break
+        if block and index - block[-1][0] > CONTENTS_GAP_LINES:
+            block = []
+        block.append((index, title))
+    if len(block) < 2:
+        return markers
+    later = {title.casefold() for index, title in markers
+             if index > block[-1][0]}
+    if not all(title.casefold() in later for _index, title in block):
+        return markers
+    return [row for row in markers if row not in block]
+
+
 def split_writing_chapters(markdown: str, default_title: str) -> list[dict[str, str]]:
-    """Return ordered manuscript chapters from common book heading patterns."""
+    """Return ordered manuscript chapters from however this book marks them.
+
+    Three schemes are read, and the answer is their union rather than the
+    first one that matched. That is the whole correction here. A novel with a
+    prologue, thirty chapters numbered `1`..`30`, and an epilogue used to come
+    back as three sections, because the named-section pattern matched two
+    lines, `markers` was therefore not empty, and the branch that would have
+    found the other thirty was an `else`. An eighty-five-thousand-word
+    prologue is the shape that bug makes.
+    """
     text = str(markdown or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     if not text:
         return []
     lines = text.splitlines()
-    markers: list[tuple[int, str]] = []
-    for index, line in enumerate(lines):
-        title = _chapter_title(line)
-        if title:
-            markers.append((index, title))
-    if markers:
-        # Some PDFs repeat plain chapter headings in an unnumbered contents
-        # page. Prefer the later occurrence, where the prose actually starts.
-        last_marker = {title.casefold(): index for index, title in markers}
-        markers = [(index, title) for index, title in markers
-                   if last_marker[title.casefold()] == index]
 
-    # Markdown manuscripts often use plain H1 headings instead of spelling
-    # out "Chapter". Require at least two so a document title is not mistaken
-    # for a chapter boundary.
-    if not markers:
-        headings = []
-        for index, line in enumerate(lines):
-            match = re.fullmatch(r"#\s+(.+?)\s*#*", line.strip())
-            if match and len(match.group(1).strip()) <= 120:
-                headings.append((index, match.group(1).strip()))
-        if len(headings) >= 2:
-            markers = headings
+    named = [(index, title, True) for index, line in enumerate(lines)
+             for title in [_chapter_title(line)] if title]
+    found = {index for index, _title, _named in named}
+    for index, title in (_heading_markers(lines) + _ordinal_markers(lines)
+                         + _label_markers(lines)):
+        if index not in found:
+            found.add(index)
+            named.append((index, title, False))
+    markers = _merge_adjacent(sorted(named), lines)
+    markers = _drop_contents_block(markers, len(lines))
+
     if not markers:
         return [{"title": _safe_stem(default_title), "markdown": text + "\n"}]
     if len(markers) > MAX_IMPORTED_CHAPTERS:
@@ -573,7 +1440,8 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
     if not isinstance(raw, bytes) or not raw:
         raise ValueError("Choose a writing file to import")
     if len(raw) > MAX_IMPORT_BYTES:
-        raise ValueError("Writing file is larger than 24 MB")
+        raise ValueError(
+            f"Writing file is larger than {MAX_IMPORT_BYTES // (1024 * 1024)} MB")
     original_name = os.path.basename(str(filename or ""))
     extension = Path(original_name).suffix.lower()
     if extension not in TARGET_EXTENSIONS[source]:
@@ -667,5 +1535,6 @@ def decode_data_url(value: str) -> bytes:
     except (ValueError, TypeError) as exc:
         raise ValueError("Writing upload could not be decoded") from exc
     if len(raw) > MAX_IMPORT_BYTES:
-        raise ValueError("Writing file is larger than 24 MB")
+        raise ValueError(
+            f"Writing file is larger than {MAX_IMPORT_BYTES // (1024 * 1024)} MB")
     return raw

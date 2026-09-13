@@ -39,7 +39,7 @@ def test_exact_registry_is_unique_and_inventory_matches_runtime():
 
 def test_registry_dispatches_none_query_body_and_lazy_context_routes():
     health = dispatch_exact_route("GET", "/api/health")
-    assert health.body == {"status": "ok", "app": "Atlas Studio"}
+    assert health.body == {"status": "ok", "app": "CartoVox"}
 
     workflows = dispatch_exact_route("GET", "/api/workflows", query={})
     assert workflows.status == 200 and workflows.body["paths"]
@@ -68,7 +68,7 @@ def test_request_policy_centralizes_loopback_and_same_process_authorization():
     assert mutation_error(cross_origin, 43125, "token").message == (
         "Cross-origin requests are not supported")
     assert mutation_error(headers, 43125, "wrong").message == (
-        "Missing or invalid Atlas session token")
+        "Missing or invalid CartoVox session token")
 
 
 def test_request_policy_rejects_bad_lengths_and_non_object_json():

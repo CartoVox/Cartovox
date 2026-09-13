@@ -1,4 +1,4 @@
-/* Atlas Studio authored realms, homelands, language intent and ground checks. */
+/* CartoVox authored realms, homelands, language intent and ground checks. */
 (function attachAtlasNationBrief(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function nationBriefModule() {
     'use strict';
 
-    const STORE = 'atlas.nationBrief';
+    const STORE = 'cartovox.nationBrief';
     const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km']);
     const DEFAULT_IDENTITIES = Object.freeze([
       { id: 'maritime', label: 'Maritime' },
@@ -22,6 +22,34 @@
       ['vahlen', 'Vahlen'], ['aeloria', 'Aeloria'], ['qadir', 'Qadir'],
       ['shen', 'Shen'], ['motu', 'Motu'], ['khorash', 'Khorash'],
     ].map(([id, label]) => ({ id, label })));
+
+    const AREAS = [[120, 'Nearby'], [600, 'Surrounding region'], [1500, 'Wide region']];
+    function areaOptions(radius = 600) {
+      const rows = AREAS.some(([value]) => value === radius) ? AREAS : [...AREAS, [radius, `Custom area (${Number(radius)} km)`]];
+      return rows.map(([value, label]) => `<option value="${Number(value)}" ${value === radius ? 'selected' : ''}>${label}</option>`).join('');
+    }
+    function homelandPoint(x, y) {
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1000 || y < 0 || y > 500) return null;
+      return { lon: Math.round((x / 1000 * 360 - 180) * 100) / 100,
+        lat: Math.round((90 - y / 500 * 180) * 100) / 100 };
+    }
+    function homelandRing(lat, lon, distance, radius) {
+      const phi = lat * Math.PI / 180, lambda = lon * Math.PI / 180;
+      const delta = Math.min(Math.PI, distance / radius);
+      let path = '', previous = null;
+      for (let i = 0; i <= 180; i++) {
+        const bearing = i * 2 * Math.PI / 180;
+        const p = Math.asin(Math.max(-1, Math.min(1, Math.sin(phi) * Math.cos(delta)
+          + Math.cos(phi) * Math.sin(delta) * Math.cos(bearing))));
+        const l = lambda + Math.atan2(Math.sin(bearing) * Math.sin(delta) * Math.cos(phi),
+          Math.cos(delta) - Math.sin(phi) * Math.sin(p));
+        const x = (((l * 180 / Math.PI + 180) % 360 + 360) % 360) / 360 * 1000;
+        const y = (90 - p * 180 / Math.PI) / 180 * 500;
+        path += `${previous === null || Math.abs(x - previous) > 500 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)} `;
+        previous = x;
+      }
+      return path;
+    }
 
     function copyRows(rows) {
       return Array.isArray(rows) ? JSON.parse(JSON.stringify(rows)) : [];
@@ -45,6 +73,7 @@
       let initialized = false;
       let vocabularyVersion = 0;
       let checkVersion = 0;
+      let pin = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -118,15 +147,23 @@
                     ${realm.identity === row.id ? 'selected' : ''}
                     title="${escapeHtml(row.needs || '')}">${escapeHtml(row.label)}</option>`).join('')}
               </select>
-              <input data-realm-field="lat" type="number" step="0.1"
-                     min="-90" max="90" aria-label="Homeland latitude"
-                     placeholder="homeland lat" value="${realm.lat ?? ''}">
-              <input data-realm-field="lon" type="number" step="0.1"
-                     min="-180" max="180" aria-label="Homeland longitude"
-                     placeholder="lon" value="${realm.lon ?? ''}">
-              <input data-realm-field="radius_km" type="number" step="50"
-                     min="1" aria-label="Homeland radius in kilometres"
-                     placeholder="radius km" value="${realm.radius_km ?? ''}">
+            </div>
+            <div class="nation-homeland">
+              <strong>Homeland</strong>
+              <span class="nation-homeland-status" data-homeland-summary>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place'}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-realm-pin>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Move homeland pin' : 'Pin homeland on map'}</button>
+              <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin>Let CartoVox choose instead</button>
+              <label>Where to look around the pin
+                <select data-realm-field="radius_km" aria-label="Homeland search area">${areaOptions(realm.radius_km)}</select>
+              </label>
+              <small>CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
+              <details class="nation-coordinates"><summary>Exact coordinates (optional)</summary>
+                <label>Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}"></label>
+                <small>0 is the equator; positive numbers go north, negative numbers go south.</small>
+                <label>Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}"></label>
+                <small>0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
+                <label>Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}"></label>
+              </details>
             </div>
             <div class="nation-realm-row">
               <select data-realm-field="language_family"
@@ -217,6 +254,20 @@
           : value;
         if (field === 'language_family' && !value) {
           brief.realms[index].language_family_mode = 'prefer';
+        }
+        if (NUMERIC_FIELDS.has(field)) {
+          const realm = brief.realms[index];
+          const row = target.closest?.('[data-realm-index]');
+          const chosen = Number.isFinite(realm.lat) && Number.isFinite(realm.lon);
+          const summary = row?.querySelector?.('[data-homeland-summary]');
+          if (summary) summary.textContent = chosen ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place';
+          const button = row?.querySelector?.('[data-realm-pin]');
+          if (button) button.textContent = chosen ? 'Move homeland pin' : 'Pin homeland on map';
+          row?.querySelector?.('[data-realm-unpin]')?.classList.toggle('hidden', !chosen);
+          if (field === 'radius_km') {
+            const select = row?.querySelector?.('select[data-realm-field="radius_km"]');
+            if (select && select !== target) select.innerHTML = areaOptions(realm.radius_km);
+          }
         }
         invalidateCheck();
         save();
@@ -373,7 +424,7 @@
 
       function handleChange(event) {
         if (!updateField(event.target)) return;
-        if (event.target.dataset.realmField === 'language_family') render();
+        if (['language_family', 'radius_km'].includes(event.target.dataset.realmField) && event.target.tagName === 'SELECT') render();
       }
 
       /* Ask before throwing work away. Without a dialog to ask through (a
@@ -386,6 +437,14 @@
       }
 
       function handleClick(event) {
+        if (event.target.closest?.('[data-realm-pin]')) {
+          openPin(Number(event.target.closest('[data-realm-index]').dataset.realmIndex)); return;
+        }
+        if (event.target.closest?.('[data-realm-unpin]')) {
+          const row = brief.realms[Number(event.target.closest('[data-realm-index]').dataset.realmIndex)];
+          if (row) { delete row.lat; delete row.lon; invalidateCheck(); save(); render(); }
+          return;
+        }
         if (!event.target.closest?.('[data-realm-remove]')) return;
         const index = Number(
           event.target.closest?.('[data-realm-index]')?.dataset.realmIndex);
@@ -405,6 +464,53 @@
         });
       }
 
+      function closePin() {
+        const index = pin ? brief.realms.indexOf(pin.realm) : -1;
+        doc.getElementById?.('nation-pin-modal')?.classList.add('hidden');
+        pin = null;
+        if (index >= 0) doc.querySelector?.(`[data-realm-index="${index}"] [data-realm-pin]`)?.focus();
+      }
+
+      function renderPin() {
+        if (!pin) return;
+        const overlay = doc.getElementById('nation-pin-overlay');
+        const chosen = Number.isFinite(pin.lat) && Number.isFinite(pin.lon);
+        doc.getElementById('nation-pin-apply').disabled = !chosen;
+        doc.getElementById('nation-pin-status').textContent = chosen
+          ? 'Pin placed. The gold outline shows where CartoVox will look for a suitable starting place. Move it by clicking again.'
+          : 'Click or tap a place on the map. You can also use the arrow keys to move a pin.';
+        overlay.innerHTML = chosen ? `<path d="${homelandRing(pin.lat, pin.lon, pin.radius_km, pin.planetRadius)}" fill="none" stroke="#ffe393" stroke-width="3" vector-effect="non-scaling-stroke"/>
+          <circle cx="${(pin.lon + 180) / 360 * 1000}" cy="${(90 - pin.lat) / 180 * 500}" r="7" fill="#ffe393" stroke="#16191e" stroke-width="2"/>` : '';
+      }
+
+      function openPin(index) {
+        const realm = brief.realms[index];
+        const modal = doc.getElementById?.('nation-pin-modal');
+        if (!realm || !modal) return false;
+        const map = context.homelandMap?.() || {};
+        pin = { realm, worldId: state.activeWorldId, lat: realm.lat, lon: realm.lon,
+          radius_km: Number.isFinite(realm.radius_km) ? realm.radius_km : 600,
+          planetRadius: Number(map.radius) > 0 ? Number(map.radius) : 6371 };
+        doc.getElementById('nation-pin-title').textContent = `Pin homeland${realm.name ? ` · ${realm.name}` : ''}`;
+        doc.getElementById('nation-pin-map-note').textContent = map.note || 'No terrain map yet. Choose an approximate position, or import or open a map first to place it on known land.';
+        const image = doc.getElementById('nation-pin-image');
+        image.removeAttribute('href');
+        if (map.url) image.setAttribute('href', map.url);
+        doc.getElementById('nation-pin-area').innerHTML = areaOptions(pin.radius_km);
+        modal.classList.remove('hidden');
+        renderPin();
+        doc.getElementById('nation-pin-map').focus?.();
+        return true;
+      }
+
+      function applyPin() {
+        if (!pin || !Number.isFinite(pin.lat) || !Number.isFinite(pin.lon)) return false;
+        if (!brief.realms.includes(pin.realm) || state.activeWorldId !== pin.worldId) { closePin(); return false; }
+        Object.assign(pin.realm, { lat: pin.lat, lon: pin.lon, radius_km: pin.radius_km });
+        invalidateCheck(); save(); render(); closePin();
+        return true;
+      }
+
       function init() {
         if (initialized) return controller;
         const host = doc.getElementById?.('nation-brief-realms');
@@ -416,6 +522,35 @@
         listen(host, 'input', handleInput);
         listen(host, 'change', handleChange);
         listen(host, 'click', handleClick);
+        listen(doc.getElementById?.('nation-pin-close'), 'click', closePin);
+        listen(doc.getElementById?.('nation-pin-cancel'), 'click', closePin);
+        listen(doc.getElementById?.('nation-pin-apply'), 'click', applyPin);
+        listen(doc.getElementById?.('nation-pin-image'), 'error', () => {
+          if (pin) doc.getElementById('nation-pin-map-note').textContent = 'The terrain image could not be loaded. This is a blank world grid; cancel and reopen the map to retry.';
+        });
+        listen(doc.getElementById?.('nation-pin-area'), 'change', event => {
+          if (pin) { pin.radius_km = Number(event.target.value); renderPin(); }
+        });
+        listen(doc.getElementById?.('nation-pin-map'), 'click', event => {
+          if (!pin) return;
+          const svg = event.currentTarget;
+          const point = svg.createSVGPoint(); point.x = event.clientX; point.y = event.clientY;
+          const matrix = svg.getScreenCTM();
+          if (!matrix) return;
+          const local = point.matrixTransform(matrix.inverse());
+          const location = homelandPoint(local.x, local.y);
+          if (location) { Object.assign(pin, location); renderPin(); }
+        });
+        listen(doc.getElementById?.('nation-pin-modal'), 'keydown', event => {
+          if (!pin) return;
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closePin(); return; }
+          if (event.target.id !== 'nation-pin-map' || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          event.preventDefault();
+          const step = event.shiftKey ? 10 : 1;
+          pin.lat = Math.max(-90, Math.min(90, (pin.lat ?? 0) + (event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0)));
+          pin.lon = Number(((((pin.lon ?? 0) + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0) + 540) % 360) - 180).toFixed(2));
+          renderPin();
+        });
         render();
         request('/api/workflows').catch(() => null);
         refresh();
@@ -446,6 +581,8 @@
         renderVerdicts,
         addRealm,
         clear,
+        openPin,
+        applyPin,
         state: () => ({
           realms: copyRows(brief.realms),
           identities: copyRows(brief.identities),
@@ -456,5 +593,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, homelandPoint, homelandRing };
   }));

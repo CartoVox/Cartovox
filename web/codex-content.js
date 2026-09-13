@@ -1,5 +1,5 @@
 /*
- * Atlas Studio Codex content.
+ * CartoVox Codex content.
  *
  * This module turns saved Lore and provenance into authored Codex pages, owns
  * measured author-question handoffs, and persists stable naming decisions.
@@ -424,7 +424,7 @@ function cityPlanFigure(world, capital, figures) {
     ? plans.find(row => String(row?.name || '').trim().toLowerCase() === wanted) : null;
   if (!plan || !plan.path || !Array.isArray(figures)) return '';
   // The inline figure is a 720-pixel preview; the full sheet lives in the
-  // Atlas. The image itself is restored by the browser from this record, so
+  // CartoVox. The image itself is restored by the browser from this record, so
   // no markdown -- imported or generated -- ever carries an image tag.
   const index = figures.push({
     src: `/api/worlds/${encodeURIComponent(worldId)}/plate-preview/${plan.path}?w=720`,

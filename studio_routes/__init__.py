@@ -1,4 +1,4 @@
-"""Typed route adapters for Atlas Studio's local HTTP server.
+"""Typed route adapters for CartoVox's local HTTP server.
 
 `studio.py` remains the compatible server/bootstrap entrypoint.  Modules in
 this package validate one route family, delegate to world services, and return

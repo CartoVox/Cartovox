@@ -272,9 +272,9 @@ def post_outline_detect(body: Body, _params: Mapping[str, str],
         if exc.name != "cv2":
             raise
         return JsonResponse({"error": (
-            "Coastline detection needs OpenCV, which is missing from this Atlas installation. "
-            "For a source checkout, install requirements.txt using the Python that runs Atlas, "
-            "then retry. For the desktop app, reinstall Atlas.")}, 503)
+            "Coastline detection needs OpenCV, which is missing from this CartoVox installation. "
+            "For a source checkout, install requirements.txt using the Python that runs CartoVox, "
+            "then retry. For the desktop app, reinstall CartoVox.")}, 503)
 
     data_url = body.get("data_url")
     if not isinstance(data_url, str) or not data_url.startswith("data:image/"):
@@ -378,7 +378,7 @@ def import_project_backup_upload(upload_path: str,
     try:
         imported = import_project_backup(upload_path, worlds_root)
         rebuild_index()
-        invalidate_search_index()
+        invalidate_search_index(worlds_root)
         world = get_world(imported["world_id"])
         return JsonResponse({"world": world, **imported}, 201)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:

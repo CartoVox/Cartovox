@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Atlas Studio — Local Worldbuilding Workspace Server
+CartoVox — Local Worldbuilding Workspace Server
 
 Launches a local interactive web server for visual seed shopping, 
 3D planet globe inspection, 2D deep-zoom cartography, and world management.
@@ -41,6 +41,7 @@ from studio_routes.request import (
     MAX_SETTLEMENT_JSON_BODY_BYTES,
     MAX_TRACING_DRAFT_BODY_BYTES,
     MAX_OUTLINE_JSON_BODY_BYTES,
+    MAX_WRITING_IMPORT_BODY_BYTES,
     MAX_PROJECT_BACKUP_BYTES,
     SESSION_HEADER,
     content_length as parse_content_length,
@@ -62,7 +63,7 @@ BASE_DIR = str(resource_root())
 WEB_DIR = str(resource_path("web"))
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
-# scripts as text/plain. WebView2 correctly refuses that response because Atlas
+# scripts as text/plain. WebView2 correctly refuses that response because CartoVox
 # also sends X-Content-Type-Options: nosniff, leaving every dashboard control
 # without its JavaScript handler. These are application assets, so their types
 # must be deterministic rather than inherited from the host machine.
@@ -74,6 +75,7 @@ STATIC_CONTENT_TYPES = {
     ".md": "text/markdown; charset=utf-8",
     ".svg": "image/svg+xml",
     ".ttf": "font/ttf",
+    ".woff2": "font/woff2",
     ".webmanifest": "application/manifest+json; charset=utf-8",
 }
 
@@ -232,7 +234,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         return self._send_bytes(
             body, "application/json; charset=utf-8",
             # The browser must never reopen a world from a cached manifest
-            # after the local Atlas process has stopped.  Cached project JSON
+            # after the local CartoVox process has stopped.  Cached project JSON
             # was the source of a convincing but false "maps unavailable"
             # state: the dashboard survived while every live map request died.
             **response_options)
@@ -275,6 +277,20 @@ class StudioHandler(BaseHTTPRequestHandler):
                 args.append(response.status)
             return self._send_file(*args, **options)
         raise TypeError("Registered route returned an unsupported response")
+
+    @staticmethod
+    def _file_etag(file_path: str) -> str | None:
+        """A validator for a file on disk, from its size and modification time.
+
+        Cheap enough to compute on every request, and it changes whenever an
+        update replaces the file, which is the only way a bundled asset ever
+        changes.
+        """
+        try:
+            stat = os.stat(file_path)
+        except OSError:
+            return None
+        return f'"{stat.st_size:x}-{stat.st_mtime_ns:x}"'
 
     @staticmethod
     def _body_etag(body: bytes) -> str:
@@ -338,10 +354,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         return trusted_host(self.headers, self._server_port)
 
     def _authorize_mutation(self) -> bool:
-        """Accept writes only from the page served by this Atlas process.
+        """Accept writes only from the page served by this CartoVox process.
 
         The random header cannot be attached by another website without a
-        successful CORS preflight (which Atlas rejects). Host validation also
+        successful CORS preflight (which CartoVox rejects). Host validation also
         prevents a DNS-rebinding page from reading the token-bearing index.
         Native tools may omit Origin, but they still need the session token.
         """
@@ -502,7 +518,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         except Exception:
             traceback.print_exc()
             return self._send_json(
-                {"error": "The local Atlas server could not complete that request."},
+                {"error": "The local CartoVox server could not complete that request."},
                 500)
 
     def do_GET(self):
@@ -590,19 +606,24 @@ class StudioHandler(BaseHTTPRequestHandler):
             if not static_file.startswith(web_root + os.sep):
                 return self._send_json({"error": "Invalid static path"}, 400)
             if os.path.exists(static_file) and os.path.isfile(static_file):
-                return self._send_file(static_file)
+                # `no-cache` means "store, but revalidate": without a
+                # validator the browser had nothing to revalidate against and
+                # re-downloaded every script, style and font on every reload
+                # -- about 7 MB. With one, a warm reload is 304s.
+                return self._send_file(
+                    static_file, etag=self._file_etag(static_file))
 
         self.send_error(404, "Page Not Found")
 
     def _receive_project_backup(self, content_len: int):
         """Stream a bounded ``.atlas`` upload to disk, then adopt it."""
         if content_len <= 0:
-            return self._send_json({"error": "Choose an .atlas project backup"}, 400)
+            return self._send_json({"error": "Choose an .cartovox project backup"}, 400)
         if content_len > MAX_PROJECT_BACKUP_BYTES:
             return self._send_json({"error": "Project backup is larger than 20 GB"}, 413)
         os.makedirs(worlds_dir(), exist_ok=True)
         fd, upload_path = tempfile.mkstemp(
-            prefix=".upload-", suffix=".atlas", dir=worlds_dir())
+            prefix=".upload-", suffix=".cartovox", dir=worlds_dir())
         try:
             remaining = content_len
             with os.fdopen(fd, "wb") as output:
@@ -643,6 +664,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             json_limit = MAX_TRACING_DRAFT_BODY_BYTES
         if path in {"/api/world-canvas/detect-outline", "/api/world-canvas/export"}:
             json_limit = MAX_OUTLINE_JSON_BODY_BYTES
+        if path.endswith("/writing/import"):
+            json_limit = MAX_WRITING_IMPORT_BODY_BYTES
         if path in ("/api/import-workshop/inspect", "/api/generate"):
             from world.import_limits import import_limit
             json_limit = max(
@@ -749,7 +772,7 @@ def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
 
     print("-" * 72)
-    print(" ATLAS STUDIO — Local Worldbuilding Workspace")
+    print(" CARTOVOX — Local Worldbuilding Workspace")
     # Advertise the address we actually bound. Resolving localhost can select
     # IPv6 even though this server listens on IPv4, including a self-connect
     # when a client's ephemeral port happens to equal the requested port.
@@ -766,7 +789,7 @@ def run_server(port=8080, host="127.0.0.1"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Launch Atlas Studio")
+    parser = argparse.ArgumentParser(description="Launch CartoVox")
     parser.add_argument("--port", type=int, default=8080, help="Port to listen on (default 8080)")
     parser.add_argument("--host", default="127.0.0.1",
                         help="Interface to bind (default: local computer only)")

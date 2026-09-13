@@ -1,21 +1,40 @@
-MIT License
+CartoVox — proprietary software
+Copyright (c) 2026 Harsit Upadhya. All rights reserved.
 
-Copyright (c) 2026 harsit14
+This repository and the software it contains are NOT open source and are NOT
+licensed under the MIT License or any other permissive licence.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Use of the CartoVox application is governed by the End User License
+Agreement in EULA.md. By installing, unlocking, copying, or using the
+software you agree to that agreement.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+In summary, and without replacing the terms of EULA.md:
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+  * You may install and use CartoVox for your own worldbuilding, and you
+    may publish, print, and sell the worlds, maps, atlases, lore, and
+    manuscripts you create with it, with no royalty and no attribution
+    requirement.
+  * You may NOT copy, publish, distribute, share, upload, sell, resell, rent,
+    lease, sublicense, or otherwise make the software itself available to
+    anyone else, in whole or in part.
+  * You may NOT share your access key, bundle the software into another
+    product, or run it as a service for third parties.
+  * You may NOT reverse engineer, modify, or create derivative works of the
+    software, or use it or its bundled assets as machine-learning training
+    data.
+
+Third-party components included in the software remain under their own
+licences. See THIRD-PARTY-NOTICES.md, which is incorporated into EULA.md by
+reference. Nothing in this notice restricts any right you hold under a
+third-party component's own licence in respect of that component.
+
+Note for Linux builds: PyQt6 and Qt are licensed under GPL-3.0-only or a
+commercial licence. See THIRD-PARTY-NOTICES.md section 3, which states the
+consequences in full.
+
+  EULA.md                        the complete licence terms
+  THIRD-PARTY-NOTICES.md         third-party components and their licences
+  docs/reference/licensing.md    maintainer checklist and outstanding items
+
+For licensing questions, including commercial or volume arrangements, use the
+channel through which you received your access key.

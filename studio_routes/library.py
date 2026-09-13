@@ -59,14 +59,16 @@ def get_search(_world_id: str | None, _world_dir: str | None, query: Query,
     from world.manager import rebuild_search_index
     from world.search_index import load_index, search
 
-    worlds_root = str(_context(context, "worlds_root")())
-    index = load_index(worlds_root)
-    if not index or query_flag(query, "refresh"):
-        index = rebuild_search_index()
+    # A malformed request is refused before any work: rebuilding the index
+    # reads every world in the library.
     try:
         limit = int(query_value(query, "limit", "40"))
     except (TypeError, ValueError):
         return JsonResponse({"error": "limit must be a number"}, 400)
+    worlds_root = str(_context(context, "worlds_root")())
+    index = load_index(worlds_root)
+    if not index or query_flag(query, "refresh"):
+        index = rebuild_search_index(worlds_root)
     kinds = [kind for kind in (query.get("kind") or []) if kind]
     return JsonResponse(search(
         index, query_value(query, "q", "") or "", limit=limit,
@@ -187,6 +189,21 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     return JsonResponse({"worlds": list_worlds()})
 
 
+def get_gallery(_world_id: str | None, _world_dir: str | None, _query: Query,
+                _params: Mapping[str, str], _context_map: Context) -> JsonResponse:
+    """Every drawn sheet in the library, across worlds, newest first.
+
+    Read-only: it lists what the plates, styles and city-plan folders already
+    hold and never draws anything. Thumbnails come from the same preview
+    cache the Atlas tab uses, built on first view and evictable.
+    """
+    from studio_routes.world_read import world_plate_records
+    from world.gallery import build_gallery
+    from world.manager import list_worlds, worlds_dir
+
+    return JsonResponse(build_gallery(list_worlds(), worlds_dir(), world_plate_records))
+
+
 def get_rebuilt_library(_world_id: str | None, _world_dir: str | None,
                         _query: Query, _params: Mapping[str, str],
                         _context_map: Context) -> JsonResponse:
@@ -267,6 +284,7 @@ LIBRARY_ROUTES = (
                  "/build-record", get_build_record),
     _exact("GET", "/api/worlds", get_worlds),
     _exact("GET", "/api/library/rebuild", get_rebuilt_library),
+    _exact("GET", "/api/gallery", get_gallery),
     _exact("GET", "/api/trash", get_trash),
     _exact("GET", "/api/generate/status", get_generation_status),
     _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),

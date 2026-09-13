@@ -111,7 +111,7 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
     assert result == {
         "enabled": True,
         "categories": ["capitals"],
-        "writes": [["atlasStudio.loreOverlay.world_7", {
+        "writes": [["cartovox.loreOverlay.world_7", {
             "enabled": True, "categories": ["capitals"],
         }]],
     }

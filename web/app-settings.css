@@ -113,6 +113,20 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 .app-settings-panel[hidden] { display: none; }
 .app-settings-panel h3 { margin: 0 0 var(--space-3); font-size: 1rem; }
 
+/* The licence documents. They render as plain text on purpose: the wording is
+   the contract, so nothing here reformats or reinterprets it. The block is
+   scrollable rather than truncated, and focusable so a keyboard reader can
+   scroll it with the arrow keys. */
+.legal-head { display: flex; align-items: baseline; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-2); }
+.legal-head > h3 { margin: 0; }
+.legal-text { max-height: 58vh; overflow: auto; margin: var(--space-3) 0 0;
+  padding: var(--space-4); border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-sunken, var(--bg-panel)); color: var(--ink-2);
+  font: 0.8125rem/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: break-word; }
+.legal-text:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
 .release-notes-toolbar { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
 .release-notes-toolbar label { font-size: 0.8125rem; font-weight: 600; }
 .release-notes-toolbar select { width: 100%; min-width: 0; }
@@ -234,7 +248,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
 }
-[data-theme-preview="atlas-dark"] .theme-swatch {
+[data-theme-preview="cartovox-dark"] .theme-swatch {
   background: linear-gradient(150deg, #1e2126 0 58%, #d8b163 58% 100%);
 }
 [data-theme-preview="parchment-light"] .theme-swatch {

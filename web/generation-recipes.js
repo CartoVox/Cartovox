@@ -1,4 +1,4 @@
-/* Atlas Studio saved generation recipes and recoverable settings drafts.
+/* CartoVox saved generation recipes and recoverable settings drafts.
 
    A recipe is the Create sheet as it stood: the preset and the settings
    changed from it, and — since world recipes — the seed, World Brief,
@@ -15,8 +15,8 @@
   function generationRecipesModule() {
     'use strict';
 
-    const RECIPE_KEY = 'atlasStudio.recipes.v1';
-    const SETTINGS_DRAFT_KEY = 'atlasStudio.settingsDraft.v1';
+    const RECIPE_KEY = 'cartovox.recipes.v1';
+    const SETTINGS_DRAFT_KEY = 'cartovox.settingsDraft.v1';
     const RECIPE_SCHEMA = 2;
     const MAX_RECIPES = 24;
     const MAX_RECIPE_NAME = 60;
@@ -26,7 +26,7 @@
     /* The saved list lives in localStorage, so a map larger than this is
        not kept in the list; the recipe still holds everything else. */
     const MAX_STORED_TERRAIN_BYTES = 1024 * 1024;
-    const WORLD_RECIPE_KIND = 'atlas-world-recipe';
+    const WORLD_RECIPE_KIND = 'cartovox-world-recipe';
     const WORLD_KEYS = Object.freeze([
       'seed', 'brief', 'nation_brief', 'tectonic_intent', 'quick', 'atlas',
       'atlas_options', 'terrain_import',
@@ -327,7 +327,7 @@
         let preset = typeof source.preset === 'string'
           ? source.preset : 'balanced';
         if (presets.size && !presets.has(preset)) {
-          notes.push(`Its preset "${preset}" is not one this Atlas has, so `
+          notes.push(`Its preset "${preset}" is not one this CartoVox has, so `
             + 'Balanced is used instead.');
           preset = 'balanced';
         }
@@ -397,7 +397,7 @@
           const count = Object.keys(recipe.overrides || {}).length;
           setRecipeStatus(`Exported "${recipe.name}": ${
             describeWorld(recipe.world, count)} on the ${recipe.preset} preset. `
-            + 'Anyone with Atlas can import it in Create — no worlds, no paths, '
+            + 'Anyone with CartoVox can import it in Create — no worlds, no paths, '
             + 'nothing else.');
         } catch (_error) {
           setRecipeStatus('Could not start the download.');
@@ -728,7 +728,7 @@
           ? `Loaded "${recipe.name}" — ${applied} setting${
             applied === 1 ? '' : 's'} changed from its preset.`
           : `Loaded "${recipe.name}" — ${applied} of ${asked} settings `
-            + 'applied. The rest are no longer part of Atlas.');
+            + 'applied. The rest are no longer part of CartoVox.');
         return true;
       }
 

@@ -270,7 +270,7 @@ let renderStudioDomain;
     if (!editor) throw Error('The editor markup is missing');
     node('scene-editor-host').append(document.importNode(editor, true));
     renderStudioDomain = AtlasRenderStudio.create({document, state, fetch: request, url: endpoint, sceneOnly: true,
-      storage: {getItem: key => localStorage.getItem('scene.' + key), setItem: (key, value) => localStorage.setItem('scene.' + key, value)},
+      storage: {getItem: key => localStorage.getItem(`scene.${key}`), setItem: (key, value) => localStorage.setItem(`scene.${key}`, value)},
       URL, requestConfirmation: confirmation,
       viewOutput(entry) {
         if (!entry.viewable) return;

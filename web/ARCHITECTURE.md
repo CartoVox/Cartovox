@@ -1,6 +1,6 @@
-# Atlas Studio frontend architecture
+# CartoVox frontend architecture
 
-Atlas Studio's frontend must run unchanged from the local Python HTTP server
+CartoVox's frontend must run unchanged from the local Python HTTP server
 and from the desktop package. It therefore has no runtime bundler or framework
 bootstrap step.
 
@@ -9,7 +9,7 @@ bootstrap step.
 New shared and domain modules use the same dual-loading wrapper as
 `units.js`, `create-workflow.js`, and `formatting.js`:
 
-- a classic `<script src>` publishes one frozen, namespaced `Atlas*` browser
+- a classic `<script src>` publishes one frozen, namespaced `CartoVox*` browser
   global;
 - the same factory is exported through CommonJS for DOM-free Node tests;
 - dependencies load before consumers in `index.html`;
@@ -30,7 +30,7 @@ that address too, matching the desktop shell's IPv4 loopback URL. Do not replace
 it with `localhost` while the server only listens on IPv4. On macOS, Chromium
 can try `::1` and select a client port equal to the server's ephemeral port. The
 socket then connects to itself and receives its own HTTP request, producing
-`ERR_INVALID_HTTP_RESPONSE` without reaching Atlas. The captured socket chain
+`ERR_INVALID_HTTP_RESPONSE` without reaching CartoVox. The captured socket chain
 and a separate no-listener reproduction are retained under
 `out/astra-startup-2026-09-05/`.
 
@@ -117,7 +117,7 @@ world field, and `tests/test_manuscript.py` hashes every other file in a world
 across a full editing session to prove it.
 
 Saving is the trust boundary. A keystroke mirrors the text into
-`localStorage` under `atlasStudio.manuscriptDraft.v1:<world>/<book>/<chapter>`
+`localStorage` under `cartovox.manuscriptDraft.v1:<world>/<book>/<chapter>`
 and arms a 1.5 s autosave; blur, tab changes (`flushManuscript` from
 `workspace-navigation.js`), `visibilitychange` and Ctrl/Cmd+S flush at once.
 A save carries the version it was based on; HTTP 409 opens the conflict
@@ -227,3 +227,26 @@ owns physical materials, surface grain and the planetary atmosphere. GPU resourc
 and are released on close; the worker receives only a bounded saved-cell
 sample, decoded from the route's packed binary body, and keeps it between
 builds. See [the 3D terrain contracts](../docs/voxel-viewer.md).
+
+## Composed domains: the manuscript editor
+
+`manuscript.js` is a thin controller composed from nine classic scripts
+(`manuscript-text.js`, `-store.js`, `-surface.js`, `-binder.js`, `-world.js`,
+`-panels.js`, `-read.js`, `-insights.js`, `-scenes.js`, `-tools.js`), each following
+the dual-loading contract above. `prose-analysis.js` (the pure measuring engine, also loaded by
+`prose-analysis-worker.js` through `importScripts`) and `manuscript-charts.js`
+(SVG string builders) sit beneath them and read nothing from the DOM.
+The controller owns the shared state (`view`, `linkMenu`, `editor`, `ids`) and
+one `hub` object; every part's `create(ctx)` registers its functions on the
+hub and calls its neighbours through local aliases (`const flush = (...a) =>
+hub.flush(...a)`), so a part never imports another part and load order only
+matters for the pure `manuscript-text.js`. Parts expose `bind*()` for their
+listeners (registered through the controller's `listen`, so `dispose()` still
+removes everything) and `dispose*()` for their timers. The public controller
+surface and every DOM id are unchanged by the split; storage keys are declared
+in the module that writes them so `tests/test_app_settings.py` can resolve
+them per file. The backend mirrors this as the `world/manuscript/` package
+(`base`, `figures`, `metrics`, `storage`, `books`, `links`, `export`, `scenes`,
+`scene_context`, `scene_map`, `characters`), with `world/manuscript/__init__.py`
+re-exporting the previous module surface. `scene_context` composes facts from
+the gazetteer, calendar, weather and travel helpers and never writes.

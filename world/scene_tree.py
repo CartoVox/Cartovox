@@ -142,7 +142,7 @@ def import_backup(encoded):
                 or manifest['format']!=FORMAT or type(manifest['version']) is not int or manifest['version']!=1
                 or not isinstance(manifest['scenes'],list) or not 1<=len(manifest['scenes'])<=100
                 or not isinstance(manifest['root_id'],str) or not ID.fullmatch(manifest['root_id'])):
-            raise ValueError('Choose an Atlas scene-tree backup (version 1)')
+            raise ValueError('Choose a CartoVox scene-tree backup (version 1)')
         files=expanded=0
         for entry in manifest['scenes']:
             if (not isinstance(entry,dict) or set(entry)!={'id','file','sha256'}
@@ -185,7 +185,7 @@ def import_backup(encoded):
             from .scene_hotspots import rebind
             rebind(target, originals, imported, original_pins[old_id])
             atomic_write_json(str(target/'scene.json'),item)
-            (target/MARKER).write_text(staged.name)
+            (target/MARKER).write_text(staged.name, encoding='utf-8')
             if (folder/item['id']).exists():
                 raise ValueError('An imported scene identity already exists')
         ids=[item['id'] for item in imported.values()]

@@ -1,4 +1,4 @@
-/* Atlas Studio saved-cell inspection and causal climate explanation. */
+/* CartoVox saved-cell inspection and causal climate explanation. */
 (function attachAtlasCellInspector(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -95,6 +95,11 @@
       }
 
       async function handleDocumentClick(event) {
+        const retry = event.target?.closest?.('[data-cell-retry]');
+        if (retry && activeCoordinates?.worldId === state.activeWorldId) {
+          await inspect(activeCoordinates.latitude, activeCoordinates.longitude);
+          return;
+        }
         const canonLink = event.target?.closest?.('[data-why-open-canon]');
         if (canonLink && activeCoordinates?.worldId === state.activeWorldId) {
           const target = whyHereTarget(canonLink.dataset.whyOpenCanon);
@@ -252,7 +257,7 @@
         if (action === 'canon') {
           authorText = await context.requestTextInput?.({
             title: `Add canon for ${target.subject}`,
-            description: 'Add your interpretation. Atlas will keep the measured evidence beneath it.',
+            description: 'Add your interpretation. CartoVox will keep the measured evidence beneath it.',
             initial: authorDrafts.get(draftKey) || '', confirmLabel: 'Add to Codex', multiline: true,
           });
           if (authorText == null) return;
@@ -356,7 +361,7 @@
               || Number(data.schema_version || 0) > schemaVersion
               || !data.coordinates || !data.surface) {
             throw new Error(
-              'Atlas components are out of sync. Fully close Atlas Studio, reopen it, and try again.'
+              'CartoVox components are out of sync. Fully close CartoVox, reopen it, and try again.'
             );
           }
           if (options.openNaturalRegion && data.natural_region?.id) {
@@ -390,7 +395,8 @@
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
           if (elements.cellInspectorBody) {
             elements.cellInspectorBody.innerHTML =
-              `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>`;
+              `<p class="cell-error">Could not inspect this cell: ${escapeHtml(error.message)}</p>
+               <button type="button" class="btn btn-ghost btn-sm" data-cell-retry>Try again</button>`;
           }
         }
       }

@@ -1,9 +1,12 @@
 """Shared artwork-library HTTP adapters."""
-from .parsers import JsonResponse, BinaryResponse
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from .parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse
 from world import artwork_library as library
 
 
-def response(action):
+def response(action: Callable[[], RouteResponse]) -> RouteResponse:
     try:
         return action()
     except library.Conflict as error:
@@ -14,15 +17,15 @@ def response(action):
         return JsonResponse({'error': str(error)}, 400)
 
 
-def get_artwork(query):
+def get_artwork(query: QueryParams) -> RouteResponse:
     identifier = (query.get('id') or [''])[0]
     return response(lambda: JsonResponse(library.read(identifier) if identifier else library.listing()))
 
 
-def get_artwork_preview(query):
+def get_artwork_preview(query: QueryParams) -> RouteResponse:
     return response(lambda: BinaryResponse(library.preview((query.get('id') or [''])[0]), content_type='image/png'))
 
 
-def post_artwork(body):
+def post_artwork(body: Mapping[str, Any]) -> RouteResponse:
     return response(lambda: JsonResponse({'entry': library.create(body.get('artwork'), body.get('source'))},201)
                     if body.get('action') == 'save' else JsonResponse(library.update(body)))

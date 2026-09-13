@@ -395,7 +395,7 @@ KNOWN_INERT: Tuple[str, ...] = ()
 # ---------------------------------------------------------------------------
 # Rebuild cost
 # ---------------------------------------------------------------------------
-# Atlas re-runs the whole cascade when it re-simulates, so "cost" here is not
+# CartoVox re-runs the whole cascade when it re-simulates, so "cost" here is not
 # about which code executes. It is about how much of the world would come out
 # different, which is the question an author is actually asking before they
 # spend forty minutes.
@@ -428,7 +428,7 @@ COSTS: Dict[str, Dict[str, str]] = {
         "id": "deep",
         "label": "Physical simulation",
         "detail": "Changes one or more simulated physical or biosphere "
-                  "artifacts. Atlas performs a full rebuild; the declared "
+                  "artifacts. CartoVox performs a full rebuild; the declared "
                   "affected systems identify what is expected to differ.",
     },
     "tooling": {
@@ -636,7 +636,7 @@ def broken_gates() -> Dict[str, Tuple[str, ...]]:
     return {k: tuple(sorted(v)) for k, v in sorted(broken.items())}
 
 #: Settings that cost real time or memory, with the measurement rather than an
-#: adjective. Every figure here is one Atlas has actually recorded.
+#: adjective. Every figure here is one CartoVox has actually recorded.
 EXPENSIVE: Dict[str, str] = {
     "climate_samples_per_year": "Rainfall is the most expensive phase in the "
                                 "run. Twelve samples roughly triples it — "
@@ -848,6 +848,38 @@ DEFINITIONS: Dict[str, str] = {
     "collision_reach_km": "How far inland a continental collision raises "
                           "ground. Wider makes broad plateaux; narrower makes "
                           "a single sharp range.",
+    "drawn_realm_hold": "How hard a border you drew on the canvas holds its "
+                        "ground. It changes the price, not the line: ground "
+                        "inside your border is cheap for that realm to hold "
+                        "and dear for anyone else, but territory still grows "
+                        "by travel cost from the hearths the world actually "
+                        "has, so a realm that cannot reach ground you drew "
+                        "for it still will not hold it. 0 ignores your "
+                        "borders and settles the world as if you had drawn "
+                        "none. The world report says, border by border, how "
+                        "much of your ground the realm took, how much a "
+                        "neighbour took, and how much nobody rules.",
+    "range_spacing_km": "How far apart the parallel ranges inside a mountain "
+                        "belt sit — the Andes' three cordilleras, or the "
+                        "ridges of a fold belt. Wider gives a belt two or "
+                        "three great ranges; narrower gives it many. A grid "
+                        "too coarse to draw the spacing asked for widens it "
+                        "rather than deliver one-cell ridges.",
+    "range_relief_share": "How deeply the valleys between those ranges cut "
+                          "into the belt. 0 collapses the belt back to a "
+                          "single smooth swell; high values give deep "
+                          "intermontane basins between sharp ranges. The "
+                          "belt keeps its height either way — the ranges "
+                          "rise by what the basins fall.",
+    "dissection_m": "How far the ridges and valleys carved into high ground "
+                    "stand apart, top to bottom. This is what stops a "
+                    "mountain reading as a dome. It is scaled by how much "
+                    "rock the tectonics piled up, so plains and cratons are "
+                    "untouched however high they lie.",
+    "dissection_scale": "How fine that grain is. Higher means shorter "
+                        "valleys packed closer together; the grid's own "
+                        "resolution caps it, because ridges finer than a few "
+                        "cells render as speckle rather than as ground.",
     "ridge_reach_km": "How far a mid-ocean ridge's swell spreads either side "
                       "of its axis.",
     "trench_reach_km": "How wide a trench is across.",
@@ -1008,11 +1040,11 @@ DEFINITIONS: Dict[str, str] = {
                   "simulated.",
 
     # --- naming ---
-    "name_family_min": "The fewest distinct language families Atlas should "
+    "name_family_min": "The fewest distinct language families CartoVox should "
                        "select for the founding hearths. The available "
                        "family pool and number of hearths can lower this "
                        "floor, while one-family mode fixes it at one.",
-    "name_family_max": "The most distinct language families Atlas should "
+    "name_family_max": "The most distinct language families CartoVox should "
                        "select for the founding hearths. Related-cluster "
                        "worlds choose within the minimum-to-maximum range; "
                        "varied worlds aim for this ceiling, and explicit "
@@ -1321,7 +1353,7 @@ LABEL_OVERRIDES = {
 
 DEFAULT_RATIONALES: Dict[str, str] = {
     "radius_km": "A slightly smaller-than-Earth baseline keeps distances "
-                 "familiar while leaving Atlas worlds distinct from Earth.",
+                 "familiar while leaving CartoVox worlds distinct from Earth.",
     "gravity": "Near-Earth gravity keeps the equilibrium tide baseline near "
                "the range used to calibrate the coastal tide model.",
     "axial_tilt_deg": "A near-Earth tilt produces recognizable seasons without "

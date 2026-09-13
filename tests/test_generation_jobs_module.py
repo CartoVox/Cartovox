@@ -182,7 +182,7 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
                           'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
                           'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance',
                           'btn-generate-full', 'btn-settings-generate', 'btn-quick-preview']) ids[id] = node(id);
-        const memory = new Map([['atlas.lastJob', 'world_test']]);
+        const memory = new Map([['cartovox.lastJob', 'world_test']]);
         const sessionStorage = {getItem: key => memory.get(key) ?? null,
           setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key)};
         const finished = {world_id: 'world_test', status: 'completed', elapsed: 596.2};
@@ -198,7 +198,7 @@ def test_a_dismissed_finished_notice_stays_dismissed_across_a_reload():
           await controller.restore();
           const shownAfterReload = !ids['generation-dock'].classList.contains('hidden');
           listeners['btn-dock-dismiss']();
-          const remembered = memory.get('atlas.lastJob') ?? null;
+          const remembered = memory.get('cartovox.lastJob') ?? null;
           await controller.restore();
           const shownAgain = !ids['generation-dock'].classList.contains('hidden');
           return {shownAfterReload, remembered, shownAgain};

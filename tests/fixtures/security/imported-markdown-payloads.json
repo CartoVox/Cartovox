@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "threat_model": "Untrusted lore and WORLDBOOK.md imported from a shared .atlas project backup",
+  "threat_model": "Untrusted lore and WORLDBOOK.md imported from a shared .cartovox project backup",
   "payloads": [
     {
       "id": "script-node",

@@ -1,4 +1,4 @@
-/* Atlas Studio Deep Time workflow and starting-crust authoring controller. */
+/* CartoVox Deep Time workflow and starting-crust authoring controller. */
 (function attachAtlasGeologicHistory(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

@@ -1,6 +1,6 @@
 """Discovery snapshots — named point-in-time reveal states.
 
-Atlas Studio could already record what a table has discovered, but not what
+CartoVox could already record what a table has discovered, but not what
 that state looked like last month. A snapshot is that memory, and restoring
 one has to be exactly reversible: an author who reveals a secret early needs
 to put the board back without reconstructing it by hand.

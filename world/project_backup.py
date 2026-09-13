@@ -1,4 +1,4 @@
-"""Lossless Atlas project backup and safe round-trip import."""
+"""Lossless CartoVox project backup and safe round-trip import."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from .map_documents import synchronized as document_snapshot
 
 
 BACKUP_SCHEMA_VERSION = 1
-BACKUP_FILENAME = "project_backup.atlas"
+BACKUP_FILENAME = "project_backup.cartovox"
 MAX_FILES = 20_000
 MAX_UNCOMPRESSED_BYTES = 8 * 1024 * 1024 * 1024
 REQUIRED = {"world.json", "world_summary.json", "world_data.npz"}
@@ -69,9 +69,12 @@ def export_project_backup(world_dir: str, *,
     if not manifest or not manifest.get("active_revision"):
         raise ValueError("Only a committed world can be backed up")
     output = os.path.join(world_dir, BACKUP_FILENAME)
+    fd, temporary = tempfile.mkstemp(prefix=".tmp-cartovox-", suffix=".cartovox",
+                                     dir=world_dir)
+    os.close(fd)
     metadata = {
         "schema_version": BACKUP_SCHEMA_VERSION,
-        "format": "atlas-project-backup",
+        "format": "cartovox-project-backup",
         "created_at": int(time.time()),
         "source_world_id": manifest.get("id") or os.path.basename(world_dir),
         "source_revision": manifest.get("active_revision"),
@@ -97,8 +100,6 @@ def export_project_backup(world_dir: str, *,
             if link.get('world_id') == metadata['source_world_id'] and link.get('world_created_at') == manifest.get('created_at'):
                 linked.append((folder, folder.name + '.atlas-scene'))
     metadata['linked_scenes'] = [name for _, name in linked]
-    fd, temporary = tempfile.mkstemp(prefix=".tmp-atlas-", suffix=".atlas", dir=world_dir)
-    os.close(fd)
     try:
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED,
                              compresslevel=6, allowZip64=True) as archive:
@@ -142,14 +143,14 @@ def import_project_backup(archive_path: str, worlds_dir: str) -> Dict[str, Any]:
     from .world_scene_import import recover
     recover(Path(worlds_dir).resolve().parent/'scenes')
     if not zipfile.is_zipfile(archive_path):
-        raise ValueError("That file is not an Atlas project backup")
+        raise ValueError("That file is not a CartoVox project backup")
     with zipfile.ZipFile(archive_path) as archive:
         try:
             metadata = json.loads(archive.read("atlas-project.json").decode("utf-8"))
         except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError("Project backup metadata is missing or invalid") from exc
-        if metadata.get("format") != "atlas-project-backup":
-            raise ValueError("That archive is not an Atlas project backup")
+        if metadata.get("format") != "cartovox-project-backup":
+            raise ValueError("That archive is not a CartoVox project backup")
         members = []
         seen = set()
         total = 0

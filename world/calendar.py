@@ -20,7 +20,7 @@ What is derived here, and from what:
   it in a festival.
 * **The seasons are unequal.** On an eccentric orbit the planet moves faster
   near periapsis, so the season containing it is *shorter* — Kepler's second
-  law, which Atlas already applies to climate. On Earth this makes northern
+  law, which CartoVox already applies to climate. On Earth this makes northern
   winter about five days shorter than northern summer; on an eccentric world
   it is dramatic.
 
@@ -45,7 +45,7 @@ SEASON_MARKS = (
 )
 
 #: Seasons named for the northern hemisphere, which is the convention every
-#: other Atlas surface already uses.
+#: other CartoVox surface already uses.
 SEASON_SPANS = (
     ("spring", "spring_equinox", "summer_solstice"),
     ("summer", "summer_solstice", "autumn_equinox"),

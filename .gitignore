@@ -12,12 +12,30 @@ outputs/
 # public README links to has to ship with the checkout.
 *.md
 !/README.md
+# The licence a tester accepts, and the notices incorporated into it, are
+# part of the distributed product: they ship in every installer and are
+# served by GET /api/legal, so they cannot be ignored.
+!/LICENSE
+!/EULA.md
+!/THIRD-PARTY-NOTICES.md
+# User-facing reference, moved out of a README that had grown past 2,000
+# lines. Repository documentation the README links to has to ship.
+!/docs/reference/*.md
+# The competitive polish audit of 2026-09-11: the plan and its finding
+# register are product research, kept with the code they describe.
+!/POLISH-PLAN.md
+!/POLISH-AUDIT-DETAIL.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
 !/docs/terrain-interchange.md
 !/docs/tracing-drafts.md
 !/docs/manuscript-design.md
+!/docs/manuscript-insights.md
+!/docs/manuscript-scenes.md
+!/docs/manuscript-world.md
+!/docs/manuscript-tools.md
+!/tests/fixtures/prose/*.md
 !/docs/map-appearance.md
 !/docs/map-documents.md
 !/docs/settlement-engine.md
@@ -39,6 +57,8 @@ outputs/
 !docs/screenshots/*.jpg
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.md
+!docs/scientific-evidence/mountain-grain-2026-09-12/*.png
+!docs/scientific-evidence/mountain-grain-2026-09-12/*.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
@@ -47,6 +67,9 @@ outputs/
 build_history.json
 # storage-policy.json is this machine's display-cache retention preference.
 storage-policy.json
+.cartovox/
+# The pre-rename local data directory. Nothing writes here any more, but
+# existing checkouts still have one and it is not the repository's business.
 .atlas-studio/
 .atlas-private/
 desktop/.build/
@@ -92,7 +115,9 @@ node_modules/
 !web/app-icon-180.png
 !web/app-icon-192.png
 !web/app-icon-512.png
+!web/app-icon-light-192.png
 !web/brand-logo.png
+!web/brand-logo-light.png
 !web/app.webmanifest
 
 # Visual regression baselines are evidence, not artefacts: keep them.
@@ -100,3 +125,11 @@ node_modules/
 !docs/AZGAAR-COMPARISON.md
 
 !docs/INKARNATE-COMPARISON.md
+
+# Scraped market research, saved competitor pages and one-off name scans
+# from the 2026-09-11 audit: evidence, not product.
+/research/
+/.research/
+/*.html
+/tools/name_scan*.py
+.Rhistory

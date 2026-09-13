@@ -1,9 +1,9 @@
 /*
- * Atlas Studio shared presentation formatting.
+ * CartoVox shared presentation formatting.
  *
  * This module is deliberately DOM-free. It uses the repository's supported
  * dual-loading contract: a classic browser script publishes one frozen
- * Atlas* global, while CommonJS receives the same object for focused tests.
+ * CartoVox* global, while CommonJS receives the same object for focused tests.
  * Existing controller-level helper names remain compatibility shims while
  * app.js is decomposed by domain.
  */

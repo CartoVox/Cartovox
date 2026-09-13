@@ -28,7 +28,7 @@ def _run(script):
           removeEventListener(name,handler){{listeners.get(name)?.delete(handler);}},
           click(){{this.clicked=true;}}}};}}
       const ids=['btn-export-dropdown','export-dropdown-menu','btn-dl-mercator',
-        'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson',
+        'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
         'btn-dl-geojson','btn-dl-stl','btn-dl-obj','btn-dl-vector-zip','btn-dl-scientific-zip',
@@ -65,7 +65,7 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 19, "after": 0, "calls": [["catalog"]],
+        "before": 20, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -114,7 +114,7 @@ def test_named_projection_exports_keep_the_selected_supported_map():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();
       const event={preventDefault(){}};
-      for (const id of ['btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson']) {
+      for (const id of ['btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open')));
@@ -123,6 +123,7 @@ def test_named_projection_exports_keep_the_selected_supported_map():
         ["open", "/api/worlds/world-a/export/projection?projection=equal-earth&source=relief", "_blank"],
         ["open", "/api/worlds/world-a/export/projection?projection=mollweide&source=relief", "_blank"],
         ["open", "/api/worlds/world-a/export/projection?projection=robinson&source=relief", "_blank"],
+        ["open", "/api/worlds/world-a/export/projection?projection=gott&source=relief", "_blank"],
     ]
 
 

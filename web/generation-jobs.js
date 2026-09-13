@@ -1,5 +1,5 @@
 /*
- * Atlas Studio persistent generation-job presentation.
+ * CartoVox persistent generation-job presentation.
  *
  * The simulation request and transcript poller remain in the Create domain.
  * This controller owns the cross-workspace dock, reload reattachment, and the
@@ -59,7 +59,7 @@
         if (!control) return;
         interactionState?.setDisabled(
           control, Boolean(running),
-          'Atlas builds one world at a time. The run in progress has to finish or be cancelled first.');
+          'CartoVox builds one world at a time. The run in progress has to finish or be cancelled first.');
         control.classList.toggle('is-blocked-by-job', Boolean(running));
       });
     }
@@ -126,7 +126,7 @@
         'hidden', !running
           && !['completed', 'failed', 'cancelled'].includes(job.status));
       el.reassurance.textContent = running
-        ? 'This keeps running while you work elsewhere. Moving around Atlas will not stop it; use the stop or cancel control in Details.'
+        ? 'This keeps running while you work elsewhere. Moving around CartoVox will not stop it; use the stop or cancel control in Details.'
         : job.status === 'completed'
           ? copy.sheets ? copy.completed : 'The project is saved. Open it now, or return from the Library later.'
           : job.status === 'failed'
@@ -140,8 +140,8 @@
        author saying they have seen it, so the memory goes with it. */
     function forget() {
       try {
-        if (storage?.getItem?.('atlas.lastJob') === dock.worldId || !dock.worldId) {
-          storage?.removeItem?.('atlas.lastJob');
+        if (storage?.getItem?.('cartovox.lastJob') === dock.worldId || !dock.worldId) {
+          storage?.removeItem?.('cartovox.lastJob');
         }
       } catch (_error) {
         // Private browsing may refuse storage; the in-memory flag still holds.
@@ -166,7 +166,7 @@
         }
         const finished = (data.finished || []).find(job => !['rebuild_draft','rebuild_accept'].includes(job.kind));
         if (finished && finished.status === 'completed'
-            && storage?.getItem('atlas.lastJob') === finished.world_id) {
+            && storage?.getItem('cartovox.lastJob') === finished.world_id) {
           render(finished);
         }
       } catch (_error) {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Atlas Studio
+   CartoVox
 
    The maps are the only saturated thing that should be on this screen. So the
    chrome is a warm neutral charcoal with a single brass accent spent sparingly
@@ -15,10 +15,13 @@
 
 /* The dashboard type system is part of the offline application, not a network
    dependency. These variable faces and their OFL license texts live under
-   web/vendor/fonts and are byte-checked by the desktop build. */
+   web/vendor/fonts and are byte-checked by the desktop build. Each face is
+   served as WOFF2 (the same glyphs and axes, less than half the bytes) with
+   the TrueType original as the fallback. */
 @font-face {
   font-family: 'Inter';
-  src: url('vendor/fonts/Inter-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Inter-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Inter-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
@@ -26,7 +29,8 @@
 
 @font-face {
   font-family: 'Newsreader';
-  src: url('vendor/fonts/Newsreader-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Newsreader-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Newsreader-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 200 800;
   font-display: swap;
@@ -34,7 +38,8 @@
 
 @font-face {
   font-family: 'Newsreader';
-  src: url('vendor/fonts/Newsreader-Italic-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Newsreader-Italic-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Newsreader-Italic-Variable.ttf') format('truetype');
   font-style: italic;
   font-weight: 200 800;
   font-display: swap;
@@ -42,7 +47,8 @@
 
 @font-face {
   font-family: 'Cinzel';
-  src: url('vendor/fonts/Cinzel-Variable.ttf') format('truetype');
+  src: url('vendor/fonts/Cinzel-Variable.woff2') format('woff2'),
+       url('vendor/fonts/Cinzel-Variable.ttf') format('truetype');
   font-style: normal;
   font-weight: 400 900;
   font-display: swap;
@@ -117,7 +123,7 @@
      every one of those pairs clears AA in the dark default.
 
      A themed token cannot be the answer here: the surface deliberately does
-     not follow the theme, so its text must not either. These carry the Atlas
+     not follow the theme, so its text must not either. These carry the CartoVox
      Dark values as their own literals for the same reason --map-scrim does,
      and are aliased over the themed names once, below, for the whole dock. */
   --dock-ink:       #eceef2;
@@ -1387,6 +1393,14 @@ a { color: inherit; text-decoration: none; }
   max-height: 46vh;
   background: var(--bg-sunken);
 }
+/* The two-disk map is a 2:1 sheet, so the stage follows it and both
+   hemispheres fill the width instead of sitting in a letterboxed square. */
+.globe-viewport.two-disks { aspect-ratio: 2 / 1; }
+.world-planet .icon-btn[aria-pressed="true"] { color: var(--accent-hi); background: var(--accent-dim); }
+/* A light sky, as on the printed map: set the background light, print,
+   fold the sheet so the disks are back to back, and cut. The HUD chip keeps
+   its own dark veil so the reading stays legible on paper. */
+.globe-viewport.light-sky { background: #f3eee4; }
 #globe-canvas { width: 100%; height: 100%; display: block; }
 .globe-status {
   position: absolute; inset: 0;
@@ -2963,7 +2977,7 @@ input[type=range]::-moz-range-thumb {
    Deliberately not scoped to the redesign's width query, though the World
    half of the list is only a scrim inside it. Scoping was tried: below the
    breakpoint the workspace has no designed layout at all -- an unstyled
-   column that fails 22 pairs in Atlas Dark before any of this -- and handing
+   column that fails 22 pairs in CartoVox Dark before any of this -- and handing
    those panels back to the theme took Parchment Light from 37 failures to
    59. The packaged window cannot go below 960px wide (desktop/launcher.py),
    so the honest fix for that layout is to design it, not to make one token
@@ -4107,7 +4121,13 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .text-input-content { width: min(520px, 100%); }
 .text-input-body { display: grid; gap: 9px; }
 #text-input-description, .sculpt-rebuild-review { white-space: pre-line; }
-.text-input-body label { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
+/* A dialog's description keeps the line breaks its caller wrote. The import
+   preview lists chapters one per line, and collapsing them into a paragraph
+   turned the one thing an author needs to scan into a wall. */
+.text-input-body label {
+  color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45;
+  white-space: pre-line; max-height: 46vh; overflow-y: auto;
+}
 .text-input-body input,
 .text-input-body textarea {
   width: 100%;
@@ -4742,6 +4762,31 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-cue .text-btn { padding: 0; white-space: nowrap; }
 .thesis-advice li { margin-top: 4px; padding-left: 12px; position: relative; }
 .thesis-advice li::before { content: "·"; position: absolute; left: 2px; }
+/* A cue can now move the brief, the planet type or the Advanced sheet, so
+   the reading says which before the author applies it — and an Advanced cue
+   names the fields it would write, because Apply on a sheet you cannot see
+   is a promise you cannot check. */
+.thesis-cue-groups { margin: 6px 0 0; padding: 0; list-style: none; }
+.thesis-cue-group + .thesis-cue-group { margin-top: 8px; }
+.thesis-cue-group > strong {
+  display: block; color: var(--ink-2); font-size: 0.6875rem; font-weight: 600;
+}
+.thesis-cue { flex-wrap: wrap; }
+.thesis-cue > span { flex: 1 1 auto; min-width: 0; }
+.thesis-cue > em, .thesis-cue > .text-btn { flex: 0 0 auto; }
+.thesis-cue-fields {
+  flex: 1 0 100%; margin-top: 2px; color: var(--ink-3);
+  font: 0.625rem/1.5 var(--mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.thesis-cue-more > summary { margin-top: 3px; padding: 2px 8px; cursor: pointer; color: var(--ink-3); }
+.thesis-cue-more > summary:hover { color: var(--ink); }
+.thesis-unsupported { margin: 8px 0 0; padding: 0; list-style: none; }
+.thesis-unsupported li {
+  padding: 4px 8px; margin-top: 3px; border-radius: var(--r-sm);
+  border-left: 2px solid var(--line-strong); background: var(--bg-sunken);
+  color: var(--ink-3);
+}
 .build-record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .brief-field input:focus,
 .brief-field select:focus,
@@ -6498,7 +6543,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   font-style: italic;
 }
 
-/* The import workshop: what Atlas read, before it builds on it. */
+/* The import workshop: what CartoVox read, before it builds on it. */
 .import-workshop {
   margin-top: 10px; padding: 10px 12px;
   border: 1px solid var(--line); border-radius: 8px;
@@ -6823,7 +6868,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .render-layer { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; }
 .render-recipes { padding: 10px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .render-recipes .btn-row { flex-wrap: wrap; margin-top: 8px; }
-.render-art-direction { margin: -2px -2px 14px; padding: 12px; border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--panel) 88%, var(--gold) 12%); }
+.render-art-direction { margin: -2px -2px 14px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg-panel) 88%, var(--accent) 12%); }
 .render-art-direction h5 { margin: 3px 0 6px; }
 .render-art-direction-actions { align-items: end; }
 .render-art-direction-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; margin: 10px 0; }
@@ -6834,23 +6879,23 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .render-art-direction details > label { display: block; margin-top: 8px; }
 .render-showcase-review { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .render-showcase-review > summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 12px; cursor: pointer; }
-.render-showcase-review > summary span { color: var(--muted); font-size: .78rem; font-weight: 400; }
+.render-showcase-review > summary span { color: var(--ink-3); font-size: .78rem; font-weight: 400; }
 .render-showcase-review > strong { display: block; margin-top: 12px; }
 .render-showcase-checklist { margin: 8px 0 10px; padding-left: 20px; font-size: .82rem; }
 .render-showcase-checklist li { margin: 4px 0; }
 .render-showcase-actions { flex-wrap: wrap; margin: 10px 0 4px; }
 .render-showcase-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
 .render-showcase-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 7px; align-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.render-showcase-card:has(input:checked) { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.render-showcase-card img { grid-column: 1 / -1; display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: contain; border-radius: 5px; background: var(--panel-2, var(--panel)); }
+.render-showcase-card:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.render-showcase-card img { grid-column: 1 / -1; display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: contain; border-radius: 5px; background: var(--bg-raised, var(--bg-panel)); }
 .render-showcase-card input { margin-top: 3px; }
 .render-showcase-card strong, .render-showcase-card span { min-width: 0; overflow-wrap: anywhere; }
-.render-showcase-card span { grid-column: 2; color: var(--muted); font-size: .75rem; }
+.render-showcase-card span { grid-column: 2; color: var(--ink-3); font-size: .75rem; }
 .render-showcase-score { min-width: 0; margin-top: 12px; padding: 10px; }
 .render-showcase-score > label { display: grid; gap: 5px; margin: 8px 0; font-size: .82rem; }
 .render-showcase-score textarea { box-sizing: border-box; width: 100%; max-width: 100%; resize: vertical; }
 .render-recipe-divider { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 12px; margin: 0 0 10px; border-top: 1px solid var(--line); font-size: .8rem; }
-.render-recipe-divider span { color: var(--muted); }
+.render-recipe-divider span { color: var(--ink-3); }
 .render-import-label { display: flex; align-items: center; gap: 6px; font-size: .78rem; flex-wrap: wrap; }
 .render-import-label input { max-width: 220px; font-size: .75rem; }
 .render-appearance { padding: 8px 0 12px; }
@@ -6982,7 +7027,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 /* ---- Tectonic Director ---------------------------------------------------
    Six stages, each stating its own limit. The limit line is styled like a
    caveat rather than like help text because it is one: "place a craton"
-   without "cratons are placed, not sized" is a promise Atlas does not keep. */
+   without "cratons are placed, not sized" is a promise CartoVox does not keep. */
 .director-panel { display: block; margin: 12px 0; }
 .director-panel > summary {
   list-style: none; cursor: pointer; padding: 6px 0; color: var(--ink-2);
@@ -7147,6 +7192,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
 }
 .director-findings { display: grid; gap: 4px; margin-top: 8px; }
+.director-world-tectonics { font-size: .8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+.director-world-map { display: block; width: 100%; height: auto; margin-bottom: 8px; border-radius: 6px; }
+.director-world-tectonics h4 { margin: 12px 0 5px; }
+.director-world-tectonics ul { padding-left: 18px; }
+.director-world-tectonics li { margin-bottom: 7px; }
+.director-world-tectonics summary { cursor: pointer; font-weight: 600; }
+.director-world-facts { display: grid; gap: 4px; }
+.director-world-facts > div { display: flex; justify-content: space-between; gap: 12px; }
+.director-world-facts dd { margin: 0; }
 
 /* ---- Erosion Lab ---------------------------------------------------------
    The last section is "What this is not" on purpose: the item asks the lab to
@@ -7215,7 +7269,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .erosion-approximation li { font-size: 0.77rem; line-height: 1.45; margin-bottom: 4px; }
 
 /* ---- Planet classification (PF1) -----------------------------------------
-   The card exists to state what Atlas will *not* simulate about a class. That
+   The card exists to state what CartoVox will *not* simulate about a class. That
    is the whole reason the taxonomy was built before more presets. */
 .planet-class-card {
   margin: 10px 0 4px; padding: 9px 11px;
@@ -7349,10 +7403,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
    World workspace — the map is the workspace
    ==========================================================================
 
-   Atlas is a desktop application and this is not a phone breakpoint. The
+   CartoVox is a desktop application and this is not a phone breakpoint. The
    desktop shell sets `min_size: (960, 640)` in desktop/launcher.py, so the
    floating layout always applies in the app itself; the guard sits below
-   that floor deliberately. What it protects is the other way Atlas is
+   that floor deliberately. What it protects is the other way CartoVox is
    actually used -- served to a browser on localhost -- where a window can be
    dragged to any width at all.
 
@@ -7754,6 +7808,10 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   #tab-studio #world-planet .panel-head { padding: 6px 0 4px; border: 0; }
   #tab-studio #world-planet .panel-head h2 { font-size: 0.8125rem; }
   #tab-studio #world-planet .globe-viewport { min-height: 208px; }
+  /* Two disks side by side want twice the width, so the card widens to
+     keep each hemisphere the size the sphere was instead of halving it. */
+  #tab-studio #world-planet:has(.globe-viewport.two-disks) { width: min(512px, calc(100% - 24px)); }
+  #tab-studio #world-planet .globe-viewport.two-disks { min-height: 0; }
   #tab-studio #world-planet .measurements { margin-top: 6px; }
   /* Capped, so what stacks beneath it starts at a known offset rather than
      wherever this world's measurements happen to end. */
@@ -8413,19 +8471,16 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     white-space: nowrap;
   }
 
-  #tab-explorer #create-tuning > .panel-collapse-bar,
-  #tab-explorer .brief-grid > .panel-collapse-bar {
+  #tab-explorer #create-tuning > .panel-collapse-bar {
     min-height: 0;
     padding: 0;
     border: 0;
   }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle,
-  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-toggle {
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle {
     gap: 5px;
     padding: 3px 4px 3px 0;
   }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label,
-  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-label {
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label {
     font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: .08em;
@@ -8513,6 +8568,11 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .world-canvas-group { display: inline-flex; align-items: center; gap: 6px; }
 .world-canvas-group > span, .world-canvas-group .switch-text { font-size: 0.7rem; color: var(--ink-3); }
 .world-canvas-slider input { width: 92px; }
+/* Strength and hardness are twenty steps between 0 and 1, so 92 px is four
+   pixels a step and plenty. Size is the one people aim, and it gets the room
+   to be aimed: the track is the only thing standing between a hand and a
+   brush radius, and a short one cannot be asked for a small brush. */
+#world-canvas-radius { width: 168px; }
 .world-canvas-slider b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 .world-canvas-zoom { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .world-canvas-seed {
@@ -8612,6 +8672,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
 #btn-climate-lab { --icn: var(--icn-lab); }
+#btn-weather-year { --icn: var(--icn-climate); }
 #btn-director-audit { --icn: var(--icn-layers); }
 #btn-erosion-lab { --icn: var(--icn-erosion); }
 #btn-report-map { --icn: var(--icn-flag); }
@@ -9037,23 +9098,23 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .render-arrangement p { overflow-wrap: anywhere; }
 
 .render-kit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; margin:12px 0; }
-.render-kit-card { display:flex; flex-direction:column; align-items:stretch; gap:7px; padding:10px; min-width:0; border:1px solid var(--line); border-radius:8px; color:inherit; background:var(--panel); text-align:left; cursor:pointer; }
+.render-kit-card { display:flex; flex-direction:column; align-items:stretch; gap:7px; padding:10px; min-width:0; border:1px solid var(--line); border-radius:8px; color:inherit; background:var(--bg-panel); text-align:left; cursor:pointer; }
 .render-kit-card:hover { border-color:var(--accent); }
 .render-kit-card:focus-visible { outline:3px solid #2879cd; outline-offset:2px; }
 .render-kit-card svg { width:100%; height:125px; background:#e8e3d6; border-radius:5px; }
-.render-kit-card span { font-size:12px; line-height:1.45; }
+.render-kit-card span { font-size:.75rem; line-height:1.45; }
 .render-kit select { max-width:100%; }
 .render-kit p, .render-kit-card { overflow-wrap:anywhere; }
 
 /* Lore review stays readable in the narrow writing workspace. */
 .lore-import-view { max-width: 960px; overflow-wrap: anywhere; }
-.lore-import-view article { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+.lore-import-view article { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 10px 0; }
 .lore-import-view button { margin: 4px 6px 4px 0; white-space: normal; }
 .lore-import-view input[type=file] { display: block; max-width: 100%; margin-top: 8px; }
 .lore-import-rows { max-height: 55vh; overflow-y: auto; }
 #lore-import-page { margin-top: 24px; scroll-margin-top: 140px; }
 
-.lore-location { padding: 12px; border: 1px solid var(--border); border-radius: 8px; margin: 12px 0; }
+.lore-location { padding: 12px; border: 1px solid var(--line); border-radius: 8px; margin: 12px 0; }
 .lore-location-viewport { max-height: 55vh; overflow: auto; margin: 12px 0; background: #132833; }
 .lore-location-viewport svg { display: block; max-width: none; height: auto; aspect-ratio: 2 / 1; cursor: crosshair; }
 .lore-location-viewport svg:focus { outline: 2px solid #77caba; outline-offset: -2px; }
@@ -9061,8 +9122,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-location input { width: 120px; }
 
 /* Roving keyboard focus is separate from the selected artwork group. */
-#render-group-tree { width: 100%; max-width: 100%; min-height: 100px; max-height: 340px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
-#render-group-tree [role="treeitem"] { display: flex; gap: 6px; align-items: flex-start; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+#render-group-tree { width: 100%; max-width: 100%; min-height: 100px; max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+#render-group-tree [role="treeitem"] { display: flex; gap: 6px; align-items: flex-start; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 #render-group-tree [role="treeitem"] > span:last-child { min-width: 0; }
 #render-group-tree [aria-selected="true"] { background: #2879cd26; }
 #render-group-tree [role="treeitem"]:focus { outline: 2px solid #77caba; outline-offset: -2px; }
@@ -9078,7 +9139,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 #render-object-style-controls, #render-style-preview-controls { overflow-wrap: anywhere; }
 
-#render-group-root-drop { border: 1px dashed var(--border); border-radius: 6px; padding: 12px; margin: 10px 0; }
+#render-group-root-drop { border: 1px dashed var(--line); border-radius: 6px; padding: 12px; margin: 10px 0; }
 #render-group-controls [data-group-drop="ready"] { outline: 2px solid #77caba; outline-offset: -2px; background: #2879cd26; }
 #render-group-controls [data-group-drop="invalid"] { outline: 2px solid #ce756b; outline-offset: -2px; }
 #render-group-parent, #render-group-parent-search { width: 100%; min-width: 0; max-width: 100%; }
@@ -9105,7 +9166,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .rebuild-change-maps select { display:block; width:100%; min-width:0; margin-top:4px; }
 .rebuild-change-maps figure { margin:8px 0; }
 .rebuild-change-maps img { display:block; width:100%; height:auto; }
-.rebuild-change-legend { list-style:none; padding:0; font-size:12px; }
+.rebuild-change-legend { list-style:none; padding:0; font-size:.75rem; }
 .rebuild-change-legend li { display:flex; gap:8px; align-items:baseline; margin:6px 0; }
 .rebuild-change-swatch { flex:0 0 12px; height:12px; border:1px solid currentColor; }
 .rebuild-change-maps a { max-width:100%; white-space:normal; }

@@ -56,7 +56,7 @@ def test_invalid_calibration_is_rejected_in_both_runtimes(kind):
 
 
 def test_calibration_survives_document_history_scene_backup_recipe_and_svg(tmp_path,monkeypatch):
-    monkeypatch.setenv('ATLAS_STUDIO_DATA_DIR',str(tmp_path))
+    monkeypatch.setenv('CARTOVOX_DATA_DIR',str(tmp_path))
     scene=scenes.create('Calibration backup');folder=scenes.resolve(scene['id'])
     value=docs.read_document(folder,'composition');original=calibrated();original.update(export=True,opacity=1)
     value['settings']['appearance']['reference']=original;saved=docs.save_document(folder,value)

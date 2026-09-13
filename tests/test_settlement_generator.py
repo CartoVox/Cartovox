@@ -175,8 +175,8 @@ recipe.engine='city';recipe.layout='radial';recipe.skin={format:'atlas-settlemen
 const saved=await call('url-export',{recipe,base:'http://localhost:51921/settlement-import.html'});
 assert.ok(saved.url.includes('#atlas='));assert.ok(!saved.url.includes('?'));
 assert.deepEqual((await call('url',{url:saved.url})).recipe,recipe);
-assert.match((await call('url',{url:'http://localhost/?i=not-native'})).error,/Atlas recipe URL/);
-recipe.skin={version:1,name:'External artwork'};assert.match((await call('generate',{recipe})).error,/Atlas skin/);
+assert.match((await call('url',{url:'http://localhost/?i=not-native'})).error,/CartoVox recipe link/);
+recipe.skin={version:1,name:'External artwork'};assert.match((await call('generate',{recipe})).error,/CartoVox settlement skin/);
 """)
 
 

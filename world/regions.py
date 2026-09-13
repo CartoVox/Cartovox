@@ -97,7 +97,7 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
         if plate.get("kind") != "region" or len(plate.get("region") or []) != 4:
             continue
         south, north, west, east = map(float, plate["region"])
-        # Atlas region bounds are intentionally local and normally do not
+        # CartoVox region bounds are intentionally local and normally do not
         # cross the antimeridian. The wrapped midpoint still handles imports.
         span = (east - west) % 360.0
         if 0.0 < east - west <= 360.0:

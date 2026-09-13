@@ -12,7 +12,7 @@ from world import paths
 
 
 def get_storage(query: QueryParams) -> JsonResponse:
-    """Report where Atlas-owned bytes live, enforcing retention first."""
+    """Report where CartoVox-owned bytes live, enforcing retention first."""
 
     report = storage.storage_report(worlds_dir(), str(paths.data_root()))
     if query_flag(query, "enforce", False):

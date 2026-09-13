@@ -102,7 +102,7 @@
         const url=urls.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));
         const link=doc.createElement('a');link.href=url;link.download=`${asset.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.atlas-art-pack.json`;
         doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
-        status(`Exported ${asset.name}. Import Atlas art pack restores the image and its name, pack and tags.`);
+        status(`Exported ${asset.name}. Import CartoVox art pack restores the image and its name, pack and tags.`);
       }));
       listen('artwork-library-preview','error',()=>{node('artwork-library-preview').hidden=true;status('Preview unavailable. Refresh or export this artwork to inspect it.');});
       render();

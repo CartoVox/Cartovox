@@ -227,7 +227,7 @@ def get_project_backup(world_id: str, world_dir: str, query: Query,
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return FileResponse(
-        backup_path, download_name=f"{world_id}_project.atlas",
+        backup_path, download_name=f"{world_id}_project.cartovox",
         content_type="application/zip")
 
 

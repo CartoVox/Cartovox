@@ -12,6 +12,28 @@
   box-sizing: border-box; pointer-events: auto;
 }
 #app #tab-studio .map-dock-readout > #map-layer-legend { max-height: min(26vh, 220px); overflow: auto; padding: 9px 11px; }
+/* An open key can use the map width above the dock. Its controls and class
+   names wrap, with one vertical scroll surface even on narrow screens. */
+#app #tab-studio .map-dock-layout:has(.map-filter-options:not(.is-collapsed)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app #tab-studio .map-dock-readout:has(.map-filter-options:not(.is-collapsed)) {
+  width: fit-content; max-width: min(680px, 100%);
+}
+#app #tab-studio .map-dock-readout > #map-layer-legend {
+  grid-template-columns: minmax(0, 1fr); overflow-x: hidden;
+}
+#app #tab-studio .map-dock-readout .map-filter-head,
+#app #tab-studio .map-dock-readout .map-filter-actions { flex-wrap: wrap; }
+#app #tab-studio .map-dock-readout .map-filter-head > div:first-child { white-space: normal; }
+#app #tab-studio .map-dock-readout .map-filter-options { max-height: none; overflow: visible; }
+#app #tab-studio .map-dock-readout .map-filter-chip,
+#app #tab-studio .map-dock-readout .map-filter-overlays label {
+  min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app #tab-studio .map-dock-readout .map-filter-chip input,
+#app #tab-studio .map-dock-readout .map-filter-overlays input { flex-shrink: 0; }
 #app #tab-studio .map-dock-readout > #map-mouse-coords { display: block; font-size: .6875rem; white-space: normal; line-height: 1.35; padding: 5px 9px; }
 #app #tab-studio .map-dock-readout > #map-hover-reading { order: -1; font-size: .75rem; padding: 6px 9px; }
 #app #tab-studio .map-dock-readout > [hidden],

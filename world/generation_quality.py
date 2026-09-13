@@ -1,4 +1,4 @@
-"""Quality tiers used by Atlas Studio's finished-world workflow.
+"""Quality tiers used by CartoVox's finished-world workflow.
 
 Preview grids are intentionally tiny and disposable. A committed world is not:
 its numerical grid becomes the source for every relief, biome, climate, and data

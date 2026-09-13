@@ -55,7 +55,7 @@ def clean(value):
             or meta['generator'].get('id') != 'atlas-native'
             or not isinstance(meta['generator'].get('version'), str)
             or meta.get('coordinate_system') != 'local_metres_y_down'):
-        raise ValueError('Use Atlas native settlement geometry version 1')
+        raise ValueError('Use CartoVox native settlement geometry version 1')
     for feature in data['features']:
         if not isinstance(feature, dict) or feature.get('type') != 'Feature' or not isinstance(feature.get('geometry'), dict) or not isinstance(feature.get('properties'), dict):
             raise ValueError('The settlement contains a malformed GeoJSON feature')

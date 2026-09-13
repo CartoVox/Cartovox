@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 
-APP_NAME = "Atlas Studio"
-DATA_DIR_ENV = "ATLAS_STUDIO_DATA_DIR"
+APP_NAME = "CartoVox"
+DATA_DIR_ENV = "CARTOVOX_DATA_DIR"
 STORAGE_PREFERENCE_FILENAME = "storage-location.json"
 
 
@@ -55,13 +55,13 @@ def user_data_root(
         return Path(base) / APP_NAME if base else home / "AppData" / "Local" / APP_NAME
 
     xdg = environ.get("XDG_DATA_HOME")
-    return (Path(xdg) if xdg else home / ".local" / "share") / "atlas-studio"
+    return (Path(xdg) if xdg else home / ".local" / "share") / "cartovox"
 
 
 def data_root() -> Path:
     """Return the active writable root.
 
-    ``ATLAS_STUDIO_DATA_DIR`` is also useful for portable builds, automated
+    ``CARTOVOX_DATA_DIR`` is also useful for portable builds, automated
     tests, and support sessions.  Development retains the historic repository
     layout; only frozen applications switch to the user-data convention.
     """
@@ -106,7 +106,7 @@ def _copy_world_library(source: Path, destination: Path) -> int:
                  if target.exists() or target.is_symlink()]
     if conflicts:
         raise ValueError(
-            "The selected folder already contains matching Atlas library "
+            "The selected folder already contains matching CartoVox library "
             f"entries: {', '.join(sorted(conflicts)[:5])}")
     copied = 0
     created: list[Path] = []
@@ -149,7 +149,7 @@ def set_data_root_preference(target: Path, *, copy_worlds: bool = True) -> dict:
                 prefix=".atlas-write-test-", dir=destination, delete=True):
             pass
     except OSError as exc:
-        raise ValueError(f"Atlas cannot write to that folder: {exc}") from exc
+        raise ValueError(f"CartoVox cannot write to that folder: {exc}") from exc
 
     if destination == current:
         return {"data_root": str(destination), "copied_worlds": 0,

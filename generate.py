@@ -347,23 +347,40 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
          + (" (hearths follow them)" if cfg.use_domestication_hearths
             else " (reported only)"))
 
-    # An author's nation brief, if one was placed beside the world. It pins
-    # where realms begin; everything else is selected as always.
+    # An author's nation brief, if one was placed beside the world, and the
+    # cities they drew on the canvas. Both pin where settlement begins;
+    # everything else is selected as always.
     _nation_brief = None
     _brief_anchors = []
+    _drawn_cities = []
     from world.nation_brief import BRIEF_FILE as _BRIEF_FILE
-    if os.path.isfile(os.path.join(cfg.out_dir, _BRIEF_FILE)):
+    _has_brief = os.path.isfile(os.path.join(cfg.out_dir, _BRIEF_FILE))
+    if _has_brief or terrain_import is not None:
+        from world.drawn_rivers import drawn_cities_from_recipe as _drawn_cities_of
+        _drawn_cities = _drawn_cities_of(cfg.out_dir)
+    if _has_brief or _drawn_cities:
         from world.nation_brief import Ground, anchors as _anchors, load_brief
-        _nation_brief = load_brief(cfg.out_dir)
+        _nation_brief = load_brief(cfg.out_dir) if _has_brief else None
         _pre = Civilization(grid, cfg, elev, land, clim, hyd, biome_id, canopy,
                             aridity, surface=surface, resources=resources)
         _pre.score()
         _ground = Ground(grid, land, suitability=_pre.suitability,
                          biome_id=biome_id, biome_names=BIOME_NAMES,
                          resource=getattr(resources, "prospectivity", None))
-        _brief_anchors = _anchors(_nation_brief, _ground)
-        step(f"  nation brief: {len(_nation_brief['realms'])} realms described, "
-             f"{len(_brief_anchors)} homelands pinned")
+        if _nation_brief is not None:
+            _brief_anchors = _anchors(_nation_brief, _ground)
+            step(f"  nation brief: {len(_nation_brief['realms'])} realms described, "
+                 f"{len(_brief_anchors)} homelands pinned")
+        if _drawn_cities:
+            # A drawn capital is already its realm's pinned homeland, so only
+            # the towns need anchors of their own; adding the capital twice
+            # would spend a second-tier slot on the cell a hearth already has.
+            from world.drawn_rivers import town_anchors as _town_anchors
+            _drawn_anchors = _town_anchors(_drawn_cities, _ground)
+            _brief_anchors = _brief_anchors + _drawn_anchors
+            step(f"  drawn canvas: {len(_drawn_anchors)} of "
+                 f"{sum(1 for c in _drawn_cities if c['kind'] != 'capital')} "
+                 f"towns pinned where they were placed")
 
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(
@@ -372,6 +389,19 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         farming=domestication["farming_potential"],
         anchors=_brief_anchors).run()
     step(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres")
+    if _drawn_cities:
+        from world.drawn_rivers import write_placement_report as _placement_report
+        _placed = _placement_report(
+            cfg.out_dir, _drawn_cities, civ, _ground,
+            brief=_nation_brief, anchors=_brief_anchors)
+        _stranded = _placed["open_water_count"]
+        step(f"  {_placed['placed_count']} of {_placed['count']} drawn cities "
+             f"stand where they were drawn"
+             + (f"; {_placed['moved_count']} sit further off than a cell"
+                if _placed["moved_count"] else "")
+             + (f"; {_stranded} were drawn in open water" if _stranded else "")
+             + (f"; {_placed['unplaced_count'] - _stranded} found no settlement"
+                if _placed["unplaced_count"] - _stranded else ""))
 
     # ---- 5b. the impossible layer, then roads and realms ---------------
     # Fantasy first so a blight can raise the travel cost of the ground it
@@ -386,8 +416,13 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
              f"{len(getattr(fant, 'themes', []))} themes")
 
     step("roads, realms", phase="settlement")
+    _drawn_borders = []
+    if terrain_import is not None:
+        from world.drawn_rivers import drawn_realms_from_recipe as _drawn_realms_of
+        _drawn_borders = _drawn_realms_of(cfg.out_dir)
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
-                         fantasy=fant, surface=surface).run()
+                         fantasy=fant, surface=surface,
+                         drawn_realms=_drawn_borders).run()
     step(f"  {len(settle.roads)} roads")
 
     # ---- 5c. names -----------------------------------------------------
@@ -490,7 +525,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         # by the names the locks above put on the map.
         from world.drawn_rivers import evaluate_realms_from_recipe
         _drawn_realms = evaluate_realms_from_recipe(
-            cfg.out_dir, getattr(settle, "realm", None), named)
+            cfg.out_dir, getattr(settle, "realm", None), named, land=land)
         if _drawn_realms is not None:
             terrain_import.report["drawn_realms"] = _drawn_realms
             from world.manifest import atomic_write_json as _write_realms
@@ -927,7 +962,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 "geologic_foundation_age_myr": np.array(
                     [tec.foundation_selected_age_myr], dtype=np.float32),
             }
-        np.savez_compressed(
+        from world.manifest import atomic_savez_compressed
+        atomic_savez_compressed(
             f"{o}/world_data.npz",
             elevation=elev.astype(np.float32),
             land=land,
@@ -1027,7 +1063,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     from world.manifest import atomic_write_json
     from world.config import CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD
     saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
-    # So a later Atlas can say exactly which settings it had to fill in.
+    # So a later CartoVox can say exactly which settings it had to fill in.
     saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     if foundation_manifest is not None:
         saved_config["geologic_foundation_path"] = "geologic_foundation.json"

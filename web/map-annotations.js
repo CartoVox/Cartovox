@@ -1,4 +1,4 @@
-/* Atlas Studio map annotations: one way to draw an author's mark on a map.
+/* CartoVox map annotations: one way to draw an author's mark on a map.
 
    Campaign tracks and regions, regional-project pins and routes, and
    Chronicle events are all the same thing on a map -- a point, a line, an

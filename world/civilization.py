@@ -251,14 +251,27 @@ class Civilization:
         # Author anchors first. They are not scored against each other or
         # against the map: an author who pinned a homeland has already made
         # the decision that selection would otherwise make.
+        #
+        # An anchor names the tier it belongs in. A pinned capital is a
+        # founding hearth; a town the author marked on the canvas is a
+        # second-tier centre, because a town that quietly outranked every
+        # hearth the model chose would answer a request nobody made. Anchors
+        # that name no tier are founding hearths, which is what the nation
+        # brief has always meant by one.
         anchored = []
-        valid_anchors = []
+        pinned_secondary = []
+        anchor_by_index = {}
         for anchor in self.anchors:
             index = int(anchor.get("index", -1))
-            if 0 <= index < base.size:
+            if not (0 <= index < base.size) or index in anchor_by_index:
+                continue
+            anchor_by_index[index] = anchor
+            if str(anchor.get("tier") or "cradle") == "secondary":
+                pinned_secondary.append(index)
+            else:
                 anchored.append(index)
-                valid_anchors.append(anchor)
         placed.extend(anchored)
+        placed.extend(pinned_secondary)
 
         def take(n, min_sep_km, diversify_types=False):
             work = base.copy()
@@ -342,7 +355,12 @@ class Civilization:
 
         sec_sep = cfg.cradle_min_separation_km * 0.42
         seeded = seed_unclaimed_landmasses(sec_sep, cfg.settled_landmass_min_km2)
-        second_idx = seeded + take(max(0, cfg.n_secondary - len(seeded)), sec_sep)
+        # A pinned town fills a second-tier slot rather than adding one, for
+        # the same reason a pinned homeland fills a cradle slot: the author
+        # said where a town goes, not that the world should hold one more.
+        second_idx = pinned_secondary + seeded + take(
+            max(0, cfg.n_secondary - len(seeded) - len(pinned_secondary)),
+            sec_sep)
         # A third tier. Twenty-one places on a planet is a diagram; a regional
         # plate needs somewhere for a traveller to sleep between them. These
         # never appear on a world sheet -- there they would be a rash of specks.
@@ -352,13 +370,23 @@ class Civilization:
         # founding hearth rather than an afterthought.
         cradle_idx = anchored + [i for i in cradle_idx if i not in anchored]
         self.cradles = [self._describe(i, True) for i in cradle_idx]
-        # Preserve the stable Nation Brief identity on the hearth it pinned.
-        # Naming can then apply a realm-level language lock without guessing
-        # from coordinates or relying on the brief's display order.
-        for cradle, anchor in zip(self.cradles, valid_anchors):
-            cradle["nation_realm_id"] = anchor.get("id")
-            cradle["nation_realm_name"] = anchor.get("realm")
         self.secondary = [self._describe(i, False) for i in second_idx]
+        # Preserve the stable Nation Brief identity on the hearth it pinned,
+        # and the author's own name on a site they placed by hand. Naming can
+        # then apply a realm-level language lock without guessing from
+        # coordinates, and put a drawn city's name on the cell it was drawn on
+        # instead of on whichever settlement came out nearest to it.
+        for record in self.cradles + self.secondary:
+            anchor = anchor_by_index.get(int(record["index"]))
+            if anchor is None:
+                continue
+            record["nation_realm_id"] = anchor.get("id")
+            record["nation_realm_name"] = anchor.get("realm")
+            if anchor.get("name"):
+                record["pinned_name"] = str(anchor["name"])
+            if anchor.get("pinned"):
+                record["pinned_site"] = True
+                record["pinned_moved_km"] = anchor.get("moved_km")
         # A landmass seat is the only city on its continent, so it has to
         # outrank the realm-seat cut however modest its farmland is. Without
         # this a continent gains a city and stays 100% wilderness -- a named

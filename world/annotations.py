@@ -1,6 +1,6 @@
 """One vocabulary for every author-placed mark on a map.
 
-Atlas Studio grew four annotation systems independently:
+CartoVox grew four annotation systems independently:
 
     world/campaign.py           tracks (lines) and regions (circles)
     world/regional_projects.py  pins (points) and routes (lines)
@@ -279,7 +279,7 @@ def resolve_active(records: Sequence[Mapping[str, Any]],
                    active_id: Any, *, limit: int = 80) -> str | None:
     """The selected record's id, falling back to the first one that exists.
 
-    Every collection in Atlas Studio has a selected member whose id may name
+    Every collection in CartoVox has a selected member whose id may name
     a record that has since been deleted, or that never existed because the
     id arrived from a client. Pointing at the first surviving record keeps
     the tab populated instead of blank.

@@ -1,4 +1,4 @@
-/* Atlas Studio Codex renaming: rename a thing where you read about it.
+/* CartoVox Codex renaming: rename a thing where you read about it.
 
    The Codex pages are generated from the lore and the name registry, and
    every realm, capital, culture, faith, place of power, range, river, lake,

@@ -1,6 +1,14 @@
 /**
  * 3D planetary globe. Equirectangular maps wrap onto a sphere.
  *
+ * The same texture can also be shown as the double-sided disk of Gott,
+ * Goldberg and Vanderbei (2021): the northern hemisphere in the left disk,
+ * the southern in the right, each drawn azimuthal-equidistant from its pole
+ * so the equator is the shared rim. Click a point and it becomes the centre
+ * of its disk; the pair can spin about the axis through both centres. The
+ * `gott` sheet projection in map-projection.js lays the flat sheets out the
+ * same way; here the layout is computed per pixel on the GPU so it can turn.
+ *
  * The studio tab starts hidden, so the canvas is 0×0 on first paint. We
  * initialise with a fallback size and resize the moment the tab is shown.
  */
@@ -17,7 +25,18 @@ class PlanetGlobe {
     this.ready = false;
     this.pendingTexture = null;
 
+    /* 'sphere' or 'disks'. */
+    this.mode = 'sphere';
+    /* Dark sky by default; light for printing the disks, as on the
+       original Gott map page. */
+    this.lightBackground = false;
+    this.diskScene = null;
+    this.diskCamera = null;
+    this.diskMaterial = null;
+    this.diskOrientation = null;
+
     this.isDragging = false;
+    this.pointerMoved = false;
     this.prevMousePos = { x: 0, y: 0 };
 
     this.init();
@@ -78,6 +97,8 @@ class PlanetGlobe {
     );
     this.scene.add(atmos);
 
+    this._initDisks();
+
     this.textureLoader = new THREE.TextureLoader();
     this.ready = true;
     this.setupEvents();
@@ -89,8 +110,90 @@ class PlanetGlobe {
     }
   }
 
+  /* The two-disk map is one full-viewport quad. Every pixel finds its disk,
+     reads colatitude from its distance to the centre and longitude from the
+     angle round it, turns that direction by the current orientation, and
+     samples the equirectangular texture there. The rim is antialiased over
+     one device pixel and the sky outside both disks is left transparent. */
+  _initDisks() {
+    this.diskScene = new THREE.Scene();
+    this.diskCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+    this.diskCamera.position.z = 1;
+    this.diskOrientation = new THREE.Quaternion();
+    this.diskMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        map: { value: null },
+        hasMap: { value: 0 },
+        rotation: { value: new THREE.Matrix3() },
+        aspect: { value: 1 },
+        pixel: { value: 0.01 },
+        baseColor: { value: new THREE.Color(0x1a3348) },
+        rimColor: { value: new THREE.Color(0x93c5fd) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D map;
+        uniform float hasMap;
+        uniform mat3 rotation;
+        uniform float aspect;
+        uniform float pixel;
+        uniform vec3 baseColor;
+        uniform vec3 rimColor;
+        varying vec2 vUv;
+        const float PI = 3.141592653589793;
+        void main() {
+          // The sheet is four units wide and two tall: unit disks centred
+          // at x = -1 (north) and x = +1 (south), fitted to the viewport.
+          vec2 p = vUv * 2.0 - 1.0;
+          if (aspect >= 2.0) { p.x *= aspect; } else { p.x *= 2.0; p.y *= 2.0 / aspect; }
+          bool north = p.x < 0.0;
+          // The southern face is mirrored so the two rims meet when folded.
+          float dx = north ? p.x + 1.0 : 1.0 - p.x;
+          float r = length(vec2(dx, p.y));
+          float cover = 1.0 - smoothstep(1.0 - pixel, 1.0 + pixel, r);
+          if (cover <= 0.001) discard;
+          float lat = (1.0 - min(r, 1.0)) * (PI * 0.5) * (north ? 1.0 : -1.0);
+          float lon = atan(p.y, dx);
+          vec3 d = vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
+          vec3 w = rotation * d;
+          float wlat = asin(clamp(w.z, -1.0, 1.0));
+          float wlon = atan(w.y, w.x);
+          vec2 uv = vec2(wlon / (2.0 * PI) + 0.5, wlat / PI + 0.5);
+          vec3 color = baseColor;
+          if (hasMap > 0.5) color = texture2D(map, uv).rgb;
+          // A faint line at the rim: the equator, where the faces meet.
+          float rim = smoothstep(1.0 - 3.0 * pixel, 1.0 - pixel, r);
+          color = mix(color, rimColor, rim * 0.5);
+          gl_FragColor = vec4(color, cover);
+        }
+      `,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.diskMaterial);
+    quad.frustumCulled = false;
+    this.diskScene.add(quad);
+    this._syncDiskRotation();
+  }
+
   _statusEl() {
     return document.getElementById('globe-status');
+  }
+
+  /* The hints layer turns a control's title into data-tip once at load and
+     drops the title, so a state change must write the tip it shows. */
+  _setHint(button, text) {
+    if (!button) return;
+    if (button.hasAttribute('data-tip')) button.setAttribute('data-tip', text);
+    else button.title = text;
   }
 
   _showStatus(msg) {
@@ -111,6 +214,7 @@ class PlanetGlobe {
 
     this.canvas.addEventListener('mousedown', (e) => {
       this.isDragging = true;
+      this.pointerMoved = false;
       this.prevMousePos = { x: e.clientX, y: e.clientY };
     });
     window.addEventListener('mouseup', () => { this.isDragging = false; });
@@ -118,15 +222,27 @@ class PlanetGlobe {
       if (!this.isDragging || !this.sphere) return;
       const dx = e.clientX - this.prevMousePos.x;
       const dy = e.clientY - this.prevMousePos.y;
-      this.sphere.rotation.y += dx * 0.005;
-      this.sphere.rotation.x += dy * 0.005;
+      if (Math.abs(dx) + Math.abs(dy) > 3) this.pointerMoved = true;
+      if (this.mode === 'disks') {
+        /* Dragging sideways spins both faces about the axis through their
+           centres, the way the printed disk turns on a pin. */
+        this._spinDisks(dx * 0.005);
+      } else {
+        this.sphere.rotation.y += dx * 0.005;
+        this.sphere.rotation.x += dy * 0.005;
+      }
       this.prevMousePos = { x: e.clientX, y: e.clientY };
       this._updateHud();
     });
+    /* A click (a press that did not drag) on either disk recentres it there. */
+    this.canvas.addEventListener('click', (e) => {
+      if (this.mode !== 'disks' || this.pointerMoved) return;
+      this._recentreDisks(e.clientX, e.clientY);
+    });
 
     this.canvas.addEventListener('wheel', (e) => {
+      if (this.mode === 'disks' || !this.camera) return;
       e.preventDefault();
-      if (!this.camera) return;
       this.camera.position.z += e.deltaY * 0.0015;
       this.camera.position.z = Math.max(1.35, Math.min(3.8, this.camera.position.z));
     }, { passive: false });
@@ -136,22 +252,44 @@ class PlanetGlobe {
       /* Say which way it is set. This was an unlabelled icon with a title
          and a class nothing styled, so an author could not tell rotation was
          switchable, let alone whether it was on. */
-      const syncSpin = () => {
+      this._syncSpinButton = () => {
         btnSpin.classList.toggle('active', this.isRotating);
         btnSpin.setAttribute('aria-pressed', String(this.isRotating));
-        btnSpin.title = this.isRotating ? 'Stop the planet turning'
-                                        : 'Let the planet turn';
+        const disks = this.mode === 'disks';
+        this._setHint(btnSpin, this.isRotating
+          ? (disks ? 'Pause the spinning disks' : 'Stop the planet turning')
+          : (disks ? 'Spin the disks' : 'Let the planet turn'));
       };
-      syncSpin();
+      this._syncSpinButton();
       btnSpin.addEventListener('click', () => {
         this.isRotating = !this.isRotating;
-        syncSpin();
+        this._syncSpinButton();
       });
+    }
+    const btnBackground = document.getElementById('btn-globe-background');
+    if (btnBackground) {
+      btnBackground.addEventListener('click', () => {
+        this.setLightBackground(!this.lightBackground);
+      });
+      this._syncBackgroundButton();
+    }
+    const btnMode = document.getElementById('btn-globe-mode');
+    if (btnMode) {
+      btnMode.addEventListener('click', () => {
+        this.setMode(this.mode === 'disks' ? 'sphere' : 'disks');
+      });
+      this._syncModeButton();
     }
     const btnReset = document.getElementById('btn-reset-globe');
     if (btnReset) {
       btnReset.addEventListener('click', () => {
         if (!this.sphere || !this.camera) return;
+        if (this.mode === 'disks') {
+          this.diskOrientation.identity();
+          this._syncDiskRotation();
+          this._updateHud();
+          return;
+        }
         const tilt = (THREE.MathUtils && THREE.MathUtils.degToRad)
           ? THREE.MathUtils.degToRad(12) : 0.21;
         this.sphere.rotation.set(0, 0, tilt);
@@ -160,12 +298,131 @@ class PlanetGlobe {
     }
   }
 
+  /* Sphere or two disks. The stage is square for the sphere and 2:1 for
+     the disks, so switching changes the viewport's own shape. */
+  setMode(mode) {
+    this.mode = mode === 'disks' ? 'disks' : 'sphere';
+    this.container?.classList.toggle('two-disks', this.mode === 'disks');
+    this._syncModeButton();
+    this._syncSpinButton?.();
+    this.onResize();
+    this._updateHud();
+  }
+
+  /* Light or dark sky behind the planet. The disks' rim line follows so the
+     equator stays visible against either. */
+  setLightBackground(light) {
+    this.lightBackground = Boolean(light);
+    this.container?.classList.toggle('light-sky', this.lightBackground);
+    if (this.diskMaterial) {
+      this.diskMaterial.uniforms.rimColor.value.setHex(
+        this.lightBackground ? 0x3b4a5c : 0x93c5fd);
+    }
+    this._syncBackgroundButton();
+  }
+
+  _syncBackgroundButton() {
+    const btn = document.getElementById('btn-globe-background');
+    if (!btn) return;
+    btn.classList.toggle('active', this.lightBackground);
+    btn.setAttribute('aria-pressed', String(this.lightBackground));
+    this._setHint(btn, this.lightBackground ? 'Dark background'
+                                            : 'Light background, for printing the disks');
+  }
+
+  _syncModeButton() {
+    const btn = document.getElementById('btn-globe-mode');
+    if (!btn) return;
+    const disks = this.mode === 'disks';
+    btn.classList.toggle('active', disks);
+    btn.setAttribute('aria-pressed', String(disks));
+    this._setHint(btn, disks ? 'Show the planet as a sphere'
+                             : 'Show the planet as two disks (Gott double-sided map)');
+  }
+
+  /* Viewport fraction (x right, y up, 0..1) to sheet coordinates: the same
+     fit the shader applies. */
+  _sheetPoint(u, v) {
+    const aspect = this.diskMaterial.uniforms.aspect.value;
+    let x = u * 2 - 1;
+    let y = v * 2 - 1;
+    if (aspect >= 2) x *= aspect; else { x *= 2; y *= 2 / aspect; }
+    return { x, y };
+  }
+
+  _recentreDisks(clientX, clientY) {
+    if (!this.diskOrientation) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const p = this._sheetPoint((clientX - rect.left) / rect.width,
+                               1 - (clientY - rect.top) / rect.height);
+    const north = p.x < 0;
+    const dx = north ? p.x + 1 : 1 - p.x;
+    const r = Math.hypot(dx, p.y);
+    if (r > 1) return; // sky
+    const lat = (1 - r) * (Math.PI / 2) * (north ? 1 : -1);
+    const lon = Math.atan2(p.y, dx);
+    const clicked = new THREE.Vector3(
+      Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat));
+    const centre = new THREE.Vector3(0, 0, north ? 1 : -1);
+    /* The shortest turn that carries the clicked direction to its disk's
+       centre; applied in the disk frame so the world it shows follows. */
+    const turn = new THREE.Quaternion().setFromUnitVectors(centre, clicked);
+    this.diskOrientation.multiply(turn);
+    this._syncDiskRotation();
+    this._updateHud();
+  }
+
+  _spinDisks(angle) {
+    if (!this.diskOrientation || !angle) return;
+    const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
+    this.diskOrientation.multiply(spin);
+    this._syncDiskRotation();
+  }
+
+  _syncDiskRotation() {
+    if (!this.diskMaterial) return;
+    const matrix = new THREE.Matrix4().makeRotationFromQuaternion(this.diskOrientation);
+    this.diskMaterial.uniforms.rotation.value.setFromMatrix4(matrix);
+  }
+
+  _syncDiskViewport(width, height) {
+    if (!this.diskMaterial) return;
+    const aspect = width / height;
+    this.diskMaterial.uniforms.aspect.value = aspect;
+    const ratio = this.renderer ? this.renderer.getPixelRatio() : 1;
+    // Sheet units per device pixel, for the one-pixel rim antialias.
+    this.diskMaterial.uniforms.pixel.value = aspect >= 2
+      ? 2 / (height * ratio) : 4 / (width * ratio);
+  }
+
+  /* The world point at the centre of the left (northern) disk. */
+  _diskCentre() {
+    const w = new THREE.Vector3(0, 0, 1).applyQuaternion(this.diskOrientation);
+    return {
+      lat: Math.asin(Math.max(-1, Math.min(1, w.z))) * 180 / Math.PI,
+      lon: Math.atan2(w.y, w.x) * 180 / Math.PI,
+    };
+  }
+
   _updateHud() {
     const hud = document.getElementById('globe-coords');
     if (!hud || !this.sphere) return;
-    const lon = ((this.sphere.rotation.y * 180 / Math.PI) % 360 + 540) % 360 - 180;
-    const lat = Math.max(-90, Math.min(90, -this.sphere.rotation.x * 180 / Math.PI));
-    hud.textContent = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}`;
+    let lon;
+    let lat;
+    let tail = '';
+    if (this.mode === 'disks') {
+      if (!this.diskOrientation) return;
+      ({ lon, lat } = this._diskCentre());
+      tail = ' at left centre · click to recentre';
+    } else {
+      lon = ((this.sphere.rotation.y * 180 / Math.PI) % 360 + 540) % 360 - 180;
+      lat = Math.max(-90, Math.min(90, -this.sphere.rotation.x * 180 / Math.PI));
+    }
+    // A hair west of the meridian is still the meridian, not "0.0°W".
+    if (Math.abs(lon) < 0.05) lon = 0;
+    if (Math.abs(lat) < 0.05) lat = 0;
+    hud.textContent = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(1)}°${lon >= 0 ? 'E' : 'W'}${tail}`;
   }
 
   onResize() {
@@ -176,6 +433,7 @@ class PlanetGlobe {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this._syncDiskViewport(width, height);
   }
 
   /* `source` may be an already-loaded <img> showing the same URL.
@@ -202,6 +460,7 @@ class PlanetGlobe {
       this.material.map = texture;
       this.material.color.setHex(0xffffff);
       this.material.needsUpdate = true;
+      this._applyDiskTexture(texture);
       this._hideStatus();
     };
 
@@ -229,6 +488,27 @@ class PlanetGlobe {
     );
   }
 
+  /* The disks read the same image through their own sampler: no mipmaps,
+     because longitude jumps a whole turn at the antimeridian and at the disk
+     centres, and a mip chain chosen from that jump draws a blurred seam. The
+     shader writes the texture's own sRGB bytes straight out, so it carries
+     no encoding for the renderer to convert. */
+  _applyDiskTexture(texture) {
+    if (!this.diskMaterial) return;
+    const own = texture.clone();
+    own.wrapS = THREE.RepeatWrapping;
+    own.wrapT = THREE.ClampToEdgeWrapping;
+    own.generateMipmaps = false;
+    own.minFilter = THREE.LinearFilter;
+    own.magFilter = THREE.LinearFilter;
+    if (THREE.LinearEncoding !== undefined) own.encoding = THREE.LinearEncoding;
+    own.needsUpdate = true;
+    const previous = this.diskMaterial.uniforms.map.value;
+    this.diskMaterial.uniforms.map.value = own;
+    this.diskMaterial.uniforms.hasMap.value = 1;
+    if (previous && previous !== own) previous.dispose();
+  }
+
   animate() {
     requestAnimationFrame(() => this.animate());
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
@@ -236,10 +516,14 @@ class PlanetGlobe {
        When the planet is put away, stop. */
     if (!this.canvas?.offsetParent) return;
     if (this.isRotating && this.sphere && !this.isDragging) {
-      this.sphere.rotation.y += 0.0016;
+      if (this.mode === 'disks') this._spinDisks(-0.0016);
+      else this.sphere.rotation.y += 0.0016;
       this._updateHud();
     }
-    if (this.renderer && this.scene && this.camera) {
+    if (!this.renderer) return;
+    if (this.mode === 'disks' && this.diskScene) {
+      this.renderer.render(this.diskScene, this.diskCamera);
+    } else if (this.scene && this.camera) {
       this.renderer.render(this.scene, this.camera);
     }
   }

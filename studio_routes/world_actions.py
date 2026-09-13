@@ -71,7 +71,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
         else:
             raise ValueError('Unknown lore import action')
         if action in ('commit', 'trash', 'restore', 'location'):
-            invalidate_search_index()
+            invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
     except lore_import.Conflict as error:
         return JsonResponse({'error': str(error)}, 409)
@@ -90,6 +90,29 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
         raw = decode_data_url(body.get("data_url") or "")
         prepared = prepare_writing_file(
             raw, body.get("filename") or "", body.get("source") or "")
+        if body.get("preview"):
+            # Say what would happen, and write nothing.
+            #
+            # Importing was a blind operation: an author chose a file and
+            # found out what CartoVox had made of it only afterwards. That is how
+            # a book whose chapter breaks were missed became a single
+            # eighty-five-thousand-word chapter nobody had agreed to, and how
+            # a second book could be poured into the first without anyone
+            # being asked. Both are visible here before a file is touched.
+            from world.manuscript import clean_title
+
+            sections = prepared["sections"]
+            return JsonResponse({"preview": {
+                "filename": prepared["original_name"],
+                "stem": prepared["stem"],
+                "chapter_count": len(sections),
+                "word_count": sum(len(section["markdown"].split())
+                                  for section in sections),
+                "chapters": [
+                    {"title": clean_title(section["title"], what="Chapter"),
+                     "words": len(section["markdown"].split())}
+                    for section in sections[:40]],
+            }})
         manuscript_book = str(body.get("book") or "").strip()
         create_manuscript_book = bool(body.get("create_book")) and not manuscript_book
         chapter_specs: list[dict[str, str]] = []
@@ -133,7 +156,9 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 imported_titles.append(title)
                 markdown = str(section.get("markdown") or "")
                 if len(markdown.encode("utf-8")) > MAX_CHAPTER_BYTES:
-                    raise ValueError(f"{title} is larger than 4 MB")
+                    raise ValueError(
+                        f"{title} is larger than "
+                        f"{MAX_CHAPTER_BYTES // (1024 * 1024)} MB")
                 chapter_specs.append({"title": title, "markdown": markdown})
         result = store_prepared_writing(
             world_dir, prepared, create_author_page=not bool(manuscript_book))
@@ -155,7 +180,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
                 "chapters": chapters,
                 "manuscript": list_manuscript(world_dir),
             })
-        invalidate_search_index()
+        invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(payload, 201)
     except (OSError, TypeError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         return JsonResponse({"error": str(exc)}, 400)

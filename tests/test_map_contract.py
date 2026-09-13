@@ -305,7 +305,7 @@ def test_map_contract_report_cli_is_reviewable(tmp_path):
         command + ["--format", "markdown"], cwd=ROOT, check=True,
         capture_output=True, text=True,
         env={**os.environ, "MPLCONFIGDIR": str(tmp_path / "mpl")})
-    assert "# Atlas map contract report" in markdown_run.stdout
+    assert "# CartoVox map contract report" in markdown_run.stdout
     assert "| Missing Source Unit | 0 |" in markdown_run.stdout
     assert "### Unavailable Without Reason (0)" in markdown_run.stdout
     assert "### Missing Evidence (0)" in markdown_run.stdout
