@@ -159,7 +159,7 @@ def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
 import {ASSETS} from './web/atlas-settlement-art.js';
 import {renderScene} from './web/atlas-settlement.js';
-assert.equal(ASSETS.length,28);assert.equal(new Set(ASSETS.map(a=>a.id)).size,28);
+assert.equal(ASSETS.length,30);assert.equal(new Set(ASSETS.map(a=>a.id)).size,30);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
@@ -185,6 +185,30 @@ for(const [biome,allowed] of Object.entries({temperate:['oak','birch','pine'],de
  for(const f of scenery)assert.ok((f.geometry.type==='Polygon'?f.geometry.coordinates[0]:f.geometry.coordinates).every(([x])=>x<=30));
  const kinds=new Set(scenery.map(f=>f.properties.kind));for(const kind of ['well','cart','garden','tree','field'])assert.ok(kinds.has(kind));
 }
+""")
+
+
+def test_complete_water_system_is_visible_typed_deterministic_and_keeps_buildings_dry():
+    worker("""
+recipe.settlement.population=2400;recipe.waterSystem={version:1,basis:'world-evidence',surface:'river',bearingDeg:35,riverWidthM:18,riverRegime:'perennial',lakeRegime:'none',pondCount:3,pondKind:'reservoir',springCount:2,wellCount:3,cisternCount:2,showAquifer:true,aquiferId:'aq_0004',aquiferName:'Grey Basin',groundwaterDepthM:17,groundwaterYieldM3Day:90,renewable:false,dailyLitresPerPerson:95,notes:['Fixture evidence.']};
+const a=await generate(),b=await generate();assert.deepEqual(a.semantic.features,b.semantic.features);
+const features=a.semantic.features,kinds=new Set(features.map(f=>f.properties.kind)),waterKinds=new Set(features.filter(f=>f.properties.kind==='water').map(f=>f.properties.water_kind));
+for(const kind of ['aquifer','spring','well','cistern'])assert.ok(kinds.has(kind),kind);
+for(const kind of ['river','reservoir'])assert.ok(waterKinds.has(kind),kind);
+const report=a.source.geojson.metadata.water;assert.equal(report.features.river,1);assert.equal(report.features.reservoir,3);assert.equal(report.features.spring,2);assert.equal(report.features.well,3);assert.equal(report.features.cistern,2);assert.equal(report.groundwater.name,'Grey Basin');assert.equal(report.groundwater.renewable,false);assert.equal(report.daily_demand_m3,228);assert.equal(report.estimated_groundwater_capacity_m3_day,270);
+assert.ok(a.source.svg.includes('atlas-aquifer-pattern'));assert.ok(a.source.svg.includes('data-water-kind="river"'));assert.ok(a.source.svg.includes('data-asset="spring"'));assert.ok(a.source.svg.includes('data-asset="cistern"'));
+const inside=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const x=poly[i],y=poly[j];if((x[1]>p[1])!==(y[1]>p[1])&&p[0]<(y[0]-x[0])*(p[1]-x[1])/(y[1]-x[1])+x[0])yes=!yes;}return yes;};
+const wet=features.filter(f=>f.properties.kind==='water').map(f=>f.geometry.coordinates[0]);for(const house of features.filter(f=>['house','temple','market','citadel','hall'].includes(f.properties.kind)))for(const point of house.geometry.coordinates[0])assert.ok(!wet.some(poly=>inside(point,poly)));
+""")
+
+
+def test_water_validation_missing_supply_warning_and_edit_report():
+    worker("""
+recipe.waterSystem={version:1,basis:'authored',surface:'none',bearingDeg:0,riverWidthM:8,riverRegime:'unknown',lakeRegime:'unknown',pondCount:0,pondKind:'pond',springCount:0,wellCount:0,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:[]};
+const empty=await generate();assert.equal(empty.source.geojson.metadata.water.status,'no-visible-source');assert.ok(empty.source.geojson.metadata.diagnostics.some(note=>note.includes('No visible water source')));
+recipe.waterSystem.pondCount=1;recipe.waterSystem.wellCount=2;recipe.waterSystem.groundwaterYieldM3Day=12;const supplied=await generate();assert.equal(supplied.source.geojson.metadata.water.features.pond,1);assert.equal(supplied.source.geojson.metadata.water.features.well,2);
+const scene=structuredClone(supplied.semantic);scene.features=scene.features.filter(f=>!['water','well'].includes(f.properties.kind));const edited=await call('edit-scene',{scene,metadata:supplied.source.geojson.metadata});assert.equal(edited.source.geojson.metadata.water.status,'no-visible-source');assert.equal(edited.source.geojson.metadata.water.features.pond,0);assert.equal(edited.source.geojson.metadata.water.features.well,0);
+for(const change of [{pondCount:21},{springCount:1.5},{surface:'marsh'},{groundwaterDepthM:-1},{notes:['x'.repeat(501)]}]){const bad=structuredClone(recipe);Object.assign(bad.waterSystem,change);assert.ok((await call('generate',{recipe:bad})).error);}
 """)
 
 

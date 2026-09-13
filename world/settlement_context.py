@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from .manifest import read_json
 from .cell_data import open_cell_data
 from .biomes import BIOME_NAMES
+from .hydrology import CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
 
 SEASONS = ('annual', 'midwinter', 'spring', 'midsummer', 'autumn')
 
@@ -61,7 +62,79 @@ def catalog(folder, *, query='', tier='', offset=0, limit=50):
 
 
 def _snapshot(folder):
-    return {name: hashlib.sha256((Path(folder)/name).read_bytes()).hexdigest() if (Path(folder)/name).is_file() else None for name in ('world.json','world_summary.json','world_config.json','world_features.geojson','domestication.json')}
+    return {name: hashlib.sha256((Path(folder)/name).read_bytes()).hexdigest() if (Path(folder)/name).is_file() else None for name in ('world.json','world_summary.json','world_config.json','world_features.geojson','domestication.json','aquifers.json')}
+
+
+def _aquifer_at(report, identity):
+    if identity is None or identity < 0:
+        return None
+    candidates = {str(int(identity)), f'aq_{int(identity):04d}'}
+    return next((row for row in report.get('aquifers') or []
+                 if isinstance(row, dict) and str(row.get('id')) in candidates), None)
+
+
+def _water_design(population, evidence, aquifer):
+    """Turn regional water evidence into explicit, reviewable local assumptions."""
+    river = bool(evidence.get('is_river'))
+    lake = bool(evidence.get('lake'))
+    surface = 'river' if river else 'lake' if lake else 'none'
+    flow = evidence.get('flow_angle_rad')
+    bearing = (math.degrees(flow) % 360 if flow is not None else
+               (evidence.get('nearest_water_cell') or {}).get('bearing_deg', 180))
+    rainfall = evidence.get('precip_annual')
+    runoff = evidence.get('runoff_annual_mm')
+    temperature = evidence.get('season_temperature_c')
+    groundwater_depth = evidence.get('depth_to_water_m')
+    groundwater_storage = evidence.get('groundwater_storage_mm')
+    has_aquifer = evidence.get('aquifer_id') is not None and evidence.get('aquifer_id') >= 0
+    has_groundwater = has_aquifer or (
+        groundwater_depth is not None and groundwater_storage is not None
+        and groundwater_storage > 5 and groundwater_depth >= 0)
+    yield_m3_day = _number((aquifer or {}).get('estimated_well_yield_m3_day'))
+    renewable = (aquifer or {}).get('renewable')
+    confined = _number((aquifer or {}).get('confined_share')) or 0
+    wet_climate = ((runoff is not None and runoff >= 120) or
+                   (rainfall is not None and rainfall >= 550))
+    frozen = temperature is not None and temperature < -4
+    pond_count = (min(8, max(1, math.ceil(math.log10(population + 10))))
+                  if wet_climate and not frozen else 0)
+    pond_kind = 'pond'
+    if not pond_count and population >= 120 and rainfall is not None and rainfall >= 150:
+        pond_count, pond_kind = min(6, max(1, math.ceil(population / 4000))), 'reservoir'
+    spring_count = 0
+    relief = evidence.get('regional_relief_m') or 0
+    if has_groundwater and groundwater_depth is not None and groundwater_depth <= 35 and (relief >= 120 or confined >= .35):
+        spring_count = min(6, max(1, math.ceil(population / 5000)))
+    demand = round(population * 90 / 1000, 2)
+    if has_groundwater:
+        usable_yield = max(20, min(yield_m3_day or 120, 350))
+        well_count = min(24, max(1, math.ceil(demand / usable_yield)))
+    else:
+        well_count = 0
+    cistern_count = 0
+    if surface == 'none' and not spring_count:
+        cistern_count = min(20, max(1, math.ceil(population / (1800 if rainfall and rainfall >= 300 else 700))))
+    notes = ['Street-scale water positions are authored from regional cells, not surveyed banks or well logs.']
+    if renewable is False:
+        notes.append('The saved aquifer is fossil or weakly recharged; extraction may not be sustainable.')
+    if surface == 'none':
+        notes.append('No river or lake is recorded in the settlement cell; nearby regional water is reported but not moved onto the local map.')
+    return {
+        'version': 1, 'basis': 'world-evidence', 'surface': surface,
+        'bearingDeg': round(bearing, 2),
+        'riverWidthM': round(max(2, min(250, evidence.get('channel_width_m') or 8)), 2),
+        'riverRegime': evidence.get('river_regime') or 'none',
+        'lakeRegime': evidence.get('lake_regime') or 'none',
+        'pondCount': pond_count, 'pondKind': pond_kind,
+        'springCount': spring_count, 'wellCount': well_count,
+        'cisternCount': cistern_count, 'showAquifer': has_groundwater,
+        'aquiferId': evidence.get('aquifer_id'),
+        'aquiferName': (aquifer or {}).get('name') or (aquifer or {}).get('id'),
+        'groundwaterDepthM': groundwater_depth,
+        'groundwaterYieldM3Day': yield_m3_day,
+        'renewable': renewable, 'dailyLitresPerPerson': 90,
+        'notes': notes,
+    }
 
 
 def layout_suggestion(seed, population, evidence):
@@ -115,7 +188,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
                 return None
             h, w = data[key].shape
             return _number(data[key][min(h-1, max(0, int(y/height*h))), int(x/width*w)%w])
-        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'flow_angle_rad', 'channel_width_m', 'farming_origin']
+        keys = ['elevation', 'temp_annual', 'temp_warmest', 'temp_coldest', 'precip_annual', 'canopy', 'farming_potential', 'soil_fertility', 'soil_rockiness', 'is_river', 'lake', 'lake_id', 'lake_depth_m', 'lake_regime_id', 'lake_outlet', 'flow_angle_rad', 'channel_width_m', 'channel_depth_m', 'floodplain_width_km', 'stream_order', 'channel_regime_id', 'discharge_mean_m3s', 'discharge_min_m3s', 'discharge_peak_m3s', 'runoff_annual_mm', 'groundwater_storage_mm', 'substrate_permeability', 'aquifer_id', 'depth_to_water_m', 'aquifer_thickness_m', 'farming_origin']
         evidence = {key: sample(key) for key in keys}
         evidence['land'] = bool(sample('land'))
         for key in keys:
@@ -125,6 +198,12 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
         evidence['season_temperature_c'] = sample(seasonal_key)
         if evidence['season_temperature_c'] is None and seasonal_key not in missing:missing.append(seasonal_key)
         evidence['season_temperature_field'] = seasonal_key if evidence['season_temperature_c'] is not None else None
+        discharge_key = f'discharge_{season}_m3s' if season != 'annual' else 'discharge_mean_m3s'
+        runoff_key = f'runoff_{season}_mm' if season != 'annual' else 'runoff_annual_mm'
+        evidence['season_discharge_m3s'] = sample(discharge_key)
+        evidence['season_runoff_mm'] = sample(runoff_key)
+        evidence['season_discharge_field'] = discharge_key if evidence['season_discharge_m3s'] is not None else None
+        evidence['season_runoff_field'] = runoff_key if evidence['season_runoff_mm'] is not None else None
         biome_id = sample('biome_id')
         evidence['biome'] = BIOME_NAMES[int(biome_id)] if biome_id is not None and 0 <= int(biome_id) < len(BIOME_NAMES) else site.get('biome')
         patch = [sample('elevation', max(0, min(height-1, row+dy)), (col+dx)%width) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
@@ -135,13 +214,18 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
             south = (patch[7]-patch[1])/(north_km*2000)
             evidence['uphill_angle_rad'] = math.atan2(south, east) if abs(east)+abs(south)>1e-9 else None
         water = []
-        for dy in range(-2,3):
-            for dx in range(-2,3):
+        for dy in range(-6,7):
+            for dx in range(-6,7):
                 y,x=max(0,min(height-1,row+dy)),(col+dx)%width
-                land,lake=sample('land',y,x),sample('lake',y,x)
-                if land == 0 or lake == 1:
-                    water.append({'kind':'lake' if lake == 1 else 'ocean','cell_distance_km':round(math.hypot(dx*east_km,dy*north_km),3),'bearing_deg':round(math.degrees(math.atan2(dx*east_km,-dy*north_km))%360,2)})
+                land,lake,river=sample('land',y,x),sample('lake',y,x),sample('is_river',y,x)
+                kind = 'lake' if lake == 1 else 'ocean' if land == 0 else 'river' if river == 1 else None
+                if kind:
+                    water.append({'kind':kind,'cell_distance_km':round(math.hypot(dx*east_km,dy*north_km),3),'bearing_deg':round(math.degrees(math.atan2(dx*east_km,-dy*north_km))%360,2)})
         evidence['nearest_water_cell'] = min(water,key=lambda r:r['cell_distance_km']) if water else None
+        nearest = {kind:min((item for item in water if item['kind']==kind),key=lambda item:item['cell_distance_km'],default=None) for kind in ('river','lake','ocean')}
+        evidence['nearest_surface_water'] = {kind:value for kind,value in nearest.items() if value is not None}
+        evidence['river_regime'] = CHANNEL_REGIME_NAMES.get(int(evidence['channel_regime_id'] or 0), 'none')
+        evidence['lake_regime'] = LAKE_REGIME_NAMES.get(int(evidence['lake_regime_id'] or 0), 'none')
         evidence['grid_cell_km'] = {'north_south':round(north_km,3),'east_west':round(east_km,3)}
         digest = data.key[1].hex()
     roads=[]
@@ -194,9 +278,11 @@ def settlement_context(folder, world_id, settlement_id, season='annual'):
     relief = evidence['regional_relief_m'] or 0
     seed = int.from_bytes(hashlib.sha256(f"{config.get('seed',0)}:{settlement_id}".encode()).digest()[:4],'big')%2147483648
     shape, layout = layout_suggestion(seed, population, evidence)
-    design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition'],'illustrate_river':False}
+    aquifer = _aquifer_at(_json(folder, 'aquifers.json', {}), evidence.get('aquifer_id'))
+    evidence['aquifer'] = ({key:aquifer.get(key) for key in ('id','name','depth_to_water_m','saturated_thickness_m','annual_recharge_km3','renewable','confined_share','productivity','estimated_well_yield_m3_day','supports_arid_settlement')} if aquifer else None)
+    design = {'forest_fraction':forest,'farm_fraction':max(0,min(1,farm))*(.45 if relief>500 else 1), 'farming_basis':farming_source,'layout_basis':'Seeded local design; rough terrain and river evidence favour elongated growth, while planned grids remain one option','orientation_rad':(evidence.get('uphill_angle_rad') or 0)+math.pi/2 if relief>300 else 0,'season_temperature_c':temp,'crop_candidates':evidence['regional_crop_tradition']}
     context = {'version':1,'source':{'world_id':world_id,'world_name':manifest.get('name') or summary.get('world_name'),'world_created_at':manifest.get('created_at'),'revision':manifest.get('active_revision'),'settlement_id':settlement_id,'settlement_name':site['name'],'row':row,'col':col,'lat':lat,'lon':lon,'archive_sha256':digest,'captured_at':datetime.now(timezone.utc).isoformat()},'season':season,'evidence':evidence,'missing_fields':missing,'design':design,'population_basis':population_source,'scope':'Saved regional grid evidence; local street positions, crop planting and shore outlines are design choices, not a site survey.'}
-    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads}}
+    recipe = {'version':1,'engine':'auto','seed':seed,'layout':layout,'shape':shape,'worldContext':context,'waterSystem':_water_design(population,evidence,aquifer),'settlement':{'name':site['name'][:80],'population':population,'biome':landscape,'walls':site['tier'] in ('Capital','Regional centre'),'temple':True,'capital':site['tier']=='Capital','citadel':site['tier']=='Capital','plaza':True,'trade':bool(site.get('port')),'port':False,'roadBearings':roads}}
     if evidence['elevation'] is not None:recipe['settlement']['elevation']=evidence['elevation']
     if temp is not None:recipe['settlement']['temperature']=temp
     if _snapshot(folder)!=snapshot:raise ValueError('The world metadata changed during sampling. Review it again.')

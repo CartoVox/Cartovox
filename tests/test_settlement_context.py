@@ -30,8 +30,54 @@ def test_world_context_samples_saved_season_and_keeps_missing_fields_unknown(tmp
     assert a['recipe']['settlement']['roadBearings']
     assert 'oceanBearing' not in a['recipe']['settlement'], 'Distant coarse water must not become a local coastline'
     assert a['recipe']['worldContext']['source']['archive_sha256']
+    assert a['context']['evidence']['nearest_surface_water']['river']['cell_distance_km'] > 0
+    assert a['recipe']['waterSystem']['showAquifer'] is True
+    assert a['recipe']['waterSystem']['wellCount'] > 0
+    assert a['recipe']['waterSystem']['pondCount'] > 0
+    assert a['recipe']['waterSystem']['surface'] == 'none'
     with pytest.raises(ValueError):settlement_context(str(world),world.name,'missing')
     with pytest.raises(ValueError):settlement_context(str(world),world.name,'C1','no-season')
+
+
+def test_world_water_plan_uses_river_lake_season_and_aquifer_evidence(tmp_path):
+    world=build_professionalization_world(tmp_path)
+    path=world/'world_data.npz'
+    with np.load(path,allow_pickle=False) as saved:
+        fields={key:saved[key].copy() for key in saved.files}
+    shape=fields['land'].shape;row,col=12,8
+    additions={
+        'flow_angle_rad':np.full(shape,np.pi/3,np.float32),
+        'channel_width_m':np.zeros(shape,np.float32),
+        'channel_depth_m':np.zeros(shape,np.float32),
+        'floodplain_width_km':np.zeros(shape,np.float32),
+        'stream_order':np.zeros(shape,np.int16),
+        'channel_regime_id':np.zeros(shape,np.int8),
+        'discharge_mean_m3s':np.zeros(shape,np.float32),
+        'discharge_min_m3s':np.zeros(shape,np.float32),
+        'discharge_peak_m3s':np.zeros(shape,np.float32),
+        'discharge_midwinter_m3s':np.zeros(shape,np.float32),
+        'lake_id':np.full(shape,-1,np.int32),
+        'lake_depth_m':np.zeros(shape,np.float32),
+        'lake_regime_id':np.zeros(shape,np.int8),
+        'lake_outlet':np.zeros(shape,bool),
+        'groundwater_storage_mm':np.full(shape,180,np.float32),
+        'substrate_permeability':np.full(shape,.62,np.float32),
+        'aquifer_thickness_m':np.where(fields['aquifer_id']>=0,180,0).astype(np.float32),
+    }
+    fields.update(additions);fields['is_river'][row,col]=True;fields['channel_width_m'][row,col]=34;fields['channel_depth_m'][row,col]=3.2;fields['floodplain_width_km'][row,col]=1.4;fields['stream_order'][row,col]=4;fields['channel_regime_id'][row,col]=1;fields['discharge_mean_m3s'][row,col]=82;fields['discharge_min_m3s'][row,col]=19;fields['discharge_peak_m3s'][row,col]=330;fields['discharge_midwinter_m3s'][row,col]=26
+    np.savez_compressed(path,**fields)
+    (world/'aquifers.json').write_text(json.dumps({'schema_version':1,'aquifers':[{'id':1,'name':'Meridian Basin Aquifer','renewable':True,'confined_share':.5,'estimated_well_yield_m3_day':180,'supports_arid_settlement':False}]}))
+    result=settlement_context(str(world),world.name,'C1','midwinter');e=result['context']['evidence'];water=result['recipe']['waterSystem']
+    assert e['river_regime']=='perennial' and e['season_discharge_m3s']==26
+    assert e['stream_order']==4 and e['channel_width_m']==34
+    assert water['surface']=='river' and water['riverWidthM']==34
+    assert water['aquiferName']=='Meridian Basin Aquifer' and water['renewable'] is True
+    assert water['springCount']>=1 and water['wellCount']>=1
+
+    fields['is_river'][row,col]=False;fields['lake'][row,col]=True;fields['lake_id'][row,col]=7;fields['lake_depth_m'][row,col]=14;fields['lake_regime_id'][row,col]=1
+    np.savez_compressed(path,**fields)
+    lake=settlement_context(str(world),world.name,'C1')['recipe']['waterSystem']
+    assert lake['surface']=='lake' and lake['lakeRegime']=='open'
 
 
 def test_context_routes_are_read_only_and_world_scoped(tmp_path):
