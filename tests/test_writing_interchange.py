@@ -414,6 +414,106 @@ def _post_writing(world: Path, raw: bytes, filename: str):
     }, {})
 
 
+def _note_ref(identifier: int, kind: str = "footnote") -> str:
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    return (f'<w:r xmlns:w="{W}"><w:rPr><w:rStyle w:val="FootnoteReference"/>'
+            f'</w:rPr><w:{kind}Reference w:id="{identifier}"/></w:r>')
+
+
+def _docx_with_notes(paragraphs: list[str], footnotes: str = "",
+                     endnotes: str = "") -> bytes:
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    document = (f'<w:document xmlns:w="{W}"><w:body>'
+                + "".join(paragraphs) + "</w:body></w:document>")
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("_rels/.rels", "<Relationships/>")
+        archive.writestr("word/document.xml", document)
+        if footnotes:
+            archive.writestr("word/footnotes.xml", footnotes)
+        if endnotes:
+            archive.writestr("word/endnotes.xml", endnotes)
+    return stream.getvalue()
+
+
+def test_docx_footnotes_arrive_beside_the_paragraph_that_raised_them():
+    # Notes live in their own part of the file, which the reader never opened,
+    # so a note in an imported manuscript was simply gone -- and in fiction a
+    # note is not apparatus, it is the joke, the aside, the translator.
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    footnotes = (
+        f'<w:footnotes xmlns:w="{W}">'
+        '<w:footnote w:id="-1" w:type="separator"><w:p><w:r><w:t>rule</w:t>'
+        '</w:r></w:p></w:footnote>'
+        '<w:footnote w:id="2"><w:p><w:r><w:t>The room had been hers once.</w:t>'
+        '</w:r></w:p></w:footnote>'
+        '<w:footnote w:id="3"><w:p><w:r><w:rPr><w:i/></w:rPr>'
+        '<w:t>Or so the record says.</w:t></w:r></w:p></w:footnote>'
+        "</w:footnotes>")
+    endnotes = (f'<w:endnotes xmlns:w="{W}"><w:endnote w:id="5"><w:p><w:r>'
+                '<w:t>An endnote at the back.</w:t></w:r></w:p></w:endnote>'
+                "</w:endnotes>")
+    markdown = prepare_writing_file(_docx_with_notes([
+        "<w:p>" + _run("She left the room.") + _note_ref(2) + "</w:p>",
+        "<w:p>" + _run("He stayed.") + _note_ref(3)
+        + _run(" Later he left too.") + _note_ref(5, "endnote") + "</w:p>",
+    ], footnotes, endnotes), "Salt Roads.docx", "scrivener")["markdown"]
+
+    assert "She left the room.[^1]" in markdown
+    assert "[^1]: The room had been hers once." in markdown
+    # Numbered in the order they appear, not by Word's internal ids, and
+    # endnotes share the sequence because both are just notes here.
+    assert "He stayed.[^2] Later he left too.[^3]" in markdown
+    assert "[^2]: *Or so the record says.*" in markdown, "a note keeps emphasis"
+    assert "[^3]: An endnote at the back." in markdown
+    assert "rule" not in markdown, "Word's separator notes are not writing"
+    # The definition sits with its own paragraph, so it stays in that chapter
+    # when the book is split rather than piling up in the last one.
+    assert markdown.index("[^1]: ") < markdown.index("He stayed.")
+
+
+def test_docx_tracked_changes_deliver_the_manuscript_as_it_now_reads():
+    author = 'w:id="1" w:author="A" w:date="2020-01-01T00:00:00Z"'
+    markdown = prepare_writing_file(_docx_of([
+        "<w:p>" + _run("She ")
+        + f'<w:del {author}><w:r><w:delText xml:space="preserve">quickly '
+        "</w:delText></w:r></w:del>" + _run("left the room.") + "</w:p>",
+        "<w:p>" + _run("He ") + f"<w:ins {author}>{_run('certainly ')}</w:ins>"
+        + _run("stayed.") + "</w:p>",
+        # A moved passage is in the file twice: where it was and where it is.
+        "<w:p>" + f"<w:moveFrom {author}>{_run('In its old place. ')}</w:moveFrom>"
+        + f"<w:moveTo {author}>{_run('Where it now belongs.')}</w:moveTo>" + "</w:p>",
+        "<w:p>" + _run("An ")
+        + f"<w:ins {author}>{_run('italic', italic=True)}</w:ins>"
+        + _run(" insertion.") + "</w:p>",
+    ]), "Salt Roads.docx", "scrivener")["markdown"]
+
+    assert "She left the room." in markdown and "quickly" not in markdown
+    assert "He certainly stayed." in markdown, "an insertion is the manuscript"
+    assert "Where it now belongs." in markdown
+    assert "In its old place." not in markdown, "a moved passage is not two"
+    assert "An *italic* insertion." in markdown
+
+
+def test_rtf_drops_deleted_text_and_keeps_its_footnotes():
+    rtf = "\n".join([
+        r"{\rtf1\ansi{\fonttbl{\f0 Garamond;}}",
+        r"She \deleted quickly \deleted0 left the room.\par",
+        r"He \revised certainly \revised0 stayed.\par",
+        r"A line with a note.{\up6\chftn}{\*\footnote {\chftn} "
+        r"The note, with \i its own\i0  emphasis.}\par",
+        r"After the note.\par}",
+    ]).encode("latin-1")
+    markdown = prepare_writing_file(rtf, "Salt Roads.rtf", "scrivener")["markdown"]
+
+    assert "She left the room." in markdown and "quickly" not in markdown
+    assert "He certainly stayed." in markdown
+    assert "A line with a note.[^1]" in markdown
+    assert "[^1]: The note, with *its own* emphasis." in markdown
+    assert markdown.index("[^1]: ") < markdown.index("After the note.")
+
+
 def test_a_pdf_page_number_is_not_a_chapter():
     # Page numbers are the trap a bare-numeral scheme walks into: they ascend
     # perfectly and there are hundreds of them. What separates them from

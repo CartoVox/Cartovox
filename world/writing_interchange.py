@@ -17,7 +17,7 @@ import re
 import time
 import zipfile
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Optional, Sequence
 from xml.etree import ElementTree as ET
 
 from .manifest import atomic_write_json, read_json
@@ -356,6 +356,41 @@ def _docx_run_emphasis(run: Any) -> str:
     return ("**" if bold else "") + ("*" if italic else "")
 
 
+#: Word's own separator notes, which are rules and spacing rather than writing.
+_DOCX_NOTE_MACHINERY = {"separator", "continuationSeparator", "continuationNotice"}
+
+
+def _new_notes() -> dict[str, Any]:
+    """State for gathering a document's footnotes as it is read.
+
+    Notes arrive as markdown footnotes -- `[^1]` where the reference stood and
+    `[^1]: …` in its own paragraph straight after the one that referred to it.
+    Keeping the definition beside its reference rather than collecting them at
+    the end of the document is what lets a note survive being split into
+    chapters: gathered at the end, every note in the book would have landed in
+    the last chapter, a long way from the sentence that raised it.
+
+    They are not turned into Atlas notes. An Atlas note is private and appears
+    in no export; a footnote in a novel is part of the published text, and
+    filing one as the other would lose it just as completely as dropping it.
+    """
+    return {"texts": {}, "numbers": {}, "pending": []}
+
+
+def _note_marker(notes: dict, kind: str, identifier: Any) -> str:
+    """The `[^n]` for one reference, numbering notes in the order they appear."""
+    key = (kind, str(identifier))
+    text = notes["texts"].get(key)
+    if text is None:
+        return ""
+    number = notes["numbers"].get(key)
+    if number is None:
+        number = len(notes["numbers"]) + 1
+        notes["numbers"][key] = number
+    notes["pending"].append(f"[^{number}]: {text}")
+    return f"[^{number}]"
+
+
 def _emphasised(pieces: Sequence[tuple[str, str]]) -> str:
     """Markdown for a sequence of `(markers, text)` pieces.
 
@@ -388,7 +423,18 @@ def _markers(bold: bool, italic: bool) -> str:
     return ("**" if bold else "") + ("*" if italic else "")
 
 
-def _docx_paragraph_text(paragraph: Any, *, emphasis: bool) -> str:
+#: Revision wrappers whose contents are not part of the manuscript. A
+#: deletion's words are the ones the author took out, and `moveFrom` is a
+#: passage's old position -- keeping it printed the passage twice, once where
+#: it used to be and once where it now is.
+_DOCX_REVISION_DROPPED = frozenset({
+    f"{{{W_NS}}}del", f"{{{W_NS}}}moveFrom", f"{{{W_NS}}}pPrChange",
+    f"{{{W_NS}}}rPrChange", f"{{{W_NS}}}sectPrChange",
+})
+
+
+def _docx_paragraph_text(paragraph: Any, *, emphasis: bool,
+                         notes: Optional[dict] = None) -> str:
     """One paragraph's text, keeping the emphasis a novelist wrote into it.
 
     Only the words used to survive this. Every italic in an imported
@@ -397,29 +443,88 @@ def _docx_paragraph_text(paragraph: Any, *, emphasis: bool) -> str:
     the prose all arrived intact, nothing looked wrong until an author read
     their own book back and found it flattened.
 
+    The walk is recursive rather than a flat sweep of every `w:r` in the
+    paragraph, because what a run is *inside* decides whether it belongs to
+    the book. Tracked insertions and moved-to passages are the manuscript and
+    are read; deletions and moved-from passages are not, and a flat sweep has
+    no way to tell.
+
     See `_emphasised` for how the runs are stitched back together.
     """
     text_tag = f"{{{W_NS}}}t"
     break_tag = f"{{{W_NS}}}br"
     tab_tag = f"{{{W_NS}}}tab"
+    run_tag = f"{{{W_NS}}}r"
+    reference_tags = {f"{{{W_NS}}}footnoteReference": "footnote",
+                      f"{{{W_NS}}}endnoteReference": "endnote"}
     pieces: list[tuple[str, str]] = []          # (markers, text)
-    for run in paragraph.iter(f"{{{W_NS}}}r"):
-        markers = _docx_run_emphasis(run) if emphasis else ""
-        parts = []
-        for node in run:
-            if node.tag == text_tag:
-                parts.append(node.text or "")
-            elif node.tag == break_tag:
-                parts.append("\n")
-            elif node.tag == tab_tag:
-                parts.append("\t")
-        text = "".join(parts)
-        if text:
-            pieces.append((markers, text))
+
+    def walk(node: Any) -> None:
+        for child in node:
+            if child.tag in _DOCX_REVISION_DROPPED:
+                continue
+            if child.tag != run_tag:
+                walk(child)
+                continue
+            markers = _docx_run_emphasis(child) if emphasis else ""
+            parts = []
+            for item in child:
+                if item.tag == text_tag:
+                    parts.append(item.text or "")
+                elif item.tag == break_tag:
+                    parts.append("\n")
+                elif item.tag == tab_tag:
+                    parts.append("\t")
+                elif item.tag in reference_tags and notes is not None:
+                    marker = _note_marker(
+                        notes, reference_tags[item.tag],
+                        item.get(f"{{{W_NS}}}id"))
+                    if marker:
+                        pieces.append(("", marker))
+            text = "".join(parts)
+            if text:
+                pieces.append((markers, text))
+
+    walk(paragraph)
     return _emphasised(pieces)
 
 
-def _docx_paragraph_lines(stream: Any) -> Iterable[str]:
+def _docx_note_texts(archive: zipfile.ZipFile) -> dict:
+    """Every footnote and endnote in a DOCX, by the id the body refers to.
+
+    They live in their own parts, which the reader never opened, so a note in
+    an imported manuscript was simply gone -- and in fiction a note is not
+    apparatus, it is the joke, the aside, the translator speaking.
+
+    Small by nature and read whole for that reason: the notes of a novel are a
+    page or two even when the novel is a trilogy.
+    """
+    notes = _new_notes()
+    for part, kind in (("word/footnotes.xml", "footnote"),
+                       ("word/endnotes.xml", "endnote")):
+        if part not in archive.namelist():
+            continue
+        try:
+            root = ET.fromstring(archive.read(part))
+        except (ET.ParseError, KeyError, OSError):
+            continue
+        for element in root:
+            if element.get(f"{{{W_NS}}}type") in _DOCX_NOTE_MACHINERY:
+                continue
+            identifier = element.get(f"{{{W_NS}}}id")
+            if identifier is None:
+                continue
+            body = " ".join(
+                part_text for paragraph in element.iter(f"{{{W_NS}}}p")
+                for part_text in [_docx_paragraph_text(paragraph, emphasis=True)]
+                if part_text.strip())
+            body = re.sub(r"\s+", " ", body).strip()
+            if body:
+                notes["texts"][(kind, str(identifier))] = body
+    return notes
+
+
+def _docx_paragraph_lines(stream: Any, notes: Optional[dict] = None) -> Iterable[str]:
     """Markdown lines from a DOCX body, one paragraph at a time.
 
     Incremental on purpose. Reading the body whole and calling `fromstring`
@@ -458,13 +563,20 @@ def _docx_paragraph_lines(stream: Any) -> Iterable[str]:
             # A chapter heading keeps no emphasis markers. They would say
             # nothing a reader of the binder wants, and an italic `*Nazar I*`
             # is a heading the chapter detector no longer recognises.
-            text = _docx_paragraph_text(element, emphasis=not is_heading)
+            text = _docx_paragraph_text(element, emphasis=not is_heading,
+                                        notes=notes)
             if style.lower() == "title":
                 yield "# " + text
             elif heading:
                 yield "#" * int(heading.group(1)) + " " + text
             else:
                 yield text
+            # A note's text follows the paragraph that raised it, so it stays
+            # in that chapter when the book is split.
+            if notes is not None and notes["pending"]:
+                for definition in notes["pending"]:
+                    yield definition
+                notes["pending"].clear()
             characters += len(text)
             if characters > MAX_WRITING_CHARS:
                 raise ValueError(
@@ -484,8 +596,9 @@ def _docx_to_markdown(raw: bytes) -> str:
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             _validate_docx(archive)
+            notes = _docx_note_texts(archive)
             with archive.open("word/document.xml") as stream:
-                lines = [line for line in _docx_paragraph_lines(stream)
+                lines = [line for line in _docx_paragraph_lines(stream, notes)
                          if line.strip()]
     except zipfile.BadZipFile as exc:
         raise ValueError("That DOCX file is damaged or incomplete") from exc
@@ -518,15 +631,25 @@ def _rtf_to_markdown(raw: bytes) -> str:
     Formatting in RTF is a stack: a group inherits its parent's state and
     hands it back when it closes. That is small enough to read properly, and
     reading it properly is the only way to tell a brace holding a chapter
-    from a brace holding a colour.
+    from a brace holding a colour -- or a footnote from a font.
+
+    Two things ride on that stack besides emphasis. `\\deleted` marks text a
+    tracked change has taken out, which was arriving in the manuscript as
+    though the author had never cut it. And a footnote is a group of its own,
+    which the blanket `\\*` rule threw away entire; it is captured instead and
+    written out as a markdown footnote beside the paragraph that raised it.
     """
     source = raw.decode("latin-1", errors="replace")
     pieces: list[tuple[str, str]] = []
     buffer: list[str] = []
-    bold = italic = False
+    notes = _new_notes()
+    note_buffer: list[tuple[str, str]] = []
+    bold = italic = deleted = False
     skip_from: int | None = None
-    stack: list[tuple[bool, bool, int | None]] = []
+    note_from: int | None = None
+    stack: list[tuple[bool, bool, bool, int | None, int | None]] = []
     depth = 0
+    note_count = 0
     skip_characters = 0          # unicode fallbacks still to swallow
     unicode_skip = 1
     index = 0
@@ -534,7 +657,9 @@ def _rtf_to_markdown(raw: bytes) -> str:
 
     def flush() -> None:
         if buffer:
-            if skip_from is None:
+            if note_from is not None:
+                note_buffer.append((_markers(bold, italic), "".join(buffer)))
+            elif skip_from is None and not deleted:
                 pieces.append((_markers(bold, italic), "".join(buffer)))
             buffer.clear()
 
@@ -549,15 +674,25 @@ def _rtf_to_markdown(raw: bytes) -> str:
         character = source[index]
         if character == "{":
             flush()
-            stack.append((bold, italic, skip_from))
+            stack.append((bold, italic, deleted, skip_from, note_from))
             depth += 1
             index += 1
         elif character == "}":
             flush()
+            closing_note = note_from is not None and note_from == depth
             if stack:
-                bold, italic, skip_from = stack.pop()
+                bold, italic, deleted, skip_from, note_from = stack.pop()
             depth -= 1
             index += 1
+            if closing_note:
+                text = re.sub(r"\s+", " ", _emphasised(note_buffer)).strip()
+                note_buffer.clear()
+                if text:
+                    key = ("footnote", str(note_count))
+                    notes["texts"][key] = text
+                    marker = _note_marker(notes, *key)
+                    if marker:
+                        pieces.append(("", marker))
         elif character == "\\":
             following = source[index + 1: index + 2]
             if following == "*":
@@ -582,8 +717,17 @@ def _rtf_to_markdown(raw: bytes) -> str:
                 continue
             word, number = match.group(1), match.group(2)
             index = match.end()
-            if word in _RTF_MACHINERY:
+            if word == "footnote":
+                # Captured, not skipped: the note is writing.
+                note_count += 1
+                note_from = depth
+                skip_from = None
+                note_buffer.clear()
+            elif word in _RTF_MACHINERY:
                 skip_from = depth
+            elif word == "deleted":
+                flush()
+                deleted = number not in {"0"}
             elif word in {"par", "sect", "page"}:
                 # A paragraph break, not a line break. Joining paragraphs with
                 # one newline ran a whole chapter together as a single block
@@ -614,7 +758,20 @@ def _rtf_to_markdown(raw: bytes) -> str:
                 take(character)
             index += 1
     flush()
-    text = re.sub(r"\n{3,}", "\n\n", _emphasised(pieces)).strip()
+    text = _emphasised(pieces)
+    # A note's definition follows the paragraph that raised it, so it stays in
+    # that chapter when the book is split.
+    if notes["pending"]:
+        lines = []
+        pending = list(notes["pending"])
+        for paragraph in text.split("\n\n"):
+            lines.append(paragraph)
+            for _ in range(paragraph.count("[^")):
+                if pending:
+                    lines.append(pending.pop(0))
+        lines.extend(pending)
+        text = "\n\n".join(lines)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text + "\n"
 
 
