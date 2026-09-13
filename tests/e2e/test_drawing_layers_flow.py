@@ -23,6 +23,9 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     roof = page.locator('#render-drawing-layer').input_value()
     page.locator('#render-layer-name').fill('Roofs')
     page.locator('#btn-layer-rename').click()
+    page.locator('#render-layer-appearance').get_by_text('Layer appearance and mask', exact=True).click()
+    page.locator('#render-layer-opacity').fill('0.65'); page.locator('#render-layer-opacity').press('Enter')
+    page.locator('#render-layer-blend').select_option('multiply')
     inspector(page, 'Tool')
     page.locator('#btn-object-add').click()
     second = page.locator('#render-object-list').input_value()
@@ -30,6 +33,16 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     page.locator('#render-object-x').fill('80'); page.locator('#btn-object-apply').click()
     canvas = page.locator('#render-object-canvas')
     assert canvas.locator('[data-object-id]').evaluate_all('els=>els.map(e=>e.dataset.objectId)') == [first,second]
+    roof_group = canvas.locator(f'[data-drawing-layer="{roof}"]')
+    assert roof_group.get_attribute('opacity') == '0.65'
+    assert 'mix-blend-mode:multiply' in roof_group.get_attribute('style')
+    page.locator('#render-object-mode').select_option('layer-mask-erase')
+    canvas.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+    box = canvas.bounding_box(); assert box
+    page.mouse.move(box['x'] + box['width'] * .45, box['y'] + box['height'] * .45)
+    page.mouse.down(); page.mouse.move(box['x'] + box['width'] * .55, box['y'] + box['height'] * .55, steps=8); page.mouse.up()
+    assert canvas.locator(f'[data-drawing-layer="{roof}"]').get_attribute('mask').startswith('url(#paint-layer-mask-')
+    assert '1 / 32 mask strokes' in page.locator('#render-layer-mask-status').text_content()
     inspector(page, 'Layers')
     page.locator('#btn-layer-down').click()
     assert canvas.locator('[data-object-id]').evaluate_all('els=>els.map(e=>e.dataset.objectId)') == [second,first]
@@ -52,6 +65,7 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     assert before['objects'][1]['x'] == 80 and not before['objects'][1]['locked']
     inspector(page, 'Layers')
     page.locator('#render-drawing-layer').select_option('base')
+    page.locator('#render-object-mode').select_option('select')
     canvas.locator(f'[data-object-id="{first}"] rect').last.click()
     assert page.locator('#btn-layer-move').is_enabled()
     inspector(page, 'Look')
@@ -74,6 +88,9 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     final = read_recipe(page,tmp_path,'final.json')
     assert final['objects'][1]['layer'] == roof
     assert final['object_layers'][1]['name'] == 'Roofs'
+    assert final['object_layers'][1]['opacity'] == .65
+    assert final['object_layers'][1]['blend'] == 'multiply'
+    assert len(final['object_layers'][1]['masks']) == 1
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page): page.reload(wait_until='domcontentloaded')
@@ -124,4 +141,12 @@ def test_layers_recipe_recovery_structure_and_compact_controls(atlas_page, tmp_p
     assert page.locator('#render-layer-locked').is_checked()
     controls = page.locator('.render-drawing-layers'); controls.scroll_into_view_if_needed()
     assert controls.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.locator('#render-layer-appearance').get_by_text('Layer appearance and mask', exact=True).click()
+    assert page.locator('#render-layer-blend').get_attribute('aria-describedby') == 'render-layer-blend-help'
+    overflow = controls.evaluate("""el=>[...el.querySelectorAll('*')].map(node=>({id:node.id,tag:node.tagName,width:Math.round(node.getBoundingClientRect().width),scroll:node.scrollWidth,client:node.clientWidth})).filter(row=>row.scroll>row.client+1)""")
+    assert not overflow, overflow
+    assert controls.locator('xpath=ancestor::*[@data-scene-inspector-panel]').evaluate('el=>el.scrollLeft===0')
+    scrolled = controls.evaluate("""el=>{const rows=[];for(let node=el;node;node=node.parentElement)if(node.scrollLeft)rows.push({id:node.id,tag:node.tagName,left:node.scrollLeft,scroll:node.scrollWidth,client:node.clientWidth});return rows}""")
+    assert not scrolled, scrolled
+    assert page.evaluate('window.scrollX===0')
     page.screenshot(path=str(tmp_path/'drawing-layers.png'))

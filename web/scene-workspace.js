@@ -79,7 +79,9 @@ window.AtlasSceneWorkspace = {init() {
     'render-object-snap': ['Grid snap (% of canvas width)', '0 allows free placement. A larger value moves objects in larger steps; this is separate from the encounter grid.'],
     'render-object-aspect': ['Width multiplier', '1 keeps the original width. 2 doubles the width while keeping the height.'],
     'render-selection-scale': ['Selection size multiplier', '1 keeps the size. 2 doubles it. Applies to the selected objects together.'],
-    'render-object-blend': ['How artwork overlaps', 'Multiply darkens earlier artwork; Screen lightens it. Erase removes earlier artwork in the object stack.'],
+    'render-object-blend': ['How artwork overlaps', 'Multiply darkens earlier artwork; Screen lightens it. Erase removes earlier artwork inside the same drawing layer.'],
+    'render-layer-opacity': ['Layer opacity (0–1)', 'Changes the strength of the whole active layer after its objects and masks are combined.'],
+    'render-layer-blend': ['Blend with layers below', 'Multiply darkens the layers below; Screen lightens them. Normal keeps the layer colours unchanged.'],
     'render-object-blur': ['Soft edges (pixels at 1K)', 'Blur at a 1,000-pixel canvas width. The effect scales with export size.'],
     'render-object-x': ['Position from left (%)', '0 is the left edge; 50 is the center; 100 is the right edge.'],
     'render-object-y': ['Position from top (%)', '0 is the top edge; 50 is the center; 100 is the bottom edge.'],
@@ -109,9 +111,11 @@ window.AtlasSceneWorkspace = {init() {
     curve: 'Click anchors for a smooth path, then choose Finish drawing. Edit drawing points adjusts its handles.',
     'curve-polygon': 'Click anchors for a smooth filled area, then choose Finish drawing.',
     brush: 'Drag to paint. Open Brush color and softness to change the stroke.',
-    eraser: 'Drag to erase earlier artwork. The eraser is an object you can undo, move or delete.',
+    eraser: 'Drag to erase earlier artwork in the active drawing layer. The eraser is an object you can undo, move or delete.',
     'mask-erase': 'Select an unlocked object, then drag to hide parts of it. Other objects stay untouched.',
     'mask-restore': 'Select a masked object, then drag to reveal its original pixels.',
+    'layer-mask-erase': 'Choose a visible, unlocked drawing layer, then drag to hide parts of the whole layer.',
+    'layer-mask-restore': 'Choose a masked drawing layer, then drag to reveal its combined artwork.',
     vertices: 'Select a path or shape, then drag its drawing points. Open Curve and point editing for more actions.'
   };
   function toolHelp() { modeHelp.textContent = modes[node('render-object-mode').value] || ''; }
@@ -133,7 +137,7 @@ window.AtlasSceneWorkspace = {init() {
     ['path', 'Path / wall', 'Draw a route, wall or open line'],
     ['polygon', 'Area', 'Draw a closed filled area'],
     ['brush', 'Brush', 'Paint a freehand stroke'],
-    ['eraser', 'Erase', 'Paint an editable object that removes earlier artwork'],
+    ['eraser', 'Erase', 'Paint an editable object that removes earlier artwork in its layer'],
   ];
   const modeButtons = new Map();
   for (const [value, label, description] of primaryModes) {
@@ -239,7 +243,8 @@ window.AtlasSceneWorkspace = {init() {
     const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';
     inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}. ${modes[currentMode] || ''}`;
     if (switchPanel) activateInspector(['select'].includes(currentMode) ? 'selection'
-      : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look' : 'tool');
+      : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
+      : ['layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');
   }
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     node('render-object-mode').value = value;

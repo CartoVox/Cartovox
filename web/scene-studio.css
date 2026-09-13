@@ -109,12 +109,12 @@
 .scene-canvas-actions { position:sticky; bottom:8px; z-index:3; align-items:center; padding:8px; margin:0 !important; border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb,var(--bg-panel) 94%,transparent); box-shadow:0 5px 18px rgba(0,0,0,.18); }
 .scene-canvas-status { min-height:1.25rem; }
 .scene-canvas-status > :empty { display:none; }
-.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel); box-shadow:0 8px 24px rgba(0,0,0,.16); }
-.scene-inspector-head { padding:12px 12px 0; border-bottom:1px solid var(--line); }
+.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel); box-shadow:0 8px 24px rgba(0,0,0,.16); }
+.scene-inspector-head { min-width:0; padding:12px 12px 0; border-bottom:1px solid var(--line); }
 .scene-inspector-head > div:first-child { display:grid; gap:2px; }
 .scene-inspector-head span { color:var(--ink-2,var(--ink)); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; }
 .scene-inspector-head strong { font-size:1.05rem; }
-.scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; margin-top:10px; }
+.scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; width:100%; min-width:0; max-width:100%; margin-top:10px; }
 .scene-inspector-tab { min-height:36px; padding:5px 3px; border-radius:6px 6px 0 0; font-size:.73rem; }
 .scene-inspector-tab[aria-selected="true"] { border-color:var(--accent); border-bottom-color:var(--bg-panel); background:var(--accent-dim); color:var(--accent-hi,var(--accent)); font-weight:700; }
 .scene-inspector-summary { margin:0; padding:10px 12px; border-bottom:1px solid var(--line); color:var(--ink-2,var(--ink)); font-size:.82rem; line-height:1.45; overflow-wrap:anywhere; }

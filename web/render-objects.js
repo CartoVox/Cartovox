@@ -99,20 +99,30 @@
     return result;
   }
 
-  const DEFAULT_LAYERS = [{id: 'base', name: 'Base', visible: true, locked: false}];
+  const LAYER_DEFAULT = {id: 'base', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'normal', masks: []};
+  const DEFAULT_LAYERS = [LAYER_DEFAULT];
   const MAX_LAYERS = 32;
   function validateLayers(value, items = []) {
     if (!Array.isArray(value) || value.length < 1 || value.length > MAX_LAYERS) throw Error('Use 1–32 drawing layers.');
     const ids = new Set();
     const result = value.map(raw => {
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).sort().join(',') !== 'id,locked,name,visible') throw Error('Unknown drawing layer option.');
-      if (typeof raw.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(raw.id) || ids.has(raw.id)) throw Error('Invalid or duplicate drawing layer ID.');
-      if (typeof raw.name !== 'string' || !raw.name.trim() || raw.name.length > 80 || /[\x00-\x1f]/.test(raw.name)) throw Error('Drawing layers need a printable name of 1–80 characters.');
-      if (typeof raw.visible !== 'boolean' || typeof raw.locked !== 'boolean') throw Error('Drawing layer flags must be true or false.');
-      ids.add(raw.id);
-      return {...raw, name: raw.name.trim()};
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+          || !['id','name','visible','locked'].every(key => Object.hasOwn(raw, key))
+          || Object.keys(raw).some(key => !Object.hasOwn(LAYER_DEFAULT, key))) throw Error('Unknown drawing layer option.');
+      const layer = {...LAYER_DEFAULT, ...raw,
+        masks: Object.hasOwn(raw, 'masks') ? raw.masks : []};
+      if (typeof layer.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(layer.id) || ids.has(layer.id)) throw Error('Invalid or duplicate drawing layer ID.');
+      if (typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 80 || /[\x00-\x1f]/.test(layer.name)) throw Error('Drawing layers need a printable name of 1–80 characters.');
+      if (typeof layer.visible !== 'boolean' || typeof layer.locked !== 'boolean') throw Error('Drawing layer flags must be true or false.');
+      if (!isNumeric(layer.opacity) || Number(layer.opacity) < 0 || Number(layer.opacity) > 1) throw Error('Drawing layer opacity must be from 0 to 1.');
+      if (!paintTools.layerBlends.includes(layer.blend)) throw Error('Unknown drawing layer blend mode.');
+      layer.opacity = Number(layer.opacity);
+      layer.masks = paintTools.validateLayerMasks(layer.masks);
+      ids.add(layer.id);
+      return {...layer, name: layer.name.trim()};
     });
     if (!ids.has('base') || items.some(item => !ids.has(item.layer ?? 'base'))) throw Error('Drawing references a missing layer.');
+    paintTools.checkLayerLimits(result);
     return result;
   }
   function layeredObjects(items, layers = DEFAULT_LAYERS) {
@@ -136,7 +146,7 @@
     const collapsedGroups = new Set();
     let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
-    let maskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
+    let maskDrag = null, layerMaskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
@@ -409,22 +419,35 @@
         svg('image', {id: 'editor-art-' + asset.id, href: asset.data, x: -1, y: -1,
           width: 2, height: 2, preserveAspectRatio: 'none'}, defs);
       }
-      const group = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
+      const composition = svg('g', {opacity: spec.opacity ?? 1, style: 'isolation:isolate'}, stage);
       if (spec.color) {
         const filter = svg('filter', {id: 'object-layer-tint', 'color-interpolation-filters': 'sRGB'}, defs);
         svg('feFlood', {'flood-color': spec.color, result: 'ink'}, filter);
         svg('feComposite', {in: 'ink', in2: 'SourceGraphic', operator: 'in'}, filter);
-        group.setAttribute('filter', 'url(#object-layer-tint)');
+        composition.setAttribute('filter', 'url(#object-layer-tint)');
       }
       const step = snapStep();
       if (step > 0) {
         const guide = {stroke: '#668099', 'stroke-opacity': .25, 'stroke-width': .5};
         for (let x = 0; x <= 1000; x += step * 10) svg('line', {x1: x, x2: x, y1: 0, y2: canvasHeight(), ...guide}, stage);
         for (let y = 0; y <= canvasHeight(); y += step * 10) svg('line', {x1: 0, x2: 1000, y1: y, y2: y, ...guide}, stage);
-        stage.append(group);
+        stage.append(composition);
       }
-      for (const item of ordered()) {
-        if (item.visible) drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item, group, defs, spec, pixelScale);
+      const orderedItems = ordered();
+      for (const layer of drawingLayers()) {
+        if (!layer.visible) continue;
+        const paintedLayer = layerMaskDrag?.layer.id === layer.id
+          ? {...layer, masks: [...layer.masks, layerMaskDrag.stroke]} : layer;
+        const attrs = {'data-drawing-layer': layer.id, opacity: layer.opacity, style: 'isolation:isolate'};
+        if (layer.blend !== 'normal') attrs.style += `;mix-blend-mode:${layer.blend}`;
+        const layerGroup = svg('g', attrs, composition);
+        paintTools.layerMask(svg, defs, layerGroup, paintedLayer, canvasHeight());
+        for (const item of orderedItems) {
+          if (item.visible && (item.layer ?? 'base') === layer.id) {
+            drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item,
+              layerGroup, defs, spec, pixelScale);
+          }
+        }
       }
       if (studio.layers.includes('scene_grid')) drawScene(stage);
       if (draft.length) {
@@ -773,11 +796,15 @@
       node('render-layer-name').value = layer.name;
       node('render-layer-visible').checked = layer.visible;
       node('render-layer-locked').checked = layer.locked;
+      node('render-layer-opacity').value = layer.opacity;
+      node('render-layer-blend').value = layer.blend;
       node('btn-layer-add').disabled = drawingLayers().length >= MAX_LAYERS;
       node('btn-layer-up').disabled = index === drawingLayers().length - 1;
       node('btn-layer-down').disabled = index === 0;
       node('btn-layer-remove').disabled = layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked;
       node('btn-layer-move').disabled = !selection.size || blocked() || layer.locked;
+      node('btn-layer-mask-clear').disabled = layer.locked || !layer.masks.length;
+      node('render-layer-mask-status').textContent = `${layer.masks.length} / 32 mask strokes on ${layer.name}. Erasers and masks affect only this layer.`;
       node('render-layer-status').textContent = `${drawingLayers().length} / ${MAX_LAYERS} drawing layers. New artwork goes on ${layer.name}.${!layer.visible || layer.locked ? ' Show and unlock this layer to add artwork.' : ''}`;
     }
 
@@ -790,13 +817,22 @@
       listen('render-drawing-layer', 'change', event => { cancelDrawing(); activeLayer = event.target.value; render(); });
       listen('btn-layer-add', 'click', () => editLayer(() => {
         const id = crypto.randomUUID();
-        studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false}];
+        studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false, opacity: 1, blend: 'normal', masks: []}];
         activeLayer = id;
       }, 'add drawing layer'));
       listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }, 'rename drawing layer'));
       for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(
         layer => { layer[key] = event.target.checked; },
         key === 'visible' ? `${event.target.checked ? 'show' : 'hide'} drawing layer` : `${event.target.checked ? 'lock' : 'unlock'} drawing layer`));
+      listen('render-layer-opacity', 'change', event => editLayer(layer => { layer.opacity = event.target.value; }, 'change drawing layer opacity'));
+      listen('render-layer-blend', 'change', event => editLayer(layer => { layer.blend = event.target.value; }, 'change drawing layer blend'));
+      listen('btn-layer-mask-clear', 'click', () => {
+        const layer = drawingLayers().find(value => value.id === activeLayer);
+        if (!layer || layer.locked || !layer.masks.length) return;
+        confirmThen({eyebrow: 'Render Studio', title: `Clear ${layer.masks.length} mask stroke${layer.masks.length === 1 ? '' : 's'} on “${layer.name}”?`,
+          description: 'The whole layer becomes visible again. Undo restores its mask.', confirmLabel: 'Clear layer mask'},
+        () => editLayer(value => { value.masks = []; }, 'clear drawing layer mask'));
+      });
       for (const [id, delta] of [['btn-layer-up', 1], ['btn-layer-down', -1]]) listen(id, 'click', () => editLayer(layer => {
         const layers = drawingLayers(), from = layers.indexOf(layer), to = from + delta;
         if (to >= 0 && to < layers.length) [layers[from], layers[to]] = [layers[to], layers[from]];
@@ -963,7 +999,7 @@
         node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
-        draft = []; drag = null; maskDrag = null; listPage = 0;
+        draft = []; drag = null; maskDrag = null; layerMaskDrag = null; listPage = 0;
         clearStructure(); activeLayer = 'base';
         node('render-art-status').textContent = '';
         if (node('render-object-search')) node('render-object-search').value = '';
@@ -1065,6 +1101,7 @@
 
     function cancelDrawing() {
       cancelMask();
+      cancelLayerMask();
       draft = [];
       drawing = false;
       draw();
@@ -1298,6 +1335,11 @@
       maskDrag = null;
       fields();
     }
+    function cancelLayerMask() {
+      if (!layerMaskDrag) return;
+      layerMaskDrag = null;
+      renderDrawingLayers();
+    }
     function startMask(event, p, tool) {
       const item = current();
       if (!item || locked(item)) {
@@ -1352,13 +1394,63 @@
       }
     }
 
+    function startLayerMask(event, p, tool) {
+      const layer = drawingLayers().find(value => value.id === activeLayer);
+      if (!layer || !layer.visible || layer.locked) {
+        message('Choose a visible, unlocked drawing layer before painting its mask.');
+        return;
+      }
+      const width = Number(node('render-layer-mask-width').value);
+      const softness = Number(node('render-layer-mask-softness').value) / 100;
+      try {
+        if (!Number.isFinite(softness) || softness < 0 || softness > 1) throw Error('Use layer mask softness from 0 to 100%.');
+        const stroke = paintTools.validateLayerMasks([{points: [[p.x, p.y]], width, feather: softness,
+          opacity: node('render-layer-mask-opacity').value, mode: tool === 'layer-mask-erase' ? 'erase' : 'restore'}])[0];
+        const before = snapshot();
+        validateLayers(drawingLayers().map(value => value === layer ? {...value, masks: [...value.masks, stroke]} : value), objects());
+        layerMaskDrag = {before, layer, stroke, id: event.pointerId};
+        canvas().setPointerCapture(event.pointerId);
+        draw();
+      } catch (error) {
+        message(error.message);
+      }
+    }
+    function moveLayerMask(p, id) {
+      if (layerMaskDrag.id !== id) return;
+      const {stroke} = layerMaskDrag, last = stroke.points.at(-1);
+      if (stroke.points.length >= 128 || Math.hypot(p.x - last[0], p.y - last[1]) < .1) return;
+      stroke.points.push([p.x, p.y]);
+      scheduleDraw();
+    }
+    function finishLayerMask(id, cancel) {
+      if (layerMaskDrag.id !== id) return;
+      const {before, layer, stroke} = layerMaskDrag;
+      layerMaskDrag = null;
+      try {
+        if (cancel) {
+          renderDrawingLayers();
+          draw();
+          return;
+        }
+        layer.masks.push(stroke);
+        studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
+        remember(before, 'paint drawing layer mask');
+        commit();
+      } catch (error) {
+        restore(before);
+        signature = fingerprint();
+        render();
+        message(error.message);
+      }
+    }
+
     function onPointerDown(event) {
       event.preventDefault();
       event.stopPropagation();
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
       if(stylePreview){cancelStylePreview();return;}
-      if (transformDrag || drag || maskDrag) return;
+      if (transformDrag || drag || maskDrag || layerMaskDrag) return;
       if(referenceAlignment){chooseReferencePoint(transformPoint(event));return;}
       if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(studio.appearance.reference),x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
       if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
@@ -1372,6 +1464,10 @@
       }
       if (tool === 'place') {
         add(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10);
+        return;
+      }
+      if (tool.startsWith('layer-mask-')) {
+        startLayerMask(event, p, tool);
         return;
       }
       if (tool.startsWith('mask-')) {
@@ -1419,8 +1515,12 @@
     function onPointerMove(event) {
       event.stopPropagation();
       if (transformDrag) { moveTransform(event); return; }
-      if (!maskDrag && !drawing && !drag) return;
+      if (!maskDrag && !layerMaskDrag && !drawing && !drag) return;
       const p = point(event);
+      if (layerMaskDrag) {
+        moveLayerMask(p, event.pointerId);
+        return;
+      }
       if (maskDrag) {
         moveMask(p, event.pointerId);
         return;
@@ -1462,6 +1562,10 @@
       if (transformDrag) { if(transformDrag.id===event.pointerId) finishTransform(cancel); return; }
       if (maskDrag) {
         finishMask(event.pointerId, cancel);
+        return;
+      }
+      if (layerMaskDrag) {
+        finishLayerMask(event.pointerId, cancel);
         return;
       }
       if (drawing) {
@@ -1537,7 +1641,7 @@
       const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
       if (event.key === 'Escape') {
         if (mode() === 'structure') { node('render-object-mode').value = 'select'; structureStatus(); event.preventDefault(); event.stopPropagation(); return; }
-        if (!draft.length && !drawing && !maskDrag) return;
+        if (!draft.length && !drawing && !maskDrag && !layerMaskDrag) return;
         cancelDrawing();
       } else if (event.key === 'Enter') {
         if (!draft.length) return;
@@ -2097,11 +2201,12 @@
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
       listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
       listen('render-object-canvas', 'keydown', onKeyDown);
-      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId)endDrag(event,true); });
+      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId||maskDrag?.id===event.pointerId||layerMaskDrag?.id===event.pointerId)endDrag(event,true); });
     }
 
     function dispose() {
       transformDrag = null;
+      maskDrag = null; layerMaskDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
       copiedStyle=null;stylePreview=null;

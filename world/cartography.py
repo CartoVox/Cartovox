@@ -20,7 +20,8 @@ DEFAULTS = {
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [], "assets": [], "scene": {},
     "reference": None,
-    "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False}],
+    "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
+                       "opacity": 1, "blend": "normal", "masks": []}],
 }
 
 

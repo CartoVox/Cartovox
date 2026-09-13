@@ -156,29 +156,45 @@ def clean_objects(value, assets=None):
     return result
 
 
-DEFAULT_LAYERS = [{"id": "base", "name": "Base", "visible": True, "locked": False}]
+LAYER_DEFAULT = {"id": "base", "name": "Base", "visible": True, "locked": False,
+                 "opacity": 1, "blend": "normal", "masks": []}
+DEFAULT_LAYERS = [LAYER_DEFAULT]
 MAX_LAYERS = 32
 
 
 def clean_layers(value, objects):
     """Ordered drawing layers; old documents inherit the editable Base layer."""
+    from .cartography import _number
+    from .map_paint import clean_layer_masks, LAYER_BLENDS, MAX_MASK_POINTS
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_LAYERS:
         raise ValueError("use 1–32 drawing layers")
     seen, result = set(), []
     for raw in value:
-        if not isinstance(raw, dict) or set(raw) != {"id", "name", "visible", "locked"}:
+        if (not isinstance(raw, dict) or not {"id", "name", "visible", "locked"} <= set(raw)
+                or set(raw) - set(LAYER_DEFAULT)):
             raise ValueError("unknown drawing layer option")
-        identifier, name = raw["id"], raw["name"]
+        item = {**LAYER_DEFAULT, **raw, "masks": raw.get("masks", [])}
+        identifier, name = item["id"], item["name"]
         if not isinstance(identifier, str) or not IDENTIFIER.fullmatch(identifier) or identifier in seen:
             raise ValueError("invalid or duplicate drawing layer ID")
         if not isinstance(name, str) or not name.strip() or len(name) > 80 or any(ord(c) < 32 for c in name):
             raise ValueError("drawing layers need a printable name of 1–80 characters")
-        if any(not isinstance(raw[key], bool) for key in ("visible", "locked")):
+        if any(not isinstance(item[key], bool) for key in ("visible", "locked")):
             raise ValueError("drawing layer flags must be true or false")
+        if isinstance(item["opacity"], bool):
+            raise ValueError("drawing layer opacity must be a number")
+        item["opacity"] = _number(item["opacity"], 0, 1, "drawing layer opacity")
+        if item["blend"] not in LAYER_BLENDS:
+            raise ValueError("unknown drawing layer blend mode")
+        item["masks"] = clean_layer_masks(item["masks"])
         seen.add(identifier)
-        result.append({**raw, "name": name.strip()})
+        result.append({**item, "name": name.strip()})
     if "base" not in seen or any(item.get("layer", "base") not in seen for item in objects):
         raise ValueError("drawing references a missing layer")
+    if sum(len(layer["masks"]) for layer in result) > 256:
+        raise ValueError("drawing layer masks are limited to 256 strokes and 8192 points")
+    if sum(len(stroke["points"]) for layer in result for stroke in layer["masks"]) > MAX_MASK_POINTS:
+        raise ValueError("drawing layer masks are limited to 256 strokes and 8192 points")
     return result
 
 
@@ -292,7 +308,7 @@ def render_objects(window, cache):
     key = "map_object_geometry"
     if key not in cache:
         cache[key] = [(item, geometry(item, width, height))
-                      for item in layered_objects(window.plan["appearance"]) if item["visible"]]
+                      for item in window.plan["appearance"]["objects"] if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
     art_cache = cache.setdefault("map_art_decoded", {})
@@ -304,38 +320,48 @@ def render_objects(window, cache):
             art_cache[identifier] = decode(asset["data"])[0]
         return art_cache[identifier]
 
-    for item, paths in cache[key]:
-        weight = max(1, round(width / 1000 * item["width"]))
-        points = np.concatenate([points for points, _ in paths])
-        blur = width / 1000 * item["shadow_blur"]
-        dx, dy = (round(width / 1000 * item[k]) for k in ("shadow_x", "shadow_y"))
-        # The sprite extends past the tile by the reach of its shadow and blur,
-        # so effects that spill in from a neighbouring tile are included.
-        halo = math.ceil(blur * 4 + max(abs(dx), abs(dy))) + 3 if item["shadow"] and item["blend"] != "erase" else 0
-        halo += math.ceil(width / 1000 * item["blur"] * 4) + 3 if item["blur"] else 0
-        left = max(ox - halo, math.floor(points[:, 0].min()) - weight - halo - 2)
-        top = max(oy - halo, math.floor(points[:, 1].min()) - weight - halo - 2)
-        right = min(ox + window.size[0] + halo, math.ceil(points[:, 0].max()) + weight + halo + 3)
-        bottom = min(oy + window.size[1] + halo, math.ceil(points[:, 1].max()) + weight + halo + 3)
-        if right <= left or bottom <= top:
+    for layer in window.plan["appearance"].get("object_layers", DEFAULT_LAYERS):
+        if not layer["visible"]:
             continue
-        sprite = Image.new("RGBA", (right - left, bottom - top))
-        if item["kind"] == "art" and item["asset"]:
-            sprite = art_transform(item, art(item["asset"]), sprite.size, (left, top), width, height)
-        else:
-            _draw_vectors(sprite, item, paths, [left, top], weight)
-            if item["texture"]:
-                texture = art_transform(item, art(item["texture"]), sprite.size, (left, top), width, height, repeat=True)
-                texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
-                sprite = texture
-        if item["blur"]:
-            sprite = sprite.convert("RGBa").filter(ImageFilter.GaussianBlur(width / 1000 * item["blur"])).convert("RGBA")
-        sprite = map_paint.apply_masks(sprite, item, (left, top), width, height)
-        if item["shadow"] and item["blend"] != "erase":
-            sprite = _shadow(sprite, item, blur, dx, dy)
-        if item["opacity"] < 1:
-            sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
-        map_paint.composite(image, sprite, (left - ox, top - oy), item["blend"])
+        layer_image = Image.new("RGBA", window.size)
+        for item, paths in cache[key]:
+            if item.get("layer", "base") != layer["id"]:
+                continue
+            weight = max(1, round(width / 1000 * item["width"]))
+            points = np.concatenate([points for points, _ in paths])
+            blur = width / 1000 * item["shadow_blur"]
+            dx, dy = (round(width / 1000 * item[k]) for k in ("shadow_x", "shadow_y"))
+            # The sprite extends past the tile by the reach of its shadow and blur,
+            # so effects that spill in from a neighbouring tile are included.
+            halo = math.ceil(blur * 4 + max(abs(dx), abs(dy))) + 3 if item["shadow"] and item["blend"] != "erase" else 0
+            halo += math.ceil(width / 1000 * item["blur"] * 4) + 3 if item["blur"] else 0
+            left = max(ox - halo, math.floor(points[:, 0].min()) - weight - halo - 2)
+            top = max(oy - halo, math.floor(points[:, 1].min()) - weight - halo - 2)
+            right = min(ox + window.size[0] + halo, math.ceil(points[:, 0].max()) + weight + halo + 3)
+            bottom = min(oy + window.size[1] + halo, math.ceil(points[:, 1].max()) + weight + halo + 3)
+            if right <= left or bottom <= top:
+                continue
+            sprite = Image.new("RGBA", (right - left, bottom - top))
+            if item["kind"] == "art" and item["asset"]:
+                sprite = art_transform(item, art(item["asset"]), sprite.size, (left, top), width, height)
+            else:
+                _draw_vectors(sprite, item, paths, [left, top], weight)
+                if item["texture"]:
+                    texture = art_transform(item, art(item["texture"]), sprite.size, (left, top), width, height, repeat=True)
+                    texture.putalpha(ImageChops.multiply(texture.getchannel("A"), sprite.getchannel("A")))
+                    sprite = texture
+            if item["blur"]:
+                sprite = sprite.convert("RGBa").filter(ImageFilter.GaussianBlur(width / 1000 * item["blur"])).convert("RGBA")
+            sprite = map_paint.apply_masks(sprite, item, (left, top), width, height)
+            if item["shadow"] and item["blend"] != "erase":
+                sprite = _shadow(sprite, item, blur, dx, dy)
+            if item["opacity"] < 1:
+                sprite.putalpha(sprite.getchannel("A").point(lambda a: round(a * item["opacity"])))
+            map_paint.composite(layer_image, sprite, (left - ox, top - oy), item["blend"])
+        map_paint.apply_layer_masks(layer_image, layer, window.origin, width, height)
+        if layer["opacity"] < 1:
+            layer_image.putalpha(layer_image.getchannel("A").point(lambda a: round(a * layer["opacity"])))
+        map_paint.composite(image, layer_image, (0, 0), layer["blend"])
     spec = window.plan["appearance"].get("reference")
     if not spec or not spec["export"]:
         return np.asarray(image)
@@ -404,41 +430,55 @@ def svg_document(appearance, width, height):
     if reference and reference["export"]:
         map_reference.svg(parent,reference,width,height)
         parent = ET.SubElement(parent,"g",{"style":"isolation:isolate"})
-    layer_names = {layer["id"]: layer["name"] for layer in appearance.get("object_layers", DEFAULT_LAYERS)}
-    for item in layered_objects(appearance):
-        group = ET.SubElement(parent, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
-                                            "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-group-names": json.dumps(item.get("group_names", []),ensure_ascii=False), "data-layer": item.get("layer", "base"),
-                                            "data-layer-name": layer_names[item.get("layer", "base")], "data-locked": str(item["locked"]).lower()})
-        ET.SubElement(group, "title").text = item["name"]
-        transform = _svg_transform(item, width, height)
-        drawing = map_paint.svg_content_parent(group, defs, item, width, height)
-        texture = item["texture"] if item["kind"] != "art" else ""
-        if texture:
-            pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
-                                                      "x": "-1", "y": "-1", "width": "2", "height": "2",
-                                                      "patternTransform": transform})
-            ET.SubElement(pattern, 'use', {'href': '#asset-' + texture})
-        ink = "url(#texture-" + item["id"] + ")" if texture else style.get("color", item["stroke"])
-        if item["kind"] == "art" and item["asset"]:
-            ET.SubElement(drawing, 'use', {'href': '#asset-' + item['asset'], 'transform': transform})
-        else:
-            weight = max(1, round(width / 1000 * item["width"]))
-            for points, spec in geometry(item, width, height):
-                filled = spec["fill"] and item["fill"] != "none"
-                attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
-                         "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
-                         "stroke-width": str(weight), "stroke-linejoin": "round",
-                         "stroke-linecap": "round" if item["kind"] == "path" and item["dash"] == "solid" else "butt"}
-                if item["dash"] != "solid":
-                    attrs["stroke-dasharray"] = f"{weight * 5} {weight * 3}" if item["dash"] == "dashed" else f"{weight} {weight * 2}"
-                if item.get("handles"):
-                    from .map_curves import svg_path
-                    attrs.pop("points")
-                    attrs["d"] = svg_path(transform_points(item, item["points"], width, height),
-                                          transform_points(item, item["handles"], width, height),
-                                          item["kind"] == "polygon")
-                    ET.SubElement(drawing, "path", attrs)
-                else:
-                    ET.SubElement(drawing, "polygon" if spec["closed"] else "polyline", attrs)
-        map_paint.svg_erase(parent, group, defs, item, width, height)
+    layers = appearance.get("object_layers", DEFAULT_LAYERS)
+    for layer in layers:
+        attrs = {"data-layer": layer["id"], "data-layer-name": layer["name"],
+                 "data-locked": str(layer["locked"]).lower(),
+                 "data-mask-strokes": str(len(layer["masks"])), "opacity": str(layer["opacity"]),
+                 "display": "inline" if layer["visible"] else "none", "style": "isolation:isolate"}
+        if layer["blend"] != "normal":
+            attrs["style"] += ";mix-blend-mode:" + layer["blend"]
+        layer_group = ET.SubElement(parent, "g", attrs)
+        if layer["masks"]:
+            identifier = "layer-mask-" + layer["id"]
+            map_paint.svg_layer_mask(defs, identifier, layer, width, height)
+            layer_group.set("mask", f"url(#{identifier})")
+        for item in appearance["objects"]:
+            if item.get("layer", "base") != layer["id"]:
+                continue
+            group = ET.SubElement(layer_group, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),
+                                                "display": "inline" if item["visible"] else "none", "data-group": item["group"], "data-group-path": "/".join(item.get("group_path") or ([item["group"]] if item["group"] else [])), "data-group-names": json.dumps(item.get("group_names", []),ensure_ascii=False), "data-object-layer": item.get("layer", "base"),
+                                                "data-locked": str(item["locked"] or layer["locked"]).lower()})
+            ET.SubElement(group, "title").text = item["name"]
+            transform = _svg_transform(item, width, height)
+            drawing = map_paint.svg_content_parent(group, defs, item, width, height)
+            texture = item["texture"] if item["kind"] != "art" else ""
+            if texture:
+                pattern = ET.SubElement(defs, "pattern", {"id": "texture-" + item["id"], "patternUnits": "userSpaceOnUse",
+                                                          "x": "-1", "y": "-1", "width": "2", "height": "2",
+                                                          "patternTransform": transform})
+                ET.SubElement(pattern, 'use', {'href': '#asset-' + texture})
+            ink = "url(#texture-" + item["id"] + ")" if texture else style.get("color", item["stroke"])
+            if item["kind"] == "art" and item["asset"]:
+                ET.SubElement(drawing, 'use', {'href': '#asset-' + item['asset'], 'transform': transform})
+            else:
+                weight = max(1, round(width / 1000 * item["width"]))
+                for points, spec in geometry(item, width, height):
+                    filled = spec["fill"] and item["fill"] != "none"
+                    path_attrs = {"points": " ".join(f"{x:.4f},{y:.4f}" for x, y in points), "stroke": ink,
+                             "fill": (ink if texture else style.get("color", item["fill"])) if filled else "none",
+                             "stroke-width": str(weight), "stroke-linejoin": "round",
+                             "stroke-linecap": "round" if item["kind"] == "path" and item["dash"] == "solid" else "butt"}
+                    if item["dash"] != "solid":
+                        path_attrs["stroke-dasharray"] = f"{weight * 5} {weight * 3}" if item["dash"] == "dashed" else f"{weight} {weight * 2}"
+                    if item.get("handles"):
+                        from .map_curves import svg_path
+                        path_attrs.pop("points")
+                        path_attrs["d"] = svg_path(transform_points(item, item["points"], width, height),
+                                                   transform_points(item, item["handles"], width, height),
+                                                   item["kind"] == "polygon")
+                        ET.SubElement(drawing, "path", path_attrs)
+                    else:
+                        ET.SubElement(drawing, "polygon" if spec["closed"] else "polyline", path_attrs)
+            map_paint.svg_erase(layer_group, group, defs, item, width, height)
     return _svg_text(root)

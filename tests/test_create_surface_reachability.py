@@ -61,8 +61,8 @@ IDENTITY = (
 
 #: Valueless dispatch attributes. `data-open-manual` is a flag, not a value,
 #: so the pattern above cannot see it and the control read as anonymous.
-IDENTITY_FLAGS = ("data-open-manual", "data-settings-reset-all",
-                  "data-update-release")
+IDENTITY_FLAGS = ("data-open-manual", "data-open-tracing-drafts",
+                  "data-settings-reset-all", "data-update-release")
 
 #: `canvas` is here because two of Create's surfaces are drawn on rather than
 #: clicked through -- the Deep Time mask and the director map. Leaving them
@@ -132,6 +132,7 @@ BRIEF = {
     # --- always on screen once a route resolves ---------------------------
     "create-route-change": PERSISTENT,
     "btn-create-draw-world": PERSISTENT,
+    "open-tracing-drafts": PERSISTENT,
     "create-route-why": PERSISTENT,
     "brief-domestication-hearths": PERSISTENT,
     "capability-task:import_map": PERSISTENT,
@@ -397,14 +398,15 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 121, (
+    assert controls <= 122, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
         "feedback model, the thesis example button, the draw-your-own "
         "door beside the import door on the route strip, and the two "
         "doors into Tongues (one in the constraints, one beside the "
-        "realms). Re-measure before continuing.")
+        "realms), and the existing Resume tracing door. Re-measure "
+        "before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():

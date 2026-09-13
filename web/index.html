@@ -2364,7 +2364,7 @@
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork</option><option value="mask-erase">Erase selected object mask</option><option value="mask-restore">Restore selected object mask</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
                   <details class="render-scene-controls">
@@ -2492,8 +2492,23 @@
                       <label><input id="render-layer-visible" type="checkbox" checked> Show layer</label>
                       <label><input id="render-layer-locked" type="checkbox"> Lock layer</label>
                     </div>
+                    <details id="render-layer-appearance"><summary>Layer appearance and mask</summary>
+                      <p class="side-note">These controls affect the active layer as one finished sheet. Opacity and blending apply after its objects are combined. Erasers and masks stay inside this layer, so they cannot cut artwork on other layers.</p>
+                      <div class="render-row">
+                        <label>Layer opacity (0–1) <input id="render-layer-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                        <label>Blend with layers below <select id="render-layer-blend"><option value="normal">Normal</option><option value="multiply">Multiply — darken</option><option value="screen">Screen — lighten</option></select></label>
+                      </div>
+                      <p class="side-note">To paint the layer mask, choose “Hide parts of active layer” or “Restore active layer mask” under All canvas tools, then drag on the canvas.</p>
+                      <div class="render-row">
+                        <label>Mask diameter (% of canvas width) <input id="render-layer-mask-width" type="number" min="0.1" max="100" step="0.1" value="10"></label>
+                        <label>Mask softness (%) <input id="render-layer-mask-softness" type="number" min="0" max="100" value="50"></label>
+                        <label>Mask strength <input id="render-layer-mask-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                      </div>
+                      <p id="render-layer-mask-status" class="side-note" role="status"></p>
+                      <button id="btn-layer-mask-clear" type="button" class="btn btn-ghost btn-sm">Clear active layer mask</button>
+                    </details>
                     <p id="render-layer-status" role="status"></p>
-                    <p class="side-note">Top layer first. Layers organize Stamps and shapes; raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layers and their objects. Blends and erasers affect earlier artwork across drawing layers.</p>
+                    <p class="side-note">Top layer first. Raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layer order, appearance, masks and objects.</p>
                   </details>
                   <details id="render-reference-controls"><summary>Reference map image</summary>
                     <p>Trace or annotate a full-detail raster image. This reference is saved with the map, separate from smaller stamp artwork.</p>
