@@ -139,6 +139,10 @@ def reserve(source, submission, identifier):
 
 def public(source, state, source_signature=None):
     result = {key: state.get(key) for key in ("id", "target_id", "status", "created_at", "name", "error", "report")}
+    review = state.get("review") or {}
+    if isinstance(review, dict) and isinstance(
+            review.get("local_regeneration"), dict):
+        result["local_regeneration"] = review["local_regeneration"]
     from .rebuild_identity import project
     if result.get("report"):
         result["report"] = {**result["report"], "continuity": project(state)}

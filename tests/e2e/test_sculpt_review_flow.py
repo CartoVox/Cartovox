@@ -1,6 +1,7 @@
 """Review the actual saved world before submitting a sculpt rebuild."""
 import json
 import pytest
+from world.manifest import load_manifest
 from test_sculpt_protection_flow import open_sculpt, place
 
 pytestmark=pytest.mark.e2e
@@ -17,7 +18,7 @@ def wait_review(page):
     return page.locator('#text-input-description').inner_text()
 
 
-def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page):
+def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     page=open_sculpt(atlas_page)
     page.locator('[data-tool="preserve"]').click(); place(page)
     page.locator('[data-tool="mountain"]').click(); place(page)
@@ -29,10 +30,32 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page):
     assert '2 added, 0 changed, 0 removed' in text
     assert 'Measured sculpt change:' in text
     assert 'Saved elevation preserved:' in text
+    assert 'Selective rebuild boundary:' in text
+    assert 'Dependency edge: Climate' in text
+    assert 'Boundary evidence local_' in text
     assert 'full world rebuild' in text
     assert 'after a successful rebuild' in text
     page.screenshot(path=f'/private/tmp/atlas-rebuild-review-{atlas_page.viewport["name"]}.png')
     page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
+    boundary=page.locator('#editor-edit-plan .local-regeneration-review')
+    boundary.locator(':scope > summary').click()
+    boundary.get_by_text('What still blocks a safe local solve',exact=False).click()
+    detail=boundary.inner_text()
+    assert 'What still blocks a safe local solve' in detail
+    assert 'Climate crosses the selected boundary' in detail
+    assert 'Drainage follows connected basins' in detail
+    assert 'Affected systems' in detail
+    assert 'Protected elevation overlaps' in detail
+    with page.expect_download() as saved:
+        boundary.get_by_role('button',name='Download boundary evidence',exact=True).click()
+    file=tmp_path/saved.value.suggested_filename;saved.value.save_as(file)
+    evidence=json.loads(file.read_text())
+    assert evidence['review_id'].startswith('local_')
+    assert evidence['provenance']['active_revision']==load_manifest(
+        str(atlas_page.server.world_dir))['active_revision']
+    assert evidence['requested_footprint']['cells']>0
+    assert boundary.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    page.screenshot(path=f'/private/tmp/atlas-local-boundary-{atlas_page.viewport["name"]}.png')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')==2
     assert not page.locator('#btn-apply-resimulate').is_disabled()
     assert launches==[]

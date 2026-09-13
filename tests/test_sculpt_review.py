@@ -31,6 +31,11 @@ def test_measured_review_is_read_only_and_honest(tmp_path):
     assert result['preserved']['cells']>0
     assert result['released']['cells']==0
     assert result['plan']['cost']['id']=='full'
+    boundary=result['local_regeneration']
+    assert boundary['requested_footprint']['cells']>0
+    assert boundary['requested_footprint']['operation_count']==2
+    assert boundary['execution']['current_mode']=='full_world'
+    assert boundary['provenance']['active_revision']=='r0003'
     assert 'not predicted' in result['terrain']['note']
     assert 'after a successful rebuild' in result['recovery']
     assert _fingerprints(world)==before
@@ -72,6 +77,7 @@ def test_existing_protection_and_story_only_review(tmp_path):
     assert result['plan']['cost']['id']=='full'
     assert result['plan']['needs']['stage']=='lore'
     assert 'full world rebuild' in result['scope']
+    assert not result['local_regeneration']['requested_footprint']['geometry_complete']
 
 
 @pytest.mark.parametrize('payload',[
@@ -98,6 +104,19 @@ def test_revision_change_during_computation_is_rejected(tmp_path,monkeypatch):
         return result
     monkeypatch.setattr(module,'calculate_delta',racing)
     with pytest.raises(RuntimeError,match='during review'):
+        review(world,[brush()])
+
+
+def test_saved_grid_change_during_computation_is_rejected(tmp_path,monkeypatch):
+    import world.sculpt_review as module
+    world=_world(tmp_path)
+    original=module.review_boundary
+    def racing(*args,**kwargs):
+        result=original(*args,**kwargs)
+        path=world/'world_data.npz';path.write_bytes(path.read_bytes())
+        return result
+    monkeypatch.setattr(module,'review_boundary',racing)
+    with pytest.raises(RuntimeError,match='world data.*during review'):
         review(world,[brush()])
 
 

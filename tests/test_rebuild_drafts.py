@@ -163,6 +163,16 @@ def test_route_retries_do_not_launch_twice(source):
     assert launches[0].cancellable
 
 
+def test_draft_status_keeps_the_boundary_review_and_provenance(source):
+    _folder,state,_=drafts.reserve(source,submission(),'d'*32)
+    row=drafts.act(source,state['id'],'status')
+    boundary=row['local_regeneration']
+    assert boundary['review_id'].startswith('local_')
+    assert boundary['requested_footprint']['cells']>0
+    assert boundary['execution']['selective_available'] is False
+    assert boundary['provenance']['active_revision']=='r0003'
+
+
 def test_missing_numeric_output_fails_closed(source,monkeypatch):
     folder,state,_=drafts.reserve(source,submission(),'f'*32)
     monkeypatch.setattr('world.override.resimulate_with_overrides',lambda *args,**kwargs:None)

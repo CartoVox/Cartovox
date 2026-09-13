@@ -21,6 +21,25 @@
     el.addEventListener('click', action); host.append(el); return el;
   }
   function paragraph(host, text) {const el = document.createElement('p'); el.textContent = text; host.append(el);}
+  function localRegenerationReview(card, boundary, draftId) {
+    if(!boundary)return;
+    const details=document.createElement('details');details.className='local-regeneration-review';
+    const summary=document.createElement('summary');summary.textContent=boundary.execution?.selective_available?'Local rebuild boundary · ready':'Local rebuild boundary · full-world rebuild required';details.append(summary);
+    const footprint=boundary.requested_footprint||{},bounds=footprint.bounds;
+    paragraph(details,bounds?`Authored footprint: ${Math.round(footprint.area_km2||0).toLocaleString()} km² across ${(footprint.cells||0).toLocaleString()} saved cells. Latitude ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}°; longitude ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}°${bounds.crosses_antimeridian?' across the date line':''}.`:`The changed batch has no complete saved-grid footprint. Review its missing geometry before a partial solve.`);
+    paragraph(details,boundary.dependency_boundary?.statement||'');
+    const blockerDetails=document.createElement('details'),blockerSummary=document.createElement('summary'),blockers=document.createElement('ul');blockers.className='local-regeneration-blockers';blockerSummary.textContent=`What still blocks a safe local solve · ${(boundary.execution?.blockers||[]).length}`;blockerDetails.append(blockerSummary);
+    for(const item of boundary.execution?.blockers||[]){const row=document.createElement('li'),title=document.createElement('strong'),description=document.createElement('span');title.textContent=item.title;description.textContent=item.detail;row.append(title,description);blockers.append(row);}blockerDetails.append(blockers);details.append(blockerDetails);
+    const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
+    paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
+    paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${boundary.protections?.statement||''}`);
+    paragraph(details,`Evidence ${boundary.review_id} · revision ${boundary.provenance?.active_revision||'unknown'} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
+    const download=button(details,'Download boundary evidence',()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download=`rebuild-${draftId}-boundary.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });download.dataset.tip='Save the reviewed footprint, dependencies, blockers, protection overlap and revision provenance.';
+    card.append(details);
+  }
   function canonDescription(impact) {
     const counts=impact?.canon_transfer_counts||{},entries=Object.entries(counts);
     if(!impact?.canon_transfer_count)return '';
@@ -86,6 +105,7 @@
       if (row.error) paragraph(card, row.error);
       if (row.stale) paragraph(card, 'The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.');
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || 'Building the isolated draft…');
+      localRegenerationReview(card,row.local_regeneration,row.id);
       if (row.report) {
         paragraph(card, row.report.notice);
         const table = document.createElement('table');

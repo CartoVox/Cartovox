@@ -2356,6 +2356,50 @@ a { color: inherit; text-decoration: none; }
 .sculptor-body > .btn-row { justify-content: flex-end; }
 .sculptor-body > .edit-plan:empty { display: none; }
 .sculptor-body > .edit-plan:not(:empty) { margin: 0; }
+.local-regeneration-review {
+  margin: 8px 0 0; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: var(--r-sm); background: var(--bg-sunken);
+  overflow-wrap: anywhere;
+}
+.local-regeneration-review > summary {
+  padding: 9px 10px; color: var(--accent-hi);
+  font-size: .6875rem; font-weight: 700; cursor: pointer;
+}
+.local-regeneration-review > :not(summary) { margin-left: 10px; margin-right: 10px; }
+.local-regeneration-review p {
+  margin-top: 7px; margin-bottom: 7px; color: var(--ink-3);
+  font-size: .625rem; line-height: 1.45; white-space: normal;
+}
+.local-regeneration-review .local-regeneration-footprint {
+  color: var(--ink-2); font-weight: 650;
+}
+.local-regeneration-review > details {
+  margin-top: 8px; margin-bottom: 8px; padding: 7px 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-panel);
+}
+.local-regeneration-review > details > summary {
+  color: var(--ink-2); font-size: .625rem; font-weight: 700; cursor: pointer;
+}
+.local-regeneration-review ul,
+.local-regeneration-review ol {
+  display: grid; gap: 6px; margin: 7px 0; padding-left: 18px;
+}
+.local-regeneration-review li {
+  color: var(--ink-3); font-size: .59375rem; line-height: 1.4;
+}
+.local-regeneration-review li strong,
+.local-regeneration-review li span { display: block; }
+.local-regeneration-review li strong { color: var(--ink-2); }
+.local-regeneration-review .local-regeneration-systems {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); list-style-position: inside;
+  padding-left: 0;
+}
+.local-regeneration-review > .btn { margin-top: 4px; margin-bottom: 10px; }
+@media (max-width: 600px) {
+  .local-regeneration-review .local-regeneration-systems { grid-template-columns: 1fr; }
+}
 .sculptor-body > .sculpt-preview-toggle { justify-self: start; }
 .sculptor-body > .editor-impact-preview {
   width: 100%;

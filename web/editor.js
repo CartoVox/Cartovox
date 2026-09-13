@@ -2137,8 +2137,93 @@ class MapEditor {
     lines.push(review.terrain.note);
     lines.push(`Saved elevation preserved: ${area(review.preserved.area_km2)} (${review.preserved.cells} cells). Released by this batch: ${area(review.released.area_km2)} (${review.released.cells} cells).`);
     if (review.sculpt_only.cells) lines.push(`Sculpt-only protection: ${area(review.sculpt_only.area_km2)}. This blocks later brushes, not erosion.`);
+    const local = review.local_regeneration;
+    if (local) {
+      const footprint = local.requested_footprint || {};
+      const bounds = footprint.bounds;
+      const boundary = bounds
+        ? `Bounds ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude and ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ', crossing the date line' : ''}.`
+        : 'One or more changed edits have no recoverable saved-grid geometry.';
+      const dependency = local.dependency_boundary || {};
+      lines.push(`Selective rebuild boundary: ${area(footprint.area_km2 || 0)} (${footprint.cells || 0} saved cells). ${boundary} Dependency edge: ${dependency.earliest_stage_name || 'derived outputs'}${(dependency.systems || []).length ? ` through ${(dependency.systems || []).length} dependent systems` : ''}; full-world rebuild required. Boundary evidence ${local.review_id} remains below for blockers, protection overlap, provenance and download.`);
+    }
     lines.push(review.scope, review.plan.estimate.text, review.recovery);
     return lines.join('\n\n');
+  }
+
+  renderLocalRegenerationReview(local) {
+    const details = document.createElement('details');
+    details.className = 'local-regeneration-review';
+    const summary = document.createElement('summary');
+    summary.textContent = local.execution?.selective_available
+      ? 'Local rebuild boundary · ready'
+      : 'Local rebuild boundary · full-world rebuild required';
+    details.appendChild(summary);
+    const addText = (host, className, value) => {
+      const paragraph = document.createElement('p');
+      paragraph.className = className;
+      paragraph.textContent = value;
+      host.appendChild(paragraph);
+      return paragraph;
+    };
+    const footprint = local.requested_footprint || {};
+    const area = editorDisplayUnit('area-km2', footprint.area_km2 || 0, 0);
+    const bounds = footprint.bounds;
+    addText(details, 'local-regeneration-footprint', bounds
+      ? `Authored footprint · ${area} across ${(footprint.cells || 0).toLocaleString()} saved cells · ${bounds.south.toFixed(1)}° to ${bounds.north.toFixed(1)}° latitude · ${bounds.west.toFixed(1)}° to ${bounds.east.toFixed(1)}° longitude${bounds.crosses_antimeridian ? ' across the date line' : ''}.`
+      : `Authored footprint · ${area}. Some changed edits have no recoverable saved-grid geometry.`);
+    addText(details, 'local-regeneration-note', footprint.statement || '');
+
+    const dependency = local.dependency_boundary || {};
+    const dependencyDetails = document.createElement('details');
+    const dependencySummary = document.createElement('summary');
+    dependencySummary.textContent = `Affected systems · ${(dependency.systems || []).length}`;
+    dependencyDetails.appendChild(dependencySummary);
+    addText(dependencyDetails, 'local-regeneration-note',
+      dependency.statement || '');
+    const systems = document.createElement('ol');
+    systems.className = 'local-regeneration-systems';
+    for (const system of dependency.systems || []) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong'); name.textContent = system.name;
+      const kind = document.createElement('span'); kind.textContent = system.kind || '';
+      item.append(name, kind); systems.appendChild(item);
+    }
+    dependencyDetails.appendChild(systems); details.appendChild(dependencyDetails);
+
+    const blockers = document.createElement('details');
+    const blockerTitle = document.createElement('summary');
+    blockerTitle.textContent = `What still blocks a safe local solve · ${(local.execution?.blockers || []).length}`;
+    blockers.appendChild(blockerTitle);
+    const blockerList = document.createElement('ul');
+    for (const blocker of local.execution?.blockers || []) {
+      const item = document.createElement('li');
+      const name = document.createElement('strong'); name.textContent = blocker.title;
+      const detail = document.createElement('span'); detail.textContent = blocker.detail;
+      item.append(name, detail); blockerList.appendChild(item);
+    }
+    blockers.appendChild(blockerList); details.appendChild(blockers);
+
+    const protection = local.protections || {};
+    addText(details, 'local-regeneration-protection',
+      `Protected elevation overlaps ${(protection.terrain?.overlap_cells || 0).toLocaleString()} changed-footprint cells. ${protection.statement || ''}`);
+    const provenance = addText(details, 'local-regeneration-provenance',
+      `Evidence ${local.review_id} · revision ${local.provenance?.active_revision || 'unknown'} · ${local.provenance?.algorithm || 'boundary contract'}.`);
+    provenance.title = `Edit SHA-256 ${local.provenance?.edit_digest_sha256 || 'unavailable'}`;
+
+    const download = document.createElement('button');
+    download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
+    download.textContent = 'Download boundary evidence';
+    download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, revision and edit digest as JSON.';
+    download.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([
+        JSON.stringify(local, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a'); link.href = url;
+      link.download = `${local.review_id || 'local-regeneration-boundary'}.json`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    details.appendChild(download);
+    return details;
   }
 
   async applyAndResimulate() {
@@ -2203,6 +2288,10 @@ class MapEditor {
         summary.className = 'sculpt-rebuild-review';
         summary.textContent = description;
         host.appendChild(summary);
+        if (review.local_regeneration) {
+          host.appendChild(this.renderLocalRegenerationReview(
+            review.local_regeneration));
+        }
       }
       if (!await app.requestConfirmation?.({
         eyebrow: 'Rebuild review', title: 'Review and re-simulate this world?',

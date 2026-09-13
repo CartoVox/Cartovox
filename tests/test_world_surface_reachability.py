@@ -167,6 +167,9 @@ HOME = {
     "feature-selection-rename": "MODE:sculpt",
     "feature-selection-reroute": "MODE:sculpt",
     "applied-edits-panel": "MODE:sculpt",
+    "rebuild-drafts-panel": "MODE:sculpt",
+    "btn-build-draft": "NESTED:rebuild-drafts-panel",
+    "btn-refresh-drafts": "NESTED:rebuild-drafts-panel",
 
     # --- render studio ---------------------------------------------------
     "map-document-select": "MODE:render",

@@ -12,12 +12,14 @@ from test_sculpt_review_flow import authored_bytes
 pytestmark=pytest.mark.e2e
 
 
-def install_ready(atlas_page,identifier=None):
+def install_ready(atlas_page,identifier=None,overrides=None):
     identifier=identifier or uuid.uuid4().hex
     source=atlas_page.server.world_dir
     shutil.rmtree(source.parent/'.rebuild-drafts',ignore_errors=True)
     revision=load_manifest(str(source))['active_revision']
-    folder,state,_=drafts.reserve(source,dict(active_revision=revision,override_strategy='append',overrides={}),identifier)
+    folder,state,_=drafts.reserve(source,dict(
+        active_revision=revision,override_strategy='append',
+        overrides=overrides or {}),identifier)
     target=folder/'world';shutil.copytree(source,target)
     with np.load(target/'world_data.npz') as data: fields={key:data[key] for key in data.files}
     fields['elevation']=fields['elevation']+20
@@ -111,6 +113,30 @@ def test_saved_review_survives_reload_and_failed_refresh_can_retry(atlas_page):
     page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
     page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_visible()
+
+
+def test_local_boundary_evidence_survives_in_comparison_draft(atlas_page,tmp_path):
+    page=open_sculpt(atlas_page)
+    state=install_ready(atlas_page,overrides={'elevation_nudges':[{
+        'id':'edit_draft_boundary','mode':'delta','lat':5,'lon':179,
+        'radius_km':650,'delta_m':900}]})
+    before=authored_bytes(atlas_page.server.world_dir)
+    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
+    boundary=page.locator('.rebuild-draft-card .local-regeneration-review')
+    assert 'full-world rebuild required' in boundary.locator(':scope > summary').inner_text()
+    boundary.locator(':scope > summary').click()
+    assert 'across the date line' in boundary.inner_text()
+    boundary.get_by_text('What still blocks a safe local solve',exact=False).click()
+    assert 'Climate crosses the selected boundary' in boundary.inner_text()
+    with page.expect_download() as saved:
+        boundary.get_by_role('button',name='Download boundary evidence',exact=True).click()
+    file=tmp_path/saved.value.suggested_filename;saved.value.save_as(file)
+    evidence=json.loads(file.read_text())
+    assert evidence==state['review']['local_regeneration']
+    page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
+    assert page.locator('.rebuild-draft-card .local-regeneration-review').count()==1
+    assert authored_bytes(atlas_page.server.world_dir)==before
 
 
 def test_spatial_map_selection_download_and_refresh_preserve_review(atlas_page,tmp_path):
