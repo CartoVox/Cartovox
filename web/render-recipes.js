@@ -14,6 +14,7 @@
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const historyTools = typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
   const directionTools = typeof module !== 'undefined' && module.exports ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
+  const showcaseTools = typeof module !== 'undefined' && module.exports ? require('./render-showcase-review.js') : globalThis.AtlasRenderShowcaseReview;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
   //: every recipe and recent composition that uses them.
@@ -147,6 +148,8 @@
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
     appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
+    appearance.showcase_review = showcaseTools.validateReview(
+      appearance.showcase_review, catalog.showcase_briefs || []);
     if (input.base === 'coastline' && input.layers.some(x => ['ocean', 'land', 'biomes', 'realms', 'relief', 'lakes'].includes(x))) {
       throw new Error('Coastline-only recipes cannot include filled layers.');
     }
@@ -158,7 +161,8 @@
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
                    Blob: BlobType, request, requestConfirmation, settings, history,
-                   previewSettings, durable = false, sceneOnly = false}) {
+                   previewSettings, previewBlob, renderSettings,
+                   durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
     function checked(raw, catalog = studio.catalog) {
@@ -215,6 +219,10 @@
         return previewSettings(value);
       },
       message, isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
+        || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
+    const showcaseEditor = showcaseTools.create({document: doc, studio, settings,
+      apply: applyDirectionSettings, previewBlob, renderSettings, message, URL: urls,
+      isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
     let captionBefore = null;
     let captionWorld=null,captionSignature='';
@@ -330,7 +338,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      directionEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
+      directionEditor.render(); showcaseEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -449,7 +457,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init();
+      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -623,7 +631,9 @@
       render();
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
-      setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+      setLabelCatalog: placeEditor.setCatalog,
+      setShowcaseRenders: showcaseEditor.setRenders,
+      dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));

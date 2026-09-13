@@ -2336,6 +2336,40 @@
                     </details>
                     <p id="render-art-direction-status" class="side-note" role="status"></p>
                   </section>
+                  <details id="render-showcase-review-panel" class="render-showcase-review">
+                    <summary><strong>Showcase quality review</strong><span>Compare one map in all three visual directions and retain the evidence</span></summary>
+                    <p class="side-note">Choose the brief that matches this map. Atlas enables its review layers and produces three temporary previews from the same content, so differences come from art direction rather than different geography or artwork.</p>
+                    <div class="render-row">
+                      <label>Map brief <select id="render-showcase-brief"></select></label>
+                      <label>Direction to keep <select id="render-showcase-direction"></select></label>
+                    </div>
+                    <strong id="render-showcase-goal"></strong>
+                    <p id="render-showcase-recommendation" class="side-note"></p>
+                    <ul id="render-showcase-checklist" class="render-showcase-checklist"></ul>
+                    <details>
+                      <summary>What this brief setup changes</summary>
+                      <p id="render-showcase-scope" class="side-note"></p>
+                      <label><input id="render-showcase-objects" type="checkbox" checked> Harmonize editable vector artwork in every comparison</label>
+                    </details>
+                    <div class="btn-row render-showcase-actions">
+                      <button type="button" id="btn-render-showcase-compare" class="btn btn-primary btn-sm">Compare three directions</button>
+                      <button type="button" id="btn-render-showcase-apply" class="btn btn-ghost btn-sm">Apply brief setup</button>
+                    </div>
+                    <p id="render-showcase-status" class="side-note" role="status" aria-live="polite">Compare previews when this map is ready for review.</p>
+                    <div id="render-showcase-gallery" class="render-showcase-gallery" aria-label="Art direction comparison"></div>
+                    <fieldset class="render-showcase-score">
+                      <legend>Review the chosen preview</legend>
+                      <div class="render-row">
+                        <label>Readable at a glance <select id="render-showcase-readability"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
+                        <label>One coherent visual style <select id="render-showcase-coherence"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
+                        <label>Useful at the table <select id="render-showcase-usefulness"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
+                        <label>Verdict <select id="render-showcase-verdict"><option value="needs-work">Needs work</option><option value="ready">Ready</option></select></label>
+                      </div>
+                      <label>Correction note <textarea id="render-showcase-notes" rows="3" maxlength="1200" placeholder="Name the strongest result and the next specific visual correction." required></textarea></label>
+                      <button type="button" id="btn-render-showcase-retain" class="btn btn-primary btn-sm">Retain review and create bundle</button>
+                    </fieldset>
+                    <p id="render-showcase-saved" class="side-note" role="status"></p>
+                  </details>
                   <div class="render-recipe-divider">
                     <strong>Map recipe and reusable settings</strong>
                     <span>Recipes can also change which export layers are included.</span>
@@ -5285,6 +5319,7 @@
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
   <script src="render-art-directions.js"></script>
+  <script src="render-showcase-review.js"></script>
   <script src="render-recipes.js"></script>
   <script src="map-documents.js"></script>
   <script src="render-studio.js"></script>

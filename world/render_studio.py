@@ -2069,6 +2069,23 @@ def readme(manifest: Dict[str, Any]) -> str:
         "How each field was resampled",
         "-" * 28,
     ]
+    review = (manifest.get("appearance") or {}).get("showcase_review")
+    if review:
+        brief = next((item for item in cartography.SHOWCASE_BRIEFS
+                      if item["id"] == review["brief"]), None)
+        ratings = review["ratings"]
+        heading_index = lines.index("How each field was resampled")
+        lines[heading_index:heading_index] = [
+            "Showcase quality review",
+            "-" * 23,
+            f"  Brief: {(brief or {}).get('label', review['brief'])}",
+            f"  Direction: {review['direction']}",
+            f"  Verdict: {review['verdict']}",
+            ("  Scores: readability {readability}/5; coherence {coherence}/5; "
+             "usefulness {usefulness}/5").format(**ratings),
+            f"  Correction note: {review['notes']}",
+            "",
+        ]
     for key, rule in sorted(manifest["resampling"].items()):
         lines.append(f"  {key:<16} {rule}")
     if manifest["honesty"]["invented_detail"]:
@@ -2280,6 +2297,8 @@ def list_renders(world_dir: str) -> List[Dict[str, Any]]:
             "statement": (manifest.get("honesty") or {}).get("statement", ""),
             "simulation": (manifest.get("honesty") or {}).get("simulation", {}),
             "coordinates": manifest.get("coordinates"),
+            "showcase_review": (manifest.get("appearance") or {}).get(
+                "showcase_review"),
             "viewable": not bool(manifest.get("tiled")),
             "bytes": total,
             "modified": os.path.getmtime(manifest_path),
@@ -2307,6 +2326,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "scene_defaults": map_scene.DEFAULT,
         "lighting_defaults": map_lighting.DEFAULT,
         "art_directions": list(cartography.ART_DIRECTIONS),
+        "showcase_briefs": list(cartography.SHOWCASE_BRIEFS),
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }

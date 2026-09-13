@@ -124,17 +124,153 @@ ART_DIRECTIONS = (
     },
 )
 ART_DIRECTION_IDS = tuple(item["id"] for item in ART_DIRECTIONS)
+
+# The six briefs are a durable review contract, not generated artwork.  Each
+# starts from the author's current composition, enables the ingredients a
+# reviewer must be able to judge, and coordinates them with one visual
+# direction.  Objects, captions, assets and saved-world fields remain owned by
+# their existing document.
+SHOWCASE_BRIEFS = (
+    {
+        "id": "continent", "label": "Continental adventure atlas",
+        "context": "world", "recommended_direction": "adventure",
+        "goal": "Explain a whole continent at a glance while preserving routes, names and measured terrain.",
+        "base": "full",
+        "layers": ["ocean", "land", "biomes", "relief", "lakes", "rivers",
+                   "coastline", "mountains", "forests", "roads", "sea_lanes",
+                   "settlements", "landmarks", "labels", "captions",
+                   "scale_bar", "compass", "vignette"],
+        "checklist": [
+            "Landform and biome structure reads before decoration.",
+            "Major routes, settlements and names remain legible at fit-to-window size.",
+            "Map furniture and illustration feel like one intentional visual language.",
+        ],
+    },
+    {
+        "id": "coastal-region", "label": "Coastal region and journey",
+        "context": "world", "recommended_direction": "engraved",
+        "goal": "Make shore, relief, rivers and travel choices clear enough to plan a regional journey.",
+        "base": "full",
+        "layers": ["ocean", "land", "biomes", "relief", "lakes", "rivers",
+                   "coastline", "contours", "roads", "sea_lanes", "borders",
+                   "settlements", "landmarks", "labels", "captions",
+                   "scale_bar", "compass", "vignette"],
+        "checklist": [
+            "Coast, waterways and high ground explain movement through the region.",
+            "Land and sea routes remain distinct from borders and contour lines.",
+            "Labels identify useful destinations without hiding geographic decisions.",
+        ],
+    },
+    {
+        "id": "port-city", "label": "Port city district plan",
+        "context": "local", "recommended_direction": "tabletop",
+        "goal": "Show a playable waterfront district with obvious access, neighbourhood structure and water edge.",
+        "base": "full", "layers": ["scene", "objects", "lighting", "scene_grid", "captions"],
+        "scene": {"canvas": "landscape", "grid": "square", "columns": 40,
+                  "cell_size": 5, "unit": "m", "space": "local"},
+        "starter_light": {"name": "Harbour dusk", "x": 68, "y": 38,
+                          "radius": 32, "intensity": .68, "softness": .82,
+                          "color": "#ffd58a"},
+        "checklist": [
+            "Waterfront, streets and district entrances are immediately understandable.",
+            "Buildings and landmarks form navigable neighbourhoods instead of visual noise.",
+            "Grid, labels and lighting support play without obscuring the map art.",
+        ],
+    },
+    {
+        "id": "wilderness-camp", "label": "Wilderness camp encounter",
+        "context": "local", "recommended_direction": "adventure",
+        "goal": "Create a readable outdoor encounter with cover, paths, camp activity and surrounding terrain.",
+        "base": "full", "layers": ["scene", "objects", "lighting", "scene_grid", "captions"],
+        "scene": {"canvas": "landscape", "grid": "square", "columns": 28,
+                  "cell_size": 5, "unit": "ft", "space": "local"},
+        "starter_light": {"name": "Campfire", "x": 52, "y": 54,
+                          "radius": 19, "intensity": .92, "softness": .72,
+                          "color": "#ffbd62"},
+        "checklist": [
+            "Approaches, cover and open ground create useful encounter choices.",
+            "Vegetation and props vary naturally while preserving a clear camp centre.",
+            "Grid and atmosphere stay readable around the darkest terrain and objects.",
+        ],
+    },
+    {
+        "id": "tavern", "label": "Tavern interior",
+        "context": "local", "recommended_direction": "tabletop",
+        "goal": "Lay out a warm, playable interior with clear rooms, doors, furnishings and circulation.",
+        "base": "full", "layers": ["scene", "objects", "lighting", "scene_grid", "captions"],
+        "scene": {"canvas": "landscape", "grid": "square", "columns": 24,
+                  "cell_size": 5, "unit": "ft", "space": "local"},
+        "starter_light": {"name": "Hearth", "x": 70, "y": 44,
+                          "radius": 27, "intensity": .88, "softness": .78,
+                          "color": "#ffd08a"},
+        "checklist": [
+            "Walls, doors and room purposes read before small furnishings.",
+            "Furniture leaves believable movement and encounter space.",
+            "Warm lighting adds mood while doorways, grid cells and labels remain clear.",
+        ],
+    },
+    {
+        "id": "ruin", "label": "Explorable ruin",
+        "context": "local", "recommended_direction": "engraved",
+        "goal": "Present broken structure, hazards and multiple routes as a legible exploration map.",
+        "base": "full", "layers": ["scene", "objects", "lighting", "scene_grid", "captions"],
+        "scene": {"canvas": "square", "grid": "square", "columns": 30,
+                  "cell_size": 5, "unit": "ft", "space": "local"},
+        "starter_light": {"name": "Moon breach", "x": 35, "y": 30,
+                          "radius": 30, "intensity": .72, "softness": .86,
+                          "color": "#c9dbff"},
+        "checklist": [
+            "Intact and collapsed structure are distinguishable without a legend.",
+            "Routes, hazards and points of interest support more than one approach.",
+            "Texture and darkness create age without swallowing grid or geometry.",
+        ],
+    },
+)
+SHOWCASE_BRIEF_IDS = tuple(item["id"] for item in SHOWCASE_BRIEFS)
+SHOWCASE_REVIEW_CRITERIA = ("readability", "coherence", "usefulness")
+
 DEFAULTS = {
     "art_direction": "custom", "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
-    "reference": None,
+    "reference": None, "showcase_review": None,
     "lighting": {"enabled": False, "darkness": .45, "shade": "#172033", "lights": []},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
                        "opacity": 1, "blend": "normal", "masks": []}],
 }
+
+
+def clean_showcase_review(value):
+    """Validate the small quality record retained with a reviewed render."""
+    if value is None:
+        return None
+    keys = {"version", "brief", "direction", "verdict", "ratings", "notes"}
+    if not isinstance(value, dict) or set(value) != keys or value.get("version") != 1:
+        raise ValueError("invalid showcase review")
+    if value.get("brief") not in SHOWCASE_BRIEF_IDS:
+        raise ValueError("unknown showcase brief")
+    if value.get("direction") not in ART_DIRECTION_IDS:
+        raise ValueError("unknown showcase art direction")
+    if value.get("verdict") not in ("ready", "needs-work"):
+        raise ValueError("unknown showcase verdict")
+    ratings = value.get("ratings")
+    if not isinstance(ratings, dict) or set(ratings) != set(SHOWCASE_REVIEW_CRITERIA):
+        raise ValueError("showcase review needs all three ratings")
+    clean_ratings = {}
+    for criterion in SHOWCASE_REVIEW_CRITERIA:
+        rating = ratings[criterion]
+        if isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5:
+            raise ValueError("showcase ratings must be whole numbers from 1 to 5")
+        clean_ratings[criterion] = rating
+    notes = value.get("notes")
+    if (not isinstance(notes, str) or not notes.strip() or len(notes) > 1200
+            or any(ord(character) < 32 and character not in "\n\t" for character in notes)):
+        raise ValueError("showcase correction notes must contain 1–1200 printable characters")
+    return {"version": 1, "brief": value["brief"],
+            "direction": value["direction"], "verdict": value["verdict"],
+            "ratings": clean_ratings, "notes": notes.strip()}
 
 
 def _recipe(identifier, label, note, layers, **appearance):
@@ -258,6 +394,7 @@ def clean_appearance(value, layer_ids):
     result["lighting"] = clean_lighting(result["lighting"])
     result["label_layout"] = clean_label_layout(result["label_layout"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
+    result["showcase_review"] = clean_showcase_review(result["showcase_review"])
     return result
 
 

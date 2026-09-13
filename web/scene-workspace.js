@@ -18,6 +18,7 @@ window.AtlasSceneWorkspace = {init() {
   }
   const appearance = editor.querySelector('.render-appearance');
   const artDirection = node('render-art-direction-panel');
+  const showcaseReview = node('render-showcase-review-panel');
   const scene = editor.querySelector('.render-scene-controls');
   scene.id = 'scene-canvas-settings';
   const canvasGuide = scene.querySelector('.side-note');
@@ -31,7 +32,7 @@ window.AtlasSceneWorkspace = {init() {
   const layerNotes = [];
   for (let item = layers.previousElementSibling; item && item !== appearance; item = item.previousElementSibling) layerNotes.unshift(item);
   layerNotes.push(layers);
-  const look = group('scene-look', 'Layers and appearance', [artDirection, appearance, ...layerNotes],
+  const look = group('scene-look', 'Layers and appearance', [artDirection, showcaseReview, appearance, ...layerNotes],
     'Drawing layers organize your objects. Export layers decide which ingredients appear in the finished image.');
   appearance.open = false; composition.insertBefore(look, objects);
   objects.id = 'scene-draw';

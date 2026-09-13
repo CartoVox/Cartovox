@@ -1,0 +1,259 @@
+/* Six matched authoring briefs with retained, comparable quality evidence. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasRenderShowcaseReview = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+  const directionTools = typeof module !== 'undefined' && module.exports
+    ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
+  const ids = ['continent', 'coastal-region', 'port-city', 'wilderness-camp', 'tavern', 'ruin'];
+  const criteria = ['readability', 'coherence', 'usefulness'];
+  const clone = value => JSON.parse(JSON.stringify(value));
+
+  function validateCatalog(value, layerIds = [], directionIds = directionTools.ids) {
+    if (!Array.isArray(value) || value.length !== ids.length) throw Error('Showcase briefs are unavailable.');
+    const seen = new Set();
+    return value.map(raw => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)
+          || !ids.includes(raw.id) || seen.has(raw.id)
+          || typeof raw.label !== 'string' || !raw.label
+          || !['world', 'local'].includes(raw.context)
+          || !directionIds.includes(raw.recommended_direction)
+          || typeof raw.goal !== 'string' || !raw.goal
+          || typeof raw.base !== 'string' || !raw.base
+          || !Array.isArray(raw.layers) || !raw.layers.length
+          || raw.layers.some(id => !layerIds.includes(id))
+          || !Array.isArray(raw.checklist) || raw.checklist.length !== 3
+          || raw.checklist.some(item => typeof item !== 'string' || !item)) {
+        throw Error('Invalid showcase brief catalog.');
+      }
+      seen.add(raw.id);
+      return clone(raw);
+    });
+  }
+
+  function validateReview(value, briefs) {
+    if (value == null) return null;
+    const keys = ['brief', 'direction', 'notes', 'ratings', 'verdict', 'version'];
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+        || Object.keys(value).sort().join('|') !== keys.join('|') || value.version !== 1) {
+      throw Error('Invalid showcase review.');
+    }
+    const briefIds = Array.isArray(briefs) ? briefs.map(item => item.id) : ids;
+    if (!briefIds.includes(value.brief)) throw Error('Unknown showcase brief.');
+    if (!directionTools.ids.includes(value.direction)) throw Error('Unknown showcase art direction.');
+    if (!['ready', 'needs-work'].includes(value.verdict)) throw Error('Choose Ready or Needs work.');
+    if (!value.ratings || typeof value.ratings !== 'object' || Array.isArray(value.ratings)
+        || Object.keys(value.ratings).sort().join('|') !== [...criteria].sort().join('|')) {
+      throw Error('Score all three showcase criteria.');
+    }
+    const ratings = {};
+    for (const key of criteria) {
+      const score = value.ratings[key];
+      if (!Number.isInteger(score) || score < 1 || score > 5) throw Error('Showcase scores must be whole numbers from 1 to 5.');
+      ratings[key] = score;
+    }
+    if (typeof value.notes !== 'string' || !value.notes.trim() || value.notes.length > 1200
+        || [...value.notes].some(character => character.charCodeAt(0) < 32 && !['\n', '\t'].includes(character))) {
+      throw Error('Write a correction note of 1–1200 printable characters.');
+    }
+    return {version: 1, brief: value.brief, direction: value.direction,
+      verdict: value.verdict, ratings, notes: value.notes.trim()};
+  }
+
+  function compose(settings, brief, direction, catalog, restyleObjects = true) {
+    if (!settings || !brief || !catalog) throw Error('Choose a showcase brief.');
+    const layerIds = catalog.layers.map(item => item.id);
+    if (!brief.layers.every(id => layerIds.includes(id))) throw Error('This showcase uses unavailable layers.');
+    let result = clone(settings);
+    result.base = brief.base;
+    result.layers = [...brief.layers];
+    result = directionTools.compose(result, direction, brief.context, restyleObjects);
+    result.appearance.showcase_review = null;
+    if (brief.context === 'local') {
+      result.appearance.scene = {...result.appearance.scene, ...clone(brief.scene || {}), space: 'local'};
+      if (brief.starter_light) {
+        const lighting = result.appearance.lighting ||= {enabled: false, darkness: .45, shade: '#172033', lights: []};
+        lighting.enabled = true;
+        if (!lighting.lights.length) lighting.lights = [{...clone(brief.starter_light), id: `showcase-${brief.id}`}];
+      }
+    }
+    return result;
+  }
+
+  function create({document: doc, studio, settings, apply, previewBlob, renderSettings,
+                   message, isLocal, URL: urls}) {
+    const node = id => doc.getElementById(id);
+    const listeners = [];
+    const previewUrls = new Map();
+    let chosenBrief = '';
+    let chosenDirection = '';
+    let renders = [];
+    let alive = true;
+    let compareVersion = 0;
+    function listen(id, event, handler) {
+      const target = node(id); if (!target) return;
+      target.addEventListener(event, handler); listeners.push([target, event, handler]);
+    }
+    function definitions() {
+      return validateCatalog(studio.catalog?.showcase_briefs || [],
+        (studio.catalog?.layers || []).map(item => item.id),
+        (studio.catalog?.art_directions || []).map(item => item.id));
+    }
+    function available() {
+      const context = isLocal() ? 'local' : 'world';
+      return definitions().filter(item => item.context === context);
+    }
+    function selectedBrief() {
+      return available().find(item => item.id === node('render-showcase-brief')?.value);
+    }
+    function selectedDirection() {
+      const id = chosenDirection || node('render-showcase-direction')?.value;
+      return directionTools.validateCatalog(studio.catalog?.art_directions || [])
+        .find(item => item.id === id);
+    }
+    function option(select, value, label) {
+      const item = doc.createElement('option'); item.value = value; item.textContent = label; select.append(item);
+    }
+    function revokePreviews() {
+      if (urls?.revokeObjectURL) for (const url of previewUrls.values()) urls.revokeObjectURL(url);
+      previewUrls.clear();
+      node('render-showcase-gallery')?.replaceChildren();
+    }
+    function briefStatus() {
+      const brief = selectedBrief();
+      if (!brief) return;
+      const matches = renders.filter(item => item.showcase_review?.brief === brief.id);
+      const current = studio.appearance?.showcase_review;
+      const saved = node('render-showcase-saved');
+      if (saved) saved.textContent = matches.length
+        ? `${matches.length} retained ${brief.label} output${matches.length === 1 ? '' : 's'} for this map. Latest: ${matches[0].showcase_review.direction}, ${matches[0].showcase_review.verdict === 'ready' ? 'ready' : 'needs work'}.`
+        : `No retained ${brief.label} output for this map yet.`;
+      if (current?.brief === brief.id) {
+        node('render-showcase-verdict').value = current.verdict;
+        node('render-showcase-notes').value = current.notes;
+        for (const key of criteria) node(`render-showcase-${key}`).value = current.ratings[key];
+        chosenDirection = current.direction;
+        node('render-showcase-direction').value = chosenDirection;
+      }
+    }
+    function describe() {
+      const brief = selectedBrief(); if (!brief) return;
+      chosenBrief = brief.id;
+      node('render-showcase-goal').textContent = brief.goal;
+      const checklist = node('render-showcase-checklist'); checklist.replaceChildren();
+      for (const text of brief.checklist) { const item = doc.createElement('li'); item.textContent = text; checklist.append(item); }
+      const layers = brief.layers.map(id => studio.catalog.layers.find(item => item.id === id)?.label || id);
+      node('render-showcase-scope').textContent = brief.context === 'local'
+        ? `Sets ${brief.scene.canvas} scene proportions, ${brief.scene.columns} ${brief.scene.grid}-grid columns, ${brief.scene.cell_size} ${brief.scene.unit} per cell, and enables ${layers.join(', ')}. Existing artwork, captions and lights stay editable; one starter light is added only when none exists.`
+        : `Uses ${brief.base} starting style and enables ${layers.join(', ')}. Saved geography, authored artwork, captions, textures and positions stay intact; unavailable saved-world ingredients are reported before export.`;
+      if (!chosenDirection) chosenDirection = brief.recommended_direction;
+      node('render-showcase-direction').value = chosenDirection;
+      node('render-showcase-recommendation').textContent = `Suggested starting direction: ${studio.catalog.art_directions.find(item => item.id === brief.recommended_direction)?.label || brief.recommended_direction}. Compare all three before deciding.`;
+      briefStatus();
+    }
+    function render() {
+      const panel = node('render-showcase-review-panel');
+      if (!panel || !studio.catalog) return;
+      let briefs;
+      try { briefs = available(); }
+      catch (error) { panel.hidden = true; message(error.message); return; }
+      panel.hidden = false;
+      const select = node('render-showcase-brief');
+      const previous = chosenBrief || studio.appearance?.showcase_review?.brief;
+      select.replaceChildren();
+      for (const brief of briefs) option(select, brief.id, brief.label);
+      chosenBrief = briefs.some(item => item.id === previous) ? previous : briefs[0]?.id || '';
+      select.value = chosenBrief;
+      const direction = node('render-showcase-direction');
+      const priorDirection = chosenDirection || studio.appearance?.showcase_review?.direction;
+      direction.replaceChildren();
+      for (const item of directionTools.validateCatalog(studio.catalog.art_directions)) option(direction, item.id, item.label);
+      const brief = briefs.find(item => item.id === chosenBrief);
+      chosenDirection = directionTools.ids.includes(priorDirection) ? priorDirection : brief?.recommended_direction || directionTools.ids[0];
+      direction.value = chosenDirection;
+      describe();
+    }
+    function proposal() {
+      const brief = selectedBrief(), direction = selectedDirection();
+      return compose(settings(), brief, direction, studio.catalog, node('render-showcase-objects').checked);
+    }
+    async function compare() {
+      const button = node('btn-render-showcase-compare');
+      const status = node('render-showcase-status');
+      const brief = selectedBrief();
+      if (!brief || typeof previewBlob !== 'function' || !urls?.createObjectURL) return;
+      const version = ++compareVersion;
+      const snapshot = settings();
+      button.disabled = true; status.textContent = 'Drawing three comparable previews…'; revokePreviews();
+      try {
+        const gallery = node('render-showcase-gallery');
+        for (const direction of directionTools.validateCatalog(studio.catalog.art_directions)) {
+          const blob = await previewBlob(compose(snapshot, brief, direction, studio.catalog,
+            node('render-showcase-objects').checked));
+          if (!alive || version !== compareVersion) return;
+          const url = urls.createObjectURL(blob); previewUrls.set(direction.id, url);
+          const card = doc.createElement('label'); card.className = 'render-showcase-card';
+          const image = doc.createElement('img'); image.src = url;
+          image.alt = `${brief.label} preview in ${direction.label}`;
+          const choice = doc.createElement('input'); choice.type = 'radio'; choice.name = 'render-showcase-preview';
+          choice.value = direction.id; choice.checked = direction.id === chosenDirection;
+          const title = doc.createElement('strong'); title.textContent = direction.label;
+          const note = doc.createElement('span'); note.textContent = direction.note;
+          card.append(image, choice, title, note); gallery.append(card);
+        }
+        status.textContent = 'Three temporary previews use the same content, brief and layers. Choose one below, score it, then retain the review.';
+      } catch (error) {
+        if (alive && version === compareVersion) status.textContent = error.message;
+      } finally { if (alive && version === compareVersion) button.disabled = false; }
+    }
+    function applyBrief() {
+      try {
+        const brief = selectedBrief();
+        apply(proposal(), `apply ${brief.label.toLowerCase()} brief`);
+        message(`${brief.label} setup applied. Undo restores the previous composition.`);
+      } catch (error) { message(error.message); }
+    }
+    async function retain() {
+      const button = node('btn-render-showcase-retain');
+      try {
+        const brief = selectedBrief();
+        const review = validateReview({version: 1, brief: brief.id,
+          direction: selectedDirection().id,
+          verdict: node('render-showcase-verdict').value,
+          ratings: Object.fromEntries(criteria.map(key => [key, Number(node(`render-showcase-${key}`).value)])),
+          notes: node('render-showcase-notes').value}, definitions());
+        const value = proposal(); value.appearance.showcase_review = review;
+        button.disabled = true;
+        apply(value, `retain ${brief.label.toLowerCase()} review`);
+        await renderSettings(value);
+        node('render-showcase-status').textContent = 'Review saved with the map. The retained render bundle is being created; its manifest includes the scores and correction note.';
+      } catch (error) { message(error.message); }
+      finally { if (alive) button.disabled = false; }
+    }
+    function init() {
+      alive = true;
+      listen('render-showcase-brief', 'change', () => {
+        chosenDirection = selectedBrief()?.recommended_direction || '';
+        node('render-showcase-notes').value = '';
+        revokePreviews(); describe();
+      });
+      listen('render-showcase-direction', 'change', event => {
+        chosenDirection = event.target.value;
+        const choice = node('render-showcase-gallery')?.querySelector?.(`input[value="${chosenDirection}"]`);
+        if (choice) choice.checked = true;
+      });
+      listen('render-showcase-gallery', 'change', event => {
+        const choice = event.target.closest?.('input[type="radio"]');
+        if (!choice) return; chosenDirection = choice.value; node('render-showcase-direction').value = chosenDirection;
+      });
+      listen('btn-render-showcase-compare', 'click', compare);
+      listen('btn-render-showcase-apply', 'click', applyBrief);
+      listen('btn-render-showcase-retain', 'click', retain);
+    }
+    return {init, render, compose, setRenders(value) { renders = Array.isArray(value) ? value : []; briefStatus(); },
+      dispose() { alive = false; compareVersion += 1; revokePreviews(); listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler)); }};
+  }
+  return {ids, criteria, validateCatalog, validateReview, compose, create};
+}));

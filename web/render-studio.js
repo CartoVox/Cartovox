@@ -52,6 +52,8 @@
         sceneOnly: Boolean(context.sceneOnly),
         requestConfirmation: context.requestConfirmation, settings: payload,
         history: commandHistory, previewSettings: value => runPreview(value),
+        previewBlob: value => requestPreviewBlob(value),
+        renderSettings: value => startBundle(value),
       });
       const documents = globalThis.AtlasMapDocuments?.create({
         ownerLabel: context.sceneOnly ? 'scene' : 'world',
@@ -428,6 +430,20 @@
         studio.previewUrl = null;
       }
 
+      async function requestPreviewBlob(settingsOverride) {
+        const worldId = state.activeWorldId;
+        if (!worldId) throw new Error('Open a map before drawing a showcase preview.');
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
+          { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(settingsOverride || payload()) });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || 'the preview could not be drawn');
+        }
+        return response.blob();
+      }
+
       async function runPreview(settingsOverride = null) {
         const button = doc.getElementById?.('btn-render-preview');
         const image = doc.getElementById?.('render-preview-img');
@@ -441,15 +457,7 @@
         const previous = button.textContent;
         button.textContent = 'Drawing…';
         try {
-          const response = await request(
-            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
-            { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: requestedSettings });
-          if (!response.ok) {
-            const data = await response.json().catch(() => ({}));
-            throw new Error(data.error || 'the preview could not be drawn');
-          }
-          const blob = await response.blob();
+          const blob = await requestPreviewBlob(JSON.parse(requestedSettings));
           if (!currentWorld(version, previewVersion, worldId)
               || JSON.stringify(payload()) !== editorSettings) return false;
           revokePreview();
@@ -472,7 +480,7 @@
         }
       }
 
-      async function startBundle() {
+      async function startBundle(settingsOverride = null) {
         const progress = doc.getElementById?.('render-progress');
         const worldId = state.activeWorldId;
         if (!worldId || !progress) return;
@@ -482,17 +490,19 @@
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
             { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload()) });
+              body: JSON.stringify(settingsOverride || payload()) });
           const data = await response.json();
           if (!response.ok) {
             throw new Error(data.error || 'the render could not start');
           }
           if (!currentWorld(version, renderVersion, worldId)) return;
           pollJob(worldId);
+          return data;
         } catch (error) {
           if (currentWorld(version, renderVersion, worldId)) {
             progress.textContent = error.message;
           }
+          if (settingsOverride) throw error;
         }
       }
 
@@ -555,6 +565,7 @@
           if (!currentWorld(version, listVersion, worldId)) return [];
           host.innerHTML = '';
           const renders = data.renders || [];
+          recipes?.setShowcaseRenders?.(renders);
           studio.renders = new Map(renders.map(entry => [entry.name, entry]));
           renders.forEach((entry) => {
             const row = doc.createElement('div');
@@ -567,6 +578,12 @@
             small.textContent = `${entry.layers.length} layers · `
               + `${(entry.bytes / 1e6).toFixed(1)} MB`
               + (entry.tiled ? ' · tiled' : '');
+            if (entry.showcase_review) {
+              const brief = studio.catalog?.showcase_briefs?.find(
+                item => item.id === entry.showcase_review.brief);
+              small.textContent += ` · Reviewed ${brief?.label || entry.showcase_review.brief}`
+                + ` · ${entry.showcase_review.verdict === 'ready' ? 'ready' : 'needs work'}`;
+            }
             label.appendChild(doc.createElement('br'));
             label.appendChild(small);
             const download = doc.createElement('a');
