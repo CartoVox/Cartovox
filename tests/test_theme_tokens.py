@@ -1,4 +1,4 @@
-"""The Atlas Dark token set, and the contrast it is required to meet.
+"""The CartoVox Dark token set, and the contrast it is required to meet.
 
 Phase 2 of the App settings plan made the interface themeable without adding a
 theme: semantic tokens, a relative type scale, and density-bearing spacing, all
@@ -6,7 +6,7 @@ landed against the existing appearance so the refactor could be reviewed on its
 own. These tests hold the three things that would otherwise rot quietly.
 
 1. Every token a theme must define is defined. A second theme that omits one
-   inherits Atlas Dark's value and looks nearly right, which is worse than
+   inherits CartoVox Dark's value and looks nearly right, which is worse than
    looking wrong.
 2. Every text colour clears WCAG AA against every surface it can sit on. The
    contrast is computed here rather than asserted as a remembered number.
@@ -149,15 +149,15 @@ def _root_block(source):
     return source[start:source.index("\n}", start)]
 
 
-#: Every built-in theme, as the selector that switches it on. Atlas Dark is the
+#: Every built-in theme, as the selector that switches it on. CartoVox Dark is the
 #: base `:root`; anything else layers over it.
 THEME_SELECTORS = {
-    "atlas-dark": ":root {",
+    "cartovox-dark": ":root {",
     "parchment-light": ':root[data-app-theme="parchment-light"]',
 }
 
 
-def _tokens(theme="atlas-dark"):
+def _tokens(theme="cartovox-dark"):
     values = {}
     for name in CHROME_SHEETS:
         source = (WEB / name).read_text(encoding="utf-8")
@@ -165,7 +165,7 @@ def _tokens(theme="atlas-dark"):
             continue
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", _root_block(source)):
             values[match.group(1)] = match.group(2).strip()
-    if theme != "atlas-dark":
+    if theme != "cartovox-dark":
         marker = THEME_SELECTORS[theme]
         start = STYLES.index(marker)
         overrides = STYLES[start:STYLES.index("\n}", start)]
@@ -271,7 +271,7 @@ class ContrastTests(unittest.TestCase):
 
     def test_the_inverse_ink_is_measured_against_the_accent_it_sits_on(self):
         # It reads as a failure against the surfaces because it is never used
-        # on one: it is the label on the accent. In Atlas Dark that means dark
+        # on one: it is the label on the accent. In CartoVox Dark that means dark
         # text on brass; in Parchment Light the accent goes dark and this goes
         # pale. The pairing is what has to hold, not the direction.
         for theme in THEME_SELECTORS:
@@ -302,7 +302,7 @@ class ParchmentLightTests(unittest.TestCase):
                       + ["--ink-inverse", "--line", "--line-strong",
                          "--accent-dim", "--accent-line", "--focus-ring"]):
             self.assertIn(f"{token}:", self.block,
-                          f"{token} would inherit its Atlas Dark value")
+                          f"{token} would inherit its CartoVox Dark value")
 
     def test_it_defines_its_own_shadows_instead_of_reusing_black_ones(self):
         # Black shadow on paper reads as dirt.
@@ -418,7 +418,7 @@ class MapDockContrastTests(unittest.TestCase):
         # The same rule the scrims live under: a theme that recoloured these
         # would put the panel's text back on the wrong side of its surface.
         for theme, marker in THEME_SELECTORS.items():
-            if theme == "atlas-dark":
+            if theme == "cartovox-dark":
                 continue
             start = STYLES.index(marker)
             block = STYLES[start:STYLES.index("\n}", start)]
@@ -488,7 +488,7 @@ class MapDockContrastTests(unittest.TestCase):
         self.assertIn("color-scheme: dark", body)
 
     def test_the_dock_ramp_is_the_dark_ramp_exactly(self):
-        """Aliasing must not be a redesign: Atlas Dark has to be unchanged."""
+        """Aliasing must not be a redesign: CartoVox Dark has to be unchanged."""
         tokens = _tokens()
         for token in DOCK_FILLS:
             themed = token.replace("--dock-", "--", 1)
@@ -498,7 +498,7 @@ class MapDockContrastTests(unittest.TestCase):
 
     def test_no_theme_may_redefine_the_dock_ramp(self):
         for theme, marker in THEME_SELECTORS.items():
-            if theme == "atlas-dark":
+            if theme == "cartovox-dark":
                 continue
             start = STYLES.index(marker)
             block = STYLES[start:STYLES.index("\n}", start)]

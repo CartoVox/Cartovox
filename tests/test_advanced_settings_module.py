@@ -84,7 +84,7 @@ def test_recipe_selection_resolves_to_real_preset_and_unknown_values_are_dropped
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_disclosure_state_is_restored_and_each_toggle_is_persisted():
     result = _run("""
-      saved.set('atlasStudio.openSettingsGroups',JSON.stringify(['physical']));
+      saved.set('cartovox.openSettingsGroups',JSON.stringify(['physical']));
       const disclosure=node('physical');disclosure.dataset.settingsGroup='physical';
       body.querySelectorAll=selector=>selector==='[data-settings-group]'?[disclosure]:[];
       state.settingsSchema=[{id:'physical',name:'Physical',fields:[]}];
@@ -94,7 +94,7 @@ def test_disclosure_state_is_restored_and_each_toggle_is_persisted():
         && body.innerHTML.includes('open');
       disclosure.open=false;disclosure.listeners.toggle();
       process.stdout.write(JSON.stringify({opened,
-        stored:JSON.parse(saved.get('atlasStudio.openSettingsGroups'))}));
+        stored:JSON.parse(saved.get('cartovox.openSettingsGroups'))}));
     """)
     assert result == {"opened": True, "stored": []}
 

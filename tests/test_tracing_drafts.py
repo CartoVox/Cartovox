@@ -14,7 +14,7 @@ from studio_routes.actions import dispatch_action_route
 def draft():
     stream = io.BytesIO()
     Image.new('RGB', (64, 32), (70, 110, 150)).save(stream, format='PNG')
-    return dict(format='atlas-tracing-draft', version=1, name='Map with an unfinished coast',
+    return dict(format='cartovox-tracing-draft', version=1, name='Map with an unfinished coast',
                 source_width=64, source_height=32,
                 source_data_url='data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode(),
                 land_mask_data_url='', polygons=[{'kind': 'land', 'points': [[1, 2], [20, 2], [20, 25]]}],

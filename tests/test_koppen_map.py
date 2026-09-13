@@ -1,4 +1,4 @@
-"""Conventional Köppen codes derived from Atlas's saved climate contract."""
+"""Conventional Köppen codes derived from CartoVox's saved climate contract."""
 
 import numpy as np
 

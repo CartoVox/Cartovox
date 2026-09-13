@@ -1,5 +1,5 @@
 /*
- * Atlas Studio app preferences.
+ * CartoVox app preferences.
  *
  * How the installation looks and behaves — not what a world is. Nothing in
  * here may reach a saved world's geography, configuration, canon, or exported
@@ -15,11 +15,11 @@
  *
  *   1. Fall back per field, never by discarding the record. One bad value
  *      should cost the author that value, not every choice they ever made.
- *   2. Keep unknown keys. A record written by a newer Atlas must survive a
+ *   2. Keep unknown keys. A record written by a newer CartoVox must survive a
  *      round trip through an older one rather than being quietly truncated.
  *   3. Never let storage stop the app. Private browsing, a full quota, and a
  *      fallback origin all present as a throwing localStorage, and none of
- *      them is a reason Atlas cannot open.
+ *      them is a reason CartoVox cannot open.
  */
 (function (root, factory) {
   'use strict';
@@ -29,33 +29,33 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const STORAGE_KEY = 'atlasStudio.appPreferences.v1';
+  const STORAGE_KEY = 'cartovox.appPreferences.v1';
   const SCHEMA_VERSION = 1;
   const CHANGE_EVENT = 'atlas:preferences-changed';
 
   /* The allowed values, in one place. The inline first-paint bootstrap in
      index.html necessarily restates these — it runs before this file loads —
      so a test compares the two and fails if they drift apart. */
-  const THEMES = Object.freeze(['atlas-dark', 'parchment-light', 'system']);
+  const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
   const MOTIONS = Object.freeze(['system', 'reduced']);
   const UNIT_SYSTEMS = Object.freeze(['metric', 'imperial']);
   const STARTUPS = Object.freeze(['library', 'create', 'resume']);
 
-  /* Only Atlas Dark has a token set today; Parchment Light is designed in
+  /* Only CartoVox Dark has a token set today; Parchment Light is designed in
      Phase 3. The schema accepts it now so the record does not need a migration
      when the tokens land, and the resolved value is reported honestly in the
      meantime. */
   const THEME_COLORS = Object.freeze({
-    'atlas-dark': '#131417',
+    'cartovox-dark': '#131417',
     'parchment-light': '#f4ece0',
   });
 
   const DEFAULTS = Object.freeze({
     version: SCHEMA_VERSION,
     appearance: Object.freeze({
-      theme: 'atlas-dark',
+      theme: 'cartovox-dark',
       density: 'comfortable',
       textScale: 1,
       motion: 'system',
@@ -111,7 +111,7 @@
   }
 
   /* Unknown keys are carried through rather than dropped: a record written by
-     a newer Atlas must survive being opened by an older one. Known keys are
+     a newer CartoVox must survive being opened by an older one. Known keys are
      replaced by their normalised value; the section objects themselves are
      rebuilt so a caller cannot hold a reference into our state. */
   function normalizeSection(name, raw, fallback) {
@@ -175,10 +175,10 @@
      it was read. */
   function resolveTheme(theme, prefersDark) {
     if (theme === 'system') {
-      return prefersDark === false ? 'parchment-light' : 'atlas-dark';
+      return prefersDark === false ? 'parchment-light' : 'cartovox-dark';
     }
-    return pick(THEMES, theme, 'atlas-dark') === 'parchment-light'
-      ? 'parchment-light' : 'atlas-dark';
+    return pick(THEMES, theme, 'cartovox-dark') === 'parchment-light'
+      ? 'parchment-light' : 'cartovox-dark';
   }
 
   function resolveMotion(motion, prefersReducedMotion) {
@@ -193,7 +193,7 @@
   }
 
   function themeColor(resolvedTheme) {
-    return THEME_COLORS[resolvedTheme] || THEME_COLORS['atlas-dark'];
+    return THEME_COLORS[resolvedTheme] || THEME_COLORS['cartovox-dark'];
   }
 
   /* --- custom themes -----------------------------------------------------
@@ -207,7 +207,7 @@
      Map scrims are absent because section 7.3 keeps them fixed in every theme,
      and geometry, type and elevation are absent because a theme that could
      move them could hide a control rather than recolour it. */
-  const CUSTOM_THEME_KEY = 'atlasStudio.customThemes.v1';
+  const CUSTOM_THEME_KEY = 'cartovox.customThemes.v1';
   const CUSTOM_THEME_SCHEMA = 1;
   const MAX_CUSTOM_THEMES = 12;
   const MAX_THEME_BYTES = 64 * 1024;
@@ -364,7 +364,7 @@
       if (!CUSTOM_THEME_TOKENS.includes(key)) {
         // Ignored rather than rejected, and said out loud rather than silently.
         notes.push(`${cleanThemeName(key) || 'An unnamed entry'} is not a theme `
-          + 'colour Atlas knows, so it was ignored.');
+          + 'colour CartoVox knows, so it was ignored.');
         return;
       }
       const parsed = parseHex(rawTokens[key]);
@@ -382,7 +382,7 @@
       if (value) resolved[key] = value;
       else if (!tokens[key]) {
         notes.push(`${key} was not given, so the ${base === 'light'
-          ? 'Parchment Light' : 'Atlas Dark'} value is used.`);
+          ? 'Parchment Light' : 'CartoVox Dark'} value is used.`);
       }
     });
 
@@ -557,27 +557,27 @@
     const RESET_KEYS = [
       STORAGE_KEY,
       CUSTOM_THEME_KEY,
-      'atlasStudio.layoutPreferences.v1',
-      'atlasStudio.collapsedPanels.v1',
-      'atlasStudio.workspaceTabs.v1',
-      'atlasStudio.worldPanelCollapsed',
-      'atlasStudio.mapClassesCollapsed',
-      'atlasStudio.worldPlanetVisible',
-      'atlasStudio.openSettingsGroups',
-      'atlasStudio.generationOptions',
-      'atlas.creationChecklist',
-      'atlas.createRoute',
-      'atlas.capabilityTourDismissed.v1',
-      'atlasStudio.commandRecent.v1',
-      'atlasStudio.manuscriptSide.v1',
-      'atlasStudio.manuscriptZoom.v1',
-      'atlasStudio.manuscriptLenses.v1',
-      'atlasStudio.mapMinimap',
-      'atlasStudio.mapGrid',
-      'atlasStudio.dismissedUpdateVersion',
-      'atlasStudio.desktopWelcomeVersion',
-      'atlasStudio.localDiagnosticsEnabled.v1',
-      'atlasStudio.localDiagnostics.v1',
+      'cartovox.layoutPreferences.v1',
+      'cartovox.collapsedPanels.v1',
+      'cartovox.workspaceTabs.v1',
+      'cartovox.worldPanelCollapsed',
+      'cartovox.mapClassesCollapsed',
+      'cartovox.worldPlanetVisible',
+      'cartovox.openSettingsGroups',
+      'cartovox.generationOptions',
+      'cartovox.creationChecklist',
+      'cartovox.createRoute',
+      'cartovox.capabilityTourDismissed.v1',
+      'cartovox.commandRecent.v1',
+      'cartovox.manuscriptSide.v1',
+      'cartovox.manuscriptZoom.v1',
+      'cartovox.manuscriptLenses.v1',
+      'cartovox.mapMinimap',
+      'cartovox.mapGrid',
+      'cartovox.dismissedUpdateVersion',
+      'cartovox.desktopWelcomeVersion',
+      'cartovox.localDiagnosticsEnabled.v1',
+      'cartovox.localDiagnostics.v1',
     ];
 
     const controller = {
@@ -670,7 +670,7 @@
     }
 
     /* Generation defaults are not copied here. They live in the Create header
-       controls, with `atlasStudio.generationOptions` as their mirror, and this
+       controls, with `cartovox.generationOptions` as their mirror, and this
        section drives those same elements — so there is exactly one owner and
        the Create popover updates as a consequence rather than as a second
        write. `GENERATION_BINDINGS` maps a settings input to the control it
@@ -732,7 +732,7 @@
           const data = await response.json();
           appInfo = { name: data.name, version: data.version, mode: 'Browser' };
         } catch (_error) {
-          appInfo = { name: 'Atlas Studio', version: 'unknown', mode: 'Browser' };
+          appInfo = { name: 'CartoVox', version: 'unknown', mode: 'Browser' };
         }
       }
       renderAbout();
@@ -860,7 +860,7 @@
     function copyAppInfo() {
       // Exactly the allowlist in section 5.7: no paths, no beta key, no
       // environment, no world names, nothing authored.
-      const lines = [`${appInfo?.name || 'Atlas Studio'} ${appInfo?.version || ''}`.trim()];
+      const lines = [`${appInfo?.name || 'CartoVox'} ${appInfo?.version || ''}`.trim()];
       aboutRows().forEach(([label, value]) => {
         if (label === 'Version' || label === 'Tester ID') return;
         lines.push(`${label}: ${value}`);
@@ -910,7 +910,7 @@
       const root = doc.documentElement;
       const previous = root.getAttribute('data-app-theme');
       root.setAttribute('data-app-theme',
-        base === 'light' ? 'parchment-light' : 'atlas-dark');
+        base === 'light' ? 'parchment-light' : 'cartovox-dark');
       const computed = context.getComputedStyle(root);
       const tokens = {};
       CUSTOM_THEME_TOKENS.forEach(key => {
@@ -1160,7 +1160,7 @@
       if (note) {
         note.textContent = prefs.appearance.theme === 'system'
           ? `Currently ${controller.resolvedTheme() === 'parchment-light'
-            ? 'Parchment Light' : 'Atlas Dark'}`
+            ? 'Parchment Light' : 'CartoVox Dark'}`
           : 'Matches this computer';
       }
     }
@@ -1330,8 +1330,8 @@
           // The draft has to go too, or `previewDraft` immediately paints the
           // theme back on and the message becomes untrue.
           closeDraft();
-          controller.set({ appearance: { theme: 'atlas-dark' } });
-          report('That theme was in use, so Atlas Dark was restored.');
+          controller.set({ appearance: { theme: 'cartovox-dark' } });
+          report('That theme was in use, so CartoVox Dark was restored.');
         } else {
           if (draft && draft.id === id) closeDraft();
           report('Theme deleted.');
@@ -1375,7 +1375,7 @@
     function exportDraft() {
       const payload = JSON.stringify({
         schemaVersion: CUSTOM_THEME_SCHEMA,
-        app: 'Atlas Studio',
+        app: 'CartoVox',
         id: draft.id, name: draft.name, base: draft.base, tokens: draft.tokens,
       }, null, 2);
       try {
@@ -1508,7 +1508,7 @@
       }
       syncControls();
       say(input.name === 'startup'
-        ? `Atlas will open on ${applied.workspace.startup === 'resume'
+        ? `CartoVox will open on ${applied.workspace.startup === 'resume'
           ? 'the destination you were last using' : input.value}`
         : 'Saved automatically');
     });

@@ -64,7 +64,7 @@ def test_store_sanitizes_records_and_caps_only_authored_slots():
       for(let index=1;index<=27;index+=1)saved.push({id:`recipe-${index}`,
         name:` Recipe ${index} `,preset:'balanced',overrides:{width:index}});
       saved.push({id:'bad',name:'',overrides:null});
-      values.set('atlasStudio.recipes.v1',JSON.stringify(saved));
+      values.set('cartovox.recipes.v1',JSON.stringify(saved));
       const read=controller.readRecipes();
       process.stdout.write(JSON.stringify({length:read.length,first:read[0],
         last:read.at(-1),clean:controller.cleanRecipeName(' a\\u0000  b '),
@@ -101,7 +101,7 @@ def test_draft_waits_for_restore_filters_non_settings_and_disposes_timer():
       const controller=recipeModule.create(base);overrides={width:120,brief_flag:true};
       controller.writeSettingsDraft();const before=values.size;
       await controller.restoreSettingsDraft();controller.writeSettingsDraft();
-      const draft=JSON.parse(values.get('atlasStudio.settingsDraft.v1'));
+      const draft=JSON.parse(values.get('cartovox.settingsDraft.v1'));
       controller.queueSettingsDraft();const pending=[...timers.values()][0];
       controller.dispose();
       process.stdout.write(JSON.stringify({before,draft,pendingDelay:pending.delay,
@@ -123,7 +123,7 @@ def test_pagehide_flushes_the_debounce_and_restored_draft_is_announced():
       const controller=recipeModule.create({...base,window:life});
       await controller.restoreSettingsDraft();overrides={width:144};
       controller.queueSettingsDraft();life.listeners.pagehide();
-      const saved=JSON.parse(values.get('atlasStudio.settingsDraft.v1'));
+      const saved=JSON.parse(values.get('cartovox.settingsDraft.v1'));
       const savedStatus=nodes.get('settings-draft-status').textContent;
       const second=recipeModule.create({...base,window:{}});
       await second.restoreSettingsDraft();
@@ -142,7 +142,7 @@ def test_pagehide_flushes_the_debounce_and_restored_draft_is_announced():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_recipe_applies_preset_before_schema_and_reports_partial_application():
     result = _run("""
-      values.set('atlasStudio.recipes.v1',JSON.stringify([{id:'recipe-1',
+      values.set('cartovox.recipes.v1',JSON.stringify([{id:'recipe-1',
         name:'Coast study',preset:'islands',overrides:{width:144,height:72}}]));
       const controller=recipeModule.create({...base,
         loadSettingsSchema:async options=>{calls.push(['schema',options]);overrides={width:144};}});
@@ -216,7 +216,7 @@ def test_save_keeps_the_whole_sheet_and_export_writes_the_world_recipe_file():
         "a kept map is confirmed again when it is loaded"
     assert saved["world"]["terrain_import"]["drawn"] == {"strokes": 2}
     exported = result["exported"]
-    assert exported["kind"] == "atlas-world-recipe"
+    assert exported["kind"] == "cartovox-world-recipe"
     assert exported["world_name"] == "My recipe" and exported["seed"] == 4471
     assert exported["overrides"] == {"width": 120}
     assert exported["terrain_import"]["data_url"] == "data:image/png;base64,AAAA"
@@ -276,7 +276,7 @@ def test_a_saved_world_recipe_is_applied_whole_and_the_tab_stays_put():
     result = _run(f"""
       const world={json.dumps(WORLD)};
       const applied=[];
-      values.set('atlasStudio.recipes.v1',JSON.stringify([
+      values.set('cartovox.recipes.v1',JSON.stringify([
         {{id:'recipe-1',name:'Whole',preset:'islands',overrides:{{width:144}},world}},
         {{id:'recipe-2',name:'Settings only',preset:'balanced',overrides:{{width:99}}}}]));
       const controller=recipeModule.create({{...base,
@@ -290,7 +290,7 @@ def test_a_saved_world_recipe_is_applied_whole_and_the_tab_stays_put():
     assert result["whole"] is True and result["legacy"] is True
     (call,) = result["applied"]
     assert call["options"] == {"includeSeed": True, "stay": True}
-    assert call["recipe"]["kind"] == "atlas-world-recipe"
+    assert call["recipe"]["kind"] == "cartovox-world-recipe"
     assert call["recipe"]["seed"] == 4471 and call["recipe"]["preset"] == "islands"
     assert call["recipe"]["overrides"] == {"width": 144}
     assert result["selection"] == "recipe-1"
@@ -307,7 +307,7 @@ def test_one_import_routes_by_file_kind_and_keeps_a_world_recipe_in_the_list():
       const controller=recipeModule.create({{...base,
         importWorldRecipe:async(raw,options)=>{{imported.push(options);
           return {{applied:['x'],recipe:{{...raw,overrides:{{width:7}},preset:'islands'}},summary:{{}},notes:[]}};}}}});
-      const worldFile=JSON.stringify({{kind:'atlas-world-recipe',schema_version:1,world_name:'Shared',
+      const worldFile=JSON.stringify({{kind:'cartovox-world-recipe',schema_version:1,world_name:'Shared',
         seed:9,preset:'islands',overrides:{{width:7}},...world}});
       const fromWorld=await controller.importRecipeText(worldFile,'shared.atlas-recipe.json');
       const afterWorld=controller.readRecipes();

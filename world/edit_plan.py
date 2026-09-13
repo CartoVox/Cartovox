@@ -3,7 +3,7 @@
 A world takes thirty to seventy minutes to build. UX5's point is that it should
 then behave like a durable project rather than a disposable result — and the
 thing standing in the way is not that revision is slow, it is that **every edit
-is priced the same**. Atlas re-runs the whole cascade from plate tectonics
+is priced the same**. CartoVox re-runs the whole cascade from plate tectonics
 whether the author raised a mountain or dropped a story pin, and the interface
 says the same sentence either way: *"will rebuild every dependent world layer"*.
 
@@ -76,14 +76,14 @@ def upstream_of(stage_id: str) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# The edit kinds Atlas actually supports
+# The edit kinds CartoVox actually supports
 # ---------------------------------------------------------------------------
 # Every one was read in the code before it was written here, and `evidence`
 # says where to look, because an unsourced claim about a dependency is the kind
 # of thing that rots quietly.
 #
 #: ``needs`` is the earliest stage the edit could possibly affect. ``applied_via``
-#: is what Atlas does about it **today**. Keeping the two apart is the whole
+#: is what CartoVox does about it **today**. Keeping the two apart is the whole
 #: point: a story pin *needs* the lore stage and is *applied by* a full
 #: re-simulation, and an interface that quoted the first as the price would be
 #: telling the author a forty-minute rebuild was instant.
@@ -399,7 +399,7 @@ def _waste_note(entries: Sequence[Mapping[str, Any]], resimulated: bool,
 
     Stated because it is true, and because it is the argument for the work that
     is not done yet. A story pin arrives after the settlements have already
-    been placed, and Atlas still re-solves the plates to apply it. Quoting the
+    been placed, and CartoVox still re-solves the plates to apply it. Quoting the
     cheap price this edit *deserves* would be a lie; saying nothing would hide
     the finding. So it says both.
     """
@@ -414,7 +414,7 @@ def _waste_note(entries: Sequence[Mapping[str, Any]], resimulated: bool,
         "text": (f"Nothing in this batch could have changed the first "
                  f"{len(redone)} stages — everything from "
                  f"{redone[0]['name'].lower()} up to "
-                 f"{redone[-1]['name'].lower()} comes out identical. Atlas "
+                 f"{redone[-1]['name'].lower()} comes out identical. CartoVox "
                  f"re-solves them anyway, because rebuilding from partway "
                  f"through is not built yet."),
     }

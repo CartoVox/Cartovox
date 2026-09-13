@@ -1,13 +1,13 @@
 # Third-party notices
 
-Atlas Studio includes the third-party components listed below. Each is licensed to you
+CartoVox includes the third-party components listed below. Each is licensed to you
 under its own terms, which apply to that component. Where a component's terms conflict
-with the Atlas Studio End User License Agreement (`EULA.md`), that component's terms
+with the CartoVox End User License Agreement (`EULA.md`), that component's terms
 govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**Atlas Studio version:** 0.8.2
+**CartoVox version:** 0.8.2
 **Inventory generated:** 11 September 2026
 
 ---
@@ -19,7 +19,7 @@ This file is incorporated into the End User License Agreement by reference.
 - **Licence** — the terms declared by the component's own distribution metadata.
 - **Full text** — where the complete licence text is retained.
 
-Every component below is redistributed **unmodified**. Atlas Studio does not patch,
+Every component below is redistributed **unmodified**. CartoVox does not patch,
 relicense, or sublicense any of them.
 
 ---
@@ -59,8 +59,8 @@ licence files ship unchanged inside their packages and cover, at least:
 
 The `opencv-python-headless` wheels bundle an FFmpeg build for video I/O. Those FFmpeg
 binaries are distributed under LGPL-2.1-or-later with optional components under
-GPL. Atlas Studio uses OpenCV for image analysis only and does not invoke FFmpeg, but
-the binaries are present in the package. If you redistribute Atlas Studio, or if you
+GPL. CartoVox uses OpenCV for image analysis only and does not invoke FFmpeg, but
+the binaries are present in the package. If you redistribute CartoVox, or if you
 require a build without LGPL/GPL components, replace `opencv-python-headless` with a
 build compiled without FFmpeg.
 
@@ -84,7 +84,7 @@ paid commercial licence. It is not offered under the LGPL.
 
 The GPL-3.0 requires that recipients of a binary be able to obtain the complete
 corresponding source of the combined work under the GPL, and that no further
-restrictions be placed on their GPL rights. **The Atlas Studio End User License
+restrictions be placed on their GPL rights. **The CartoVox End User License
 Agreement's prohibitions on redistribution, resale, and reverse engineering cannot
 lawfully restrict those GPL rights in respect of a Linux build that contains PyQt6.**
 
@@ -171,11 +171,11 @@ The OFL 1.1 requires that the following be preserved. The full text is in the th
 >    The requirement for fonts to remain under this license does not apply to any
 >    document created using the Font Software.
 
-Atlas Studio does not alter the fonts' outlines, names or axes, ships each
+CartoVox does not alter the fonts' outlines, names or axes, ships each
 under this licence in both forms, and does not sell them by themselves. The
 requirement in condition 5 that fonts "must not be distributed under any other license"
 applies to the font files only, and does not extend to maps, documents, or other output
-you create with Atlas Studio.
+you create with CartoVox.
 
 ---
 
@@ -271,4 +271,4 @@ bill of materials at `_internal/build-provenance/sbom.cdx.json`; that SBOM shoul
 the same licence identifiers as this file.
 
 See `docs/reference/licensing.md` for the maintainer checklist and the outstanding
-items that must be closed before Atlas Studio is sold.
+items that must be closed before CartoVox is sold.

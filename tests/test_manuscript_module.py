@@ -141,7 +141,7 @@ def test_word_count_and_draft_keys_are_stable():
     """)
     assert result == {
         "empty": 0, "words": 6, "markdown": 3,
-        "key": "atlasStudio.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
+        "key": "cartovox.manuscriptDraft.v1:w1/Book/One", "delay": 1500,
     }
 
 
@@ -430,8 +430,8 @@ def test_a_server_without_the_routes_is_named_instead_of_a_shrug():
     """)
     assert result == [[
         "failed", "Manuscript change not applied",
-        "The running Atlas Studio server does not know the Manuscript routes. "
-        "Restart Atlas Studio and try again.",
+        "The running CartoVox server does not know the Manuscript routes. "
+        "Restart CartoVox and try again.",
     ]]
 
 
@@ -570,7 +570,7 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
     for name in ("bold", "italic", "heading", "quote", "list", "break", "link", "undo", "redo"):
         assert f'data-format="{name}"' in INDEX, name
     bundle = (WEB / "vendor" / "atlas-editor.min.js").read_text(encoding="utf-8")
-    assert bundle.startswith("/*! Atlas Studio manuscript editor kit.")
+    assert bundle.startswith("/*! CartoVox manuscript editor kit.")
     assert "eval(" not in bundle and "new Function(" not in bundle
 
 
@@ -924,7 +924,7 @@ def test_insights_tab_measures_the_open_chapter_and_keeps_lens_choices():
         const chapter = controller.chapterInsights();
         controller.setLens('rhythm', true);
         controller.setLens('tags', true);
-        const stored = store.get('atlasStudio.manuscriptLenses.v1');
+        const stored = store.get('cartovox.manuscriptLenses.v1');
         controller.onInput({ target: { value: 'Only one line here.' } });
         await runTimers();
         const after = controller.chapterInsights();

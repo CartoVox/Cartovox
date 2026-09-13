@@ -1,5 +1,5 @@
 /*
- * Atlas Studio Lands browser.
+ * CartoVox Lands browser.
  *
  * Physiography is simulation-owned. This module presents the saved natural
  * region gazetteer, loads measured region details, and owns Lands navigation.

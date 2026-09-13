@@ -1,4 +1,4 @@
-/* Atlas Studio World workspace panels, focus mode, and planet visibility. */
+/* CartoVox World workspace panels, focus mode, and planet visibility. */
 (function attachAtlasWorldPanelManager(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function worldPanelManagerModule() {
     'use strict';
 
-    const PLANET_VISIBLE_KEY = 'atlasStudio.worldPlanetVisible';
+    const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
     const MAP_LIBRARY_ID = 'generated-map-library';
     const WORKBENCHES = Object.freeze([
       Object.freeze(['btn-open-sculptor', 'editor-toolbar']),

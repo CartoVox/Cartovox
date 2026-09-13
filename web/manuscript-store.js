@@ -16,8 +16,8 @@
   const { wordCount, formatWords, draftKey, SELECTION_PREFIX, ZOOM_LEVELS, SIDE_TABS, STYLE_DEFAULTS } = Text;
   // Local preferences this module writes; the app-settings ownership table
   // lists them as clearable (see tests/test_app_settings.py).
-  const SIDE_KEY = 'atlasStudio.manuscriptSide.v1';
-  const ZOOM_KEY = 'atlasStudio.manuscriptZoom.v1';
+  const SIDE_KEY = 'cartovox.manuscriptSide.v1';
+  const ZOOM_KEY = 'cartovox.manuscriptZoom.v1';
 
   function create(ctx) {
     const { view, hub, deps } = ctx;
@@ -144,7 +144,7 @@
        Name that rather than shrugging. */
     function describeTransportFailure(status) {
       if (status === 404) {
-        return 'The running Atlas Studio server does not know the Manuscript routes. Restart Atlas Studio and try again.';
+        return 'The running CartoVox server does not know the Manuscript routes. Restart CartoVox and try again.';
       }
       return status
         ? `The server answered ${status} without a readable message.`

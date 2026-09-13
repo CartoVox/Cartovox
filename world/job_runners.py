@@ -183,7 +183,7 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
             extra={"atlas_render": result.get("atlas_render")},
         )
         handle.complete(
-            f"Atlas paused with {remaining} plates remaining"
+            f"CartoVox paused with {remaining} plates remaining"
             if remaining else "All requested atlas plates are ready",
             outputs={"atlas_requested": True,
                      "atlas_render": result.get("atlas_render") or {}})

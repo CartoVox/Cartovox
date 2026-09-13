@@ -1,4 +1,4 @@
-/* Atlas Studio entry-path and author-purpose routing controller. */
+/* CartoVox entry-path and author-purpose routing controller. */
 (function attachAtlasCreateRouting(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function createRoutingModule() {
     'use strict';
 
-    const ROUTE_KEY = 'atlas.createRoute';
+    const ROUTE_KEY = 'cartovox.createRoute';
     const ROUTE_TIMEOUT_MS = 4000;
 
     function create(context = {}) {
@@ -233,7 +233,7 @@
             return null;
           }
           if (elements.note) {
-            elements.note.textContent = 'That answer could not be applied — Atlas Studio '
+            elements.note.textContent = 'That answer could not be applied — CartoVox '
               + 'did not respond. Try again, or skip and set Create up by hand.';
           }
           return null;

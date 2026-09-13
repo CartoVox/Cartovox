@@ -1,10 +1,10 @@
-# Atlas Studio — Fantasy World Generator
+# CartoVox — Fantasy World Generator
 
-**Describe the world you want. Atlas searches for it, simulates its physics, and
+**Describe the world you want. CartoVox searches for it, simulates its physics, and
 hands you an illustrated atlas, a naming system, a history, and a place to write
 the book.**
 
-Most generators give you the first random landmass and wish you luck. Atlas takes
+Most generators give you the first random landmass and wish you luck. CartoVox takes
 a written brief — *three continents around a contested sea*, *a cold world with a
 drowned interior* — searches reproducible seeds against it, and then simulates
 the winner from plate tectonics upward: climate, ocean currents, rivers, biomes,
@@ -39,7 +39,7 @@ what it costs you in time and disk, which most pages bury.
 
 ![The World workspace: map, health score, and measured findings](docs/screenshots/dashboard-world.jpg)
 
-## Getting Atlas Studio
+## Getting CartoVox
 
 Published builds appear on the project's
 [public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
@@ -50,17 +50,17 @@ to you.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `Atlas-Studio-0.8.2-macOS-arm64.dmg` |
-| Windows x64 | `Atlas-Studio-0.8.2-Windows-Setup.exe` |
-| Debian / Ubuntu x64 | `Atlas-Studio-0.8.2-Linux-x64.deb` |
-| Other glibc 2.28 x86-64 | `Atlas-Studio-0.8.2-Linux-x64-glibc2.28-portable.tar.gz` |
+| macOS (Apple Silicon) | `CartoVox-0.8.2-macOS-arm64.dmg` |
+| Windows x64 | `CartoVox-0.8.2-Windows-Setup.exe` |
+| Debian / Ubuntu x64 | `CartoVox-0.8.2-Linux-x64.deb` |
+| Other glibc 2.28 x86-64 | `CartoVox-0.8.2-Linux-x64-glibc2.28-portable.tar.gz` |
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
-never install Atlas Studio from a mirror or a third-party link.
+never install CartoVox from a mirror or a third-party link.
 
-**Updates are always your decision.** Atlas can check whether a newer version
+**Updates are always your decision.** CartoVox can check whether a newer version
 exists, at most once a day, and it will tell you when one does — but installing
 it is a button you press. The application never silently replaces itself, and
 the check sends no world or author data. You can turn the check off entirely and
@@ -72,7 +72,7 @@ shell, the build requirements, and the system libraries Linux needs.
 
 ## What you need
 
-**Atlas Studio is a desktop instrument.** Its complete generation, map
+**CartoVox is a desktop instrument.** Its complete generation, map
 inspection, sculpting, writing, and export workflow is designed for a laptop or
 desktop display with a keyboard and a precise pointer. The responsive mobile
 layout is for reviewing a world and light navigation, not the primary authoring
@@ -104,7 +104,7 @@ workflow.
   finish, and sheet set. It learns from completed builds of the same shape on
   this machine; until then, the current reference bands are 45–100 MiB for
   Quick, 180–360 MiB for Full without illustrated plates, and 337–883 MiB for
-  Full with every publication plate selected. Atlas warns above 500 MiB and
+  Full with every publication plate selected. CartoVox warns above 500 MiB and
   when the upper estimate plus a 1 GiB safety reserve will not fit. Rebuildable
   2×–4× display caches have a separate 512 MiB per-world ceiling. Finished
   Studio projects live in `worlds/`, one-off CLI output defaults to `out/`, and
@@ -176,12 +176,12 @@ deliberate omission on the right, not something 4× removed for you.
 
 ## Why not just use a free generator?
 
-Because a free generator gives you a shape, and Atlas gives you a world you can
+Because a free generator gives you a shape, and CartoVox gives you a world you can
 defend. The differences that matter, in the order they matter:
 
-- **You describe the world; Atlas searches for it.** Constraints you write down
+- **You describe the world; CartoVox searches for it.** Constraints you write down
   are scored and reported honestly. If you ask for three continents around a
-  contested sea and the simulation produces two, Atlas tells you the actual
+  contested sea and the simulation produces two, CartoVox tells you the actual
   count rather than quietly returning the nearest thing.
 - **The geography has a cause.** Plate motions build the ranges; the ranges cast
   the rain shadows; the rain shadows set the biomes; the rivers run downhill to
@@ -199,7 +199,7 @@ defend. The differences that matter, in the order they matter:
 
 ## Known limits
 
-Atlas Studio documents what it does **not** do, at length, in the application
+CartoVox documents what it does **not** do, at length, in the application
 itself. Before you build a story on a number, read
 [known limits](docs/reference/known-limits.md) — it covers the deliberate
 simplifications in climate, erosion, isostasy, soils, and society, and the
@@ -207,13 +207,13 @@ places where an older world will differ from a freshly generated one.
 
 ## Licence
 
-**Atlas Studio is proprietary software.** It is not open source, and it is not
+**CartoVox is proprietary software.** It is not open source, and it is not
 under the MIT Licence. Your use is governed by the
 [End User License Agreement](EULA.md), which you accept on first launch.
 
 In short:
 
-- **Your worlds are yours.** Everything Atlas generates for you — worlds, maps,
+- **Your worlds are yours.** Everything CartoVox generates for you — worlds, maps,
   atlases, gazetteers, chronicles, codex vaults, names, and manuscripts — belongs
   to you. You may publish, print, and **sell** them, including commercially, with
   no royalty and no attribution requirement.

@@ -1,6 +1,6 @@
 """Named point-in-time reveal states for a campaign.
 
-Atlas Studio already tracks *what* a table has discovered: per-feature
+CartoVox already tracks *what* a table has discovered: per-feature
 `revealed_feature_ids`, per-category `visible_lore_categories`, and a
 `player_visible` flag on every track and region. What it could not do is
 remember what that state looked like *last month* — so an author who reveals

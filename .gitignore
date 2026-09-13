@@ -61,6 +61,9 @@ outputs/
 build_history.json
 # storage-policy.json is this machine's display-cache retention preference.
 storage-policy.json
+.cartovox/
+# The pre-rename local data directory. Nothing writes here any more, but
+# existing checkouts still have one and it is not the repository's business.
 .atlas-studio/
 .atlas-private/
 desktop/.build/
@@ -106,7 +109,9 @@ node_modules/
 !web/app-icon-180.png
 !web/app-icon-192.png
 !web/app-icon-512.png
+!web/app-icon-light-192.png
 !web/brand-logo.png
+!web/brand-logo-light.png
 !web/app.webmanifest
 
 # Visual regression baselines are evidence, not artefacts: keep them.

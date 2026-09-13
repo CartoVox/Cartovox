@@ -2,17 +2,17 @@
 set -eu
 
 ATLAS_PORTABLE_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-ATLAS_BINARY="$ATLAS_PORTABLE_DIR/Atlas Studio/Atlas Studio"
-ATLAS_INTERNAL="$ATLAS_PORTABLE_DIR/Atlas Studio/_internal"
+ATLAS_BINARY="$ATLAS_PORTABLE_DIR/CartoVox/CartoVox"
+ATLAS_INTERNAL="$ATLAS_PORTABLE_DIR/CartoVox/_internal"
 
-echo "Atlas Studio portable Linux runtime check"
+echo "CartoVox portable Linux runtime check"
 if command -v getconf >/dev/null 2>&1; then
   echo "System: $(getconf GNU_LIBC_VERSION 2>/dev/null || echo 'glibc version unknown')"
 fi
 echo "Executable: $ATLAS_BINARY"
 
 if [ ! -x "$ATLAS_BINARY" ]; then
-  echo "ERROR: Atlas Studio executable is missing or not executable." >&2
+  echo "ERROR: CartoVox executable is missing or not executable." >&2
   exit 1
 fi
 if ! command -v ldd >/dev/null 2>&1; then
@@ -26,20 +26,20 @@ ATLAS_OTHER_PYTHON=$(printf '%s\n' "$ATLAS_PYTHON" | sed '/\/libpython3\.12\.so/
 if [ -z "$ATLAS_PYTHON_312" ] || [ -n "$ATLAS_OTHER_PYTHON" ]; then
   echo "ERROR: This bundle does not contain the supported CPython 3.12 runtime." >&2
   echo "Found: ${ATLAS_PYTHON:-no embedded libpython}" >&2
-  echo "Download a corrected Atlas Studio release; reinstalling this archive will not repair it." >&2
+  echo "Download a corrected CartoVox release; reinstalling this archive will not repair it." >&2
   exit 1
 fi
 echo "Embedded Python: $(basename "$ATLAS_PYTHON_312")"
 
 ATLAS_LIBRARY_PATH="$ATLAS_INTERNAL${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ATLAS_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_BINARY" 2>/dev/null | sed -n '/not found/p' || true)
-ATLAS_QXCB=$(find "$ATLAS_PORTABLE_DIR/Atlas Studio" -path '*/platforms/libqxcb.so' -print -quit)
+ATLAS_QXCB=$(find "$ATLAS_PORTABLE_DIR/CartoVox" -path '*/platforms/libqxcb.so' -print -quit)
 if [ -n "$ATLAS_QXCB" ]; then
   ATLAS_QXCB_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_QXCB" 2>/dev/null | sed -n '/not found/p' || true)
 else
   ATLAS_QXCB_MISSING="Qt XCB platform plugin was not found in the bundle"
 fi
-ATLAS_WEBENGINE=$(find "$ATLAS_PORTABLE_DIR/Atlas Studio" -path '*/libexec/QtWebEngineProcess' -print -quit)
+ATLAS_WEBENGINE=$(find "$ATLAS_PORTABLE_DIR/CartoVox" -path '*/libexec/QtWebEngineProcess' -print -quit)
 if [ -n "$ATLAS_WEBENGINE" ]; then
   ATLAS_WEBENGINE_MISSING=$(LD_LIBRARY_PATH="$ATLAS_LIBRARY_PATH" ldd "$ATLAS_WEBENGINE" 2>/dev/null | sed -n '/not found/p' || true)
 else

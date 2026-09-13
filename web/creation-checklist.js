@@ -1,4 +1,4 @@
-/* Atlas Studio guided creation checklist and generation preflight. */
+/* CartoVox guided creation checklist and generation preflight. */
 (function attachAtlasCreationChecklist(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function creationChecklistModule() {
     'use strict';
 
-    const CHECKLIST_KEY = 'atlas.creationChecklist';
+    const CHECKLIST_KEY = 'cartovox.creationChecklist';
     const TRANSIENT_PREFLIGHT_WARNINGS = new Set([
       'large-output', 'long-publication',
     ]);
@@ -215,7 +215,7 @@
                 : 'Loading five setup steps…'}</strong>
               <span>${failed
                 ? escapeHtml(checklist.error)
-                : 'You can keep configuring the world while Atlas prepares the guide.'}</span>
+                : 'You can keep configuring the world while CartoVox prepares the guide.'}</span>
               ${failed
                 ? '<button type="button" id="btn-retry-checklist" class="btn btn-ghost btn-sm">Try again</button>'
                 : ''}
@@ -526,7 +526,7 @@
             </div>
             ${(plan.exclusions || []).length ? `
               <div class="review-block review-conflicts">
-                <h4>Combinations Atlas refuses</h4>
+                <h4>Combinations CartoVox refuses</h4>
                 <ul>${plan.exclusions.map(exclusion => `
                   <li>${escapeHtml(exclusion.text)}</li>`).join('')}</ul>
               </div>` : ''}

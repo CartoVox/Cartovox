@@ -1,5 +1,5 @@
 /*
- * Atlas Studio gazetteer.
+ * CartoVox gazetteer.
  *
  * The world's own dossier for any named thing: how the manuscript panel and
  * the Codex tab search the gazetteer index, resolve a bare name to an entry,

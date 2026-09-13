@@ -76,7 +76,7 @@ def test_moved_label_and_its_original_dot_are_seamless_across_tiles(world, size)
 def test_label_edits_roundtrip_with_the_manifest_without_changing_world(world, tmp_path):
     root = Path(world)
     before = {p.name: hashlib.sha256(p.read_bytes()).digest() for p in root.iterdir() if p.is_file()}
-    appearance = edited(world, text='Atlas <Capital>', font='display', size=1.8, x=40, y=30)
+    appearance = edited(world, text='CartoVox <Capital>', font='display', size=1.8, x=40, y=30)
     first = rs.render(world, str(tmp_path/'first'), resolution=512, layers=['labels'], appearance=appearance)
     second = rs.render(world, str(tmp_path/'second'), resolution=512, layers=['labels'], appearance=first['appearance'])
     assert first['appearance']['label_edits'] == appearance['label_edits']

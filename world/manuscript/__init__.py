@@ -1,4 +1,4 @@
-"""Books and chapters written inside Atlas Studio.
+"""Books and chapters written inside CartoVox.
 
 A manuscript is author content: Markdown files under ``codex/novels/`` in the
 world folder, one folder per book and one file per chapter. The vault, the

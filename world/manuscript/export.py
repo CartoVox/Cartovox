@@ -44,7 +44,7 @@ LAYOUT_RE = re.compile(r"<!-- atlas:layout align=(left|center|right|justify|inhe
 
 def _portable(text: str) -> str:
     from ..writing_interchange import _portable_markdown
-    # A scene marker is Atlas's own; other tools see the ornament. Notes are
+    # A scene marker is CartoVox's own; other tools see the ornament. Notes are
     # private and leave with their anchors.
     text = re.sub(r"^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]+ -->[ \t]*$", "* * *", text, flags=re.M)
     text = _NOTE_RE.sub("", text)
@@ -643,7 +643,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     style = manifest["style"]
     title = html.escape(manifest["title"], quote=False)
     author = html.escape(style.get("author") or "", quote=False)
-    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "atlas-studio:" + manifest["title"]))
+    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "cartovox:" + manifest["title"]))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)

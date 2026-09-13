@@ -1,6 +1,6 @@
 {
-  "name": "Atlas Studio",
-  "short_name": "Atlas",
+  "name": "CartoVox",
+  "short_name": "CartoVox",
   "description": "Simulated worlds, drawn by hand",
   "start_url": ".",
   "display": "standalone",

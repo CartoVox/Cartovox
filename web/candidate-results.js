@@ -1,4 +1,4 @@
-/* Atlas Studio candidate search, cards, curation and comparison surfaces. */
+/* CartoVox candidate search, cards, curation and comparison surfaces. */
 (function attachAtlasCandidateResults(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

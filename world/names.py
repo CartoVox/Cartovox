@@ -1913,7 +1913,7 @@ class NameForge:
             available = list(family_order())
             intent_warnings.append({
                 "code": "empty_family_pool",
-                "message": ("Every language family was excluded; Atlas used "
+                "message": ("Every language family was excluded; CartoVox used "
                             "the complete catalogue so naming could continue."),
                 "resolution": "review_world_brief",
             })

@@ -100,7 +100,7 @@ def _launch(context: Context, spec: JobLaunch) -> JsonResponse:
 
 def _generation_conflict(other_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     return {
-        "error": ("Atlas builds one world at a time. "
+        "error": ("CartoVox builds one world at a time. "
                   f"{other_id} is still running — wait for it "
                   "to finish, or cancel it first."),
         "world_id": other_id,

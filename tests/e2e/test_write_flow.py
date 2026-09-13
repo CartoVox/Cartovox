@@ -148,7 +148,7 @@ def test_inline_answer_failure_retains_draft_then_retry_persists(atlas_page, tmp
     assert draft in page.locator('#dossier-content').inner_text()
     # Finish the author loop through the real download control. A saved
     # answer is not a usable deliverable if the exported pages lose it or
-    # their image links only work while Atlas is running.
+    # their image links only work while CartoVox is running.
     with page.expect_download() as download:
         page.locator('#btn-export-obsidian-zip').click()
     archive = tmp_path / 'reader-vault.zip'

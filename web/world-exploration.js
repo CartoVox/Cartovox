@@ -1,5 +1,5 @@
 /*
- * Atlas Studio world-exploration controller.
+ * CartoVox world-exploration controller.
  *
  * Saved Lore coordinates and regional summaries remain server-owned. This
  * module owns the map overlays, regional lens presentation, persistence, and
@@ -69,7 +69,7 @@
     }
 
     function loreOverlayStorageKey() {
-      return `atlasStudio.loreOverlay.${state.activeWorldId || 'none'}`;
+      return `cartovox.loreOverlay.${state.activeWorldId || 'none'}`;
     }
 
     function saveLoreOverlayChoices() {

@@ -7,9 +7,9 @@ Authors following GPlates or Artifexian-style methods want to constrain
 *causes* — where the ancient shields are, which margins close, where a plume
 sits — rather than paint the result after the simulation has finished. S5 built
 the input half of that. This module is the other half: the part that says
-whether the world Atlas built actually did what was asked.
+whether the world CartoVox built actually did what was asked.
 
-**There is no constraint solver here, and one must not be smuggled in.** Atlas
+**There is no constraint solver here, and one must not be smuggled in.** CartoVox
 does not place plate boundaries; it classifies them from plate motion. So a
 request like "these two converge" is a request about motion, resolved by
 arithmetic in `tectonic_intent.resolve_margins`, and whether it was *granted*
@@ -25,7 +25,7 @@ request:
   pinned, and the elevation there says how much;
 * a **plate seed** is satisfied when the cell it was pinned at belongs to that
   plate — the noise-warped Voronoi can and does take a seed's own cell;
-* a **margin** is satisfied when the boundary Atlas classified between those
+* a **margin** is satisfied when the boundary CartoVox classified between those
   two plates is one the requested kind implies, and the report names what it
   got instead when it is not — including the case where the two plates never
   touch at all;
@@ -83,7 +83,7 @@ STAGES: Tuple[Dict[str, Any], ...] = (
                      "a seed says where a plate starts, not where it ends."},
     {"id": "margins", "step": 3, "label": "Margins",
      "what": "Say which pairs of plates converge, diverge or slide past.",
-     "honest_limit": "Atlas classifies boundaries from motion rather than "
+     "honest_limit": "CartoVox classifies boundaries from motion rather than "
                      "placing them. A margin sets both plates' drift; whether "
                      "the classifier agrees is checked after the run."},
     {"id": "hotspots", "step": 4, "label": "Hotspots",
@@ -115,7 +115,7 @@ def catalog() -> Dict[str, Any]:
         ],
         "verdicts": list(VERDICTS),
         "boundary_names": list(BOUNDARY_NAMES),
-        "note": ("Atlas constrains causes, not results. Nothing here paints "
+        "note": ("CartoVox constrains causes, not results. Nothing here paints "
                  "terrain: it sets what the tectonic solver starts from, and "
                  "the conflict report says what came of it."),
     }
@@ -460,7 +460,7 @@ def _audit_margins(intent, plate_id, boundary):
         else:
             findings.append(_finding(
                 "margin", margin["id"], "impossible",
-                f"{label} was asked to {margin['kind']}, and Atlas classified "
+                f"{label} was asked to {margin['kind']}, and CartoVox classified "
                 f"that boundary as {dominant} instead.",
                 "The drift the margin implies was overruled — check whether "
                 "this plate carries another margin, or a bearing set by hand.",

@@ -1,6 +1,6 @@
 """The Erosion Lab: show the model working, and show what it is not.
 
-Erosion already changes Atlas's terrain — every world has been through it —
+Erosion already changes CartoVox's terrain — every world has been through it —
 but an author only ever saw the finished surface. This is a non-destructive
 bench: it re-runs the *same* erosion kernel on the saved elevation at reduced
 resolution, shows what each of the three processes moved, and only writes
@@ -22,7 +22,7 @@ lab measures the imbalance instead of admitting it in a footnote: every preview
 reports how much material each term moved and by how much the three fail to
 cancel. A number is harder to skim past than an adjective.
 
-Landscape age is the other place a plain-language label would mislead. In Atlas
+Landscape age is the other place a plain-language label would mislead. In CartoVox
 `landscape_erosional_age_myr` sets how *mature the channels look* — meander
 sinuosity, braided against confined — and does not deepen a single valley. The
 control says so where the author reads it.
@@ -273,7 +273,7 @@ def mass_balance(bench: _Bench, moved: Mapping[str, np.ndarray]
     # transfer at both ends, so halving it gives the material actually shifted.
     shifted = volume_km3(np.abs(moved["diffusion"])) / 2.0
     net = added - removed
-    # Direction is measured, not assumed. Atlas's floodplain term adds far more
+    # Direction is measured, not assumed. CartoVox's floodplain term adds far more
     # than stream power removes, so a surface that came out *heavier* is the
     # normal case — and an earlier draft of this sentence said "lighter"
     # regardless, which would have been wrong on essentially every world.

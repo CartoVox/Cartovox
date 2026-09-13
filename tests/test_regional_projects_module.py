@@ -98,8 +98,8 @@ def test_regional_module_loads_before_app_and_keeps_entrypoint_shims():
 
 def test_regional_module_owns_routes_drafts_and_authoring_actions():
     source = (WEB / "regional-projects.js").read_text(encoding="utf-8")
-    assert "atlasStudio.regionalProjectDraft." in source
-    assert "atlasStudio.regionalRouteDraft." in source
+    assert "cartovox.regionalProjectDraft." in source
+    assert "cartovox.regionalRouteDraft." in source
     assert "/regional-projects" in source
     for action in ("create", "update", "delete", "save_pin", "delete_pin",
                    "save_route", "delete_route", "refresh_inherited_features"):

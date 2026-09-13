@@ -119,7 +119,7 @@ def test_resolved_route_updates_visible_controls_before_routing_to_next_action()
         json:async()=>({resolved})})});controller.route.path='generate';
       controller.route.purpose='writing';const applied=await controller.applyCreateRoute();
       [...timers.values()].filter(timer=>timer.delay===0).forEach(timer=>timer.callback());
-      process.stdout.write(JSON.stringify({applied,stored:JSON.parse(values.get('atlas.createRoute')),
+      process.stdout.write(JSON.stringify({applied,stored:JSON.parse(values.get('cartovox.createRoute')),
         atlas:nodes['header-atlas'].checked,quick:nodes['header-quick'].checked,
         events:{atlas:nodes['header-atlas'].events,quick:nodes['header-quick'].events},
         title:nodes['create-route-title'].textContent,detail:nodes['create-route-detail'].textContent,

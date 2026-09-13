@@ -1,6 +1,6 @@
-"""Loading a config written by an older Atlas, and saying what changed.
+"""Loading a config written by an older CartoVox, and saying what changed.
 
-Atlas has always tolerated an old `world_config.json`: missing fields kept
+CartoVox has always tolerated an old `world_config.json`: missing fields kept
 today's defaults and unknown ones were skipped. What it never did was report
 it, so an author re-simulating a world built three releases ago got a
 different planet with no indication that new settings had been filled in

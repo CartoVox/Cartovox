@@ -244,7 +244,7 @@
         if (first?.file) await openChapter(result.body.book || book?.id, first.file);
         announceInteraction('completed',
           imported.length === 1 ? 'Chapter imported' : `${imported.length} chapters imported`,
-          `${file.name} is now editable in this manuscript; Atlas kept the original in the world.`);
+          `${file.name} is now editable in this manuscript; CartoVox kept the original in the world.`);
         return first;
       } catch (error) {
         setImportStatus(error?.message || 'Writing import failed.', true);

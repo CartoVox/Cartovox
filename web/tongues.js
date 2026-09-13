@@ -1,4 +1,4 @@
-/* Atlas Studio tongues: the language families an author defines.
+/* CartoVox tongues: the language families an author defines.
 
    A tongue lives in the World Brief (naming.tongues), so it is saved,
    exported and imported with the sheet and travels with the world. Each

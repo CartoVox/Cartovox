@@ -191,14 +191,14 @@ MECHANISMS = {
         "source": (RECIPES + APP + DIRECTOR + NATION_BRIEF + WORLD_BRIEF + EDITOR
                    + CAMPAIGN + REGIONAL),
         "evidence": (
-            "atlasStudio.settingsDraft.v1",
+            "cartovox.settingsDraft.v1",
             "fantasymap.worldBrief",
-            "atlas.nationBrief",
-            "atlas.tectonicIntentDraft",
+            "cartovox.nationBrief",
+            "cartovox.tectonicIntentDraft",
             "fantasymap.pendingEdits.",
-            "atlasStudio.campaignDraft.",
-            "atlasStudio.regionalProjectDraft.",
-            "atlasStudio.regionalRouteDraft.",
+            "cartovox.campaignDraft.",
+            "cartovox.regionalProjectDraft.",
+            "cartovox.regionalRouteDraft.",
         ),
         "reason": "the draft is scoped to its owner and restored after reload",
     },
@@ -376,9 +376,9 @@ class SideEffectProtectionTests(unittest.TestCase):
 
     def test_reload_slots_are_per_owner_not_one_overwriting_bucket(self):
         for prefix in (
-                "atlasStudio.campaignDraft.",
-                "atlasStudio.regionalProjectDraft.",
-                "atlasStudio.regionalRouteDraft.",
+                "cartovox.campaignDraft.",
+                "cartovox.regionalProjectDraft.",
+                "cartovox.regionalRouteDraft.",
                 "fantasymap.pendingEdits."):
             self.assertIn(prefix, APP + EDITOR + CAMPAIGN + REGIONAL)
         self.assertIn("${state.activeWorldId}.${campaign.id}", CAMPAIGN)

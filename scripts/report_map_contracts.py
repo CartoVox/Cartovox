@@ -18,7 +18,7 @@ from world.map_catalog import build_map_catalog  # noqa: E402
 
 def markdown(report: dict) -> str:
     rows = [
-        "# Atlas map contract report",
+        "# CartoVox map contract report",
         "",
         f"Contract schema: {report['contract_schema_version']}  ",
         f"Catalog schema: {report['catalog_schema_version']}",
@@ -43,7 +43,7 @@ def markdown(report: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Report completeness findings for one Atlas map catalogue.")
+        description="Report completeness findings for one CartoVox map catalogue.")
     parser.add_argument("world_dir", type=Path,
                         help="Saved world directory to inspect")
     parser.add_argument("--world-id", default="contract-report")

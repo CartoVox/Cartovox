@@ -44,7 +44,7 @@ WEATHER_EVENTS_SCHEMA_VERSION = 1
 
 #: Expected tropical cyclones a year on a world whose annual mean storm-prone
 #: sea share equals CYCLONE_REFERENCE_POTENTIAL. Earth sees about eighty; the
-#: reference is the share measured on an Earth-like Atlas recipe.
+#: reference is the share measured on an Earth-like CartoVox recipe.
 CYCLONE_BASE_COUNT = 80.0
 CYCLONE_REFERENCE_POTENTIAL = 0.14
 

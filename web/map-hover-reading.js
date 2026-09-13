@@ -1,4 +1,4 @@
-/* Atlas Studio hover readings: what is under the pointer, and why.
+/* CartoVox hover readings: what is under the pointer, and why.
 
    On the Köppen, wind, biome, temperature, rainfall and relief maps the
    coordinate chip gains a reading of the cell the pointer is over -- the

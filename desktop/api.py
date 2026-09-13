@@ -63,7 +63,7 @@ def _pick_folder() -> Optional[Path]:
 
     windows = getattr(webview, "windows", ())
     if not windows:
-        raise RuntimeError("The Atlas Studio window is not ready.")
+        raise RuntimeError("The CartoVox window is not ready.")
     selected = windows[0].create_file_dialog(webview.FOLDER_DIALOG)
     if not selected:
         return None
@@ -72,7 +72,7 @@ def _pick_folder() -> Optional[Path]:
 
 
 class DesktopApi:
-    """Native actions intentionally limited to Atlas-owned directories."""
+    """Native actions intentionally limited to CartoVox-owned directories."""
 
     def __init__(
         self,
@@ -173,12 +173,12 @@ class DesktopApi:
                     f"world{'s' if copied != 1 else ''}; the old files were "
                     "kept as a safety copy.")
             else:
-                message = "That folder is already Atlas Studio's save folder."
+                message = "That folder is already CartoVox's save folder."
             return {"ok": True, **result, "app_info": info,
                     "message": message}
         except (OSError, RuntimeError, ValueError, shutil.Error) as exc:
             logging.getLogger(LOGGER_NAME).warning(
-                "Could not change Atlas save folder: %s", exc)
+                "Could not change CartoVox save folder: %s", exc)
             return {"ok": False, "error": str(exc)}
 
     def check_for_updates(self, force: bool = False) -> dict:
@@ -205,7 +205,7 @@ class DesktopApi:
             self._close_scheduler(0.4, self._window_closer)
             result["closing"] = True
             result["message"] = (
-                "Installer opened. Atlas Studio will now close so the old service "
+                "Installer opened. CartoVox will now close so the old service "
                 "cannot remain underneath the updated dashboard."
             )
         return result
@@ -227,10 +227,10 @@ class DesktopApi:
             return {"ok": False, "error": str(exc)}
 
     def open_folder(self, kind: str) -> dict:
-        """Open a known Atlas directory; arbitrary paths never cross the bridge."""
+        """Open a known CartoVox directory; arbitrary paths never cross the bridge."""
         target = self._folders.get(str(kind))
         if target is None:
-            return {"ok": False, "error": "Unknown Atlas folder."}
+            return {"ok": False, "error": "Unknown CartoVox folder."}
         try:
             target.mkdir(parents=True, exist_ok=True)
             self._path_opener(target)
@@ -278,10 +278,10 @@ class DesktopApi:
         folder = self._folders["support"]
         folder.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        candidate = folder / f"atlas-studio-diagnostics-{stamp}.zip"
+        candidate = folder / f"cartovox-diagnostics-{stamp}.zip"
         suffix = 2
         while candidate.exists():
-            candidate = folder / f"atlas-studio-diagnostics-{stamp}-{suffix}.zip"
+            candidate = folder / f"cartovox-diagnostics-{stamp}-{suffix}.zip"
             suffix += 1
         return candidate
 
@@ -328,7 +328,7 @@ class DesktopApi:
                 },
             }
             readme = (
-                "Atlas Studio diagnostics\n"
+                "CartoVox diagnostics\n"
                 "========================\n\n"
                 "This bundle contains application/build information and up to two "
                 "redacted desktop log files. It does not include generated worlds, "

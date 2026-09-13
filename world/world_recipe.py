@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from .manifest import atomic_write_json, load_manifest, read_json
 
-RECIPE_KIND = "atlas-world-recipe"
+RECIPE_KIND = "cartovox-world-recipe"
 RECIPE_SCHEMA_VERSION = 1
 RECIPE_FILE = "world_recipe.json"
 
@@ -313,7 +313,7 @@ def _normalise_overrides(raw: Any, notes: List[str]) -> Dict[str, Any]:
         shown = ", ".join(sorted(dropped)[:6])
         more = len(dropped) - min(len(dropped), 6)
         notes.append(f"{len(dropped)} setting{'s' if len(dropped) != 1 else ''} "
-                     f"this Atlas does not have ({shown}"
+                     f"this CartoVox does not have ({shown}"
                      f"{f' and {more} more' if more > 0 else ''}) were left out.")
     return overrides
 
@@ -346,7 +346,7 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         if isinstance(raw.get("interpretation"), Mapping) else {}
     kind = str(interpretation_raw.get("kind") or "")
     if kind and kind not in TERRAIN_KINDS:
-        notes.append(f"The map interpretation {kind!r} is unknown here; Atlas "
+        notes.append(f"The map interpretation {kind!r} is unknown here; CartoVox "
                      "will detect the kind instead.")
         kind = ""
     try:
@@ -439,19 +439,19 @@ def normalise_recipe(raw: Any, *,
             problems.append("This is a settings recipe, not a world recipe. "
                             "Use Import recipe for it.")
         else:
-            problems.append("This file is not an Atlas world recipe.")
+            problems.append("This file is not a CartoVox world recipe.")
     try:
         schema = int(raw.get("schema_version", 0))
     except (TypeError, ValueError):
         schema = 0
     if schema > RECIPE_SCHEMA_VERSION:
-        notes.append(f"This recipe was written by a newer Atlas (schema "
+        notes.append(f"This recipe was written by a newer CartoVox (schema "
                      f"{schema}); parts it added are ignored.")
 
     from .presets import PRESETS
     preset = str(raw.get("preset") or "balanced")
     if preset not in PRESETS:
-        notes.append(f"Its preset {preset!r} is not one this Atlas has, so "
+        notes.append(f"Its preset {preset!r} is not one this CartoVox has, so "
                      "Balanced is used instead.")
         preset = "balanced"
     seed = raw.get("seed")

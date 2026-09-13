@@ -73,7 +73,7 @@ def _run(script):
 def test_applied_document_requests_and_listener_lifecycle_are_owned_together():
     result = _run("""
       const stored = {
-        'atlas.tectonicIntent': JSON.stringify({name:'Applied', plates:[
+        'cartovox.tectonicIntent': JSON.stringify({name:'Applied', plates:[
           {id:'p-old',name:'Old',lat:0,lon:0}], cratons:[],margins:[],hotspots:[]}),
       };
       const writes = [], calls = [];
@@ -122,7 +122,7 @@ def test_applied_document_requests_and_listener_lifecycle_are_owned_together():
         ["/api/worlds/world%20one/tectonic-director/audit", "GET", None],
     ]
     assert [row[0] for row in result["writes"]][-2:] == [
-        "atlas.tectonicIntent", "atlas.tectonicIntentDraft"
+        "cartovox.tectonicIntent", "cartovox.tectonicIntentDraft"
     ]
     assert result["listenersAfterSecondInit"] == result["listenersAfterFirstInit"]
     assert result["removed"] == result["listenersAfterFirstInit"]
@@ -159,7 +159,7 @@ def test_late_audit_response_cannot_replace_the_current_world():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_global_create_reset_clears_draft_and_applied_tectonic_intent():
     result = _run("""
-      const stored={'atlas.tectonicIntent':JSON.stringify({name:'Applied',
+      const stored={'cartovox.tectonicIntent':JSON.stringify({name:'Applied',
         plates:[{id:'p1',lat:0,lon:0}],cratons:[],margins:[],hotspots:[]})};
       const storage={getItem:key=>stored[key]||null,
         setItem:(key,value)=>stored[key]=value};
@@ -168,8 +168,8 @@ def test_global_create_reset_clears_draft_and_applied_tectonic_intent():
       controller.init();const before=controller.payload();
       const cleared=controller.clearAll();
       process.stdout.write(JSON.stringify({before,cleared,after:controller.payload(),
-        applied:JSON.parse(stored['atlas.tectonicIntent']),
-        draft:JSON.parse(stored['atlas.tectonicIntentDraft'])}));
+        applied:JSON.parse(stored['cartovox.tectonicIntent']),
+        draft:JSON.parse(stored['cartovox.tectonicIntentDraft'])}));
     """)
     assert result["before"]["plates"][0]["id"] == "p1"
     assert result["cleared"] is True

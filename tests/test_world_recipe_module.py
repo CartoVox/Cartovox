@@ -69,7 +69,7 @@ def _run(script):
 
 
 RECIPE = {
-    "kind": "atlas-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
+    "kind": "cartovox-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
     "seed": 4471, "preset": "inland_sea", "quick": True, "atlas": False,
     "atlas_options": {"quality": "draft", "label_output": "named",
                       "include_continents": False},
@@ -116,7 +116,7 @@ def test_pure_helpers_name_files_and_refuse_the_wrong_kind_of_file():
     assert result["bare"] == "atlas-world.atlas-recipe.json"
     assert result["ok"] == []
     assert "settings recipe" in result["settings"][0]
-    assert "not an Atlas world recipe" in result["other"][0]
+    assert "not a CartoVox world recipe" in result["other"][0]
     assert "JSON object" in result["array"][0]
     assert result["line"].startswith("Loads seed 4471, the inland_sea preset, 2 changed settings, "
                                      "the World Brief and thesis, 1 described nation, "
@@ -198,7 +198,7 @@ def test_importing_a_file_checks_shape_first_and_a_refused_recipe_changes_nothin
       const initialised=controller.init();
       const notJson=await controller.importFile({name:'a.json',size:10,text:'{nope'});
       const settings=await controller.importRaw({name:'x',preset:'balanced',overrides:{relief_scale:2}});
-      const refused=await controller.importRaw({kind:'atlas-world-recipe',seed:1});
+      const refused=await controller.importRaw({kind:'cartovox-world-recipe',seed:1});
       const huge=await controller.importFile({name:'d.json',size:recipeModule.MAX_RECIPE_BYTES+1,text:'{}'});
       process.stdout.write(JSON.stringify({initialised,notJson,settings,refused,huge,calls,statuses}));
     """)

@@ -17,7 +17,7 @@ world file would be an executable. The separation is structural: worlds are
 data, extensions are code, and they live in different places.
 
 Enabling extensions means agreeing to run Python that you put there yourself.
-That is the same trust you already extend to Atlas, and no more — but it is a
+That is the same trust you already extend to CartoVox, and no more — but it is a
 real decision, so it is off until made.
 
 What an extension gets, and what it cannot do
@@ -26,7 +26,7 @@ What an extension gets, and what it cannot do
 A hook receives a read-only context: the finished world's directory, its
 config and its saved fields. It returns data — lines, records, layers,
 findings. It does not mutate the simulation, because a world that cannot be
-reproduced from its seed and config is not a world Atlas can stand behind.
+reproduced from its seed and config is not a world CartoVox can stand behind.
 
 One misbehaving extension must never take a run with it. Every hook is called
 inside its own guard and a failure is reported, named, and stepped over — the
@@ -138,7 +138,7 @@ def discover(data_root: str, worlds_root: str = "",
     """Find and load extensions, reporting everything that did not load.
 
     Returns a report rather than raising. A broken extension is the user's
-    problem to fix and must never be Atlas's problem to crash over.
+    problem to fix and must never be CartoVox's problem to crash over.
     """
     report: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -205,7 +205,7 @@ def discover(data_root: str, worlds_root: str = "",
         except (TypeError, ValueError):
             declared = -1
         if declared != API_VERSION:
-            skip(f"written for extension API v{declared}; this Atlas "
+            skip(f"written for extension API v{declared}; this CartoVox "
                  f"speaks v{API_VERSION}")
             continue
 
@@ -325,7 +325,7 @@ def summarise(report: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 EXAMPLE_EXTENSION = '''\
-"""An example Atlas extension.
+"""An example CartoVox extension.
 
 Drop this in <data root>/extensions/ as `example.py` and set
 `extensions_enabled` to see it run. It receives a finished world and returns

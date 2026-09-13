@@ -205,7 +205,7 @@ def test_drafts_round_trip_and_the_export_is_a_grayscale_heightfield():
     # First pixel is height 1.0 in every channel, opaque; the last is 0.25.
     assert result["bytes"] == [255, 255, 255, 255, 64]
     assert result["pixels"] == [1, 0]
-    assert result["key"] == "atlas.worldCanvasDraft"
+    assert result["key"] == "cartovox.worldCanvasDraft"
 
 
 def test_the_controller_paints_undoes_persists_and_hands_a_heightfield_to_the_workshop():
@@ -994,7 +994,7 @@ def test_hd_region_refines_the_zoomed_view_and_folds_edits_back_into_the_world()
       for(let i=0;i<20;i++)m.stamp(s.field,s.width,s.height,{tool:'raise',x:s.width/2,y:s.height/2,radius:40,strength:1,hardness:1,wrap:false});
       // A draft saved inside the region is the whole world, not the patch.
       controller.saveDraft();
-      const draft=m.deserializeDraft(storage.getItem('atlasStudio.worldCanvasDraft.v2')||storage.getItem([...stored.keys()].find(k=>/draft/i.test(k))));
+      const draft=m.deserializeDraft(storage.getItem('cartovox.worldCanvasDraft.v2')||storage.getItem([...stored.keys()].find(k=>/draft/i.test(k))));
       const draftSize=draft?[draft.width,draft.height]:null;
       const left=controller.leaveHd();flush();
       const after={w:s.width,h:s.height,hd:s.hd,history:s.history.length,button:nodes['world-canvas-hd'].textContent,

@@ -54,7 +54,7 @@ def test_icon_renderer_produces_scalable_rgba_artwork():
 
 def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
     root = Path(__file__).resolve().parents[1]
-    master = Image.open(root / "assets" / "app-icon" / "AtlasStudio-1024.png").convert("RGBA")
+    master = Image.open(root / "assets" / "app-icon" / "CartoVox-1024.png").convert("RGBA")
     assert master.size == (1024, 1024)
     assert render_icon(1024).tobytes() == master.tobytes()
     logo = Image.open(root / "web" / "brand-logo.png").convert("RGBA")
@@ -64,7 +64,7 @@ def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
         shipped = Image.open(root / "web" / f"app-icon-{size}.png").convert("RGBA")
         assert shipped.size == (size, size)
         assert shipped.tobytes() == Image.open(
-            root / "assets" / "app-icon" / f"AtlasStudio-{size}.png").convert("RGBA").tobytes()
+            root / "assets" / "app-icon" / f"CartoVox-{size}.png").convert("RGBA").tobytes()
 
 
 def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
@@ -96,8 +96,8 @@ def test_web_shell_uses_the_shared_app_icon_assets():
 
 
 def test_release_metadata_is_installer_safe():
-    assert APP_DISPLAY_NAME == "Atlas Studio"
-    assert APP_BUNDLE_ID == "io.github.harsit14.atlas-studio"
+    assert APP_DISPLAY_NAME == "CartoVox"
+    assert APP_BUNDLE_ID == "io.github.harsit14.cartovox"
     parts = APP_VERSION.split(".")
     assert len(parts) == 3
     assert all(part.isdigit() for part in parts)
@@ -113,14 +113,14 @@ def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
 
 def test_windows_installer_fallback_matches_central_version():
     root = Path(__file__).resolve().parents[1]
-    script = (root / "desktop" / "installer" / "windows" / "atlas-studio.nsi").read_text(
+    script = (root / "desktop" / "installer" / "windows" / "cartovox.nsi").read_text(
         encoding="utf-8"
     )
     assert f'!define APP_VERSION "{APP_VERSION}"' in script
     assert 'Icon "${ICON_FILE}"' in script
     assert 'UninstallIcon "${ICON_FILE}"' in script
-    assert 'FindWindow $0 "" "Atlas Studio"' in script
-    assert "fully close Atlas Studio" in script
+    assert 'FindWindow $0 "" "CartoVox"' in script
+    assert "fully close CartoVox" in script
 
 
 def test_windows_rebuild_clears_only_its_previous_bundle(tmp_path, monkeypatch):
@@ -190,7 +190,7 @@ def test_windows_locked_dll_stops_before_compilation(tmp_path, monkeypatch, read
                         pytest.fail("Build inputs must not change while locked"))
     monkeypatch.setattr(desktop_build, "run", lambda *a, **kw:
                         pytest.fail("PyInstaller must not run while locked"))
-    with pytest.raises(RuntimeError, match="Close Atlas Studio") as error:
+    with pytest.raises(RuntimeError, match="Close CartoVox") as error:
         desktop_build.freeze()
     assert str(dll) in str(error.value)
     assert "Compilation has not started" in str(error.value)
@@ -239,7 +239,7 @@ def test_linux_release_runtime_is_pinned_to_python_312():
 
 
 def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
-    executable = tmp_path / "Atlas Studio" / "Atlas Studio"
+    executable = tmp_path / "CartoVox" / "CartoVox"
     internal = executable.parent / "_internal"
     internal.mkdir(parents=True)
     executable.write_bytes(b"binary")
@@ -254,9 +254,9 @@ def test_frozen_linux_runtime_rejects_other_python_versions(tmp_path):
 
 
 def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
-    source = tmp_path / "frozen" / "Atlas Studio"
+    source = tmp_path / "frozen" / "CartoVox"
     source.mkdir(parents=True)
-    executable = source / "Atlas Studio"
+    executable = source / "CartoVox"
     executable.write_text("frozen binary", encoding="utf-8")
     executable.chmod(0o755)
     (source / "_internal").mkdir()
@@ -265,19 +265,19 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
 
     staging = stage_linux_package(source, tmp_path / "package", "amd64")
 
-    wrapper = staging / "usr" / "bin" / "atlas-studio"
+    wrapper = staging / "usr" / "bin" / "cartovox"
     desktop_entry = (
-        staging / "usr" / "share" / "applications" / "atlas-studio.desktop"
+        staging / "usr" / "share" / "applications" / "cartovox.desktop"
     )
     icon = (
         staging / "usr" / "share" / "icons" / "hicolor" / "512x512"
-        / "apps" / "atlas-studio.png"
+        / "apps" / "cartovox.png"
     )
     control = (staging / "DEBIAN" / "control").read_text(encoding="utf-8")
-    assert 'exec "/opt/atlas-studio/Atlas Studio" "$@"' in wrapper.read_text()
-    assert "Exec=atlas-studio" in desktop_entry.read_text(encoding="utf-8")
+    assert 'exec "/opt/cartovox/CartoVox" "$@"' in wrapper.read_text()
+    assert "Exec=cartovox" in desktop_entry.read_text(encoding="utf-8")
     assert icon.is_file() and icon.stat().st_size > 0
-    assert "Package: atlas-studio" in control
+    assert "Package: cartovox" in control
     assert f"Version: {APP_VERSION}" in control
     assert "Architecture: amd64" in control
     for dependency in (
@@ -297,9 +297,9 @@ def test_linux_package_tree_has_native_launcher_metadata(tmp_path, monkeypatch):
 def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
     tmp_path,
 ):
-    source = tmp_path / "frozen" / "Atlas Studio"
+    source = tmp_path / "frozen" / "CartoVox"
     source.mkdir(parents=True)
-    executable = source / "Atlas Studio"
+    executable = source / "CartoVox"
     executable.write_text("frozen binary", encoding="utf-8")
     executable.chmod(0o755)
     (source / "_internal").mkdir()
@@ -307,18 +307,18 @@ def test_linux_portable_bundle_is_relocatable_and_documents_compatibility(
 
     staging = stage_linux_portable(source, tmp_path / "portable")
 
-    launcher = staging / "atlas-studio"
+    launcher = staging / "run-cartovox"
     diagnostic = staging / "check-runtime.sh"
     readme = (staging / "README.txt").read_text(encoding="utf-8")
-    assert (staging / "Atlas Studio" / "Atlas Studio").is_file()
-    assert 'ATLAS_PORTABLE_DIR/Atlas Studio/Atlas Studio' in launcher.read_text()
+    assert (staging / "CartoVox" / "CartoVox").is_file()
+    assert 'ATLAS_PORTABLE_DIR/CartoVox/CartoVox' in launcher.read_text()
     diagnostic_text = diagnostic.read_text(encoding="utf-8")
     assert "libqxcb.so" in diagnostic_text
     assert "libpython3.12.so" in diagnostic_text
     assert "QtWebEngineProcess" in diagnostic_text
     assert "LD_LIBRARY_PATH" in diagnostic_text
     assert f"glibc {LINUX_PORTABLE_GLIBC}" in readme
-    assert f"Atlas Studio {APP_VERSION}" in readme
+    assert f"CartoVox {APP_VERSION}" in readme
     if os.name != "nt":
         assert launcher.stat().st_mode & 0o111
         assert diagnostic.stat().st_mode & 0o111
@@ -336,7 +336,7 @@ def test_glibc_symbol_parser_orders_patch_versions():
 def test_linux_freeze_uses_bundled_qt_backend():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "desktop" / "requirements.txt").read_text(encoding="utf-8")
-    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
     launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
@@ -350,7 +350,7 @@ def test_linux_freeze_uses_bundled_qt_backend():
 def test_frozen_app_collects_the_pdf_import_runtime():
     root = Path(__file__).resolve().parents[1]
     requirements = (root / "requirements.txt").read_text(encoding="utf-8")
-    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8")
     assert "pypdf>=5.0,<7" in requirements
     assert 'collect_submodules("pypdf")' in spec
@@ -358,7 +358,7 @@ def test_frozen_app_collects_the_pdf_import_runtime():
 
 def test_frozen_app_bundles_the_beta_public_key():
     root = Path(__file__).resolve().parents[1]
-    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
     assert '"beta_access" / "public_key.json"' in spec
@@ -367,7 +367,7 @@ def test_frozen_app_bundles_the_beta_public_key():
 
 def test_frozen_app_bundles_setting_analysis_sources():
     root = Path(__file__).resolve().parents[1]
-    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
     assert 'str(ROOT / "generate.py")' in spec
@@ -383,7 +383,7 @@ def test_frozen_setting_analysis_source_verification_is_byte_exact(tmp_path):
     (source / "world" / "config.py").write_text(
         "config = True\n", encoding="utf-8")
 
-    executable = tmp_path / "frozen" / "Atlas Studio" / "Atlas Studio.exe"
+    executable = tmp_path / "frozen" / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir(parents=True)
     executable.write_bytes(b"exe")
     internal = executable.parent / "_internal"
@@ -406,7 +406,7 @@ def test_frozen_web_asset_verification_catches_missing_vendor_files(tmp_path):
     (source_web / "vendor" / "three.min.js").write_text("three", encoding="utf-8")
     (source_web / "vendor" / "marked.min.js").write_text("marked", encoding="utf-8")
 
-    executable = tmp_path / "Atlas Studio" / "Atlas Studio.exe"
+    executable = tmp_path / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir()
     executable.write_bytes(b"exe")
     bundled_web = executable.parent / "_internal" / "web"
@@ -431,7 +431,7 @@ def test_frozen_runtime_smoke_verifies_local_asset_bytes_and_mime_types(
     payloads = {
         "": (
             b'<meta name="atlas-session-token" content="smoke-token">'
-            b"<title>Atlas Studio</title>"
+            b"<title>CartoVox</title>"
         ),
         "api/creation-checklist": json.dumps({
             "steps": [{"id": "physical"}],
@@ -544,10 +544,10 @@ def test_release_checksum_manifest_is_complete_sorted_and_verified(tmp_path):
 def test_release_matrix_supports_apple_silicon_macos_only():
     names = desktop_matrix_names()
 
-    assert f"Atlas-Studio-{APP_VERSION}-macOS-arm64.dmg" in names
-    assert f"Atlas-Studio-{APP_VERSION}-macOS-x64.dmg" not in names
-    assert f"Atlas-Studio-{APP_VERSION}-Windows-Setup.exe" in names
-    assert f"Atlas-Studio-{APP_VERSION}-Linux-x64.deb" in names
+    assert f"CartoVox-{APP_VERSION}-macOS-arm64.dmg" in names
+    assert f"CartoVox-{APP_VERSION}-macOS-x64.dmg" not in names
+    assert f"CartoVox-{APP_VERSION}-Windows-Setup.exe" in names
+    assert f"CartoVox-{APP_VERSION}-Linux-x64.deb" in names
 
 
 def test_release_checksum_manifest_rejects_missing_stale_and_changed_assets(tmp_path):
@@ -594,14 +594,14 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
         encoding="utf-8"
     )
-    assert "atlas-studio-linux-x64" in workflow
+    assert "cartovox-linux-x64" in workflow
     assert "macos-15-intel" not in workflow
     assert 'tags:\n      - "v*"' not in workflow
     assert "Validate Linux artifacts" in workflow
     assert "ldd \"$QXCB\"" in workflow
     assert "_internal/libpython3.12.so.1.0" in workflow
     assert '${ATLAS_RELEASE_TAG}.txt' in workflow
-    assert "CURRENT TESTER BUILD — Atlas Studio $ATLAS_RELEASE_TAG" in workflow
+    assert "CURRENT TESTER BUILD — CartoVox $ATLAS_RELEASE_TAG" in workflow
     assert "v0.1.6.txt" not in workflow
     assert "atlas-install-check" in workflow
     assert workflow.count("smoke_frozen_app.py") == 3
@@ -668,7 +668,7 @@ def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_pa
     (source / "EULA.md").write_text("terms\n", encoding="utf-8")
     (source / "THIRD-PARTY-NOTICES.md").write_text("notices\n", encoding="utf-8")
 
-    executable = tmp_path / "Atlas Studio" / "Atlas Studio.exe"
+    executable = tmp_path / "CartoVox" / "CartoVox.exe"
     executable.parent.mkdir()
     executable.write_bytes(b"exe")
     internal = executable.parent / "_internal"
@@ -690,7 +690,7 @@ def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_pa
 def test_the_frozen_build_actually_bundles_the_licence_documents():
     """The spec has to copy both files where `resource_path` looks for them."""
     root = Path(__file__).resolve().parents[1]
-    spec = (root / "desktop" / "build" / "atlas_studio.spec").read_text(
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8")
     assert 'str(ROOT / "EULA.md"), "."' in spec
     assert 'str(ROOT / "THIRD-PARTY-NOTICES.md"), "."' in spec
@@ -717,7 +717,7 @@ def test_the_windows_installer_refuses_to_build_without_licence_terms(
 def test_the_windows_installer_shows_the_licence_before_it_installs():
     root = Path(__file__).resolve().parents[1]
     nsi = (root / "desktop" / "installer" / "windows"
-           / "atlas-studio.nsi").read_text(encoding="utf-8")
+           / "cartovox.nsi").read_text(encoding="utf-8")
     assert '!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"' in nsi
     # It must come after the welcome page and before the user picks a folder.
     assert (nsi.index("MUI_PAGE_WELCOME")
@@ -735,7 +735,7 @@ def test_the_debian_package_ships_the_copyright_file():
     """Debian Policy requires /usr/share/doc/<pkg>/copyright; nothing shipped one."""
     root = Path(__file__).resolve().parents[1]
     build = (root / "desktop" / "build" / "build.py").read_text(encoding="utf-8")
-    assert '"usr" / "share" / "doc" / "atlas-studio"' in build
+    assert '"usr" / "share" / "doc" / "cartovox"' in build
     assert 'LINUX_INSTALLER / "copyright"' in build
     copyright_text = (root / "desktop" / "installer" / "linux"
                       / "copyright").read_text(encoding="utf-8")

@@ -1,9 +1,11 @@
-"""Generate platform icon files from Atlas Studio's shared mark.
+"""Generate platform icon files from CartoVox's shared mark.
 
-The mark is artwork, not code: a compass rose over a painted map inside a
-brass ring, kept once as ``assets/app-icon/AtlasStudio-1024.png``. The web shell, the PWA
-manifest and every platform icon are resized from that one file, so the
-dock, the taskbar, the browser tab and the header all show the same thing.
+The mark is artwork, not code: a gold ``C`` monogram wrapped around a compass
+rose inside a graticule ring, kept once as
+``assets/app-icon/CartoVox-1024.png``. The web shell, the PWA manifest and
+every platform icon are resized from that one file, so the dock, the taskbar,
+the browser tab and the header all show the same thing. ``tools/brand_assets``
+cuts the master from the supplied lockups; this module only resizes it.
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from pathlib import Path
 
 from PIL import Image
 
-MASTER = Path(__file__).resolve().parents[2] / "assets" / "app-icon" / "AtlasStudio-1024.png"
+MASTER = Path(__file__).resolve().parents[2] / "assets" / "app-icon" / "CartoVox-1024.png"
 
 
 def render_icon(size: int = 1024) -> Image.Image:
@@ -33,7 +35,7 @@ def generate_icons(output_dir: Path, platform: str | None = None) -> Path:
     source = render_icon()
 
     if platform.startswith("win"):
-        destination = output_dir / "AtlasStudio.ico"
+        destination = output_dir / "CartoVox.ico"
         source.save(
             destination,
             format="ICO",
@@ -43,14 +45,14 @@ def generate_icons(output_dir: Path, platform: str | None = None) -> Path:
         return destination
 
     if platform == "darwin":
-        destination = output_dir / "AtlasStudio.icns"
+        destination = output_dir / "CartoVox.icns"
         # Pillow writes all standard Retina representations into the ICNS.
         # This is more portable than depending on iconutil's SDK-specific
         # validation of an intermediate .iconset directory.
         source.save(destination, format="ICNS")
         return destination
 
-    destination = output_dir / "AtlasStudio.png"
+    destination = output_dir / "CartoVox.png"
     source.resize((512, 512), Image.Resampling.LANCZOS).save(destination)
     return destination
 

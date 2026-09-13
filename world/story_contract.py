@@ -16,7 +16,7 @@ _NUMBERS = dict(zip(
 _COUNT = r"(?P<count>" + "|".join(_NUMBERS) + r"|[0-9]{1,2})"
 _CONTINENTS = _COUNT + r"\s+(?:(?:major|great)\s+)?continents?\b"
 _EXACT = re.compile(r"(?:exactly\s+|only\s+)?" + _CONTINENTS, re.I)
-#: A count Atlas can check is one the author states about the world, not one
+#: A count CartoVox can check is one the author states about the world, not one
 #: buried in a clause about somebody's navy. It may open a sentence, or
 #: follow a naming of the world — and that naming is allowed a few adjectives
 #: in it, because "a ringed world of three continents" is exactly the

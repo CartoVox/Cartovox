@@ -1,6 +1,6 @@
 """Portable writing interchange for Scrivener and Ellipsus.
 
-Atlas never edits a native writing-app project.  It exports documented import
+CartoVox never edits a native writing-app project.  It exports documented import
 formats and converts supported documents into author-owned Codex pages while
 retaining the original upload for recovery.
 """
@@ -104,7 +104,7 @@ def _portable_markdown(text: str) -> str:
 
     def embed(match: re.Match) -> str:
         target = match.group(1).strip()
-        return f"[Embedded Atlas reference: {target}]"
+        return f"[Embedded CartoVox reference: {target}]"
 
     def wiki(match: re.Match) -> str:
         target = match.group(1).strip()
@@ -167,7 +167,7 @@ def inline_markdown(text: str) -> list[tuple[str, bool, bool, bool]]:
 
     One definition, used by everything that writes a word-processor file.
     The book export had its own and the two world transfers had none at all,
-    so a page of notes left Atlas with `*its emphasis*` spelled out in
+    so a page of notes left CartoVox with `*its emphasis*` spelled out in
     asterisks -- the same loss the import used to inflict, in the other
     direction.
     """
@@ -232,7 +232,7 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
 def _opml(pages: Iterable[dict]) -> bytes:
     root = ET.Element("opml", {"version": "2.0"})
     head = ET.SubElement(root, "head")
-    ET.SubElement(head, "title").text = "Atlas Studio Codex"
+    ET.SubElement(head, "title").text = "CartoVox Codex"
     body = ET.SubElement(root, "body")
     groups: dict[str, ET.Element] = {}
     for page in pages:
@@ -324,7 +324,7 @@ def export_writing_bundle(world_dir: str, target: str) -> str:
         "created_at": int(time.time()),
         "page_count": len(pages),
         "sources": [page["source"] for page in pages],
-        "ownership": "Portable copies only; Atlas did not modify a writing-app project.",
+        "ownership": "Portable copies only; CartoVox did not modify a writing-app project.",
     }
     with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for index, page in enumerate(pages, 1):
@@ -332,20 +332,20 @@ def export_writing_bundle(world_dir: str, target: str) -> str:
         archive.writestr("atlas-transfer-manifest.json", json.dumps(
             manifest, indent=2, ensure_ascii=False) + "\n")
         if target == "scrivener":
-            archive.writestr("Atlas Codex.rtf", _combined_rtf(pages))
-            archive.writestr("Atlas Binder.opml", _opml(pages))
+            archive.writestr("CartoVox Codex.rtf", _combined_rtf(pages))
+            archive.writestr("CartoVox Binder.opml", _opml(pages))
             archive.writestr("README.txt", (
-                "ATLAS STUDIO -> SCRIVENER\n\n"
+                "CARTOVOX -> SCRIVENER\n\n"
                 "Unzip this package. In Scrivener, use File > Import > Files to "
-                "import Atlas Codex.rtf or the individual Markdown pages. "
-                "Atlas Binder.opml is included as an optional outline/binder "
+                "import CartoVox Codex.rtf or the individual Markdown pages. "
+                "CartoVox Binder.opml is included as an optional outline/binder "
                 "starting point. This package is not a native .scriv project and "
                 "does not modify one.\n"))
         else:
-            archive.writestr("Atlas Codex.docx", _combined_docx(pages))
+            archive.writestr("CartoVox Codex.docx", _combined_docx(pages))
             archive.writestr("README.txt", (
-                "ATLAS STUDIO -> ELLIPSUS\n\n"
-                "Unzip this package, then import Atlas Codex.docx or select the "
+                "CARTOVOX -> ELLIPSUS\n\n"
+                "Unzip this package, then import CartoVox Codex.docx or select the "
                 "individual Markdown pages in Ellipsus. Markdown is text-only; "
                 "use the DOCX when document formatting matters.\n"))
     return output_path
@@ -419,7 +419,7 @@ def _new_notes() -> dict[str, Any]:
     chapters: gathered at the end, every note in the book would have landed in
     the last chapter, a long way from the sentence that raised it.
 
-    They are not turned into Atlas notes. An Atlas note is private and appears
+    They are not turned into CartoVox notes. A CartoVox note is private and appears
     in no export; a footnote in a novel is part of the published text, and
     filing one as the other would lose it just as completely as dropping it.
     """
@@ -898,7 +898,7 @@ def _pdf_to_markdown(raw: bytes) -> str:
     """Extract a text PDF without pretending that image-only pages are prose."""
     if PdfReader is None:
         raise ValueError(
-            "PDF import is unavailable in this build. Reinstall Atlas Studio "
+            "PDF import is unavailable in this build. Reinstall CartoVox "
             "or install its pypdf dependency.")
     try:
         reader = PdfReader(io.BytesIO(raw), strict=False)
@@ -929,7 +929,7 @@ def _pdf_to_markdown(raw: bytes) -> str:
         pages.append(text.splitlines())
     if not any(line.strip() for page in pages for line in page):
         raise ValueError(
-            "This PDF has no selectable text. Atlas cannot import scanned "
+            "This PDF has no selectable text. CartoVox cannot import scanned "
             "pages until the file has been OCRed.")
 
     # Page furniture is useful in the source PDF and poisonous in a chapter.

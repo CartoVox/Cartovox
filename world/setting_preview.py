@@ -4,7 +4,7 @@ UX2 asks for "a cheap parameter-preview harness for settings that can be
 demonstrated without a full simulation", and — in the same breath — that
 expensive consequences get "an honest explanation and link to Preview instead
 of fabricating an instant result". Both halves matter, and the second is the
-harder discipline: most of Atlas's settings genuinely cannot be demonstrated
+harder discipline: most of CartoVox's settings genuinely cannot be demonstrated
 without running the model, and a plausible-looking curve for one of them would
 be worse than no curve at all.
 

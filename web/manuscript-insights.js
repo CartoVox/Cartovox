@@ -24,7 +24,7 @@
   const { formatWords } = Text;
   // Which lenses the author keeps on; a local preference (see
   // tests/test_app_settings.py STATE_OWNERSHIP).
-  const LENS_KEY = 'atlasStudio.manuscriptLenses.v1';
+  const LENS_KEY = 'cartovox.manuscriptLenses.v1';
   const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions']);
   const SCOPES = Object.freeze(['chapter', 'book', 'series']);
   const CHAPTER_DEBOUNCE_MS = 500;

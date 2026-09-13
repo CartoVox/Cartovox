@@ -202,7 +202,7 @@ def main():
         return worker(args)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    env = dict(os.environ, ATLAS_STUDIO_DATA_DIR=str(output / 'data'),
+    env = dict(os.environ, CARTOVOX_DATA_DIR=str(output / 'data'),
                MPLCONFIGDIR=str(output / 'matplotlib'), PYTHONUNBUFFERED='1')
     command = [sys.executable, '-m', 'scripts.benchmark_generation',
                '--output', str(output), '--tier', args.tier, '--seed', str(args.seed),

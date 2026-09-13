@@ -153,7 +153,7 @@ def test_the_generate_route_actually_consults_the_guard():
     conflict = source.split("def _generation_conflict(", 1)[1].split(
         "def _project_conflict", 1)[0]
     assert '"generation_in_progress"' in conflict
-    assert "Atlas builds one world at a time" in conflict
+    assert "CartoVox builds one world at a time" in conflict
     launch = registry.split("def launch(self", 1)[1].split(
         "def _start(self", 1)[0]
     assert "generation_in_progress()" in launch

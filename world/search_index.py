@@ -1,6 +1,6 @@
 """Search across every world in the library, not just the one that is open.
 
-Search in Atlas Studio has always been per-world, per-codex-section, and done
+Search in CartoVox has always been per-world, per-codex-section, and done
 in the browser by matching markdown snippets. That works for one world and
 stops working somewhere around the tenth, which is exactly when an author
 starts asking the questions search is for: *which* world had the salt road,

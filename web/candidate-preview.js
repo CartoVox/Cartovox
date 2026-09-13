@@ -1,4 +1,4 @@
-/* Atlas Studio approximate candidate preview lifecycle. */
+/* CartoVox approximate candidate preview lifecycle. */
 (function attachAtlasCandidatePreview(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

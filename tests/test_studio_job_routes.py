@@ -167,7 +167,7 @@ def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
     assert "1 custom setting" in spec.first_line and "quick" in spec.first_line
     conflict = spec.exclusive_conflict("world_other", {"progress": 5})
     assert conflict["status"] == "generation_in_progress"
-    assert "Atlas builds one world at a time" in conflict["error"]
+    assert "CartoVox builds one world at a time" in conflict["error"]
     with patch("world.job_runners.run_generation") as run:
         spec.runner("handle")
     generation = run.call_args.args[1]

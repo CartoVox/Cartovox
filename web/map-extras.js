@@ -1,4 +1,4 @@
-/* Atlas Studio map extras: minimap, split view, and the time strip.
+/* CartoVox map extras: minimap, split view, and the time strip.
 
    Three instruments that sit on the World map without changing how the map
    itself pans, zooms or loads:
@@ -231,7 +231,7 @@
       mini.on = on;
       mini.card.hidden = !on;
       el('btn-map-minimap')?.setAttribute('aria-pressed', String(on));
-      try { win.localStorage.setItem('atlasStudio.mapMinimap', on ? 'on' : 'off'); } catch (_error) { /* private mode */ }
+      try { win.localStorage.setItem('cartovox.mapMinimap', on ? 'on' : 'off'); } catch (_error) { /* private mode */ }
       if (on) syncMinimap();
     }
 
@@ -977,7 +977,7 @@
     }
 
     function rememberGrid() {
-      try { win.localStorage.setItem('atlasStudio.mapGrid', JSON.stringify({ mode: grid.mode, size: grid.size })); } catch (_error) { /* private mode */ }
+      try { win.localStorage.setItem('cartovox.mapGrid', JSON.stringify({ mode: grid.mode, size: grid.size })); } catch (_error) { /* private mode */ }
     }
 
     function setGrid(mode) {
@@ -997,7 +997,7 @@
 
     function restoreGrid() {
       let saved = null;
-      try { saved = JSON.parse(win.localStorage.getItem('atlasStudio.mapGrid') || 'null'); } catch (_error) { saved = null; }
+      try { saved = JSON.parse(win.localStorage.getItem('cartovox.mapGrid') || 'null'); } catch (_error) { saved = null; }
       if (!saved || typeof saved !== 'object') return;
       if (saved.size && typeof saved.size === 'object') {
         Object.keys(GRID_SIZES).forEach(mode => {
@@ -1062,7 +1062,7 @@
       }
       image()?.addEventListener('load', onImageLoad);
       let remembered = 'off';
-      try { remembered = win.localStorage.getItem('atlasStudio.mapMinimap') || 'off'; } catch (_error) { remembered = 'off'; }
+      try { remembered = win.localStorage.getItem('cartovox.mapMinimap') || 'off'; } catch (_error) { remembered = 'off'; }
       if (remembered === 'on') setMinimap(true);
       restoreGrid();
     }

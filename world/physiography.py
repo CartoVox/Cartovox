@@ -1,6 +1,6 @@
 """The world's natural regions, derived rather than drawn.
 
-Atlas already had two kinds of area: *realms*, which are travel-cost
+CartoVox already had two kinds of area: *realms*, which are travel-cost
 territories grown from settlement hearths, and *regional lenses*, which are
 windows an author chose to look through. Neither answers the question a
 writer actually asks — "what are the natural regions of this world?" The

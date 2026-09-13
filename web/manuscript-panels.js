@@ -346,7 +346,7 @@
       }
       replaceText(changed.text);
       announceInteraction('completed', `${changed.count} replacement${changed.count === 1 ? '' : 's'} ready`,
-        'Review the chapter; Atlas will save the change and keep the previous text in history.');
+        'Review the chapter; CartoVox will save the change and keep the previous text in history.');
       return changed.count;
     }
 

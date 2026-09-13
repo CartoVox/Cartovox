@@ -3,7 +3,7 @@
 Why this module is shaped the way it is
 ---------------------------------------
 
-People offered to test Atlas and were unsure what was expected of them. The
+People offered to test CartoVox and were unsure what was expected of them. The
 answer that makes testing cheap is not a longer form — it is a form that is
 already filled in. A tester points at the place that looks wrong, says what
 they expected, and everything reproducible about that moment is collected for
@@ -23,7 +23,7 @@ Privacy
 world and stops. What is shared, and when, is a decision the tester makes with
 their own hands.
 
-**Place names are withheld by default.** Atlas's stated posture is that
+**Place names are withheld by default.** CartoVox's stated posture is that
 generated worlds and lore are private, and a report is exactly the moment when
 that stops being automatic. So the collected sections carry no realm or
 settlement names unless the tester turns them on, and the report states, in
@@ -137,7 +137,7 @@ CHECKLISTS: Tuple[Dict[str, Any], ...] = (
         "id": "import", "label": "Import",
         "note": "For anyone bringing a heightfield or a drawn map in.",
         "items": (
-            {"id": "detect", "prompt": "Did Atlas read your file as the kind of thing it is?",
+            {"id": "detect", "prompt": "Did CartoVox read your file as the kind of thing it is?",
              "look_at": "The import workshop's detected kind"},
             {"id": "sea", "prompt": "Does the sea level put the coast where you drew it?",
              "look_at": "The coastline preview and the sea-level slider"},
@@ -145,7 +145,7 @@ CHECKLISTS: Tuple[Dict[str, Any], ...] = (
              "look_at": "The before and after landmass count"},
             {"id": "rebuild", "prompt": "Is the list of what gets rebuilt what you expected?",
              "look_at": "The rebuild plan"},
-            {"id": "refusals", "prompt": "Where Atlas said it could not keep something, was it right?",
+            {"id": "refusals", "prompt": "Where CartoVox said it could not keep something, was it right?",
              "look_at": "The intent report"},
         ),
     },
@@ -383,7 +383,7 @@ def context(world_dir: str, *, latitude: Optional[float] = None,
 
     collected: Dict[str, Any] = {
         "world_id": manifest.get("id") or os.path.basename(world_dir),
-        "application": {"name": "Atlas Studio", "version": app_version(),
+        "application": {"name": "CartoVox", "version": app_version(),
                         "platform": platform_label()},
     }
     if sharing.get("names"):
@@ -516,9 +516,9 @@ def to_markdown(report: Mapping[str, Any]) -> str:
     account = report.get("account") or {}
     place = report.get("place") or {}
 
-    lines: List[str] = ["# Atlas Studio tester report", ""]
+    lines: List[str] = ["# CartoVox tester report", ""]
 
-    lines += ["## Atlas Studio version", "", str(application.get("version", "")), ""]
+    lines += ["## CartoVox version", "", str(application.get("version", "")), ""]
     lines += ["## Platform", "", str(application.get("platform", "")), ""]
 
     seed_line = ", ".join(str(value) for value in (
@@ -598,7 +598,7 @@ def to_markdown(report: Mapping[str, Any]) -> str:
     else:
         lines += ["Every optional section is included, place names among them.", ""]
     if "names" in (sharing.get("withheld") or []):
-        # The redaction covers what Atlas collected, not what the tester
+        # The redaction covers what CartoVox collected, not what the tester
         # wrote. Saying so is the difference between a privacy feature and
         # the appearance of one.
         lines += ["Names were left out of the collected sections. Your own "

@@ -115,7 +115,7 @@ def test_numeric_homeland_survives_input_change_and_reaches_the_check_payload():
     assert result["count"] == "1 described"
     assert result["firstListeners"] == result["secondListeners"] == 5
     assert result["removed"] == 5
-    assert result["writes"][-1][0] == "atlas.nationBrief"
+    assert result["writes"][-1][0] == "cartovox.nationBrief"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -158,7 +158,7 @@ def test_global_create_reset_can_clear_the_saved_nation_draft():
       const cleared=controller.clear();
       process.stdout.write(JSON.stringify({before,cleared,
         after:controller.state().realms.length,
-        persisted:JSON.parse(stored['atlas.nationBrief'])}));
+        persisted:JSON.parse(stored['cartovox.nationBrief'])}));
     """)
     assert result == {
         "before": 1, "cleared": True, "after": 0,

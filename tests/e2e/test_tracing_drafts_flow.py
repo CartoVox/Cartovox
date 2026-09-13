@@ -45,7 +45,7 @@ def test_trace_survives_close_reload_and_portable_file(atlas_page, tmp_path):
     page.wait_for_function('!tracingDraftsDomain.dirty()')
     with page.expect_download() as pending:
         page.locator('#tracing-draft-download').click()
-    path = tmp_path / 'project.atlas-trace.json'
+    path = tmp_path / 'project.cartovox-trace.json'
     pending.value.save_as(path)
     assert json.loads(path.read_text()) == expected
     page.screenshot(path=str(tmp_path / 'trace-draft-controls.png'))

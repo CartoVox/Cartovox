@@ -1,4 +1,4 @@
-"""Describe every rendered world image that Atlas Studio can present.
+"""Describe every rendered world image that CartoVox can present.
 
 The generator intentionally writes human-readable PNG products alongside its
 numeric archive.  Keeping the catalogue on the server lets the dashboard show
@@ -326,7 +326,7 @@ STATIC_MAP_VIEWS = (
         "id": "koppen", "group": "climate",
         "title": "Köppen climate classification",
         "filename": "__dynamic_koppen.png", "inspectable": True,
-        "description": "Conventional Köppen-Geiger codes using saved annual and extreme temperatures, the exact dry threshold, and Atlas's four solved rainfall seasons.",
+        "description": "Conventional Köppen-Geiger codes using saved annual and extreme temperatures, the exact dry threshold, and CartoVox's four solved rainfall seasons.",
     },
     {
         "id": "sea_ice", "group": "climate",
@@ -749,7 +749,7 @@ VIEW_INVALIDATION_STAGES = {
 UNAVAILABLE_REASON_MESSAGES = {
     "numerical_archive_unreadable": (
         "The saved numerical archive is unreadable; any durable rendered map "
-        "remains available, but Atlas cannot rebuild this view from fields."
+        "remains available, but CartoVox cannot rebuild this view from fields."
     ),
     "no_saved_numerical_archive": (
         "This world has no saved numerical archive for a field-based redraw."
@@ -1902,7 +1902,7 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         views.append({
             "id": "atlas_world_named", "group": "atlas",
             "title": "Illustrated world — named", "kind": "world",
-            "description": "Whole-world illustrated atlas from an earlier Atlas format.",
+            "description": "Whole-world illustrated atlas from an earlier CartoVox format.",
             "available": True, "inspectable": False, "layout": "atlas-plate",
             "url": _file_url(world_id, legacy_atlas),
             "download_name": legacy_atlas,

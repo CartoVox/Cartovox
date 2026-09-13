@@ -300,7 +300,7 @@ def test_a_large_output_is_measured_against_the_disk_it_lands_on(
     """The flat 500 MiB line warned about a 100 MB run on a machine with
     506 GiB free, which teaches an author to ignore the warning that matters.
 
-    Atlas can read free space, so the question is what share of it the run
+    CartoVox can read free space, so the question is what share of it the run
     takes.
     """
     roomy = _preflight_with_free_bytes(monkeypatch, tmp_path, 500 * 1024 ** 3)

@@ -107,7 +107,7 @@
     if (12 + length > bytes.length) throw new Error('Invalid voxel sample.');
     const header = JSON.parse(text.decode(bytes.subarray(12, 12 + length)));
     const encoding = header.encoding;
-    if (encoding?.format !== 'atlas-voxel-sample' || encoding.version !== 1 || !Array.isArray(encoding.layout)) {
+    if (encoding?.format !== 'cartovox-voxel-sample' || encoding.version !== 1 || !Array.isArray(encoding.layout)) {
       throw new Error('Unsupported voxel sample encoding.');
     }
     const fields = {};

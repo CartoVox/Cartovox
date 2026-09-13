@@ -36,7 +36,7 @@ MAX_LEGAL_BYTES = 1024 * 1024
 # silently presents no terms would record an acceptance nobody gave, so the
 # fallback is a refusal, not an empty box.
 UNAVAILABLE = (
-    "The licence terms could not be read from this installation. Atlas Studio "
+    "The licence terms could not be read from this installation. CartoVox "
     "will not start until they can be shown. Reinstall the application, or "
     "tell the project owner which build you have."
 )

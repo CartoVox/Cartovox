@@ -179,11 +179,11 @@ class RecipeApplicationTests(unittest.TestCase):
         self.assertLess(block.index("syncPresetUI(recipe.preset)"), load)
 
     def test_a_partly_applied_recipe_says_so(self):
-        # A field can be retired between Atlas versions; `loadSettingsSchema`
+        # A field can be retired between CartoVox versions; `loadSettingsSchema`
         # drops unknown keys. Reporting "loaded" regardless would be a lie.
         block = _fn("applyRecipe", "\n}")
         self.assertIn("applied === asked", block)
-        self.assertIn("no longer part of Atlas", block)
+        self.assertIn("no longer part of CartoVox", block)
 
     def test_choosing_a_recipe_does_not_go_down_the_preset_path(self):
         handler = _preset_fn("chooseSelect", "init")
@@ -225,7 +225,7 @@ class RecipeTransferTests(unittest.TestCase):
     def test_an_unknown_preset_falls_back_and_says_so(self):
         block = _fn("validateRecipe", "\n}")
         self.assertIn("presets.has(preset)", block)
-        self.assertIn("is not one this Atlas has", block)
+        self.assertIn("is not one this CartoVox has", block)
 
     def test_choosing_a_file_never_changes_the_sheet_on_its_own(self):
         # The picker hands the text to the recipe domain, which parses it as

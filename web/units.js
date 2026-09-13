@@ -1,5 +1,5 @@
 /*
- * Atlas Studio display-unit conversions.
+ * CartoVox display-unit conversions.
  *
  * Simulation values, saved worlds, API payloads, scientific diagnostics and
  * exports remain in their canonical metric units.  This module is the single

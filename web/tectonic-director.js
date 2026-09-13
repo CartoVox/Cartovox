@@ -1,4 +1,4 @@
-/* Atlas Studio authored tectonic brief, map editor, preflight and audit controller. */
+/* CartoVox authored tectonic brief, map editor, preflight and audit controller. */
 (function attachAtlasTectonicDirector(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,8 +8,8 @@
   function tectonicDirectorModule() {
     'use strict';
 
-    const APPLIED_STORE = 'atlas.tectonicIntent';
-    const DRAFT_STORE = 'atlas.tectonicIntentDraft';
+    const APPLIED_STORE = 'cartovox.tectonicIntent';
+    const DRAFT_STORE = 'cartovox.tectonicIntentDraft';
     const MAP_RECT = { left: 0, top: 0, width: 1000, height: 500 };
     const MAP_TOOLS = new Set([
       'select', 'plate', 'craton', 'motion', 'margin', 'delete',

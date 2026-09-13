@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a frozen Atlas Studio runtime and verify it as an installed product.
+"""Start a frozen CartoVox runtime and verify it as an installed product.
 
 The smoke checks (Phase 6.2 / 10.2 packaged smoke) run against the executable
 exactly as an author would launch it, with an isolated data root:
@@ -36,7 +36,7 @@ from urllib.request import Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[2]
-STARTED_RE = re.compile(r"Atlas Studio started at (http://127\.0\.0\.1:\d+)")
+STARTED_RE = re.compile(r"CartoVox started at (http://127\.0\.0\.1:\d+)")
 SESSION_TOKEN_RE = re.compile(
     br'<meta name="atlas-session-token" content="([^"]+)">'
 )
@@ -54,7 +54,7 @@ RUNTIME_ASSETS = {
 }
 FIXTURE_WORLD_ID = "world_professionalization"
 # A folder name that is not ASCII on purpose: worlds must open from it.
-NON_ASCII_DATA_DIRNAME = "Atlas Stüdio — 世界 ✓"
+NON_ASCII_DATA_DIRNAME = "CartoVox Stüdio — 世界 ✓"
 
 
 def _start_url(log_path: Path) -> str | None:
@@ -77,10 +77,10 @@ def wait_for_start_url(
         return_code = process.poll()
         if return_code is not None:
             raise RuntimeError(
-                f"Frozen Atlas Studio exited before startup (status {return_code})"
+                f"Frozen CartoVox exited before startup (status {return_code})"
             )
         time.sleep(0.1)
-    raise TimeoutError(f"Frozen Atlas Studio did not start within {timeout:.1f}s")
+    raise TimeoutError(f"Frozen CartoVox did not start within {timeout:.1f}s")
 
 
 def fetch_asset(base_url: str, relative: str) -> tuple[bytes, str]:
@@ -161,8 +161,8 @@ def verify_runtime_assets(base_url: str, source_web: Path) -> bytes:
     html, content_type = fetch_asset(base_url, "")
     if content_type != "text/html; charset=utf-8":
         raise RuntimeError(f"Unexpected dashboard content type: {content_type!r}")
-    if b"<title>Atlas Studio</title>" not in html:
-        raise RuntimeError("Frozen dashboard did not serve the Atlas Studio shell")
+    if b"<title>CartoVox</title>" not in html:
+        raise RuntimeError("Frozen dashboard did not serve the CartoVox shell")
 
     for relative, expected_type in RUNTIME_ASSETS.items():
         payload, content_type = fetch_asset(base_url, relative)
@@ -370,9 +370,9 @@ def smoke_frozen_app(
         environment = os.environ.copy()
         environment.update(
             {
-                "ATLAS_STUDIO_DATA_DIR": str(data_root),
-                "ATLAS_STUDIO_BETA_GATE": "0",
-                "ATLAS_STUDIO_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
+                "CARTOVOX_DATA_DIR": str(data_root),
+                "CARTOVOX_BETA_GATE": "0",
+                "CARTOVOX_DESKTOP_SMOKE_SECONDS": str(max(5.0, timeout)),
                 "MPLCONFIGDIR": str(state / "matplotlib"),
             }
         )
@@ -384,7 +384,7 @@ def smoke_frozen_app(
             stderr=subprocess.DEVNULL,
         )
         try:
-            log_path = data_root / "logs" / "atlas-studio.log"
+            log_path = data_root / "logs" / "cartovox.log"
             base_url = wait_for_start_url(process, log_path, timeout)
             run_verifications(base_url, source_web, data_root, world_dir,
                               expected_version)
@@ -397,13 +397,13 @@ def smoke_frozen_app(
                     process.kill()
                     process.wait(timeout=5)
                     raise RuntimeError(
-                        "Frozen Atlas Studio did not shut down cleanly on SIGTERM")
+                        "Frozen CartoVox did not shut down cleanly on SIGTERM")
             else:
                 status = process.returncode
         # A clean shutdown exits 0 (smoke mode) or by the terminate signal.
         if status not in (0, -15, 143, 15, 0xC000013A & 0xFFFFFFFF, 1):
             raise RuntimeError(
-                f"Frozen Atlas Studio exited with status {status}")
+                f"Frozen CartoVox exited with status {status}")
         verify_library_survives(world_dir)
         return base_url
     finally:
@@ -429,7 +429,7 @@ def main() -> int:
         args.executable, args.source_web, args.timeout,
         keep_data=args.keep_data, long_path=args.long_path)
     print(
-        "Frozen Atlas Studio served matching local assets, reported a healthy "
+        "Frozen CartoVox served matching local assets, reported a healthy "
         f"bridge and version, opened the compact fixture, exported a backup, "
         f"and shut down cleanly from {base_url}"
     )

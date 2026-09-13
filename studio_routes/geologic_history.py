@@ -35,7 +35,7 @@ class HistoryRoute:
 
 
 def histories_dir(worlds_root: str) -> str:
-    """Resolved per call, like every other Atlas data path."""
+    """Resolved per call, like every other CartoVox data path."""
     return os.path.join(worlds_root, HISTORIES_DIRNAME)
 
 

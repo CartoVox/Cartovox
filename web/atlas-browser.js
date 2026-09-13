@@ -1,5 +1,5 @@
 /*
- * Atlas Studio illustrated-plate browser.
+ * Atlas illustrated-plate browser.
  *
  * The renderer and saved atlas source remain server-owned. This controller
  * owns plate/catalog presentation, deferred drawing actions, zoom, and the

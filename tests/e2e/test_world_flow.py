@@ -62,7 +62,7 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     fullscreen = page.locator(
         "#map-viewport > .map-hud .map-fullscreen-toggle")
     # Headless Chromium exposes the native API but cannot reliably create a
-    # display fullscreen. Atlas desktop shells use the app's supported
+    # display fullscreen. CartoVox desktop shells use the app's supported
     # fallback path, which is the deterministic contract to exercise here.
     page.evaluate("""
         Object.defineProperty(document, 'fullscreenEnabled', {

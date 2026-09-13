@@ -1,10 +1,10 @@
-"""PF1: a planetary classification that claims exactly what Atlas can do.
+"""PF1: a planetary classification that claims exactly what CartoVox can do.
 
 The failure mode this whole item exists to prevent is specific: turn a few
 sliders to their limits, call the result an alien world, and imply a simulation
 that was never run. So the properties defended here are:
 
-* a class that Atlas has no model for cannot be generated, and says why;
+* a class that CartoVox has no model for cannot be generated, and says why;
 * every class carries the standing limits of the terrestrial model;
 * the classification is *derived* on read, so no saved world changes; and
 * every existing preset id still resolves.
@@ -39,7 +39,7 @@ def test_the_taxonomy_says_it_is_not_an_official_standard():
 
 
 def test_every_class_carries_the_standing_limits_of_the_model():
-    """The things Atlas does not do, stated where the class is read."""
+    """The things CartoVox does not do, stated where the class is read."""
     for entry in pc.CLASSES:
         if not entry["supported"]:
             continue
@@ -88,7 +88,7 @@ def test_no_planet_profile_points_at_a_class_atlas_cannot_build():
     """The invariant that keeps the Generate button honest.
 
     A profile is a thing an author can pick, so a profile naming a concept
-    class would offer a world Atlas has no model for. `resolve` refuses that
+    class would offer a world CartoVox has no model for. `resolve` refuses that
     combination, and this asserts the situation does not exist today.
     """
     for profile in pc.PLANET_PROFILES:

@@ -1,4 +1,4 @@
-/* Atlas Studio bring-your-own-map inspection and confirmation lifecycle. */
+/* CartoVox bring-your-own-map inspection and confirmation lifecycle. */
 (function attachAtlasImportWorkshop(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -291,7 +291,7 @@
         panel.innerHTML = `
           <div class="import-workshop-head">
             <div><span class="eyebrow">Before any simulation</span>
-              <h5>Check what Atlas will use</h5></div>
+              <h5>Check what CartoVox will use</h5></div>
             <span class="import-uncommitted">Not generated</span>
           </div>
           ${importSourceControls()}
@@ -322,7 +322,7 @@
           ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
             Imported land: <strong>${(data.placement.imported_land_fraction * 100).toFixed(2)}% of the planet</strong>.
             ${cleanup.complete_world && cleanup.completion_fill === 'generated'
-              ? 'Purple shows the area Atlas will generate. Its additional land is not included in this percentage.'
+              ? 'Purple shows the area CartoVox will generate. Its additional land is not included in this percentage.'
               : 'Blue shows ocean.'}
             ${cleanup.complete_world ? 'Reduce map width to make the world larger around your coastline.' : ''}
           </p>` : ''}
@@ -367,7 +367,7 @@
               <option value="heightfield" ${cleanup.kind !== 'land-water' ? 'selected' : ''}>Keep my elevations</option>
             </select>
             <small>Generated relief keeps your land and water outline. Keep elevations preserves the heights you sculpted.</small>
-          </label>` : `<label class="composer-field import-kind"><span>How should Atlas read it?</span>
+          </label>` : `<label class="composer-field import-kind"><span>How should CartoVox read it?</span>
             <select data-import-kind>
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''}>Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''}>Finished colour / political map</option>
@@ -464,7 +464,7 @@
           </details>
           <details class="import-guidance"><summary>Which files work best?</summary>
             <ul>
-              <li><strong>Finished colour maps:</strong> Atlas follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
+              <li><strong>Finished colour maps:</strong> CartoVox follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
               <li><strong>Land/water masks:</strong> use one clear land colour and one clear water colour.</li>
               <li><strong>Heightmaps:</strong> grayscale only, with dark low ground and bright high ground.</li>
               <li><strong>GeoJSON:</strong> longitude/latitude land polygons; holes become lakes. Points and lines do not define terrain.</li>
@@ -490,7 +490,7 @@
       };
 
       /* What the colours mean, one row per palette cluster, each with the
-         class Atlas guessed and a select to correct it. */
+         class CartoVox guessed and a select to correct it. */
       function renderReading(reading) {
         if (!reading) return '';
         if (!reading.readable && !(reading.clusters || []).length) {
@@ -526,16 +526,16 @@
             <div class="import-reading-figure">
               <img src="${escapeHtml(upload?.data_url || '')}" alt="">
               <img class="import-reading-overlay ${overlayOn ? '' : 'hidden'}" data-import-reading-overlay
-                   src="${reading.overlay_data_url || ''}" alt="Classes Atlas read from the colours">
+                   src="${reading.overlay_data_url || ''}" alt="Classes CartoVox read from the colours">
             </div>
             <p class="import-reading-summary">${escapeHtml(reading.summary || '')}
               ${reading.readable ? '' : ' <em>Fewer than two land classes: correct the legend below if the map does carry them.</em>'}</p>
             <div class="import-class-chips">${classChips}</div>
             <details class="import-legend" data-import-legend ${cleanup.legend_open || rows.some(row => row.from_legend) ? 'open' : ''}>
               <summary><strong>Legend</strong><span class="side-note" data-keep-note>${rows.length} colours · correct any guess</span></summary>
-              <p class="side-note">Each row is one colour in your map. Atlas guessed its meaning from hue and lightness; pick the right class where it is wrong. Your choices travel with the import.</p>
+              <p class="side-note">Each row is one colour in your map. CartoVox guessed its meaning from hue and lightness; pick the right class where it is wrong. Your choices travel with the import.</p>
               <div class="import-legend-rows">${legendRows}</div>
-              <button type="button" class="text-btn" data-import-legend-reset>Reset to Atlas's guesses</button>
+              <button type="button" class="text-btn" data-import-legend-reset>Reset to CartoVox's guesses</button>
             </details>
           </div>`;
       }
@@ -554,7 +554,7 @@
           sourceDataUrl: original.source_data_url || (/^data:image\//i.test(original.data_url) ? original.data_url
             : (original.preview_data_url || upload.preview_data_url || '')),
           previewDataUrl: mode === 'trace' ? '' : (upload.preview_data_url || ''),
-          // The coastline Atlas read from the original upload, for Auto trace.
+          // The coastline CartoVox read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
           polygons: state.terrainImportTrace?.polygons || [],
           onTrace: applyTrace,
@@ -1100,7 +1100,7 @@
             confirmThen({
               eyebrow: 'Existing map',
               title: 'Discard the traced coastline?',
-              description: 'Your outlines go and the original upload returns with the coastline Atlas read from it.',
+              description: 'Your outlines go and the original upload returns with the coastline CartoVox read from it.',
               confirmLabel: 'Discard trace',
             }, discardTrace);
             return;

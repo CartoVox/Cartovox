@@ -1,4 +1,4 @@
-/* Atlas Studio generation start, progress, logs, and terminal-state ownership. */
+/* CartoVox generation start, progress, logs, and terminal-state ownership. */
 (function attachAtlasGenerationRunner(root, factory) {
   'use strict';
   const presentation = typeof module !== 'undefined' && module.exports
@@ -341,7 +341,7 @@
         context.resetDockDismissal?.();
         try {
           if (sessionStorage?.setItem) {
-            sessionStorage.setItem('atlas.lastJob', String(worldId));
+            sessionStorage.setItem('cartovox.lastJob', String(worldId));
           }
         } catch (_) {
           // The notice is a convenience; private browsing may reject storage.

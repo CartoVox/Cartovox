@@ -1,7 +1,7 @@
 """How long this machine's builds actually took.
 
 UX1's review step and UX3 both ask for a runtime estimate before an author
-commits to a run that may take the better part of an hour. Atlas had nothing to
+commits to a run that may take the better part of an hour. CartoVox had nothing to
 estimate from: the elapsed time was printed into the run log and then thrown
 away, so every figure anyone could have shown would have been either a guess or
 a number copied from somebody else's computer.

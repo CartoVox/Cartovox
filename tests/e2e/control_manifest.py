@@ -23,7 +23,7 @@ class ControlContract:
     destructive: bool = False
 
 
-# This first manifest covers the controls on the journeys Atlas treats as its
+# This first manifest covers the controls on the journeys CartoVox treats as its
 # release smoke test.  It is intentionally data, rather than assertions buried
 # in a test, so adding a public journey requires declaring its semantics first.
 CRITICAL_CONTROLS = (

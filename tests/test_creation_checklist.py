@@ -39,7 +39,7 @@ def test_there_are_five_steps_numbered_in_order():
 
 
 def test_exactly_one_thing_is_required_before_the_review():
-    """Every setting in Atlas has a recommended default, so the only thing an
+    """Every setting in CartoVox has a recommended default, so the only thing an
     author *must* answer is how to begin. Saying that once is worth more than
     decorating thirty fields with asterisks — and if it ever stops being true
     this fails rather than the copy quietly lying."""

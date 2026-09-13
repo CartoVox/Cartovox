@@ -1420,7 +1420,7 @@ def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
 
 #: Settlement groups, their name-registry prefix and their label rank. The
 #: prefix and the 1-based position in the summary's own list are how a name is
-#: joined to a place everywhere in Atlas; a cell index will not find one.
+#: joined to a place everywhere in CartoVox; a cell index will not find one.
 SETTLEMENT_GROUPS = (
     ("cradles", "C", 0),
     ("secondary_centres", "s", 1),
@@ -1673,7 +1673,7 @@ def world_file_text(width: int, height: int) -> str:
 
 
 def honesty_png_metadata(report: Dict[str, Any], title: str, *,
-                         software: str = "Atlas Studio Render Studio",
+                         software: str = "CartoVox Render Studio",
                          extra: Optional[Dict[str, Any]] = None):
     """Embed one authoritative drawing/simulation statement in a PNG."""
     from PIL import PngImagePlugin
@@ -1823,7 +1823,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
 def readme(manifest: Dict[str, Any]) -> str:
     """The sheet of paper that goes in the box."""
     lines = [
-        "Atlas Studio render bundle",
+        "CartoVox render bundle",
         "=" * 26,
         "",
         manifest["honesty"]["statement"],
@@ -1907,7 +1907,7 @@ def ensure_composite(bundle_dir: str) -> str:
     """Return a finished bundle's viewable flattened sheet, creating it once.
 
     The editable layers remain the authored product. This PNG is a derived
-    convenience for Atlas's own map stage and for applications that want one
+    convenience for CartoVox's own map stage and for applications that want one
     ready-to-use image. Tiled 16K bundles deliberately stay tile-only: joining
     them into one image would defeat the memory boundary that made them tiled.
     """

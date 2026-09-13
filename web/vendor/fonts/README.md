@@ -1,6 +1,6 @@
 # Dashboard type
 
-Atlas Studio bundles its dashboard typography locally. The browser never asks
+CartoVox bundles its dashboard typography locally. The browser never asks
 Google Fonts or another remote host for a stylesheet or font file, and the
 intended hierarchy does not depend on fonts installed on the tester's machine.
 
@@ -44,7 +44,7 @@ appearance.
 
 ## Packaging contract
 
-`desktop/build/atlas_studio.spec` includes the complete `web/` directory in
+`desktop/build/cartovox.spec` includes the complete `web/` directory in
 macOS, Windows, and Linux builds. `desktop/build/build.py` then compares every
 source dashboard asset with the frozen copy byte-for-byte, including all eight
 font files and all three licenses. The release workflow also opens each platform's

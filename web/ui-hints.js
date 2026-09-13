@@ -1,4 +1,4 @@
-/* Atlas Studio hover hints.
+/* CartoVox hover hints.
 
    Two jobs, one module:
 

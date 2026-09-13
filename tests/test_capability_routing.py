@@ -145,7 +145,7 @@ def test_the_child_map_is_called_that_everywhere_an_author_reads():
 def test_resolution_honesty_is_measured_on_the_world_it_describes():
     """The pre-run promise is gone; the measurement it promised is not.
 
-    Create used to open with a paragraph swearing that Atlas never invents
+    Create used to open with a paragraph swearing that CartoVox never invents
     geography below one saved simulation cell. It was removed at the author's
     request -- it stood on every visit forever and said the same thing every
     time -- along with the catalog field nothing else read.

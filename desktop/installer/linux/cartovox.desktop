@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=CartoVox
+Comment=Generate and author persistent fantasy worlds
+Exec=cartovox
+Icon=cartovox
+Terminal=false
+Categories=Graphics;Education;
+Keywords=map;worldbuilding;fantasy;atlas;campaign;
+StartupNotify=true
+StartupWMClass=CartoVox

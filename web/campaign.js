@@ -239,7 +239,7 @@ function skippedRecordNote(payload) {
 // renders are a draft rather than server state. Keep that draft beside the
 // campaign it belongs to: opening another world, switching campaigns, or a
 // desktop restart must not turn "Save" into an undocumented time limit.
-const CAMPAIGN_DRAFT_PREFIX = 'atlasStudio.campaignDraft.';
+const CAMPAIGN_DRAFT_PREFIX = 'cartovox.campaignDraft.';
 
 function campaignDraftKey(campaign = activeCampaign()) {
   return state.activeWorldId && campaign?.id
@@ -500,7 +500,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
       ? 'Create a campaign profile' : 'Open a generated world first';
     if (el.emptyDetail) el.emptyDetail.textContent = state.activeWorldId
-      ? 'Choose New campaign. Atlas creates a separate spoiler-safe view; the simulated world stays unchanged.'
+      ? 'Choose New campaign. CartoVox creates a separate spoiler-safe view; the simulated world stays unchanged.'
       : 'Choose a project from the World Library, then create a separate spoiler-safe player atlas.';
     if (el.emptyAction) {
       el.emptyAction.textContent = state.activeWorldId
@@ -665,7 +665,7 @@ function renderCampaignStudio() {
 // the table the mode exists to protect. The saved state names the world, the
 // campaign and the chosen layer, so the same view comes back rather than a
 // generic one.
-const PLAYER_MODE_KEY = 'atlasStudio.playerMode';
+const PLAYER_MODE_KEY = 'cartovox.playerMode';
 
 function savePlayerMode() {
   try {

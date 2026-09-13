@@ -1,4 +1,4 @@
-/* Atlas Studio blank canvas: an empty ocean the author raises land out of.
+/* CartoVox blank canvas: an empty ocean the author raises land out of.
 
    The drawing is a heightfield, not a picture. Land, Water, Raise, Lower,
    Smooth and Flatten brushes edit one Float32 surface whose sea level sits at
@@ -32,7 +32,7 @@
     const MIN_ZOOM = 0.1;
     const MAX_ZOOM = 24;
     const HISTORY_LIMIT = 24;
-    const DRAFT_KEY = 'atlas.worldCanvasDraft';
+    const DRAFT_KEY = 'cartovox.worldCanvasDraft';
     const DRAFT_VERSION = 4;
     const MAX_RANGES = 48;
     const MAX_REGIONS = 64;

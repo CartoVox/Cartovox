@@ -1,4 +1,4 @@
-"""Governed contracts for Atlas Studio's local HTTP surface.
+"""Governed contracts for CartoVox's local HTTP surface.
 
 The compatibility dispatcher and declarative exact-route registry are the
 runtime sources of truth. This module inventories both, adds reviewed

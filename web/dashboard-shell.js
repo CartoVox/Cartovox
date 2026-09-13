@@ -1,5 +1,5 @@
 /**
- * Atlas Studio dashboard shell
+ * CartoVox dashboard shell
  *
  * Feature controllers continue to own their own tabs and data. This file maps
  * those tabs into four user-goal destinations and enhances opt-in panels/maps.
@@ -16,9 +16,9 @@
     world: { label: 'World', defaultTab: 'studio' },
     write: { label: 'Write', defaultTab: 'dossier' },
   });
-  const PANEL_STORE = 'atlasStudio.collapsedPanels.v1';
-  const LAYOUT_STORE = 'atlasStudio.layoutPreferences.v1';
-  const WORKSPACE_TAB_STORE = 'atlasStudio.workspaceTabs.v1';
+  const PANEL_STORE = 'cartovox.collapsedPanels.v1';
+  const LAYOUT_STORE = 'cartovox.layoutPreferences.v1';
+  const WORKSPACE_TAB_STORE = 'cartovox.workspaceTabs.v1';
   const LayoutPresets = window.AtlasLayoutPresets;
   const LAYOUT_GROUP_LABELS = Object.freeze({
     app: 'App chrome',
@@ -747,7 +747,7 @@
   /* A curated preset is a default policy, not a one-off batch of toggles.
      When a dynamic panel is discovered later it receives that preset's
      visibility too. Unknown saved keys are retained by the pure preset
-     module, so opening an older Atlas never discards preferences it cannot
+     module, so opening an older CartoVox never discards preferences it cannot
      currently render. */
   function syncCuratedLayoutDefaults() {
     if (layoutPreferences.preset === LayoutPresets.CUSTOM_ID) return;

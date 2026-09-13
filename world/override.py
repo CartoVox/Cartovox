@@ -139,7 +139,7 @@ def _resolved_config_for_world(world_dir: str, seed: int, preset: str,
     saved config always wins, including Studio overrides and quick-run grid
     settings, so a local sculpt cannot silently rebuild a different planet.
 
-    A config written by an older Atlas has always been tolerated — missing
+    A config written by an older CartoVox has always been tolerated — missing
     fields kept today's defaults — but never reported. Pass a dict as
     ``report`` to receive what had to be filled in, so re-simulating a world
     built three releases ago is not a silent change of planet.

@@ -56,7 +56,7 @@
     return ops;
   }
 
-  /* Paragraphs as the author reads them: Atlas's own comments (layout,
+  /* Paragraphs as the author reads them: CartoVox's own comments (layout,
      scene and note anchors) are noise in a comparison. */
   function paragraphs(markdown) {
     return String(markdown || '').replace(/\r\n?/g, '\n').replace(/<!--\s*\/?atlas:[^>]*-->/g, '')
@@ -205,7 +205,7 @@
       }
       replaceText(next);
       announceInteraction('completed', `${count} replacement${count === 1 ? '' : 's'} ready`,
-        'Review the chapter; Atlas will save the change and keep the previous text in history.');
+        'Review the chapter; CartoVox will save the change and keep the previous text in history.');
       return count;
     }
 

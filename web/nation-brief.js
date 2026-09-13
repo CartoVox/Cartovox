@@ -1,4 +1,4 @@
-/* Atlas Studio authored realms, homelands, language intent and ground checks. */
+/* CartoVox authored realms, homelands, language intent and ground checks. */
 (function attachAtlasNationBrief(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -8,7 +8,7 @@
   function nationBriefModule() {
     'use strict';
 
-    const STORE = 'atlas.nationBrief';
+    const STORE = 'cartovox.nationBrief';
     const NUMERIC_FIELDS = new Set(['lat', 'lon', 'radius_km']);
     const DEFAULT_IDENTITIES = Object.freeze([
       { id: 'maritime', label: 'Maritime' },
@@ -150,13 +150,13 @@
             </div>
             <div class="nation-homeland">
               <strong>Homeland</strong>
-              <span class="nation-homeland-status" data-homeland-summary>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Pinned on the map' : 'Not pinned — let Atlas choose a starting place'}</span>
+              <span class="nation-homeland-status" data-homeland-summary>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place'}</span>
               <button type="button" class="btn btn-ghost btn-sm" data-realm-pin>${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? 'Move homeland pin' : 'Pin homeland on map'}</button>
-              <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin>Let Atlas choose instead</button>
+              <button type="button" class="text-btn ${Number.isFinite(realm.lat) && Number.isFinite(realm.lon) ? '' : 'hidden'}" data-realm-unpin>Let CartoVox choose instead</button>
               <label>Where to look around the pin
                 <select data-realm-field="radius_km" aria-label="Homeland search area">${areaOptions(realm.radius_km)}</select>
               </label>
-              <small>Atlas looks here for a suitable starting place. This does not set the realm’s final borders.</small>
+              <small>CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
               <details class="nation-coordinates"><summary>Exact coordinates (optional)</summary>
                 <label>Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}"></label>
                 <small>0 is the equator; positive numbers go north, negative numbers go south.</small>
@@ -260,7 +260,7 @@
           const row = target.closest?.('[data-realm-index]');
           const chosen = Number.isFinite(realm.lat) && Number.isFinite(realm.lon);
           const summary = row?.querySelector?.('[data-homeland-summary]');
-          if (summary) summary.textContent = chosen ? 'Pinned on the map' : 'Not pinned — let Atlas choose a starting place';
+          if (summary) summary.textContent = chosen ? 'Pinned on the map' : 'Not pinned — let CartoVox choose a starting place';
           const button = row?.querySelector?.('[data-realm-pin]');
           if (button) button.textContent = chosen ? 'Move homeland pin' : 'Pin homeland on map';
           row?.querySelector?.('[data-realm-unpin]')?.classList.toggle('hidden', !chosen);
@@ -477,7 +477,7 @@
         const chosen = Number.isFinite(pin.lat) && Number.isFinite(pin.lon);
         doc.getElementById('nation-pin-apply').disabled = !chosen;
         doc.getElementById('nation-pin-status').textContent = chosen
-          ? 'Pin placed. The gold outline shows where Atlas will look for a suitable starting place. Move it by clicking again.'
+          ? 'Pin placed. The gold outline shows where CartoVox will look for a suitable starting place. Move it by clicking again.'
           : 'Click or tap a place on the map. You can also use the arrow keys to move a pin.';
         overlay.innerHTML = chosen ? `<path d="${homelandRing(pin.lat, pin.lon, pin.radius_km, pin.planetRadius)}" fill="none" stroke="#ffe393" stroke-width="3" vector-effect="non-scaling-stroke"/>
           <circle cx="${(pin.lon + 180) / 360 * 1000}" cy="${(90 - pin.lat) / 180 * 500}" r="7" fill="#ffe393" stroke="#16191e" stroke-width="2"/>` : '';

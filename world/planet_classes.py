@@ -1,9 +1,9 @@
-"""A planetary classification, and an honest account of what Atlas can build.
+"""A planetary classification, and an honest account of what CartoVox can build.
 
 Why a taxonomy before more presets
 ----------------------------------
 
-Atlas has fourteen presets, seven of which vary the planet rather than its
+CartoVox has fourteen presets, seven of which vary the planet rather than its
 continental arrangement, and the configuration already exposes radius, gravity,
 rotation, year length, obliquity, eccentricity, stellar luminosity, pressure,
 greenhouse forcing, salinity and tides. That is a strong *terrestrial*
@@ -15,7 +15,7 @@ never run.
 So this module builds the classification and the **capability boundaries**
 first, and adds no physics at all. It records:
 
-* which classes Atlas has a model for, and which are documented concepts with
+* which classes CartoVox has a model for, and which are documented concepts with
   no Generate button;
 * for each class, which pipeline stages are required, optional or simply
   inapplicable, with a plain reason for each exclusion; and
@@ -28,7 +28,7 @@ What this taxonomy is
 **A scientifically informed worldbuilding ontology, not an official
 astrophysical standard.** Nothing here is an IAU or exoplanet-survey
 classification. It exists so an author and a collaborator can name what kind
-of planet they mean, and so Atlas can say plainly what it will and will not
+of planet they mean, and so CartoVox can say plainly what it will and will not
 simulate about it.
 
 The split the author sees
@@ -60,7 +60,7 @@ CLASSIFICATION_SCHEMA_VERSION = 1
 ONTOLOGY_NOTE = (
     "A scientifically informed worldbuilding ontology, not an official "
     "astrophysical standard. It names what kind of planet you mean and what "
-    "Atlas will and will not simulate about it.")
+    "CartoVox will and will not simulate about it.")
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ CAPABILITIES: Tuple[Dict[str, str], ...] = (
 CAPABILITY_IDS = tuple(entry["id"] for entry in CAPABILITIES)
 
 
-#: Limits that hold for every world Atlas builds, whatever its class. These are
+#: Limits that hold for every world CartoVox builds, whatever its class. These are
 #: the specific things the model does not do, listed where an author reads the
 #: classification rather than buried in a design note.
 STANDING_LIMITS: Tuple[str, ...] = (
@@ -126,7 +126,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "name": "Habitable terrestrial",
         "familiar": "Earth-like",
         "summary": "A rocky world with a substantial atmosphere and standing "
-                   "liquid water. The regime Atlas was built for.",
+                   "liquid water. The regime CartoVox was built for.",
         "supported": True,
         "model_profile_id": "atlas.terrestrial.v1",
         "model_profile_version": 1,
@@ -205,7 +205,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
             "inapplicable": {},
         },
         "limits": (
-            "Atlas still gives this world rivers, biomes and cities. Whether "
+            "CartoVox still gives this world rivers, biomes and cities. Whether "
             "0.26 bar could sustain them is a question the model does not ask.",
             "Low gravity does not thin the atmosphere or steepen the terrain "
             "limits here; it is carried as a number, not as a cause.",
@@ -223,7 +223,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
                    "ocean or desert, a terminator ring, a frozen night side.",
         "supported": False,
         "unsupported_reason": (
-            "Atlas's climate assumes a diurnal cycle and solves seasons "
+            "CartoVox's climate assumes a diurnal cycle and solves seasons "
             "around it. A permanent day and night side is a different "
             "circulation problem, not a very long day."),
         "model_profile_id": None,
@@ -284,7 +284,7 @@ CLASSES: Tuple[Dict[str, Any], ...] = (
         "unsupported_reason": (
             "The interesting surface is the ice shell — ridges, chaos "
             "terrain, cryovolcanism — and the interesting water is under it. "
-            "Atlas draws coastlines between land and sea, which this world "
+            "CartoVox draws coastlines between land and sea, which this world "
             "does not have."),
         "model_profile_id": None,
         "ranges": {},
@@ -562,7 +562,7 @@ def _in_range(value: Optional[float], bounds: Mapping[str, Any]) -> bool:
 def classify_planet(config: Mapping[str, Any]) -> Dict[str, Any]:
     """Which class a saved world's own configuration puts it in.
 
-    Named `classify_planet` rather than `classify` because Atlas already has a
+    Named `classify_planet` rather than `classify` because CartoVox already has a
     classifier — `biomes.classify` — which must *never* run on a read path,
     and a test guards that by name. Two different classifiers in one codebase
     is reason enough for the longer name; sharing it would either weaken that

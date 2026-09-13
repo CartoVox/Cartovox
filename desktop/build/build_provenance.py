@@ -1,4 +1,4 @@
-"""Deterministic build record and CycloneDX SBOM for frozen Atlas releases."""
+"""Deterministic build record and CycloneDX SBOM for frozen CartoVox releases."""
 
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ def dependency_inventory(*, system: str | None = None,
         roots.append((requested_name, (
             "runtime" if scope.startswith("runtime") else scope)))
 
-    pending = [(name, scope, True, "atlas-studio")
+    pending = [(name, scope, True, "cartovox")
                for name, scope in roots]
     states: dict[str, dict] = {}
     distributions = {}
@@ -192,13 +192,13 @@ def _artifact_names(version: str, system: str, machine: str) -> list[str]:
     machine_key = machine.lower()
     if system_key == "darwin":
         architecture = "arm64" if machine_key in {"arm64", "aarch64"} else "x64"
-        return [f"Atlas-Studio-{version}-macOS-{architecture}.dmg"]
+        return [f"CartoVox-{version}-macOS-{architecture}.dmg"]
     if system_key == "windows":
-        return [f"Atlas-Studio-{version}-Windows-Setup.exe"]
+        return [f"CartoVox-{version}-Windows-Setup.exe"]
     if system_key == "linux":
         return [
-            f"Atlas-Studio-{version}-Linux-x64.deb",
-            f"Atlas-Studio-{version}-Linux-x64-glibc2.28-portable.tar.gz",
+            f"CartoVox-{version}-Linux-x64.deb",
+            f"CartoVox-{version}-Linux-x64-glibc2.28-portable.tar.gz",
         ]
     return []
 
@@ -220,7 +220,7 @@ def build_documents(*, system: str | None = None,
     epoch, timestamp = _build_timestamp(commit)
     dependencies = dependency_inventory(
         system=system, require_installed=require_installed)
-    root_ref = f"pkg:generic/atlas-studio@{APP_VERSION}"
+    root_ref = f"pkg:generic/cartovox@{APP_VERSION}"
     dependency_by_name = {
         row["normalized_name"]: row for row in dependencies
     }
@@ -355,7 +355,7 @@ def verify_build_provenance(directory: Path) -> dict:
     sbom = json.loads(sbom_bytes)
     record = json.loads(record_path.read_text(encoding="utf-8"))
     if record.get("schema_version") != BUILD_PROVENANCE_SCHEMA_VERSION:
-        raise RuntimeError("Unsupported Atlas build-record schema")
+        raise RuntimeError("Unsupported CartoVox build-record schema")
     if sbom.get("bomFormat") != "CycloneDX" or sbom.get("specVersion") != "1.5":
         raise RuntimeError("Unsupported or malformed CycloneDX SBOM")
     expected = str((record.get("sbom") or {}).get("sha256") or "")

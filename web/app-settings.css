@@ -248,7 +248,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
 }
-[data-theme-preview="atlas-dark"] .theme-swatch {
+[data-theme-preview="cartovox-dark"] .theme-swatch {
   background: linear-gradient(150deg, #1e2126 0 58%, #d8b163 58% 100%);
 }
 [data-theme-preview="parchment-light"] .theme-swatch {

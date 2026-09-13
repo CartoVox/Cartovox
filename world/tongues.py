@@ -1,6 +1,6 @@
 """Tongues: language families an author defines, not just picks.
 
-Atlas names places in one of six invented families. An author with an
+CartoVox names places in one of six invented families. An author with an
 empire in mind usually has real sounds in mind -- "French, Russian and a
 little Latin", "Old English with Spanish and Cherokee" -- and until now had
 nowhere to say so. A tongue is that request made concrete: a blend of

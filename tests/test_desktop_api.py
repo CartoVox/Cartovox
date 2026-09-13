@@ -9,7 +9,7 @@ from desktop.api import DesktopApi
 
 def make_session(root: Path):
     state = root / "state"
-    log_path = state / "logs" / "atlas-studio.log"
+    log_path = state / "logs" / "cartovox.log"
     log_path.parent.mkdir(parents=True)
     return SimpleNamespace(
         app_data_dir=state,
@@ -144,10 +144,10 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
         assert set(archive.namelist()) == {
             "README.txt",
             "diagnostics.json",
-            "logs/atlas-studio.log.txt",
+            "logs/cartovox.log.txt",
         }
         report = json.loads(archive.read("diagnostics.json"))
-        log = archive.read("logs/atlas-studio.log.txt").decode("utf-8")
+        log = archive.read("logs/cartovox.log.txt").decode("utf-8")
     assert report["library"]["world_count"] == 1
     assert report["library"]["display_cache"]["worlds_with_cache"] == 1
     assert report["library"]["display_cache"]["total_bytes"] > 0
@@ -162,7 +162,7 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     assert report["privacy"]["custom_themes_included"] is False
     serialised = json.dumps(report, sort_keys=True)
     for leaked in ("appPreferences", "customThemes", "data-app-theme",
-                   "parchment-light", "atlas-dark", "textScale"):
+                   "parchment-light", "cartovox-dark", "textScale"):
         assert leaked not in serialised, leaked
     assert str(private_world) not in log
     assert str(Path.home()) not in log
@@ -190,7 +190,7 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert 'id="desktop-support"' in html
     assert 'class="manual-limits desktop-support hidden"' in html
     assert "pywebviewready" in js
-    assert "atlasStudio.desktopWelcomeVersion" in js
+    assert "cartovox.desktopWelcomeVersion" in js
     assert "create_diagnostics_bundle" in js
     assert 'id="desktop-update-notice"' in html
     assert 'id="btn-desktop-check-update"' in html
@@ -198,7 +198,7 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "download_update" in js
     assert "open_downloaded_update" in js
     assert "open_feedback_page" in js
-    assert "Atlas components are out of sync" in js
+    assert "CartoVox components are out of sync" in js
     assert "/maps" in js
     assert "data-retry-map-catalog" in js
     assert "cache: 'no-store'" in js

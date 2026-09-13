@@ -7,7 +7,7 @@ author reads as agreement, and which is the one thing a reading must never
 do.
 
 It now knows four vocabularies: the brief's own controls, the planet
-profiles, the Advanced sheet, and the things Atlas will not model at all.
+profiles, the Advanced sheet, and the things CartoVox will not model at all.
 That is only worth having if every entry is checked, so this file holds the
 contract for each of them:
 
@@ -15,7 +15,7 @@ contract for each of them:
 * an Advanced cue stays inside `config.LIMITS` and keeps the field's type;
 * an Advanced cue never touches a field the brief controls compile to, so a
   suggestion can never quietly fight the select beside it;
-* what Atlas cannot model is reported rather than passed over.
+* what CartoVox cannot model is reported rather than passed over.
 
 The last test is a regression guard for three controls that were offered,
 collected, autosaved and never read by any stage of the pipeline.
@@ -133,7 +133,7 @@ def test_every_planet_cue_names_a_buildable_profile():
 
 
 def test_each_shipped_example_thesis_suggests_its_own_planet():
-    """Atlas ships one example thesis per preset, including the seven that
+    """CartoVox ships one example thesis per preset, including the seven that
     change the planet. Before this vocabulary those seven read as ordinary
     Earth-like worlds: the app's own example for "The long day" suggested
     nothing about a long day."""

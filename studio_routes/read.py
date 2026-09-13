@@ -22,11 +22,11 @@ from studio_routes.parsers import JsonResponse, QueryParams
 def get_health() -> JsonResponse:
     """Return the minimal local-server liveness contract."""
 
-    return JsonResponse({"status": "ok", "app": "Atlas Studio"})
+    return JsonResponse({"status": "ok", "app": "CartoVox"})
 
 
 def get_app_state(active_jobs: Iterable[Mapping[str, Any]]) -> JsonResponse:
-    """Describe whether closing Atlas would interrupt a running build."""
+    """Describe whether closing CartoVox would interrupt a running build."""
 
     jobs = [dict(job) for job in active_jobs]
     return JsonResponse({

@@ -1,4 +1,4 @@
-/* Atlas Studio flat-map viewport interaction ownership. */
+/* CartoVox flat-map viewport interaction ownership. */
 (function attachAtlasMapInteractions(root, factory) {
   'use strict';
   const api = Object.freeze(factory());

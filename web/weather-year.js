@@ -1,4 +1,4 @@
-/* Atlas Studio weather year: a radar loop for a planet, read from the saved
+/* CartoVox weather year: a radar loop for a planet, read from the saved
    climate. Frames come from the server as painted half-resolution PNGs; wind
    and current particles ride thinned vector fields drawn here. */
 (function attachAtlasWeatherYear(root, factory) {

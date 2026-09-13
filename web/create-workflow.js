@@ -1,5 +1,5 @@
 /*
- * Atlas Studio first-run and generation-action policy.
+ * CartoVox first-run and generation-action policy.
  *
  * This stays free of DOM access so the first-run route, Create composer,
  * candidate cards, checklist and tests share one state model. The measured,

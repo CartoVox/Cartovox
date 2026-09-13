@@ -1,4 +1,4 @@
-/* Atlas Studio authored World Brief form, starter catalog and autosave. */
+/* CartoVox authored World Brief form, starter catalog and autosave. */
 (function attachAtlasWorldBrief(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -421,7 +421,7 @@
             <p>${escapeHtml(plan.note || '')}</p>
             ${(plan.conflicts || []).map(message => `<p class="brief-message error" role="alert">${escapeHtml(message)}</p>`).join('')}
           </details>` : '';
-        /* What Atlas will not model is said out loud. Silence about a
+        /* What CartoVox will not model is said out loud. Silence about a
            second moon reads as agreement, and the author only finds out
            when the finished world has one moon in it. */
         const unsupported = (data.unsupported || []).length

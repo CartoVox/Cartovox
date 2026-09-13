@@ -47,7 +47,7 @@ def _option(option_id: str, label: str, detail: str,
 
 def _keep(detail: str) -> Dict[str, Any]:
     """The first option of every question: the sheet stays as it is."""
-    return _option("keep", "Leave it to Atlas", detail)
+    return _option("keep", "Leave it to CartoVox", detail)
 
 
 def _question(question_id: str, title: str, why: str,
@@ -90,7 +90,7 @@ def _relief_placement(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "relief_placement",
         "Where should the mountains rise?",
-        "Your map draws a coastline but no heights. Atlas borrows the relief "
+        "Your map draws a coastline but no heights. CartoVox borrows the relief "
         "a tectonic seed would have raised inside that coastline; this "
         "decides where that relief gathers.",
         [
@@ -235,7 +235,7 @@ def _class_steer(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
     return _question(
         "class_steer",
         "How closely should the climate follow your colours?",
-        f"Atlas solves a climate from the land and then steers it toward "
+        f"CartoVox solves a climate from the land and then steers it toward "
         f"{source}: wetter under forest, drier under desert, colder under "
         "ice. This is how far it goes.",
         [

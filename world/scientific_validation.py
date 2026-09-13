@@ -1,4 +1,4 @@
-"""Actionable scientific invariants for synthetic and saved Atlas worlds."""
+"""Actionable scientific invariants for synthetic and saved CartoVox worlds."""
 
 from __future__ import annotations
 
