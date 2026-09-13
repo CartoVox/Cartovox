@@ -182,31 +182,37 @@ BRIEF = {
     "director-panel": "MODE:brief",
     "btn-advanced-settings": "MODE:brief",
 
-    # --- detailed world constraints, behind the shell's collapsible -------
-    # `data-collapsible` on `.brief-grid`, labelled "Detailed world
-    # constraints", collapsed by default. Nineteen selects the author never
-    # has to meet, and can always find.
-    "brief-geology-age": "MODE:constraints",
-    "brief-coasts": "MODE:constraints",
-    "brief-land": "MODE:constraints",
-    "brief-mountains": "MODE:constraints",
-    "brief-temperature": "MODE:constraints",
-    "brief-wetness": "MODE:constraints",
-    "brief-seasons": "MODE:constraints",
-    "brief-rivers": "MODE:constraints",
-    "brief-density": "MODE:constraints",
-    "brief-magic": "MODE:constraints",
-    "brief-maritime": "MODE:constraints",
-    "brief-magic-source": "MODE:constraints",
-    "brief-magic-cost": "MODE:constraints",
-    "brief-family-relation": "MODE:constraints",
-    "brief-family-min": "MODE:constraints",
-    "brief-family-max": "MODE:constraints",
-    "brief-family-allowed": "MODE:constraints",
-    "brief-family-forbidden": "MODE:constraints",
-    "brief-name-length": "MODE:constraints",
-    "brief-apostrophes": "MODE:constraints",
-    "btn-add-tongue": "MODE:constraints",
+    # --- the world constraints, in four named panels ----------------------
+    # They used to be one `.brief-grid` behind a single "Detailed world
+    # constraints" collapsible: twenty selects in one 969px block that said
+    # nothing about itself. Each panel is a `details` standing in the brief,
+    # summarising its own current answers, and every control hangs off the
+    # panel that holds it.
+    "brief-group-land": "MODE:brief",
+    "brief-group-climate": "MODE:brief",
+    "brief-group-peoples": "MODE:brief",
+    "brief-group-languages": "MODE:brief",
+    "brief-geology-age": "NESTED:brief-group-land",
+    "brief-coasts": "NESTED:brief-group-land",
+    "brief-land": "NESTED:brief-group-land",
+    "brief-mountains": "NESTED:brief-group-land",
+    "brief-temperature": "NESTED:brief-group-climate",
+    "brief-wetness": "NESTED:brief-group-climate",
+    "brief-seasons": "NESTED:brief-group-climate",
+    "brief-rivers": "NESTED:brief-group-climate",
+    "brief-density": "NESTED:brief-group-peoples",
+    "brief-magic": "NESTED:brief-group-peoples",
+    "brief-maritime": "NESTED:brief-group-peoples",
+    "brief-magic-source": "NESTED:brief-group-peoples",
+    "brief-magic-cost": "NESTED:brief-group-peoples",
+    "brief-family-relation": "NESTED:brief-group-languages",
+    "brief-family-min": "NESTED:brief-group-languages",
+    "brief-family-max": "NESTED:brief-group-languages",
+    "brief-family-allowed": "NESTED:brief-group-languages",
+    "brief-family-forbidden": "NESTED:brief-group-languages",
+    "brief-name-length": "NESTED:brief-group-languages",
+    "brief-apostrophes": "NESTED:brief-group-languages",
+    "btn-add-tongue": "NESTED:brief-group-languages",
 
     # --- nations, cultures and tongues ------------------------------------
     "btn-add-realm": "NESTED:nation-brief-panel",
@@ -294,7 +300,6 @@ MODE_TRIGGERS = {
     "MODE:start": "create-route-change",
     "MODE:checklist": "btn-open-checklist",
     "MODE:brief": "btn-toggle-brief-panel",
-    "MODE:constraints": "collapsible:Detailed world constraints",
     "MODE:candidates": "btn-roll-batch",
     "MODE:shortlist": "shortlist-tray",
     "MODE:mask": "history-mask-canvas",
@@ -398,14 +403,18 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 122, (
+    assert controls <= 126, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
         "feedback model, the thesis example button, the draw-your-own "
         "door and the resume-tracing door beside the import door on the "
-        "route strip, and the two doors into Tongues (one in the "
-        "constraints, one beside the realms). Re-measure before continuing.")
+        "route strip, the two doors into Tongues (one in the constraints, "
+        "one beside the realms), and the four constraint panels that "
+        "replaced one grid of twenty always-open selects. Those four are "
+        "the only entries here that are not options: no author choice "
+        "arrived with them, and the column they group got shorter. "
+        "Re-measure before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
@@ -1071,19 +1080,25 @@ def test_the_handle_keeps_its_name_for_anyone_who_cannot_see_the_icon():
         "that would remove the button's accessible name")
 
 
-def test_the_two_that_can_be_collapsed_shut_keep_their_words():
+def test_the_one_that_can_be_collapsed_shut_keeps_its_words():
     """Collapsed, the label is the only thing that says what comes back.
 
-    An icon alone there is a button that does not say what it does — so
-    Starting conditions and Detailed world constraints keep their text and
-    only stop taking a whole row for it.
+    An icon alone there is a button that does not say what it does, so
+    Starting conditions keeps its text and only stops taking a whole row
+    for it.
+
+    Detailed world constraints was the other one. It is gone: the twenty
+    selects behind it are four named `details` panels that each read their
+    own current answers back on the summary line, so there is no longer a
+    handle standing between the author and their own brief.
     """
     block = _create_head_block()
     start = block.index("#tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label")
     rule = block[start:block.index("}", start)]
-    assert ".brief-grid > .panel-collapse-bar .panel-collapse-label" in block
     assert "font-size: 0.625rem" in rule
-    assert "clip-path" not in rule, "these two are read, not guessed at"
+    assert "clip-path" not in rule, "this one is read, not guessed at"
+    assert ".brief-grid > .panel-collapse-bar" not in STYLES, (
+        "the constraints collapsible is gone; its styling should not outlive it")
 
 
 def test_the_composer_pill_never_clips_its_generation_options_popover():

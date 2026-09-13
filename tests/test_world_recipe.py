@@ -267,10 +267,17 @@ class ThesisReadingTests(unittest.TestCase):
         self.assertEqual(by_field["topology.archetype"]["value"], "inland_sea")
         self.assertEqual(by_field["topology.archetype"]["control"], "header-preset-select")
         self.assertFalse(by_field["topology.archetype"]["agrees"])
-        self.assertEqual(by_field["climate.temperature"]["value"], "cold")
-        self.assertEqual(by_field["climate.temperature"]["evidence"], "glaciated")
+        # Two phrases name the same control here — "warm" and "glaciated".
+        # The one the author wrote first wins, rather than whichever sits
+        # higher in the cue table, which is how a thesis opening "ancient,
+        # worn down" and mentioning a volcano three sentences later used to
+        # be read as a young world.
+        self.assertEqual(by_field["climate.temperature"]["value"], "warm")
+        self.assertEqual(by_field["climate.temperature"]["evidence"], "warm")
         self.assertTrue(by_field["civilisation.maritime"]["agrees"])
-        self.assertEqual(reading["conflict_count"], 2)
+        # "rival shores" is a story frame the pipeline now acts on.
+        self.assertEqual(by_field["story_frame"]["value"], "maritime_rivalry")
+        self.assertEqual(reading["conflict_count"], 3)
         self.assertEqual(reading["strength"], "strong")
         self.assertEqual(reading["advice"], [])
 

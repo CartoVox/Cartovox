@@ -4716,6 +4716,31 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .thesis-cue .text-btn { padding: 0; white-space: nowrap; }
 .thesis-advice li { margin-top: 4px; padding-left: 12px; position: relative; }
 .thesis-advice li::before { content: "·"; position: absolute; left: 2px; }
+/* A cue can now move the brief, the planet type or the Advanced sheet, so
+   the reading says which before the author applies it — and an Advanced cue
+   names the fields it would write, because Apply on a sheet you cannot see
+   is a promise you cannot check. */
+.thesis-cue-groups { margin: 6px 0 0; padding: 0; list-style: none; }
+.thesis-cue-group + .thesis-cue-group { margin-top: 8px; }
+.thesis-cue-group > strong {
+  display: block; color: var(--ink-2); font-size: 0.6875rem; font-weight: 600;
+}
+.thesis-cue { flex-wrap: wrap; }
+.thesis-cue > span { flex: 1 1 auto; min-width: 0; }
+.thesis-cue > em, .thesis-cue > .text-btn { flex: 0 0 auto; }
+.thesis-cue-fields {
+  flex: 1 0 100%; margin-top: 2px; color: var(--ink-3);
+  font: 0.625rem/1.5 var(--mono);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.thesis-cue-more > summary { margin-top: 3px; padding: 2px 8px; cursor: pointer; color: var(--ink-3); }
+.thesis-cue-more > summary:hover { color: var(--ink); }
+.thesis-unsupported { margin: 8px 0 0; padding: 0; list-style: none; }
+.thesis-unsupported li {
+  padding: 4px 8px; margin-top: 3px; border-radius: var(--r-sm);
+  border-left: 2px solid var(--line-strong); background: var(--bg-sunken);
+  color: var(--ink-3);
+}
 .build-record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .brief-field input:focus,
 .brief-field select:focus,
@@ -8368,19 +8393,16 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     white-space: nowrap;
   }
 
-  #tab-explorer #create-tuning > .panel-collapse-bar,
-  #tab-explorer .brief-grid > .panel-collapse-bar {
+  #tab-explorer #create-tuning > .panel-collapse-bar {
     min-height: 0;
     padding: 0;
     border: 0;
   }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle,
-  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-toggle {
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle {
     gap: 5px;
     padding: 3px 4px 3px 0;
   }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label,
-  #tab-explorer .brief-grid > .panel-collapse-bar .panel-collapse-label {
+  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label {
     font-size: 0.625rem;
     font-weight: 700;
     letter-spacing: .08em;

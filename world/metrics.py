@@ -15,6 +15,10 @@ from .story_contract import (CONTINENT_METHOD, MAJOR_CONTINENT_KM2,
 
 MAJOR_LAND_KM2 = MAJOR_CONTINENT_KM2
 MIN_ISLAND_KM2 = 4.0e4
+#: Metrics that count things, so their complement steps by one.
+COUNT_METRICS = frozenset(
+    ("island_count", "major_continent_count", "land_component_count"))
+
 SCALAR_METRICS = frozenset((
     "major_continent_count land_component_count island_count land_fraction "
     "land_area_mkm2 largest_land_share second_land_share twin_mass_ratio "
@@ -172,6 +176,75 @@ def evaluate_topology(archetype: str, metrics: Dict[str, Any]) -> Dict[str, Any]
     }
 
 
+#: What a Must-have or Avoid line can say that the seed search can actually
+#: measure. Each row is (phrases, (metric, minimum, maximum, unit), remedy).
+#:
+#: The structural preview measures eighteen things about a candidate world,
+#: and ten phrase families used to reach them: everything else an author
+#: typed came back "author review", which is honest but unhelpful when the
+#: measurement was sitting right there. Order matters — the first row whose
+#: phrase appears wins — so the specific sits above the general.
+#:
+#: The third element marks a phrase that is *already* a complaint — "one
+#: round blob", "too much polar land". Its spec is the remedy, so the
+#: avoid-mode flip below leaves it alone; every other phrase names a feature
+#: and flips to its complement when it appears under Avoid.
+RULE_PHRASES = (
+    (("inner sea", "inland sea", "enclosed sea", "landlocked sea"),
+     ("inland_sea_area_mkm2", 0.35, None, "M km²"), False),
+    (("many islands", "island chain", "archipelago", "scattered islands"),
+     ("island_count", 12, None, ""), False),
+    (("few islands", "no islands", "without islands"),
+     ("island_count", None, 4, ""), False),
+    (("smooth coast", "simple coast", "few harbours", "few harbors",
+      "unbroken coast"),
+     ("coast_complexity", None, 18, ""), False),
+    (("broken coast", "complex coast", "many harbours", "many harbors",
+      "fjord", "ragged coast", "indented coast"),
+     ("coast_complexity", 30, None, ""), False),
+    (("long coastline", "much coast", "coast everywhere", "endless shore"),
+     ("coastline_thousand_km", 260, None, " thousand km"), False),
+    (("twin continent", "two great lands", "rival continent",
+      "matched continents", "a second continent"),
+     ("twin_mass_ratio", 0.52, None, ""), False),
+    (("great continent", "single continent", "pangaea", "supercontinent",
+      "one landmass"),
+     ("largest_land_share", 0.82, None, ""), False),
+    (("northern frontier", "polar frontier", "glaciated frontier",
+      "high latitude land", "arctic land"),
+     ("high_latitude_land_share", 0.14, None, ""), False),
+    (("temperate world", "little tropics", "no tropical",
+      "out of the tropics"),
+     ("tropical_land_share", None, 0.18, ""), False),
+    (("tropical",),
+     ("tropical_land_share", 0.30, None, ""), False),
+    (("high mountains", "towering peaks", "great peaks", "tall mountains",
+      "a great range"),
+     ("highest_peak_m", 5200, None, " m"), False),
+    (("deep trench", "abyssal trench", "ocean trench", "the deeps"),
+     ("deepest_trench_m", None, -8000, " m"), False),
+    (("ocean world", "mostly ocean", "little land", "water world",
+      "few lands"),
+     ("land_fraction", None, 0.24, ""), False),
+    (("vast lands", "room to travel", "a large world", "huge landmass area"),
+     ("land_area_mkm2", 150, None, " M km²"), False),
+    (("distant continents", "far apart", "isolated continents",
+      "unreachable shores"),
+     ("primary_separation_deg", 70, None, "°"), False),
+    (("close continents", "near neighbours", "near neighbors",
+      "a narrow crossing", "within reach of each other"),
+     ("primary_separation_deg", None, 45, "°"), False),
+    (("many landmasses", "fragmented world", "broken world"),
+     ("land_component_count", 14, None, ""), False),
+    (("round blob", "one blob", "overwhelming landmass", "one round"),
+     ("largest_land_share", None, 0.82, ""), True),
+    (("too much polar", "polar land", "ice-covered poles"),
+     ("polar_land_share", None, 0.28, ""), True),
+    (("too much land", "mostly land", "land-locked world"),
+     ("land_fraction", None, 0.42, ""), True),
+)
+
+
 def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
     """Describe a check before search, without pretending to measure a world."""
     text = rule_text(rule)
@@ -201,32 +274,17 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
                 "target": _range_target(low, high, unit)}
 
     specs = []
-    negative = False
+    remedy = False
     # A longer continent request is not satisfied by one smaller clause in it.
     if "continent" in lowered and any(token.isdigit() or token in
             {"one", "two", "three", "four", "five", "six", "seven", "eight",
              "nine", "ten", "eleven", "twelve", "zero"} for token in lowered.split()):
         pass
-    elif any(term in lowered for term in ("inner sea", "inland sea", "enclosed sea")):
-        specs = [("inland_sea_area_mkm2", 0.35, None, "M km²")]
-    elif any(term in lowered for term in ("many islands", "island chain", "archipelago")):
-        specs = [("island_count", 12, None, "")]
-    elif any(term in lowered for term in ("broken coast", "complex coast", "many harbours", "many harbors")):
-        specs = [("coast_complexity", 30, None, "")]
-    elif any(term in lowered for term in ("twin continent", "two great lands")):
-        specs = [("twin_mass_ratio", 0.52, None, "")]
-    elif any(term in lowered for term in ("great continent", "single continent", "pangaea")):
-        specs = [("largest_land_share", 0.82, None, "")]
-    elif any(term in lowered for term in ("northern frontier", "polar frontier", "glaciated frontier")):
-        specs = [("high_latitude_land_share", 0.14, None, "")]
-    elif "tropical" in lowered:
-        specs = [("tropical_land_share", 0.30, None, "")]
-    elif any(term in lowered for term in ("round blob", "one blob", "overwhelming landmass")):
-        specs, negative = [("largest_land_share", None, 0.82, "")], True
-    elif "too much polar" in lowered:
-        specs, negative = [("polar_land_share", None, 0.28, "")], True
-    elif any(term in lowered for term in ("too much land", "mostly land")):
-        specs, negative = [("land_fraction", None, 0.42, "")], True
+    else:
+        for terms, spec, is_remedy in RULE_PHRASES:
+            if any(term in lowered for term in terms):
+                specs, remedy = [spec], is_remedy
+                break
 
     if not specs:
         return {**base, "target": "author review", "scored": False,
@@ -237,8 +295,14 @@ def author_rule_spec(rule: Any, mode: str) -> Dict[str, Any]:
         low = low * 100 if low is not None else None
         high = high * 100 if high is not None else None
         unit = "%"
-    if mode == "avoid" and not negative:
-        high, low = (low - 1 if metric == "island_count" else low), None
+    if mode == "avoid" and not remedy:
+        # Avoiding a feature is requiring its complement, whichever side of
+        # the range the phrase was written on: "many islands" becomes a
+        # ceiling, "a deep trench" becomes a floor. Counts are whole, so
+        # their complement steps one past the bound.
+        step = 1 if metric in COUNT_METRICS else 0
+        low, high = (None if high is None else high + step,
+                     None if low is None else low - step)
     return {**base, "metric": metric, "low": low, "high": high, "unit": unit,
             "multiplier": multiplier, "scored": True,
             "target": _range_target(low, high, unit)}
