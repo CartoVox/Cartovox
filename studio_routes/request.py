@@ -16,6 +16,11 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 MAX_JSON_BODY_BYTES = 36 * 1024 * 1024
 MAX_TRACING_DRAFT_BODY_BYTES = 96 * 1024 * 1024
 MAX_OUTLINE_JSON_BODY_BYTES = 44 * 1024 * 1024  # 32 MB image encoded as base64.
+# A manuscript arrives base64-encoded inside its JSON body, which costs a third
+# again on top of the file. The general 36 MB ceiling capped an import at about
+# a 26 MB file; that is under a heavily-edited novel with a cover image in it,
+# and the author met a refusal that talked about request bodies.
+MAX_WRITING_IMPORT_BODY_BYTES = 176 * 1024 * 1024  # a 128 MB file, base64.
 MAX_PROJECT_BACKUP_BYTES = 20 * 1024 * 1024 * 1024
 
 

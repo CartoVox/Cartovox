@@ -95,6 +95,7 @@ def test_request_parsers_authorization_and_body_limits_match_runtime():
                 studio.MAX_JSON_BODY_BYTES, MAX_PROJECT_BACKUP_BYTES,
                 studio.MAX_TRACING_DRAFT_BODY_BYTES,
                 studio.MAX_OUTLINE_JSON_BODY_BYTES,
+                studio.MAX_WRITING_IMPORT_BODY_BYTES,
             }
             assert row["authorization"] == {
                 "policy": (

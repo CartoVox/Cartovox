@@ -16,7 +16,8 @@ from studio_routes.world_read import dispatch_world_read_route
 from studio_routes.world_actions import dispatch_world_action_route
 from world.endpoint_contract import endpoint_contracts
 from world.manuscript import (
-    HISTORY_KEEP, ManuscriptConflict, ManuscriptError, ManuscriptNotFound,
+    HISTORY_KEEP, MAX_CHAPTER_BYTES, ManuscriptConflict, ManuscriptError,
+    ManuscriptNotFound,
     clean_title, count_words, create_book, create_chapter, create_chapters, delete_book,
     continuity_report, delete_chapter, duplicate_chapter, export_book, list_figures,
     list_link_targets, list_manuscript, normalise_style, read_chapter, read_history,
@@ -167,7 +168,9 @@ def test_save_records_history_reports_versions_and_refuses_stale_saves(tmp_path)
     with pytest.raises(ManuscriptError):
         read_history(world, "Book", "One", "../One")
     with pytest.raises(ManuscriptError):
-        save_chapter(world, "Book", "One", "x" * (4 * 1024 * 1024 + 1))
+        # Against the constant, not a copy of it: this asserts that the
+        # ceiling is enforced, and the ceiling has moved before.
+        save_chapter(world, "Book", "One", "x" * (MAX_CHAPTER_BYTES + 1))
     with pytest.raises(ManuscriptError):
         save_chapter(world, "Book", "One", None)
 
@@ -326,6 +329,36 @@ def _post(root: Path, suffix: str, body: dict):
     return dispatch_world_action_route(
         f"/api/worlds/{WORLD_ID}/{suffix}", body=body,
         worlds_root=str(root))
+
+
+def test_writing_import_previews_the_plan_without_writing_anything(tmp_path):
+    # An import used to be blind: the author picked a file and found out what
+    # Atlas had made of it afterwards. Asking first is what makes a wrong
+    # split a cancelled dialog instead of a book to unpick.
+    root = _world(tmp_path).parent
+    prose = "She waited by the water for a long time and said nothing.\n"
+    text = "\n".join(f"Chapter {number}\n\n{prose}" for number in range(1, 5))
+    body = {
+        "source": "scrivener", "filename": "Salt Roads.txt",
+        "data_url": "data:text/plain;base64,"
+                    + base64.b64encode(text.encode()).decode(),
+        "preview": True, "create_book": True, "book_title": "Salt Roads",
+    }
+    response = _post(root, "writing/import", body)
+    plan = response.body["preview"]
+    assert plan["chapter_count"] == 4
+    assert [row["title"] for row in plan["chapters"]] == [
+        "Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"]
+    assert plan["word_count"] == sum(row["words"] for row in plan["chapters"])
+    # Nothing was created, and nothing was kept.
+    assert list_manuscript(str(tmp_path / WORLD_ID))["books"] == []
+    assert not (tmp_path / WORLD_ID / "writing_imports").exists()
+
+    # The same body without the preview flag does the work.
+    del body["preview"]
+    created = _post(root, "writing/import", body)
+    assert created.status == 201
+    assert len(created.body["chapters"]) == 4
 
 
 def test_routes_read_mutate_and_answer_conflicts_with_the_current_text(tmp_path):
