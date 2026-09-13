@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import hashlib
 import json
 import os
@@ -843,6 +844,69 @@ def test_scene_details_and_moves_go_through_the_manifest_and_history(tmp_path):
                                   "direction": 1, "base_version": opened["version"]})
     with pytest.raises(ManuscriptError):
         update_manuscript(world, {"action": "move_scene", "book": "Book", "chapter": "One", "scene": "s3", "direction": -1})
+
+
+def test_footnotes_export_as_real_footnotes_and_survive_the_round_trip(tmp_path):
+    # An import writes a note as markdown -- `[^1]` and `[^1]: …`. Leaving
+    # that in the exported book put the marker in the prose and the note in
+    # the middle of the page, which is neither a footnote nor the sentence
+    # the author wrote.
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One",
+                   markdown="She left the room.[^1]\n\n[^1]: It had been *hers* once.\n")
+    create_chapter(world, "Book", "Two",
+                   markdown="He stayed.[^1]\n\n[^1]: He never came back.\n")
+
+    docx = export_book(world, "Book", "docx")["path"]
+    with zipfile.ZipFile(docx) as bundle:
+        document = bundle.read("word/document.xml").decode("utf-8")
+        notes = bundle.read("word/footnotes.xml").decode("utf-8")
+        types = bundle.read("[Content_Types].xml").decode("utf-8")
+        rels = bundle.read("word/_rels/document.xml.rels").decode("utf-8")
+        styles = bundle.read("word/styles.xml").decode("utf-8")
+
+    # Two references in the body and nothing left of the markdown.
+    assert re.findall(r'<w:footnoteReference w:id="(\d+)"/>', document) == ["1", "2"]
+    assert "[^1]" not in document and "It had been" not in document
+    # Each chapter numbers its own notes from one, so the ids are made unique
+    # for the book; Word renumbers them for the reader.
+    assert re.findall(r'<w:footnote[^>]*w:id="(-?\d+)"', notes) == ["-1", "0", "1", "2"]
+    assert "It had been " in notes and "He never came back." in notes
+    assert "<w:i/>" in notes, "a note keeps its emphasis"
+    # Word reports the file as damaged without the two machinery entries.
+    assert "<w:separator/>" in notes and "<w:continuationSeparator/>" in notes
+    assert "footnotes+xml" in types and "/footnotes" in rels
+    assert "FootnoteText" in styles and "FootnoteReference" in styles
+
+    # All the way round: our own reader finds the notes again, in the right
+    # chapters, from a file it did not write the markdown of.
+    from world.writing_interchange import prepare_writing_file
+    sections = prepare_writing_file(
+        Path(docx).read_bytes(), "Book.docx", "scrivener")["sections"]
+    joined = {row["title"]: row["markdown"] for row in sections}
+    assert any("It had been *hers* once." in text for text in joined.values())
+    assert any("He never came back." in text for text in joined.values())
+    for text in joined.values():
+        if "She left the room." in text:
+            assert "[^1]:" in text, "the note came back beside its own chapter"
+
+    html_text = Path(export_book(world, "Book", "html")["path"]).read_text(encoding="utf-8")
+    assert 'href="#fn-c1-1"' in html_text and 'id="fn-c1-1"' in html_text
+    assert 'href="#fn-c2-1"' in html_text, "anchors stay unique across chapters"
+    assert "[^1]" not in html_text
+    assert '<aside class="footnotes">' in html_text
+
+
+def test_a_marker_with_no_note_is_left_alone(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One", markdown="A dangling marker[^9] stays text.\n")
+    docx = export_book(world, "Book", "docx")["path"]
+    with zipfile.ZipFile(docx) as bundle:
+        assert "word/footnotes.xml" not in bundle.namelist()
+        document = bundle.read("word/document.xml").decode("utf-8")
+    assert "[^9]" in document and "footnoteReference" not in document
 
 
 def test_scene_markers_export_as_ornaments(tmp_path):
