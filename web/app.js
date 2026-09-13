@@ -925,11 +925,32 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
   adjustGeneratedRecipe,
   logError: (...args) => console.error(...args),
   escapeHtml,
-  applyArchetype: (archetype) => {
+  /* Applying a silhouette from the thesis reading is the same act as
+     clicking its pill, so it takes the same four steps — including asking
+     before Advanced changes are discarded, and reloading the settings
+     baseline for the new preset. It used to do only the first two, which
+     left `state.settingsPreset` naming the old preset: the next time
+     Advanced Settings opened, it noticed the mismatch and quietly wiped
+     every value the author had changed. */
+  applyArchetype: async (archetype) => {
+    if (!archetype || archetype === state.activePreset) return true;
+    const label = (state.presets || []).find(preset => preset.id === archetype)
+      ?.name || 'That shape';
+    if (!await confirmPresetChange(label)) return false;
     syncPresetUI(archetype);
     if (elements.headerPresetSelect) elements.headerPresetSelect.value = archetype;
     applyStarterBrief(archetype, false);
+    await loadSettingsSchema({ reset: true });
+    await resolvePlanetComposition();
+    return true;
   },
+  // A thesis cue can name a whole planet or a group of Advanced fields.
+  // Both are applied through the control that owns them, so the override
+  // count, the recipe and Reset all see them like any other change.
+  settingsOverrides: () => collectSettingsOverrides(),
+  planetProfile: () => planetClassificationDomain.currentProfile(),
+  applyPlanetProfile: profile => planetClassificationDomain.select(profile),
+  applySettings: values => advancedSettingsDomain.applyValues(values),
   requestConfirmation,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),

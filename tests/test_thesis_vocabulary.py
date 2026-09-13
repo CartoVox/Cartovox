@@ -1,0 +1,341 @@
+"""Every phrase the thesis reading knows must land on a real control.
+
+The reading used to know twenty-four phrases, all of them pointing at one of
+eleven brief selects. A thesis could name a great moon, a braided river, a
+salt pan, a ley line or a second sun and be answered with silence — which an
+author reads as agreement, and which is the one thing a reading must never
+do.
+
+It now knows four vocabularies: the brief's own controls, the planet
+profiles, the Advanced sheet, and the things Atlas will not model at all.
+That is only worth having if every entry is checked, so this file holds the
+contract for each of them:
+
+* a cue names a control that exists, with a value that control accepts;
+* an Advanced cue stays inside `config.LIMITS` and keeps the field's type;
+* an Advanced cue never touches a field the brief controls compile to, so a
+  suggestion can never quietly fight the select beside it;
+* what Atlas cannot model is reported rather than passed over.
+
+The last test is a regression guard for three controls that were offered,
+collected, autosaved and never read by any stage of the pipeline.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+from dataclasses import fields as dataclass_fields
+from pathlib import Path
+
+import pytest
+
+from world import brief as B
+from world.config import CONFIG, LIMITS, config_schema
+from world.metrics import RULE_PHRASES, SCALAR_METRICS, author_rule_spec
+from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
+
+ROOT = Path(__file__).resolve().parents[1]
+INDEX = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+
+VISIBLE_SETTINGS = {field["name"]
+                    for group in config_schema(CONFIG)
+                    for field in group["fields"]}
+CONFIG_TYPES = {field.name: field.type for field in dataclass_fields(CONFIG)}
+
+
+def _select_options(control_id: str) -> set[str]:
+    """The values a select in Create actually offers."""
+    match = re.search(rf'<select id="{control_id}"[^>]*>(.*?)</select>',
+                      INDEX, re.S)
+    assert match, f"no select #{control_id} in the Create markup"
+    return set(re.findall(r'<option value="([^"]*)"', match.group(1)))
+
+
+def _brief_override_keys() -> set[str]:
+    """Every config field the brief's own controls compile to."""
+    keys: set[str] = set()
+    base = B.normalize_brief(B.DEFAULT_BRIEF)
+    axes = (
+        ("geology", "age", ("young", "mature", "old")),
+        ("geology", "coasts", ("varied", "broken", "fjorded", "drowned", "smooth")),
+        ("geology", "mountains", ("subtle", "prominent", "towering")),
+        ("climate", "temperature", ("cold", "temperate", "warm")),
+        ("climate", "wetness", ("arid", "varied", "lush")),
+        ("climate", "seasonality", ("gentle", "varied", "extreme")),
+        ("hydrology", "great_rivers", ("few", "several", "many")),
+        ("civilisation", "density", ("sparse", "balanced", "dense")),
+        ("civilisation", "maritime", ("inland", "mixed", "dominant")),
+        ("magic", "prevalence", ("absent", "whispered", "rare", "regional",
+                                 "common", "world_defining")),
+    )
+    for section, key, values in axes:
+        for value in values:
+            probe = copy.deepcopy(base)
+            probe[section][key] = value
+            keys |= set(B.brief_overrides(probe)[1])
+    for frame in B.STORY_FRAME_OVERRIDES:
+        probe = copy.deepcopy(base)
+        probe["story_frame"] = frame
+        keys |= set(B.brief_overrides(probe)[1])
+    return keys
+
+
+# --------------------------------------------------------------------------
+# The brief's own controls
+# --------------------------------------------------------------------------
+
+def test_every_brief_cue_sets_a_value_its_control_offers():
+    problems = []
+    for pattern, field, value, label in B.THESIS_CUES:
+        control = B.THESIS_FIELD_CONTROLS.get(field)
+        if not control:
+            problems.append(f"{label}: {field} names no control")
+            continue
+        if field == "topology.archetype":
+            if value not in GEOGRAPHY_PRESETS:
+                problems.append(f"{label}: {value} is not a geography preset")
+            continue
+        if value not in _select_options(control):
+            problems.append(f"{label}: #{control} has no option {value!r}")
+    assert problems == [], "; ".join(problems)
+
+
+def test_every_inverse_is_a_value_the_same_control_offers():
+    problems = []
+    for (field, _value), (opposite, _label) in B.THESIS_INVERSE.items():
+        control = B.THESIS_FIELD_CONTROLS.get(field, "")
+        if control and opposite not in _select_options(control):
+            problems.append(f"{field}: no option {opposite!r} in #{control}")
+    assert problems == [], "; ".join(problems)
+
+
+def test_every_pattern_compiles_and_needs_real_words():
+    """A pattern that matches nothing, or everything, is not a cue."""
+    tables = (B.THESIS_CUES, B.THESIS_PLANET_CUES, B.THESIS_SETTING_CUES,
+              B.THESIS_UNSUPPORTED)
+    for table in tables:
+        for row in table:
+            expression = re.compile(row[0])
+            assert not expression.search(""), f"{row[0]} matches empty text"
+            assert not expression.search("the quick brown fox jumped"), (
+                f"{row[0]} fires on unrelated prose")
+
+
+# --------------------------------------------------------------------------
+# The planet profiles
+# --------------------------------------------------------------------------
+
+def test_every_planet_cue_names_a_buildable_profile():
+    known = {entry["profile_id"] for entry in PLANET_PROFILES}
+    for _pattern, profile_id, label in B.THESIS_PLANET_CUES:
+        assert profile_id in known, f"{label}: no planet profile {profile_id}"
+
+
+def test_each_shipped_example_thesis_suggests_its_own_planet():
+    """Atlas ships one example thesis per preset, including the seven that
+    change the planet. Before this vocabulary those seven read as ordinary
+    Earth-like worlds: the app's own example for "The long day" suggested
+    nothing about a long day."""
+    for profile in PLANET_PROFILES:
+        preset = profile["preset"]
+        if not preset or preset not in B.EXAMPLE_THESES:
+            continue
+        reading = B.read_thesis(B.EXAMPLE_THESES[preset], B.starter_brief(preset))
+        suggested = {cue["value"] for cue in reading["cues"]
+                     if cue["kind"] == "planet"}
+        assert profile["profile_id"] in suggested, (
+            f"the example thesis for {preset} does not suggest "
+            f"{profile['profile_id']}; it read {suggested or 'no planet'}")
+
+
+# --------------------------------------------------------------------------
+# The Advanced sheet
+# --------------------------------------------------------------------------
+
+def test_every_advanced_cue_names_a_real_visible_setting():
+    problems = []
+    for _pattern, values, label in B.THESIS_SETTING_CUES:
+        for name, value in values.items():
+            if name not in VISIBLE_SETTINGS:
+                problems.append(f"{label}: {name} is not on the Advanced sheet")
+                continue
+            current = getattr(CONFIG, name)
+            if isinstance(current, bool) != isinstance(value, bool):
+                problems.append(f"{label}: {name} is {type(current).__name__}")
+            elif isinstance(current, int) and not isinstance(current, bool) \
+                    and not isinstance(value, int):
+                problems.append(f"{label}: {name} is a whole number")
+    assert problems == [], "; ".join(problems)
+
+
+def test_every_advanced_cue_stays_inside_the_settings_limits():
+    problems = []
+    for _pattern, values, label in B.THESIS_SETTING_CUES:
+        for name, value in values.items():
+            bounds = LIMITS.get(name)
+            if not bounds or isinstance(value, bool):
+                continue
+            if not bounds[0] <= float(value) <= bounds[1]:
+                problems.append(f"{label}: {name}={value} outside {bounds}")
+    assert problems == [], "; ".join(problems)
+
+
+def test_no_advanced_cue_fights_a_brief_control():
+    """The one rule that keeps two vocabularies from contradicting each other.
+
+    A cue writing `n_themes` while the Magic control also compiles to
+    `n_themes` would mean the author's select silently loses, or silently
+    wins, depending on which was touched last.
+    """
+    owned = _brief_override_keys()
+    problems = []
+    for _pattern, values, label in B.THESIS_SETTING_CUES:
+        clash = sorted(set(values) & owned)
+        if clash:
+            problems.append(f"{label}: {clash} belongs to a brief control")
+    assert problems == [], "; ".join(problems)
+
+
+def test_the_vocabulary_reaches_far_past_the_dozen_brief_controls():
+    """A tripwire on the point of the exercise, not a target to game."""
+    reached = {name for _pattern, values, _label in B.THESIS_SETTING_CUES
+               for name in values}
+    assert len(reached) >= 60, (
+        f"the reading reaches {len(reached)} Advanced settings; it was "
+        "written to reach the rest of the sheet, not eleven selects")
+    assert len(B.THESIS_CUES) + len(B.THESIS_PLANET_CUES) \
+        + len(B.THESIS_SETTING_CUES) >= 100
+
+
+# --------------------------------------------------------------------------
+# Reading a thesis
+# --------------------------------------------------------------------------
+
+def test_the_phrase_written_first_wins_its_control():
+    early = B.read_thesis("An ancient, worn-down shield. Volcanoes in the south.")
+    late = B.read_thesis("Volcanoes in the south. An ancient, worn-down shield.")
+    assert [cue["value"] for cue in early["cues"]
+            if cue["field"] == "geology.age"] == ["old"]
+    assert [cue["value"] for cue in late["cues"]
+            if cue["field"] == "geology.age"] == ["young"]
+
+
+def test_a_cue_agrees_when_the_setting_is_already_applied():
+    thesis = "Ley lines run between the places of power."
+    fresh = B.read_thesis(thesis)
+    cue = next(cue for cue in fresh["cues"] if cue["kind"] == "setting")
+    assert cue["agrees"] is False
+    applied = B.read_thesis(thesis, settings=cue["value"])
+    assert next(row for row in applied["cues"]
+                if row["kind"] == "setting")["agrees"] is True
+
+
+def test_a_planet_cue_agrees_when_that_planet_is_already_chosen():
+    thesis = "A great moon drags vast tides across the flats."
+    assert B.read_thesis(thesis)["cues"][0]["agrees"] is False
+    chosen = B.read_thesis(thesis, planet_profile="macrotidal")
+    assert next(cue for cue in chosen["cues"]
+                if cue["kind"] == "planet")["agrees"] is True
+
+
+def test_what_atlas_cannot_model_is_said_rather_than_ignored():
+    reading = B.read_thesis(
+        "A ringed world with two moons, tidally locked under twin suns.")
+    assert len(reading["unsupported"]) >= 3
+    assert all("moon" not in cue["label"] for cue in reading["cues"]), (
+        "an unmodelled request must not be dressed up as an applied control")
+    assert any("one dominant moon" in note for note in reading["unsupported"])
+
+
+def test_the_reading_still_only_suggests():
+    brief = B.starter_brief("balanced")
+    before = copy.deepcopy(brief)
+    B.read_thesis("A moonless world of braided rivers and salt pans.", brief)
+    assert brief == before
+
+
+# --------------------------------------------------------------------------
+# Must-have and Avoid
+# --------------------------------------------------------------------------
+
+def test_every_constraint_phrase_measures_something_the_preview_has():
+    for terms, (metric, low, high, _unit), _remedy in RULE_PHRASES:
+        assert metric in SCALAR_METRICS, f"{terms[0]}: {metric} is not measured"
+        assert low is not None or high is not None, f"{terms[0]}: no bound"
+
+
+def test_no_phrase_is_swallowed_by_an_earlier_one():
+    """First match wins, so a phrase containing another must sit above it.
+
+    Both of these were live: "unbroken coast" contains "broken coast" and
+    was scored as a demand for one, and "no tropical" contains "tropical"
+    and asked for a tropical world.
+    """
+    swallowed = []
+    for index, (terms, _spec, _remedy) in enumerate(RULE_PHRASES):
+        for term in terms:
+            first = next(other for other, (row, _s, _r)
+                         in enumerate(RULE_PHRASES)
+                         if any(phrase in term for phrase in row))
+            if first != index:
+                swallowed.append(
+                    f"{term!r} is caught first by {RULE_PHRASES[first][0][0]!r}")
+    assert swallowed == [], "; ".join(swallowed)
+
+
+def test_avoiding_a_feature_is_requiring_its_complement():
+    wanted = author_rule_spec("many islands", "must")
+    avoided = author_rule_spec("many islands", "avoid")
+    assert (wanted["low"], wanted["high"]) == (12, None)
+    assert (avoided["low"], avoided["high"]) == (None, 11)
+    # A phrase already written as a complaint is its own remedy, so putting
+    # it under Avoid must not invert it back into a demand for a blob.
+    blob = author_rule_spec("one round blob", "avoid")
+    assert (blob["low"], blob["high"]) == (None, 82)
+
+
+def test_the_constraint_vocabulary_grew_past_the_first_ten_phrases():
+    assert len(RULE_PHRASES) >= 20
+    reached = {spec[0] for _terms, spec, _remedy in RULE_PHRASES}
+    assert len(reached) >= 12, (
+        "the Avoid box could only ever reach a handful of the eighteen "
+        "measurements the structural preview already makes")
+
+
+# --------------------------------------------------------------------------
+# The controls that were offered and never read
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("field,values", [
+    ("story_frame", tuple(B.STORY_FRAME_OVERRIDES)),
+    ("geology.coasts", ("varied", "broken", "fjorded", "drowned", "smooth")),
+    ("magic.prevalence", ("absent", "whispered", "rare", "regional", "common",
+                          "world_defining")),
+])
+def test_every_option_of_these_controls_builds_a_different_world(field, values):
+    """Three controls used to compile to fewer worlds than they offered.
+
+    `story_frame` reached nothing at all: seven options, one world. Broken,
+    fjorded and drowned coasts shared one identical set of three numbers.
+    Common and World-defining magic both asked for seven themes when only
+    six exist.
+    """
+    base = B.normalize_brief(B.DEFAULT_BRIEF)
+    compiled = {}
+    for value in values:
+        probe = copy.deepcopy(base)
+        if "." in field:
+            section, key = field.split(".")
+            probe[section][key] = value
+        else:
+            probe[field] = value
+        archetype, overrides = B.brief_overrides(probe)
+        compiled[value] = (archetype, tuple(sorted(
+            (name, str(setting)) for name, setting in overrides.items())))
+    duplicates = [values for values in
+                  {compiled[value]: [other for other in compiled
+                                     if compiled[other] == compiled[value]]
+                   for value in compiled}.values() if len(values) > 1]
+    assert duplicates == [], (
+        f"{field}: these options compile to the same world: {duplicates}")

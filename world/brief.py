@@ -137,61 +137,481 @@ EXAMPLE_THESES = {
 #: is a phrase family, the brief field it implies, the value, and how to
 #: say that back to the author. Word boundaries keep "ports" out of
 #: "supports" and "hot" out of "hotel".
+#:
+#: These are the *brief* cues: they land in one of the dozen author controls
+#: beside the thesis. Two further tables follow — one for the planet profile,
+#: one for the Advanced sheet — because a thesis says far more than twelve
+#: controls can hold, and silence used to be the only answer to the rest.
 THESIS_CUES = (
-    (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands)\b",
+    # --- the silhouette ---------------------------------------------------
+    (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
+     r"shattered isles|island realms?|sea of islands)\b",
      "topology.archetype", "archipelago", "a shattered archipelago"),
-    (r"\b(inner sea|inland sea|enclosed sea|great gulf)\b",
+    (r"\b(inner sea|inland sea|enclosed sea|great gulf|middle sea|"
+     r"ringed sea|land-?locked sea)\b",
      "topology.archetype", "inland_sea", "an inner sea"),
-    (r"\b(supercontinent|one great continent|single continent|pangaea)\b",
+    (r"\b(supercontinent|one great continent|single continent|pangaea|"
+     r"one landmass|a single landmass|world-?continent|one vast continent)\b",
      "topology.archetype", "pangaea", "one great continent"),
-    (r"\b(twin continents?|two continents|two great continents|two worlds)\b",
+    (r"\b(twin continents?|two continents|two great continents|two worlds|"
+     r"paired continents|facing continents|two hemispheres)\b",
      "topology.archetype", "twin_hemispheres", "twin continents"),
-    (r"\b(ice age|glaciat\w*|glaciers?|frozen|tundra|permafrost)\b",
+    # --- how much of the world is land -----------------------------------
+    (r"\b(ocean world|water world|world of water|mostly (ocean|sea|water)|"
+     r"little land|scattered land|endless ocean|sea-?covered)\b",
+     "topology.land_fraction", "low", "an oceanic world, little land"),
+    (r"\b(land-?rich|vast continents|continent-?heavy|endless land|"
+     r"land without end|mostly land|great landmasses)\b",
+     "topology.land_fraction", "high", "a land-rich world"),
+    # --- climate ----------------------------------------------------------
+    (r"\b(ice ages?|glaciat\w*|glaciers?|frozen|tundra|permafrost|"
+     r"frost-?bound|iron winters?|snowbound|polar world|"
+     r"cold(?!\s+(?:iron|steel|comfort|blood|shoulder))|chill|bitter winters?)\b",
      "climate.temperature", "cold", "a cold world"),
-    (r"\b(warm|hot|sultry|sun-?scorched|balmy)\b",
+    (r"\b(warm|hot|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
+     r"baking|torrid)\b",
      "climate.temperature", "warm", "a warm world"),
-    (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush)\b",
+    (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush|verdant|"
+     r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
      "climate.wetness", "lush", "lush, wet lands"),
-    (r"\b(deserts?|arid|droughts?|dry ?lands?|parched|dust ?bowl)\b",
+    (r"\b(deserts?|arid|droughts?|dry ?lands?|drylands?|parched|dust ?bowls?|"
+     r"wastes?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
+     r"scrub|sun-?baked)\b",
      "climate.wetness", "arid", "arid lands"),
-    (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|killing frosts?)\b",
+    (r"\b(harsh winters?|long winters?|brutal seasons?|extreme seasons?|"
+     r"killing frosts?|violent seasons?|seasons? that kill|"
+     r"summers? that never sets?|savage seasons?)\b",
      "climate.seasonality", "extreme", "extreme seasons"),
-    (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava)\b",
+    (r"\b(gentle seasons?|even seasons?|seasonless|little seasonal|"
+     r"mild seasons?|one long season|endless spring)\b",
+     "climate.seasonality", "gentle", "gentle seasons"),
+    # --- geology ----------------------------------------------------------
+    (r"\b(volcan\w*|young mountains|violent geology|earthquakes?|lava|"
+     r"calderas?|eruptions?|fresh crust|raw ranges?|still rising)\b",
      "geology.age", "young", "young, violent geology"),
-    (r"\b(ancient|worn down|eroded|old mountains|weathered)\b",
+    (r"\b(ancient|worn down|eroded|old mountains|weathered|"
+     r"ground down|time-?worn|stumps? of mountains|old bones of)\b",
      "geology.age", "old", "old, eroded geology"),
-    (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?)\b",
+    (r"\b(towering|colossal peaks?|sky-?piercing|great ranges?|high ranges?|"
+     r"soaring peaks?|roof of the world|immense mountains?)\b",
      "geology.mountains", "towering", "towering mountains"),
-    (r"\b(fjords?|fjorded)\b", "geology.coasts", "fjorded", "fjorded coasts"),
-    (r"\b(drowned coasts?|sunken coasts?|flooded coasts?)\b",
+    (r"\b(low hills?|rolling hills?|gentle uplands?|no mountains|"
+     r"hills? rather than mountains|worn hills?|subtle relief)\b",
+     "geology.mountains", "subtle", "old, subtle relief"),
+    (r"\b(fjords?|fjorded|sea ?lochs?|glacial inlets?)\b",
+     "geology.coasts", "fjorded", "fjorded coasts"),
+    (r"\b(drowned coasts?|sunken coasts?|flooded coasts?|drowned valleys?|"
+     r"rias?|drowned river mouths?|drowned shores?)\b",
      "geology.coasts", "drowned", "drowned coasts"),
-    (r"\b(broken coasts?|ragged coasts?|shattered coasts?)\b",
+    (r"\b(broken coasts?|ragged coasts?|shattered coasts?|torn coasts?|"
+     r"a coast of a thousand|bitten coasts?|jagged shores?)\b",
      "geology.coasts", "broken", "broken coasts"),
-    (r"\b(seafar\w*|maritime|naval|sailors?|fleets?|trade winds|harbou?r cities|ports?)\b",
-     "civilisation.maritime", "dominant", "a sea-dominant civilisation"),
-    (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords)\b",
-     "civilisation.maritime", "inland", "an inland civilisation"),
-    (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|a few rivers)\b",
+    (r"\b(smooth coasts?|long beaches|unbroken shores?|straight coasts?|"
+     r"sweeping shores?|shelving sands?)\b",
+     "geology.coasts", "smooth", "broad, smooth coasts"),
+    # --- water ------------------------------------------------------------
+    (r"\b(great rivers?|mighty rivers?|river deltas?|river kingdoms?|"
+     r"a few rivers|one great river|the great river|river valleys? civilis)\b",
      "hydrology.great_rivers", "few", "a few dominant rivers"),
-    (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|veined with rivers)\b",
+    (r"\b(many rivers|river-?laced|laced with (many )?rivers|countless rivers|"
+     r"veined with rivers|a thousand streams|river networks?|"
+     r"streams? everywhere|well-?watered)\b",
      "hydrology.great_rivers", "many", "many river systems"),
-    (r"\b(empires?|crowded|dense (cities|heartland|old world)|old kingdoms|ancient cities|teeming)\b",
+    # --- people -----------------------------------------------------------
+    (r"\b(seafar\w*|maritime|naval|sailors?|fleets?|trade winds|"
+     r"harbou?r cities|ports?|shipping|sea ?lanes?|sea ?roads?|"
+     r"island traders?|whalers?|sea ?powers?)\b",
+     "civilisation.maritime", "dominant", "a sea-dominant civilisation"),
+    (r"\b(landlocked|caravans?|steppes?|overland|horse ?lords|"
+     r"interior peoples?|no ships|inland empires?|river traffic only)\b",
+     "civilisation.maritime", "inland", "an inland civilisation"),
+    (r"\b(empires?|crowded|dense (cities|heartland|old world|river)|"
+     r"old kingdoms|ancient cities|teeming|packed with cities|"
+     r"city-?states?|old and settled|long-?settled|one empire|"
+     r"universal empire|imperial peace|the empire holds)\b",
      "civilisation.density", "dense", "a dense old world"),
-    (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled)\b",
+    (r"\b(frontiers?|wilderness|sparse|untamed|few settlements|unsettled|"
+     r"thinly peopled|empty lands?|scattered holdfasts?|the edge of the map)\b",
      "civilisation.density", "sparse", "sparse frontiers"),
-    (r"\b(no magic|magic is gone|without magic|mundane world)\b",
+    # --- magic ------------------------------------------------------------
+    (r"\b(no magic|magic is gone|without magic|mundane world|"
+     r"magic is dead|the age of magic ended|nothing supernatural)\b",
      "magic.prevalence", "absent", "no magic"),
-    (r"\b(magic is (rare|scarce|costly)|rare magic|forbidden magic|rare and costly)\b",
+    (r"\b(magic is (whispered|half-?remembered|rumou?red)|"
+     r"whispered magic|rumou?rs of magic|magic is barely)\b",
+     "magic.prevalence", "whispered", "whispered, half-believed magic"),
+    (r"\b(magic is (rare|scarce|costly)|rare magic|forbidden magic|"
+     r"rare and costly|hedge magic|magic is dangerous and rare)\b",
      "magic.prevalence", "rare", "rare, costly magic"),
-    (r"\b(magic (is )?everywhere|saturated with magic|world-?defining magic|sorcery rules|magic is (cheap|common))\b",
+    (r"\b(magic is regional|magic pools|places of power|magic belongs to|"
+     r"only in certain lands|regional power)\b",
+     "magic.prevalence", "regional", "magic held in particular regions"),
+    (r"\b(magic (is )?everywhere|saturated with magic|world-?defining magic|"
+     r"sorcery rules|magic is (cheap|common)|the world runs on magic|"
+     r"magic shaped the world)\b",
      "magic.prevalence", "world_defining", "world-defining magic"),
+    # --- the shape of the story -------------------------------------------
+    # `story_frame` used to be seven options the pipeline never read. It now
+    # moves the settlement layer (see STORY_FRAME_OVERRIDES), so a thesis may
+    # name it.
+    (r"\b(rival (fleets?|navies|shores?|ports?)|naval rivalry|"
+     r"contest(ed)? (sea|straits?)|sea ?power rivalry|thalassocrac\w*)\b",
+     "story_frame", "maritime_rivalry", "a maritime rivalry"),
+    (r"\b(frontier|the edge of settlement|beyond the last|marches?|"
+     r"borderlands?|homestead\w*|colonists?)\b",
+     "story_frame", "frontier", "a dangerous frontier"),
+    (r"\b(migration|diaspora|exile|exodus|wandering peoples?|refugees?|"
+     r"the long march|driven from)\b",
+     "story_frame", "migration", "a migration and diaspora"),
+    (r"\b(crossroads?|trade routes?|caravanserai|entrep[oô]t|"
+     r"trading cities|the roads meet|silk road)\b",
+     "story_frame", "trade_crossroads", "a trade crossroads"),
+    (r"\b(fallen empire|after the fall|collapsed empire|ruins? of (an|the) "
+     r"empire|imperial collapse|the empire fell|successor kingdoms?|"
+     r"petty kingdoms?|a hundred banners|fractured realms?)\b",
+     "story_frame", "imperial_collapse", "an imperial collapse"),
+    (r"\b(explorers?|uncharted|unmapped|first (contact|landfall)|"
+     r"age of (sail|discovery)|voyages? of discovery|terra incognita)\b",
+     "story_frame", "exploration", "an age of exploration"),
+)
+
+#: A thesis that names a *planet* should reach the planet, not a dozen
+#: numbers. Each of these is a vetted profile from ``planet_classes`` — the
+#: same bundle the Planet type pills apply — so a cue lands on a combination
+#: that has been built and looked at, rather than on one lever pulled alone.
+#: Atlas ships an example thesis for every one of these profiles; before this
+#: table, pasting its own example produced no suggestion at all.
+THESIS_PLANET_CUES = (
+    (r"\b(great moon|huge moon|enormous moon|vast tides?|macrotidal|"
+     r"tide ?tables?|tidal flats?|tidal races?|the tide crosses|"
+     r"moon drags)\b",
+     "macrotidal", "a great moon and macrotidal coasts"),
+    (r"\b(turns once a month|month-?long days?|the long day|slow rotator|"
+     r"day that never ends|terminator|sun barely moves|slow-?turning world)\b",
+     "slow_rotator", "a slow rotator with a month-long day"),
+    (r"\b(tilted world|lying on its side|extreme obliquity|axial tilt|"
+     r"poles bake|summer that never sets|inverted seasons)\b",
+     "high_obliquity", "a tilted world with inverted seasons"),
+    (r"\b(eccentric orbit|elliptical orbit|long killing winter|"
+     r"short summer and a long winter|the long winter|far from its sun "
+     r"for half)\b",
+     "eccentric", "an eccentric orbit: a short summer, a long winter"),
+    (r"\b(greenhouse|hothouse|no ice at all|ice-?free world|"
+     r"drowned world|world without winter)\b",
+     "greenhouse", "a greenhouse ocean world"),
+    (r"\b(thin air|thin atmosphere|thin-?aired|little air|"
+     r"cold desert world|air too thin)\b",
+     "thin_cold", "a thin-aired cold desert world"),
+    (r"\b(ice ages?|glacial age|the long ice|world in an ice age|"
+     r"ice sheets?|under the ice)\b",
+     "glaciated", "a world in an ice age"),
+    (r"\b(young,? violent planet|still forming|world still assembling|"
+     r"volcanoes everywhere|fire and ash everywhere|restless young world)\b",
+     "young_violent", "a young, violent planet"),
+    (r"\b(verdant tropics|lush and warm world|greenhouse tropics|"
+     r"a world of jungle|tropical world)\b",
+     "tropical", "a lush, warm world"),
+)
+
+#: The rest of the world. These land in the Advanced sheet, which is where
+#: the other 290 controls live; each entry sets the small group of fields
+#: that carries the phrase, at a value far enough from the default to be
+#: legible on the finished map.
+#:
+#: Two rules hold this table honest, and ``tests/test_thesis_vocabulary.py``
+#: enforces both: every field is a real, author-visible setting inside its
+#: own limits, and no field here is one the brief controls already compile
+#: to — a cue must never quietly fight the control beside it.
+THESIS_SETTING_CUES = (
+    # --- the crust --------------------------------------------------------
+    (r"\b(many plates|restless crust|shattered crust|plate boundaries "
+     r"everywhere|a crust in pieces|grinding plates)\b",
+     {"n_plates": 24, "plate_speed_max": 5.0},
+     "a restless crust of many fast plates"),
+    (r"\b(few plates|one great plate|stable crust|quiet crust|"
+     r"the crust has not moved|still crust)\b",
+     {"n_plates": 8, "plate_speed_max": 2.0},
+     "a quiet crust of few slow plates"),
+    (r"\b(island arcs?|volcanic islands?|chains? of volcanoes|hot ?spots?|"
+     r"volcanic chains?|smoking islands?)\b",
+     {"n_hotspots": 15, "hotspot_chain_length": 9},
+     "hotspot chains and volcanic island arcs"),
+    (r"\b(flood basalts?|basalt plateaus?|trap country|lava plateaus?|"
+     r"stepped basalt|the traps)\b",
+     {"n_igneous_provinces": 4, "igneous_province_km": 950.0},
+     "flood-basalt provinces"),
+    (r"\b(rift valleys?|great rift|riftlands?|the rift|tearing apart|"
+     r"a continent splitting)\b",
+     {"rift_segment_share": 0.62, "rift_flood_share": 0.46},
+     "long rift valleys, some of them flooded"),
+    (r"\b(microcontinents?|lost continents?|drifting fragments?|"
+     r"broken-?off lands?|continental splinters?)\b",
+     {"n_microcontinents": 15},
+     "many rifted microcontinents"),
+    (r"\b(trenches?|the deeps|abyssal|bottomless sea|deep ocean floor)\b",
+     {"trench_depth_m": -10500.0, "abyssal_floor_m": -6200.0},
+     "deeper trenches and a deeper abyss"),
+    (r"\b(canyons?|gorges?|ravines?|badlands?|dissected|cut to pieces|"
+     r"deep-?cut valleys?)\b",
+     {"dissection_m": 2600.0, "dissection_scale": 128.0},
+     "deeply dissected, canyon-cut uplands"),
+    (r"\b(interior basins?|great basins?|inland basins?|sag basins?|"
+     r"a bite out of the continent)\b",
+     {"interior_basin_km": 1250.0, "interior_basin_depth_m": 1150.0,
+      "interior_basin_lobes": 4},
+     "broader, deeper interior basins"),
+    (r"\b(shelf seas?|shallow seas?|broad shelves|banks and shallows|"
+     r"wading seas?|sunlit shallows)\b",
+     {"shelf_sea_depth_m": 265.0, "shelf_depth_outer_m": -105.0,
+      "nearshore_depth_m_per_km": 4.5},
+     "shallow water reaching further offshore"),
+    (r"\b(high plateaus?|tablelands?|altiplano|the high country|"
+     r"a raised continent|high continental interior)\b",
+     {"continental_base_m": 780.0, "coastal_rise_m_per_km": 22.0},
+     "a high continental platform"),
+    # --- sky and orbit ----------------------------------------------------
+    (r"\b(moonless|no moon|without a moon|has no moon|lost its moon)\b",
+     {"moon_mass_lunar": 0.0, "tidal_amplification": 0.6},
+     "a moonless world with weak tides"),
+    (r"\b(thick air|dense atmosphere|heavy air|soupy air|"
+     r"pressure of the deep air)\b",
+     {"surface_pressure_bar": 2.2},
+     "a thick atmosphere"),
+    (r"\b(heavy world|crushing gravity|high gravity|weighs on you|"
+     r"gravity presses)\b",
+     {"gravity": 13.0},
+     "high gravity"),
+    (r"\b(low gravity|light gravity|leap|feather-?light world|"
+     r"gravity is gentle)\b",
+     {"gravity": 6.2},
+     "low gravity"),
+    # Radius and gravity move together, or the cue asks for a 4,300 km
+    # rock that pulls like Earth. The pairs sit inside the marginal and
+    # habitable classes in `planet_classes`.
+    (r"\b(small world|little planet|a world you can walk|tiny world|"
+     r"close horizons?)\b",
+     {"radius_km": 4300.0, "gravity": 7.0},
+     "a small world with close horizons"),
+    (r"\b(vast world|giant planet|enormous world|huge world|"
+     r"distances that break empires)\b",
+     {"radius_km": 9500.0, "gravity": 12.0},
+     "a vast, heavy world"),
+    (r"\b(dim sun|red sun|dying star|faint star|failing sun|"
+     r"cold light|a sun that gives little)\b",
+     {"star_luminosity_solar": 0.62, "orbital_distance_au": 0.78},
+     "a dim star, closer in"),
+    (r"\b(fierce sun|blazing star|bright sun|white sun|hard light)\b",
+     {"star_luminosity_solar": 1.6, "orbital_distance_au": 1.28},
+     "a bright star, further out"),
+    (r"\b(long years?|the year is long|a year of|slow year)\b",
+     {"year_length_days": 900.0},
+     "a long year"),
+    (r"\b(short days?|fast-?spinning|quick rotation|the day is short|"
+     r"racing sun)\b",
+     {"day_length_hours": 15.0},
+     "a short day and strong Coriolis"),
+    (r"\b(salt seas?|briny|brine|bitter sea|salt ocean|the sea is salt)\b",
+     {"ocean_salinity_ppt": 52.0},
+     "a saltier ocean"),
+    (r"\b(fresh seas?|brackish|sweet water sea|half-?fresh sea)\b",
+     {"ocean_salinity_ppt": 18.0},
+     "a fresher, more easily frozen ocean"),
+    (r"\b(ice caps?|polar caps?|frozen poles?|crowned with ice)\b",
+     {"target_ice_fraction": 0.14},
+     "solved polar ice cover"),
+    # --- weather ----------------------------------------------------------
+    (r"\b(monsoons?|the rains come|wet season|the rains fail|"
+     r"seasonal rains?)\b",
+     {"itcz_shift_deg": 13.0, "itcz_land_boost": 1.1,
+      "thermal_pressure_gain": 0.6},
+     "a strong monsoon swing"),
+    (r"\b(storms?|stormy|storm ?belts?|gales?|tempests?|storm-?wracked|"
+     r"hurricanes?|typhoons?|squalls?)\b",
+     {"storm_wander_ms": 5.0, "max_wind_ms": 38.0},
+     "a stormier world"),
+    (r"\b(calm seas?|still air|windless|doldrums|airs? that never move)\b",
+     {"storm_wander_ms": 1.6, "max_wind_ms": 22.0},
+     "calm air and quiet seas"),
+    (r"\b(rain ?shadows?|dry side of the mountains?|lee of the mountains?|"
+     r"the mountains? take the rain)\b",
+     {"orographic_gain": 3.8},
+     "sharper orographic rain and rain shadows"),
+    (r"\b(fog|sea ?mists?|haar|the coast is never clear)\b",
+     {"evaporation_rate": 0.062},
+     "a wetter marine air mass"),
+    # --- rivers, lakes and ice -------------------------------------------
+    (r"\b(braided (rivers?|channels?)|shifting channels?|gravel braids?|"
+     r"silt-?choked)\b",
+     {"channel_braiding_threshold": 0.44, "sediment_supply_scale": 1.55},
+     "braided, sediment-laden rivers"),
+    (r"\b(meander\w*|oxbows?|lazy rivers?|winding rivers?|"
+     r"rivers? that wander)\b",
+     {"channel_meander_scale": 1.42, "floodplain_development": 1.35,
+      "bank_cohesion_scale": 1.2},
+     "meandering rivers and wide floodplains"),
+    (r"\b(deltas?|river mouths?|distributar\w*|the fan of the river)\b",
+     {"delta_min_drainage_km2": 260000.0, "delta_reach_km": 240.0},
+     "more, longer deltas"),
+    (r"\b(marsh(es|land)?|swamps?|wetlands?|fens?|bogs?|mires?|"
+     r"reed ?beds?|drowned lowlands?)\b",
+     {"floodplain_development": 1.45, "runoff_infiltration_scale": 0.6},
+     "broad wetlands and standing water"),
+    (r"\b(great lakes?|many lakes?|lake ?districts?|lake country|"
+     r"a thousand lakes?|inland waters)\b",
+     {"lake_min_area_km2": 2500.0, "lake_min_depth_m": 35.0,
+      "glacial_lake_density": 1.7},
+     "many more mapped lakes"),
+    (r"\b(salt lakes?|salt ?pans?|playas?|dry lake|soda lakes?|"
+     r"bitter lakes?|closed basins?)\b",
+     {"lake_closed_salinity_aridity": 0.62, "lake_evaporation_scale": 1.45},
+     "salt pans and closed, saline basins"),
+    (r"\b(oases|oasis|artesian|well ?water|underground rivers?|"
+     r"aquifers?|water beneath the sand)\b",
+     {"groundwater_baseflow_fraction": 0.82, "runoff_infiltration_scale": 1.05},
+     "strong groundwater, springs and oases"),
+    (r"\b(wadis?|arroyos?|dry riverbeds?|seasonal rivers?|ephemeral "
+     r"(rivers?|streams?)|rivers? that vanish)\b",
+     {"river_perennial_min_fraction": 0.22,
+      "groundwater_baseflow_fraction": 0.42},
+     "seasonal rivers that fail in the dry season"),
+    (r"\b(meltwater|glacier-?fed|snowmelt|the thaw|fed by the snows?)\b",
+     {"glacier_melt_mm_yr": 520.0, "snowmelt_factor_mm_c_day": 4.2},
+     "glacier- and snowmelt-fed rivers"),
+    (r"\b(moraines?|drumlins?|scoured by ice|glacial lakes?|erratics?|"
+     r"ice-?carved)\b",
+     {"glacial_history_strength": 1.5, "glacial_max_erosion_m": 245.0,
+      "glacial_lake_density": 1.8},
+     "a heavier glacial legacy"),
+    (r"\b(never glaciated|the ice never came|no ice has ever)\b",
+     {"glaciation_enabled": False},
+     "no glacial history at all"),
+    (r"\b(old drainage|ancient rivers?|worn valleys?|"
+     r"rivers? older than the mountains)\b",
+     {"landscape_erosional_age_myr": 42.0},
+     "an old, mature drainage network"),
+    # --- what grows -------------------------------------------------------
+    (r"\b(savannah?s?|grasslands?|veld|plains of grass|grass seas?)\b",
+     {"savanna_max_precip_mm": 2100.0},
+     "a wider savanna belt"),
+    (r"\b(steppes?|prairies?|rangeland|short grass)\b",
+     {"desert_min_area_km2": 90000.0},
+     "steppe where small deserts would have been"),
+    (r"\b(treeless|bare uplands?|above the tree ?line|windswept moors?|"
+     r"nothing grows tall)\b",
+     {"treeline_base_m": 3200.0, "treeline_fall_m_per_deg": 70.0},
+     "a low tree line"),
+    (r"\b(forested peaks?|trees to the summit|wooded mountains?|"
+     r"forest without end)\b",
+     {"treeline_base_m": 5200.0, "treeline_fall_m_per_deg": 42.0},
+     "a high tree line"),
+    (r"\b(reefs?|corals?|atolls?|barrier reef|reef cities)\b",
+     {"reef_max_depth_m": 95.0, "reef_min_temp_c": 19.0},
+     "wide coral reefs"),
+    # --- what is in the ground -------------------------------------------
+    (r"\b(ore|ores|mines?|mining|iron|gold|silver|mineral wealth|"
+     r"rich veins?|deep delvings?)\b",
+     {"resource_abundance": 1.5, "resource_min_prospectivity": 0.24},
+     "rich ore and mineral provinces"),
+    (r"\b(barren rock|no metal|resource-?poor|nothing worth digging|"
+     r"stone and nothing else)\b",
+     {"resource_abundance": 0.6, "resource_min_prospectivity": 0.42},
+     "a resource-poor crust"),
+    # --- the impossible layer --------------------------------------------
+    # Themes default to all six enabled, so naming one only means something
+    # if the others go quiet. These patterns therefore demand an explicit
+    # "all of it is X" phrasing rather than the bare noun.
+    (r"\b(sworn to the (sea|deep)|magic of the (deep|sea|tides?)|"
+     r"sea-?magic|the deep is the only)\b",
+     {"theme_ocean": True, "theme_volcanic": False, "theme_blight": False,
+      "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
+     "an impossible layer that is all sea"),
+    (r"\b(born of the fire|magic of the fire|fire ?magic|"
+     r"the mountain's heart|sworn to the fire)\b",
+     {"theme_volcanic": True, "theme_ocean": False, "theme_blight": False,
+      "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
+     "an impossible layer that is all fire"),
+    (r"\b(sworn to the (wood|forest)|fey ?wood|the wood is alive|"
+     r"greenwood magic|magic of the forest)\b",
+     {"theme_fey": True, "theme_ocean": False, "theme_volcanic": False,
+      "theme_blight": False, "theme_frost": False, "theme_fungal": False,},
+     "an impossible layer that is all wood"),
+    (r"\b(sworn to the (cold|frost|winter)|frost ?magic|winter ?magic|"
+     r"the cold is alive)\b",
+     {"theme_frost": True, "theme_ocean": False, "theme_volcanic": False,
+      "theme_blight": False, "theme_fey": False, "theme_fungal": False,},
+     "an impossible layer that is all frost"),
+    (r"\b(blighted lands?|the dead lands?|cursed ground|ashen wastes?|"
+     r"the blight)\b",
+     {"theme_blight": True, "theme_ocean": False, "theme_volcanic": False,
+      "theme_fey": False, "theme_frost": False, "theme_fungal": False,},
+     "an impossible layer that is all blight"),
+    (r"\b(ley ?lines?|ley ?web|lines? of power|the lines run)\b",
+     {"draw_leylines": True, "leyline_max_km": 12000.0},
+     "leylines drawn between places of power"),
+    # --- peoples ----------------------------------------------------------
+    (r"\b(nomads?|herders?|drovers?|the wagon peoples?|following the herds?|"
+     r"pastoral\w*)\b",
+     {"w_agriculture": 0.30, "w_season": 0.14, "w_highland": 0.12},
+     "herding rather than cropland deciding where people settle"),
+    (r"\b(imperial roads?|highways?|paved roads?|the roads run|"
+     r"post ?roads?|a road to every)\b",
+     {"build_roads": True, "road_coarsen": 3, "road_wall_elev_m": 4600.0},
+     "roads solved more finely and pushed over higher ground"),
+    (r"\b(no roads|trackless|pathless|roadless|nobody has built a road)\b",
+     {"build_roads": False},
+     "no roads at all"),
+    (r"\b(mountain passes?|keeps? in the passes?|the pass is held|"
+     r"toll passes?)\b",
+     {"pass_min_elev_m": 700.0, "pass_min_climb_m": 420.0},
+     "keeps held at more of the passes"),
+    (r"\b(irrigation|canals?|river farming|flood ?plain farming|"
+     r"the canals?|water law)\b",
+     {"irrigation_gain": 1.32},
+     "irrigated farming along desert rivers"),
+)
+
+#: What a thesis may ask for that Atlas does not model. Saying so is the
+#: point: the reading used to answer these with silence, which reads as
+#: agreement. Each is reported as author canon — kept with the world, never
+#: simulated — with the reason in the model's own words.
+THESIS_UNSUPPORTED = (
+    (r"\b(two moons|twin moons|three moons|second moon|many moons|"
+     r"moons hang)\b",
+     "Atlas models one dominant moon. A second moon stays author canon: "
+     "it will not appear in the tide model."),
+    (r"\b(tidally locked|one face|eternal day and night|eyeball world|"
+     r"the sun never moves)\b",
+     "A tidally locked world is a documented class with no Generate button "
+     "— the climate solver assumes a diurnal cycle. The nearest buildable "
+     "thing is the long-day planet type."),
+    (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
+     "Planetary rings are not modelled: no ring shadow, no ring light. "
+     "Kept as author canon."),
+    (r"\b(hollow world|flat world|world on the back of|disc ?world|"
+     r"world tree|infinite plane)\b",
+     "Atlas simulates a sphere. A hollow, flat or stacked world is author "
+     "canon the maps cannot carry."),
+    (r"\b(no sun|sunless|starless sky|the sun went out)\b",
+     "A sunless world has no climate to solve — insolation drives the "
+     "whole pipeline. Kept as author canon."),
+    (r"\b(seas? of (methane|ammonia|acid)|not water|liquid methane)\b",
+     "Hydrology assumes water throughout. A different solvent is author "
+     "canon, not a parameter."),
+    (r"\b(binary (star|sun)s?|two suns|twin suns|double star)\b",
+     "One star is modelled. A second sun stays author canon: it will not "
+     "change insolation or the seasons."),
+    (r"\b(floating islands?|sky ?islands?|islands? in the sky|"
+     r"levitating (rock|stone|land))\b",
+     "Floating land is not terrain Atlas can build; it can only exist as "
+     "a place of power in the impossible layer and in your own lore."),
 )
 
 #: A negating word within a few words before a cue phrase: "few deserts",
 #: "no jungles", "hardly any ice". Only cues with a stated opposite flip.
 _NEGATION = re.compile(
     r"\b(no|few|fewer|less|little|without|hardly any|scarcely any|not many|"
-    r"never|lacks?|lacking|free of|rarely)\b(?:\s+(?:[a-z]+|,))?\s*$"
+    r"never|lacks?|lacking|free of|rarely|barely any|none of the)"
+    r"\b(?:\s+(?:[a-z]+|,))?\s*$"
 )
 
 #: What the opposite of a cue is, and how to say the negated request back.
@@ -200,6 +620,18 @@ THESIS_INVERSE = {
     ("climate.wetness", "lush"): ("arid", "little rain, an arid world"),
     ("climate.temperature", "cold"): ("warm", "little ice, a warm world"),
     ("climate.temperature", "warm"): ("cold", "little warmth, a cold world"),
+    ("climate.seasonality", "extreme"): ("gentle", "gentle, even seasons"),
+    ("climate.seasonality", "gentle"): ("extreme", "extreme seasons"),
+    ("geology.mountains", "towering"): ("subtle", "no great mountains"),
+    ("geology.mountains", "subtle"): ("towering", "towering mountains"),
+    ("civilisation.density", "dense"): ("sparse", "few people, sparse frontiers"),
+    ("civilisation.density", "sparse"): ("dense", "a dense, settled world"),
+    ("civilisation.maritime", "dominant"): ("inland", "little seafaring"),
+    ("civilisation.maritime", "inland"): ("dominant", "a seafaring world"),
+    ("hydrology.great_rivers", "many"): ("few", "few rivers"),
+    ("hydrology.great_rivers", "few"): ("many", "many river systems"),
+    ("topology.land_fraction", "low"): ("high", "a land-rich world"),
+    ("topology.land_fraction", "high"): ("low", "little land"),
 }
 
 THESIS_ADVICE = {
@@ -217,6 +649,7 @@ THESIS_ADVICE = {
 #: Which brief control each cue field lives in, for the client's Apply.
 THESIS_FIELD_CONTROLS = {
     "topology.archetype": "header-preset-select",
+    "topology.land_fraction": "brief-land",
     "climate.temperature": "brief-temperature",
     "climate.wetness": "brief-wetness",
     "climate.seasonality": "brief-seasons",
@@ -227,17 +660,92 @@ THESIS_FIELD_CONTROLS = {
     "civilisation.density": "brief-density",
     "hydrology.great_rivers": "brief-rivers",
     "magic.prevalence": "brief-magic",
+    "story_frame": "brief-story-frame",
 }
+
+#: The three bands the Land coverage control offers, as the client reads
+#: them back off a saved range. Kept here so the reading and the form agree
+#: on where "oceanic" stops.
+LAND_BANDS = {"low": [0.18, 0.27], "balanced": [0.26, 0.36],
+              "high": [0.34, 0.45]}
+
+
+def _land_band(land: Any) -> str:
+    """Which Land coverage band a saved land-fraction range sits in."""
+    try:
+        midpoint = (float(land[0]) + float(land[1])) / 2.0
+    except (TypeError, ValueError, IndexError):
+        return "balanced"
+    return "low" if midpoint < 0.28 else ("high" if midpoint > 0.33 else "balanced")
 
 
 def _brief_value(brief: Dict[str, Any], field: str) -> Any:
+    if "." not in field:
+        return brief.get(field)
     section, key = field.split(".", 1)
     value = (brief.get(section) or {}).get(key)
+    if field == "topology.land_fraction":
+        return _land_band(value)
     return value
 
 
-def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
-                ) -> Dict[str, Any]:
+def _matches(table, lowered: str):
+    """Every phrase family that fires, with where in the text it fired.
+
+    Position matters: the old reading took the first row in the *table*,
+    so a thesis whose first sentence said "ancient, worn down" and whose
+    third said "volcanic" was read as young, because `young` was written
+    higher up. What the author wrote first is the better answer.
+    """
+    for row in table:
+        match = re.search(row[0], lowered)
+        if match:
+            yield match, row
+
+
+def _negated(lowered: str, match) -> Optional[str]:
+    """The negating phrase just before a cue, if there is one."""
+    window = lowered[max(0, match.start() - 40):match.start()]
+    negation = _NEGATION.search(window)
+    if not negation:
+        return None
+    return lowered[max(0, match.start() - 40):match.end()][negation.start():]
+
+
+def _resolved_config(brief: Dict[str, Any], planet_profile: Optional[str],
+                     settings: Optional[Dict[str, Any]]):
+    """The config an Advanced cue is judged against: what the run would use.
+
+    Same order the generator composes in — preset, then what the brief
+    compiles to, then the planet profile and the author's own Advanced
+    changes, which win.
+    """
+    from .planet_classes import PLANET_PROFILES
+    archetype, overrides = brief_overrides(brief)
+    cfg = apply_dict_overrides(get_preset_config(archetype), overrides)
+    profile = next((entry for entry in PLANET_PROFILES
+                    if entry["profile_id"] == planet_profile), None)
+    if profile and profile["preset"]:
+        cfg = apply_dict_overrides(cfg, PRESETS[profile["preset"]]["config"])
+    if settings:
+        known = {key: value for key, value in settings.items()
+                 if hasattr(cfg, key)}
+        cfg = apply_dict_overrides(cfg, known)
+    return cfg
+
+
+def _same_setting(current: Any, wanted: Any) -> bool:
+    if isinstance(wanted, bool) or isinstance(current, bool):
+        return bool(current) == bool(wanted)
+    try:
+        return abs(float(current) - float(wanted)) <= 1e-6
+    except (TypeError, ValueError):
+        return str(current) == str(wanted)
+
+
+def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
+                settings: Optional[Dict[str, Any]] = None,
+                planet_profile: Optional[str] = None) -> Dict[str, Any]:
     """Say what a thesis implies, and where the controls disagree with it.
 
     A thesis used to be prose the generator never read. This reads it the
@@ -245,34 +753,39 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
     the thing the map must show — and reports each cue against the
     structured brief, so the author can apply it or reword the sentence.
     Nothing here changes the brief on its own.
+
+    A cue lands on the highest-level control that carries its meaning: a
+    brief control where one exists, a whole planet profile where the phrase
+    names a planet, and an Advanced field where only the Advanced sheet can
+    say it. What Atlas cannot model at all is reported too, rather than
+    passed over in a silence that reads as agreement.
     """
-    import re
     text = str(thesis or "").strip()
     brief = normalize_brief(raw_brief)
     words = [word for word in re.split(r"\s+", text) if word]
     sentences = [part for part in re.split(r"[.!?]+", text) if part.strip()]
     lowered = text.lower()
-    cues: List[Dict[str, Any]] = []
-    seen_fields: set = set()
-    for pattern, field, value, label in THESIS_CUES:
-        match = re.search(pattern, lowered)
-        if not match:
-            continue
-        # The first phrase that names a control wins; a second phrase for the
-        # same control is reported as evidence, not a competing request.
-        if field in seen_fields:
-            continue
-        seen_fields.add(field)
+
+    # --- cues that land in the brief's own controls ------------------------
+    brief_hits: Dict[str, Any] = {}
+    for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         evidence = match.group(0)
         # "Few deserts" asks for the opposite of "deserts". A negating word
         # just before the phrase flips the cue where an opposite exists, and
         # the evidence quotes the whole request so the author sees why.
-        negation = _NEGATION.search(lowered[max(0, match.start() - 40):match.start()])
-        if negation and (field, value) in THESIS_INVERSE:
+        negated = _negated(lowered, match)
+        if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
-            evidence = lowered[max(0, match.start() - 40):match.end()][negation.start():]
+            evidence = negated
+        # One control, one request: the phrase the author wrote first wins.
+        if field in brief_hits and brief_hits[field][0] <= match.start():
+            continue
+        brief_hits[field] = (match.start(), value, label, evidence)
+    cues: List[Dict[str, Any]] = []
+    for field, (start, value, label, evidence) in brief_hits.items():
         current = _brief_value(brief, field)
         cues.append({
+            "kind": "brief", "at": start,
             "field": field,
             "control": THESIS_FIELD_CONTROLS.get(field, ""),
             "value": value,
@@ -281,11 +794,61 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
             "current": current,
             "agrees": current == value,
         })
+
+    # --- cues that name a whole planet ------------------------------------
+    planet_hit = None
+    for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
+                                                         lowered):
+        if planet_hit is None or match.start() < planet_hit[0]:
+            planet_hit = (match.start(), profile_id, label, match.group(0))
+    if planet_hit:
+        start, profile_id, label, evidence = planet_hit
+        cues.append({
+            "kind": "planet", "at": start,
+            "field": "planet.profile", "control": "planet-pills",
+            "value": profile_id, "label": label, "evidence": evidence,
+            "current": planet_profile or "earthlike",
+            "agrees": (planet_profile or "earthlike") == profile_id,
+        })
+
+    # --- cues that only the Advanced sheet can carry ----------------------
+    cfg = _resolved_config(brief, planet_profile, settings)
+    setting_seen: set = set()
+    # Earliest in the text wins a field here too: two phrases asking the
+    # same setting for different values must not be resolved by which one
+    # happens to sit higher in the table.
+    for match, (_pattern, values, label) in sorted(
+            _matches(THESIS_SETTING_CUES, lowered),
+            key=lambda hit: hit[0].start()):
+        # Two phrases asking for the same field is one request, not two.
+        if setting_seen & set(values):
+            continue
+        setting_seen |= set(values)
+        current = {name: _plain_value(getattr(cfg, name, None))
+                   for name in values}
+        cues.append({
+            "kind": "setting", "at": match.start(),
+            "field": "settings." + "+".join(sorted(values)),
+            "control": "settings-body",
+            "value": {name: _plain_value(value) for name, value in values.items()},
+            "label": label,
+            "evidence": match.group(0),
+            "current": current,
+            "agrees": all(_same_setting(current[name], value)
+                          for name, value in values.items()),
+        })
+
     from .story_contract import continent_suggestion
     from .metrics import describe_brief_contract
     continent = continent_suggestion(text, brief.get("must_have") or [])
+    cues.sort(key=lambda cue: cue.get("at", 0))
     if continent:
-        cues.insert(0, continent)
+        cues.insert(0, {**continent, "kind": "brief", "at": -1})
+
+    # --- what Atlas will not pretend to model -----------------------------
+    unsupported = [note for pattern, note in THESIS_UNSUPPORTED
+                   if re.search(pattern, lowered)]
+
     conflicts = [cue for cue in cues if not cue["agrees"]]
     themes = {cue["field"].split(".")[0] for cue in cues}
     if continent:
@@ -296,9 +859,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
     else:
         if len(words) < 12:
             advice.append(THESIS_ADVICE["length"])
-        if not themes & {"topology", "climate", "geology", "hydrology"}:
+        if not themes & {"topology", "climate", "geology", "hydrology",
+                         "planet", "settings"}:
             advice.append(THESIS_ADVICE["geography"])
-        if not themes & {"civilisation", "magic"}:
+        if not themes & {"civilisation", "magic", "story_frame"}:
             advice.append(THESIS_ADVICE["people"])
         if not re.search(r"\b(map must show|must show|should show|show the)\b",
                          lowered):
@@ -313,11 +877,21 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None
         "cues": cues,
         "conflict_count": len(conflicts),
         "advice": advice,
+        "unsupported": unsupported,
         "search_contract": describe_brief_contract(brief),
         "note": ("The reading only suggests. Apply a cue to set that control; "
                  "only supported, applied controls are scored against previews. "
                  "The full thesis is kept with the world for author review."),
     }
+
+
+def _plain_value(value: Any) -> Any:
+    """JSON-safe, and a bool stays a bool rather than becoming 1."""
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float, str)):
+        return value
+    return str(value)
 
 
 def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
@@ -463,6 +1037,59 @@ WETNESS_OVERRIDES: Dict[str, Dict[str, float]] = {
              "land_recycle": 0.85, "eddy_mixing": 0.70},
 }
 
+#: What the Story frame control does to the engine.
+#:
+#: It used to do nothing at all. Seven options were offered, collected,
+#: autosaved and written into the saved world, and no stage of the pipeline
+#: ever read the field — an author who chose "Imperial collapse" got the
+#: same world as one who chose "Epic world history", down to the byte.
+#:
+#: A story frame is a claim about *people*, so it moves the settlement layer
+#: and nothing physical: how far a realm reaches, how much ground stays
+#: unclaimed, how far apart hearths and towns sit, and which suitability
+#: terms lead. Deliberately disjoint from the fields the Civilisation and
+#: Maritime controls compile to, so a frame can never overrule the control
+#: the author set directly.
+STORY_FRAME_OVERRIDES: Dict[str, Dict[str, Any]] = {
+    "epic": {},
+    "maritime_rivalry": {"w_coast": 0.20, "port_max_coast_km": 220.0,
+                         "realm_max_cost": 1050.0},
+    "frontier": {"wilderness_share": 0.40, "town_min_separation_km": 260.0,
+                 "realm_max_cost": 950.0},
+    "migration": {"cradle_min_separation_km": 1900.0, "w_water": 0.18,
+                  "wilderness_share": 0.34},
+    "trade_crossroads": {"road_max_link_km": 3400.0, "w_resources": 0.09,
+                         "realm_max_cost": 1500.0, "n_towns": 520},
+    "imperial_collapse": {"realm_max_cost": 780.0, "wilderness_share": 0.36,
+                          "pass_min_separation_km": 520.0},
+    "exploration": {"settled_landmass_min_km2": 3.0e5, "w_coast": 0.18,
+                    "town_min_separation_km": 220.0},
+}
+
+#: What the Coasts control does to the engine.
+#:
+#: Broken, fjorded and drowned used to compile to one identical set of three
+#: numbers: an author choosing between them was choosing between three names
+#: for the same coastline. They are three different causes, so they get
+#: three different signatures — a fjord is glacially cut, a drowned coast is
+#: a flooded shelf, a broken coast is neither.
+COAST_OVERRIDES: Dict[str, Dict[str, Any]] = {
+    "broken": {"land_break_m": 390.0, "land_break_scale": 155.0,
+               "n_interior_basins": 5},
+    # Deep, narrow, long inlets — the geometry of a drowned glacial valley.
+    # It deliberately does *not* switch the world's glacial history on: that
+    # would change lakes, till and erosion everywhere from a control that
+    # only says "coasts".
+    "fjorded": {"land_break_m": 430.0, "land_break_scale": 205.0,
+                "land_break_reach_km": 240.0, "land_break_relief_m": 560.0,
+                "n_interior_basins": 5},
+    "drowned": {"land_break_m": 330.0, "land_break_scale": 120.0,
+                "n_interior_basins": 6, "shelf_outer_km": 320.0,
+                "coastal_plain_m": 55.0, "coastal_transition_km": 245.0,
+                "interior_basin_flood_chance": 0.34},
+    "smooth": {"land_break_m": 120.0, "craton_warp": 0.08},
+}
+
 _DESERT_WORDS = re.compile(r"\b(deserts?|arid|dry ?lands?|drylands?|droughts?|dunes?|wastelands?)\b")
 _LUSH_WORDS = re.compile(r"\b(jungles?|rain ?forests?|monsoons?|lush|swamps?|marsh(?:es|land)?)\b")
 
@@ -500,7 +1127,10 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
     """Compile creative choices into conservative, existing engine controls."""
     brief = normalize_brief(raw)
     archetype = brief["topology"]["archetype"]
-    overrides: Dict[str, Any] = {}
+    # The story frame goes down first, so an explicit Civilisation or
+    # Maritime choice below always has the last word over it.
+    overrides: Dict[str, Any] = dict(STORY_FRAME_OVERRIDES.get(
+        str(brief.get("story_frame") or "epic"), {}))
     land = brief["topology"].get("land_fraction", [0.26, 0.36])
     if isinstance(land, (list, tuple)) and len(land) == 2:
         try:
@@ -521,12 +1151,7 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         overrides["relief_scale"] = min(overrides.get("relief_scale", 1.0), 0.78)
     elif mountains == "towering":
         overrides["relief_scale"] = max(overrides.get("relief_scale", 1.0), 1.45)
-    coasts = geology.get("coasts")
-    if coasts in ("broken", "fjorded", "drowned"):
-        overrides.update(land_break_m=390.0, land_break_scale=155.0,
-                         n_interior_basins=5)
-    elif coasts == "smooth":
-        overrides.update(land_break_m=120.0, craton_warp=0.08)
+    overrides.update(COAST_OVERRIDES.get(geology.get("coasts"), {}))
 
     climate = brief.get("climate", {})
     temperature = climate.get("temperature")
@@ -573,8 +1198,16 @@ def brief_overrides(raw: Optional[Dict[str, Any]]) -> Tuple[str, Dict[str, Any]]
         overrides.update(fantasy_enabled=True, n_themes=2 if prevalence == "whispered" else 3)
     elif prevalence == "regional":
         overrides.update(fantasy_enabled=True, n_themes=5)
-    elif prevalence in ("common", "world_defining"):
-        overrides.update(fantasy_enabled=True, n_themes=7)
+    elif prevalence == "common":
+        overrides.update(fantasy_enabled=True, n_themes=6)
+    elif prevalence == "world_defining":
+        # Six is every theme there is, so asking for seven was the same
+        # world as asking for six: Common and World-defining compiled
+        # identically. A world-defining magic is instead one whose places of
+        # power are large enough to organise geography, with the ley web
+        # drawn because the author has said it matters.
+        overrides.update(fantasy_enabled=True, n_themes=6,
+                         power_radius_km=700.0)
     overrides["magic_source"] = str(magic.get("source") or "geological")
     overrides["magic_cost"] = str(magic.get("cost") or "high")
 

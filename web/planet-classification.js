@@ -168,6 +168,20 @@
         return taxonomy.profile;
       }
 
+      /* Choose a planet from somewhere other than the pills — today, from a
+         thesis cue that named one. It goes through the same two steps a
+         click does, so the card, the resolved config and the overrides the
+         next generate uses are all the ones the author can see. */
+      async function select(profileId) {
+        const known = (taxonomy.catalog?.planet_profiles || [])
+          .some(profile => profile.profile_id === profileId);
+        if (!known) return false;
+        taxonomy.profile = profileId;
+        renderPlanetPills();
+        await resolvePlanetComposition();
+        return true;
+      }
+
       async function initializePlanetClassification() {
         const host = doc.getElementById('planet-pills');
         if (!host) return;
@@ -223,6 +237,7 @@
         renderCard: renderPlanetClassCard,
         overrides: planetOverrides,
         reset,
+        select,
         currentProfile: () => taxonomy.profile,
         isInitialized: () => initialized,
       });
