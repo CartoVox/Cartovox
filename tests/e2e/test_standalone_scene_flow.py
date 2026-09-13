@@ -19,11 +19,18 @@ def open_scene_sections(page):
     """Expose controls used by legacy workflow regressions through real task navigation."""
     for task in ['Draw & arrange', 'Layers & style', 'Connect scenes', 'Export']:
         page.get_by_role('button', name=task, exact=True).click()
-    for selector in ['#scene-context', '#scene-object-properties', '#scene-object-effects',
-                     '#scene-brush-settings', '#scene-selection-transform', '.render-drawing-layers', '#scene-reusable-recipes']:
+    panels = [('#scene-context', None), ('#scene-object-properties', 'Look'),
+              ('#scene-object-effects', 'Look'), ('#scene-brush-settings', 'Tool'),
+              ('#scene-selection-transform', 'Arrange'), ('.render-drawing-layers', 'Layers'),
+              ('#scene-reusable-recipes', None)]
+    for selector, inspector in panels:
+        if inspector:
+            page.get_by_role('tab', name=inspector, exact=True).click()
         panel = page.locator(selector)
         if not panel.evaluate('el => el.open'):
             panel.locator(':scope > summary').click()
+    if page.locator('#scene-contextual-inspector').count():
+        page.get_by_role('tab', name='Look', exact=True).click()
 
 
 def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
@@ -47,8 +54,10 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     after = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
     assert after.index('scene') == before.index('scene') - 1
     page.screenshot(path=str(tmp_path/'standalone-scene.png'),full_page=True)
+    page.get_by_role('button', name='Stamp: Place the chosen stamp, shape or imported artwork', exact=True).click()
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
+    page.get_by_role('tab', name='Look', exact=True).click()
     page.locator('#render-object-y').fill('75')
     page.locator('#btn-object-apply').click()
     page.locator('#btn-map-document-save').click()

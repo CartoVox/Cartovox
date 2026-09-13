@@ -34,6 +34,7 @@ window.AtlasSceneWorkspace = {init() {
     'Drawing layers organize your objects. Export layers decide which ingredients appear in the finished image.');
   appearance.open = false; composition.insertBefore(look, objects);
   objects.id = 'scene-draw';
+  objects.querySelector(':scope > summary').textContent = 'Draw and arrange';
   objects.querySelector('.render-drawing-layers').open = false;
   wrap('scene-brush-settings', 'Brush color and softness', [node('render-brush-color').closest('.render-row')]);
   wrap('scene-object-effects', 'Texture, blending and shadows', [node('render-object-dash').closest('.render-row'),
@@ -116,6 +117,140 @@ window.AtlasSceneWorkspace = {init() {
   function toolHelp() { modeHelp.textContent = modes[node('render-object-mode').value] || ''; }
   node('render-object-mode').addEventListener('change', toolHelp); toolHelp();
 
+  // Keep the map in view while the author changes tools or edits a selection.
+  // These are the existing controls moved into one contextual workspace; their
+  // editor listeners and saved data contracts remain authoritative.
+  const authoring = document.createElement('section');
+  authoring.id = 'scene-authoring-workspace'; authoring.className = 'scene-authoring-workspace';
+  authoring.setAttribute('aria-label', 'Scene canvas and contextual inspector');
+  const canvasColumn = document.createElement('section');
+  canvasColumn.className = 'scene-canvas-column'; canvasColumn.setAttribute('aria-label', 'Scene canvas');
+  const toolRail = document.createElement('div'); toolRail.className = 'scene-tool-rail';
+  toolRail.setAttribute('role', 'toolbar'); toolRail.setAttribute('aria-label', 'Canvas tools');
+  const primaryModes = [
+    ['select', 'Select', 'Select, move, resize or rotate artwork'],
+    ['place', 'Stamp', 'Place the chosen stamp, shape or imported artwork'],
+    ['path', 'Path / wall', 'Draw a route, wall or open line'],
+    ['polygon', 'Area', 'Draw a closed filled area'],
+    ['brush', 'Brush', 'Paint a freehand stroke'],
+    ['eraser', 'Erase', 'Paint an editable object that removes earlier artwork'],
+  ];
+  const modeButtons = new Map();
+  for (const [value, label, description] of primaryModes) {
+    const button = document.createElement('button'); button.type = 'button';
+    button.className = 'scene-tool-button'; button.dataset.sceneMode = value;
+    button.textContent = label; button.title = description;
+    button.setAttribute('aria-label', `${label}: ${description}`);
+    modeButtons.set(value, button); toolRail.append(button);
+  }
+  const modeRow = node('render-object-mode').closest('.render-row');
+  const modeLabel = node('render-object-mode').closest('label');
+  const kindLabel = node('render-object-kind').closest('label');
+  const authoringMarker = document.createTextNode(''); modeRow.before(authoringMarker);
+  const modeText = [...modeLabel.childNodes].find(part => part.nodeType === Node.TEXT_NODE && part.textContent.trim());
+  if (modeText) modeText.textContent = 'All canvas tools ';
+  modeLabel.title = 'Includes smooth curves, masks and point editing in addition to the common tools above.';
+  const canvasActions = node('btn-object-add').parentElement;
+  canvasActions.classList.add('scene-canvas-actions');
+  const canvasStatus = document.createElement('div'); canvasStatus.className = 'scene-canvas-status';
+  for (const item of [node('render-drawing-status'), node('render-transform-status'), node('render-art-snap-status')]) canvasStatus.append(item);
+  canvasColumn.append(toolRail, modeRow, modeHelp, node('render-object-viewport'), canvasActions, canvasStatus);
+
+  const inspector = document.createElement('aside'); inspector.id = 'scene-contextual-inspector';
+  inspector.className = 'scene-contextual-inspector'; inspector.setAttribute('aria-label', 'Contextual inspector');
+  const inspectorHead = document.createElement('header'); inspectorHead.className = 'scene-inspector-head';
+  const inspectorHeading = document.createElement('div');
+  const inspectorEyebrow = document.createElement('span'); inspectorEyebrow.textContent = 'Contextual inspector';
+  const inspectorTitle = document.createElement('strong'); inspectorTitle.id = 'scene-inspector-title'; inspectorTitle.textContent = 'Selection';
+  inspectorHeading.append(inspectorEyebrow, inspectorTitle); inspectorHead.append(inspectorHeading);
+  const inspectorSummary = document.createElement('p'); inspectorSummary.id = 'scene-inspector-summary';
+  inspectorSummary.className = 'scene-inspector-summary'; inspectorSummary.setAttribute('role', 'status');
+  const tabs = document.createElement('div'); tabs.className = 'scene-inspector-tabs'; tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Inspector context');
+  const panelSpecs = [
+    ['tool', 'Tool', 'Choose artwork and adjust the active drawing tool.'],
+    ['selection', 'Objects', 'Find and select artwork, including hidden or locked objects.'],
+    ['arrange', 'Arrange', 'Align, group, transform and reuse the current selection.'],
+    ['look', 'Look', 'Edit the active object’s name, geometry, colour and effects.'],
+    ['layers', 'Layers', 'Organize drawing layers and position a reference map.'],
+  ];
+  const inspectorPanels = new Map(), inspectorTabs = new Map();
+  for (const [key, label, description] of panelSpecs) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'scene-inspector-tab';
+    button.dataset.sceneInspector = key; button.textContent = label; button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', `scene-inspector-${key}`); button.title = description;
+    const panel = document.createElement('section'); panel.id = `scene-inspector-${key}`;
+    panel.className = 'scene-inspector-panel'; panel.dataset.sceneInspectorPanel = key;
+    panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-label', label);
+    const note = document.createElement('p'); note.className = 'scene-inspector-help'; note.textContent = description;
+    panel.append(note); tabs.append(button); inspector.append(panel);
+    inspectorTabs.set(key, button); inspectorPanels.set(key, panel);
+  }
+  inspectorHead.append(tabs); inspector.prepend(inspectorHead, inspectorSummary);
+  let activeInspector = 'selection';
+  function activateInspector(key, {focus = false} = {}) {
+    if (!inspectorPanels.has(key)) return;
+    activeInspector = key;
+    for (const [name, panel] of inspectorPanels) {
+      const active = name === key; panel.classList.toggle('is-inactive', !active);
+      panel.setAttribute('aria-hidden', String(!active)); inspectorTabs.get(name).setAttribute('aria-selected', String(active));
+      inspectorTabs.get(name).tabIndex = active ? 0 : -1;
+    }
+    const spec = panelSpecs.find(row => row[0] === key);
+    inspectorTitle.textContent = spec?.[1] || 'Inspector';
+    if (focus) inspectorPanels.get(key).querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled),summary')?.focus();
+  }
+  for (const [key, button] of inspectorTabs) button.addEventListener('click', () => activateInspector(key, {focus: true}));
+  tabs.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault(); const keys = panelSpecs.map(row => row[0]); let index = keys.indexOf(activeInspector);
+    if (event.key === 'Home') index = 0; else if (event.key === 'End') index = keys.length - 1;
+    else index = (index + (event.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
+    const key = keys[index]; activateInspector(key); inspectorTabs.get(key).focus();
+  });
+  function moveTo(key, items) { const panel = inspectorPanels.get(key); for (const item of items) if (item) panel.append(item); }
+  const searchRow = node('render-object-search').closest('.render-row');
+  const objectListLabel = node('render-object-list').closest('label');
+  const pager = node('btn-object-prev').parentElement;
+  const multi = node('render-object-multi').closest('label');
+  moveTo('tool', [node('btn-object-background'), node('render-object-bg-status'), objects.querySelector('.render-art-library'),
+    node('render-object-zoom').closest('.render-row'), node('render-object-art-snap').closest('.render-row')?.nextElementSibling,
+    node('scene-brush-settings'), node('render-mask-status').closest('details'), node('render-curve-status').closest('details'),
+    node('btn-object-finish').parentElement]);
+  moveTo('selection', [node('render-object-count'), searchRow, objectListLabel, node('render-object-page'), pager,
+    pager.nextElementSibling, multi, objects.querySelector('.render-selection-actions')]);
+  moveTo('arrange', [node('render-arrange-panel'), objects.querySelector('.render-structures'),
+    node('render-group-controls'), node('render-pivot-controls'), node('scene-selection-transform')]);
+  const lockLabel = node('render-object-lock').closest('label');
+  const selectionNote = lockLabel.nextElementSibling;
+  const propertyPanel = node('scene-object-properties');
+  const objectActionRow = node('btn-object-copy').parentElement;
+  moveTo('look', [node('render-object-style-controls'), node('render-style-preview-controls'), node('render-side-handle-help'),
+    node('scene-transform-guide'), lockLabel, selectionNote, propertyPanel, objectActionRow, objectActionRow.nextElementSibling]);
+  moveTo('layers', [objects.querySelector('.render-drawing-layers'), node('render-reference-controls'), node('render-reference-alignment')]);
+  authoring.append(canvasColumn, inspector); authoringMarker.replaceWith(authoring);
+
+  function syncAuthoringContext({switchPanel = false} = {}) {
+    const currentMode = node('render-object-mode').value;
+    for (const [value, button] of modeButtons) button.setAttribute('aria-pressed', String(value === currentMode));
+    kindLabel.hidden = currentMode !== 'place';
+    const selectedText = node('render-object-count').textContent.match(/\d+ selected/)?.[0] || 'No objects selected';
+    const selectedCount = Number(selectedText.match(/\d+/)?.[0] || 0);
+    const activeName = selectedCount ? node('render-object-list').selectedOptions?.[0]?.textContent?.replace(/^✓\s*/, '').replace(/\s+\[[\s\S]*$/, '') || '' : '';
+    inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}. ${modes[currentMode] || ''}`;
+    if (switchPanel) activateInspector(['select'].includes(currentMode) ? 'selection'
+      : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look' : 'tool');
+  }
+  for (const [value, button] of modeButtons) button.addEventListener('click', () => {
+    node('render-object-mode').value = value;
+    node('render-object-mode').dispatchEvent(new Event('change', {bubbles: true}));
+    node('render-object-canvas').focus({preventScroll: true});
+  });
+  node('render-object-mode').addEventListener('change', () => syncAuthoringContext({switchPanel: true}));
+  new MutationObserver(() => syncAuthoringContext()).observe(node('render-object-count'), {childList: true, characterData: true, subtree: true});
+  node('render-object-list').addEventListener('change', () => syncAuthoringContext());
+  activateInspector('selection'); syncAuthoringContext();
+
   editor.querySelector('.map-document-controls .btn-row').append(previewButton);
   editor.querySelector('.map-document-controls').append(node('render-progress'));
   let previewRequested = false;
@@ -136,6 +271,8 @@ window.AtlasSceneWorkspace = {init() {
   node('render-preview-img').closest('.hotspot-stage').after(backToTools);
   backToTools.addEventListener('click', () => {node('scene-tool-search').focus(); finder.scrollIntoView({block:'start'});});
   function reveal(target) {
+    const inspectorPanel = target.closest?.('[data-scene-inspector-panel]');
+    if (inspectorPanel) activateInspector(inspectorPanel.dataset.sceneInspectorPanel);
     for (let parent = target; parent && parent !== editor; parent = parent.parentElement) if (parent.tagName === 'DETAILS') parent.open = true;
     let focus = target.tagName === 'DETAILS' ? target.querySelector(':scope > summary') : target;
     if (target.tagName === 'LABEL') {
@@ -169,5 +306,5 @@ window.AtlasSceneWorkspace = {init() {
   }
   node('scene-tool-search').addEventListener('input', search);
   node('scene-tool-search').addEventListener('keydown', event => { if (event.key === 'Escape') {event.target.value = ''; search();} });
-  return {refresh() {previewRequested = false; toolHelp(); node('scene-tool-search').value = ''; search();}};
+  return {refresh() {previewRequested = false; toolHelp(); activateInspector('selection'); syncAuthoringContext(); node('scene-tool-search').value = ''; search();}};
 }};

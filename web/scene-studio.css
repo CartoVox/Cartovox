@@ -1,5 +1,5 @@
 .scene-page { overflow: auto; }
-.scene-page main { max-width: 1100px; margin: 0 auto; padding: 24px; }
+.scene-page main { max-width: 1480px; margin: 0 auto; padding: 24px; }
 .scene-header, .scene-create { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 .scene-create label { display: grid; gap: 6px; }
 .scene-create input, .scene-create select { max-width: 100%; }
@@ -55,7 +55,7 @@
 /* Task hierarchy is local to scenes; shared world editor layout is unchanged. */
 .scene-task { border:1px solid var(--line); border-radius:8px; padding:12px; margin:12px 0; }
 .scene-task > summary { font-weight:650; cursor:pointer; padding:5px 0; }
-.scene-task-help, #scene-search-help { color:var(--ink-muted, var(--ink)); font-size:.9rem; margin:8px 0 12px; }
+.scene-task-help, #scene-search-help { color:var(--ink-2, var(--ink)); font-size:.9rem; margin:8px 0 12px; }
 .scene-tool-finder { padding:14px; border:1px solid var(--line); border-radius:8px; margin-bottom:16px; }
 .scene-tool-finder > label { display:block; font-weight:650; margin-bottom:6px; }
 #scene-tool-search { width:100%; }
@@ -91,3 +91,56 @@
 }
 
 .scene-page .map-document-controls > #render-progress { grid-column:1 / -1; }
+
+/* The scene authoring desk keeps the drawing visible and puts the long control
+   inventory behind five plain-language contexts. Existing controls are moved
+   here by scene-workspace.js; there is only one editable copy of every field. */
+.scene-authoring-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,370px); gap:14px; align-items:start; margin:12px 0; }
+.scene-canvas-column { min-width:0; display:grid; gap:10px; }
+.scene-tool-rail { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg-sunken); }
+.scene-tool-button, .scene-inspector-tab { min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--bg-panel); color:var(--ink); cursor:pointer; font:inherit; }
+.scene-tool-button { min-height:42px; padding:6px 8px; font-size:.82rem; font-weight:650; }
+.scene-tool-button:hover, .scene-inspector-tab:hover { border-color:var(--accent); color:var(--accent); }
+.scene-tool-button[aria-pressed="true"] { border-color:var(--accent); background:var(--accent-dim); color:var(--accent-hi, var(--accent)); box-shadow:inset 0 0 0 1px var(--accent); }
+.scene-canvas-column > .render-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1fr); gap:10px; margin:0; padding:10px; border:1px solid var(--line); border-radius:8px; }
+.scene-canvas-column > .render-row > label { display:grid; gap:5px; }
+.scene-canvas-column #scene-tool-help { min-height:1.4em; margin:0; }
+.scene-canvas-column #render-object-viewport { max-height:calc(100vh - 260px); min-height:320px; margin:0; background:var(--bg-sunken); }
+.scene-canvas-actions { position:sticky; bottom:8px; z-index:3; align-items:center; padding:8px; margin:0 !important; border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb,var(--bg-panel) 94%,transparent); box-shadow:0 5px 18px rgba(0,0,0,.18); }
+.scene-canvas-status { min-height:1.25rem; }
+.scene-canvas-status > :empty { display:none; }
+.scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel); box-shadow:0 8px 24px rgba(0,0,0,.16); }
+.scene-inspector-head { padding:12px 12px 0; border-bottom:1px solid var(--line); }
+.scene-inspector-head > div:first-child { display:grid; gap:2px; }
+.scene-inspector-head span { color:var(--ink-2,var(--ink)); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; }
+.scene-inspector-head strong { font-size:1.05rem; }
+.scene-inspector-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; margin-top:10px; }
+.scene-inspector-tab { min-height:36px; padding:5px 3px; border-radius:6px 6px 0 0; font-size:.73rem; }
+.scene-inspector-tab[aria-selected="true"] { border-color:var(--accent); border-bottom-color:var(--bg-panel); background:var(--accent-dim); color:var(--accent-hi,var(--accent)); font-weight:700; }
+.scene-inspector-summary { margin:0; padding:10px 12px; border-bottom:1px solid var(--line); color:var(--ink-2,var(--ink)); font-size:.82rem; line-height:1.45; overflow-wrap:anywhere; }
+.scene-inspector-panel { min-width:0; overflow:auto; padding:0 12px 16px; scrollbar-gutter:stable stable; }
+.scene-inspector-panel.is-inactive { display:none; }
+.scene-inspector-help { margin:12px 0; color:var(--ink-2,var(--ink)); font-size:.82rem; }
+.scene-inspector-panel > *, .scene-inspector-panel > .scene-task { margin-block:10px; }
+.scene-inspector-panel > details, .scene-inspector-panel > .scene-task { padding:9px; border:1px solid var(--line); border-radius:7px; }
+.scene-inspector-panel > details > summary { cursor:pointer; font-weight:650; }
+.scene-inspector-panel .render-row, .scene-inspector-panel #render-object-fields .render-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+.scene-inspector-panel .render-row > label, .scene-inspector-panel #render-object-fields label { min-width:0; }
+.scene-inspector-panel input:not([type="checkbox"]):not([type="range"]):not([type="color"]), .scene-inspector-panel select { width:100%; }
+.scene-inspector-panel .btn-row { gap:6px; }
+.scene-inspector-panel .btn, .scene-inspector-panel .text-btn, .scene-inspector-panel summary, .scene-tool-rail button { cursor:pointer; }
+
+@media(max-width:980px) {
+  .scene-authoring-workspace { grid-template-columns:1fr; }
+  .scene-contextual-inspector { position:static; max-height:none; }
+  .scene-inspector-panel { max-height:58vh; }
+  .scene-canvas-column #render-object-viewport { min-height:260px; max-height:65vh; }
+  .scene-canvas-actions { position:static; }
+}
+@media(max-width:600px) {
+  .scene-tool-rail { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .scene-canvas-column > .render-row { grid-template-columns:1fr; }
+  .scene-inspector-tabs { display:flex; overflow-x:auto; padding-bottom:1px; }
+  .scene-inspector-tab { flex:1 0 74px; }
+  .scene-inspector-panel .render-row, .scene-inspector-panel #render-object-fields .render-row { grid-template-columns:1fr; }
+}

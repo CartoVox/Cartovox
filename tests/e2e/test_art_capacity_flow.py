@@ -22,6 +22,7 @@ def open_scene(atlas_page):
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     open_scene_sections(page)
+    page.get_by_role('tab', name='Tool', exact=True).click()
     page.locator('summary').filter(has_text='Custom art library').click()
     return page
 

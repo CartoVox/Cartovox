@@ -24,10 +24,25 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     assert page.locator('#render-scene-columns-help').is_visible()
     assert page.locator('#render-scene-columns').get_attribute('aria-describedby') == 'render-scene-columns-help'
     page.get_by_role('button', name='Draw & arrange', exact=True).click()
+    assert page.locator('#scene-authoring-workspace').is_visible()
+    assert page.locator('#render-object-canvas').is_visible()
+    assert page.locator('#scene-contextual-inspector').is_visible()
+    assert page.locator('#scene-inspector-title').inner_text() == 'Objects'
+    assert page.locator('[data-scene-mode="select"]').get_attribute('aria-pressed') == 'true'
+    page.get_by_role('button', name='Stamp: Place the chosen stamp, shape or imported artwork', exact=True).click()
+    assert page.locator('#render-object-mode').input_value() == 'place'
+    assert page.locator('#scene-inspector-title').inner_text() == 'Tool'
+    assert page.locator('#render-object-kind').is_visible()
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
-    page.locator('#render-object-mode').select_option('brush')
+    assert '1 selected' in page.locator('#scene-inspector-summary').inner_text()
+    page.get_by_role('button', name='Brush: Paint a freehand stroke', exact=True).click()
     assert 'Drag to paint' in page.locator('#scene-tool-help').inner_text()
+    page.get_by_role('tab', name='Objects', exact=True).click()
+    assert page.locator('#render-object-list').is_visible()
+    page.get_by_role('tab', name='Look', exact=True).click()
+    page.get_by_role('tab', name='Look', exact=True).press('ArrowRight')
+    assert page.locator('#scene-inspector-title').inner_text() == 'Layers'
     search = page.locator('#scene-tool-search')
     search.fill('shadow')
     assert page.locator('#scene-search-results button').count() > 0
@@ -35,6 +50,8 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     page.keyboard.press('Enter')
     assert page.locator('#render-object-shadow').evaluate('el => el === document.activeElement')
     assert page.locator('#render-object-shadow').is_visible()
+    assert page.locator('#scene-inspector-title').inner_text() == 'Look'
+    assert page.locator('#render-object-canvas').is_visible()
     page.locator('#render-object-shadow').fill('0.4')
     page.locator('#btn-object-apply').click()
     page.locator('#btn-map-document-save').click()

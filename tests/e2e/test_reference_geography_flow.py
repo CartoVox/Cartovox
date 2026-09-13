@@ -75,7 +75,8 @@ def test_map_picking_keyboard_cancel_and_local_scene_exclusion(atlas_page,tmp_pa
     # Navigate directly: reloading the world desk first starts unrelated resume fetches.
     with navigating(atlas_page):page.goto(atlas_page.server.url.rstrip('/')+'/scene-studio.html')
     page.get_by_role('button',name='Create scene',exact=True).click();expect(page.locator('#map-document-status')).to_contain_text('Saved with')
-    page.locator('summary').filter(has_text='Stamps and shapes').click();imported(page,image_file(tmp_path,'local.png'))
+    page.get_by_role('button',name='Draw & arrange',exact=True).click()
+    page.get_by_role('tab',name='Layers',exact=True).click();imported(page,image_file(tmp_path,'local.png'))
     expect(page.get_by_role('button',name='Calibrate reference to world',exact=True)).to_be_disabled()
     expect(page.get_by_role('button',name='Align reference landmarks',exact=True)).to_be_enabled()
     expect(page.locator('#render-reference-geographic-info')).to_contain_text('local scenes')
