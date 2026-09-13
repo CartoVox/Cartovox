@@ -9,6 +9,7 @@
     ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
   const ids = ['continent', 'coastal-region', 'port-city', 'wilderness-camp', 'tavern', 'ruin'];
   const criteria = ['readability', 'coherence', 'usefulness'];
+  const correctionAreaIds = ['composition', 'artwork', 'painting', 'lettering', 'isometric', 'table'];
   const clone = value => JSON.parse(JSON.stringify(value));
 
   function validateCatalog(value, layerIds = [], directionIds = directionTools.ids) {
@@ -36,8 +37,10 @@
   function validateReview(value, briefs) {
     if (value == null) return null;
     const keys = ['brief', 'direction', 'notes', 'ratings', 'verdict', 'version'];
+    if (value?.version === 2) keys.push('correction_area');
     if (!value || typeof value !== 'object' || Array.isArray(value)
-        || Object.keys(value).sort().join('|') !== keys.join('|') || value.version !== 1) {
+        || Object.keys(value).sort().join('|') !== keys.sort().join('|')
+        || ![1, 2].includes(value.version)) {
       throw Error('Invalid showcase review.');
     }
     const briefIds = Array.isArray(briefs) ? briefs.map(item => item.id) : ids;
@@ -58,8 +61,12 @@
         || [...value.notes].some(character => character.charCodeAt(0) < 32 && !['\n', '\t'].includes(character))) {
       throw Error('Write a correction note of 1–1200 printable characters.');
     }
-    return {version: 1, brief: value.brief, direction: value.direction,
-      verdict: value.verdict, ratings, notes: value.notes.trim()};
+    if (value.version === 2 && !correctionAreaIds.includes(value.correction_area)) {
+      throw Error('Choose the main correction area for this map.');
+    }
+    return {version: value.version, brief: value.brief, direction: value.direction,
+      verdict: value.verdict, ratings, notes: value.notes.trim(),
+      ...(value.version === 2 ? {correction_area: value.correction_area} : {})};
   }
 
   function compose(settings, brief, direction, catalog, restyleObjects = true) {
@@ -83,7 +90,7 @@
   }
 
   function create({document: doc, studio, settings, apply, previewBlob, renderSettings,
-                   message, isLocal, URL: urls}) {
+                   message, isLocal, request, ownerId, URL: urls}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     const previewUrls = new Map();
@@ -92,6 +99,8 @@
     let renders = [];
     let alive = true;
     let compareVersion = 0;
+    let cohortVersion = 0;
+    let cohortOwner = '';
     function listen(id, event, handler) {
       const target = node(id); if (!target) return;
       target.addEventListener(event, handler); listeners.push([target, event, handler]);
@@ -100,6 +109,16 @@
       return validateCatalog(studio.catalog?.showcase_briefs || [],
         (studio.catalog?.layers || []).map(item => item.id),
         (studio.catalog?.art_directions || []).map(item => item.id));
+    }
+    function correctionDefinitions() {
+      const rows = studio.catalog?.showcase_correction_areas;
+      if (!Array.isArray(rows) || rows.length !== correctionAreaIds.length
+          || rows.some((item, index) => !item || item.id !== correctionAreaIds[index]
+            || typeof item.label !== 'string' || !item.label
+            || typeof item.note !== 'string' || !item.note)) {
+        throw Error('Showcase correction choices are unavailable.');
+      }
+      return rows;
     }
     function available() {
       const context = isLocal() ? 'local' : 'world';
@@ -134,8 +153,77 @@
         node('render-showcase-verdict').value = current.verdict;
         node('render-showcase-notes').value = current.notes;
         for (const key of criteria) node(`render-showcase-${key}`).value = current.ratings[key];
+        if (node('render-showcase-focus')) node('render-showcase-focus').value = current.correction_area || '';
         chosenDirection = current.direction;
         node('render-showcase-direction').value = chosenDirection;
+      }
+    }
+    function cohortState(row) {
+      if (row.state === 'ready') return `Ready${row.evidence ? ` · ${row.evidence.owner_name}` : ''}`;
+      if (row.state === 'needs-work') return `Needs correction${row.evidence ? ` · ${row.evidence.owner_name}` : ''}`;
+      return 'Not reviewed';
+    }
+    function renderCohort(data) {
+      const progress = data.progress || {};
+      const summary = node('render-showcase-cohort-summary');
+      if (summary) summary.textContent = `${data.scope?.name || 'This cohort'}: ${progress.ready || 0} of ${progress.total || 6} ready · ${progress.needs_work || 0} need correction · ${progress.missing || 0} missing${data.truncated ? ' · older evidence omitted at the library limit' : ''}.`;
+      const host = node('render-showcase-cohort-list');
+      if (host) {
+        host.replaceChildren();
+        const local = Boolean(isLocal());
+        for (const row of data.briefs || []) {
+          const item = doc.createElement('div');
+          item.className = `render-showcase-cohort-item render-showcase-state-${row.state}`;
+          const matchingContext = (row.context === 'local') === local;
+          const title = doc.createElement(matchingContext ? 'button' : 'strong');
+          if (matchingContext) {
+            title.type = 'button'; title.className = 'btn btn-ghost btn-sm';
+            title.dataset.showcaseBrief = row.id;
+            title.title = `Review ${row.label} on this map`;
+          }
+          title.textContent = row.label;
+          const state = doc.createElement('span'); state.textContent = cohortState(row);
+          item.append(title, state); host.append(item);
+        }
+      }
+      const next = node('render-showcase-next');
+      if (next) {
+        if (!data.next) next.textContent = 'Cohort complete: all six briefs have at least one retained Ready output.';
+        else {
+          const here = (data.next.context === 'local') === Boolean(isLocal());
+          const action = data.next.state === 'missing' ? 'Create and review' : 'Correct and review again';
+          next.textContent = `Next: ${action} ${data.next.label}${here ? ' in this workspace.' : data.next.context === 'local' ? ' in Scenes and encounter maps.' : ' in the linked World workspace.'}`;
+          if (data.next.evidence?.notes) next.textContent += ` Retained note: ${data.next.evidence.notes}`;
+        }
+      }
+      const gap = node('render-showcase-gap');
+      if (gap) {
+        const first = data.ranked_corrections?.[0];
+        const weak = data.weakest_criterion;
+        gap.textContent = first
+          ? `Evidence priority: ${first.label} (${first.count} unfinished review${first.count === 1 ? '' : 's'}).${weak ? ` Weakest shared score: ${weak.id} ${weak.average}/5.` : ''}`
+          : progress.ready === progress.total
+            ? 'No unfinished correction area remains in the retained cohort.'
+            : 'Choose a main correction area when retaining each review; CartoVox will rank the repeated gap here.';
+      }
+    }
+    async function loadCohort(force = false) {
+      const identifier = typeof ownerId === 'function' ? ownerId() : '';
+      if (!identifier || typeof request !== 'function') return;
+      const key = `${isLocal() ? 'scene' : 'world'}:${identifier}`;
+      if (!force && cohortOwner === key) return;
+      cohortOwner = key;
+      const version = ++cohortVersion;
+      const summary = node('render-showcase-cohort-summary');
+      if (summary) summary.textContent = 'Reading retained reviews across this showcase cohort…';
+      try {
+        const parameter = isLocal() ? 'scene_id' : 'world_id';
+        const response = await request(`/api/showcase-cohort?${parameter}=${encodeURIComponent(identifier)}`);
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || 'Showcase progress could not be read.');
+        if (alive && version === cohortVersion && cohortOwner === key) renderCohort(data);
+      } catch (error) {
+        if (alive && version === cohortVersion && summary) summary.textContent = `${error.message} Refresh progress to retry.`;
       }
     }
     function describe() {
@@ -152,6 +240,14 @@
       node('render-showcase-direction').value = chosenDirection;
       node('render-showcase-recommendation').textContent = `Suggested starting direction: ${studio.catalog.art_directions.find(item => item.id === brief.recommended_direction)?.label || brief.recommended_direction}. Compare all three before deciding.`;
       briefStatus();
+    }
+    function describeFocus() {
+      const selected = correctionDefinitions().find(
+        item => item.id === node('render-showcase-focus')?.value);
+      const help = node('render-showcase-focus-help');
+      if (help) help.textContent = selected
+        ? `${selected.note} CartoVox ranks this choice with unfinished reviews across the six-map cohort.`
+        : 'Choose the one area that should drive the next editor improvement. The cohort ranks these choices across all six maps.';
     }
     function render() {
       const panel = node('render-showcase-review-panel');
@@ -173,7 +269,17 @@
       const brief = briefs.find(item => item.id === chosenBrief);
       chosenDirection = directionTools.ids.includes(priorDirection) ? priorDirection : brief?.recommended_direction || directionTools.ids[0];
       direction.value = chosenDirection;
+      const focus = node('render-showcase-focus');
+      if (focus) {
+        const previousFocus = focus.value;
+        focus.replaceChildren();
+        option(focus, '', 'Choose the main area…');
+        for (const item of correctionDefinitions()) option(focus, item.id, item.label);
+        focus.value = correctionAreaIds.includes(previousFocus) ? previousFocus : '';
+      }
       describe();
+      describeFocus();
+      loadCohort();
     }
     function proposal() {
       const brief = selectedBrief(), direction = selectedDirection();
@@ -219,10 +325,11 @@
       const button = node('btn-render-showcase-retain');
       try {
         const brief = selectedBrief();
-        const review = validateReview({version: 1, brief: brief.id,
+        const review = validateReview({version: 2, brief: brief.id,
           direction: selectedDirection().id,
           verdict: node('render-showcase-verdict').value,
           ratings: Object.fromEntries(criteria.map(key => [key, Number(node(`render-showcase-${key}`).value)])),
+          correction_area: node('render-showcase-focus').value,
           notes: node('render-showcase-notes').value}, definitions());
         const value = proposal(); value.appearance.showcase_review = review;
         button.disabled = true;
@@ -237,6 +344,7 @@
       listen('render-showcase-brief', 'change', () => {
         chosenDirection = selectedBrief()?.recommended_direction || '';
         node('render-showcase-notes').value = '';
+        node('render-showcase-focus').value = '';
         revokePreviews(); describe();
       });
       listen('render-showcase-direction', 'change', event => {
@@ -251,9 +359,21 @@
       listen('btn-render-showcase-compare', 'click', compare);
       listen('btn-render-showcase-apply', 'click', applyBrief);
       listen('btn-render-showcase-retain', 'click', retain);
+      listen('render-showcase-focus', 'change', describeFocus);
+      listen('btn-render-showcase-refresh', 'click', () => loadCohort(true));
+      listen('render-showcase-cohort-list', 'click', event => {
+        const button = event.target.closest?.('[data-showcase-brief]');
+        if (!button || !available().some(item => item.id === button.dataset.showcaseBrief)) return;
+        chosenBrief = button.dataset.showcaseBrief;
+        node('render-showcase-brief').value = chosenBrief;
+        chosenDirection = selectedBrief()?.recommended_direction || '';
+        node('render-showcase-notes').value = '';
+        node('render-showcase-focus').value = '';
+        revokePreviews(); describe();
+      });
     }
-    return {init, render, compose, setRenders(value) { renders = Array.isArray(value) ? value : []; briefStatus(); },
-      dispose() { alive = false; compareVersion += 1; revokePreviews(); listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler)); }};
+    return {init, render, compose, setRenders(value) { renders = Array.isArray(value) ? value : []; briefStatus(); loadCohort(true); },
+      dispose() { alive = false; compareVersion += 1; cohortVersion += 1; revokePreviews(); listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler)); }};
   }
-  return {ids, criteria, validateCatalog, validateReview, compose, create};
+  return {ids, criteria, correctionAreaIds, validateCatalog, validateReview, compose, create};
 }));

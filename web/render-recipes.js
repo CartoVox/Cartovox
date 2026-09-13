@@ -221,7 +221,8 @@
       message, isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
     const showcaseEditor = showcaseTools.create({document: doc, studio, settings,
-      apply: applyDirectionSettings, previewBlob, renderSettings, message, URL: urls,
+      apply: applyDirectionSettings, previewBlob, renderSettings, message, request,
+      ownerId: () => state.activeWorldId, URL: urls,
       isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
     let captionBefore = null;

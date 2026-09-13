@@ -143,7 +143,7 @@ let renderStudioDomain;
   }
   const endpoint = value => {
     const url = new URL(value, location.href);
-    if (url.origin !== location.origin) throw Error('Scene requests must stay on this Atlas server.');
+    if (url.origin !== location.origin) throw Error('Scene requests must stay on this CartoVox server.');
     return url.pathname.replace(/^\/api\/worlds\/(scene_[0-9a-f]{32})\//, '/api/scenes/$1/') + url.search;
   };
   async function request(url, options = {}) {

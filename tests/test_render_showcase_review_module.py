@@ -47,6 +47,11 @@ def test_all_six_briefs_compose_in_every_direction_and_round_trip():
       const value={version:1,brief:'coastal-region',direction:'engraved',verdict:'ready',
         ratings:{readability:4,coherence:5,usefulness:4},notes:'Keep this result; enlarge one harbour label.'};
       assert.deepEqual(review.validateReview(value,briefs),value);
+      const v2={...value,version:2,correction_area:'lettering'};
+      assert.deepEqual(review.validateReview(v2,briefs),v2);
+      assert.throws(()=>review.validateReview({...v2,correction_area:'unknown'},briefs));
+      assert.deepEqual(review.correctionAreaIds,
+        ['composition','artwork','painting','lettering','isometric','table']);
       const composed=review.compose(base,briefs[1],catalog.art_directions[1],catalog,true);
       composed.appearance.showcase_review=value;
       const portable=recipes.validate({format:recipes.FORMAT,version:1,name:'Reviewed',settings:composed},catalog);

@@ -10,15 +10,18 @@ from world import cartography as cart, render_studio as rs
 from test_render_studio import world
 
 
-def review(brief="continent", direction="adventure"):
-    return {
-        "version": 1,
+def review(brief="continent", direction="adventure", *, version=1):
+    value = {
+        "version": version,
         "brief": brief,
         "direction": direction,
         "verdict": "needs-work",
         "ratings": {"readability": 4, "coherence": 3, "usefulness": 5},
         "notes": "Reduce forest texture behind the two smallest labels.",
     }
+    if version == 2:
+        value["correction_area"] = "lettering"
+    return value
 
 
 def test_catalog_defines_six_complete_briefs_without_unknown_layers():
@@ -29,6 +32,10 @@ def test_catalog_defines_six_complete_briefs_without_unknown_layers():
         "tavern", "ruin"]
     assert [item["context"] for item in briefs].count("world") == 2
     assert [item["context"] for item in briefs].count("local") == 4
+    assert [item["id"] for item in catalog["showcase_correction_areas"]] == [
+        "composition", "artwork", "painting", "lettering", "isometric", "table"]
+    assert all(item["label"] and item["note"]
+               for item in catalog["showcase_correction_areas"])
     layers = {item["id"] for item in catalog["layers"]}
     for item in briefs:
         assert item["recommended_direction"] in cart.ART_DIRECTION_IDS
@@ -62,6 +69,21 @@ def test_showcase_review_is_bounded_and_part_of_clean_appearance():
     for invalid in bad:
         with pytest.raises(ValueError):
             cart.clean_appearance({"showcase_review": invalid}, rs.LAYER_IDS)
+    assert cart.clean_appearance({"showcase_review": review(version=2)}, rs.LAYER_IDS)[
+        "showcase_review"] == review(version=2)
+    with pytest.raises(ValueError, match="correction area"):
+        cart.clean_appearance({"showcase_review": {
+            **review(version=2), "correction_area": "unknown"}}, rs.LAYER_IDS)
+
+
+def test_version_two_review_names_correction_area_in_bundle_readme(world, tmp_path):
+    appearance = deepcopy(cart.DEFAULTS)
+    appearance["showcase_review"] = review(version=2)
+    output = tmp_path / "review-v2"
+    rs.render(world, str(output), resolution=256, base="full",
+              layers=["ocean", "land", "coastline"], appearance=appearance)
+    readme = (output / "README.txt").read_text(encoding="utf-8")
+    assert "Main correction area: Labels and typography" in readme
 
 
 def test_render_manifest_and_listing_retain_review(world, tmp_path):

@@ -228,6 +228,33 @@ SHOWCASE_BRIEFS = (
 )
 SHOWCASE_BRIEF_IDS = tuple(item["id"] for item in SHOWCASE_BRIEFS)
 SHOWCASE_REVIEW_CRITERIA = ("readability", "coherence", "usefulness")
+SHOWCASE_CORRECTION_AREAS = (
+    {
+        "id": "composition", "label": "Composition and visual hierarchy",
+        "note": "Map balance, focal order, spacing or the relationship between major parts.",
+    },
+    {
+        "id": "artwork", "label": "Artwork and map assets",
+        "note": "Symbols, buildings, terrain marks, props or other illustrated assets.",
+    },
+    {
+        "id": "painting", "label": "Painting, texture and colour",
+        "note": "Surface treatment, palette, atmosphere, contrast or visual noise.",
+    },
+    {
+        "id": "lettering", "label": "Labels and typography",
+        "note": "Text hierarchy, placement, readability, paths or type choices.",
+    },
+    {
+        "id": "isometric", "label": "Perspective and isometric depth",
+        "note": "Depth, projection, elevation cues or three-dimensional structure.",
+    },
+    {
+        "id": "table", "label": "Grid and table usability",
+        "note": "Movement, encounter choices, scale, visibility or play at the table.",
+    },
+)
+SHOWCASE_CORRECTION_AREA_IDS = tuple(item["id"] for item in SHOWCASE_CORRECTION_AREAS)
 
 DEFAULTS = {
     "art_direction": "custom", "map_style": "world", "filter": "none", "ocean_bands": 0,
@@ -246,8 +273,13 @@ def clean_showcase_review(value):
     """Validate the small quality record retained with a reviewed render."""
     if value is None:
         return None
+    if not isinstance(value, dict):
+        raise ValueError("invalid showcase review")
+    version = value.get("version")
     keys = {"version", "brief", "direction", "verdict", "ratings", "notes"}
-    if not isinstance(value, dict) or set(value) != keys or value.get("version") != 1:
+    if version == 2:
+        keys.add("correction_area")
+    if set(value) != keys or version not in (1, 2):
         raise ValueError("invalid showcase review")
     if value.get("brief") not in SHOWCASE_BRIEF_IDS:
         raise ValueError("unknown showcase brief")
@@ -268,9 +300,12 @@ def clean_showcase_review(value):
     if (not isinstance(notes, str) or not notes.strip() or len(notes) > 1200
             or any(ord(character) < 32 and character not in "\n\t" for character in notes)):
         raise ValueError("showcase correction notes must contain 1–1200 printable characters")
-    return {"version": 1, "brief": value["brief"],
+    if version == 2 and value.get("correction_area") not in SHOWCASE_CORRECTION_AREA_IDS:
+        raise ValueError("choose the main showcase correction area")
+    return {"version": version, "brief": value["brief"],
             "direction": value["direction"], "verdict": value["verdict"],
-            "ratings": clean_ratings, "notes": notes.strip()}
+            "ratings": clean_ratings, "notes": notes.strip(),
+            **({"correction_area": value["correction_area"]} if version == 2 else {})}
 
 
 def _recipe(identifier, label, note, layers, **appearance):

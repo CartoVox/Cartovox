@@ -93,6 +93,7 @@ def test_compatibility_dispatchers_only_delegate_and_serialize_read_routes():
         "/api/app-state": read.get_app_state,
         "/api/app-info": read.get_app_info,
         "/api/render-studio": read.get_render_studio_catalog,
+        "/api/showcase-cohort": read.get_showcase_cohort,
         "/api/tester-report": read.get_tester_report_catalog,
         "/api/tectonic-director": read.get_tectonic_director_catalog,
         "/api/erosion-lab": read.get_erosion_lab_catalog,

@@ -20,7 +20,8 @@ from studio_routes.parsers import JsonResponse
 from studio_routes.read import (
     get_app_info, get_app_state, get_build_history, get_erosion_lab_catalog,
     get_generation_activity, get_health, get_render_studio_catalog,
-    get_import_limits, get_tectonic_director_catalog, get_tester_report_catalog,
+    get_import_limits, get_showcase_cohort, get_tectonic_director_catalog,
+    get_tester_report_catalog,
     get_legal, get_release_notes, post_release_notes_refresh,
 )
 from studio_routes.settings import (
@@ -88,6 +89,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/build-history", get_build_history),
     ExactRoute("GET", "/api/workflows", get_workflows, "query"),
     ExactRoute("GET", "/api/render-studio", get_render_studio_catalog),
+    ExactRoute("GET", "/api/showcase-cohort", get_showcase_cohort, "query"),
     ExactRoute("GET", "/api/tester-report", get_tester_report_catalog),
     ExactRoute("GET", "/api/tectonic-director", get_tectonic_director_catalog),
     ExactRoute("GET", "/api/erosion-lab", get_erosion_lab_catalog),

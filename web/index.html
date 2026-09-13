@@ -2433,7 +2433,17 @@
                   </section>
                   <details id="render-showcase-review-panel" class="render-showcase-review">
                     <summary><strong>Showcase quality review</strong><span>Compare one map in all three visual directions and retain the evidence</span></summary>
-                    <p class="side-note">Choose the brief that matches this map. Atlas enables its review layers and produces three temporary previews from the same content, so differences come from art direction rather than different geography or artwork.</p>
+                    <section class="render-showcase-cohort" aria-labelledby="render-showcase-cohort-title">
+                      <div class="render-showcase-cohort-heading">
+                        <strong id="render-showcase-cohort-title">Six-map showcase progress</strong>
+                        <button type="button" id="btn-render-showcase-refresh" class="btn btn-ghost btn-sm">Refresh progress</button>
+                      </div>
+                      <p id="render-showcase-cohort-summary" class="side-note" role="status">Open a saved map to read retained reviews across its world and linked scenes.</p>
+                      <div id="render-showcase-cohort-list" class="render-showcase-cohort-list" aria-label="Showcase brief progress"></div>
+                      <p id="render-showcase-next" class="render-showcase-next"></p>
+                      <p id="render-showcase-gap" class="side-note"></p>
+                    </section>
+                    <p class="side-note">Choose the brief that matches this map. CartoVox enables its review layers and produces three temporary previews from the same content, so differences come from art direction rather than different geography or artwork.</p>
                     <div class="render-row">
                       <label>Map brief <select id="render-showcase-brief"></select></label>
                       <label>Direction to keep <select id="render-showcase-direction"></select></label>
@@ -2459,7 +2469,9 @@
                         <label>One coherent visual style <select id="render-showcase-coherence"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
                         <label>Useful at the table <select id="render-showcase-usefulness"><option value="1">1 · blocked</option><option value="2">2 · weak</option><option value="3" selected>3 · usable</option><option value="4">4 · strong</option><option value="5">5 · showcase ready</option></select></label>
                         <label>Verdict <select id="render-showcase-verdict"><option value="needs-work">Needs work</option><option value="ready">Ready</option></select></label>
+                        <label>Next correction area <select id="render-showcase-focus" aria-describedby="render-showcase-focus-help"><option value="">Choose the main area…</option></select></label>
                       </div>
+                      <p id="render-showcase-focus-help" class="side-note">Choose the one area that should drive the next editor improvement. The cohort ranks these choices across all six maps.</p>
                       <label>Correction note <textarea id="render-showcase-notes" rows="3" maxlength="1200" placeholder="Name the strongest result and the next specific visual correction." required></textarea></label>
                       <button type="button" id="btn-render-showcase-retain" class="btn btn-primary btn-sm">Retain review and create bundle</button>
                     </fieldset>

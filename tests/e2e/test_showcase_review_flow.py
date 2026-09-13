@@ -46,6 +46,8 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.locator("#render-showcase-coherence").select_option("5")
     page.locator("#render-showcase-usefulness").select_option("4")
     page.locator("#render-showcase-verdict").select_option("needs-work")
+    page.locator("#render-showcase-focus").select_option("lettering")
+    assert "Text hierarchy" in page.locator("#render-showcase-focus-help").inner_text()
     note = "Increase the smallest harbour labels and quiet the contour line behind them."
     page.locator("#render-showcase-notes").fill(note)
     page.locator("#render-resolution").select_option("1k")
@@ -65,10 +67,11 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
         key=lambda path: path.stat().st_mtime)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     review = manifest["appearance"]["showcase_review"]
-    assert review == {"version": 1, "brief": "coastal-region",
+    assert review == {"version": 2, "brief": "coastal-region",
                       "direction": "engraved", "verdict": "needs-work",
                       "ratings": {"readability": 4, "coherence": 5,
-                                  "usefulness": 4}, "notes": note}
+                                  "usefulness": 4}, "correction_area": "lettering",
+                      "notes": note}
     assert manifest["appearance"]["art_direction"] == "engraved"
     assert {"roads", "sea_lanes", "borders", "contours"} <= set(
         manifest["composite_order"])
@@ -91,6 +94,10 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.locator("#render-showcase-brief").select_option("coastal-region")
     assert page.locator("#render-showcase-notes").input_value() == note
     assert "1 retained" in page.locator("#render-showcase-saved").inner_text()
+    page.locator("#render-showcase-cohort-summary").wait_for()
+    page.wait_for_function(
+        "document.querySelector('#render-showcase-cohort-summary').textContent.includes('1 need correction')")
+    assert "Labels and typography" in page.locator("#render-showcase-gap").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     panel.screenshot(path=str(tmp_path / "showcase-world-review.png"))
 
@@ -110,6 +117,10 @@ def test_local_briefs_apply_playable_scale_and_editable_light(atlas_page, tmp_pa
     assert page.locator("#render-showcase-brief option").all_text_contents() == [
         "Port city district plan", "Wilderness camp encounter",
         "Tavern interior", "Explorable ruin"]
+    page.wait_for_function(
+        "document.querySelectorAll('#render-showcase-cohort-list .render-showcase-cohort-item').length === 6")
+    page.locator("#render-showcase-cohort-list [data-showcase-brief=tavern]").click()
+    assert page.locator("#render-showcase-brief").input_value() == "tavern"
     page.locator("#render-showcase-brief").select_option("wilderness-camp")
     page.locator("#btn-render-showcase-apply").click()
     assert page.locator("#render-scene-canvas").input_value() == "landscape"

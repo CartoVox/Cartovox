@@ -11,6 +11,7 @@ from desktop.release_notes import release_history
 from world.build_history import summary as build_history_summary
 from world.erosion_lab import catalog as erosion_catalog
 from world.render_studio import catalog as render_catalog
+from world.showcase_cohort import summary as showcase_cohort_summary
 from world.tectonic_director import catalog as director_catalog
 from world.tester_report import catalog as report_catalog
 from world.import_limits import import_limit
@@ -92,6 +93,26 @@ def get_render_studio_catalog() -> JsonResponse:
     """Return the complete Render Studio capability catalog."""
 
     return JsonResponse(render_catalog())
+
+
+def get_showcase_cohort(query: QueryParams) -> JsonResponse:
+    """Return bounded retained-review progress for the active authoring cohort."""
+
+    world = query.get("world_id") or ()
+    scene = query.get("scene_id") or ()
+    if len(world) > 1 or len(scene) > 1:
+        return JsonResponse({"error": "Choose one showcase project"}, 400)
+    world_id = str(world[0]) if world else ""
+    scene_id = str(scene[0]) if scene else ""
+    if bool(world_id) == bool(scene_id):
+        return JsonResponse({"error": "Choose one world or scene for the showcase cohort"}, 400)
+    try:
+        return JsonResponse(showcase_cohort_summary(
+            world_id=world_id, scene_id=scene_id))
+    except FileNotFoundError as error:
+        return JsonResponse({"error": str(error)}, 404)
+    except (OSError, TypeError, ValueError) as error:
+        return JsonResponse({"error": str(error)}, 400)
 
 
 def get_tester_report_catalog() -> JsonResponse:

@@ -2073,6 +2073,8 @@ def readme(manifest: Dict[str, Any]) -> str:
     if review:
         brief = next((item for item in cartography.SHOWCASE_BRIEFS
                       if item["id"] == review["brief"]), None)
+        correction = next((item for item in cartography.SHOWCASE_CORRECTION_AREAS
+                           if item["id"] == review.get("correction_area")), None)
         ratings = review["ratings"]
         heading_index = lines.index("How each field was resampled")
         lines[heading_index:heading_index] = [
@@ -2083,6 +2085,8 @@ def readme(manifest: Dict[str, Any]) -> str:
             f"  Verdict: {review['verdict']}",
             ("  Scores: readability {readability}/5; coherence {coherence}/5; "
              "usefulness {usefulness}/5").format(**ratings),
+            *([f"  Main correction area: {correction['label']}"]
+              if correction else []),
             f"  Correction note: {review['notes']}",
             "",
         ]
@@ -2327,6 +2331,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "lighting_defaults": map_lighting.DEFAULT,
         "art_directions": list(cartography.ART_DIRECTIONS),
         "showcase_briefs": list(cartography.SHOWCASE_BRIEFS),
+        "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }
