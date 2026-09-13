@@ -6823,6 +6823,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .render-layer { display: flex; align-items: center; gap: 5px; font-size: 0.82rem; }
 .render-recipes { padding: 10px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .render-recipes .btn-row { flex-wrap: wrap; margin-top: 8px; }
+.render-art-direction { margin: -2px -2px 14px; padding: 12px; border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--line)); border-radius: var(--r-sm); background: color-mix(in srgb, var(--panel) 88%, var(--gold) 12%); }
+.render-art-direction h5 { margin: 3px 0 6px; }
+.render-art-direction-actions { align-items: end; }
+.render-art-direction-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; margin: 10px 0; }
+.render-art-direction-summary > :not(.render-art-direction-swatches) { grid-column: 2; margin: 0; min-width: 0; }
+.render-art-direction-swatches { grid-row: 1 / span 3; display: grid; grid-template-columns: repeat(5, 12px); height: 42px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.render-art-direction-swatches span { display: block; }
+.render-art-direction details { margin-top: 8px; }
+.render-art-direction details > label { display: block; margin-top: 8px; }
+.render-recipe-divider { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 12px; margin: 0 0 10px; border-top: 1px solid var(--line); font-size: .8rem; }
+.render-recipe-divider span { color: var(--muted); }
 .render-import-label { display: flex; align-items: center; gap: 6px; font-size: .78rem; flex-wrap: wrap; }
 .render-import-label input { max-width: 220px; font-size: .75rem; }
 .render-appearance { padding: 8px 0 12px; }

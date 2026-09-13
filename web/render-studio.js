@@ -51,7 +51,7 @@
         durable: Boolean(globalThis.AtlasMapDocuments),
         sceneOnly: Boolean(context.sceneOnly),
         requestConfirmation: context.requestConfirmation, settings: payload,
-        history: commandHistory,
+        history: commandHistory, previewSettings: value => runPreview(value),
       });
       const documents = globalThis.AtlasMapDocuments?.create({
         ownerLabel: context.sceneOnly ? 'scene' : 'world',
@@ -428,14 +428,15 @@
         studio.previewUrl = null;
       }
 
-      async function runPreview() {
+      async function runPreview(settingsOverride = null) {
         const button = doc.getElementById?.('btn-render-preview');
         const image = doc.getElementById?.('render-preview-img');
         const progress = doc.getElementById?.('render-progress');
         const worldId = state.activeWorldId;
         if (!worldId || !image || !button) return;
         const version = ++previewVersion;
-        const requestedSettings = JSON.stringify(payload());
+        const editorSettings = JSON.stringify(payload());
+        const requestedSettings = JSON.stringify(settingsOverride || payload());
         button.disabled = true;
         const previous = button.textContent;
         button.textContent = 'Drawing…';
@@ -443,24 +444,26 @@
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
             { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload()) });
+              body: requestedSettings });
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             throw new Error(data.error || 'the preview could not be drawn');
           }
           const blob = await response.blob();
           if (!currentWorld(version, previewVersion, worldId)
-              || JSON.stringify(payload()) !== requestedSettings) return;
+              || JSON.stringify(payload()) !== editorSettings) return false;
           revokePreview();
           const url = objectUrl.createObjectURL(blob);
           studio.previewUrl = url;
           image.dataset.objectUrl = url;
           image.src = url;
           image.classList.remove('hidden');
+          return true;
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId) && progress) {
             progress.textContent = error.message;
           }
+          return false;
         } finally {
           if (initialized) {
             button.disabled = false;
@@ -718,7 +721,7 @@
           refreshPlan();
           record('change decorative detail', before);
         });
-        listen(doc.getElementById?.('btn-render-preview'), 'click', runPreview);
+        listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
         listen(doc.getElementById?.('btn-render-bundle'), 'click', startBundle);
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {
           setWorkbenchOpen(null, false);

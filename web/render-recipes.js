@@ -13,6 +13,7 @@
   const referenceTools = typeof module !== 'undefined' && module.exports ? require('./render-reference.js') : globalThis.AtlasRenderReference;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
   const historyTools = typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
+  const directionTools = typeof module !== 'undefined' && module.exports ? require('./render-art-directions.js') : globalThis.AtlasRenderArtDirections;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
   //: every recipe and recent composition that uses them.
@@ -100,8 +101,9 @@
     const appearance = {...clone(catalog.appearance_defaults), ...(input.appearance || {})};
     if (Object.keys(appearance).some(x => !Object.hasOwn(catalog.appearance_defaults, x))) throw new Error('Unknown appearance option.');
     if (!['world', ...catalog.map_styles.map(x => x.id)].includes(appearance.map_style)
+      || !['custom', ...catalog.art_directions.map(x => x.id)].includes(appearance.art_direction)
       || !catalog.filters.includes(appearance.filter) || !['km', 'mi', 'nmi'].includes(appearance.scale_unit)) {
-      throw new Error('The recipe contains an unknown palette, filter, or unit.');
+      throw new Error('The recipe contains an unknown palette, art direction, filter, or unit.');
     }
     function number(value, min, max) {
       if (value === null || !['number', 'string'].includes(typeof value) || String(value).trim() === '') throw new Error('A recipe value must be a number.');
@@ -156,7 +158,7 @@
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
                    Blob: BlobType, request, requestConfirmation, settings, history,
-                   durable = false, sceneOnly = false}) {
+                   previewSettings, durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
     function checked(raw, catalog = studio.catalog) {
@@ -188,12 +190,32 @@
       render();
       changed();
     }
+    function applyDirectionSettings(value, label) {
+      const safe = checked({format: FORMAT, version: 1, settings: value}).settings;
+      const before = settings();
+      Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
+        layerOrder: safe.layer_order, detail: safe.detail,
+        resolution: value.resolution || studio.resolution,
+        textures: clone(value.textures || {})});
+      current = 'custom';
+      history.record(label, before, settings());
+      render();
+      changed();
+    }
     history ||= historyTools.create({apply: restoreHistory, limit: 40});
     const placeEditor = placeLabels.create({document: doc, studio, state,
       changed: update, message, renderLayers, requestConfirmation, history, settings});
     const objectEditor = objectTools.create({document: doc, studio, state,
       changed: update, message, renderLayers, request, requestConfirmation,
       settings, history, URL: urls});
+    const directionEditor = directionTools.create({document: doc, studio, settings,
+      apply: applyDirectionSettings,
+      preview: value => {
+        if (typeof previewSettings !== 'function') throw Error('Direction preview is unavailable.');
+        return previewSettings(value);
+      },
+      message, isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
+        || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
     let captionBefore = null;
     let captionWorld=null,captionSignature='';
     function rememberCaptions(){captionBefore=settings();}
@@ -308,7 +330,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
+      directionEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -427,7 +449,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true; placeEditor.init(); objectEditor.init();
+      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -601,7 +623,7 @@
       render();
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
-      setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+      setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));

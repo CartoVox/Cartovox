@@ -2313,6 +2313,33 @@
                 </p>
 
                 <section class="render-recipes" aria-label="Cartographic recipes">
+                  <section id="render-art-direction-panel" class="render-art-direction" aria-labelledby="render-art-direction-heading">
+                    <span class="eyebrow">Coordinate the whole look</span>
+                    <h5 id="render-art-direction-heading">Art direction</h5>
+                    <p class="side-note">Choose one visual language before tuning individual layers. Preview is temporary; Apply creates one Undo step and keeps your content and positions.</p>
+                    <div class="render-row render-art-direction-actions">
+                      <label>Visual direction <select id="render-art-direction"></select></label>
+                      <button type="button" id="btn-render-art-direction-preview" class="btn btn-ghost btn-sm">Preview direction</button>
+                      <button type="button" id="btn-render-art-direction-apply" class="btn btn-primary btn-sm">Apply direction</button>
+                    </div>
+                    <div class="render-art-direction-summary">
+                      <div id="render-art-direction-swatches" class="render-art-direction-swatches" aria-hidden="true"></div>
+                      <strong id="render-art-direction-name"></strong>
+                      <p id="render-art-direction-note"></p>
+                      <p id="render-art-direction-best" class="side-note"></p>
+                    </div>
+                    <details>
+                      <summary>What applying changes</summary>
+                      <p id="render-art-direction-scope" class="side-note"></p>
+                      <label><input id="render-art-direction-objects" type="checkbox" checked> Harmonize editable vector artwork colors, shadows and line weight</label>
+                      <p class="side-note">Imported images, textures, masks, geometry, labels, light positions and world data stay intact. Use Undo immediately if this direction does not suit the map.</p>
+                    </details>
+                    <p id="render-art-direction-status" class="side-note" role="status"></p>
+                  </section>
+                  <div class="render-recipe-divider">
+                    <strong>Map recipe and reusable settings</strong>
+                    <span>Recipes can also change which export layers are included.</span>
+                  </div>
                   <div class="render-row">
                     <label>Map recipe <select id="render-recipe"></select></label>
                     <label>Recipe name <input id="render-recipe-name" maxlength="80" placeholder="My map style"></label>
@@ -5257,6 +5284,7 @@
   <script src="render-structures.js"></script><script src="render-structure-library.js"></script><script src="render-artwork-library.js"></script>
   <script src="render-place-labels.js"></script>
   <script src="render-lettering.js"></script>
+  <script src="render-art-directions.js"></script>
   <script src="render-recipes.js"></script>
   <script src="map-documents.js"></script>
   <script src="render-studio.js"></script>

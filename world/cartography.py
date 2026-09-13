@@ -14,8 +14,118 @@ from PIL import Image, ImageDraw, ImageColor
 FONTS = ("serif", "italic", "display")
 SYMBOLS = ("default", "circle", "square", "diamond", "triangle", "star")
 FILTERS = ("none", "grayscale", "sepia")
+ART_DIRECTIONS = (
+    {
+        "id": "adventure", "label": "Illustrated adventure atlas",
+        "note": "Luminous water, storybook terrain, warm ink and confident display lettering.",
+        "best_for": "Continents, coastal regions, ports and wilderness journeys",
+        "swatches": ["#173f72", "#36bec5", "#6b9f4d", "#d8bd7d", "#4a3025"],
+        "world": {"detail": .35, "appearance": {
+            "map_style": "illustrated", "filter": "none", "ocean_bands": 3,
+            "label_layout": {"density": "balanced"},
+            "layer_styles": {
+                "relief": {"opacity": .3}, "coastline": {"color": "#246b70", "opacity": .55, "width": .8},
+                "rivers": {"color": "#2b9fae", "width": 1.05}, "roads": {"color": "#8b6241", "width": 1.05},
+                "sea_lanes": {"color": "#ead8aa", "width": .8}, "borders": {"color": "#825548", "width": .8},
+                "contours": {"color": "#846c4e", "opacity": .3, "width": .65},
+                "labels": {"color": "#2b261f", "halo_color": "#f3ead4", "halo_width": 1.15, "font": "serif", "size": 1.05},
+                "captions": {"color": "#2b261f", "halo_color": "#f3ead4", "halo_width": 1.1, "font": "display", "size": 1.15},
+                "settlements": {"color": "#5a3025", "size": .85, "symbol": "diamond"},
+                "landmarks": {"color": "#6b3a2a", "size": 1.05, "symbol": "star"},
+                "mountains": {"size": 1.1, "density": 1.05}, "forests": {"size": 1, "density": 1},
+                "compass": {"color": "#4a3025", "halo_color": "#f3ead4", "halo_width": 1.1, "font": "display"},
+                "scale_bar": {"color": "#4a3025", "halo_color": "#f3ead4", "halo_width": 1.1, "font": "serif"},
+                "vignette": {"opacity": .65},
+            },
+        }},
+        "local": {"detail": .1, "appearance": {
+            "map_style": "illustrated", "filter": "none",
+            "scene": {"background": "#d8c9a7", "color": "#756849", "opacity": .24, "grid": "square"},
+            "layer_styles": {
+                "captions": {"color": "#2b261f", "halo_color": "#f3ead4", "halo_width": 1.1, "font": "display", "size": 1.1},
+            },
+            "lighting": {"darkness": .34, "shade": "#26334a"},
+        }},
+        "object_style": {"stroke": "#49372b", "fill": "#d7bc83", "width_scale": .95,
+                         "shadow": .24, "shadow_blur": 3, "shadow_x": 2,
+                         "shadow_y": 3, "shadow_color": "#34261d"},
+    },
+    {
+        "id": "engraved", "label": "Engraved parchment chronicle",
+        "note": "Restrained sepia paper, fine contour engraving and quiet blue-grey water.",
+        "best_for": "Political regions, historical maps, ruins and handout-style lore",
+        "swatches": ["#4c6470", "#e8d9b6", "#b99768", "#6f5638", "#4b3927"],
+        "world": {"detail": .2, "appearance": {
+            "map_style": "paper", "filter": "none", "ocean_bands": 7,
+            "label_layout": {"density": "spacious"},
+            "layer_styles": {
+                "relief": {"opacity": .18}, "coastline": {"color": "#4e3c29", "opacity": .9, "width": 1.1},
+                "rivers": {"color": "#5b6c6b", "width": .9}, "roads": {"color": "#7a5a35", "width": .8},
+                "sea_lanes": {"color": "#7c6a54", "width": .7}, "borders": {"color": "#62472f", "width": .95},
+                "contours": {"color": "#6f5638", "opacity": .55, "width": .7},
+                "graticule": {"color": "#8f795c", "opacity": .45, "width": .65},
+                "labels": {"color": "#463923", "halo_color": "#eee0bb", "halo_width": .8, "font": "serif", "size": .95},
+                "captions": {"color": "#3f3020", "halo_color": "#eee0bb", "halo_width": .75, "font": "display", "size": 1.05},
+                "settlements": {"color": "#4b3927", "size": .75, "symbol": "square"},
+                "landmarks": {"color": "#4b3927", "size": .9, "symbol": "triangle"},
+                "mountains": {"size": .9, "density": .8}, "forests": {"size": .8, "density": .7},
+                "compass": {"color": "#4b3927", "halo_color": "#eee0bb", "halo_width": .8, "font": "display"},
+                "scale_bar": {"color": "#4b3927", "halo_color": "#eee0bb", "halo_width": .8, "font": "serif"},
+                "vignette": {"opacity": .8},
+            },
+        }},
+        "local": {"detail": .1, "appearance": {
+            "map_style": "paper", "filter": "none",
+            "scene": {"background": "#eadfca", "color": "#7e684a", "opacity": .28, "grid": "square"},
+            "layer_styles": {
+                "captions": {"color": "#3f3020", "halo_color": "#eee0bb", "halo_width": .75, "font": "display", "size": 1.05},
+            },
+            "lighting": {"darkness": .22, "shade": "#493b31"},
+        }},
+        "object_style": {"stroke": "#4b3927", "fill": "#d8c5a2", "width_scale": .72,
+                         "shadow": .08, "shadow_blur": 1.5, "shadow_x": 1,
+                         "shadow_y": 1.5, "shadow_color": "#4b3927"},
+    },
+    {
+        "id": "tabletop", "label": "Clear tabletop plan",
+        "note": "Bright neutral ground, strong silhouettes, restrained colour and an unmistakable grid.",
+        "best_for": "Port districts, villages, taverns, camps, ruins and encounter play",
+        "swatches": ["#f3f1e8", "#4f6070", "#277fa3", "#9b693f", "#27343a"],
+        "world": {"detail": 0, "appearance": {
+            "map_style": "natural", "filter": "none", "ocean_bands": 0,
+            "label_layout": {"density": "balanced"},
+            "layer_styles": {
+                "relief": {"opacity": .22}, "coastline": {"color": "#213441", "opacity": 1, "width": 1.1},
+                "rivers": {"color": "#277fa3", "width": 1}, "roads": {"color": "#9b693f", "width": 1.2},
+                "sea_lanes": {"color": "#277fa3", "width": .8}, "borders": {"color": "#994c4c", "width": 1},
+                "contours": {"color": "#53616a", "opacity": .25, "width": .65},
+                "graticule": {"color": "#53616a", "opacity": .32, "width": .7},
+                "labels": {"color": "#17222b", "halo_color": "#f7f4ea", "halo_width": 1.35, "font": "serif", "size": 1},
+                "captions": {"color": "#17222b", "halo_color": "#f7f4ea", "halo_width": 1.25, "font": "display", "size": 1.05},
+                "settlements": {"color": "#7a3f32", "size": 1, "symbol": "circle"},
+                "landmarks": {"color": "#663f78", "size": 1, "symbol": "star"},
+                "mountains": {"size": .85, "density": .75}, "forests": {"size": .8, "density": .75},
+                "compass": {"color": "#17222b", "halo_color": "#f7f4ea", "halo_width": 1.2, "font": "display"},
+                "scale_bar": {"color": "#17222b", "halo_color": "#f7f4ea", "halo_width": 1.2, "font": "serif"},
+                "vignette": {"opacity": 0},
+            },
+        }},
+        "local": {"detail": 0, "appearance": {
+            "map_style": "natural", "filter": "none",
+            "scene": {"background": "#f3f1e8", "color": "#4f6070", "opacity": .36, "grid": "square"},
+            "layer_styles": {
+                "captions": {"color": "#17222b", "halo_color": "#f7f4ea", "halo_width": 1.25, "font": "display", "size": 1.05},
+            },
+            "lighting": {"darkness": .28, "shade": "#1b2734"},
+        }},
+        "object_style": {"stroke": "#27343a", "fill": "#d4c4a4", "width_scale": 1.15,
+                         "shadow": .08, "shadow_blur": 1, "shadow_x": 1,
+                         "shadow_y": 1, "shadow_color": "#1b2734"},
+    },
+)
+ART_DIRECTION_IDS = tuple(item["id"] for item in ART_DIRECTIONS)
 DEFAULTS = {
-    "map_style": "world", "filter": "none", "ocean_bands": 0,
+    "art_direction": "custom", "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
@@ -94,6 +204,8 @@ def clean_appearance(value, layer_ids):
     if unknown:
         raise ValueError(f"unknown appearance options: {', '.join(sorted(unknown))}")
     result = {**DEFAULTS, **value}
+    if result["art_direction"] not in ("custom", *ART_DIRECTION_IDS):
+        raise ValueError("unknown art direction")
     if result["map_style"] not in ("world", *MAP_STYLES):
         raise ValueError("unknown map style")
     if result["filter"] not in FILTERS:

@@ -2306,6 +2306,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "object_defaults": map_objects.DEFAULT,
         "scene_defaults": map_scene.DEFAULT,
         "lighting_defaults": map_lighting.DEFAULT,
+        "art_directions": list(cartography.ART_DIRECTIONS),
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }
