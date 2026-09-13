@@ -2811,21 +2811,30 @@
 
                 <details class="render-appearance">
                   <summary>Place label editing</summary>
-                  <p class="side-note">Choose a saved place to change its lettering. Settlement positions and canonical names stay in the world. Manual positions set the text center as a percentage from the sheet's top left.</p>
-                  <label>Find a place <input id="render-place-search" type="search" placeholder="Search saved names"></label>
+                  <p class="side-note">Atlas tries several sides around each place, keeps higher-level names first and omits lower-level names that still collide. Change the map-wide amount first, then promote or move only the exceptions. Settlement positions and canonical names stay in the world.</p>
+                  <div class="render-row">
+                    <label>Map label amount <select id="render-place-density"><option value="spacious">Spacious — fewer names, more separation</option><option value="balanced" selected>Balanced — recommended</option><option value="detailed">Detailed — more names, tighter separation</option></select></label>
+                    <label>Show places <select id="render-place-filter"><option value="all">All saved places</option><option value="placed">Placed on this map</option><option value="omitted">Omitted from this map</option><option value="edited">Changed in this composition</option><option value="primary">Primary labels</option></select></label>
+                  </div>
+                  <label>Find a place <input id="render-place-search" type="search" placeholder="Search name, hierarchy or status"></label>
                   <label>Saved place <select id="render-place-select"></select></label>
                   <fieldset id="render-place-fields" disabled>
                     <div class="render-row">
                       <label>Display text <input id="render-place-text" type="text" maxlength="160" required></label>
                       <label>Typeface <select id="render-place-font"><option value="">Use layer typeface</option><option value="serif">Serif</option><option value="italic">Italic serif</option><option value="display">Display capitals</option></select></label>
                       <label>Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.05" value="1" required></label>
-                      <label>Placement <select id="render-place-position"><option value="auto">Automatic</option><option value="manual">Manual text center</option></select></label>
+                      <label>Label hierarchy <select id="render-place-priority"><option value="">Automatic from place type</option><option value="primary">Primary — largest and placed first</option><option value="secondary">Secondary — medium importance</option><option value="supporting">Supporting — smallest and placed last</option></select></label>
+                      <label>Placement <select id="render-place-position"><option value="auto">Automatic collision-aware position</option><option value="manual">Exact text center</option></select></label>
+                      <label>Preferred automatic side <select id="render-place-side"><option value="">Best available side</option><option value="n">Above</option><option value="ne">Above-right</option><option value="e">Right</option><option value="se">Below-right</option><option value="s">Below</option><option value="sw">Below-left</option><option value="w">Left</option><option value="nw">Above-left</option></select></label>
                       <label>Horizontal (%) <input id="render-place-x" type="number" min="0" max="100" step="0.1" required></label>
                       <label>Vertical (%) <input id="render-place-y" type="number" min="0" max="100" step="0.1" required></label>
                     </div>
+                    <label><input id="render-place-force" type="checkbox"> Always show this name even if it overlaps another label</label>
+                    <label><input id="render-place-leader" type="checkbox"> Draw a leader line from the place to displaced text</label>
                     <label><input id="render-place-hidden" type="checkbox"> Hide this place name</label>
                     <div class="btn-row">
                       <button id="btn-render-place-apply" type="button" class="btn btn-ghost btn-sm">Apply label edit</button>
+                      <button id="btn-render-place-preview-position" type="button" class="btn btn-ghost btn-sm">Move selected label on preview</button>
                       <button id="btn-render-place-reset" type="button" class="text-btn">Reset this label</button>
                     </div>
                   </fieldset>

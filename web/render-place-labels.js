@@ -5,6 +5,16 @@
   if (root) root.AtlasRenderPlaceLabels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const layoutDefaults = {density: 'balanced'};
+  const priorities = ['primary', 'secondary', 'supporting'];
+  const placements = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'];
+  function validateLayout(value) {
+    if (value == null) value = {};
+    if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !Object.hasOwn(layoutDefaults, key))) throw new Error('Invalid place label layout.');
+    const result = {...layoutDefaults, ...value};
+    if (!['spacious', 'balanced', 'detailed'].includes(result.density)) throw new Error('Invalid place label density.');
+    return result;
+  }
   function validate(value) {
     if (!value || Array.isArray(value) || typeof value !== 'object' || Object.keys(value).sort().join(',') !== 'items,world'
       || typeof value.world !== 'string' || value.world.length > 128 || (value.world && !/^[\w.-]+$/.test(value.world))
@@ -15,7 +25,7 @@
       return Number(v);
     }
     return {world: value.world, items: value.items.map(item => {
-      if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['id', 'token', 'text', 'hidden', 'font', 'size', 'x', 'y'].includes(k))
+      if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['id', 'token', 'text', 'hidden', 'font', 'size', 'x', 'y', 'priority', 'placement', 'force', 'leader'].includes(k))
         || typeof item.id !== 'string' || !/^[a-zA-Z0-9_:-]{1,80}$/.test(item.id) || seen.has(item.id)
         || typeof item.token !== 'string' || !/^[a-f0-9]{16}$/.test(item.token)) throw new Error('Invalid or duplicate place identity.');
       seen.add(item.id);
@@ -31,6 +41,18 @@
       if ('font' in item) {
         if (!['serif', 'italic', 'display'].includes(item.font)) throw new Error('Invalid place typeface.');
         clean.font = item.font;
+      }
+      if ('priority' in item) {
+        if (!priorities.includes(item.priority)) throw new Error('Invalid place label hierarchy.');
+        clean.priority = item.priority;
+      }
+      if ('placement' in item) {
+        if (!placements.includes(item.placement)) throw new Error('Invalid preferred label side.');
+        clean.placement = item.placement;
+      }
+      for (const key of ['force', 'leader']) if (key in item) {
+        if (typeof item[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
+        clean[key] = item[key];
       }
       if (('x' in item) !== ('y' in item)) throw new Error('Set both coordinates for a place label.');
       for (const key of ['x', 'y', 'size']) if (key in item) clean[key] = number(item[key], key === 'size' ? .25 : 0, key === 'size' ? 4 : 100);
@@ -61,6 +83,7 @@
     function positions() {
       const manual = node('render-place-position').value === 'manual';
       for (const id of ['render-place-x', 'render-place-y']) node(id).disabled = !manual;
+      node('render-place-side').disabled = manual;
     }
     function form() {
       const place = selected();
@@ -71,6 +94,10 @@
       node('render-place-text').value = edit.text ?? place.name;
       node('render-place-font').value = edit.font || '';
       node('render-place-size').value = edit.size ?? 1;
+      node('render-place-priority').value = edit.priority || '';
+      node('render-place-side').value = edit.placement || '';
+      node('render-place-force').checked = !!edit.force;
+      node('render-place-leader').checked = !!edit.leader;
       node('render-place-hidden').checked = !!edit.hidden;
       node('render-place-position').value = 'x' in edit ? 'manual' : 'auto';
       node('render-place-x').value = edit.x ?? Math.round(place.x * 10) / 10;
@@ -82,9 +109,21 @@
       const previous = select.value;
       select.replaceChildren();
       const query = (node('render-place-search').value || '').trim().toLowerCase();
+      const filter = node('render-place-filter').value;
       const places = catalog?.world === state.activeWorldId ? catalog.places : [];
-      for (const place of places.filter(p => p.name.toLowerCase().includes(query))) {
-        const option = doc.createElement('option'); option.value = place.id; option.textContent = place.name; select.append(option);
+      const visible = places.filter(place => {
+        const matches = `${place.name} ${place.hierarchy} ${place.status || ''}`.toLowerCase().includes(query);
+        if (!matches) return false;
+        if (filter === 'placed') return place.status === 'placed';
+        if (filter === 'omitted') return place.status === 'omitted';
+        if (filter === 'edited') return place.edited;
+        if (filter === 'primary') return place.hierarchy === 'primary';
+        return true;
+      });
+      for (const place of visible) {
+        const option = doc.createElement('option'); option.value = place.id;
+        const stateLabel = place.status === 'placed' ? 'placed' : place.status === 'hidden' ? 'hidden' : place.status === 'omitted' ? `omitted: ${place.reason}` : 'not evaluated';
+        option.textContent = `${place.hierarchy} · ${place.name} — ${stateLabel}`; select.append(option);
       }
       if ([...select.options].some(o => o.value === previous)) select.value = previous;
       form();
@@ -92,12 +131,17 @@
     function showCatalogStatus() {
       const status = node('render-place-status');
       if (status) status.textContent = catalog
-        ? [catalog.note, `${catalog.places.length} of ${catalog.total} saved names available.`,
-          'Edits affect this composition only.'].filter(Boolean).join(' ')
+        ? [catalog.note, `${catalog.placed || 0} placed · ${catalog.omitted_spacing || 0} omitted for spacing · ${catalog.omitted_density || 0} omitted by ${catalog.density} density · ${catalog.hidden || 0} hidden.`,
+          catalog.overlaps ? `${catalog.overlaps} manually placed or always-show label${catalog.overlaps === 1 ? '' : 's'} overlap another name.` : '',
+          `${catalog.places.length} of ${catalog.total} saved names available. Edits affect this composition only.`].filter(Boolean).join(' ')
         : '';
     }
     function setCatalog(value) {
-      catalog = value || null;
+      if (value) {
+        const placements = new Map((value.placements || []).map(item => [item.id, item]));
+        catalog = {...value, places: (value.places || []).map(place => ({...place, ...(placements.get(place.id) || {})}))};
+      } else catalog = null;
+      if (node('render-place-density') && catalog?.density) node('render-place-density').value = catalog.density;
       const next = JSON.stringify([catalog?.world, catalog?.places]);
       if (next !== signature) { signature = next; render(); }
       showCatalogStatus();
@@ -109,6 +153,13 @@
       const item = {id: place.id, token: place.token, text: node('render-place-text').value.trim(),
         size: Number(node('render-place-size').value), hidden: node('render-place-hidden').checked};
       const font = node('render-place-font').value; if (font) item.font = font;
+      const priority = node('render-place-priority').value; if (priority) item.priority = priority;
+      const side = node('render-place-side').value;
+      // Keep the automatic preference while exact placement is active, so an
+      // author can return to automatic layout without reconstructing it.
+      if (side) item.placement = side;
+      if (node('render-place-force').checked) item.force = true;
+      if (node('render-place-leader').checked) item.leader = true;
       if (position) Object.assign(item, position);
       else if (node('render-place-position').value === 'manual') Object.assign(item, {x: Number(node('render-place-x').value), y: Number(node('render-place-y').value)});
       try {
@@ -121,9 +172,27 @@
     }
     function init() {
       listen('render-place-search', 'input', render);
+      listen('render-place-filter', 'change', render);
       listen('render-place-select', 'change', form);
       listen('render-place-position', 'change', positions);
+      listen('render-place-density', 'change', event => {
+        if (!studio.appearance) return;
+        try {
+          const before = settings?.();
+          studio.appearance.label_layout = validateLayout({density: event.target.value});
+          history?.record('change place label density', before, settings?.());
+          changed(); message(`Label amount changed to ${event.target.selectedOptions[0].textContent}. The next preview will recalculate every automatic label.`);
+        } catch (error) { event.target.value = validateLayout(studio.appearance.label_layout).density; message(error.message); }
+      });
       listen('btn-render-place-apply', 'click', () => save());
+      listen('btn-render-place-preview-position', 'click', () => {
+        const place = selected();
+        if (!place) { message('Choose a saved place before moving its label.'); return; }
+        const target = node('render-position-target');
+        target.value = 'place';
+        node('btn-render-preview').click();
+        message(`Previewing ${place.name}. Click the preview where its text centre should move; the settlement itself stays fixed.`);
+      });
       listen('btn-render-place-clear', 'click', () => {
         if (!studio.appearance) return;
         const count = Array.isArray(studio.appearance.label_edits?.items)
@@ -165,5 +234,5 @@
     return {init, render, setCatalog, position: (x, y) => save({x, y}),
       dispose() { listeners.splice(0).forEach(([el, event, fn]) => el.removeEventListener(event, fn)); }};
   }
-  return {validate, create};
+  return {validate, validateLayout, layoutDefaults, create};
 }));

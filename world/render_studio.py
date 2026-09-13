@@ -45,6 +45,7 @@ import json
 import math
 import os
 import tempfile
+import xml.etree.ElementTree as ET
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -754,7 +755,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         have['lighting']['reason'] = '' if appearance['lighting']['enabled'] else 'lighting is off'
         have['lighting']['source'] = f"{len(appearance['lighting']['lights'])} authored light sources"
         have['captions']['available'] = bool(appearance['page_labels'])
-        label_editor = dict(world='', places=[], total=0, ignored=0, hidden=0, note='Local scenes have no geographic place labels.')
+        label_editor = dict(world='', places=[], placements=[], total=0, ignored=0, hidden=0, placed=0,
+                            omitted_spacing=0, omitted_density=0, overlaps=0,
+                            density='balanced', note='Local scenes have no geographic place labels.')
     else:
         source = Source(world_dir)
         from .presentation import load_presentation
@@ -787,9 +790,29 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
             sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
             font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
-            halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1))
+            halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1),
+            density=appearance["label_layout"]["density"])
+        placed_by_id = {record["id"]: record for record in placed}
+        candidate_ids = {record["id"] for record in edited_records}
+        placement_results = []
+        for item in label_editor["places"]:
+            result = placed_by_id.get(item["id"])
+            if result:
+                placement_results.append(dict(id=item["id"], status="placed", placement=result["placement"],
+                    hierarchy=result["hierarchy"], final_x=round(result["text_x"] / width * 100, 3),
+                    final_y=round(result["text_y"] / height * 100, 3), overlapping=bool(result["collision"])))
+            elif item.get("hidden"):
+                placement_results.append(dict(id=item["id"], status="hidden", placement="", overlapping=False))
+            elif item["id"] in candidate_ids:
+                placement_results.append(dict(id=item["id"], status="omitted", reason="spacing", placement="", overlapping=False))
+            else:
+                placement_results.append(dict(id=item["id"], status="omitted", reason="density", placement="", overlapping=False))
+        label_editor["placements"] = placement_results
+        label_editor.update(placed=len(placed), omitted_spacing=collisions, omitted_density=label_dropped,
+                            overlaps=sum(bool(record["collision"]) for record in placed))
         have["labels"].update(available=bool(placed), reason="no visible place labels in this composition",
-            source=f"{len(placed)} names; {label_editor['hidden']} hidden; {collisions + label_dropped} omitted for spacing or density")
+            source=(f"{len(placed)} names; {label_editor['hidden']} hidden; "
+                    f"{collisions} omitted for spacing; {label_dropped} omitted by {appearance['label_layout']['density']} density"))
     empty = [entry["label"] for entry in LAYERS
              if entry["id"] in chosen and not have[entry["id"]]["available"]]
 
@@ -1520,9 +1543,12 @@ def _label_records(source: Source, town_limit: Optional[int] = None
     return records, dropped
 
 
-def label_town_limit(width: int) -> int:
+def label_town_limit(width: int, density: str = "balanced") -> int:
     """How many minor towns a sheet of this width can letter legibly."""
-    return max(24, int(width) // 40)
+    divisor = {"spacious": 58, "balanced": 40, "detailed": 28}.get(density)
+    if divisor is None:
+        raise ValueError("invalid label density")
+    return max(16 if density == "spacious" else 24, int(width) // divisor)
 
 
 def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
@@ -1535,9 +1561,10 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
 
 
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
-                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1, font_face: str = "serif", halo_width: float = 1
+                 *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1,
+                 font_face: str = "serif", halo_width: float = 1, density: str = "balanced"
                  ) -> Tuple[List[Dict[str, Any]], int]:
-    """Lay the labels out once, in sheet pixels, dropping any that collide.
+    """Lay labels out once with hierarchy-aware, multi-position collision solving.
 
     Placement must happen for the whole sheet rather than per tile: two tiles
     solving the problem independently would each keep a different label from a
@@ -1550,43 +1577,90 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     base_size = max(9.0, sheet_width / 150.0) * label_scale
     measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
 
+    if density not in {"spacious", "balanced", "detailed"}:
+        raise ValueError("invalid label density")
+    rank_for = {"primary": 0, "secondary": 1, "supporting": 2}
+    def hierarchy(item):
+        edit = item.get("label_edit", {})
+        return edit.get("priority") or ("primary" if int(item.get("rank", 2)) == 0
+                                        else "secondary" if int(item.get("rank", 2)) == 1 else "supporting")
     ordered = sorted(records, key=lambda item: (
-        0 if item.get("label_edit") else 1, int(item.get("rank", 2)), 0 if item.get("water") else 1,
-        str(item.get("name", ""))))
+        rank_for[hierarchy(item)], 0 if item.get("label_edit") else 1,
+        0 if item.get("water") else 1, str(item.get("name", ""))))
 
     placed: List[Dict[str, Any]] = []
     boxes: List[Tuple[float, float, float, float]] = []
     dropped = 0
+    padding_scale = {"spacious": 1.45, "balanced": 1.0, "detailed": .7}[density]
+    directions = ("ne", "se", "nw", "sw", "e", "w", "n", "s")
+
+    def overlaps(box):
+        for other in boxes:
+            # Compare across the seam too: a label near 180 degrees overlaps
+            # things at -180 degrees, which are the same point on the globe.
+            for shift in (-sheet_width, 0.0, sheet_width):
+                if (box[0] + shift < other[2] and box[2] + shift > other[0]
+                        and box[1] < other[3] and box[3] > other[1]):
+                    return True
+        return False
+
     for record in ordered:
-        rank = int(record.get("rank", 2))
         edit = record.get("label_edit", {})
-        size = int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62) * edit.get("size", 1))
+        role = hierarchy(record)
+        rank = rank_for[role]
+        # `_font_for` has an eight-pixel readability floor; retain that exact
+        # size in placement diagnostics and SVG instead of recording the
+        # smaller pre-clamp request while rendering a larger font.
+        size = max(8, int(base_size * (1.0 if rank == 0 else 0.78 if rank == 1 else 0.62)
+                          * edit.get("size", 1)))
         face = edit.get("font", font_face)
         font = _font_for(cache, size, face)
         x = record["column"] * fx
         y = record["row"] * fy
-        tx, ty, anchor = x + base_size * .35, y - size * .6, "la"
+        manual = "x" in edit
+        preferred = edit.get("placement")
+        options = list(directions)
+        if record.get("water") and not preferred:
+            options.insert(0, "c")
+        if preferred:
+            options.remove(preferred)
+            options.insert(0, preferred)
         if "x" in edit:
-            tx, ty, anchor = edit["x"] / 100 * sheet_width, edit["y"] / 100 * sheet_height, "mm"
-        left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor=anchor)
-        pad = max(size * 0.18, round(max(1, size / 9) * halo_width) + 1)
-        box = (left - pad, top - pad, right + pad, bottom + pad)
-        clash = False
-        for other in boxes:
-            # Compare across the seam too: a label near 180 deg overlaps things
-            # at -180 deg, which are the same place on a sphere.
-            for shift in (-sheet_width, 0.0, sheet_width):
-                if (box[0] + shift < other[2] and box[2] + shift > other[0]
-                        and box[1] < other[3] and box[3] > other[1]):
-                    clash = True
-                    break
-            if clash:
+            candidates = [(edit["x"] / 100 * sheet_width, edit["y"] / 100 * sheet_height, "manual")]
+        else:
+            bounds = measure.textbbox((0, 0), str(record["name"]), font=font, anchor="mm")
+            text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
+            gap = max(3.0, size * .34)
+            candidates = []
+            for side in options:
+                dx = 0 if side in {"n", "s", "c"} else gap + text_width / 2
+                dy = 0 if side in {"e", "w", "c"} else gap + text_height / 2
+                if "w" in side: dx *= -1
+                if "n" in side: dy *= -1
+                candidates.append((x + dx, y + dy, side))
+        chosen = None
+        first = None
+        for tx, ty, side in candidates:
+            left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor="mm")
+            pad = max(size * .18, round(max(1, size / 9) * halo_width) + 1) * padding_scale
+            box = (left - pad, top - pad, right + pad, bottom + pad)
+            clash = overlaps(box)
+            candidate = (tx, ty, side, box, clash)
+            if first is None:
+                first = candidate
+            if manual or (not clash and box[1] >= 0 and box[3] <= sheet_height):
+                chosen = candidate
                 break
-        if clash and not edit:
+        if chosen is None and edit.get("force"):
+            chosen = first
+        if chosen is None:
             dropped += 1
             continue
+        tx, ty, side, box, clash = chosen
         boxes.append(box)
-        placed.append({**record, "x": x, "y": y, "text_x": tx, "text_y": ty, "anchor": anchor, "font": face, "size": size, "box": box})
+        placed.append({**record, "x": x, "y": y, "text_x": tx, "text_y": ty, "anchor": "mm",
+                       "font": face, "size": size, "box": box, "hierarchy": role,
+                       "placement": side, "collision": clash, "leader": bool(edit.get("leader"))})
     return placed, dropped
 
 
@@ -1601,7 +1675,8 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
             rows=window.source.rows, sheet_width=sheet_width,
             sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
             font_face=cartography.style(window.plan, "labels").get("font", "serif"),
-            halo_width=cartography.style(window.plan, "labels").get("halo_width", 1))
+            halo_width=cartography.style(window.plan, "labels").get("halo_width", 1),
+            density=window.plan["appearance"]["label_layout"]["density"])
         cache["placed_labels"] = placed
 
     ox, oy = window.origin
@@ -1611,15 +1686,36 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
 
     for record in placed:
         left, top, right, bottom = record["box"]
+        has_leader = (record["leader"]
+                      and math.hypot(record["text_x"] - record["x"],
+                                     record["text_y"] - record["y"]) > record["size"])
+        # A moved label's line may cross tiles which contain neither its text
+        # nor its place marker. Include the complete line in the visibility
+        # bounds so the same sheet pixels are drawn in whole and tiled output.
+        visual_left = min(left, record["x"]) if has_leader else left
+        visual_top = min(top, record["y"]) if has_leader else top
+        visual_right = max(right, record["x"]) if has_leader else right
+        visual_bottom = max(bottom, record["y"]) if has_leader else bottom
         for shift in (-sheet_width, 0.0, sheet_width):
-            if (right + shift < ox or left + shift > ox + window.size[0]
-                    or bottom < oy or top > oy + window.size[1]):
+            if (visual_right + shift < ox or visual_left + shift > ox + window.size[0]
+                    or visual_bottom < oy or visual_top > oy + window.size[1]):
                 continue
             px = record["x"] + shift - ox
             py = record["y"] - oy
             font = _font_for(cache, record["size"], record["font"])
             colour = (36, 62, 96, 255) if record.get("water") else INK + (255,)
             colour = cartography.color(window.plan, "labels", colour)
+            if has_leader:
+                # Quantize in sheet coordinates before translating into this
+                # tile. Pillow clips a fractional line endpoint differently
+                # when that endpoint lies outside a small tile, which moves a
+                # one-pixel leader at the join.
+                line_start_x = round(record["x"] + shift) - ox
+                line_start_y = round(record["y"]) - oy
+                line_end_x = round(record["text_x"] + shift) - ox
+                line_end_y = round(record["text_y"]) - oy
+                draw.line((line_start_x, line_start_y, line_end_x, line_end_y), fill=colour[:-1] + (155,),
+                          width=max(1, round(record["size"] / 12)))
             draw.text((record["text_x"] + shift - ox, record["text_y"] - oy),
                       record["name"], font=font, fill=colour, anchor=record["anchor"],
                       stroke_width=round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1)),
@@ -1631,6 +1727,79 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 draw.ellipse([px-radius, py-radius, px+radius, py+radius], fill=INK+(255,),
                              outline=(255, 255, 255, 210), width=1)
     return np.asarray(image)
+
+
+def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]],
+                     cache: Optional[Dict[str, Any]] = None) -> str:
+    """Editable geographic lettering using the resolved raster positions."""
+    width = plan_data["resolution"]["width"]
+    height = plan_data["resolution"]["height"]
+    cache = cache if cache is not None else {}
+    root = ET.Element("svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width),
+                              "height": str(height), "viewBox": f"0 0 {width} {height}"})
+    ET.SubElement(root, "desc").text = (
+        "Atlas geographic place labels after hierarchy and collision layout. Fonts must be "
+        "available in the receiving editor; the PNG layer preserves exact rendered lettering.")
+    spec = cartography.style(plan_data, "labels")
+    parent = ET.SubElement(root, "g", {"id": "geographic-place-labels",
+                                       "opacity": str(spec.get("opacity", 1))})
+    base_size = max(9.0, width / 150.0) * spec.get("size", 1)
+
+    def svg_colour(colour):
+        return "#" + "".join(f"{channel:02x}" for channel in colour[:3])
+
+    for index, record in enumerate(placed, start=1):
+        group = ET.SubElement(parent, "g", {
+            "id": f"place-label-{index}", "data-place-id": str(record["id"]),
+            "data-hierarchy": record["hierarchy"], "data-placement": record["placement"],
+        })
+        ET.SubElement(group, "title").text = str(record["name"])
+        font = _font_for(cache, record["size"], record["font"])
+        ink = cartography.color(plan_data, "labels",
+                                 (36, 62, 96, 255) if record.get("water") else INK + (255,))
+        halo = cartography.halo_color(plan_data, "labels")
+        halo_width = round(max(1, record["size"] / 9) * spec.get("halo_width", 1))
+        has_leader = (record["leader"]
+                      and math.hypot(record["text_x"] - record["x"],
+                                     record["text_y"] - record["y"]) > record["size"])
+        left, top, right, bottom = record["box"]
+        for copy_index, shift in enumerate((-width, 0, width)):
+            visual_left = min(left, record["x"]) if has_leader else left
+            visual_right = max(right, record["x"]) if has_leader else right
+            visual_top = min(top, record["y"]) if has_leader else top
+            visual_bottom = max(bottom, record["y"]) if has_leader else bottom
+            if visual_right + shift < 0 or visual_left + shift > width or visual_bottom < 0 or visual_top > height:
+                continue
+            copy = ET.SubElement(group, "g", {"data-wrap-copy": str(copy_index)})
+            if has_leader:
+                ET.SubElement(copy, "line", {
+                    "x1": str(round(record["x"] + shift)), "y1": str(round(record["y"])),
+                    "x2": str(round(record["text_x"] + shift)), "y2": str(round(record["text_y"])),
+                    "stroke": svg_colour(ink), "stroke-opacity": str(155 / 255),
+                    "stroke-width": str(max(1, round(record["size"] / 12))),
+                })
+            attrs = {
+                "x": f"{record['text_x'] + shift:.6f}", "y": f"{record['text_y']:.6f}",
+                "font-family": font.getname()[0] + ", serif", "font-size": str(record["size"]),
+                "font-style": "italic" if record["font"] == "italic" else "normal",
+                "text-anchor": "middle", "dominant-baseline": "central",
+            }
+            halo_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(halo),
+                                      "stroke": svg_colour(halo), "stroke-width": str(halo_width * 2),
+                                      "stroke-linejoin": "round", "opacity": str(halo[3] / 255)})
+            halo_text.text = str(record["name"])
+            ink_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(ink)})
+            ink_text.text = str(record["name"])
+        if not record.get("water") and "settlements" not in plan_data["layer_ids"]:
+            radius = max(1.5, base_size * .14)
+            for shift in (-width, 0, width):
+                cx = record["x"] + shift
+                if -radius <= cx <= width + radius:
+                    ET.SubElement(group, "circle", {"cx": f"{cx:.6f}", "cy": f"{record['y']:.6f}",
+                                  "r": f"{radius:.6f}", "fill": svg_colour(INK),
+                                  "stroke": "#ffffff", "stroke-opacity": str(210 / 255),
+                                  "stroke-width": "1"})
+    return ET.tostring(root, encoding="unicode")
 
 
 _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
@@ -1855,6 +2024,11 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "captions.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lettering.svg_document(manifest["appearance"], width, height))
         manifest["caption_svg"] = "captions.svg"
+    if "labels" in layer_ids and source is not None:
+        placed = cache.get("placed_labels", [])
+        with open(os.path.join(out_dir, "labels.svg"), "w", encoding="utf-8") as handle:
+            handle.write(place_labels_svg(plan_data, placed, cache))
+        manifest["label_svg"] = "labels.svg"
     if "lighting" in layer_ids:
         with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
@@ -1889,6 +2063,7 @@ def readme(manifest: Dict[str, Any]) -> str:
         "The manifest stores the complete appearance recipe and layer order.",
         "When included, objects.svg is the editable Stamps and shapes layer only.",
         "When included, lighting.svg is the editable lighting overlay only.",
+        "When included, labels.svg contains editable geographic place names at their resolved positions.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",

@@ -18,7 +18,8 @@ DEFAULTS = {
     "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
     "settlement_density": 1,
-    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []}, "objects": [], "assets": [], "scene": {},
+    "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
+    "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None,
     "lighting": {"enabled": False, "darkness": .45, "shade": "#172033", "lights": []},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
@@ -143,6 +144,7 @@ def clean_appearance(value, layer_ids):
     result["reference"] = clean_reference(result["reference"])
     from .map_lighting import clean as clean_lighting
     result["lighting"] = clean_lighting(result["lighting"])
+    result["label_layout"] = clean_label_layout(result["label_layout"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
     return result
 
@@ -414,6 +416,22 @@ def captions(window, cache):
     return render(window, cache)
 
 
+LABEL_DENSITIES = ("spacious", "balanced", "detailed")
+LABEL_PRIORITIES = ("primary", "secondary", "supporting")
+LABEL_PLACEMENTS = ("n", "ne", "e", "se", "s", "sw", "w", "nw")
+
+
+def clean_label_layout(value):
+    if value is None:
+        value = {}
+    if not isinstance(value, dict) or set(value) - {"density"}:
+        raise ValueError("invalid label layout settings")
+    density = value.get("density", "balanced")
+    if density not in LABEL_DENSITIES:
+        raise ValueError("invalid label density")
+    return {"density": density}
+
+
 def clean_label_edits(value):
     if not isinstance(value, dict) or set(value) != {"world", "items"}:
         raise ValueError("label_edits must contain world and items")
@@ -425,7 +443,8 @@ def clean_label_edits(value):
         raise ValueError("use at most 200 place label edits for a named world")
     result, seen = [], set()
     for item in items:
-        if not isinstance(item, dict) or set(item) - {"id", "token", "text", "hidden", "font", "size", "x", "y"}:
+        if not isinstance(item, dict) or set(item) - {"id", "token", "text", "hidden", "font", "size", "x", "y",
+                                                            "priority", "placement", "force", "leader"}:
             raise ValueError("unknown place label edit option")
         identifier, token = item.get("id"), item.get("token")
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-zA-Z0-9_:-]{1,80}", identifier) or identifier in seen:
@@ -447,6 +466,19 @@ def clean_label_edits(value):
             if item["font"] not in FONTS:
                 raise ValueError("invalid place label typeface")
             clean["font"] = item["font"]
+        if "priority" in item:
+            if item["priority"] not in LABEL_PRIORITIES:
+                raise ValueError("invalid place label hierarchy")
+            clean["priority"] = item["priority"]
+        if "placement" in item:
+            if item["placement"] not in LABEL_PLACEMENTS:
+                raise ValueError("invalid preferred label side")
+            clean["placement"] = item["placement"]
+        for key in ("force", "leader"):
+            if key in item:
+                if not isinstance(item[key], bool):
+                    raise ValueError(f"{key} must be true or false")
+                clean[key] = item[key]
         if ("x" in item) != ("y" in item):
             raise ValueError("place label position requires both x and y")
         for key in ("x", "y", "size"):
@@ -468,7 +500,8 @@ def label_context(source, appearance, width):
     import os
     from .render_studio import _label_records, label_town_limit
     all_records, _ = _label_records(source)
-    default, dropped = _label_records(source, label_town_limit(width))
+    density = clean_label_layout(appearance.get("label_layout"))["density"]
+    default, dropped = _label_records(source, label_town_limit(width, density))
     saved = appearance.get("label_edits", {"world": "", "items": []})
     same_world = saved["world"] == os.path.basename(os.path.normpath(source.world_dir))
     edits = {item["id"]: item for item in saved["items"]} if same_world else {}
@@ -479,21 +512,25 @@ def label_context(source, appearance, width):
     for record in all_records:
         token = label_identity(record)
         item = edits.get(record["id"])
-        if item and item["token"] == token:
+        current = item if item and item["token"] == token else None
+        if current:
             applied += 1
-            if item.get("hidden"):
+            if current.get("hidden"):
                 hidden += 1
                 selected.pop(record["id"], None)
             else:
                 if record["id"] not in selected:
                     dropped = max(0, dropped-1)
-                selected[record["id"]] = {**record, "name": item.get("text", record["name"]), "label_edit": item}
+                selected[record["id"]] = {**record, "name": current.get("text", record["name"]), "label_edit": current}
         if len(catalog) < 2000:
+            priority = current.get("priority") if current and current.get("priority") else (
+                "primary" if record.get("rank", 2) == 0 else "secondary" if record.get("rank", 2) == 1 else "supporting")
             catalog.append({"id": record["id"], "token": token, "name": record["name"],
                 "x": record["column"] / source.columns * 100,
-                "y": record["row"] / source.rows * 100})
+                "y": record["row"] / source.rows * 100, "hierarchy": priority,
+                "edited": bool(current), "hidden": bool(current and current.get("hidden"))})
     ignored = len(saved["items"])-applied
     return list(selected.values()), dropped, {
-        "world": os.path.basename(os.path.normpath(source.world_dir)), "places": catalog,
+        "world": os.path.basename(os.path.normpath(source.world_dir)), "places": catalog, "density": density,
         "total": len(all_records), "ignored": ignored, "hidden": hidden,
         "note": f"{ignored} place label edits were ignored because their world or saved place changed." if ignored else ""}

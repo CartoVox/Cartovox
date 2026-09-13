@@ -139,6 +139,7 @@
     appearance.page_labels = lettering.validate(appearance.page_labels);
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
     appearance.lighting = lightingTools.validate(appearance.lighting);
+    appearance.label_layout = placeLabels.validateLayout(appearance.label_layout);
     appearance.reference = referenceTools.validate(appearance.reference);
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);

@@ -181,6 +181,8 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
         saved[name] = pixel_hash(response)
     assert len(set(saved.values())) == 2  # two styles, one repeated unchanged
 
+    if not page.locator('#render-studio').evaluate('element => element.open'):
+        page.locator('#btn-open-render').click()
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
