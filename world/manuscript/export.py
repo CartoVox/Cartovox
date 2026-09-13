@@ -32,6 +32,12 @@ def _furniture_text(text: str, manifest: dict[str, Any], chapter: str = "") -> s
 
 
 _NOTE_RE = re.compile(r"<!-- /?atlas:note(?: id=[A-Za-z0-9_-]+)? -->")
+#: A markdown footnote, as an import writes it: `[^1]` where the reference
+#: stands and `[^1]: …` on a line of its own. Word gets a real footnote back.
+_FOOTNOTE_DEF_RE = re.compile(r"^\s*\[\^([^\]\s]+)\]:\s*(.*)$")
+_FOOTNOTE_REF_RE = re.compile(r"\[\^([^\]\s]+)\]")
+_DOCX_SPLIT_RE = re.compile(
+    r"\[([^\]]+)\]\(((?:https?://|mailto:)[^\s)]+)\)|\[\^([^\]\s]+)\]")
 LAYOUT_RE = re.compile(r"<!-- atlas:layout align=(left|center|right|justify|inherit) indent=([0-4])(?: style=(plain|first|verse|letter|epigraph))? -->")
 
 
@@ -113,6 +119,20 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     margin = PAGE_MARGINS_TWIPS.get(style.get("page_margin"), PAGE_MARGINS_TWIPS["normal"])
     media = []
     links = []
+    # Footnotes, gathered per chapter before anything is written. A chapter
+    # numbers its own notes from one, so the ids are made unique across the
+    # book here; Word renumbers them for the reader anyway.
+    footnotes: list[str] = []
+    note_ids: list[dict[str, int]] = []
+    for page in pages:
+        found: dict[str, int] = {}
+        for line in str(page.get("markdown") or "").splitlines():
+            definition = _FOOTNOTE_DEF_RE.match(line)
+            if definition and definition[2].strip():
+                found[definition[1]] = len(footnotes) + 1
+                footnotes.append(definition[2].strip())
+        note_ids.append(found)
+
     def image_paragraph(path, caption="", percent=100, align="center"):
         if not world_dir or not is_figure_path(path):
             return _docx_para(caption or path)
@@ -151,14 +171,24 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             pic += _docx_para(caption, "Caption", f'<w:jc w:val="{align}"/>')
         return pic
 
-    def paragraph(text, paragraph_style="", extra=""):
-        # Keep website/email links clickable while retaining their visible text.
+    def paragraph(text, paragraph_style="", extra="", notes=None):
+        # Keep website/email links clickable while retaining their visible
+        # text, and turn a markdown footnote marker into a footnote Word knows
+        # is one, rather than leaving `[^1]` sitting in the prose.
         parts = []
         last = 0
-        for match in re.finditer(r"\[([^\]]+)\]\(((?:https?://|mailto:)[^\s)]+)\)", text):
+        for match in _DOCX_SPLIT_RE.finditer(text):
+            identifier = (notes or {}).get(match[3]) if match[3] else None
+            if match[3] and identifier is None:
+                continue          # a marker with no note stays as it is
             parts.append(_docx_runs(text[last:match.start()]))
-            links.append(match[2])
-            parts.append(f'<w:hyperlink r:id="rIdLink{len(links)}">{_docx_runs(match[1])}</w:hyperlink>')
+            if identifier is not None:
+                parts.append(
+                    '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+                    f'<w:footnoteReference w:id="{identifier}"/></w:r>')
+            else:
+                links.append(match[2])
+                parts.append(f'<w:hyperlink r:id="rIdLink{len(links)}">{_docx_runs(match[1])}</w:hyperlink>')
             last = match.end()
         if not parts:
             return _docx_para(text, paragraph_style, extra)
@@ -188,6 +218,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     indent = style.get("paragraphs") in ("indent", "both")
     spaced = style.get("paragraphs") in ("spaced", "both")
     for index, page in enumerate(pages):
+        notes = note_ids[index]
         if index:
             body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
         body.append(_docx_para(page["title"], "Heading1", f'<w:jc w:val="{style.get("heading_align", "center")}"/>'))
@@ -210,6 +241,11 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 opts = figure_options(figure[2] or "")
                 body.append(image_paragraph(figure[1], opts["caption"], opts["width"], opts["align"])); continue
             line = _portable(line)
+            # Its text is the footnote now; printing it again would put the
+            # note in the body as well as at the foot of the page.
+            if _FOOTNOTE_DEF_RE.match(line) and notes.get(
+                    _FOOTNOTE_DEF_RE.match(line)[1]):
+                continue
             heading = re.match(r"^(#{1,6})\s+(.+)$", line)
             alignment = (layout[0] if layout and layout[0] != "inherit" else style.get("text_align", "left"))
             alignment = "both" if alignment == "justify" else alignment
@@ -225,15 +261,15 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
             elif style_name == "verse":
                 extra = f'<w:jc w:val="{alignment}"/><w:ind w:left="1080"/>'
             if heading:
-                body.append(paragraph(heading[2], f"Heading{min(len(heading[1]) + 1, 3)}", extra)); first = True
+                body.append(paragraph(heading[2], f"Heading{min(len(heading[1]) + 1, 3)}", extra, notes)); first = True
             elif re.fullmatch(r"\s*(?:---|\*\*\*|\* \* \*)\s*", line):
                 body.append(_docx_ornament()); first = True
             elif line.startswith(">"):
-                body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>'))
+                body.append(paragraph(line.lstrip("> "), "", '<w:ind w:left="720" w:right="720"/>', notes))
             elif line.strip():
                 if not first and indent and not (layout and layout[1]) and style_name in ("", "plain"): extra += '<w:ind w:firstLine="480"/>'
                 if spaced: extra += '<w:spacing w:after="240"/>'
-                body.append(paragraph(line, "", extra)); first = False
+                body.append(paragraph(line, "", extra, notes)); first = False
             if line.strip(): layout = None
     header_text = {
         "author-title": " · ".join(part for part in (style.get("author"), manifest["title"]) if part),
@@ -309,7 +345,34 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:keepNext/><w:spacing w:before="480" w:after="360"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="40"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:pPr><w:keepNext/><w:spacing w:before="360" w:after="200"/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:sz w:val="32"/></w:rPr></w:style>'
         f'<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:pPr><w:keepNext/></w:pPr><w:rPr><w:rFonts w:ascii="{heading_font}" w:hAnsi="{heading_font}"/><w:b/><w:i/><w:sz w:val="28"/></w:rPr></w:style>'
-        '</w:styles>')
+        + ('<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/>'
+           '<w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr>'
+           f'<w:rPr><w:sz w:val="{max(12, font_size - 6)}"/></w:rPr></w:style>'
+           '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/>'
+           '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>' if footnotes else '')
+        + '</w:styles>')
+    # Word keeps its notes in a part of their own, with two entries of
+    # machinery at the top -- the rule drawn above the notes, and the one
+    # drawn when a note runs on to the next page. Without those two Word
+    # opens the file and reports it as damaged.
+    footnotes_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:footnotes xmlns:w="{W_NS}">'
+        '<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr>'
+        '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+        '<w:r><w:separator/></w:r></w:p></w:footnote>'
+        '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr>'
+        '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
+        '<w:r><w:continuationSeparator/></w:r></w:p></w:footnote>'
+        + "".join(
+            f'<w:footnote w:id="{number}"><w:p>'
+            '<w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>'
+            '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
+            '<w:footnoteRef/></w:r>'
+            '<w:r><w:t xml:space="preserve"> </w:t></w:r>'
+            f'{_docx_runs(_portable(text))}</w:p></w:footnote>'
+            for number, text in enumerate(footnotes, 1))
+        + '</w:footnotes>')
     ctype = "application/vnd.openxmlformats-officedocument.wordprocessingml"
     content_types = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -320,7 +383,9 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<Override PartName="/word/styles.xml" ContentType="{ctype}.styles+xml"/>'
         f'<Override PartName="/word/header1.xml" ContentType="{ctype}.header+xml"/>'
         f'<Override PartName="/word/footer1.xml" ContentType="{ctype}.footer+xml"/>'
-        '</Types>')
+        + (f'<Override PartName="/word/footnotes.xml" ContentType="{ctype}.footnotes+xml"/>'
+           if footnotes else '')
+        + '</Types>')
     relationships = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -332,7 +397,9 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         f'<Relationship Id="rIdStyles" Type="{rel_ns}/styles" Target="styles.xml"/>'
         f'<Relationship Id="rIdHeader" Type="{rel_ns}/header" Target="header1.xml"/>'
         f'<Relationship Id="rIdFooter" Type="{rel_ns}/footer" Target="footer1.xml"/>'
-        '</Relationships>')
+        + (f'<Relationship Id="rIdFootnotes" Type="{rel_ns}/footnotes" Target="footnotes.xml"/>'
+           if footnotes else '')
+        + '</Relationships>')
     additions = ''.join(f'<Relationship Id="rIdImage{i}" Type="{rel_ns}/image" Target="media/map{i}.png"/>' for i in range(1, len(media) + 1))
     additions += ''.join(f'<Relationship Id="rIdLink{i}" Type="{rel_ns}/hyperlink" Target="{html.escape(url, quote=True)}" TargetMode="External"/>' for i, url in enumerate(links, 1))
     document_rels = document_rels.replace('</Relationships>', additions + '</Relationships>')
@@ -346,6 +413,8 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
         archive.writestr("word/styles.xml", styles_xml)
         archive.writestr("word/header1.xml", header_xml)
         archive.writestr("word/footer1.xml", footer_xml)
+        if footnotes:
+            archive.writestr("word/footnotes.xml", footnotes_xml)
         archive.writestr("word/_rels/document.xml.rels", document_rels)
     return output.getvalue()
 
@@ -391,8 +460,30 @@ def _inline_html(text: str) -> str:
     return out
 
 
-def _chapter_html(markdown: str, image_prefix: str) -> tuple[str, list[str]]:
-    """One chapter's Markdown as XHTML blocks; returns the figure paths used."""
+def _chapter_html(markdown: str, image_prefix: str,
+                  key: str = "c1") -> tuple[str, list[str]]:
+    """One chapter's Markdown as XHTML blocks; returns the figure paths used.
+
+    Footnotes become what a reader expects of them: a superscript link where
+    the reference stood, and the notes themselves under a rule at the end of
+    the chapter, each linking back. `key` keeps the anchors unique across a
+    book, since every chapter numbers its own notes from one.
+    """
+    notes: dict[str, str] = {}
+    for line in markdown.splitlines():
+        definition = _FOOTNOTE_DEF_RE.match(line)
+        if definition and definition[2].strip():
+            notes[definition[1]] = definition[2].strip()
+
+    def reference(match: re.Match) -> str:
+        name = match[1]
+        if name not in notes:
+            return match[0]
+        anchor = html.escape(f"{key}-{name}", quote=True)
+        number = list(notes).index(name) + 1
+        return (f'<sup class="fn"><a id="fnref-{anchor}" href="#fn-{anchor}">'
+                f"{number}</a></sup>")
+
     figures: list[str] = []
     parts: list[str] = []
     layout: tuple[str, int, str] | None = None
@@ -426,7 +517,7 @@ def _chapter_html(markdown: str, image_prefix: str) -> tuple[str, list[str]]:
         if first:
             classes.append("first")
         attrs = (f' class="{" ".join(classes)}"' if classes else "") + (f' style="{style}"' if style else "")
-        parts.append(f"<p{attrs}>{_inline_html(text)}</p>")
+        parts.append(f"<p{attrs}>{_FOOTNOTE_REF_RE.sub(reference, _inline_html(text))}</p>")
         layout = None
         first = False
 
@@ -452,6 +543,10 @@ def _chapter_html(markdown: str, image_prefix: str) -> tuple[str, list[str]]:
         if not stripped:
             flush_paragraph(); close_list()
             continue
+        if _FOOTNOTE_DEF_RE.match(stripped) and notes.get(
+                _FOOTNOTE_DEF_RE.match(stripped)[1]):
+            flush_paragraph(); close_list()
+            continue          # printed under the rule at the end instead
         figure = re.fullmatch(r"!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", stripped)
         if figure and is_figure_path(figure[1]):
             flush_paragraph(); close_list()
@@ -488,6 +583,14 @@ def _chapter_html(markdown: str, image_prefix: str) -> tuple[str, list[str]]:
             close_list()
         paragraph.append(stripped)
     flush_paragraph(); close_list()
+    if notes:
+        rows = []
+        for number, (name, text) in enumerate(notes.items(), 1):
+            anchor = html.escape(f"{key}-{name}", quote=True)
+            rows.append(f'<li id="fn-{anchor}">{_inline_html(text)} '
+                        f'<a class="fn-back" href="#fnref-{anchor}">\u21a9</a></li>')
+        parts.append('<aside class="footnotes"><hr/><ol>'
+                     + "".join(rows) + "</ol></aside>")
     return "\n".join(parts), figures
 
 
@@ -501,6 +604,9 @@ p.ms-style-epigraph { text-align: center; font-style: italic; margin: 1.5em 3em;
 p.ms-style-letter { font-style: italic; margin: 1em 2em; } p.ms-style-verse { margin-left: 2em; white-space: pre-line; }
 figure { margin: 1.5em auto; } figure img { width: 100%; height: auto; } figcaption { font-size: 0.85em; text-align: center; color: #555; }
 figure.align-left { margin-left: 0; } figure.align-right { margin-left: auto; margin-right: 0; }
+sup.fn a { text-decoration: none; } aside.footnotes { margin-top: 3em; font-size: 0.88em; }
+aside.footnotes hr { border: 0; border-top: 1px solid #ccc; width: 30%; margin: 0 0 1em; }
+aside.footnotes li { margin-bottom: 0.5em; text-indent: 0; } a.fn-back { text-decoration: none; }
 .page-break { page-break-after: always; }
 """
 
@@ -516,7 +622,7 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
     sections = []
     figures: list[str] = []
     for index, page in enumerate(pages, 1):
-        body, used = _chapter_html(page["markdown"], image_prefix)
+        body, used = _chapter_html(page["markdown"], image_prefix, f"c{index}")
         figures.extend(used)
         chapter_title = html.escape(page["title"], quote=False)
         if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
@@ -545,7 +651,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
         archive.writestr("OEBPS/style.css", BOOK_CSS, compress_type=zipfile.ZIP_DEFLATED)
         items, spine, nav, figures_used = [], [], [], []
         for index, page in enumerate(pages, 1):
-            body, used = _chapter_html(page["markdown"], "images/")
+            body, used = _chapter_html(page["markdown"], "images/", f"c{index}")
             figures_used.extend(used)
             chapter_title = html.escape(page["title"], quote=False)
             if style.get("chapter_numbers", True) and not re.match(r"^(chapter|prologue|epilogue)\b", page["title"], re.I):
