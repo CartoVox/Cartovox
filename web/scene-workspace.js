@@ -82,6 +82,8 @@ window.AtlasSceneWorkspace = {init() {
     'render-object-blend': ['How artwork overlaps', 'Multiply darkens earlier artwork; Screen lightens it. Erase removes earlier artwork inside the same drawing layer.'],
     'render-layer-opacity': ['Layer opacity (0–1)', 'Changes the strength of the whole active layer after its objects and masks are combined.'],
     'render-layer-blend': ['Blend with layers below', 'Multiply darkens the layers below; Screen lightens them. Normal keeps the layer colours unchanged.'],
+    'render-lighting-darkness': ['Overall darkness (0–0.95)', '0 keeps the original scene brightness. Higher values darken areas outside your placed lights.'],
+    'render-light-radius': ['Light radius (% canvas width)', 'The light stays circular in map pixels. A larger radius reaches farther across the scene.'],
     'render-object-blur': ['Soft edges (pixels at 1K)', 'Blur at a 1,000-pixel canvas width. The effect scales with export size.'],
     'render-object-x': ['Position from left (%)', '0 is the left edge; 50 is the center; 100 is the right edge.'],
     'render-object-y': ['Position from top (%)', '0 is the top edge; 50 is the center; 100 is the bottom edge.'],
@@ -106,6 +108,7 @@ window.AtlasSceneWorkspace = {init() {
     select: 'Click to select; drag to move. Corner handles resize and the round handle rotates.',
     place: 'Choose a stamp or shape, then click the canvas to place it.',
     structure: 'Load a reusable structure, then click the canvas to place a copy.',
+    light: 'Click empty map space to add a light. Drag a light center to move it; Shift+Arrow moves it farther.',
     path: 'Click points to draw a path or wall. Choose Finish drawing, or press Enter on the canvas.',
     polygon: 'Click corners to draw a filled area, then choose Finish drawing.',
     curve: 'Click anchors for a smooth path, then choose Finish drawing. Edit drawing points adjusts its handles.',
@@ -231,7 +234,7 @@ window.AtlasSceneWorkspace = {init() {
   const objectActionRow = node('btn-object-copy').parentElement;
   moveTo('look', [node('render-object-style-controls'), node('render-style-preview-controls'), node('render-side-handle-help'),
     node('scene-transform-guide'), lockLabel, selectionNote, propertyPanel, objectActionRow, objectActionRow.nextElementSibling]);
-  moveTo('layers', [objects.querySelector('.render-drawing-layers'), node('render-reference-controls'), node('render-reference-alignment')]);
+  moveTo('layers', [objects.querySelector('.render-drawing-layers'), node('render-lighting-controls'), node('render-reference-controls'), node('render-reference-alignment')]);
   authoring.append(canvasColumn, inspector); authoringMarker.replaceWith(authoring);
 
   function syncAuthoringContext({switchPanel = false} = {}) {
@@ -244,7 +247,7 @@ window.AtlasSceneWorkspace = {init() {
     inspectorSummary.textContent = `${selectedText}${activeName ? ` · Active: ${activeName}` : ''}. ${modes[currentMode] || ''}`;
     if (switchPanel) activateInspector(['select'].includes(currentMode) ? 'selection'
       : ['vertices', 'mask-erase', 'mask-restore'].includes(currentMode) ? 'look'
-      : ['layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');
+      : ['light', 'layer-mask-erase', 'layer-mask-restore'].includes(currentMode) ? 'layers' : 'tool');
   }
   for (const [value, button] of modeButtons) button.addEventListener('click', () => {
     node('render-object-mode').value = value;

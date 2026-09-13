@@ -2364,7 +2364,7 @@
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <div class="render-row">
-                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
+                    <label>Canvas tool <select id="render-object-mode"><option value="select">Select and move</option><option value="place">Place stamp or shape</option><option value="structure" disabled>Place loaded structure</option><option value="light">Place or move a light</option><option value="path">Draw path / wall</option><option value="polygon">Draw polygon</option><option value="curve">Draw smooth curve</option><option value="curve-polygon">Draw smooth polygon</option><option value="brush">Freehand brush</option><option value="eraser">Erase earlier artwork in active layer</option><option value="mask-erase">Hide parts of selected object</option><option value="mask-restore">Restore selected object mask</option><option value="layer-mask-erase">Hide parts of active layer</option><option value="layer-mask-restore">Restore active layer mask</option><option value="vertices">Edit drawing points</option></select></label>
                     <label>Stamp or shape <select id="render-object-kind"></select></label>
                   </div>
                   <details class="render-scene-controls">
@@ -2509,6 +2509,39 @@
                     </details>
                     <p id="render-layer-status" role="status"></p>
                     <p class="side-note">Top layer first. Raising an object stays within its layer. Removing a layer moves its objects to Base. Undo restores layer order, appearance, masks and objects.</p>
+                  </details>
+                  <details id="render-lighting-controls" class="render-lighting-controls"><summary>Lighting and atmosphere</summary>
+                    <p class="side-note">Choose a mood, then place lights only where the scene needs them. Lighting is a saved export layer above artwork and below the encounter grid; it does not change world climate or simulate visibility.</p>
+                    <div class="render-row">
+                      <label>Starting mood <select id="render-lighting-preset"><option value="warm">Warm interior</option><option value="moon">Moonlit exterior</option><option value="dusk">Dusk</option><option value="off">Daylight — lighting off</option></select></label>
+                      <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm">Apply mood</button>
+                      <label><input id="render-lighting-enabled" type="checkbox"> Use lighting layer</label>
+                    </div>
+                    <details id="render-lighting-atmosphere"><summary>Fine-tune overall darkness</summary>
+                      <div class="render-row">
+                        <label>Darkness (0–0.95) <input id="render-lighting-darkness" type="number" min="0" max="0.95" step="0.05" value="0.45"></label>
+                        <label>Shadow color <input id="render-lighting-shade" type="color" value="#172033"></label>
+                      </div>
+                    </details>
+                    <label>Light sources <select id="render-light-list" size="4" aria-describedby="render-lighting-status"></select></label>
+                    <div class="btn-row">
+                      <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm">Add light at center</button>
+                      <button id="btn-light-duplicate" type="button" class="btn btn-ghost btn-sm">Duplicate selected light</button>
+                      <button id="btn-light-remove" type="button" class="text-btn">Remove selected light</button>
+                    </div>
+                    <details id="render-light-details"><summary>Selected light position and look</summary>
+                      <div class="render-row">
+                        <label>Light name <input id="render-light-name" maxlength="80" value="Light"></label>
+                        <label>Light color <input id="render-light-color" type="color" value="#ffd58a"></label>
+                        <label>From left (%) <input id="render-light-x" type="number" min="0" max="100" step="0.1" value="50"></label>
+                        <label>From top (%) <input id="render-light-y" type="number" min="0" max="100" step="0.1" value="50"></label>
+                        <label>Light radius (% canvas width) <input id="render-light-radius" type="number" min="0.5" max="100" step="0.5" value="14"></label>
+                        <label>Light strength <input id="render-light-intensity" type="number" min="0" max="1" step="0.05" value="0.8"></label>
+                        <label>Edge softness <input id="render-light-softness" type="number" min="0" max="1" step="0.05" value="0.7"></label>
+                      </div>
+                      <button id="btn-light-apply" type="button" class="btn btn-ghost btn-sm">Apply selected light</button>
+                    </details>
+                    <p id="render-lighting-status" class="side-note" role="status"></p>
                   </details>
                   <details id="render-reference-controls"><summary>Reference map image</summary>
                     <p>Trace or annotate a full-detail raster image. This reference is saved with the map, separate from smaller stamp artwork.</p>
@@ -5207,7 +5240,7 @@
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
   <script src="render-command-history.js"></script>
-  <script src="render-scenes.js"></script>
+  <script src="render-scenes.js"></script><script src="render-lighting.js"></script>
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>
   <script src="render-curves.js"></script>

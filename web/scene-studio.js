@@ -6,7 +6,7 @@ let renderStudioDomain;
   const status = message => { node('scene-status').textContent = message; };
   const state = {activeWorldId: null, mapCatalog: []};
   const token = document.querySelector('meta[name="atlas-session-token"]').content;
-  const localLayers = new Set(['scene', 'objects', 'scene_grid', 'captions']);
+  const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
   let hotspots;
   let linkEpoch = 0, linkRevision = 0, linkDirty = false, linkReady = false;

@@ -8,6 +8,7 @@
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
   const lettering = typeof module !== 'undefined' && module.exports ? require('./render-lettering.js') : globalThis.AtlasRenderLettering;
   const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
+  const lightingTools = typeof module !== 'undefined' && module.exports ? require('./render-lighting.js') : globalThis.AtlasRenderLighting;
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const referenceTools = typeof module !== 'undefined' && module.exports ? require('./render-reference.js') : globalThis.AtlasRenderReference;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
@@ -137,6 +138,7 @@
     }
     appearance.page_labels = lettering.validate(appearance.page_labels);
     appearance.scene = sceneTools.validate(appearance.scene, catalog.scene_defaults);
+    appearance.lighting = lightingTools.validate(appearance.lighting);
     appearance.reference = referenceTools.validate(appearance.reference);
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
@@ -154,7 +156,7 @@
   function create({document: doc, studio, state, changed, storage, URL: urls,
                    Blob: BlobType, request, requestConfirmation, settings, history,
                    durable = false, sceneOnly = false}) {
-    const localLayer = id => ['scene', 'objects', 'scene_grid', 'captions'].includes(id);
+    const localLayer = id => ['scene', 'objects', 'lighting', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
     function checked(raw, catalog = studio.catalog) {
       const safe = validate(raw, catalog);
@@ -329,7 +331,8 @@
         const summary = doc.createElement('summary'); summary.textContent = 'Style'; details.append(summary);
         const spec = studio.appearance.layer_styles[id] || {};
         const controls = doc.createElement('div'); controls.className = 'render-style-fields';
-        const keys = ['opacity', 'color'];
+        const keys = ['opacity'];
+        if (id !== 'lighting') keys.push('color');
         if (['coastline', 'borders', 'contours', 'graticule', 'rivers', 'roads', 'sea_lanes'].includes(id)) keys.push('width');
         if (['labels', 'settlements', 'compass', 'scale_bar', 'landmarks', 'captions'].includes(id)) keys.push('size');
         if (['mountains', 'forests'].includes(id)) keys.push('size', 'density');

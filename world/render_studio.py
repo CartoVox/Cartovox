@@ -51,7 +51,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
-from . import cartography, map_illustration, map_objects, map_scene, map_lettering
+from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
 
 
 # ---------------------------------------------------------------------------
@@ -159,6 +159,8 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Flat scene background; author scale, not world geography."},
     {"id": "objects", "label": "Stamps and shapes", "kind": "ink",
      "note": "Author-placed artwork and drawings; not terrain or settlement data."},
+    {"id": "lighting", "label": "Lighting and atmosphere", "kind": "shade",
+     "note": "Author-placed darkness and light sources in sheet space; not simulated illumination."},
     {"id": "scene_grid", "label": "Encounter grid", "kind": "ink",
      "note": "Square or hex encounter grid and author scale, independently ordered above floors or artwork."},
     {"id": "vignette", "label": "Vignette", "kind": "shade",
@@ -735,12 +737,12 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     scene_canvas = appearance['scene']['space'] == 'local' or 'scene' in chosen or 'scene_grid' in chosen
     if scene_canvas:
         width, height = map_scene.dimensions(appearance['scene'], width)
-        if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - {'scene', 'scene_grid', 'objects', 'captions'}:
+        if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}:
             raise ValueError('Local scenes support scene paper, grid, objects and captions. Remove geographic layers or apply a world-map recipe.')
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
-    local_only = scene_canvas and not set(chosen) - {'scene', 'scene_grid', 'objects', 'captions'}
+    local_only = scene_canvas and not set(chosen) - {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}
     tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
     single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
     if local_only:
@@ -748,6 +750,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
         have['objects']['available'] = any(item['visible'] for item in appearance['objects']) or bool(appearance.get('reference') and appearance['reference']['export'])
+        have['lighting']['available'] = appearance['lighting']['enabled']
+        have['lighting']['reason'] = '' if appearance['lighting']['enabled'] else 'lighting is off'
+        have['lighting']['source'] = f"{len(appearance['lighting']['lights'])} authored light sources"
         have['captions']['available'] = bool(appearance['page_labels'])
         label_editor = dict(world='', places=[], total=0, ignored=0, hidden=0, note='Local scenes have no geographic place labels.')
     else:
@@ -775,6 +780,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             reason="add a title or caption to this composition", source="composition recipe")
         have["objects"].update(available=any(item["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
+        have["lighting"].update(available=appearance["lighting"]["enabled"],
+            reason="" if appearance["lighting"]["enabled"] else "lighting is off",
+            source=f"{len(appearance['lighting']['lights'])} authored light sources")
         edited_records, label_dropped, label_editor = cartography.label_context(source, appearance, width)
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
             sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
@@ -1640,6 +1648,8 @@ _SIMPLE_LAYERS: Dict[str, Callable[[_Window], np.ndarray]] = {
     "vignette": cartography.vignette,
 }
 
+_SIMPLE_LAYERS["lighting"] = map_lighting.render
+
 _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "coastline": _layer_coastline,
     "borders": _layer_borders,
@@ -1845,6 +1855,10 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         with open(os.path.join(out_dir, "captions.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_lettering.svg_document(manifest["appearance"], width, height))
         manifest["caption_svg"] = "captions.svg"
+    if "lighting" in layer_ids:
+        with open(os.path.join(out_dir, "lighting.svg"), "w", encoding="utf-8") as handle:
+            handle.write(map_lighting.svg_document(manifest["appearance"]["lighting"], width, height))
+        manifest["lighting_svg"] = "lighting.svg"
     from .manifest import atomic_write_json
     atomic_write_json(os.path.join(out_dir, "render_manifest.json"), manifest)
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as handle:
@@ -1874,6 +1888,7 @@ def readme(manifest: Dict[str, Any]) -> str:
         "",
         "The manifest stores the complete appearance recipe and layer order.",
         "When included, objects.svg is the editable Stamps and shapes layer only.",
+        "When included, lighting.svg is the editable lighting overlay only.",
         "captions.svg contains editable caption text. Install the referenced fonts to preserve lettering; the PNG captures its exact rendered appearance.",
         "",
         "How each field was resampled",
@@ -2115,6 +2130,7 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "object_symbols": map_objects.SYMBOLS,
         "object_defaults": map_objects.DEFAULT,
         "scene_defaults": map_scene.DEFAULT,
+        "lighting_defaults": map_lighting.DEFAULT,
         "map_styles": style_options(),
         "filters": list(cartography.FILTERS),
     }

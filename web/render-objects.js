@@ -10,6 +10,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   const isNode = typeof module !== 'undefined' && module.exports;
   const sceneTools = isNode ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
+  const lightingTools = isNode ? require('./render-lighting.js') : globalThis.AtlasRenderLighting;
   const artTools = isNode ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const paintTools = isNode ? require('./render-paint.js') : globalThis.AtlasRenderPaint;
   const transforms = isNode ? require('./render-transforms.js') : globalThis.AtlasRenderTransforms;
@@ -146,14 +147,16 @@
     const collapsedGroups = new Set();
     let groupMoveDrag=null, groupParentSource='';
     let customPivot = null, pickingPivot = false, pivotScope = '', pivotOwner = null;
-    let maskDrag = null, layerMaskDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
+    let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0, activeLayer = 'base', structureLibrary = null, artworkLibrary = null;
+    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
+    const lighting = () => studio.appearance?.lighting || lightingTools.defaults;
+    const currentLight = () => lighting().lights.find(item => item.id === activeLight);
     const chosen = () => objects().filter(item => selection.has(item.id));
     const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
     const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
@@ -173,12 +176,12 @@
     };
     const snapshot = () => ({
       document: settings(),
-      objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
-      objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
+      objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
+      objectLayers: clone(drawingLayers()), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
-    const editorContext = value => ({activeLayer: value.activeLayer, selected: value.selected,
+    const editorContext = value => ({activeLayer: value.activeLayer, activeLight: value.activeLight, selected: value.selected,
       selection: [...value.selection], groupScope: [...value.groupScope]});
-    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers(), referenceFingerprint()]);
+    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), referenceFingerprint()]);
     function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null]:null;}
 
     function listen(id, type, fn) {
@@ -198,18 +201,20 @@
       if (undo.length > 40) undo.shift();
       redo.length = 0;
     }
-    function commit() {
+    function commit(includeObjects = true) {
       stylePreview=null;
       referenceAlignment=null;
       if (node('render-arrange-status')) node('render-arrange-status').textContent='';
       if (transformDrag) finishTransform(true);
-      if (!studio.layers.includes('objects')) studio.layers.push('objects');
+      if (includeObjects && !studio.layers.includes('objects')) studio.layers.push('objects');
       signature = fingerprint();
       render(); revealSelected(); renderLayers(); changed();
     }
     function restore(value) {
       studio.appearance.scene = value.scene;
+      studio.appearance.lighting = value.lighting;
       studio.appearance.object_layers = value.objectLayers; activeLayer = value.activeLayer;
+      activeLight = value.activeLight || '';
       studio.layers = value.layers;
       studio.layerOrder = value.order;
       studio.appearance.reference = value.reference;
@@ -220,13 +225,14 @@
       selection.clear();
       value.selection.forEach(id => selection.add(id));
     }
-    function change(fn, label = 'edit artwork') {
+    function change(fn, label = 'edit artwork', includeObjects = true) {
       if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
       const before = snapshot();
       try {
         fn();
         studio.appearance.objects = validate(objects(), studio.catalog, assets());
         referenceTools.validate(studio.appearance.reference);
+        studio.appearance.lighting = lightingTools.validate(lighting());
         studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
         const existing = new Set(before.objects.map(item => item.id));
         if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
@@ -240,7 +246,7 @@
         return false;
       }
       remember(before, label);
-      commit();
+      commit(includeObjects);
       return true;
     }
     function svg(tag, attrs, parent) {
@@ -449,7 +455,9 @@
           }
         }
       }
+      if (studio.layers.includes('lighting')) lightingTools.render(svg, defs, stage, lighting(), canvasHeight());
       if (studio.layers.includes('scene_grid')) drawScene(stage);
+      if (mode() === 'light') lightingTools.handles(svg, stage, lighting(), activeLight, canvasHeight());
       if (draft.length) {
         svg(draftKind === 'polygon' ? 'polygon' : 'polyline', {points: draft.map(p => `${p.x * 10},${p.y * yScale()}`).join(' '),
           fill: draftKind === 'polygon' ? '#2879cd33' : 'none', stroke: '#2879cd', 'stroke-width': 2, 'stroke-dasharray': '4 3'}, stage);
@@ -852,6 +860,118 @@
       }, 'remove drawing layer'));
     }
 
+    const lightingPresets = {
+      warm: {enabled: true, darkness: .55, shade: '#21171a', color: '#ffc36b', radius: 18, intensity: .85, softness: .72},
+      moon: {enabled: true, darkness: .68, shade: '#10192c', color: '#9ec5ff', radius: 24, intensity: .65, softness: .85},
+      dusk: {enabled: true, darkness: .32, shade: '#34233f', color: '#ffad82', radius: 30, intensity: .5, softness: .9},
+      off: {enabled: false},
+    };
+
+    function ensureLightingLayer() {
+      if (!studio.layers.includes('lighting')) studio.layers.push('lighting');
+      if (!studio.layerOrder.includes('lighting')) {
+        const grid = studio.layerOrder.indexOf('scene_grid');
+        studio.layerOrder.splice(grid < 0 ? studio.layerOrder.length : grid, 0, 'lighting');
+      }
+    }
+
+    function renderLightingControls() {
+      if (!node('render-light-list')) return;
+      const spec = lightingTools.validate(lighting());
+      if (!spec.lights.some(item => item.id === activeLight)) activeLight = spec.lights[0]?.id || '';
+      node('render-lighting-enabled').checked = spec.enabled;
+      node('render-lighting-darkness').value = spec.darkness;
+      node('render-lighting-shade').value = spec.shade;
+      const list = node('render-light-list'); list.replaceChildren();
+      for (const item of spec.lights) {
+        const option = doc.createElement('option'); option.value = item.id;
+        option.textContent = `${item.name} · ${item.radius}% radius`;
+        list.append(option);
+      }
+      list.value = activeLight;
+      const item = currentLight(), keys = ['name', 'color', 'x', 'y', 'radius', 'intensity', 'softness'];
+      for (const key of keys) {
+        const control = node(`render-light-${key}`); control.disabled = !item;
+        if (item) control.value = item[key];
+      }
+      node('btn-light-duplicate').disabled = !item || spec.lights.length >= lightingTools.maxLights;
+      node('btn-light-remove').disabled = !item;
+      node('btn-light-apply').disabled = !item;
+      node('btn-light-add').disabled = spec.lights.length >= lightingTools.maxLights;
+      const state = spec.enabled ? 'Lighting is on' : 'Lighting is off';
+      node('render-lighting-status').textContent = `${state} · ${spec.lights.length} / ${lightingTools.maxLights} light sources.${item ? ` Selected: ${item.name}.` : ' Add a light, or choose a mood that starts one for you.'} Choose Place or move a light under All canvas tools to work directly on the map.`;
+    }
+
+    function editLighting(fn, label) {
+      cancelDrawing();
+      return change(() => {
+        const spec = clone(lightingTools.validate(lighting()));
+        fn(spec);
+        studio.appearance.lighting = lightingTools.validate(spec);
+        if (studio.appearance.lighting.enabled) ensureLightingLayer();
+      }, label, false);
+    }
+
+    function addLightAt(x = 50, y = 50, label = 'add light source') {
+      if (lighting().lights.length >= lightingTools.maxLights) {
+        message(`A lighting rig can contain up to ${lightingTools.maxLights} light sources.`);
+        return;
+      }
+      const id = crypto.randomUUID();
+      editLighting(spec => {
+        spec.enabled = true;
+        spec.lights.push({...lightingTools.lightDefaults, id, name: `Light ${spec.lights.length + 1}`,
+          x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10});
+        activeLight = id;
+      }, label);
+    }
+
+    function initLighting() {
+      listen('render-light-list', 'change', event => { activeLight = event.target.value; renderLightingControls(); draw(); });
+      listen('render-lighting-enabled', 'change', event => editLighting(spec => { spec.enabled = event.target.checked; },
+        event.target.checked ? 'turn on scene lighting' : 'turn off scene lighting'));
+      for (const key of ['darkness', 'shade']) listen(`render-lighting-${key}`, 'change', event => editLighting(
+        spec => { spec[key] = event.target.type === 'number' ? Number(event.target.value) : event.target.value; },
+        'change scene atmosphere'));
+      listen('btn-lighting-preset', 'click', () => {
+        const preset = lightingPresets[node('render-lighting-preset').value];
+        editLighting(spec => {
+          spec.enabled = preset.enabled;
+          if (!preset.enabled) return;
+          spec.darkness = preset.darkness; spec.shade = preset.shade;
+          if (!spec.lights.length) {
+            const id = crypto.randomUUID(); activeLight = id;
+            spec.lights.push({...lightingTools.lightDefaults, id, name: 'Key light', color: preset.color,
+              radius: preset.radius, intensity: preset.intensity, softness: preset.softness});
+          }
+        }, preset.enabled ? `apply ${node('render-lighting-preset').selectedOptions[0].textContent.toLowerCase()} lighting` : 'turn off scene lighting');
+      });
+      listen('btn-light-add', 'click', () => addLightAt());
+      listen('btn-light-duplicate', 'click', () => {
+        const item = currentLight(); if (!item || lighting().lights.length >= lightingTools.maxLights) return;
+        const id = crypto.randomUUID();
+        editLighting(spec => {
+          const source = spec.lights.find(value => value.id === item.id);
+          spec.lights.push({...source, id, name: `${source.name} copy`, x: clamp(source.x + 3, 0, 100), y: clamp(source.y + 3, 0, 100)});
+          activeLight = id;
+        }, 'duplicate light source');
+      });
+      listen('btn-light-remove', 'click', () => {
+        const item = currentLight(); if (!item) return;
+        editLighting(spec => { spec.lights = spec.lights.filter(value => value.id !== item.id); activeLight = spec.lights[0]?.id || ''; }, 'remove light source');
+      });
+      listen('btn-light-apply', 'click', () => {
+        const item = currentLight(); if (!item) return;
+        editLighting(spec => {
+          const target = spec.lights.find(value => value.id === item.id);
+          for (const key of ['name', 'color', 'x', 'y', 'radius', 'intensity', 'softness']) {
+            const control = node(`render-light-${key}`);
+            target[key] = control.type === 'number' ? Number(control.value) : control.value;
+          }
+        }, 'edit light source');
+      });
+    }
+
     function renderArt() {
       const list = node('render-art-list'), search = node('render-art-search').value.toLowerCase();
       const used = artTools.usedIds(objects());
@@ -970,6 +1090,7 @@
       if (!studio.appearance) return;
       if (context) {
         activeLayer = context.activeLayer;
+        activeLight = context.activeLight || '';
         selected = context.selected;
         selection.clear();
         for (const id of context.selection || []) selection.add(id);
@@ -999,8 +1120,8 @@
         node('render-art-snap-status').textContent='';node('render-object-art-snap').checked=false;
         transformDrag = null; transformStatus('');
         if(node('render-arrange-status'))node('render-arrange-status').textContent='';
-        draft = []; drag = null; maskDrag = null; layerMaskDrag = null; listPage = 0;
-        clearStructure(); activeLayer = 'base';
+        draft = []; drag = null; maskDrag = null; layerMaskDrag = null; lightDrag = null; listPage = 0;
+        clearStructure(); activeLayer = 'base'; activeLight = '';
         node('render-art-status').textContent = '';
         if (node('render-object-search')) node('render-object-search').value = '';
         if (node('render-object-filter')) node('render-object-filter').value = 'all';
@@ -1027,6 +1148,7 @@
       for (const id of selection) if (!ids.has(id)) selection.delete(id);
       if (selected && !selection.size) selection.add(selected);
       renderDrawingLayers();
+      renderLightingControls();
       renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
@@ -1100,6 +1222,7 @@
     }
 
     function cancelDrawing() {
+      if (lightDrag) finishLightDrag(lightDrag.id, true);
       cancelMask();
       cancelLayerMask();
       draft = [];
@@ -1444,13 +1567,44 @@
       }
     }
 
+    function startLightDrag(event, item) {
+      activeLight = item.id;
+      lightDrag = {id: event.pointerId, before: snapshot(), item, moved: false};
+      renderLightingControls();
+      canvas().setPointerCapture(event.pointerId);
+      draw();
+    }
+
+    function moveLight(p, id) {
+      if (!lightDrag || lightDrag.id !== id) return;
+      const x = Math.round(p.x * 10) / 10, y = Math.round(p.y * 10) / 10;
+      if (lightDrag.item.x === x && lightDrag.item.y === y) return;
+      lightDrag.item.x = x; lightDrag.item.y = y; lightDrag.moved = true;
+      renderLightingControls(); scheduleDraw();
+    }
+
+    function finishLightDrag(id, cancel) {
+      if (!lightDrag || lightDrag.id !== id) return;
+      const pending = lightDrag; lightDrag = null;
+      if (cancel) {
+        restore(pending.before); signature = fingerprint(); render(); return;
+      }
+      try {
+        studio.appearance.lighting = lightingTools.validate(lighting());
+        if (pending.moved) { remember(pending.before, 'move light source'); commit(false); }
+        else { renderLightingControls(); draw(); }
+      } catch (error) {
+        restore(pending.before); signature = fingerprint(); render(); message(error.message);
+      }
+    }
+
     function onPointerDown(event) {
       event.preventDefault();
       event.stopPropagation();
       if (event.button !== 0 || !studio.appearance) return;
       canvas().focus?.({preventScroll:true});
       if(stylePreview){cancelStylePreview();return;}
-      if (transformDrag || drag || maskDrag || layerMaskDrag) return;
+      if (transformDrag || drag || maskDrag || layerMaskDrag || lightDrag) return;
       if(referenceAlignment){chooseReferencePoint(transformPoint(event));return;}
       if(placingReference){const at=transformPoint(event);placingReference=false;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(studio.appearance.reference),x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)};});return;}
       if(pickingPivot){const at=transformPoint(event);setPivot({x:clamp(at.x/10,0,100),y:clamp(at.y/yScale(),0,100)});return;}
@@ -1458,6 +1612,12 @@
       const grip = event.target.closest('[data-transform-handle]');
       if (grip && mode() === 'select') { startTransform(event,grip); return; }
       const p = point(event), tool = mode();
+      if (tool === 'light') {
+        const id = event.target.closest('[data-light-id]')?.dataset.lightId;
+        const item = lighting().lights.find(value => value.id === id);
+        if (item) startLightDrag(event, item); else addLightAt(p.x, p.y, 'place light source');
+        return;
+      }
       if (tool === 'structure') {
         placeStructure(p.x, p.y);
         return;
@@ -1515,8 +1675,9 @@
     function onPointerMove(event) {
       event.stopPropagation();
       if (transformDrag) { moveTransform(event); return; }
-      if (!maskDrag && !layerMaskDrag && !drawing && !drag) return;
+      if (!maskDrag && !layerMaskDrag && !lightDrag && !drawing && !drag) return;
       const p = point(event);
+      if (lightDrag) { moveLight(p, event.pointerId); return; }
       if (layerMaskDrag) {
         moveLayerMask(p, event.pointerId);
         return;
@@ -1560,6 +1721,7 @@
     function endDrag(event, cancel = false) {
       event.stopPropagation();
       if (transformDrag) { if(transformDrag.id===event.pointerId) finishTransform(cancel); return; }
+      if (lightDrag) { finishLightDrag(event.pointerId, cancel); return; }
       if (maskDrag) {
         finishMask(event.pointerId, cancel);
         return;
@@ -1597,9 +1759,21 @@
     }
 
     function onKeyDown(event) {
-      if(drag){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();endDrag({pointerId:drag.id,stopPropagation(){}},true);}return;}
+      if(drag||lightDrag){const active=drag||lightDrag;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();endDrag({pointerId:active.id,stopPropagation(){}},true);}return;}
       // The canvas is focusable: the pointer tools have keyboard equivalents.
       if (event.ctrlKey || event.metaKey || event.altKey || !studio.appearance) return;
+      const lightHandle = event.target.closest?.('[data-light-id]');
+      if (lightHandle && mode() === 'light') {
+        const item = lighting().lights.find(value => value.id === lightHandle.dataset.lightId);
+        const delta = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+        if (item && delta) {
+          const step = event.shiftKey ? 2 : .5;
+          activeLight = item.id;
+          editLighting(spec => { const target = spec.lights.find(value => value.id === item.id); target.x = clamp(target.x + delta[0] * step, 0, 100); target.y = clamp(target.y + delta[1] * step, 0, 100); }, 'move light source');
+        } else if (item && (event.key === 'Enter' || event.key === ' ')) { activeLight = item.id; renderLightingControls(); draw(); }
+        else return;
+        event.preventDefault(); event.stopPropagation(); return;
+      }
       if(stylePreview){if(event.key==='Escape'){event.preventDefault();event.stopPropagation();cancelStylePreview();}return;}
       if (transformDrag) {
         if (event.key === 'Escape') { finishTransform(true);event.preventDefault();event.stopPropagation(); }
@@ -1641,7 +1815,7 @@
       const arrows = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]};
       if (event.key === 'Escape') {
         if (mode() === 'structure') { node('render-object-mode').value = 'select'; structureStatus(); event.preventDefault(); event.stopPropagation(); return; }
-        if (!draft.length && !drawing && !maskDrag && !layerMaskDrag) return;
+        if (!draft.length && !drawing && !maskDrag && !layerMaskDrag && !lightDrag) return;
         cancelDrawing();
       } else if (event.key === 'Enter') {
         if (!draft.length) return;
@@ -1942,7 +2116,7 @@
         message(`This layout would exceed ${MAX_OBJECTS} objects.`);
         return;
       }
-      const sceneLayers = ['scene', 'objects', 'scene_grid', 'captions'];
+      const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
       change(() => {
         objects().push(...layout.map(item => groupTools.assign({...item, layer: activeLayer},[...groupScope,...groupTools.path(item)])));
         studio.appearance.scene.space = 'local';
@@ -1969,6 +2143,7 @@
         onUse: useLibraryArtwork, confirm: requestConfirmation});
       artworkLibrary.init();
       initDrawingLayers();
+      initLighting();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());
@@ -2201,12 +2376,12 @@
       listen('render-object-canvas', 'pointerup', event => endDrag(event));
       listen('render-object-canvas', 'pointercancel', event => endDrag(event, true));
       listen('render-object-canvas', 'keydown', onKeyDown);
-      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId||maskDrag?.id===event.pointerId||layerMaskDrag?.id===event.pointerId)endDrag(event,true); });
+      listen('render-object-canvas', 'lostpointercapture', event => { if(transformDrag?.id===event.pointerId) finishTransform(true); if(drag?.id===event.pointerId||maskDrag?.id===event.pointerId||layerMaskDrag?.id===event.pointerId||lightDrag?.id===event.pointerId)endDrag(event,true); });
     }
 
     function dispose() {
       transformDrag = null;
-      maskDrag = null; layerMaskDrag = null;
+      maskDrag = null; layerMaskDrag = null; lightDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
       copiedStyle=null;stylePreview=null;
