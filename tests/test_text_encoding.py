@@ -28,6 +28,11 @@ def _literal_mode(call: ast.Call, position: int, default: str | None) -> str | N
     return default
 
 
+def _looks_like_mode(value: str) -> bool:
+    """A file mode is a short run of mode letters, not a path."""
+    return bool(value) and len(value) <= 3 and set(value) <= set("rwxab+t")
+
+
 def _has_keyword(call: ast.Call, name: str) -> bool:
     return any(keyword.arg == name for keyword in call.keywords)
 
@@ -51,8 +56,13 @@ def _implicit_text_accesses(path: Path) -> list[str]:
         ):
             # Path.open has its mode in position zero.  Restrict this check to
             # literal modes so Image.open and webbrowser.open are not mistaken
-            # for filesystem text access.
+            # for filesystem text access -- and to strings that are actually
+            # modes, because ZipFile.open takes a *member name* there and
+            # always returns bytes, so reading "word/document.xml" as a mode
+            # reported a binary read as an undeclared text one.
             mode = _literal_mode(node, 0, None)
+            if mode is not None and not _looks_like_mode(mode):
+                mode = None
             if mode is not None:
                 label = "Path.open"
         elif isinstance(node.func, ast.Attribute) and node.func.attr == "write_text":

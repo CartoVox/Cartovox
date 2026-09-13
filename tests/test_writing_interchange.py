@@ -167,6 +167,143 @@ def test_chapter_detection_preserves_front_matter_and_named_sections():
     assert sections[1]["markdown"] == "THE ARRIVAL\n\nMara came ashore.\n"
 
 
+def _novel_docx(headings: list[str], *, styled: bool, words: int = 400) -> bytes:
+    """A DOCX novel: a title, a prologue, numbered chapters, an epilogue."""
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+    def paragraph(text: str, style: str | None = None) -> str:
+        props = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+        return (f"<w:p>{props}<w:r><w:t xml:space=\"preserve\">"
+                f"{text}</w:t></w:r></w:p>")
+
+    prose = " ".join(["the tide came in over the salt road again"] * (words // 8))
+    head = "Heading1" if styled else None
+    body = [paragraph("Salt Roads", "Title" if styled else None)]
+    for title in ["Prologue", *headings, "Epilogue"]:
+        body.append(paragraph(title, head))
+        body.append(paragraph(prose))
+    document = (f'<w:document xmlns:w="{W}"><w:body>'
+                + "".join(body) + "</w:body></w:document>")
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml",
+                         '<Types xmlns="http://schemas.openxmlformats.org/'
+                         'package/2006/content-types"><Default Extension="xml"'
+                         ' ContentType="application/xml"/></Types>')
+        archive.writestr("_rels/.rels",
+                         '<Relationships xmlns="http://schemas.openxmlformats.'
+                         'org/package/2006/relationships"/>')
+        archive.writestr("word/document.xml", document)
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize("scheme", [
+    ["1", "2", "3", "4"],
+    ["One", "Two", "Three", "Four"],
+    ["1.", "2.", "3.", "4."],
+    ["I", "II", "III", "IV"],
+    ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"],
+    ["CHAPTER ONE", "CHAPTER TWO", "CHAPTER THREE", "CHAPTER FOUR"],
+    ["Part 1", "Part 2", "Part 3", "Part 4"],
+])
+@pytest.mark.parametrize("styled", [True, False])
+def test_a_novel_splits_however_it_numbers_its_chapters(scheme, styled):
+    # The reported fault: a book with a prologue, chapters numbered with bare
+    # numerals, and an epilogue came back as three sections, the middle one
+    # holding eighty-five thousand words. The named-section pattern matched
+    # two lines, so the branch that would have found the other thirty never
+    # ran. Every scheme below is one a published novel actually uses.
+    sections = prepare_writing_file(
+        _novel_docx(scheme, styled=styled), "Salt Roads.docx",
+        "scrivener")["sections"]
+    titles = [row["title"] for row in sections]
+    assert titles.count("Prologue") == 1 and titles.count("Epilogue") == 1, titles
+    # Prologue, the scheme's four chapters, epilogue -- and nothing merged.
+    assert len(titles) - titles.index("Prologue") == 6, titles
+    longest = max(len(row["markdown"].split()) for row in sections)
+    assert longest < 1_000, f"one section swallowed the book: {titles}"
+
+
+def test_a_heavily_edited_novel_is_not_refused_for_its_markup(tmp_path):
+    # Word splits an edited manuscript into one run per word and stamps each
+    # with revision ids, so a perfectly ordinary novel carries several times
+    # its own length in markup. The import used to weigh that markup and call
+    # the book too large.
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    runs = "".join(
+        f'<w:r w:rsidR="00{index:06X}"><w:rPr><w:rFonts w:ascii="Garamond"/>'
+        '<w:sz w:val="24"/><w:lang w:val="en-GB"/></w:rPr>'
+        f'<w:t xml:space="preserve">word{index} </w:t></w:r>'
+        for index in range(70_000))
+    document = (f'<w:document xmlns:w="{W}"><w:body><w:p>{runs}</w:p>'
+                "</w:body></w:document>")
+    assert len(document) > 9 * 1024 * 1024, "the fixture must exceed the old cap"
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("_rels/.rels", "<Relationships/>")
+        archive.writestr("word/document.xml", document)
+    raw = stream.getvalue()
+    assert len(raw) < 2 * 1024 * 1024, "and still be a small file on disk"
+
+    prepared = prepare_writing_file(raw, "Book Two.docx", "scrivener")
+    assert "word69999" in prepared["markdown"]
+
+
+@pytest.mark.parametrize("styled", [True, False])
+def test_chapters_named_for_their_viewpoint_are_found(styled):
+    # The reported manuscript: chapters are not called "Chapter 1", they are
+    # called "Nazar I" and "Cherri I", each viewpoint numbered separately.
+    # Nothing that looks for the word "chapter", or for a bare numeral, comes
+    # anywhere near those.
+    seen: dict[str, int] = {}
+    headings = []
+    for name in ["Nazar", "Cherri"] * 4:
+        seen[name] = seen.get(name, 0) + 1
+        headings.append(f"{name} {['', 'I', 'II', 'III', 'IV'][seen[name]]}")
+    sections = prepare_writing_file(
+        _novel_docx(headings, styled=styled), "Salt Roads.docx",
+        "scrivener")["sections"]
+    titles = [row["title"] for row in sections]
+    assert "Nazar I" in titles and "Cherri IV" in titles, titles
+    assert len(titles) - titles.index("Prologue") == 10, titles
+    assert max(len(row["markdown"].split()) for row in sections) < 1_000
+
+
+def test_a_repeated_line_of_dialogue_is_not_a_viewpoint_scheme():
+    # The viewpoint rule keys on shape, so it has to refuse prose that happens
+    # to share it. A name needs a number after it and the numbers have to
+    # count up, which dialogue does not do.
+    prose = "She waited by the water for a long time and said nothing."
+    text = "\n\n".join([prose, "Nazar I", prose, "Cherri", prose, "Nazar",
+                        prose, "Yes", prose])
+    assert len(split_writing_chapters(text, "Book.md")) == 1
+
+
+def test_a_pdf_page_number_is_not_a_chapter():
+    # Page numbers are the trap a bare-numeral scheme walks into: they ascend
+    # perfectly and there are hundreds of them. What separates them from
+    # chapters is that chapters are thousands of words apart.
+    pages = []
+    for number in range(1, 12):
+        pages.append(f"{number}")
+        pages.append("She walked on through the rain and said nothing at all.")
+    sections = split_writing_chapters("\n\n".join(pages), "Book.pdf")
+    assert len(sections) == 1, [row["title"] for row in sections]
+
+
+def test_repeated_chapter_titles_stay_separate_chapters():
+    # Preferring the last occurrence of every title -- the old way of dropping
+    # a contents page -- deleted real boundaries from any book whose chapters
+    # share a name, and books do that all the time.
+    prose = "She waited by the water for a long time."
+    text = "\n\n".join(
+        line for title in ["Mara", "Jon", "Mara", "Jon", "Mara"]
+        for line in (f"# {title}", prose))
+    titles = [row["title"] for row in split_writing_chapters(text, "Book.md")]
+    assert titles == ["Mara", "Jon", "Mara", "Jon", "Mara"]
+
+
 def test_chapter_detection_does_not_turn_contents_entries_into_empty_chapters():
     sections = split_writing_chapters(
         "CONTENTS\nChapter One 3\nChapter Two 9\n\nCHAPTER ONE\n\nFirst.\n\n"

@@ -20,8 +20,13 @@ MAX_NOTES_CHARS = 8_000
 MAX_DETAIL_CHARS = 160
 MAX_LABELS = 12
 MAX_LABEL_CHARS = 40
-MAX_CHAPTER_BYTES = 4 * 1024 * 1024
-MAX_CHAPTER_BATCH = 500
+# A chapter is normally a few thousand words. These ceilings are here so a
+# runaway paste cannot fill a disk, not to have an opinion about length: the
+# four-megabyte one used to refuse a whole book arriving as a single chapter,
+# which is exactly what an import does when it cannot find the chapter breaks
+# -- the author met two failures at once and only the second one spoke.
+MAX_CHAPTER_BYTES = 48 * 1024 * 1024
+MAX_CHAPTER_BATCH = 5_000
 MAX_TARGET_WORDS = 10_000_000
 STATUSES = ("outline", "draft", "revising", "done")
 DEFAULT_STATUS = "draft"

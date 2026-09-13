@@ -165,6 +165,31 @@
       status.classList?.toggle?.('is-error', isError);
     }
 
+    /* What the import found, before it writes anything. The chapter list is
+       the part that matters: a book that came apart wrongly is obvious in it
+       at a glance, where after the fact it is an editor full of the wrong
+       chapters and a long walk back. */
+    function confirmImport(file, plan, intoBook) {
+      const chapters = Array.isArray(plan.chapters) ? plan.chapters : [];
+      const count = Number(plan.chapter_count) || chapters.length;
+      const words = Number(plan.word_count) || 0;
+      const shown = chapters.slice(0, 8).map(
+        row => `  ${row.title} · ${Number(row.words).toLocaleString()} words`);
+      if (count > shown.length) shown.push(`  … and ${count - shown.length} more`);
+      const destination = intoBook
+        ? `It is added to “${intoBook.title}”, after the chapter you have open.`
+        : `They go into a new book of their own.`;
+      return requestConfirmation({
+        eyebrow: 'Import writing',
+        title: count === 1
+          ? `One chapter from ${file.name}`
+          : `${count} chapters from ${file.name}`,
+        description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
+          + `${destination} The original file is kept in the world either way.`,
+        confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
+      });
+    }
+
     async function importChapter(file) {
       const book = currentBook();
       if (!view.worldId || !file) return null;
@@ -176,17 +201,35 @@
         if (!await flush()) return null;
         const dataUrl = await writingFileData(file);
         const title = String(file.name || 'Imported writing').replace(/\.(?:pdf|docx|markdown|md|opml|rtf|txt)$/i, '');
-        const result = await api(
-          `/api/worlds/${encodeURIComponent(view.worldId)}/writing/import`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              source: 'scrivener', filename: file.name, data_url: dataUrl,
-              book: book?.id || null, chapter_title: title,
-              create_book: !book, book_title: title,
-              after: book ? (view.chapter?.chapter || null) : null,
-            }),
-          });
+        const endpoint = `/api/worlds/${encodeURIComponent(view.worldId)}/writing/import`;
+        const send = extra => api(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            source: 'scrivener', filename: file.name, data_url: dataUrl,
+            chapter_title: title, book_title: title, ...extra,
+          }),
+        });
+
+        setImportStatus(`Reading ${file.name}…`);
+        const looked = await send({ preview: true });
+        if (!looked.ok) throw new Error(looked.body?.error || 'Writing import failed.');
+        const plan = looked.body?.preview || {};
+        // A file that comes apart into chapters is a book, and goes into one
+        // of its own. Only a single chapter joins whatever is already open —
+        // otherwise importing a sequel poured it into its predecessor, and
+        // said nothing about having done so.
+        const wholeBook = !book || (plan.chapter_count || 1) > 1;
+        if (!await confirmImport(file, plan, wholeBook ? null : book)) {
+          setImportStatus('Import cancelled; nothing was changed.');
+          return null;
+        }
+        setImportStatus(`Importing ${file.name}…`);
+        const result = await send({
+          book: wholeBook ? null : book.id,
+          create_book: wholeBook,
+          after: wholeBook ? null : (view.chapter?.chapter || null),
+        });
         if (!result.ok) throw new Error(result.body?.error || 'Writing import failed.');
         applyManuscript(result.body.manuscript);
         if (result.body.book) view.bookId = result.body.book;
