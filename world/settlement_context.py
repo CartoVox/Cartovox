@@ -141,11 +141,14 @@ def layout_suggestion(seed, population, evidence):
     """Stable design variety, biased by regional evidence rather than city tier alone."""
     rough = (evidence.get('regional_relief_m') or 0) > 300
     river = bool(evidence.get('is_river'))
-    options = [('organic','organic',6), ('twin','organic',3),
-               ('elongated','roadside',4 if rough or river else 2),
-               ('elongated','organic',5 if rough else 2),
-               ('round','radial',1 if rough else 2),
-               ('rectangular','grid',1 if rough else 3 if population>1000 else 1)]
+    lake = bool(evidence.get('lake'))
+    near_ocean = (evidence.get('nearest_surface_water') or {}).get('ocean') or {}
+    waterside = river or lake or near_ocean.get('cell_distance_km') == 0
+    options = [('organic','organic',6), ('clustered','organic',5),
+               ('twin','organic',2), ('elongated','roadside',4 if rough else 2),
+               ('hillside','organic',6 if rough else 1),
+               ('waterside','organic',7 if waterside else 1),
+               ('clustered','radial',2), ('organic','grid',2 if population>1000 else 1)]
     roll = int.from_bytes(hashlib.sha256(f'layout:{seed}'.encode()).digest()[:4],'big') / 2**32 * sum(v[2] for v in options)
     for shape, pattern, weight in options:
         roll -= weight

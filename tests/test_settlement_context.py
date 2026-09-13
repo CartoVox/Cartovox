@@ -102,8 +102,12 @@ def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
     from world.settlement_context import layout_suggestion
     flat=[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
     rough=[layout_suggestion(seed,12000,{'regional_relief_m':800,'is_river':1}) for seed in range(200)]
-    assert len(set(shape for shape,_ in flat))==5
+    assert len(set(shape for shape,_ in flat))>=5
     assert len(set(pattern for _,pattern in flat))==4
-    assert Counter(shape for shape,_ in rough)['elongated']>Counter(shape for shape,_ in flat)['elongated']
-    assert Counter(shape for shape,_ in flat)['rectangular']<100
+    terrain_shapes = {'elongated','hillside','waterside'}
+    assert sum(Counter(shape for shape,_ in rough)[shape] for shape in terrain_shapes) \
+        > sum(Counter(shape for shape,_ in flat)[shape] for shape in terrain_shapes)
+    assert Counter(shape for shape,_ in rough)['hillside']>Counter(shape for shape,_ in flat)['hillside']
+    assert Counter(shape for shape,_ in rough)['waterside']>Counter(shape for shape,_ in flat)['waterside']
+    assert not {shape for shape,_ in flat+rough}&{'rectangular','round'}
     assert flat==[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]

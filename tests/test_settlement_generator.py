@@ -132,6 +132,31 @@ recipe.skin.glyphs.house[0].fill='url(https://example.com/x)';assert.match((awai
 """)
 
 
+def test_city_perimeters_grow_from_seeded_districts_instead_of_regular_templates():
+    worker("""
+import {chooseSettlementShape,settlementBoundary} from './web/atlas-settlement-shape.js';
+const seeded=seed=>{let value=seed>>>0;return()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};};
+const families=new Set();
+for(let seed=1;seed<=80;seed++)families.add(chooseSettlementShape({shape:'auto',waterSystem:{surface:seed%3?'river':'none'},worldContext:{evidence:{regional_relief_m:seed%4?640:20}}},seed%5?'organic':'radial',seeded(Math.imul(seed,2654435761))));
+assert.ok(families.size>=6,[...families]);assert.ok(!families.has('round'));assert.ok(!families.has('rectangular'));
+const boundaries=[];
+for(const [index,shape] of ['organic','clustered','elongated','waterside','hillside','twin'].entries()){
+ const points=settlementBoundary(100,shape,seeded(90+index),{rotation:.4,worldContext:{evidence:{uphill_angle_rad:1.7}},waterSystem:{surface:'river',bearingDeg:35}}),radii=points.map(([x,y])=>Math.hypot(x,y));
+ assert.equal(points.length,48);assert.ok(Math.max(...radii)/Math.min(...radii)>1.16,shape);boundaries.push(JSON.stringify(points));
+}
+assert.equal(new Set(boundaries).size,boundaries.length);
+recipe.engine='city';recipe.settlement.population=2400;recipe.shape='auto';recipe.layout='organic';
+const grown=await generate();assert.equal(grown.source.geojson.metadata.boundary_model,'district-growth-front');
+const clearing=grown.semantic.features.find(f=>f.properties.role==='town-clearing');assert.ok(clearing.geometry.coordinates[0].length>=49);
+for(const shape of ['organic','clustered','elongated','waterside','hillside','twin']){
+ recipe.shape=shape;const result=await generate(),capacity=result.source.geojson.metadata.building_capacity;
+ assert.equal(result.source.geojson.metadata.boundary_model,'district-growth-front',shape);
+ assert.ok(capacity.placed/capacity.target>=.8,`${shape}: ${capacity.placed}/${capacity.target}`);
+}
+recipe.shape='rectangular';const planned=await generate();assert.equal(planned.source.geojson.metadata.boundary_model,'planned-perimeter');
+""")
+
+
 def test_native_buildings_avoid_water_and_keep_stable_geometry_on_view_changes():
     worker("""
 recipe.settlement.population=500;recipe.settlement.coastlineGeometry=[[{x:30,y:-2000},{x:2000,y:-2000},{x:2000,y:2000},{x:30,y:2000}]];
