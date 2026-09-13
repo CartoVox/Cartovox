@@ -21,6 +21,7 @@ from .base import (
     SCHEMA_VERSION,
     W_NS,
 )
+from ..writing_interchange import INLINE_MARKDOWN_RE, inline_markdown
 from .figures import figure_options, is_figure_path
 from . import storage
 from .storage import _book_dir, _inside, _load_manifest, _novels_root
@@ -73,23 +74,25 @@ def _book_pages(book_dir: str, manifest: dict[str, Any]) -> list[dict[str, Any]]
     return pages
 
 
-_INLINE_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`)")
+#: Kept under its old name for the package surface; the one definition lives
+#: in `writing_interchange`, where every writer of a word-processor file
+#: reaches it.
+_INLINE_RE = INLINE_MARKDOWN_RE
 
 
 def _docx_runs(text: str) -> str:
-    """Bold, italic and code from the Markdown line, as Word runs."""
+    """Bold, italic and code from the Markdown line, as Word runs.
+
+    The split lives in `writing_interchange` so the book export and the two
+    world transfers all read a line the same way; they used to disagree, and
+    the transfers simply typed the asterisks out.
+    """
     runs = []
-    for part in _INLINE_RE.split(text):
-        if not part:
-            continue
-        props = ""
-        content = part
-        if part.startswith("**") and part.endswith("**") and len(part) > 4:
-            props, content = "<w:rPr><w:b/></w:rPr>", part[2:-2]
-        elif (part.startswith("*") and part.endswith("*") or part.startswith("_") and part.endswith("_")) and len(part) > 2:
-            props, content = "<w:rPr><w:i/></w:rPr>", part[1:-1]
-        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
-            props, content = '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/></w:rPr>', part[1:-1]
+    for content, bold, italic, code in inline_markdown(text):
+        props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
+        if code:
+            props += '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>'
+        props = f"<w:rPr>{props}</w:rPr>" if props else ""
         runs.append(f'<w:r>{props}<w:t xml:space="preserve">{html.escape(content, quote=False)}</w:t></w:r>')
     return "".join(runs)
 

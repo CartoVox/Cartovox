@@ -158,6 +158,35 @@ def _archive_name(index: int, page: dict) -> str:
     return f"pages/{index:03d}-{source or 'page.md'}"
 
 
+#: Inline markdown emphasis, in the order a line has to be split on it.
+INLINE_MARKDOWN_RE = re.compile(r"(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`)")
+
+
+def inline_markdown(text: str) -> list[tuple[str, bool, bool, bool]]:
+    """A markdown line as `(text, bold, italic, code)` pieces.
+
+    One definition, used by everything that writes a word-processor file.
+    The book export had its own and the two world transfers had none at all,
+    so a page of notes left Atlas with `*its emphasis*` spelled out in
+    asterisks -- the same loss the import used to inflict, in the other
+    direction.
+    """
+    pieces: list[tuple[str, bool, bool, bool]] = []
+    for part in INLINE_MARKDOWN_RE.split(str(text or "")):
+        if not part:
+            continue
+        if part.startswith("**") and part.endswith("**") and len(part) > 4:
+            pieces.append((part[2:-2], True, False, False))
+        elif ((part.startswith("*") and part.endswith("*")
+               or part.startswith("_") and part.endswith("_")) and len(part) > 2):
+            pieces.append((part[1:-1], False, True, False))
+        elif part.startswith("`") and part.endswith("`") and len(part) > 2:
+            pieces.append((part[1:-1], False, False, True))
+        else:
+            pieces.append((part, False, False, False))
+    return pieces
+
+
 def _rtf_escape(text: str) -> str:
     parts = []
     for char in text:
@@ -174,6 +203,18 @@ def _rtf_escape(text: str) -> str:
     return "".join(parts)
 
 
+def _rtf_inline(text: str) -> str:
+    """One markdown line as RTF, with its emphasis carried rather than typed."""
+    out = []
+    for piece, bold, italic, code in inline_markdown(text):
+        opening = ("\\b " if bold else "") + ("\\i " if italic else "") \
+            + ("\\f1 " if code else "")
+        closing = ("\\b0 " if bold else "") + ("\\i0 " if italic else "") \
+            + ("\\f0 " if code else "")
+        out.append(opening + _rtf_escape(piece) + closing)
+    return "".join(out)
+
+
 def _combined_rtf(pages: Iterable[dict]) -> bytes:
     body = [r"{\rtf1\ansi\deff0{\fonttbl{\f0 Georgia;}{\f1 Menlo;}}"]
     for page in pages:
@@ -183,7 +224,7 @@ def _combined_rtf(pages: Iterable[dict]) -> bytes:
             if line.startswith("#"):
                 body.append(r"\b " + _rtf_escape(clean) + r"\b0\par ")
             else:
-                body.append(_rtf_escape(clean) + r"\par ")
+                body.append(_rtf_inline(clean) + r"\par ")
     body.append("}")
     return "".join(body).encode("ascii", errors="strict")
 
@@ -210,15 +251,23 @@ def _opml(pages: Iterable[dict]) -> bytes:
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
-def _docx_paragraph(text: str, style: str = "") -> str:
+def _docx_paragraph(text: str, style: str = "", *, emphasis: bool = True) -> str:
     props = (f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else "")
     runs = []
     for index, line in enumerate(str(text).split("\n")):
         if index:
             runs.append("<w:r><w:br/></w:r>")
-        runs.append(
-            '<w:r><w:t xml:space="preserve">'
-            + html.escape(line, quote=False) + "</w:t></w:r>")
+        pieces = (inline_markdown(line) if emphasis
+                  else [(line, False, False, False)])
+        for piece, bold, italic, code in pieces:
+            run_props = ("<w:b/>" if bold else "") + ("<w:i/>" if italic else "")
+            if code:
+                run_props += ('<w:rFonts w:ascii="Courier New" '
+                              'w:hAnsi="Courier New"/>')
+            run_props = f"<w:rPr>{run_props}</w:rPr>" if run_props else ""
+            runs.append(
+                f'<w:r>{run_props}<w:t xml:space="preserve">'
+                + html.escape(piece, quote=False) + "</w:t></w:r>")
     return f"<w:p>{props}{''.join(runs)}</w:p>"
 
 
@@ -227,7 +276,7 @@ def _combined_docx(pages: Iterable[dict]) -> bytes:
     for page_index, page in enumerate(pages):
         if page_index:
             paragraphs.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
-        paragraphs.append(_docx_paragraph(page["title"], "Title"))
+        paragraphs.append(_docx_paragraph(page["title"], "Title", emphasis=False))
         for line in page["markdown"].splitlines():
             heading = re.match(r"^(#{1,6})\s+(.+)$", line)
             if heading:
