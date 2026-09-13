@@ -12,6 +12,7 @@ from pypdf import PdfReader, PdfWriter
 
 from world.writing_interchange import (
     _combined_docx,
+    _rtf_to_markdown,
     decode_data_url,
     export_writing_bundle,
     import_writing_file,
@@ -113,6 +114,35 @@ def test_ellipsus_transfer_has_valid_docx_and_individual_markdown(tmp_path):
     text = "".join(root.itertext())
     assert "Test World" in text
     assert "My draft" in text
+
+
+def test_world_transfers_carry_emphasis_rather_than_typing_it_out(tmp_path):
+    # The book export had always converted emphasis; these two never had, so a
+    # page of notes left Atlas with `*its emphasis*` spelled out in asterisks
+    # -- the loss the import used to inflict, in the other direction.
+    from world.writing_interchange import _combined_docx, _combined_rtf
+
+    pages = [{"source": "Notes.md", "title": "Field notes",
+              "markdown": "The *Sea Wolf* came in. **NO**, he said. A `code` word.\n"}]
+
+    with zipfile.ZipFile(io.BytesIO(_combined_docx(pages))) as document:
+        body = document.read("word/document.xml").decode("utf-8")
+    marked = {}
+    for match in re.finditer(r"<w:r>(.*?)</w:r>", body):
+        text = re.search(r"<w:t[^>]*>(.*?)</w:t>", match[1])
+        if text:
+            marked[text[1]] = ("<w:b/>" in match[1], "<w:i/>" in match[1],
+                               "Courier" in match[1])
+    assert marked["Sea Wolf"] == (False, True, False)
+    assert marked["NO"] == (True, False, False)
+    assert marked["code"] == (False, False, True)
+    assert "*Sea Wolf*" not in body and "**NO**" not in body
+
+    rtf = _combined_rtf(pages).decode("ascii")
+    assert r"\i Sea Wolf\i0 " in rtf and r"\b NO\b0 " in rtf
+    # And our own reader takes it back to the markdown it came from.
+    assert "The *Sea Wolf* came in. **NO**, he said." in _rtf_to_markdown(
+        _combined_rtf(pages))
 
 
 @pytest.mark.parametrize(
