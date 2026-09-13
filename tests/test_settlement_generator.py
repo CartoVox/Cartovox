@@ -30,7 +30,7 @@ async function generate(value=recipe){const result=await call('generate',{recipe
 
 def test_native_engine_has_no_bundled_external_engine_or_artwork():
     assert not VENDOR.exists()
-    for name in ['atlas-settlement-art.js','atlas-settlement.js','atlas-settlement-io.js','settlement-worker.js','settlement-generator.js']:
+    for name in ['atlas-settlement-art.js','atlas-settlement-shape.js','atlas-settlement-paths.js','atlas-settlement.js','atlas-settlement-io.js','settlement-worker.js','settlement-generator.js']:
         source=(ROOT/'web'/name).read_text()
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source
@@ -224,6 +224,30 @@ const report=a.source.geojson.metadata.water;assert.equal(report.features.river,
 assert.ok(a.source.svg.includes('atlas-aquifer-pattern'));assert.ok(a.source.svg.includes('data-water-kind="river"'));assert.ok(a.source.svg.includes('data-asset="spring"'));assert.ok(a.source.svg.includes('data-asset="cistern"'));
 const inside=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const x=poly[i],y=poly[j];if((x[1]>p[1])!==(y[1]>p[1])&&p[0]<(y[0]-x[0])*(p[1]-x[1])/(y[1]-x[1])+x[0])yes=!yes;}return yes;};
 const wet=features.filter(f=>f.properties.kind==='water').map(f=>f.geometry.coordinates[0]);for(const house of features.filter(f=>['house','temple','market','citadel','hall'].includes(f.properties.kind)))for(const point of house.geometry.coordinates[0])assert.ok(!wet.some(poly=>inside(point,poly)));
+""")
+
+
+def test_roads_stop_visually_at_water_and_only_planned_crossings_get_bridges():
+    worker("""
+import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './web/atlas-settlement-paths.js';
+const river=[[[-10,-100],[10,-100],[10,100],[-10,100]]],path=[[-80,0],[80,0]],parts=partitionPathByPolygons(path,river);
+assert.equal(parts.sections.length,3);assert.equal(parts.dry.length,2);assert.equal(parts.wet.length,1);assert.ok(Math.abs(pathLength(parts.wet[0])-20)<.001);
+const candidates=selectBridgeCrossings([
+ {id:'main',class:'main',width:10,points:[[-80,0],[80,0]]},
+ {id:'nearby',class:'local',width:6,points:[[-80,18],[80,18]]},
+ {id:'town',class:'town',width:6,points:[[-80,82],[80,82]]},
+ {id:'ends-in-water',class:'main',width:10,points:[[-80,40],[0,40]]}
+],river,{limit:2,minSeparation:40});
+assert.deepEqual(candidates.map(item=>item.road.id),['main','town']);
+recipe.engine='city';recipe.settlement.population=12000;recipe.settlement.walls=true;
+recipe.waterSystem={version:1,basis:'world-evidence',surface:'river',bearingDeg:180,riverWidthM:180,riverRegime:'perennial',lakeRegime:'none',pondCount:2,pondKind:'pond',springCount:1,wellCount:2,cisternCount:0,showAquifer:false,aquiferId:null,aquiferName:null,groundwaterDepthM:null,groundwaterYieldM3Day:null,renewable:null,dailyLitresPerPerson:90,notes:[]};
+const result=await generate(),features=result.semantic.features,roads=features.filter(f=>f.properties.kind==='road'),bridges=features.filter(f=>f.properties.kind==='bridge'),riverFeature=features.find(f=>f.properties.kind==='water'&&f.properties.water_kind==='river'),walls=features.filter(f=>f.properties.kind==='wall');
+assert.ok(bridges.length>=1&&bridges.length<=4,bridges.length);
+assert.ok(bridges.every(bridge=>bridge.properties.role==='planned-river-crossing'&&roads.some(road=>road.id===bridge.properties.source_road)));
+const inside=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const x=poly[i],y=poly[j];if((x[1]>p[1])!==(y[1]>p[1])&&p[0]<(y[0]-x[0])*(p[1]-x[1])/(y[1]-x[1])+x[0])yes=!yes;}return yes;};
+for(const wall of walls)for(let i=1;i<wall.geometry.coordinates.length;i++){const a=wall.geometry.coordinates[i-1],b=wall.geometry.coordinates[i],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];assert.ok(!inside(mid,riverFeature.geometry.coordinates[0]));}
+const svg=result.source.svg,roadMark='data-map-feature="'+roads[0].id+'"',waterMark='data-map-feature="'+riverFeature.id+'"',bridgeMark='data-map-feature="'+bridges[0].id+'"';
+assert.ok(svg.indexOf(roadMark)<svg.indexOf(waterMark));assert.ok(svg.indexOf(waterMark)<svg.indexOf(bridgeMark));
 """)
 
 
