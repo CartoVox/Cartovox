@@ -39,7 +39,7 @@
   }
 
   function create({document: doc, studio, state, changed, message, renderLayers,
-                   requestConfirmation}) {
+                   requestConfirmation, history, settings}) {
 
     /* Ask before throwing work away; without a dialog, just do it. */
     function confirmThen(options, action) {
@@ -112,8 +112,10 @@
       if (position) Object.assign(item, position);
       else if (node('render-place-position').value === 'manual') Object.assign(item, {x: Number(node('render-place-x').value), y: Number(node('render-place-y').value)});
       try {
+        const before = settings?.();
         studio.appearance.label_edits = validate({world: state.activeWorldId, items: [...edits().filter(e => e.id !== place.id), item]});
         if (!studio.layers.includes('labels')) studio.layers.push('labels');
+        history?.record(position ? 'move place label' : 'edit place label', before, settings?.());
         renderLayers(); form(); changed(); message('Place lettering updated. Preview composition to see it.');
       } catch (error) { message(error.message); }
     }
@@ -137,7 +139,9 @@
           description: 'Every place returns to its saved name and automatic lettering.',
           confirmLabel: 'Reset all labels',
         }, () => {
+          const before = settings?.();
           studio.appearance.label_edits = {world: state.activeWorldId, items: []};
+          history?.record('reset all place labels', before, settings?.());
           form(); showCatalogStatus(); changed();
           message('All place labels use their saved names and automatic lettering again.');
         });
@@ -151,7 +155,9 @@
           description: 'It returns to its saved name and automatic lettering.',
           confirmLabel: 'Reset label',
         }, () => {
+          const before = settings?.();
           studio.appearance.label_edits = {world: state.activeWorldId, items: edits().filter(e => e.id !== place.id)};
+          history?.record('reset place label', before, settings?.());
           form(); changed(); message('This place uses its saved name and automatic lettering again.');
         });
       });

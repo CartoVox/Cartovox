@@ -64,8 +64,8 @@ def test_render_studio_lifecycle_owns_delegated_listeners_and_timer():
     """)
     assert result["same"] is True
     assert result["initialized"] is False
-    assert len(result["added"]) == 12
-    assert len(result["removed"]) == 12
+    assert len(result["added"]) == 13
+    assert len(result["removed"]) == 13
     assert all(row[3] is True for row in result["removed"])
     assert result["cleared"] == [700]
     assert [row[2] for row in result["added"]].count("toggle") == 1

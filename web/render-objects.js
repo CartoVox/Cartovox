@@ -124,7 +124,7 @@
   }
 
   function create({document: doc, studio, state, changed, renderLayers, message,
-                   request, requestConfirmation, settings, URL: urls}) {
+                   request, requestConfirmation, settings, history, URL: urls}) {
     const structureTools = isNode ? require('./render-structures.js') : globalThis.AtlasRenderStructures;
     const node = id => doc.getElementById(id);
     const listeners = [], undo = [], redo = [];
@@ -162,9 +162,12 @@
       return Number.isFinite(value) && value >= .5 && value <= 10 ? value : 0;
     };
     const snapshot = () => ({
+      document: settings(),
       objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene),
       objectLayers: clone(drawingLayers()), activeLayer, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
+    const editorContext = value => ({activeLayer: value.activeLayer, selected: value.selected,
+      selection: [...value.selection], groupScope: [...value.groupScope]});
     const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, studio.layers, drawingLayers(), referenceFingerprint()]);
     function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null]:null;}
 
@@ -174,7 +177,13 @@
       el.addEventListener(type, fn);
       listeners.push([el, type, fn]);
     }
-    function remember(before) {
+    function remember(before, label = 'edit artwork') {
+      if (history) {
+        const after = snapshot();
+        history.record(label, before.document, after.document,
+          {before: editorContext(before), after: editorContext(after)});
+        return;
+      }
       undo.push(before);
       if (undo.length > 40) undo.shift();
       redo.length = 0;
@@ -201,7 +210,7 @@
       selection.clear();
       value.selection.forEach(id => selection.add(id));
     }
-    function change(fn) {
+    function change(fn, label = 'edit artwork') {
       if(drag)endDrag({pointerId:drag.id,stopPropagation(){}},true);
       const before = snapshot();
       try {
@@ -220,7 +229,7 @@
         message(error.message);
         return false;
       }
-      remember(before);
+      remember(before, label);
       commit();
       return true;
     }
@@ -510,7 +519,7 @@
         const value=groupMoveValue(id,parent);
         if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-move-status').textContent='Group already has that parent. No artwork changed.';return;}
         const members=value.filter(o=>groupTools.path(o).includes(id)),path=groupTools.path(members[0]);
-        if(change(()=>{studio.appearance.objects=value;groupScope=path.slice(0,path.indexOf(id));selection.clear();members.forEach(o=>selection.add(o.id));selected=members[0].id;})){
+        if(change(()=>{studio.appearance.objects=value;groupScope=path.slice(0,path.indexOf(id));selection.clear();members.forEach(o=>selection.add(o.id));selected=members[0].id;},'move artwork group')){
           node('render-group-parent').value='';revealGroupRow(id);
           node('render-group-move-status').textContent='Group moved. Positions, layers and inner groups are unchanged. Undo restores the previous parent.';
         }
@@ -575,7 +584,7 @@
       try{
         const value=groupTools.rename(objects(),id,node('render-group-name').value);
         if(JSON.stringify(value)===JSON.stringify(objects())){node('render-group-name-status').textContent='Group name unchanged.';return;}
-        if(change(()=>{studio.appearance.objects=value;}))node('render-group-name-status').textContent='Group renamed. Undo restores its previous name.';
+        if(change(()=>{studio.appearance.objects=value;},'rename artwork group'))node('render-group-name-status').textContent='Group renamed. Undo restores its previous name.';
       }catch(error){node('render-group-name-status').textContent=error.message;}
     }
     function enterGroup(){
@@ -704,7 +713,7 @@
       }
       const values=[...held.preview.values()];
       if (JSON.stringify(values)===JSON.stringify(held.originals)) { draw();transformStatus('No transform applied.');return; }
-      const applied=change(()=>values.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)));
+      const applied=change(()=>values.forEach(value=>Object.assign(objects().find(item=>item.id===value.id),value)),'transform selection');
       transformStatus(applied?'Selection transformed. Undo restores the previous map.':'Transform could not be applied.');
     }
 
@@ -772,9 +781,9 @@
       node('render-layer-status').textContent = `${drawingLayers().length} / ${MAX_LAYERS} drawing layers. New artwork goes on ${layer.name}.${!layer.visible || layer.locked ? ' Show and unlock this layer to add artwork.' : ''}`;
     }
 
-    function editLayer(fn) {
+    function editLayer(fn, label = 'edit drawing layer') {
       cancelDrawing();
-      change(() => fn(drawingLayers().find(layer => layer.id === activeLayer)));
+      change(() => fn(drawingLayers().find(layer => layer.id === activeLayer)), label);
     }
 
     function initDrawingLayers() {
@@ -783,26 +792,28 @@
         const id = crypto.randomUUID();
         studio.appearance.object_layers = [...drawingLayers(), {id, name: `Layer ${drawingLayers().length + 1}`, visible: true, locked: false}];
         activeLayer = id;
-      }));
-      listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }));
-      for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(layer => { layer[key] = event.target.checked; }));
+      }, 'add drawing layer'));
+      listen('btn-layer-rename', 'click', () => editLayer(layer => { layer.name = node('render-layer-name').value; }, 'rename drawing layer'));
+      for (const key of ['visible', 'locked']) listen(`render-layer-${key}`, 'change', event => editLayer(
+        layer => { layer[key] = event.target.checked; },
+        key === 'visible' ? `${event.target.checked ? 'show' : 'hide'} drawing layer` : `${event.target.checked ? 'lock' : 'unlock'} drawing layer`));
       for (const [id, delta] of [['btn-layer-up', 1], ['btn-layer-down', -1]]) listen(id, 'click', () => editLayer(layer => {
         const layers = drawingLayers(), from = layers.indexOf(layer), to = from + delta;
         if (to >= 0 && to < layers.length) [layers[from], layers[to]] = [layers[to], layers[from]];
-      }));
+      }, delta > 0 ? 'raise drawing layer' : 'lower drawing layer'));
       listen('btn-layer-move', 'click', () => {
         if (!selection.size || blocked()) return;
         editLayer(layer => {
           if (layer.locked) throw Error('Unlock the destination layer first.');
           chosen().forEach(item => { item.layer = activeLayer; });
-        });
+        }, 'move selection to drawing layer');
       });
       listen('btn-layer-remove', 'click', () => editLayer(layer => {
         if (layer.id === 'base' || layer.locked || drawingLayers().find(l => l.id === 'base').locked) return;
         objects().filter(item => item.layer === activeLayer).forEach(item => { item.layer = 'base'; });
         studio.appearance.object_layers = drawingLayers().filter(l => l.id !== activeLayer);
         activeLayer = 'base';
-      }));
+      }, 'remove drawing layer'));
     }
 
     function renderArt() {
@@ -919,6 +930,25 @@
       structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
     }
 
+    function retainHistoryContext(context) {
+      if (!studio.appearance) return;
+      if (context) {
+        activeLayer = context.activeLayer;
+        selected = context.selected;
+        selection.clear();
+        for (const id of context.selection || []) selection.add(id);
+        groupScope = [...(context.groupScope || [])];
+      }
+      const ids = new Set(objects().map(item => item.id));
+      for (const id of [...selection]) if (!ids.has(id)) selection.delete(id);
+      if (!ids.has(selected)) selected = [...selection].at(-1) || objects().at(-1)?.id || '';
+      if (selected && !selection.size) selection.add(selected);
+      if (!drawingLayers().some(layer => layer.id === activeLayer)) activeLayer = layerOf(current())?.id || 'base';
+      groupOwner = studio.appearance;
+      world = state.activeWorldId;
+      signature = fingerprint();
+    }
+
     function render() {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = fingerprint();
@@ -968,8 +998,10 @@
       node('render-scene-status').textContent = studio.layers.includes('scene')
         ? `${scene.canvas} canvas · ${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
         : 'Scene paper is not selected.';
-      node('btn-object-undo').disabled = !undo.length;
-      node('btn-object-redo').disabled = !redo.length;
+      if (!history) {
+        node('btn-object-undo').disabled = !undo.length;
+        node('btn-object-redo').disabled = !redo.length;
+      }
       if (node('btn-structure-export')) node('btn-structure-export').disabled = !selection.size;
       structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
       fields();
@@ -984,7 +1016,7 @@
       }
       const kind = node('render-object-kind').value;
       const item = newObject(kind, {name: studio.catalog.object_symbols[kind].label, x, y});
-      change(() => selectNewObject(item));
+      change(() => selectNewObject(item), 'add artwork');
     }
 
     function select(id, extend = false) {
@@ -1018,7 +1050,7 @@
       change(() => {
         studio.appearance.objects = objects().filter(item => !selection.has(item.id));
         selection.clear();
-      });
+      }, 'delete artwork');
     }
 
     function nudge(dx, dy) {
@@ -1028,7 +1060,7 @@
           item.x = Math.round(clamp(item.x + dx, 0, 100) * 10) / 10;
           item.y = Math.round(clamp(item.y + dy, 0, 100) * 10) / 10;
         }
-      });
+      }, 'move selection');
     }
 
     function cancelDrawing() {
@@ -1078,7 +1110,7 @@
         change(() => {
           selectNewObject(item);
           draft = [];
-        });
+        }, draftBrush ? (draftErase ? 'draw eraser stroke' : 'draw brush stroke') : 'draw artwork');
       } catch (error) {
         message(error.message);
       }
@@ -1124,7 +1156,7 @@
     function applyStyle(){
       syncStyle();const preview=stylePreview;if(!preview)return;
       stylePreview=null;
-      if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);})){styleStatus('Style applied to '+preview.count+' objects. Undo restores their previous appearance.');}
+      if(change(()=>{studio.appearance.objects=objects().map(item=>preview.items.get(item.id)||item);},'apply artwork style')){styleStatus('Style applied to '+preview.count+' objects. Undo restores their previous appearance.');}
     }
     function referenceStatus(text){node('render-reference-status').textContent=text;}
     function cancelReferenceAlignment(announce=true){
@@ -1176,7 +1208,7 @@
       if(session.original!==studio.appearance.reference){cancelReferenceAlignment();referenceStatus('Reference changed. Start alignment again.');return;}
       const preview=session.preview;referenceAlignment=null;
       if(JSON.stringify(preview)===JSON.stringify(studio.appearance.reference)){syncReference();draw();referenceStatus('Reference alignment unchanged.');return;}
-      if(change(()=>{studio.appearance.reference=preview;}))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
+      if(change(()=>{studio.appearance.reference=preview;},'align reference map'))referenceStatus(preview.calibration?'Reference geographically calibrated. Control points are saved; Undo restores its prior placement and calibration.':'Reference aligned. Undo restores its previous position, rotation and scale.');
     }
     function drawReferenceAlignment(stage,pixelScale){
       if(!referenceAlignment){stage.removeAttribute('aria-description');return;}
@@ -1185,7 +1217,7 @@
       const p=referenceAlignment.cursor;svg('path',{d:`M ${p.x-8/pixelScale} ${p.y} H ${p.x+8/pixelScale} M ${p.x} ${p.y-8/pixelScale} V ${p.y+8/pixelScale}`,stroke:'#a32323','stroke-width':1.5/pixelScale},group);
       referenceAlignmentStatus();
     }
-    function rotateReference(amount){const ref=studio.appearance.reference;if(!ref)return;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180};});referenceStatus('Reference rotated. Undo restores its previous angle.');}
+    function rotateReference(amount){const ref=studio.appearance.reference;if(!ref)return;change(()=>{studio.appearance.reference={...referenceTools.uncalibrated(ref),rotation:((ref.rotation||0)+amount+540)%360-180};},'rotate reference map');referenceStatus('Reference rotated. Undo restores its previous angle.');}
 
     function syncReference(){
       const ref=studio.appearance.reference;
@@ -1207,7 +1239,7 @@
         const spec=await referenceTools.importImage(file,doc,height);
         if(!alive||ticket!==referenceLoad||owner!==studio.appearance)return;
         if(before!==studio.appearance.reference||height!==canvasHeight()){referenceStatus('Reference or canvas changed while reading. Import the image again to replace it.');return;}
-        if(change(()=>{studio.appearance.reference=spec;}))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
+        if(change(()=>{studio.appearance.reference=spec;},'import reference map'))referenceStatus('Reference imported at full pixel dimensions. Undo restores the previous reference.');
       }catch(error){if(alive&&ticket===referenceLoad&&owner===studio.appearance)referenceStatus(error.message);}
       finally{event.target.value='';}
     }
@@ -1220,7 +1252,7 @@
         if(['x','y','width_percent','rotation'].some(k=>spec[k]!==studio.appearance.reference[k]))delete spec.calibration;
         referenceTools.validate(spec);
         if(JSON.stringify(spec)===JSON.stringify(studio.appearance.reference)){referenceStatus('Reference unchanged.');return;}
-        if(change(()=>{studio.appearance.reference=spec;}))referenceStatus('Reference updated. Undo restores its previous settings.');
+        if(change(()=>{studio.appearance.reference=spec;},'edit reference map'))referenceStatus('Reference updated. Undo restores its previous settings.');
       }catch(error){referenceStatus(error.message);}
     }
 
@@ -1310,7 +1342,7 @@
         }
         item.masks.push(stroke);
         studio.appearance.objects = validate(objects(), studio.catalog, assets());
-        remember(before);
+        remember(before, 'paint object mask');
         commit();
       } catch (error) {
         restore(before);
@@ -1455,7 +1487,7 @@
         catch(error){restore(before);signature=fingerprint();render();message(error.message);return;}
       }
       if (JSON.stringify(before.objects) !== JSON.stringify(objects())) {
-        remember(before);
+        remember(before, pending.vertex !== null ? 'edit drawing point' : 'move selection');
         commit();
       } else { fields(); draw(); }
     }
@@ -1540,7 +1572,7 @@
         const clean=validate(values,studio.catalog,assets());
         if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
         const targets=new Map(objects().map(item=>[item.id,item]));
-        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value))))node('render-arrange-status').textContent='Selection arranged. Undo restores the previous positions.';
+        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value)),'arrange artwork'))node('render-arrange-status').textContent='Selection arranged. Undo restores the previous positions.';
       } catch(error) {node('render-arrange-status').textContent=error.message;}
     }
 
@@ -1567,7 +1599,7 @@
       });
       try {
         const clean = validate(updates, studio.catalog, assets());
-        change(() => clean.forEach(value => Object.assign(objects().find(o => o.id === value.id), value)));
+        change(() => clean.forEach(value => Object.assign(objects().find(o => o.id === value.id), value)), 'transform selection');
       } catch (error) {
         message(`Selection was not changed: ${error.message}`);
       }
@@ -1585,7 +1617,7 @@
         selection.clear();
         copies.forEach(o => selection.add(o.id));
         selected = copies.at(-1).id;
-      });
+      }, 'duplicate artwork');
     }
 
     function restack(delta) {
@@ -1600,7 +1632,7 @@
             [objects()[from], objects()[to]] = [objects()[to], objects()[from]];
           }
         }
-      });
+      }, delta > 0 ? 'raise artwork' : 'lower artwork');
     }
 
     function applyFields() {
@@ -1614,7 +1646,7 @@
       for (const key of ['visible', 'flip']) value[key] = node(`render-object-${key}`).checked;
       try {
         const clean = validate([value], studio.catalog, assets())[0];
-        change(() => Object.assign(item, clean));
+        change(() => Object.assign(item, clean), 'edit artwork properties');
       } catch (error) {
         message(error.message);
       }
@@ -1645,7 +1677,7 @@
         change(() => {
           studio.appearance.assets = next;
           artId = next.at(-1).id;
-        });
+        }, 'import artwork');
         node('render-art-status').textContent = `Artwork imported: ${added} asset${added === 1 ? '' : 's'}. ${files.length - added} duplicate${files.length - added === 1 ? '' : 's'} reused. Undo removes this batch.`;
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
@@ -1673,7 +1705,7 @@
           next.push({...art, id: next.some(a => a.id === art.id) ? crypto.randomUUID() : art.id});
         }
         artTools.validate(next);
-        change(() => { studio.appearance.assets = next; });
+        change(() => { studio.appearance.assets = next; }, 'import artwork pack');
         node('render-art-status').textContent = 'Art pack imported. Identical images already in the library were reused.';
       } catch (error) {
         if (alive && owner === state.activeWorldId && appearance === studio.appearance) node('render-art-status').textContent = error.message;
@@ -1795,7 +1827,7 @@
         if (!change(() => {
           studio.appearance.objects = value.objects.map(item => value.ids.includes(item.id) ? {...item, layer: activeLayer} : item); studio.appearance.assets = value.assets;
           selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
-        })) return;
+        }, 'place artwork structure')) return;
         structureStatus(`Placed ${structure.name}. Undo removes this copy and its newly added images.${value.adjusted ? ' Position adjusted to keep object centers on the canvas.' : ''}`);
       } catch (error) { structureStatus(`Nothing placed: ${error.message}`); }
     }
@@ -1815,7 +1847,7 @@
         selection.clear();
         layout.forEach(o => selection.add(o.id));
         selected = layout.at(-1)?.id || '';
-      });
+      }, 'apply starting scene layout');
     }
 
     function init() {
@@ -1869,7 +1901,7 @@
         for (const key of Object.keys(studio.catalog.scene_defaults)) value[key] = node(`render-scene-${key}`).value;
         try {
           const clean = sceneTools.validate(value, studio.catalog.scene_defaults);
-          change(() => { studio.appearance.scene = clean; });
+          change(() => { studio.appearance.scene = clean; }, 'change scene canvas');
         } catch (error) {
           node('render-scene-status').textContent = error.message;
         }
@@ -1896,7 +1928,7 @@
         for (const key of ['name', 'pack', 'tags']) updated[key] = node(`render-art-${key}`).value;
         try {
           artTools.validate([updated]);
-          change(() => Object.assign(art, updated));
+          change(() => Object.assign(art, updated), 'edit artwork asset details');
         } catch (error) {
           node('render-art-status').textContent = error.message;
         }
@@ -1915,7 +1947,7 @@
           title: `Remove the art “${art.name || art.id}”?`,
           description: 'It leaves this recipe. Import the file again to bring it back.',
           confirmLabel: 'Remove art',
-        }, () => change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); }));
+        }, () => change(() => { studio.appearance.assets = assets().filter(a => a.id !== artId); }, 'remove artwork asset'));
       });
       listen('btn-art-place', 'click', () => {
         const art = assets().find(a => a.id === artId);
@@ -1923,7 +1955,7 @@
         if (objects().length >= MAX_OBJECTS) {
           message(`A composition can contain up to ${MAX_OBJECTS} objects.`); return;
         }
-        change(() => selectNewObject(newObject('art', {asset: art.id, name: art.name, size: 8})));
+        change(() => selectNewObject(newObject('art', {asset: art.id, name: art.name, size: 8})), 'place imported artwork');
       });
       listen('render-object-zoom', 'change', event => {
         canvas().style.width = `${Number(event.target.value) * 100}%`;
@@ -1958,7 +1990,7 @@
           title: `Clear ${item.masks.length} mask${item.masks.length === 1 ? '' : 's'} on this object?`,
           description: 'The object shows whole again. Undo brings the masks back.',
           confirmLabel: 'Clear masks',
-        }, () => change(() => { item.masks = []; }));
+        }, () => change(() => { item.masks = []; }, 'clear object mask'));
       });
       listen('btn-object-finish', 'click', finishDrawing);
       listen('btn-object-cancel', 'click', cancelDrawing);
@@ -2007,11 +2039,11 @@
       listen('btn-group-root','click',()=>leaveGroup(true));
       listen('btn-object-group', 'click', () => {
         if(blocked()){message('Select unlocked objects to group.');return;}
-        change(()=>{studio.appearance.objects=groupTools.group(objects(),chosen(),groupScope,crypto.randomUUID());});
+        change(()=>{studio.appearance.objects=groupTools.group(objects(),chosen(),groupScope,crypto.randomUUID());},'group artwork');
       });
       listen('btn-object-ungroup', 'click', () => {
         if(blocked()||!chosen().some(o=>groupTools.key(o,groupScope.length)))return;
-        change(()=>{studio.appearance.objects=groupTools.ungroup(objects(),chosen(),groupScope);});
+        change(()=>{studio.appearance.objects=groupTools.ungroup(objects(),chosen(),groupScope);},'ungroup artwork');
       });
       listen('btn-reference-left','click',()=>rotateReference(-90));
       listen('btn-reference-right','click',()=>rotateReference(90));
@@ -2035,7 +2067,7 @@
         render();
       });
       listen('render-object-lock', 'change', event => {
-        if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); });
+        if (current() && !chosen().some(o => layerOf(o)?.locked)) change(() => { chosen().forEach(o => { o.locked = event.target.checked; }); }, event.target.checked ? 'lock artwork' : 'unlock artwork');
       });
       listen('btn-object-apply', 'click', applyFields);
       listen('btn-object-delete', 'click', () => {
@@ -2051,14 +2083,14 @@
       listen('btn-object-copy', 'click', copySelection);
       listen('btn-object-up', 'click', () => restack(1));
       listen('btn-object-down', 'click', () => restack(-1));
-      for (const [id, from, to] of [['btn-object-undo', undo, redo], ['btn-object-redo', redo, undo]]) {
-        listen(id, 'click', () => {
-          if (!from.length) return;
-          to.push(snapshot());
-          restore(from.pop());
-          commit();
-        });
-      }
+      if (!history) for (const [id, from, to] of [['btn-object-undo', undo, redo], ['btn-object-redo', redo, undo]]) {
+          listen(id, 'click', () => {
+            if (!from.length) return;
+            to.push(snapshot());
+            restore(from.pop());
+            commit();
+          });
+        }
       for (const type of ['mousedown', 'click', 'dblclick']) listen('render-object-canvas', type, event => event.stopPropagation());
       listen('render-object-canvas', 'pointerdown', onPointerDown);
       listen('render-object-canvas', 'pointermove', onPointerMove);
@@ -2085,7 +2117,8 @@
       background = null;
     }
 
-    return {init, render, refresh: render, resetHistory() { signature = ''; }, dispose};
+    return {init, render, refresh: render, retainHistoryContext,
+      resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 
   return {validate, validateLayers, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};

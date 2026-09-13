@@ -85,7 +85,7 @@
 .scene-page #scene-canvas-settings > .render-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:14px; margin:14px 0; }
 .scene-page #scene-canvas-settings > .render-row > label { display:grid; gap:6px; }
 .scene-page .map-document-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.scene-page .map-document-controls > .btn-row, .scene-page .map-document-controls > p, .scene-page .map-document-controls > details { grid-column:1 / -1; }
+.scene-page .map-document-controls > .btn-row, .scene-page .map-document-controls > p, .scene-page .map-document-controls > details, .scene-page .map-document-controls > .render-command-history { grid-column:1 / -1; }
 @media(max-width:600px) {
   .scene-page #scene-canvas-settings > .render-row, .scene-page .map-document-controls { grid-template-columns:1fr; }
 }

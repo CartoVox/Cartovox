@@ -205,8 +205,6 @@ HOME = {
     "render-scale-unit": "MODE:render",
     "render-settlement-density": "MODE:render",
     # --- render studio: titles, captions and place labels ---
-    "btn-caption-redo": "MODE:render",
-    "btn-caption-undo": "MODE:render",
     "btn-render-add-caption": "MODE:render",
     "btn-render-place-apply": "MODE:render",
     "btn-render-place-clear": "MODE:render",

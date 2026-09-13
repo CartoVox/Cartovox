@@ -16,6 +16,8 @@
 
 Upcoming — v0.8.2 (in development)
 
+- Use one 40-step Undo/Redo history across world maps and scenes: artwork, captions, drawing layers, masks, place lettering, appearance, recipes, canvas/grid and output settings now follow one clearly labelled timeline. Object edits restore their selection and active layer, keyboard shortcuts work from the canvas, divergent edits clear Redo, and reopening a saved map starts a fresh session while retaining saved content and versions.
+
 - Load and apply settlement data automatically when choosing a place; preserve layout overrides when changing season, and prevent stale responses from changing the active selection. Replace repeated rectangular defaults and bent grids with varied terrain-biased plans and branching street networks. Add connected farm groups with strip fields, furrows, orchards, editable hedges and working buildings, retaining access identities and placement diagnostics in saved/exported geometry.
 
 - Generate villages and cities from saved world settlements with paged search, seasonal terrain/climate/farming evidence and editable design suggestions. Add varied footprints and direct editing of buildings, trees, fields, roads, water and defences: move, reshape, style, label, add/delete and undo. Edited geometry stays paired with SVG/PNG/tiles, recovery and saved scenes; source evidence travels with the map. Matching world identities link automatically. Regional data guides local design; exact street-level terrain and river banks remain authored approximations.

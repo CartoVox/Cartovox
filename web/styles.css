@@ -8969,6 +8969,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .map-document-controls { display: grid; gap: 8px; margin-bottom: 16px; }
 .map-document-controls label { display: grid; gap: 4px; min-width: 0; }
 .map-document-controls select, .map-document-controls input { width: 100%; min-width: 0; }
+.render-command-history {
+  display: grid;
+  gap: 5px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-sunken);
+}
+.render-command-history > p { margin: 0; }
 
 .structure-library .btn-row { flex-wrap: wrap; }
 .structure-library input, .structure-library select { max-width: 100%; min-width: 0; }

@@ -2281,6 +2281,14 @@
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy">Save a copy</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen">Reopen saved</button>
                   </div>
+                  <section class="render-command-history" aria-label="Document edit history">
+                    <div class="btn-row">
+                      <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo</button>
+                      <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
+                    </div>
+                    <p id="render-command-history-status" class="side-note" role="status" aria-live="polite">No document edits to undo. Undo history starts fresh when a saved map is opened or reopened.</p>
+                    <p class="side-note">One history covers artwork, captions, drawing and export layers, appearance, recipes, place lettering, canvas settings, output settings and textures. On the canvas use Ctrl/Command+Z to undo and Ctrl/Command+Shift+Z or Ctrl+Y to redo.</p>
+                  </section>
                   <details><summary>Saved versions</summary>
                     <label>Version <select id="map-document-history" aria-label="Saved map version"></select></label>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-restore">Restore version</button>
@@ -2547,8 +2555,6 @@
                   <p id="render-art-snap-status" role="status"></p>
                   <div class="btn-row">
                     <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm">Add at center</button>
-                    <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm">Undo object edit</button>
-                    <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm">Redo object edit</button>
                   </div>
                   <p id="render-object-count" class="side-note"></p>
                   <div class="render-row">
@@ -2785,9 +2791,8 @@
                   <div id="render-captions"></div>
                   <div class="btn-row">
                     <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm">Add caption</button>
-                    <button type="button" id="btn-caption-undo" class="btn btn-ghost btn-sm" disabled>Undo caption edit</button>
-                    <button type="button" id="btn-caption-redo" class="btn btn-ghost btn-sm" disabled>Redo caption edit</button>
                   </div>
+                  <p class="side-note">Caption changes use the document Undo and Redo controls above.</p>
                 </details>
 
                 <h5>Textures</h5>
@@ -5186,6 +5191,7 @@
   <script src="weather-year.js"></script>
   <script src="planet-advisor.js"></script>
   <script src="erosion-lab.js"></script>
+  <script src="render-command-history.js"></script>
   <script src="render-scenes.js"></script>
   <script src="render-art.js"></script>
   <script src="render-paint.js"></script>

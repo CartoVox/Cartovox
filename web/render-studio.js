@@ -19,6 +19,8 @@
         || (typeof URL !== 'undefined' ? URL : null);
       const startInterval = context.setInterval || setInterval;
       const stopInterval = context.clearInterval || clearInterval;
+      const historyTools = typeof module !== 'undefined' && module.exports
+        ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
       const studio = {
         catalog: null,
         base: 'full',
@@ -32,13 +34,24 @@
         appearance: null,
         layerOrder: null,
       };
-      const recipes = globalThis.AtlasRenderRecipes?.create({
+      let recipes;
+      const commandHistory = historyTools?.create({
+        limit: 40,
+        apply(value, editorContext) {
+          recipes?.restoreHistory(value, editorContext);
+          const resolution = doc.getElementById?.('render-resolution');
+          if (resolution) resolution.value = studio.resolution;
+          renderTextures();
+        },
+      });
+      recipes = globalThis.AtlasRenderRecipes?.create({
         document: doc, studio, state, changed: () => { renderTextures(); refreshPlan(); },
         storage: context.storage, URL: objectUrl,
         Blob: context.Blob || globalThis.Blob, request,
         durable: Boolean(globalThis.AtlasMapDocuments),
         sceneOnly: Boolean(context.sceneOnly),
         requestConfirmation: context.requestConfirmation, settings: payload,
+        history: commandHistory,
       });
       const documents = globalThis.AtlasMapDocuments?.create({
         ownerLabel: context.sceneOnly ? 'scene' : 'world',
@@ -63,6 +76,8 @@
       let listVersion = 0;
       let pollVersion = 0;
       let openVersion = 0;
+      let historyUnsubscribe = null;
+      let detailBefore = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -73,6 +88,32 @@
       function currentWorld(version, expectedVersion, worldId) {
         return initialized && version === expectedVersion
           && state.activeWorldId === worldId;
+      }
+
+      function record(label, before) {
+        commandHistory?.record(label, before, payload());
+      }
+
+      function renderHistory(value = commandHistory?.state()) {
+        if (!value) return;
+        const undo = doc.getElementById?.('btn-object-undo');
+        const redo = doc.getElementById?.('btn-object-redo');
+        if (undo) {
+          undo.disabled = !value.undoCount;
+          undo.textContent = value.undoLabel ? `Undo ${value.undoLabel}` : 'Undo';
+          undo.setAttribute?.('aria-label', value.undoLabel ? `Undo ${value.undoLabel}` : 'Nothing to undo');
+          undo.title = value.undoLabel ? `Undo ${value.undoLabel} (Ctrl/Command+Z)` : 'No document edit to undo';
+        }
+        if (redo) {
+          redo.disabled = !value.redoCount;
+          redo.textContent = value.redoLabel ? `Redo ${value.redoLabel}` : 'Redo';
+          redo.setAttribute?.('aria-label', value.redoLabel ? `Redo ${value.redoLabel}` : 'Nothing to redo');
+          redo.title = value.redoLabel ? `Redo ${value.redoLabel} (Ctrl/Command+Shift+Z)` : 'No document edit to redo';
+        }
+        const status = doc.getElementById?.('render-command-history-status');
+        if (status) status.textContent = value.lastAction
+          || (value.undoLabel ? `${value.undoCount} edit${value.undoCount === 1 ? '' : 's'} available. Next undo: ${value.undoLabel}.`
+            : 'No document edits to undo. Undo history starts fresh when a saved map is opened or reopened.');
       }
 
       function payload() {
@@ -168,11 +209,13 @@
       function handleLayerChange(event) {
         const box = event.target.closest?.('[data-render-layer]');
         if (!box || !studio.catalog || studio.layers === null) return;
+        const before = payload();
         const selected = new Set(studio.layers);
         if (box.checked) selected.add(box.dataset.renderLayer);
         else selected.delete(box.dataset.renderLayer);
         studio.layers = studio.catalog.layers.map(entry => entry.id)
           .filter(id => selected.has(id));
+        record(box.checked ? 'show export layer' : 'hide export layer', before);
         if (!recipes) refreshPlan();
       }
 
@@ -278,7 +321,11 @@
         const strength = event.target.closest?.('[data-render-texture-strength]');
         const slot = choose?.dataset.renderTextureSlot
           || strength?.dataset.renderTextureStrength;
-        if (slot) applyTexture(slot);
+        if (slot) {
+          const before = payload();
+          applyTexture(slot);
+          record('change map texture', before);
+        }
       }
 
       async function refreshPlan() {
@@ -640,18 +687,23 @@
           if (panel.open) open();
         });
         listen(doc.getElementById?.('render-resolution'), 'change', event => {
+          const before = payload();
           studio.resolution = event.target.value;
           refreshPlan();
+          record('change output size', before);
         });
         listen(doc.getElementById?.('render-base'), 'change', event => {
+          const before = payload();
           studio.base = event.target.value;
           studio.layers = baseDefaults(studio.base);
           renderControls();
           if (recipes) recipes.update();
           else refreshPlan();
+          record('change starting style', before);
         });
         const detail = doc.getElementById?.('render-detail');
         listen(detail, 'input', () => {
+          if (detailBefore === null) detailBefore = payload();
           studio.detail = Number(detail.value);
           const output = doc.getElementById?.('render-detail-val');
           if (output) {
@@ -660,7 +712,12 @@
               : 'off';
           }
         });
-        listen(detail, 'change', refreshPlan);
+        listen(detail, 'change', () => {
+          const before = detailBefore || payload();
+          detailBefore = null;
+          refreshPlan();
+          record('change decorative detail', before);
+        });
         listen(doc.getElementById?.('btn-render-preview'), 'click', runPreview);
         listen(doc.getElementById?.('btn-render-bundle'), 'click', startBundle);
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {
@@ -672,6 +729,18 @@
         listen(textures, 'input', handleTextureInput);
         listen(textures, 'change', handleTextureChange);
         listen(doc.getElementById?.('render-list'), 'click', handleListClick);
+        listen(doc.getElementById?.('btn-object-undo'), 'click', () => commandHistory?.undo());
+        listen(doc.getElementById?.('btn-object-redo'), 'click', () => commandHistory?.redo());
+        listen(panel, 'keydown', event => {
+          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+          if (event.target?.matches?.('input, textarea, [contenteditable="true"]')) return;
+          const key = event.key.toLowerCase();
+          const redo = key === 'y' || (key === 'z' && event.shiftKey);
+          if (key !== 'z' && key !== 'y') return;
+          event.preventDefault();
+          if (redo) commandHistory?.redo(); else commandHistory?.undo();
+        });
+        historyUnsubscribe = commandHistory?.subscribe(renderHistory) || null;
         recipes?.init();
         documents?.init();
         return controller;
@@ -689,6 +758,8 @@
         revokePreview();
         recipes?.dispose();
         documents?.dispose();
+        historyUnsubscribe?.();
+        historyUnsubscribe = null;
         while (ownedListeners.length) {
           const listener = ownedListeners.pop();
           listener.target.removeEventListener?.(
@@ -715,6 +786,7 @@
         viewOutput,
         open,
         flush: () => documents?.flush() || Promise.resolve(true),
+        history: commandHistory,
         isInitialized: () => initialized,
       });
       return controller;

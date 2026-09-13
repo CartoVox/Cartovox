@@ -11,6 +11,7 @@
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
   const referenceTools = typeof module !== 'undefined' && module.exports ? require('./render-reference.js') : globalThis.AtlasRenderReference;
   const objectTools = typeof module !== 'undefined' && module.exports ? require('./render-objects.js') : globalThis.AtlasRenderObjects;
+  const historyTools = typeof module !== 'undefined' && module.exports ? require('./render-command-history.js') : globalThis.AtlasRenderCommandHistory;
   const STORAGE_KEY = 'atlas.renderRecipes.v1';
   //: Embedded PNG stamps, stored once by content hash and referenced from
   //: every recipe and recent composition that uses them.
@@ -151,7 +152,8 @@
   }
 
   function create({document: doc, studio, state, changed, storage, URL: urls,
-                   Blob: BlobType, request, requestConfirmation, settings, durable = false, sceneOnly = false}) {
+                   Blob: BlobType, request, requestConfirmation, settings, history,
+                   durable = false, sceneOnly = false}) {
     const localLayer = id => ['scene', 'objects', 'scene_grid', 'captions'].includes(id);
     const visibleOrder = () => studio.layerOrder.filter(id => !sceneOnly || localLayer(id));
     function checked(raw, catalog = studio.catalog) {
@@ -173,19 +175,29 @@
     }
     const node = id => doc.getElementById(id);
     const listeners = [];
+    function restoreHistory(value, editorContext) {
+      const safe = checked({format: FORMAT, version: 1, settings: value}).settings;
+      Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
+        layerOrder: safe.layer_order, detail: safe.detail, resolution: value.resolution,
+        textures: clone(value.textures || {})});
+      objectEditor?.retainHistoryContext(editorContext);
+      current = 'custom';
+      render();
+      changed();
+    }
+    history ||= historyTools.create({apply: restoreHistory, limit: 40});
     const placeEditor = placeLabels.create({document: doc, studio, state,
-      changed: update, message, renderLayers, requestConfirmation});
+      changed: update, message, renderLayers, requestConfirmation, history, settings});
     const objectEditor = objectTools.create({document: doc, studio, state,
       changed: update, message, renderLayers, request, requestConfirmation,
-      settings, URL: urls});
-    const captionUndo=[],captionRedo=[];
+      settings, history, URL: urls});
+    let captionBefore = null;
     let captionWorld=null,captionSignature='';
-    function captionHistoryControls(){
-      if(node('btn-caption-undo'))node('btn-caption-undo').disabled=!captionUndo.length;
-      if(node('btn-caption-redo'))node('btn-caption-redo').disabled=!captionRedo.length;
+    function rememberCaptions(){captionBefore=settings();}
+    function captionsChanged(label='edit caption'){
+      history.record(label,captionBefore,settings());captionBefore=null;
+      captionSignature=JSON.stringify(studio.appearance.page_labels);
     }
-    function rememberCaptions(){captionUndo.push(clone(studio.appearance.page_labels));if(captionUndo.length>40)captionUndo.shift();captionRedo.length=0;}
-    function captionsChanged(){captionSignature=JSON.stringify(studio.appearance.page_labels);captionHistoryControls();}
     let recipes = [];
     let current = 'custom';
     let loadedWorld = null;
@@ -244,11 +256,12 @@
     }
     function apply(recipe) {
       const safe = checked(recipe);
-      captionUndo.length=captionRedo.length=0;
+      const before = settings();
       Object.assign(studio, {base: safe.settings.base, layers: safe.settings.layers,
         layerOrder: safe.settings.layer_order, appearance: safe.settings.appearance,
         detail: safe.settings.detail, textures: {}});
       current = 'custom';
+      history.record('apply map recipe',before,settings());
       render(); changed();
     }
     function option(select, value, label) {
@@ -364,8 +377,8 @@
     function renderCaptions() {
       const host = node('render-captions'); if (!host) return;
       const signature=JSON.stringify(studio.appearance.page_labels);
-      if(captionWorld!==state.activeWorldId||captionSignature!==signature){captionUndo.length=captionRedo.length=0;captionWorld=state.activeWorldId;captionSignature=signature;}
-      captionHistoryControls();host.replaceChildren();
+      if(captionWorld!==state.activeWorldId||captionSignature!==signature){captionWorld=state.activeWorldId;captionSignature=signature;}
+      host.replaceChildren();
       const target = node('render-position-target'); const previous = target.value;
       target.replaceChildren(); option(target, '', 'Preview only');
       option(target, 'place', 'Place selected place label');
@@ -411,13 +424,10 @@
     }
     function init() {
       alive = true; placeEditor.init(); objectEditor.init();
-      for(const [id,from,to]of [['btn-caption-undo',captionUndo,captionRedo],['btn-caption-redo',captionRedo,captionUndo]])listen(node(id),'click',()=>{
-        if(!from.length)return;to.push(clone(studio.appearance.page_labels));studio.appearance.page_labels=from.pop();captionsChanged();renderCaptions();update();
-      });
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
-        rememberCaptions();studio.appearance.page_labels.push({...lettering.DEFAULT,path:[]});captionsChanged();
+        rememberCaptions();studio.appearance.page_labels.push({...lettering.DEFAULT,path:[]});captionsChanged('add caption');
         if (!studio.layers.includes('captions')) studio.layers.push('captions');
         renderCaptions(); renderLayers(); update();
         node('render-captions').lastElementChild.querySelector('input').focus();
@@ -427,7 +437,7 @@
         if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message('Enter non-empty caption text and positions from 0 to 100%.'); return; }
         const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
         const value={...caption,[input.dataset.captionKey]:input.type==='number'?Number(input.value):input.value.trim()};
-        try{const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged();}catch(error){input.value=({...lettering.DEFAULT,...caption})[input.dataset.captionKey];message(error.message);return;}
+        try{const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption');}catch(error){input.value=({...lettering.DEFAULT,...caption})[input.dataset.captionKey];message(error.message);return;}
         if (input.dataset.captionKey === 'text') {
           const option = [...node('render-position-target').options].find(x => x.value === `caption:${input.dataset.captionIndex}`);
           if (option) option.textContent = `Place caption: ${caption.text}`;
@@ -444,7 +454,7 @@
               const id=node('render-captions').querySelector(`[data-caption-path="${index}"]`).value;
               const object=studio.appearance.objects.find(item=>item.id===id);value.path=lettering.copyPath(object,studio.catalog);value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
             }else if(pathAction.dataset.captionPathAction==='reverse')value.path=[...value.path].reverse();else value.path=[];
-            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged();renderCaptions();update();message('Caption path updated. Preview composition to see the lettering.');
+            const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message('Caption path updated. Preview composition to see the lettering.');
           }catch(error){message(error.message);}return;
         }
         const button = e.target.closest('[data-remove-caption]'); if (!button) return;
@@ -455,7 +465,7 @@
           description: 'Undo brings it back.',
           confirmLabel: 'Remove caption',
         }, () => {
-          rememberCaptions();studio.appearance.page_labels.splice(Number(button.dataset.removeCaption), 1);captionsChanged();
+          rememberCaptions();studio.appearance.page_labels.splice(Number(button.dataset.removeCaption), 1);captionsChanged('remove caption');
           node('render-position-target').value = ''; renderCaptions(); update();
         });
       });
@@ -470,11 +480,13 @@
         if (target.startsWith('caption:')) {
           const caption = studio.appearance.page_labels[Number(target.split(':')[1])];
           if (!caption) return;
-          rememberCaptions();Object.assign(caption, {x, y});captionsChanged();
+          rememberCaptions();Object.assign(caption, {x, y});captionsChanged('move caption');
           if (!studio.layers.includes('captions')) studio.layers.push('captions');
         } else {
+          const before = settings();
           Object.assign(studio.appearance.layer_styles[target] ||= {}, {x, y});
           if (!studio.layers.includes(target)) studio.layers.push(target);
+          history.record('move map ornament',before,settings());
         }
         renderCaptions(); renderLayers(); update();
         message('Position updated. Preview composition to see it, or refine the percentage fields.');
@@ -494,27 +506,33 @@
         ['render-settlement-density', 'settlement_density']]) {
         listen(node(id), 'change', e => {
           if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
+          const before = settings();
           studio.appearance[key] = e.target.type === 'number' ? Number(e.target.value) : e.target.value; update();
+          history.record('change map appearance',before,settings());
         });
       }
       listen(node('render-layers'), 'click', e => {
         const move = e.target.closest('[data-move-layer]');
         const reset = e.target.closest('[data-reset-layer]');
         if (move) {
+          const before = settings();
           const order = visibleOrder(), position = order.indexOf(move.dataset.moveLayer) + Number(move.dataset.delta);
           if (position < 0 || position >= order.length) return;
           const from = studio.layerOrder.indexOf(move.dataset.moveLayer), to = studio.layerOrder.indexOf(order[position]);
           [studio.layerOrder[from], studio.layerOrder[to]] = [studio.layerOrder[to], studio.layerOrder[from]];
+          history.record('reorder export layer',before,settings());
           renderLayers(); update();
           node('render-layers').querySelector(`[data-move-layer="${move.dataset.moveLayer}"][data-delta="${move.dataset.delta}"]`)?.focus();
-        } else if (reset) { delete studio.appearance.layer_styles[reset.dataset.resetLayer]; renderLayers(); update(); }
+        } else if (reset) { const before=settings();delete studio.appearance.layer_styles[reset.dataset.resetLayer];history.record('reset layer style',before,settings());renderLayers();update(); }
       });
       listen(node('render-layers'), 'change', e => {
         const input = e.target.closest('[data-layer-style]');
         if (!input) { if (e.target.matches('[data-render-layer]')) update(); return; }
         if (!input.checkValidity()) { input.reportValidity(); return; }
+        const before = settings();
         const spec = studio.appearance.layer_styles[input.dataset.layerStyle] ||= {};
-        spec[input.dataset.styleKey] = input.type === 'number' ? Number(input.value) : input.value; update();
+        spec[input.dataset.styleKey] = input.type === 'number' ? Number(input.value) : input.value;
+        history.record('change layer style',before,settings());update();
       });
       listen(node('btn-render-save-recipe'), 'click', () => {
         const name = node('render-recipe-name').value.trim();
@@ -570,15 +588,16 @@
     }
     function loadDocument(settings) {
       const safe = checked({format: FORMAT, version: 1, settings}).settings;
-      captionUndo.length = captionRedo.length = 0;
       Object.assign(studio, {base: safe.base, layers: safe.layers, appearance: safe.appearance,
         layerOrder: safe.layer_order, detail: safe.detail, resolution: settings.resolution,
         textures: clone(settings.textures || {})});
       objectEditor.resetHistory?.();
+      history.reset();
       current = 'custom';
       render();
     }
-    return {init, render, persist, update, loadDocument, setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+    return {init, render, persist, update, loadDocument, restoreHistory,
+      setLabelCatalog: placeEditor.setCatalog, dispose() { objectEditor.dispose(); placeEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));
