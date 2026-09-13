@@ -39,8 +39,17 @@ MAX_REALM_POINTS = 400
 MAX_CITIES = 160
 MAX_ROADS = 64
 MAX_ROAD_POINTS = 500
-#: A drawn realm counts as honoured when this share of its ground belongs to
-#: the realm of that name in the solved world.
+#: A drawn realm counts as honoured when this share of the *ruled* ground
+#: inside its border belongs to the realm of that name — that is, when it holds
+#: its border against its neighbours.
+#:
+#: Ruled ground, not all ground. Every world leaves `wilderness_share` of its
+#: land outside anyone's writ, and a border drawn across a continent gets its
+#: portion of that like everywhere else. Counting it as the author's failure
+#: measured a setting they did not touch and told them nothing they could act
+#: on: one border came out at 48% of its ground with only 17% lost to a
+#: neighbour and the rest simply unruled, which is a realm holding its border
+#: comfortably and scored as a realm that had not.
 REALM_COVERAGE_SHARE = 0.5
 
 MAX_RIVERS = 64
@@ -415,6 +424,8 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
         # a smaller country or to expect fewer of them.
         wilderness = int((inside < 0).sum()) if land_cells else 0
         rival = max(0, land_cells - held - wilderness)
+        ruled = held + rival
+        ruled_share = held / ruled if ruled else 0.0
         rows.append({
             "index": position,
             "name": realm.get("name"),
@@ -427,7 +438,9 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
                                  if land_cells else 0.0),
             "rival_cells": rival,
             "rival_share": round(rival / land_cells, 4) if land_cells else 0.0,
-            "honoured": bool(owner is not None and share >= REALM_COVERAGE_SHARE),
+            "ruled_share": round(ruled_share, 4),
+            "honoured": bool(owner is not None
+                             and ruled_share >= REALM_COVERAGE_SHARE),
             "placed": owner is not None,
             "dominant": dominant,
         })
@@ -440,10 +453,12 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
                  "cheap for that realm to hold and dear for anyone else. The "
                  "territory still grows by travel cost from the hearths the "
                  "world actually has, so a border is a price and not a line: "
-                 "`rival_share` is ground a neighbour founded inside it took, "
-                 "`wilderness_share` is ground the wilderness setting leaves "
-                 "outside anyone's writ. Nothing "
-                 "was forced."),
+                 "`coverage_share` is how much of the ground you drew is "
+                 "yours, `rival_share` how much a neighbour holds, and "
+                 "`wilderness_share` how much the wilderness setting leaves "
+                 "outside anyone's writ. `ruled_share` asks the question a "
+                 "border asks -- of the ground anyone rules here, how much is "
+                 "yours -- and is what `honoured` tests. Nothing was forced."),
     }
 
 

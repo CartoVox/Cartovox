@@ -305,16 +305,6 @@ class Settlements:
         seeds += [(c, False) for c in extra[:max(n_minor, n_seats)]]
         self.realm_seats = [c for c, _ in seeds]
 
-        pq = []
-        for i, (c, is_cradle) in enumerate(seeds):
-            y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
-            # A minor seat starts with a handicap, so it ends up with a smaller
-            # territory than a cradle rather than an equal share.
-            start = 0.0 if is_cradle else cfg.realm_max_cost * 0.22
-            dist[y, x] = start
-            owner[y, x] = i
-            heapq.heappush(pq, (start, y, x, i))
-
         # A border drawn on the canvas, where the author has one. It does not
         # draw the frontier: the flood still runs on travel cost from the same
         # hearths, and a realm that cannot reach ground it was drawn still does
@@ -329,10 +319,50 @@ class Settlements:
         # greedy flood happened to leave. On the measured world this was built
         # against, the realm held 10.3% of its own drawn ground and a stranger
         # held the rest of it.
-        claims = self._drawn_claims(k, (h, w))
         hold = float(np.clip(getattr(cfg, "drawn_realm_hold", 1.0), 0.0, 1.0))
+        claims = self._drawn_claims(k, (h, w)) if hold > 0.0 else None
         mine_cost = 1.0 - 0.55 * hold
         theirs_cost = 1.0 + 2.4 * hold
+
+        # A hearth inside somebody's drawn border is one of that realm's
+        # cities, not the capital of a rival.
+        #
+        # Pricing alone cannot say this. A hearth that *starts* inside the
+        # border starts at cost zero, so it founds a country in the middle of
+        # the one the author drew and carves it up from within: five of them
+        # took two fifths of one measured realm's ground. The obvious remedy
+        # is the wrong one. Stopping the settlement model founding hearths
+        # there would hand the author a continent-sized realm with nothing in
+        # it, which is worse than the fault it fixes -- and it would answer a
+        # request nobody made, because drawing a border says whose ground this
+        # is, not that the ground is empty.
+        #
+        # So every hearth is founded exactly where it always was, keeps its
+        # city, its roads, its port and its name, and simply does not raise a
+        # flag of its own. It holds its seat for the indices downstream, which
+        # key realms and their languages by position, and the ground beneath
+        # it goes to whichever realm's flood reaches it -- normally the one
+        # whose border it stands in, which is the point, and sometimes nobody,
+        # which is a city outside anyone's writ and a thing this world already
+        # has plenty of.
+        absorbed = []
+        pq = []
+        for i, (c, is_cradle) in enumerate(seeds):
+            y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
+            if claims is not None:
+                claimed = int(claims[y, x])
+                if claimed >= 0 and claimed != i:
+                    absorbed.append({"seat": i, "into": claimed,
+                                     "row": int(c["row"]), "col": int(c["col"]),
+                                     "cradle": bool(is_cradle)})
+                    continue
+            # A minor seat starts with a handicap, so it ends up with a smaller
+            # territory than a cradle rather than an equal share.
+            start = 0.0 if is_cradle else cfg.realm_max_cost * 0.22
+            dist[y, x] = start
+            owner[y, x] = i
+            heapq.heappush(pq, (start, y, x, i))
+        self.absorbed_seats = absorbed
 
         steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
                  (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))

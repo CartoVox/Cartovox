@@ -156,6 +156,11 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         self.assertAlmostEqual(row["coverage_share"], 0.5, places=3)
         self.assertAlmostEqual(row["rival_share"], 0.25, places=3)
         self.assertAlmostEqual(row["wilderness_share"], 0.25, places=3)
+        # Held against the neighbour two to one, so the border is honoured
+        # even though a quarter of it is ruled by nobody: the wilderness
+        # setting is not the author's failure to answer for.
+        self.assertAlmostEqual(row["ruled_share"], 2 / 3, places=3)
+        self.assertTrue(row["honoured"])
 
     def test_realm_claims_follow_the_seat_that_carries_the_name(self):
         realms = [{"name": "Vael", "colour": "#e4b85f",
