@@ -206,6 +206,36 @@ def test_preview_replaces_and_disposes_object_urls():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_bundle_button_sends_current_settings_instead_of_click_event():
+    result = _run("""
+      const calls = [];
+      const control = id => ({id, value:'', textContent:'', handlers:{},
+        addEventListener(type, handler){this.handlers[type]=handler;},
+        removeEventListener(){}});
+      const ids = ['render-studio','render-resolution','render-base',
+        'render-detail','btn-render-preview','btn-render-bundle',
+        'btn-render-map-detail','render-layers','render-textures','render-list',
+        'render-progress'];
+      const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
+      const controller = renderStudio.create({
+        document:{getElementById:id => controls[id]},
+        state:{activeWorldId:'w1'},
+        setInterval(){return 1;}, clearInterval(){},
+        async fetch(url, options={}) {
+          calls.push([url, options.body ? JSON.parse(options.body) : null]);
+          return {ok:true, async json(){return {};}};
+        }});
+      controller.init();
+      return controls['btn-render-bundle'].handlers.click({isTrusted:true})
+        .then(() => calls[0]);
+    """)
+    assert result == ["/api/worlds/w1/render-studio/render", {
+        "resolution": "4k", "base": "full", "layers": None,
+        "detail": 0, "textures": {},
+    }]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_finished_render_becomes_a_map_catalog_view_without_losing_resolution_truth():
     result = _run("""
       const selected = [], workbench = [];

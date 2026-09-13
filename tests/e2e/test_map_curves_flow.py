@@ -60,6 +60,7 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page.locator('#btn-render-add-caption').click()
     page.get_by_label('Caption 1 caption',exact=True).fill('The winding road')
     page.get_by_label('Caption 1 caption',exact=True).press('Tab')
+    page.get_by_label('Caption 1 path and fine tuning',exact=True).click()
     page.get_by_label('Caption 1 drawing path',exact=True).select_option(identifier)
     page.get_by_role('button',name='Caption 1 use drawing path',exact=True).click()
     with page.expect_download() as downloaded:page.locator('#btn-render-export-recipe').click()

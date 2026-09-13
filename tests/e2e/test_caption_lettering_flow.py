@@ -19,6 +19,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     change('Caption 1 caption','The <Northern> Isles & Seas')
     change('Caption 1 text size','2')
     change('Caption 1 vertical (%)','35')
+    page.get_by_label('Caption 1 path and fine tuning',exact=True).click()
     change('Caption 1 rotation (°)','-20')
     change('Caption 1 curve (°)','120')
     change('Caption 1 letter spacing (em)','0.12')
@@ -28,6 +29,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     page.locator('#btn-render-add-caption').click()
     change('Caption 2 caption',"The Old King's Road across the Eastern Marches")
     change('Caption 2 text size','4')
+    page.get_by_label('Caption 2 path and fine tuning',exact=True).click()
     # Adding a drawing after the caption exists refreshes its path choices.
     page.locator('summary').filter(has_text='Stamps and shapes').click()
     page.locator('#render-object-kind').select_option('line')

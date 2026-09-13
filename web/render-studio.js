@@ -739,7 +739,7 @@
           record('change decorative detail', before);
         });
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
-        listen(doc.getElementById?.('btn-render-bundle'), 'click', startBundle);
+        listen(doc.getElementById?.('btn-render-bundle'), 'click', () => startBundle());
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {
           setWorkbenchOpen(null, false);
           mapDetailSelect?.focus();

@@ -52,6 +52,33 @@ def test_arc_direction_spacing_and_copied_path_fit():
     assert lettering.notes({'page_labels':[caption(path=[[-1,0],[1,0]],size=4)]},1000,500)
 
 
+def test_semantic_path_labels_stay_upright_and_can_clear_the_feature_line():
+    appearance = {'layer_styles': {}}
+    reverse = caption(role='river', source='river:R1', path=[[20, 0], [0, 0], [-20, 0]],
+                      path_shift=-1)
+    upright = lettering.layout(reverse, appearance, 1000, 500, {})
+    upside_down = lettering.layout({**reverse, 'upright': False, 'path_shift': 0}, appearance, 1000, 500, {})
+    assert all(-90 <= glyph['angle'] <= 90 for glyph in upright['glyphs'])
+    assert any(abs(glyph['angle']) > 90 for glyph in upside_down['glyphs'])
+    assert all(glyph['y'] < upright['center'][1] for glyph in upright['glyphs'])
+    assert lettering.notes({'page_labels': [caption(role='road')]}, 1000, 500)[0].startswith(
+        'Caption 1 is a road label without a path')
+
+
+def test_semantic_straight_caption_uses_the_same_role_ink_as_svg():
+    record = caption(text='Lume', role='river', size=2)
+    appearance = {'page_labels': [record], 'layer_styles': {}}
+    window = type('Window', (), {
+        'plan': {'resolution': {'width': 600, 'height': 300},
+                 'appearance': appearance},
+        'size': (600, 300), 'origin': (0, 0),
+    })()
+    pixels = lettering.render(window, {})
+    expected = np.array([53, 95, 120])
+    assert np.any(np.all(pixels[..., :3] == expected, axis=-1))
+    assert '#355f78' in lettering.svg_document(appearance, 600, 300)
+
+
 def test_combining_marks_stay_with_their_letter():
     assert lettering.clusters('Cafe\u0301')==['C','a','f','e\u0301']
 
@@ -60,7 +87,8 @@ def test_combining_marks_stay_with_their_letter():
     caption(angle=True),caption(curve=181),caption(spacing=-1),caption(font='../../font'),
     caption(path=[[0,0]]),caption(path=[[0,0],[0,0]]),caption(path=[[False,0],[1,1]]),
     caption(path=[[0,0],[float('nan'),1]]),caption(path=[[0,0],[401,1]]),
-    caption(path=[[i,0] for i in range(257)]),caption(path_offset=101),
+    caption(path=[[i,0] for i in range(257)]),caption(path_offset=101),caption(path_shift=5),
+    caption(role='ocean'),caption(source='../river'),caption(upright='yes'),
     caption(text='<bad>\nname'),caption(text='مرحبا',curve=20),caption(text='नदी',angle=10),
 ])
 def test_invalid_caption_geometry_is_rejected(value):
@@ -75,7 +103,7 @@ def test_straight_contextual_text_remains_allowed(world):
 
 def test_svg_and_manifest_preserve_safe_caption_text_and_leave_world_unchanged(world,tmp_path):
     before={p.name:hashlib.sha256(p.read_bytes()).digest() for p in Path(world).iterdir() if p.is_file()}
-    records=[caption(text='The <North> & Isles',curve=100,angle=-15,spacing=.1),caption(text='Winding road',path=[[-15,0],[0,8],[15,0]],font='italic')]
+    records=[caption(text='The <North> & Isles',curve=100,angle=-15,spacing=.1),caption(text='Winding road',role='road',source='route:road_1',path=[[-15,0],[0,8],[15,0]],font='italic',path_shift=-.5)]
     appearance={'page_labels':records,'layer_styles':{'captions':{'opacity':.6,'color':'#336699','halo_color':'#fff0cc','halo_width':2}}}
     first=rs.render(world,str(tmp_path/'first'),resolution=512,layers=['ocean','land','captions'],appearance=appearance)
     assert first['caption_svg']=='captions.svg'
@@ -83,6 +111,8 @@ def test_svg_and_manifest_preserve_safe_caption_text_and_leave_world_unchanged(w
     assert len(root.findall('.//s:g[@id]',ns))==2
     assert root.find('.//s:title',ns).text=='The <North> & Isles'
     assert root.findall('.//s:tspan[@rotate]',ns)
+    assert root.findall('.//s:g[@data-label-role="road"]',ns)
+    assert root.findall('.//s:g[@data-source="route:road_1"]',ns)
     assert not root.findall('.//s:script',ns)
     assert 'href=' not in (tmp_path/'first/captions.svg').read_text()
     second=rs.render(world,str(tmp_path/'second'),resolution=512,layers=['ocean','land','captions'],appearance=first['appearance'])
@@ -98,10 +128,12 @@ def test_browser_validation_and_copied_path_match_backend():
     script='''const api=require(process.argv[1]),catalog=JSON.parse(process.argv[2]),input=JSON.parse(process.argv[3]);
       const object={...catalog.object_defaults,kind:'path',points:[[-1,0],[0,-1],[1,0]],angle:90,flip:true,size:20,aspect:2};
       const before=JSON.stringify(object),path=api.copyPath(object,catalog);object.points[0][0]=0;
-      const rejected=[];for(const patch of [{angle:true},{curve:181},{path:[[0,0],[0,0]]},{path:[[false,0],[1,1]]},{text:'مرحبا',curve:20}]){try{api.validate([{...input[0],...patch}]);rejected.push(false);}catch(_){rejected.push(true);}}
-      process.stdout.write(JSON.stringify({captions:api.validate(input),path,rejected}));'''
+      const rejected=[];for(const patch of [{angle:true},{curve:181},{path:[[0,0],[0,0]]},{path:[[false,0],[1,1]]},{text:'مرحبا',curve:20},{role:'ocean'},{source:'../river'},{upright:'yes'},{path_shift:5}]){try{api.validate([{...input[0],...patch}]);rejected.push(false);}catch(_){rejected.push(true);}}
+      const preset=api.preset({...input[1],role:'river'});
+      process.stdout.write(JSON.stringify({captions:api.validate(input),path,rejected,preset}));'''
     result=subprocess.run([node,'-e',script,str(module),json.dumps(catalog),json.dumps(records)],text=True,capture_output=True,check=True)
     value=json.loads(result.stdout)
     assert value['captions']==lettering.clean_captions(records)
     assert np.allclose(value['path'],[[0,20],[10,0],[0,-20]])
     assert all(value['rejected'])
+    assert value['preset']['font']=='italic' and value['preset']['path_shift']==-.7

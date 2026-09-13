@@ -7,6 +7,7 @@
   'use strict';
   const placeLabels = typeof module !== 'undefined' && module.exports ? require('./render-place-labels.js') : globalThis.AtlasRenderPlaceLabels;
   const lettering = typeof module !== 'undefined' && module.exports ? require('./render-lettering.js') : globalThis.AtlasRenderLettering;
+  const featureLetteringTools = typeof module !== 'undefined' && module.exports ? require('./render-feature-lettering.js') : globalThis.AtlasRenderFeatureLettering;
   const sceneTools = typeof module !== 'undefined' && module.exports ? require('./render-scenes.js') : globalThis.AtlasRenderScenes;
   const lightingTools = typeof module !== 'undefined' && module.exports ? require('./render-lighting.js') : globalThis.AtlasRenderLighting;
   const artTools = typeof module !== 'undefined' && module.exports ? require('./render-art.js') : globalThis.AtlasRenderArt;
@@ -225,6 +226,16 @@
       ownerId: () => state.activeWorldId, URL: urls,
       isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
+    const featureLetteringEditor = featureLetteringTools.create({document:doc,studio,state,request,
+      isLocal:()=>sceneOnly||studio.appearance?.scene?.space==='local'
+        ||studio.layers?.some(id=>id==='scene'||id==='scene_grid'),
+      onAdd(caption,row){
+        if(studio.appearance.page_labels.length>=50)throw Error('A composition can contain up to 50 captions.');
+        rememberCaptions();studio.appearance.page_labels.push(caption);
+        captionsChanged(`add ${lettering.ROLES[caption.role]?.label.toLowerCase()||'feature'} label`);
+        if(!studio.layers.includes('captions'))studio.layers.push('captions');
+        renderCaptions();renderLayers();update();
+      }});
     let captionBefore = null;
     let captionWorld=null,captionSignature='';
     function rememberCaptions(){captionBefore=settings();}
@@ -339,7 +350,7 @@
       node('render-base-note').textContent = catalog.bases.find(x => x.id === studio.base)?.note || '';
       node('render-detail').value = studio.detail;
       node('render-detail-val').textContent = studio.detail ? `${studio.detail.toFixed(2)} — invented grain` : 'off';
-      directionEditor.render(); showcaseEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
+      directionEditor.render(); showcaseEditor.render(); featureLetteringEditor.render(); renderLayers(); renderCaptions(); placeEditor.render(); objectEditor.render();
     }
     function renderLayers() {
       const host = node('render-layers'); host.replaceChildren();
@@ -422,35 +433,50 @@
         const values = {...lettering.DEFAULT,...caption};
         option(target, `caption:${index}`, `Place caption: ${caption.text}`);
         const row = doc.createElement('div'); row.className = 'render-caption-row';
-        for (const [key, name] of [['text', 'Caption'], ['x', 'Horizontal (%)'], ['y', 'Vertical (%)'], ['size', 'Text size'], ['angle','Rotation (°)'], ['curve','Curve (°)'], ['spacing','Letter spacing (em)'], ['path_offset','Along path (%)']]) {
+        const heading=doc.createElement('div');heading.className='render-caption-heading';
+        const title=doc.createElement('strong');title.textContent=`${lettering.ROLES[values.role]?.label||'Caption'} · ${values.text}`;heading.append(title);row.append(heading);
+        const core=doc.createElement('div');core.className='render-caption-core';
+        const purposeLabel=doc.createElement('label');purposeLabel.textContent='Label purpose';
+        const purpose=doc.createElement('select');purpose.dataset.captionIndex=index;purpose.dataset.captionKey='role';purpose.setAttribute('aria-label',`Caption ${index+1} label purpose`);
+        for(const [id,spec]of Object.entries(lettering.ROLES))option(purpose,id,spec.label);purpose.value=values.role;purposeLabel.append(purpose);core.append(purposeLabel);
+        for (const [key, name] of [['text', 'Caption'], ['x', 'Horizontal (%)'], ['y', 'Vertical (%)'], ['size', 'Text size']]) {
           const field = doc.createElement('label'); field.textContent = name;
           const input = doc.createElement('input'); input.dataset.captionIndex = index; input.dataset.captionKey = key;
           input.setAttribute('aria-label', `Caption ${index+1} ${name.toLowerCase()}`);
           input.type = key === 'text' ? 'text' : 'number'; input.value = values[key]; input.required = true;
           if (key === 'text') input.maxLength = 160;
           else {
-            const limits={x:[0,100],y:[0,100],size:[.25,4],angle:[-180,180],curve:[-180,180],spacing:[0,1],path_offset:[0,100]};
+            const limits={x:[0,100],y:[0,100],size:[.25,4]};
             [input.min,input.max]=limits[key];input.step='any';
-            input.disabled=(key==='curve'&&!!values.path.length)||(key==='path_offset'&&!values.path.length);
           }
-          field.append(input); row.append(field);
+          field.append(input); core.append(field);
         }
         const fontLabel=doc.createElement('label');fontLabel.textContent='Typeface';
         const font=doc.createElement('select');font.dataset.captionIndex=index;font.dataset.captionKey='font';font.setAttribute('aria-label',`Caption ${index+1} typeface`);
         for(const [id,name]of [['layer','Use caption layer'],['serif','Serif'],['italic','Italic'],['display','Display']])option(font,id,name);
-        font.value=values.font;fontLabel.append(font);row.append(fontLabel);
+        font.value=values.font;fontLabel.append(font);core.append(fontLabel);row.append(core);
+        const roleHelp=doc.createElement('p');roleHelp.className='side-note';roleHelp.textContent=lettering.ROLES[values.role]?.description||'';row.append(roleHelp);
+        const recommended=doc.createElement('button');recommended.type='button';recommended.className='btn btn-ghost btn-sm';recommended.dataset.captionStyle=index;recommended.textContent='Apply recommended lettering';recommended.setAttribute('aria-label',`Caption ${index+1} apply recommended lettering`);row.append(recommended);
+        const advanced=doc.createElement('details');advanced.className='render-caption-advanced';advanced.open=values.role==='caption'&&Boolean(values.angle||values.curve||values.spacing||values.path.length||values.path_shift||!values.upright);
+        const advancedSummary=doc.createElement('summary');advancedSummary.textContent=values.path.length?'Path and fine tuning · following a path':'Path and fine tuning';advancedSummary.setAttribute('aria-label',`Caption ${index+1} path and fine tuning`);advanced.append(advancedSummary);
+        const advancedFields=doc.createElement('div');advancedFields.className='render-caption-fine-fields';
+        for(const [key,name]of [['angle','Rotation (°)'],['curve','Curve (°)'],['spacing','Letter spacing (em)'],['path_offset','Along path (%)'],['path_shift','Distance from path (em)']]){
+          const field=doc.createElement('label');field.textContent=name;const input=doc.createElement('input');input.type='number';input.required=true;input.step='any';input.dataset.captionIndex=index;input.dataset.captionKey=key;input.setAttribute('aria-label',`Caption ${index+1} ${name.toLowerCase()}`);
+          const limits={angle:[-180,180],curve:[-180,180],spacing:[0,1],path_offset:[0,100],path_shift:[-4,4]};[input.min,input.max]=limits[key];input.value=values[key];input.disabled=(key==='curve'&&!!values.path.length)||(['path_offset','path_shift'].includes(key)&&!values.path.length);field.append(input);advancedFields.append(field);
+        }
+        const uprightLabel=doc.createElement('label');const upright=doc.createElement('input');upright.type='checkbox';upright.checked=values.upright;upright.dataset.captionIndex=index;upright.dataset.captionKey='upright';upright.setAttribute('aria-label',`Caption ${index+1} keep path lettering upright`);uprightLabel.append(upright,doc.createTextNode(' Keep path lettering upright automatically'));advancedFields.append(uprightLabel);advanced.append(advancedFields);
         const pathLabel=doc.createElement('label');pathLabel.textContent='Copy path from drawing';pathLabel.className='render-caption-path';
         const path=doc.createElement('select');path.dataset.captionPath=index;path.setAttribute('aria-label',`Caption ${index+1} drawing path`);
         option(path,'','Choose a drawing');
         for(const object of studio.appearance.objects||[])if(['path','polygon','line','ellipse'].includes(object.kind))option(path,object.id,object.name);
-        pathLabel.append(path);row.append(pathLabel);
+        pathLabel.append(path);advanced.append(pathLabel);
         const actions=doc.createElement('div');actions.className='btn-row render-caption-path';
         for(const [action,label]of [['attach','Use drawing path'],['reverse','Reverse path'],['clear','Detach path']]){
           const button=doc.createElement('button');button.type='button';button.className='btn btn-ghost btn-sm';button.dataset.captionPathAction=action;button.dataset.captionPathIndex=index;button.textContent=label;
           button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?path.options.length<2:!values.path.length;actions.append(button);
         }
-        row.append(actions);
-        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a copied ${values.path.length}-point path. Text shrinks to fit. Rotation turns the path around the caption position.`:'Positive curves arch upward; negative curves bend downward. Position marks the text center.';row.append(status);
+        advanced.append(actions);
+        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path in Stamps and shapes or use a saved feature above.';advanced.append(status);row.append(advanced);
         const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'text-btn';
         remove.textContent = 'Remove caption'; remove.dataset.removeCaption = index;
         remove.setAttribute('aria-label', `Remove caption ${index+1}`); row.append(remove); host.append(row);
@@ -458,7 +484,7 @@
       if ([...target.options].some(x => x.value === previous)) target.value = previous;
     }
     function init() {
-      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init();
+      alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init(); featureLetteringEditor.init();
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message('A composition can contain up to 50 captions.'); return; }
@@ -471,15 +497,19 @@
         const input = e.target.closest('[data-caption-index]'); if (!input) return;
         if (!input.checkValidity() || (input.dataset.captionKey === 'text' && !input.value.trim())) { input.reportValidity(); message('Enter non-empty caption text and positions from 0 to 100%.'); return; }
         const caption = studio.appearance.page_labels[Number(input.dataset.captionIndex)];
-        const value={...caption,[input.dataset.captionKey]:input.type==='number'?Number(input.value):input.value.trim()};
+        const next=input.type==='number'?Number(input.value):input.type==='checkbox'?input.checked:input.value.trim();
+        const value={...caption,[input.dataset.captionKey]:next};
         try{const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption');}catch(error){input.value=({...lettering.DEFAULT,...caption})[input.dataset.captionKey];message(error.message);return;}
         if (input.dataset.captionKey === 'text') {
           const option = [...node('render-position-target').options].find(x => x.value === `caption:${input.dataset.captionIndex}`);
           if (option) option.textContent = `Place caption: ${caption.text}`;
         }
-        update();
+        if(['role','upright'].includes(input.dataset.captionKey))renderCaptions();update();
       });
       listen(node('render-captions'), 'click', e => {
+        const style=e.target.closest('[data-caption-style]');
+        if(style){const index=Number(style.dataset.captionStyle),caption=studio.appearance.page_labels[index];if(!caption)return;
+          try{rememberCaptions();Object.assign(caption,lettering.preset(caption));captionsChanged('apply recommended lettering');renderCaptions();update();message('Recommended lettering applied. Position, wording and any attached feature path were preserved.');}catch(error){message(error.message);}return;}
         const pathAction=e.target.closest('[data-caption-path-action]');
         if(pathAction){
           const index=Number(pathAction.dataset.captionPathIndex),caption=studio.appearance.page_labels[index];if(!caption)return;
@@ -487,7 +517,7 @@
             const value={...lettering.DEFAULT,...caption};
             if(pathAction.dataset.captionPathAction==='attach'){
               const id=node('render-captions').querySelector(`[data-caption-path="${index}"]`).value;
-              const object=studio.appearance.objects.find(item=>item.id===id);value.path=lettering.copyPath(object,studio.catalog);value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
+              const object=studio.appearance.objects.find(item=>item.id===id);value.path=lettering.copyPath(object,studio.catalog);value.source='';value.x=object.x;value.y=object.y;value.angle=0;value.curve=0;value.path_offset=50;
             }else if(pathAction.dataset.captionPathAction==='reverse')value.path=[...value.path].reverse();else value.path=[];
             const clean=lettering.validate([value])[0];rememberCaptions();Object.assign(caption,clean);captionsChanged('edit caption path');renderCaptions();update();message('Caption path updated. Preview composition to see the lettering.');
           }catch(error){message(error.message);}return;
@@ -634,7 +664,7 @@
     return {init, render, persist, update, loadDocument, restoreHistory,
       setLabelCatalog: placeEditor.setCatalog,
       setShowcaseRenders: showcaseEditor.setRenders,
-      dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
+      dispose() { objectEditor.dispose(); placeEditor.dispose(); directionEditor.dispose(); showcaseEditor.dispose(); featureLetteringEditor.dispose(); alive = false; listeners.splice(0).forEach(([el, type, fn]) => el.removeEventListener(type, fn)); }};
   }
   return {create, validate, FORMAT, STORAGE_KEY, ART_KEY, STORE_LIMIT, RECENT_LIMIT, hashText, packStore, unpackStore, storeBytes, trimStore};
 }));

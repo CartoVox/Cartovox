@@ -3022,7 +3022,19 @@
 
                 <details class="render-appearance">
                   <summary>Titles and captions</summary>
-                  <p class="side-note">Position, rotate and curve captions, adjust letter spacing, or follow a path copied from Stamps and shapes. Use Preview composition to inspect lettering. Recipes preserve these controls; bundles include editable captions.svg. Place names remain in the Labels layer.</p>
+                  <p class="side-note">Add a saved feature below for a strong starting point, or add free text. Every result is an editable caption. Use Preview composition to inspect lettering. Recipes preserve these controls; bundles include editable captions.svg. Place names remain in the Labels layer.</p>
+                  <details id="render-feature-label-panel" class="render-guided-action">
+                    <summary>Label a saved map feature</summary>
+                    <p class="side-note">CartoVox reads this world automatically. Realm and terrain names follow interior paths through their saved footprints; river, road and sea-lane names follow saved geography. Adding a label does not rename or change the feature.</p>
+                    <div class="render-row">
+                      <label>Feature family <select id="render-feature-label-group"></select></label>
+                      <label>Saved feature <select id="render-feature-label-select"></select></label>
+                    </div>
+                    <label>Text on this map <input id="render-feature-label-text" type="text" maxlength="160" required></label>
+                    <p id="render-feature-label-evidence" class="side-note">Open a saved geographic world to inspect its feature paths.</p>
+                    <button type="button" id="btn-render-feature-label" class="btn btn-ghost btn-sm">Add feature label</button>
+                    <p id="render-feature-label-status" class="side-note" role="status">Saved features load when this map opens.</p>
+                  </details>
                   <div id="render-captions"></div>
                   <div class="btn-row">
                     <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm">Add caption</button>
@@ -5652,6 +5664,7 @@
   <script src="render-artwork-library.js" defer></script>
   <script src="render-place-labels.js" defer></script>
   <script src="render-lettering.js" defer></script>
+  <script src="render-feature-lettering.js" defer></script>
   <script src="render-art-directions.js" defer></script>
   <script src="render-showcase-review.js" defer></script>
   <script src="render-recipes.js" defer></script>

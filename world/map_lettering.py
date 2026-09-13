@@ -8,11 +8,16 @@ import unicodedata
 import xml.etree.ElementTree as ET
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
-DEFAULT = {'text': 'New caption', 'x': 50, 'y': 10, 'size': 1, 'angle': 0, 'curve': 0,
-           'spacing': 0, 'font': 'layer', 'path': [], 'path_offset': 50}
+DEFAULT = {'text': 'New caption', 'role': 'caption', 'source': '',
+           'x': 50, 'y': 10, 'size': 1, 'angle': 0, 'curve': 0,
+           'spacing': 0, 'font': 'layer', 'path': [], 'path_offset': 50,
+           'path_shift': 0, 'upright': True}
 FONTS = ('layer', 'serif', 'italic', 'display')
+ROLES = ('caption', 'region', 'terrain', 'river', 'road')
+ROLE_COLORS = {'region': '#3d3328', 'terrain': '#44513a',
+               'river': '#355f78', 'road': '#5b4635'}
 GLYPH_CACHE_BYTES = 16 * 1024 * 1024
 HALO_ALPHA = 210
 #: Scripts whose letters change shape with their neighbours. Curved captions
@@ -34,13 +39,21 @@ def clean_captions(value):
         if not isinstance(text, str) or not text.strip() or len(text) > 160 or any(ord(c) < 32 for c in text):
             raise ValueError('caption text must contain 1–160 printable characters')
         item['text'] = text.strip()
+        if item['role'] not in ROLES:
+            raise ValueError('unknown caption purpose')
+        if (not isinstance(item['source'], str) or len(item['source']) > 100
+                or (item['source'] and not re.fullmatch(r'[a-zA-Z0-9:_-]+', item['source']))):
+            raise ValueError('invalid caption source')
         for key, low, high in (('x', 0, 100), ('y', 0, 100), ('size', .25, 4), ('angle', -180, 180),
-                               ('curve', -180, 180), ('spacing', 0, 1), ('path_offset', 0, 100)):
+                               ('curve', -180, 180), ('spacing', 0, 1), ('path_offset', 0, 100),
+                               ('path_shift', -4, 4)):
             if isinstance(item[key], bool):
                 raise ValueError(f'caption {key} must be a number')
             item[key] = _number(item[key], low, high, 'caption ' + key)
         if item['font'] not in FONTS:
             raise ValueError('unknown caption typeface')
+        if not isinstance(item['upright'], bool):
+            raise ValueError('caption upright must be true or false')
         points = item['path']
         if not isinstance(points, list) or len(points) > 256 or len(points) == 1:
             raise ValueError('caption paths need 2–256 points, or an empty path')
@@ -113,6 +126,11 @@ def layout(record, appearance, width, height, cache):
     start = 0
     if record['path']:
         points = np.asarray(record['path'], dtype=float) * width / 100 @ rotate.T + center
+        if record['upright']:
+            trial = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))))
+            _point, direction = route_point(points, trial, trial[-1] / 2)
+            if direction < -90 or direction > 90:
+                points = points[::-1]
         distances = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(points, axis=0), axis=1))))
         fit = min(1, distances[-1] / length)
         start = max(0, distances[-1] - length * fit) * record['path_offset'] / 100
@@ -121,6 +139,9 @@ def layout(record, appearance, width, height, cache):
     for char, advance in zip(chars, centers):
         if points is not None:
             point, rotation = route_point(points, distances, start + advance * fit)
+            if record['path_shift']:
+                radians = math.radians(rotation)
+                point = point + np.array([-math.sin(radians), math.cos(radians)]) * size * record['path_shift']
         else:
             distance = advance - length / 2
             if abs(bend) > 1e-8:
@@ -147,7 +168,8 @@ def _sprite(item, glyph, phase, cache):
     if phase == 'halo':
         color = ImageColor.getrgb(spec.get('halo_color', '#ffffff')) + (HALO_ALPHA,)
     else:
-        color = ImageColor.getrgb(spec.get('color', '#282621')) + (255,)
+        color = ImageColor.getrgb(spec.get(
+            'color', ROLE_COLORS.get(item['record']['role'], '#282621'))) + (255,)
     key = (glyph['text'], item['face'], size, stroke, color, round(glyph['angle'], 6), round(fit, 10))
     sprites = cache.setdefault('caption_glyphs', OrderedDict())
     if key in sprites:
@@ -191,8 +213,10 @@ def render(window, cache):
         spec = item['spec']
         size = item['size']
         if is_straight(record):
+            role_ink = ImageColor.getrgb(
+                ROLE_COLORS.get(record['role'], '#282621')) + (255,)
             draw.text((record['x'] / 100 * width - ox, record['y'] / 100 * height - oy), record['text'],
-                      anchor='mm', font=item['font'], fill=color(window.plan, 'captions', (40, 38, 33, 255)),
+                      anchor='mm', font=item['font'], fill=color(window.plan, 'captions', role_ink),
                       stroke_width=halo_weight(size, spec), stroke_fill=halo_color(window.plan, 'captions'))
             continue
         for phase in ('halo', 'ink'):
@@ -229,7 +253,13 @@ def svg_document(appearance, width, height):
     cache = {}
     for index, record in enumerate(appearance['page_labels']):
         item = layout(record, appearance, width, height, cache)
-        group = ET.SubElement(parent, 'g', {'id': f'caption-{index + 1}'})
+        group = ET.SubElement(parent, 'g', {
+            'id': f'caption-{index + 1}',
+            'data-label-role': record['role'],
+            'data-source': record['source'],
+            'data-path-shift': str(record['path_shift']),
+            'data-upright': str(record['upright']).lower(),
+        })
         ET.SubElement(group, 'title').text = record['text']
         font_name = item['font'].getname()[0]
         weight = halo_weight(item['size'], spec) * item['fit']
@@ -240,7 +270,8 @@ def svg_document(appearance, width, height):
             attrs = {'font-family': font_name + ', serif', 'font-size': str(item['size'] * item['fit']),
                      'font-style': 'italic' if item['face'] == 'italic' else 'normal', 'text-anchor': 'middle',
                      'dominant-baseline': 'central',
-                     'fill': spec.get('halo_color', '#ffffff') if phase == 'halo' else spec.get('color', '#282621')}
+                     'fill': spec.get('halo_color', '#ffffff') if phase == 'halo' else spec.get(
+                         'color', ROLE_COLORS.get(record['role'], '#282621'))}
             if phase == 'halo':
                 attrs.update({'stroke': spec.get('halo_color', '#ffffff'), 'stroke-width': str(weight * 2),
                               'stroke-linejoin': 'round', 'opacity': str(HALO_ALPHA / 255)})
@@ -262,6 +293,13 @@ def notes(appearance, width, height):
     cache = {}
     messages = []
     for index, record in enumerate(appearance['page_labels']):
+        if record['role'] in ('river', 'road') and not record['path']:
+            messages.append(
+                f"Caption {index + 1} is a {record['role']} label without a path. "
+                "Attach a drawing or add it from a saved map feature.")
+        if record['path_shift'] and not record['path']:
+            messages.append(
+                f"Caption {index + 1} has a path distance but no path; the distance is ignored.")
         if not record['path']:
             continue
         item = layout(record, appearance, width, height, cache)

@@ -228,6 +228,7 @@ SERVICE_OWNER_RULES = (
     ("/manuscript", "world.manuscript"),
     ("/gazetteer", "world.gazetteer"),
     ("/lore-map", "world.lore_map"),
+    ("/render-studio/feature-labels", "world.feature_lettering"),
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),
     ("/scaled-map", "world.upsample"),

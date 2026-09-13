@@ -179,6 +179,21 @@ def get_lore_map(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse({"error": str(exc)}, 400)
 
 
+def get_render_feature_labels(_world_id: str, world_dir: str, _query: Query,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Return saved geographic features that can become editable captions."""
+    from world.feature_lettering import catalog
+
+    try:
+        return JsonResponse(
+            catalog(world_dir), body_etag=True,
+            cache_control="private, no-cache, must-revalidate")
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def get_regions(_world_id: str, world_dir: str, _query: Query,
                 _params: Mapping[str, str]) -> JsonResponse:
     from world.regions import region_catalog
@@ -1318,6 +1333,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/physiography", "physiography",
                  get_physiography),
     _world_route("/api/worlds/{world_id}/lore-map", "lore-map", get_lore_map),
+    _world_route("/api/worlds/{world_id}/render-studio/feature-labels",
+                 "render-studio/feature-labels", get_render_feature_labels),
     _world_route("/api/worlds/{world_id}/regions", "regions", get_regions),
     _world_route("/api/worlds/{world_id}/region/image", "region/image",
                  get_region_image),

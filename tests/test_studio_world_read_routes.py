@@ -24,7 +24,7 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 64
+    assert len(patterns) == len(set(patterns)) == 65
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -42,6 +42,7 @@ def test_parameterized_world_registry_is_unique_and_governed():
         "/api/worlds/{world_id}/classification",
         "/api/worlds/{world_id}/climate-profiles",
         "/api/worlds/{world_id}/feature-selection",
+        "/api/worlds/{world_id}/render-studio/feature-labels",
         "/api/worlds/{world_id}/file/{path}",
         "/api/worlds/{world_id}/plates",
         "/api/worlds/{world_id}/styles/{path}",

@@ -40,6 +40,14 @@ hand if you want them.
 
 ## Additional map, scene and world authoring work
 
+- Label saved realms, terrain regions, major rivers, roads and sea lanes directly in
+  Render Studio. The guided chooser loads automatically from the open world's masks,
+  hydrology and route geometry, then creates ordinary editable captions with appropriate
+  hierarchy, typeface, spacing and role ink. Names follow evidence-backed interior or
+  feature paths, stay upright automatically and can slide along or beside the line. Undo,
+  documents, recipes, backups, previews, PNG/tiles and editable SVG retain the result
+  without renaming or moving canonical geography. Render bundles now also receive the
+  active editor composition instead of a browser click-event default.
 - Turn generated world terrain into editable native artwork from Render Studio. Light,
   Balanced and Rich conversion reads saved relief, tectonics, biome, canopy, wetlands and
   snowline, preserves natural feature proportions, places mountains, hills, volcanoes,
