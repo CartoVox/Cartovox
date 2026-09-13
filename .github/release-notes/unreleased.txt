@@ -40,6 +40,13 @@ hand if you want them.
 
 ## Additional map, scene and world authoring work
 
+- Turn generated world terrain into editable native artwork from Render Studio. Light,
+  Balanced and Rich conversion reads saved relief, tectonics, biome, canopy, wetlands and
+  snowline, preserves natural feature proportions, places mountains, hills, volcanoes,
+  trees and reeds on their own drawing layer, and turns off the matching procedural layers.
+  Every converted mark supports the existing move/style/mask/group/delete tools; repeated
+  conversions avoid duplicates and one Undo restores the procedural map without changing
+  simulation data.
 - Track the complete six-map showcase as one world-and-linked-scenes cohort. Render Studio now shows Ready, Needs correction and Missing for every brief, recommends the next unfinished map, and ranks explicitly chosen composition, artwork, painting, lettering, isometric or table-usability gaps. Version-2 review evidence travels with documents, recipes, manifests and bundle notes; older reviews remain readable.
 - Integrate the map, scene and settlement authoring work with the current CartoVox shell. The four-workspace dashboard, Map Gallery, manuscript tools and current saved-world navigation remain in place; Library now presents Scenes, Map Gallery and project import together with responsive wrapping. Standalone authoring pages and project backup filenames use CartoVox identity, while established atlas interchange contracts remain compatible.
 - Coordinate an entire world map or local scene with Illustrated adventure, Engraved parchment or Clear tabletop art directions. Preview the real result without changing the document, apply palette/linework/lettering/markers/atmosphere as one Undo step, optionally harmonize editable vectors, and retain authored content, geometry, lights, textures, canvas scale and imported images through recipes, saved maps, backups and render manifests. The scene control lives under Layers & style, while the world control leads Render Studio.

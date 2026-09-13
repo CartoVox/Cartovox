@@ -18,9 +18,36 @@ def path(points, closed=False, fill=False):
     return {"points": points, "closed": closed, "fill": fill}
 
 
+def _oval(cx=0.0, cy=0.0, rx=1.0, ry=1.0, steps=16):
+    return [[round(cx + math.cos(index * math.tau / steps) * rx, 6),
+             round(cy + math.sin(index * math.tau / steps) * ry, 6)]
+            for index in range(steps)]
+
+
 SYMBOLS = {
     "mountain": {"label": "Mountain", "paths": [path([[-1,.8],[0,-1],[1,.8]], True, True), path([[-.35,-.35],[-.1,-.15],[0,-.4],[.25,-.1],[.4,-.25]])]},
     "tree": {"label": "Pine tree", "paths": [path([[0,.5],[0,1]]), path([[-.8,.65],[0,-1],[.8,.65]], True, True), path([[-.55,.15],[.55,.15]])]},
+    "hill": {"label": "Rounded hill", "paths": [
+        path([[-1,.72],[-.78,.3],[-.46,-.05],[-.08,-.24],[.34,-.14],[.72,.22],[1,.72]], True, True),
+        path([[-.72,.48],[-.34,.23],[.08,.16],[.52,.36]])]},
+    "volcano": {"label": "Volcano", "paths": [
+        path([[-1,.82],[-.58,.18],[-.2,-.62],[.2,-.62],[.58,.18],[1,.82]], True, True),
+        path([[-.2,-.62],[0,-.48],[.2,-.62]]), path([[0,-.48],[-.08,.02],[.16,.38]])]},
+    "broadleaf_tree": {"label": "Broadleaf tree", "paths": [
+        path([[0,.18],[0,1]]), path(_oval(-.32,-.22,.56,.58), True, True),
+        path(_oval(.32,-.18,.58,.62), True, True), path(_oval(0,-.62,.64,.58), True, True)]},
+    "palm_tree": {"label": "Palm tree", "paths": [
+        path([[-.16,1],[-.08,.36],[0,-.36]]), path([[0,-.36],[-.82,-.72]]),
+        path([[0,-.36],[-.56,-1]]), path([[0,-.36],[.08,-1]]),
+        path([[0,-.36],[.64,-.92]]), path([[0,-.36],[.9,-.52]])]},
+    "dead_tree": {"label": "Dead tree", "paths": [
+        path([[0,1],[-.04,-.16],[-.3,-.6],[-.62,-.78]]),
+        path([[-.04,-.16],[.3,-.5],[.54,-.48]]), path([[.1,.22],[.48,-.08],[.72,-.04]])]},
+    "marsh_reeds": {"label": "Marsh reeds", "paths": [
+        path([[-1,.82],[1,.82]]), path([[-.68,.78],[-.82,-.5]]),
+        path([[-.28,.8],[-.2,-.92]]), path([[.18,.8],[.05,-.56]]),
+        path([[.58,.8],[.76,-.72]]), path([[-.94,-.36],[-.72,-.5]]),
+        path([[-.34,-.76],[-.2,-.92]]), path([[.56,-.58],[.76,-.72]])]},
     "castle": {"label": "Castle", "paths": [path([[-1,.9],[-1,-.7],[-.7,-.7],[-.7,-.4],[-.4,-.4],[-.4,-.7],[.4,-.7],[.4,-.4],[.7,-.4],[.7,-.7],[1,-.7],[1,.9]], True, True), path([[-.25,.9],[-.25,.2],[.25,.2],[.25,.9]])]},
     "house": {"label": "Village house", "paths": [path([[-.7,-.1],[-.7,.9],[.7,.9],[.7,-.1]], True, True), path([[-1,0],[0,-1],[1,0]], True, True), path([[-.2,.9],[-.2,.3],[.2,.3],[.2,.9]])]},
     "ruins": {"label": "Ruins", "paths": [path([[-1,.9],[-1,-.5],[-.6,-.7],[-.4,-.3],[-.1,-.6],[.1,-.1],[.7,-.3],[.7,.9]], True, True), path([[-.65,.9],[-.65,.25],[-.25,.25],[-.25,.9]]), path([[.85,.6],[1,.9]])]},

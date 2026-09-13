@@ -353,7 +353,8 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",
-    "/nation-brief/check", "/render-studio/plan", "/sculpt-preview", "/sculpt-review",
+    "/nation-brief/check", "/render-studio/editable-terrain",
+    "/render-studio/plan", "/sculpt-preview", "/sculpt-review",
     "/tester-report/preview", "/travel/route", "/weather-year/route",
 )
 JOB_CONTROL_SUFFIXES = (

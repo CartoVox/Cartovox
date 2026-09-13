@@ -150,6 +150,7 @@
     let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, activeVertex = 0, draftCurve = false;
     let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
+    let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null;
     const view = doc.defaultView;
     const drawn = new Map();
     let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null;
@@ -167,6 +168,8 @@
     const current = () => objects().find(item => item.id === selected);
     const mode = () => node('render-object-mode').value;
     const canvas = () => node('render-object-canvas');
+    const geographic = () => studio.appearance?.scene?.space !== 'local'
+      && !studio.layers.some(id => id === 'scene' || id === 'scene_grid');
     const canvasHeight = () => (studio.appearance.scene.space === 'local' || studio.layers.includes('scene') || studio.layers.includes('scene_grid'))
       ? 1000 / sceneTools.aspect(studio.appearance.scene) : 500;
     const yScale = () => canvasHeight() / 100;
@@ -1164,6 +1167,7 @@
       structureLibrary?.sync(); artworkLibrary?.sync(); syncArrangement();
       fields();
       syncReference();
+      syncEditableTerrain();
       draw();
     }
 
@@ -1444,6 +1448,96 @@
         draw();
       } catch (error) {
         if (alive && id === loading && worldId === state.activeWorldId) status.textContent = error.message;
+      }
+    }
+
+    function terrainStatus(text) {
+      const status = node('render-editable-terrain-status');
+      if (status) status.textContent = text;
+    }
+
+    function syncEditableTerrain() {
+      const panel = node('render-editable-terrain-panel');
+      const button = node('btn-render-editable-terrain');
+      if (!panel || !button) return;
+      const available = geographic() && Boolean(state.activeWorldId);
+      panel.hidden = !available;
+      button.disabled = !available || terrainBusy || objects().length >= MAX_OBJECTS;
+      if (terrainOwner !== state.activeWorldId) {
+        terrainOwner = state.activeWorldId;
+        terrainTracked = null;
+        terrainStatus(objects().length >= MAX_OBJECTS
+          ? `This composition already uses all ${MAX_OBJECTS} editable objects. Remove some before converting terrain.`
+          : 'New vectors go on their own drawing layer and the converted procedural layers turn off to prevent duplicate artwork. Undo restores everything in one step.');
+      } else if (!terrainBusy && terrainTracked) {
+        const present = new Set(objects().map(item => item.id));
+        const count = terrainTracked.ids.filter(id => present.has(id)).length;
+        if (terrainTracked.present && count === 0) {
+          terrainTracked.present = false;
+          terrainStatus(`Removed ${terrainTracked.count} editable terrain vectors. Undo restored the previous map layers; Redo brings the conversion back.`);
+        } else if (!terrainTracked.present && count > 0) {
+          terrainTracked.present = true;
+          terrainStatus(`Restored ${count} editable terrain vectors with Redo. They remain individually editable on their drawing layer.`);
+        }
+      }
+    }
+
+    async function generateEditableTerrain() {
+      if (!geographic() || !state.activeWorldId || !studio.appearance) return;
+      const button = node('btn-render-editable-terrain');
+      const worldId = state.activeWorldId;
+      const requestId = ++terrainRequest;
+      terrainBusy = true;
+      button.disabled = true;
+      terrainStatus('Reading saved terrain and preparing editable vectors…');
+      try {
+        const payload = {...settings(), mode: node('render-editable-terrain-mode').value,
+          amount: node('render-editable-terrain-amount').value};
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/render-studio/editable-terrain`,
+          {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+        const result = await response.json();
+        if (!response.ok) throw Error(result.error || 'Editable terrain could not be prepared.');
+        if (!alive || requestId !== terrainRequest || worldId !== state.activeWorldId) return;
+        if (!result || result.version !== 1 || !Array.isArray(result.objects)
+            || !result.layer || !Array.isArray(result.disable_layers)) {
+          throw Error('Editable terrain response was incomplete.');
+        }
+        if (!result.objects.length) {
+          const reason = result.already_present
+            ? `${result.already_present} matching terrain vectors are already present.`
+            : 'No eligible terrain symbols were found at this detail level.';
+          terrainStatus(`${reason} Nothing changed.`);
+          return;
+        }
+        const added = result.objects.map(item => ({...item}));
+        const changedTerrain = change(() => {
+          if (!drawingLayers().some(layer => layer.id === result.layer.id)) {
+            studio.appearance.object_layers.push({...result.layer});
+          }
+          studio.appearance.objects.push(...added);
+          studio.layers = studio.layers.filter(id => !result.disable_layers.includes(id));
+          if (!studio.layers.includes('objects')) studio.layers.push('objects');
+          activeLayer = result.layer.id;
+          selection.clear();
+          selected = added.at(-1).id;
+          selection.add(selected);
+        }, 'make generated terrain editable');
+        if (!changedTerrain) return;
+        terrainTracked = {ids: added.map(item => item.id), count: added.length, present: true};
+        const kinds = Object.entries(result.kind_counts || {})
+          .map(([kind, count]) => `${count} ${studio.catalog.object_symbols[kind]?.label || kind}`)
+          .join(', ');
+        terrainStatus(`Created ${added.length} editable vectors on “${result.layer.name}”${kinds ? `: ${kinds}` : ''}. ${result.omitted ? `${result.omitted} denser candidates remain procedural.` : 'All eligible candidates are editable.'} Undo restores the procedural layers.`);
+      } catch (error) {
+        if (alive && requestId === terrainRequest && worldId === state.activeWorldId) {
+          terrainStatus(error.message);
+        }
+      } finally {
+        if (requestId === terrainRequest) {
+          terrainBusy = false;
+          syncEditableTerrain();
+        }
       }
     }
 
@@ -2340,6 +2434,7 @@
       listen('btn-reference-remove','click',()=>{referenceLoad++;placingReference=false;if(studio.appearance.reference)change(()=>{studio.appearance.reference=null;});referenceStatus('Reference removed. Undo restores it.');});
       listen('btn-reference-place','click',()=>{if(!studio.appearance.reference)return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus('Click the canvas to position the reference center. Escape cancels.');});
       listen('btn-object-background', 'click', loadBackground);
+      listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
       listen('btn-object-add', 'click', () => add());
       listen('render-object-list', 'change', event => {
         select(event.target.value, node('render-object-multi').checked);
@@ -2385,7 +2480,7 @@
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
       copiedStyle=null;stylePreview=null;
-      alive = false; referenceLoad++; placingReference=false; referenceAlignment=null;
+      alive = false; referenceLoad++; terrainRequest++; placingReference=false; referenceAlignment=null;
       structure = null; structureLoad++;
       cancelFrame();
       drawn.clear();

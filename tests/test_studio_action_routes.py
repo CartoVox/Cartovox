@@ -42,7 +42,7 @@ def test_registries_are_unique_governed_and_match_examples():
     patterns = [route.pattern for route in ACTION_ROUTES]
     assert len(patterns) == len(set(patterns)) == 14
     world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
-    assert len(world_patterns) == len(set(world_patterns)) == 24
+    assert len(world_patterns) == len(set(world_patterns)) == 25
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     assert len(history) == len(set(history)) == 6
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}

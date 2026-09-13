@@ -9059,6 +9059,11 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 #render-object-viewport #render-object-canvas { display:block; max-width:none; flex-shrink:0; }
 #render-art-preview { width:96px; height:96px; object-fit:contain; background:#ddd; border-radius:6px; }
 .render-art-library { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:8px; }
+.render-guided-action { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--bg-raised, var(--bg-panel)); }
+.render-guided-action > summary { cursor:pointer; font-weight:600; }
+.render-guided-action .render-row { align-items:end; }
+.render-guided-action label { min-width:0; }
+.render-guided-action select { max-width:100%; }
 #render-art-list { width:100%; }
 .render-caption-row select { width:100%; min-width:0; }
 .render-caption-path { grid-column:1 / -1; }

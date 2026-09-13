@@ -360,6 +360,29 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
+def post_render_studio_editable_terrain(
+        _world_id: str, world_dir: str, body: Body,
+        _context: Context) -> JsonResponse:
+    """Suggest native vector artwork from saved terrain without changing it."""
+
+    from world import editable_terrain
+
+    options = render_studio_options(body)
+    try:
+        return JsonResponse(editable_terrain.generate(
+            world_dir,
+            mode=body.get("mode"),
+            amount=body.get("amount"),
+            base=options["base"],
+            appearance=options["appearance"],
+            layer_order=options["layer_order"],
+        ))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+
 def _coordinate(body: Body, key: str) -> float | None:
     raw = body.get(key)
     if raw in (None, ""):
@@ -639,6 +662,9 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/plan", post_render_studio_plan),
     _world_route("/api/worlds/{world_id}/render-studio/preview",
                  "render-studio/preview", post_render_studio_preview),
+    _world_route("/api/worlds/{world_id}/render-studio/editable-terrain",
+                 "render-studio/editable-terrain",
+                 post_render_studio_editable_terrain),
     _world_route("/api/worlds/{world_id}/tester-report/preview",
                  "tester-report/preview", post_tester_report_preview),
     _world_route("/api/worlds/{world_id}/tester-report/write",
