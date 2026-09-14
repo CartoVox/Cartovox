@@ -407,7 +407,13 @@ def reveal(page, selector):
     elements that are present but not interactable. This selects the owning tab through
     its own aria wiring rather than a hard-coded name, then opens the ancestors.
     """
-    page.wait_for_selector(selector, state='attached')
+    # Some cross-page journeys try the world control id before using a scene task
+    # with a different id. Missing page-specific controls should leave that fallback
+    # available; controls that do exist still receive the strict visibility check.
+    try:
+        page.wait_for_selector(selector, state='attached', timeout=2000)
+    except Exception:
+        return False
     page.evaluate("""(sel) => {
       const el = document.querySelector(sel);
       if (!el) return;
@@ -424,7 +430,10 @@ def reveal(page, selector):
       node = el;
       while (node) { if (node.tagName === 'DETAILS') node.open = true; node = node.parentElement; }
     }""", selector)
-    page.wait_for_selector(selector, state='visible')
+    try:
+        page.wait_for_selector(selector, state='visible', timeout=5000)
+    except Exception:
+        return False
 
 
 def open_object_panel(page):

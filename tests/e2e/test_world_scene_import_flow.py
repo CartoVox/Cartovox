@@ -10,6 +10,10 @@ from test_scene_hotspots import pin
 pytestmark=pytest.mark.e2e
 
 
+def connections(page):
+    page.get_by_role('button',name='Connect scenes',exact=True).click()
+
+
 def test_world_backup_upload_reconnects_parent_and_hotspot_navigation(atlas_page,tmp_path,monkeypatch):
     page=atlas_page.page;root=atlas_page.server.data_root
     shutil.rmtree(root/'scenes',ignore_errors=True)
@@ -33,8 +37,10 @@ def test_world_backup_upload_reconnects_parent_and_hotspot_navigation(atlas_page
     assert page.locator('#scene-list article').count()==2
     assert page.get_by_role('button',name='Open Outside destination',exact=True).count()==0
     page.get_by_role('button',name='Open Linked village (Imported)',exact=True).click()
+    connections(page)
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_enabled()
     page.get_by_role('button',name='Go to Tavern door',exact=True).click()
+    connections(page)
     expect(page.locator('#scene-title')).to_have_text('Linked tavern (Imported)')
     expect(page.locator('#scene-ancestors')).to_contain_text('Linked village (Imported)')
     expect(page.get_by_role('button',name='Go to Outside route',exact=True)).to_be_disabled()
@@ -45,6 +51,7 @@ def test_world_backup_upload_reconnects_parent_and_hotspot_navigation(atlas_page
     page.locator('#scene-back').click()
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Linked village (Imported)',exact=True).click()
+    connections(page)
     expect(page.get_by_role('button',name='Go to Tavern door',exact=True)).to_be_enabled()
     assert hierarchy.read(child['id'])['parent']==hierarchy.reference(parent)
     assert pins.read(parent['id'])['pins'][0]['target']==hierarchy.reference(child)

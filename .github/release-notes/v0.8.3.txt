@@ -276,3 +276,16 @@ Terrain interchange transfers outlines or elevation surfaces; simulation and pro
 - Stop settlement roads and walls at exact water boundaries, and draw ordinary roads beneath surface water. River crossings are now a limited, spaced set chosen by road importance and span length, with editable bridge features linked to their source roads; ponds, lakes and coasts no longer acquire arbitrary automatic bridges.
 - Build a reproducible six-map visual release cohort from one saved world and four native-vector scenes, with retained review scores, machine timings, checksums and source-world immutability checks.
 - Keep local scene captions visible by default above opaque scene paper, artwork, lighting and the encounter grid while preserving explicit authored layer orders.
+
+## Release validation
+
+- The integrated non-E2E product gate passes 4,863 checks with 8 expected skips; all
+  eight require the optional native `atlas_alloc` extension, which is not built in the
+  test environment.
+- The desktop Chromium gate collected 279 cases. Across ordered gate segments, all 278
+  runnable cases passed; one private-reference painted-map case was skipped because its
+  optional local image was not supplied.
+- The final CartoVox settlement naming merge was followed by 101 focused checks, 22
+  settlement browser cases and 23 affected adjacent browser cases. The final import,
+  showcase and object-editor group passed 33 responsive cases across desktop, laptop and
+  compact layouts.
