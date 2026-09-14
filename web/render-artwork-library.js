@@ -98,9 +98,12 @@
       for(const action of ['metadata','trash','restore','delete'])listen('artwork-library-'+action,'click',()=>mutate(action));
       listen('artwork-library-export','click',()=>run(async()=>{
         const entry=current();if(!entry)return;const asset=await read(entry);if(!alive)return;
-        const pack={format:'atlas-art-pack',version:1,assets:[asset]};
+        // Must match what Render Studio imports. This file is branch-only, so main's
+        // CartoVox rename never reached it and a pack exported here could not be
+        // imported there at all.
+        const pack={format:'cartovox-art-pack',version:1,assets:[asset]};
         const url=urls.createObjectURL(new Blob([JSON.stringify(pack,null,2)],{type:'application/json'}));
-        const link=doc.createElement('a');link.href=url;link.download=`${asset.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'atlas'}.atlas-art-pack.json`;
+        const link=doc.createElement('a');link.href=url;link.download=`${asset.name.replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,60)||'artwork'}.cartovox-art-pack.json`;
         doc.body.append(link);link.click();link.remove();setTimeout(()=>urls.revokeObjectURL(url),1000);
         status(`Exported ${asset.name}. Import CartoVox art pack restores the image and its name, pack and tags.`);
       }));

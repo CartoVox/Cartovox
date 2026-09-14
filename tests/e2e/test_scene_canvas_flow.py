@@ -4,12 +4,13 @@ import pytest
 from PIL import Image
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel
 pytestmark=pytest.mark.e2e
 
 
 def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     page=_open_render(atlas_page)
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('summary').filter(has_text='Scenes and encounter layouts').click()
     page.locator('#btn-scene-create').click()
     page.locator('#render-scene-canvas').select_option('tall')

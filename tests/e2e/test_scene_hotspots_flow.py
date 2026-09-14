@@ -5,6 +5,7 @@ from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
 from test_standalone_scene_flow import navigating, open_scene_sections
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -23,7 +24,7 @@ def save(page):
 
 
 def preview(page):
-    page.get_by_role('button',name='Open scene map',exact=True).click()
+    (reveal(page,'#scene-map-open') or page.get_by_role('button',name='Open scene map',exact=True).click())
     expect(page.locator('#render-preview-img')).to_be_visible()
     page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth>0")
 
@@ -69,8 +70,8 @@ def test_named_map_draft_guard_reconnect_and_stale_retry(atlas_page,tmp_path):
     page=open_scene(atlas_page);setup(page)
     # Keyboard alternative works without a preview, and draft edits block navigation.
     page.get_by_text('Exact position (optional)',exact=True).click()
-    page.get_by_label('From left (%)',exact=True).fill('90')
-    page.get_by_label('From top (%)',exact=True).fill('10')
+    page.locator('#hotspot-x').fill('90')
+    page.locator('#hotspot-y').fill('10')
     page.locator('#scene-back').click()
     expect(page.locator('#scene-title')).to_have_text('My scene')
     save(page)

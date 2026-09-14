@@ -1091,6 +1091,7 @@
 
     function retainHistoryContext(context) {
       if (!studio.appearance) return;
+      if (node('render-arrange-status')) node('render-arrange-status').textContent = '';
       if (context) {
         activeLayer = context.activeLayer;
         activeLight = context.activeLight || '';
@@ -1099,6 +1100,10 @@
         for (const id of context.selection || []) selection.add(id);
         groupScope = [...(context.groupScope || [])];
       }
+      // A fixed pivot is a transient guide for the current selection. Undo and
+      // Redo replace the appearance object, but should not discard that guide
+      // when the same selection and canvas remain active.
+      if (customPivot) pivotOwner = studio.appearance;
       const ids = new Set(objects().map(item => item.id));
       for (const id of [...selection]) if (!ids.has(id)) selection.delete(id);
       if (!ids.has(selected)) selected = [...selection].at(-1) || objects().at(-1)?.id || '';

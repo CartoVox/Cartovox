@@ -57,7 +57,7 @@ def test_supported_population_endpoints(population):
 
 def test_all_palettes_and_village_themes():
     worker("""
-const catalog=(await call('catalog')).catalog;assert.equal(catalog.palettes.length,10);
+const catalog=(await call('catalog')).catalog;assert.equal(catalog.palettes.length,13);
 recipe.engine='city';recipe.settlement.population=500;
 for(const palette of catalog.palettes){recipe.palette=palette;const r=await generate();assert.equal(r.semantic.version,1);assert.ok(r.source.svg.includes('<svg'));}
 delete recipe.palette;recipe.engine='auto';recipe.settlement.population=200;
@@ -122,9 +122,14 @@ def test_native_layouts_landmarks_and_artwork_are_functional():
 recipe.engine='city';recipe.settlement.population=4000;
 Object.assign(recipe.settlement,{port:true,oceanBearing:90,citadel:true,walls:true,capital:true,plaza:true,trade:true,shanty:true,temple:true});
 const geometries=new Set();
-for(const layout of ['organic','grid','radial','roadside']){recipe.layout=layout;const r=await generate();geometries.add(r.source.svg);const kinds=new Set(r.source.geojson.features.map(f=>f.properties.kind));assert.ok(kinds.has('water'));assert.ok(kinds.has('house'));assert.ok(kinds.has('wall'));assert.ok(kinds.has('temple'));}
+for(const layout of ['linear','green','crossroads','radial']){recipe.layout=layout;const r=await generate();geometries.add(r.source.svg);const kinds=new Set(r.source.geojson.features.map(f=>f.properties.kind));assert.ok(kinds.has('water'));assert.ok(kinds.has('house'));assert.ok(kinds.has('wall'));assert.ok(kinds.has('temple'));}
 assert.equal(geometries.size,4);
-recipe.layout='grid';delete recipe.settlement.oceanBearing;recipe.settlement.port=false;
+// The classic planner keeps its own street-pattern vocabulary behind an explicit opt-in.
+recipe.planner='classic';
+for(const layout of ['organic','grid','radial','roadside']){recipe.layout=layout;const r=await generate();assert.ok(r.source.geojson.features.length>0);}
+assert.match((await call('generate',{recipe:{...recipe,planner:'blocks',layout:'grid'}})).error,/street pattern/);
+delete recipe.planner;
+recipe.layout='crossroads';delete recipe.settlement.oceanBearing;recipe.settlement.port=false;
 const plain=await generate();
 recipe.skin={format:'atlas-settlement-skin',version:1,colors:{roof:'#ff00ff'},glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#de1234'}]}};
 const custom=await generate();assert.ok(custom.source.svg.includes('#de1234'));assert.notEqual(custom.source.svg,plain.source.svg);
@@ -145,6 +150,8 @@ for(const [index,shape] of ['organic','clustered','elongated','waterside','hills
  assert.equal(points.length,48);assert.ok(Math.max(...radii)/Math.min(...radii)>1.16,shape);boundaries.push(JSON.stringify(points));
 }
 assert.equal(new Set(boundaries).size,boundaries.length);
+// The radial-blob boundary is the classic planner's model and is asserted as such.
+recipe.planner='classic';
 recipe.engine='city';recipe.settlement.population=2400;recipe.shape='auto';recipe.layout='organic';
 const grown=await generate();assert.equal(grown.source.geojson.metadata.boundary_model,'district-growth-front');
 const clearing=grown.semantic.features.find(f=>f.properties.role==='town-clearing');assert.ok(clearing.geometry.coordinates[0].length>=49);
@@ -154,6 +161,53 @@ for(const shape of ['organic','clustered','elongated','waterside','hillside','tw
  assert.ok(capacity.placed/capacity.target>=.8,`${shape}: ${capacity.placed}/${capacity.target}`);
 }
 recipe.shape='rectangular';const planned=await generate();assert.equal(planned.source.geojson.metadata.boundary_model,'planned-perimeter');
+""")
+
+
+def test_block_planner_outline_emerges_and_every_building_faces_a_street():
+    worker("""
+// The default planner builds the street graph first, so the outline is whatever the
+// blocks add up to. Nothing chooses a silhouette in advance.
+recipe.engine='city';recipe.settlement.population=2400;delete recipe.shape;delete recipe.layout;
+const town=await generate();
+const meta=town.source.geojson.metadata;
+assert.equal(meta.boundary_model,'emergent-block-hull');
+assert.ok(meta.town,'the block planner reports its structure');
+assert.ok(meta.town.blocks>8,'expected real blocks, got '+meta.town.blocks);
+// Every lot must face a street. A building addressing nothing is the failure this
+// whole design exists to prevent.
+assert.ok(meta.town.frontage_share>=.85,'frontage share '+meta.town.frontage_share);
+// Housing must match the population it claims to hold.
+assert.ok(meta.town.buildings>=meta.town.target*.8,`${meta.town.buildings}/${meta.town.target}`);
+
+// Different seeds must differ structurally, not just in jitter.
+const outlines=new Set(),archetypes=new Set(),blockCounts=new Set();
+for(const seed of [1,2,3,4,5,6,7,8]){
+ const r=await generate({...recipe,seed});
+ const clearing=r.semantic.features.find(f=>f.properties.role==='town-clearing');
+ outlines.add(JSON.stringify(clearing.geometry.coordinates[0]));
+ archetypes.add(r.source.geojson.metadata.town.archetype);
+ blockCounts.add(r.source.geojson.metadata.town.blocks);
+}
+assert.equal(outlines.size,8,'every seed must produce its own outline');
+assert.ok(blockCounts.size>=5,'block counts should spread across seeds');
+
+// The outline is not a fixed-vertex radial sample any more.
+const vertexCounts=new Set();
+for(const seed of [11,12,13,14]){
+ const r=await generate({...recipe,seed});
+ vertexCounts.add(r.semantic.features.find(f=>f.properties.role==='town-clearing').geometry.coordinates[0].length);
+}
+assert.ok(vertexCounts.size>1,'a fixed vertex count means the outline is still a template');
+
+// Asking for an archetype by name must actually change the plan.
+const byName=new Map();
+for(const layout of ['linear','green','crossroads','radial','organic','harbour','hilltop']){
+ const r=await generate({...recipe,layout,seed:9});
+ byName.set(layout,r.source.geojson.metadata.town);
+ assert.equal(r.source.geojson.metadata.town.archetype,layout);
+}
+assert.ok(new Set([...byName.values()].map(t=>t.blocks)).size>=5,'archetypes must differ structurally');
 """)
 
 
@@ -184,7 +238,7 @@ def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
 import {ASSETS} from './web/atlas-settlement-art.js';
 import {renderScene} from './web/atlas-settlement.js';
-assert.equal(ASSETS.length,30);assert.equal(new Set(ASSETS.map(a=>a.id)).size,30);
+assert.equal(ASSETS.length,57);assert.equal(new Set(ASSETS.map(a=>a.id)).size,57);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
@@ -200,7 +254,7 @@ console.log(JSON.stringify(r.source));
 
 def test_landscape_selects_trees_and_complete_scenery_stays_dry():
     worker("""
-for(const [biome,allowed] of Object.entries({temperate:['oak','birch','pine'],desert:['acacia','palm'],tundra:['pine','birch'],tropical:['palm','oak'],coastal:['pine','palm','oak']})){
+for(const [biome,allowed] of Object.entries({temperate:['oak','birch','pine','willow','poplar'],desert:['acacia','palm','deadtree'],tundra:['pine','birch','cypress'],tropical:['palm','oak','willow'],coastal:['pine','palm','oak','poplar']})){
  recipe.settlement.biome=biome;
  recipe.settlement.coastlineGeometry=[[[30,-10000],[10000,-10000],[10000,10000],[30,10000]]];
  const a=await generate(),b=await generate();assert.deepEqual(a.source.geojson.features,b.source.geojson.features);
@@ -329,13 +383,25 @@ import {polygonArea} from './web/atlas-settlement-land.js';
 const small=await generate();recipe.settlement.population=12000;const large=await generate();
 const a=small.source.geojson.metadata.agriculture,b=large.source.geojson.metadata.agriculture;
 assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
-assert.ok(b.drawn_hectares>a.drawn_hectares*20);assert.ok(b.plots>100);
+assert.ok(b.drawn_hectares>a.drawn_hectares*6,`${a.drawn_hectares} -> ${b.drawn_hectares}`);assert.ok(b.plots>100);
+// Both are belt-limited now, so neither draws its whole catchment.
+assert.ok(a.drawn_hectares<a.required_hectares&&b.drawn_hectares<b.required_hectares);
 const area=large.semantic.features.filter(f=>f.properties.kind==='field').reduce((n,f)=>n+polygonArea(f.geometry.coordinates[0])/10000,0);
 assert.equal(b.drawn_hectares,area);assert.equal(b.regional_supply_people,Math.max(0,12000-b.estimated_supported_people));
 assert.ok(large.semantic.bounds.width>small.semantic.bounds.width*4);
 recipe.agriculture={hectaresPerPerson:.6,localShare:0};const imported=await generate();
 assert.equal(imported.source.geojson.metadata.agriculture.plots,0);assert.equal(imported.source.geojson.metadata.agriculture.regional_supply_people,12000);
-assert.ok(imported.semantic.bounds.width<large.semantic.bounds.width);
+// The sheet is sized from the settlement, never from the annual land budget.
+// Importing every calorie leaves the map the same size and simply draws no fields.
+assert.equal(imported.semantic.bounds.width,large.semantic.bounds.width);
+// Only countryside depth widens the sheet, and it draws more of the same catchment.
+recipe.agriculture={hectaresPerPerson:.6,localShare:1,countrysideDepth:2.5};const deep=await generate();
+assert.ok(deep.semantic.bounds.width>large.semantic.bounds.width);
+assert.ok(deep.source.geojson.metadata.agriculture.drawn_hectares>b.drawn_hectares);
+assert.equal(deep.source.geojson.metadata.agriculture.required_hectares,b.required_hectares);
+// The undrawn remainder is reported rather than silently dropped.
+assert.ok(b.beyond_sheet_hectares>0);assert.ok(b.drawn_fraction_of_catchment<1);
+assert.ok(Math.abs(b.beyond_sheet_hectares+b.drawn_hectares-b.required_hectares)<1e-6);
 """)
 
 
@@ -366,3 +432,36 @@ console.log(JSON.stringify(edited.source));
 """)
     from world.settlement_source import clean
     assert clean(source)==source
+
+
+def test_pinning_the_plan_radius_reproduces_a_town_and_a_district_stays_local():
+    """Redrawing one quarter must not move the rest of the settlement."""
+    worker("""
+recipe.engine='city';recipe.settlement.population=1600;delete recipe.layout;delete recipe.shape;
+const plain=await generate();
+const radius=plain.source.geojson.metadata.town.plan_radius_m;
+assert.ok(Number.isFinite(radius),'the plan radius must be reported so it can be pinned');
+
+// Pinning alone must reproduce the town exactly. The street graph is a continuous
+// function of this number, so a rounded radius would reshuffle everything.
+recipe.townPlan={radius};
+const pinned=await generate();
+assert.equal(pinned.source.svg,plain.source.svg,'a pinned radius must reproduce the map');
+
+// A drawn quarter changes its own blocks and leaves the street network alone.
+recipe.townPlan={radius,districts:[{ward:'market',ring:[[-60,-60],[60,-60],[60,60],[-60,60]]}]};
+const drawn=await generate();
+const streets=o=>o.semantic.features.filter(f=>f.properties.kind==='road'&&!String(f.properties.class||'').startsWith('farm'))
+ .map(f=>JSON.stringify(f.geometry.coordinates)).sort();
+assert.deepEqual(streets(drawn),streets(plain),'redrawing a quarter must not move a single street');
+
+const built=o=>new Set(o.semantic.features.filter(f=>['house','shanty'].includes(f.properties.kind)&&f.properties.roof)
+ .map(f=>JSON.stringify(f.geometry.coordinates)));
+const before=built(plain),after=built(drawn);
+let kept=0;for(const k of before)if(after.has(k))kept++;
+assert.ok(kept/before.size>.85,`only ${(kept/before.size*100).toFixed(0)}% of buildings survived a district redraw`);
+assert.ok(kept<before.size,'the drawn quarter itself must actually change');
+
+// The quarter really became a market place.
+assert.ok(drawn.source.geojson.metadata.town.wards.market>=1);
+""")

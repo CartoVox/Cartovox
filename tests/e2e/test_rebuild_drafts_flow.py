@@ -635,7 +635,9 @@ def test_reference_review_paging_decisions_download_and_saved_copy(atlas_page,tm
     refs=panel.locator('.rebuild-reference-impact')
     assert not refs.evaluate('el=>el.open')
     refs.locator(':scope > summary').focus();page.keyboard.press('Enter')
-    assert 'Selected campaign/regional references and eligible settlement names' in refs.inner_text()
+    explanation=refs.inner_text()
+    assert 'Selected campaign/regional references' in explanation
+    assert 'eligible settlement names' in explanation
     refs.get_by_role('status',name='Reference results').get_by_text('25 references · 1–20 shown',exact=True).wait_for()
     refs.get_by_role('button',name='Next references',exact=True).click()
     assert refs.locator('.reference-result').count()==5

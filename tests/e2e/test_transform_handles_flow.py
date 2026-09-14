@@ -7,6 +7,7 @@ from test_map_objects import item,png_asset
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 def setup(atlas_page,tmp_path,objects=None,shape='portrait'):
@@ -53,7 +54,7 @@ def test_resize_rotate_group_undo_reload_and_portable_recipe(atlas_page,tmp_path
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     page.wait_for_function("document.querySelectorAll('#render-object-list option').length===2")
-    if not canvas.is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not canvas.is_visible():open_object_panel(page)
     assert read_recipe(page,tmp_path,'reload.json')['objects']==rotated['objects']
     assert page.locator('[data-transform-handle]').count()==0  # reload highlights one member
     canvas.locator('[data-object-id=stamp] rect').last.click()
@@ -82,19 +83,23 @@ def test_escape_pointer_cancel_and_keyboard_handles(atlas_page,tmp_path):
     page.locator('#btn-object-undo').click();assert float(page.locator('#render-object-angle').input_value())==0
     # A no-movement handle click must not create an undo item.
     page.locator('#btn-object-undo').click();assert float(page.locator('#render-object-size').input_value())==8
+    next_undo=page.locator('#btn-object-undo').inner_text()
     x,y=begin(page,'se');page.mouse.up();status(page,'No transform applied')
-    assert page.locator('#btn-object-undo').is_disabled()
+    assert page.locator('#btn-object-undo').inner_text()==next_undo
 
 def test_locked_hidden_members_and_other_canvas_modes_hide_handles(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path)
-    page.locator('#render-layer-locked').check();assert page.locator('[data-transform-handle]').count()==0
-    page.locator('#render-layer-locked').uncheck();assert page.locator('[data-transform-handle]').count()==5
-    page.locator('#render-object-lock').check();assert page.locator('[data-transform-handle]').count()==0
-    page.locator('#render-object-lock').uncheck();assert page.locator('[data-transform-handle]').count()==5
-    page.locator('#render-layer-visible').uncheck();assert page.locator('[data-transform-handle]').count()==0
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check();assert page.locator('[data-transform-handle]').count()==0
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck();assert page.locator('[data-transform-handle]').count()==5
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check();assert page.locator('[data-transform-handle]').count()==0
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck();assert page.locator('[data-transform-handle]').count()==5
+    reveal(page,'#render-layer-visible');page.locator('#render-layer-visible').uncheck();assert page.locator('[data-transform-handle]').count()==0
+    reveal(page,'#render-layer-visible')
     page.locator('#render-layer-visible').check()
+    reveal(page,'#render-object-mode')
     page.locator('#render-object-mode').select_option('vertices');assert page.locator('[data-transform-handle]').count()==0
     page.locator('#render-object-mode').select_option('select');assert page.locator('[data-transform-handle]').count()==5
+    reveal(page,'#render-object-zoom')
     page.locator('#render-object-zoom').select_option('2')
     page.wait_for_function("Math.abs((document.querySelector('[data-transform-handle=se]')?.getBoundingClientRect().width||0)-26)<2")
     page.locator('#render-object-zoom').select_option('1')

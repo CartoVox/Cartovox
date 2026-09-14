@@ -68,6 +68,59 @@ hand if you want them.
 - Thesis vocabulary analysis reads the complete manuscript sheet rather than only
   the visible editor controls.
 
+## Villages and towns are planned street-first
+
+Settlements are rebuilt from the ground up. The generator used to choose an outline and
+scatter buildings inside it, so every village came out as the same blob of unaligned
+boxes. It now lays the street network first, takes the blocks enclosed by those streets,
+divides each block into plots, and fits a building to each plot facing its street. The
+settlement's outline is whatever the finished blocks add up to.
+
+- Eight plans that differ in structure rather than in jitter: street village, green,
+  crossroads, radial, organic, harbour, hilltop and twin neighbourhoods. The plan is
+  chosen from the approach roads, water and relief a saved world already records.
+- Every plot faces a street, and every building on one side of a street sits on a shared
+  frontage line, so a row reads as a row.
+- Quarters differ: market, green, craft, townhouse, gentry, manor, temple, dockside,
+  poor quarter and crofts each set their own plot size, coverage, setback and building
+  forms. Poor quarters deliberately do not line up, and are grown as one district.
+- The sheet is sized from the settlement instead of from the annual land budget. A
+  village used to occupy under one percent of its own map. Fields are now drawn as a
+  working belt around the town, with a depth control, and the hectares beyond the sheet
+  are reported rather than drawn.
+- A 40,000-person city generates in about a tenth of the time it used to take.
+
+## Settlement artwork is drawn, not stretched
+
+- Roofs are built from each building's own footprint, with ridges, hips and courses, so
+  an L-shaped or long narrow house gets a roof that fits it. Previously one of six
+  drawings was squashed to whatever rectangle it was given.
+- The catalogue grows from 30 to 57 pieces: eleven tree species, windmills, watermills,
+  granaries, forges, chapels, gatehouses, fountains and troughs, beehives, livestock
+  pens, woodpiles, fences, shrines, stocks, boats, jetties, and vineyard, flax and
+  fallow field treatments.
+- Settlement colours now match the application's own art directions. Illustrated
+  adventure is the default, with engraved and tabletop alongside it.
+- Fixed: artwork packs exported from the shared library could not be imported into
+  Render Studio, because the two used different format names.
+- Fixed: recolouring a wood changed its backdrop but left the canopy in the old palette.
+
+## Designing a settlement by hand
+
+- Steer the generator directly: street density, plot size, building coverage,
+  irregularity, the share given to poor quarters, and how far the countryside reaches.
+- Choose artwork by looking at it. The flat list of every asset is replaced by a picker
+  showing the drawings themselves, filtered to what the chosen feature can actually use,
+  with search and an explicit automatic option.
+- Place features on the canvas and have them turn to face the nearest street, or scatter
+  a copse of trees in one click that undoes as a single step.
+- Draw a quarter on the map and rebuild only that part. The streets and every building
+  outside it stay exactly where they are.
+- The settlement form explains itself: it says which planner is active and why a control
+  is unavailable, the scene name sits beside Save instead of inside the import panel,
+  colour channels are named for what they paint, and an unsaved draft can be restored
+  from the first screen rather than from a panel you cannot open yet.
+
 ## Additional map, scene and world authoring work
 
 - Open standalone scenes reliably even when a world-only feature-lettering helper is

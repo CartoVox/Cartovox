@@ -4,13 +4,14 @@ from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 
 def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
     target=page.locator('#render-object-list').input_value()
@@ -50,10 +51,10 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     page.locator('#render-object-angle').fill('35')
     page.locator('#render-object-flip').check()
     page.locator('#btn-object-apply').click()
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     paint('mask-erase')
     assert page.locator('#render-mask-status').inner_text().startswith('2 / 32')
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-brush-blur').fill('4')
     page.locator('#render-object-brush-width').fill('20')
     paint('brush',start=(.2,.7),end=(.7,.7))
@@ -98,5 +99,5 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     assert 'mask-'+target in svg and 'erase-'+eraser in svg and 'feGaussianBlur' in svg
     artifact=Path('out/test-artifacts/map-paint')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
     page.locator('#btn-open-render').click()
-    if not canvas.is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))

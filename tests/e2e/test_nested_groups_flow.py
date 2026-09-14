@@ -6,22 +6,28 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 def controls(page):
+    # The group panel can sit inside an unselected inspector tab, where its summary is
+    # present but never clickable. Reveal opens the owning tab and the ancestors first.
+    reveal(page,'#render-group-controls')
     if not page.locator('#render-group-controls').evaluate('el=>el.open'):
         page.get_by_text('Nested groups',exact=True).click()
 
-def select(page,id):page.locator('#render-object-list').select_option(id)
-def enter(page):controls(page);page.get_by_role('button',name='Edit selected group',exact=True).click()
-def parent(page):controls(page);page.get_by_role('button',name='Select parent group',exact=True).click()
+def select(page,id):
+    reveal(page,'#render-object-list')
+    page.locator('#render-object-list').select_option(id)
+def enter(page):controls(page);(reveal(page,'#btn-group-enter') or page.get_by_role('button',name='Edit selected group',exact=True).click())
+def parent(page):controls(page);(reveal(page,'#btn-group-parent') or page.get_by_role('button',name='Select parent group',exact=True).click())
 def count(page,n):expect(page.locator('#render-object-count')).to_contain_text(f'· {n} selected')
 
 def test_combine_edit_child_ungroup_undo_and_backup(atlas_page,tmp_path):
     original=[item(id='a',kind='rectangle',group='table',x=35,y=40,size=6),item(id='b',kind='rectangle',group='table',x=45,y=40,size=6),item(id='c',kind='rectangle',group='bench',x=60,y=60,size=6),item(id='d',kind='rectangle',group='bench',x=70,y=60,size=6)]
     page,_=setup(atlas_page,tmp_path,original,'square')
-    page.get_by_role('button',name='Select all visible',exact=True).click()
-    page.get_by_role('button',name='Group selection',exact=True).click();count(page,4)
+    (reveal(page,'#btn-object-select-all') or page.get_by_role('button',name='Select all visible',exact=True).click())
+    (reveal(page,'#btn-object-group') or page.get_by_role('button',name='Group selection',exact=True).click());count(page,4)
     grouped=read_recipe(page,tmp_path)['objects'];outer=grouped[0]['group']
     assert all(o['group']==outer for o in grouped)
     assert grouped[0]['group_path']==[outer,'table'] and grouped[2]['group_path']==[outer,'bench']
@@ -30,11 +36,11 @@ def test_combine_edit_child_ungroup_undo_and_backup(atlas_page,tmp_path):
     rotated=read_recipe(page,tmp_path,'rotated.json')['objects']
     assert [o['angle'] for o in rotated]==[15,15,0,0]
     parent(page);count(page,4)
-    page.get_by_role('button',name='Ungroup selection',exact=True).click()
+    reveal(page,'#btn-object-ungroup');(reveal(page,'#btn-object-ungroup') or page.get_by_role('button',name='Ungroup selection',exact=True).click())
     split=read_recipe(page,tmp_path,'split.json')['objects']
     assert [o['group'] for o in split]==['table','table','bench','bench']
     assert all(o['group_path']==[] for o in split)
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo.json')['objects']==rotated
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
@@ -53,7 +59,7 @@ def test_nested_copy_add_and_individual_transform(atlas_page,tmp_path):
     original=[item(id='a',kind='rectangle',group='room',group_path=['room','table'],x=35,y=40,size=6),item(id='b',kind='rectangle',group='room',group_path=['room','table'],x=45,y=40,size=6),item(id='c',kind='rectangle',group='room',x=65,y=65,size=6)]
     page,_=setup(atlas_page,tmp_path,original,'portrait')
     enter(page);count(page,2)
-    page.get_by_role('button',name='Duplicate object',exact=True).click()
+    reveal(page,'#btn-object-copy');(reveal(page,'#btn-object-copy') or page.get_by_role('button',name='Duplicate object',exact=True).click())
     copies=read_recipe(page,tmp_path)['objects'][3:];assert len(copies)==2
     assert copies[0]['group_path'][0]=='room'
     assert copies[0]['group_path'][1]==copies[1]['group_path'][1]!='table'
@@ -62,16 +68,17 @@ def test_nested_copy_add_and_individual_transform(atlas_page,tmp_path):
     changed=read_recipe(page,tmp_path,'one.json')['objects']
     assert changed[:3]==original
     assert sum(o['aspect']!=1 for o in changed[3:])==1
-    page.get_by_role('button',name='Add at center',exact=True).click()
+    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at center',exact=True).click())
     added=read_recipe(page,tmp_path,'added.json')['objects'][-1]
     assert added['group_path']==copies[0]['group_path']
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert len(read_recipe(page,tmp_path,'undo.json')['objects'])==5
     parent(page);count(page,2)
-    page.get_by_role('button',name='Return to whole map',exact=True).click();count(page,5)
+    (reveal(page,'#btn-group-root') or page.get_by_role('button',name='Return to whole map',exact=True).click());count(page,5)
     # Selecting an outside object exits entered group scope.
     enter(page);select(page,'c');count(page,1)
-    expect(page.get_by_role('button',name='Edit selected group',exact=True)).to_be_disabled()
+    reveal(page,'#btn-group-enter')
+    expect(page.locator('#btn-group-enter')).to_be_disabled()
     page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'nested-groups.png'))
 
 
@@ -79,8 +86,8 @@ def test_depth_limit_and_locked_descendants(atlas_page,tmp_path):
     path=['root']+[f'level{i}' for i in range(7)]
     original=[item(id='a',group='root',group_path=path,x=40,size=6),item(id='b',group='root',group_path=path,x=55,size=6),item(id='outside',x=80,size=6)]
     page,_=setup(atlas_page,tmp_path,original,'square')
-    page.get_by_role('button',name='Select all visible',exact=True).click()
-    page.get_by_role('button',name='Group selection',exact=True).click()
+    (reveal(page,'#btn-object-select-all') or page.get_by_role('button',name='Select all visible',exact=True).click())
+    (reveal(page,'#btn-object-group') or page.get_by_role('button',name='Group selection',exact=True).click())
     assert read_recipe(page,tmp_path)['objects']==original
     select(page,'a')
     count(page,2);controls(page)
@@ -91,7 +98,7 @@ def test_depth_limit_and_locked_descendants(atlas_page,tmp_path):
         enter(page)
         expect(page.locator('#render-group-status')).to_contain_text(f'level {level+1}')
     count(page,1);expect(page.get_by_role('button',name='Edit selected group',exact=True)).to_be_disabled()
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     parent(page);count(page,2)
     assert page.locator('[data-transform-handle]').count()==0
     # Entering lets an unlocked child be edited without modifying the locked sibling.
@@ -112,12 +119,12 @@ def test_group_navigator_rename_history_and_backup(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
     page.locator('[data-group-id=table]').click();count(page,2)
     expect(page.locator('#render-group-status')).to_contain_text('Great hall')
-    page.get_by_label('Selected group name',exact=True).fill('Banquet tables');page.get_by_role('button',name='Rename selected group',exact=True).click()
+    page.get_by_label('Selected group name',exact=True).fill('Banquet tables');(reveal(page,'#btn-group-name') or page.get_by_role('button',name='Rename selected group',exact=True).click())
     result=read_recipe(page,tmp_path)['objects'];assert result[0]['group_names']==['Great hall','Banquet tables']
     assert result[2]['group_names']==['Great hall']
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo-name.json')['objects']==named_items()
-    page.get_by_role('button',name='Redo object edit',exact=True).click()
+    reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click()
     page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
     backup=tmp_path/'named.atlas-scene';download.value.save_as(backup)
@@ -146,9 +153,10 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
     page.locator('[data-group-id=table]').click()
     enter(page);select(page,'a');count(page,1)
     # Additions inside a named group inherit its full name path.
-    page.get_by_role('button',name='Add at center',exact=True).click()
+    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at center',exact=True).click())
     added=read_recipe(page,tmp_path,'named-add.json')['objects'][-1]
     assert added['group_names']==['Great hall','Locked tables']
+    controls(page)
     page.locator('#render-group-controls').screenshot(path=str(tmp_path/'named-groups.png'))
 
 
@@ -156,10 +164,10 @@ def test_group_pagination_and_name_search(atlas_page,tmp_path):
     values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],x=50,size=1) for i in range(105)]
     page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
     expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(100)
-    page.get_by_role('button',name='Next groups',exact=True).click()
+    (reveal(page,'#btn-group-next') or page.get_by_role('button',name='Next groups',exact=True).click())
     expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(5)
     page.locator('[data-group-id=g104]').click();count(page,1)
-    page.get_by_label('Selected group name',exact=True).fill('Upper tower');page.get_by_role('button',name='Rename selected group',exact=True).click()
+    page.get_by_label('Selected group name',exact=True).fill('Upper tower');(reveal(page,'#btn-group-name') or page.get_by_role('button',name='Rename selected group',exact=True).click())
     page.get_by_label('Find artwork groups',exact=True).fill('Upper tower')
     expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(1)
     expect(page.locator('#render-group-tree [role=treeitem]')).to_contain_text('Upper tower')
@@ -171,7 +179,7 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
     tree=page.get_by_role('tree',name='Artwork group hierarchy',exact=True)
     page.locator('[data-group-id=table]').click();count(page,2)
     before=read_recipe(page,tmp_path,'before-tree.json')
-    undo=page.get_by_role('button',name='Undo object edit',exact=True).is_enabled()
+    undo=page.locator('#btn-object-undo').is_enabled()
     page.locator('[data-group-id=room] [data-group-toggle]').click()
     expect(tree.get_by_role('treeitem')).to_have_count(1);count(page,2)
     expect(page.locator('#render-group-selection-status')).to_contain_text('Show selected group')
@@ -181,18 +189,18 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
     expect(page.get_by_role('button',name='Expand all groups',exact=True)).to_be_disabled()
     page.get_by_label('Find artwork groups',exact=True).fill('')
     expect(tree.get_by_role('treeitem')).to_have_count(1)
-    page.get_by_role('button',name='Show selected group',exact=True).click()
+    (reveal(page,'#btn-group-reveal') or page.get_by_role('button',name='Show selected group',exact=True).click())
     expect(tree.get_by_role('treeitem')).to_have_count(2)
     expect(page.locator('[data-group-id=table]')).to_be_focused();count(page,2)
-    page.get_by_role('button',name='Collapse all groups',exact=True).click()
+    (reveal(page,'#btn-group-collapse') or page.get_by_role('button',name='Collapse all groups',exact=True).click())
     assert read_recipe(page,tmp_path,'collapsed.json')==before
-    assert page.get_by_role('button',name='Undo object edit',exact=True).is_enabled()==undo
+    assert page.locator('#btn-object-undo').is_enabled()==undo
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     page.wait_for_function("document.querySelectorAll('#render-object-list option').length===3")
-    if not page.locator('#render-group-controls').is_visible():page.get_by_text('Stamps and shapes',exact=True).last.click()
+    if not page.locator('#render-group-controls').is_visible():open_object_panel(page)
     controls(page)
     expect(page.get_by_role('treeitem')).to_have_count(2)
     assert read_recipe(page,tmp_path,'tree-reload.json')['objects']==before['objects']
@@ -233,10 +241,10 @@ def test_tree_cross_page_parent_and_reveal(atlas_page,tmp_path):
     child.press('Enter');count(page,2)
     child.press('ArrowLeft');expect(root).to_be_focused()
     expect(page.locator('#render-group-list-status')).to_contain_text('1–100')
-    page.get_by_role('button',name='Collapse all groups',exact=True).click();count(page,2)
-    page.get_by_role('button',name='Show selected group',exact=True).click()
+    (reveal(page,'#btn-group-collapse') or page.get_by_role('button',name='Collapse all groups',exact=True).click());count(page,2)
+    (reveal(page,'#btn-group-reveal') or page.get_by_role('button',name='Show selected group',exact=True).click())
     expect(child).to_be_focused();count(page,2)
-    page.get_by_role('button',name='Previous groups',exact=True).click()
+    (reveal(page,'#btn-group-prev') or page.get_by_role('button',name='Previous groups',exact=True).click())
     page.get_by_label('Find artwork groups',exact=True).fill('nothing matches')
     expect(page.get_by_role('tree',name='Artwork group hierarchy')).to_have_attribute('tabindex','0')
-    page.get_by_role('button',name='Show selected group',exact=True).click();expect(child).to_be_focused()
+    (reveal(page,'#btn-group-reveal') or page.get_by_role('button',name='Show selected group',exact=True).click());expect(child).to_be_focused()

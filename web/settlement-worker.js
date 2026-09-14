@@ -17,7 +17,11 @@ self.onmessage=async event=>{
     if(water.status==='groundwater-capacity-gap')diagnostics.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
     const metadata={...prior,diagnostics,agriculture:agricultureReport(scene.recipe,scene.features),water,schema_version:1,generator:{id:'atlas-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',atlas_generator:{version:1,engine_id:'atlas-native',engine_version:VERSION,recipe:scene.recipe},authoring:{version:1,revision:(prior.authoring?.revision||0)+1,feature_count:scene.features.length,ordinary_buildings:scene.features.filter(f=>['house','shanty'].includes(f.properties.kind)).length,updated_at:new Date().toISOString()}};
     const candidate={source:{format:'atlas-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',metadata,features:scene.features}},semantic:scene,diagnostics:{kind:scene.recipe.engine==='village'||scene.recipe.engine==='auto'&&scene.recipe.settlement.population<=1000?'village':'settlement',water:metadata.water}};
-    if(new TextEncoder().encode(JSON.stringify(candidate.source)).length>48*1024*1024)throw Error('Edited source exceeds 48 MiB. Reduce artwork detail or map size.');
+    // Size-check from the SVG length plus a single JSON pass over the GeoJSON. The old
+    // check stringified the whole source a second time purely to measure it, which on a
+    // large city meant building and discarding a thirty-megabyte string.
+    const sourceBytes=svg.length+JSON.stringify(candidate.source.geojson).length+64;
+    if(sourceBytes>48*1024*1024)throw Error('Edited source exceeds 48 MiB. Reduce artwork detail or map size.');
     completed=candidate;response=candidate;break;
    }
    case 'catalog':response={catalog:CATALOG};break;

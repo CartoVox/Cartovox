@@ -31,7 +31,7 @@ def test_large_library_filter_cleanup_undo_and_svg_reuse(atlas_page, tmp_path):
     page = open_scene(atlas_page)
     assets = art_assets()
     pack = tmp_path/'large-pack.json'
-    pack.write_text(json.dumps({'format': 'atlas-art-pack', 'version': 1, 'assets': assets}))
+    pack.write_text(json.dumps({'format': 'cartovox-art-pack', 'version': 1, 'assets': assets}))
     assert pack.stat().st_size > 4*1024*1024
     page.locator('#render-art-import').set_input_files(pack)
     page.locator('#render-art-status').get_by_text('Art pack imported.', exact=False).wait_for()

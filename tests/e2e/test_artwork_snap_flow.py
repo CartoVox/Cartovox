@@ -6,6 +6,7 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -22,6 +23,7 @@ def values(mask=False):
 @pytest.mark.parametrize('masked',[False,True])
 def test_snap_group_preview_undo_and_backup(atlas_page,tmp_path,masked):
     page,original=setup(atlas_page,tmp_path,values(masked),'portrait')
+    reveal(page,'#render-object-art-snap')
     page.get_by_label('Snap to artwork',exact=True).check()
     at,box=start(page)
     # Group center moves from (35,30) to target (70,60); miss by 3 screen pixels.
@@ -29,6 +31,7 @@ def test_snap_group_preview_undo_and_backup(atlas_page,tmp_path,masked):
     expect(page.locator('[data-snap-guides] line')).to_have_count(2)
     expect(page.locator('#render-art-snap-status')).to_contain_text('Aligned')
     # A keyboard-triggered export while the pointer is held sees committed positions.
+    reveal(page,'#btn-render-export-recipe')
     with page.expect_download() as download:page.locator('#btn-render-export-recipe').press('Enter')
     saved=tmp_path/'pending.json';download.value.save_as(saved)
     import json
@@ -51,25 +54,25 @@ def test_snap_group_preview_undo_and_backup(atlas_page,tmp_path,masked):
 
 
 def test_snap_cancel_bypass_hidden_targets_and_selection_change(atlas_page,tmp_path):
-    page,original=setup(atlas_page,tmp_path,values(),'square');page.get_by_label('Snap to artwork',exact=True).check()
+    page,original=setup(atlas_page,tmp_path,values(),'square');reveal(page,'#render-object-art-snap');page.get_by_label('Snap to artwork',exact=True).check()
     for method in ['escape','pointer','capture','selection']:
-        page.locator('#render-object-list').select_option('a');at,box=start(page)
+        reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('a');at,box=start(page)
         page.mouse.move(at(66.5,60)[0]-3,at(66.5,60)[1]-3,steps=3)
         expect(page.locator('[data-snap-guides] line')).to_have_count(2)
         if method=='escape':page.keyboard.press('Escape')
-        elif method=='selection':page.locator('#render-object-list').select_option('target')
+        elif method=='selection':reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('target')
         else:page.locator('#render-object-canvas').dispatch_event('pointercancel' if method=='pointer' else 'lostpointercapture',{'pointerId':1})
         page.mouse.up();assert read_recipe(page,tmp_path,method+'.json')['objects']==original
         expect(page.locator('[data-snap-guides]')).to_have_count(0)
-    page.locator('#render-object-list').select_option('a');at,box=start(page)
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('a');at,box=start(page)
     page.keyboard.down('Alt');page.mouse.move(at(66.5,60)[0]-3,at(66.5,60)[1]-3,steps=3)
     expect(page.locator('[data-snap-guides]')).to_have_count(0)
     page.mouse.up();page.keyboard.up('Alt')
     result=read_recipe(page,tmp_path,'bypass.json')['objects'];assert result[0]['x']!=pytest.approx(65)
     page.locator('#btn-object-undo').click()
-    page.locator('#render-object-list').select_option('target');page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('target');reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-visible').uncheck();page.locator('#btn-object-apply').click()
-    page.locator('#render-object-list').select_option('a');at,box=start(page)
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('a');at,box=start(page)
     page.mouse.move(at(66.5,60)[0]-3,at(66.5,60)[1]-3,steps=3)
     expect(page.locator('[data-snap-guides]')).to_have_count(0)
     page.keyboard.press('Escape');page.mouse.up()
@@ -78,17 +81,18 @@ def test_snap_cancel_bypass_hidden_targets_and_selection_change(atlas_page,tmp_p
 def test_snap_zoom_and_grid_priority(atlas_page,tmp_path):
     original=[item(id='a',kind='rectangle',x=16,y=20,size=6),item(id='target',kind='rectangle',x=39.8,y=40,size=6)]
     page,_=setup(atlas_page,tmp_path,original,'square')
+    reveal(page,'#render-object-art-snap')
     page.get_by_label('Snap to artwork',exact=True).check()
     page.locator('#render-object-zoom').select_option('2')
     # Clear selection so the tiny zoomed artwork cannot be covered by a resize handle.
-    page.locator('#render-object-list').select_option('target')
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('target')
     at,box=start(page,16,20)
     page.mouse.move(at(39.8,40)[0]-3,at(39.8,40)[1]-3,steps=3)
     expect(page.locator('[data-snap-guides] line')).to_have_count(2)
     page.mouse.up();result=read_recipe(page,tmp_path)['objects'];assert result[0]['x']==pytest.approx(39.8)
-    page.locator('#btn-object-undo').click();page.locator('#render-object-zoom').select_option('1')
+    page.locator('#btn-object-undo').click();reveal(page,'#render-object-zoom');page.locator('#render-object-zoom').select_option('1')
     page.locator('#render-object-snap').fill('2')
-    page.locator('#render-object-list').select_option('target');at,box=start(page,16,20)
+    reveal(page,'#render-object-list');page.locator('#render-object-list').select_option('target');at,box=start(page,16,20)
     # The grid proposes x=40; the target at 39.8 is within six screen pixels.
     page.mouse.move(*at(39.2,40.2),steps=3)
     expect(page.locator('[data-snap-guides]')).to_have_count(1)

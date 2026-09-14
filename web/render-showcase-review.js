@@ -90,7 +90,7 @@
   }
 
   function create({document: doc, studio, settings, apply, previewBlob, renderSettings,
-                   message, isLocal, request, ownerId, URL: urls}) {
+                   message, isLocal, request, ownerId, ownerKind, URL: urls}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     const previewUrls = new Map();
@@ -210,14 +210,15 @@
     async function loadCohort(force = false) {
       const identifier = typeof ownerId === 'function' ? ownerId() : '';
       if (!identifier || typeof request !== 'function') return;
-      const key = `${isLocal() ? 'scene' : 'world'}:${identifier}`;
+      const kind = typeof ownerKind === 'function' && ownerKind() === 'scene' ? 'scene' : 'world';
+      const key = `${kind}:${identifier}`;
       if (!force && cohortOwner === key) return;
       cohortOwner = key;
       const version = ++cohortVersion;
       const summary = node('render-showcase-cohort-summary');
       if (summary) summary.textContent = 'Reading retained reviews across this showcase cohort…';
       try {
-        const parameter = isLocal() ? 'scene_id' : 'world_id';
+        const parameter = kind === 'scene' ? 'scene_id' : 'world_id';
         const response = await request(`/api/showcase-cohort?${parameter}=${encodeURIComponent(identifier)}`);
         const data = await response.json();
         if (!response.ok) throw Error(data.error || 'Showcase progress could not be read.');

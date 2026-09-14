@@ -5,13 +5,14 @@ import xml.etree.ElementTree as ET
 import pytest
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 
 def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-mode').select_option('curve')
     canvas=page.locator('#render-object-canvas')
     for x,y in [(.2,.5),(.5,.25),(.8,.55)]:
@@ -49,10 +50,10 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     assert artwork.count()==0
     page.locator('#btn-object-undo').click()
     assert artwork.count()==1
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('#btn-curve-smooth').is_disabled()
     assert page.locator('#btn-curve-split').is_disabled()
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-angle').fill('20')
     page.locator('#render-object-shadow').fill('0.4')
     page.locator('#btn-object-apply').click()
@@ -86,5 +87,5 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     assert svg.find('.//{http://www.w3.org/2000/svg}path').get('d').count('C')==3
     artifact=Path('out/test-artifacts/map-curves')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
     page.locator('#btn-open-render').click()
-    if not canvas.is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))

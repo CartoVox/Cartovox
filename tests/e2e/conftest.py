@@ -397,3 +397,52 @@ def atlas_page(
             pytest.fail(
                 "Browser failure collectors were not empty:\n"
                 + "\n".join(collector_messages), pytrace=False)
+
+
+def reveal(page, selector):
+    """Make a control reachable the way a user would.
+
+    The unified scene inspector put most controls in a tab panel, often inside a
+    collapsed disclosure, so tests written against the old single-column layout address
+    elements that are present but not interactable. This selects the owning tab through
+    its own aria wiring rather than a hard-coded name, then opens the ancestors.
+    """
+    page.wait_for_selector(selector, state='attached')
+    page.evaluate("""(sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      let node = el, panel = null;
+      while (node) {
+        if (node.getAttribute && node.getAttribute('role') === 'tabpanel') { panel = node; break; }
+        if (node.id && node.id.startsWith('scene-inspector-')) { panel = node; break; }
+        node = node.parentElement;
+      }
+      if (panel) {
+        const tab = document.querySelector(`[role="tab"][aria-controls="${panel.id}"]`);
+        if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+      }
+      node = el;
+      while (node) { if (node.tagName === 'DETAILS') node.open = true; node = node.parentElement; }
+    }""", selector)
+    page.wait_for_selector(selector, state='visible')
+
+
+def open_object_panel(page):
+    """Open the panel holding the stamp and object tools, whichever layout the page uses.
+
+    The world editor still calls it "Stamps and shapes". The scene workspace renamed it
+    "Draw and arrange" when the canvas and inspector were unified, and that unification
+    has not reached the world editor yet, so the two pages genuinely differ. A test
+    should not have to know which page it is on.
+
+    Opening rather than clicking also makes this idempotent: a bare click toggles, so
+    calling it twice used to close what the first call opened.
+    """
+    for name in ('Stamps and shapes', 'Draw and arrange'):
+        summary = page.locator('summary').filter(has_text=name)
+        if not summary.count():
+            continue
+        if not summary.first.evaluate('el => el.parentElement.open'):
+            summary.first.click()
+        return True
+    return False

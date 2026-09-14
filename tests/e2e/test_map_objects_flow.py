@@ -7,13 +7,14 @@ import pytest
 
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 
 def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#btn-object-background').click()
     page.locator('#render-object-bg-status').get_by_text('Background loaded.',exact=False).wait_for()
     page.locator('#render-object-kind').select_option('castle')
@@ -35,10 +36,10 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     page.locator('#btn-object-redo').click()
     assert page.locator('#render-object-list option').count()==2
     selected=page.locator('#render-object-list').input_value()
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('#btn-object-delete').is_disabled()
     assert page.locator('#render-object-x').is_disabled()
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-mode').select_option('select')
     stamp=canvas.locator(f'[data-object-id="{selected}"] rect')
     canvas.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
@@ -90,7 +91,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     # Capture the actual interactive editor at each supported viewport.
     page.locator('#btn-open-render').click()
     if not canvas.is_visible():
-        page.locator('summary').filter(has_text='Stamps and shapes').click()
+        open_object_panel(page)
     artifact=Path('out/test-artifacts/map-objects')/atlas_page.viewport['name']
     artifact.mkdir(parents=True,exist_ok=True)
     page.locator('.render-object-editor').screenshot(path=str(artifact/'editor.png'))
@@ -100,7 +101,7 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     from PIL import Image, ImageDraw
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('summary').filter(has_text='Custom art library').click()
     art=tmp_path/'My crest.png'
     image=Image.new('RGBA',(100,60))
@@ -130,16 +131,16 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
     second=page.locator('#render-object-list').input_value()
     page.locator('#render-object-multi').check()
     page.locator('#render-object-list').select_option(first)
-    page.locator('#btn-object-group').click()
+    reveal(page,'#btn-object-group');page.locator('#btn-object-group').click()
     page.locator('#render-object-multi').uncheck()
     assert page.locator('#render-object-list option').filter(has_text='[group]').count()==2
     page.locator('#render-selection-scale').fill('1.2')
     page.locator('#render-selection-angle').fill('30')
     page.locator('#btn-selection-transform').click()
     assert float(page.locator('#render-object-size').input_value())==9.6
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('#btn-object-delete').is_disabled()
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#btn-object-copy').click()
     assert page.locator('#render-object-list option').count()==4
     page.locator('#btn-object-undo').click()
@@ -233,7 +234,7 @@ def test_custom_art_drawings_grouping_and_scene_roundtrip(atlas_page,tmp_path):
 def test_keyboard_edits_the_decoration_canvas(atlas_page):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('landmass')
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-kind').select_option('tree')
     page.locator('#btn-object-add').click()
     page.locator('#btn-object-add').click()
@@ -255,11 +256,11 @@ def test_keyboard_edits_the_decoration_canvas(atlas_page):
     page.keyboard.press('Delete')
     assert page.locator('#render-object-list option').count()==1
     # A locked object ignores the keyboard.
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     canvas.focus()
     page.keyboard.press('Delete')
     assert page.locator('#render-object-list option').count()==1
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     # A path drawn by clicks is finished with Enter and cancelled with Escape.
     page.locator('#render-object-mode').select_option('path')
     box=canvas.bounding_box()

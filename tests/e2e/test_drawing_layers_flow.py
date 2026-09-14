@@ -5,6 +5,7 @@ from test_art_capacity_flow import open_scene
 from test_map_structures_flow import read_recipe, open_structures
 from test_standalone_scene_flow import navigating, open_scene_sections
 
+from conftest import reveal
 pytestmark = pytest.mark.e2e
 
 
@@ -54,7 +55,7 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     assert page.locator('#render-object-list option').count() == 2
     inspector(page, 'Layers')
     page.locator('#render-layer-visible').check()
-    page.locator('#render-layer-locked').check()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check()
     inspector(page, 'Look')
     assert page.locator('#render-object-x').is_disabled()
     assert page.locator('#render-object-lock').is_disabled()
@@ -74,7 +75,7 @@ def test_layer_organizing_locks_visibility_undo_and_reload(atlas_page, tmp_path)
     page.locator('#render-object-list').select_option(second)
     inspector(page, 'Layers')
     page.locator('#render-drawing-layer').select_option(roof)
-    page.locator('#render-layer-locked').uncheck()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
     page.locator('#render-drawing-layer').select_option('base')
     page.locator('#btn-layer-move').click()
     moved = read_recipe(page,tmp_path,'moved.json')
@@ -109,7 +110,7 @@ def test_layers_recipe_recovery_structure_and_compact_controls(atlas_page, tmp_p
     inspector(page, 'Tool')
     page.locator('#btn-object-add').click()
     inspector(page, 'Layers')
-    page.locator('#render-layer-locked').check()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check()
     inspector(page, 'Arrange')
     open_structures(page)
     with page.expect_download() as download: page.locator('#btn-structure-export').click()
@@ -121,7 +122,7 @@ def test_layers_recipe_recovery_structure_and_compact_controls(atlas_page, tmp_p
     inspector(page, 'Arrange')
     page.locator('#render-structure-import').set_input_files(path)
     page.locator('#render-structure-status').get_by_text('Ready to place.',exact=False).wait_for()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count() == 2
     appearance = read_recipe(page,tmp_path)
     assert appearance['objects'][1]['layer'] == 'base'
