@@ -1,6 +1,6 @@
 """Version metadata shared by the launcher and platform installers."""
 
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 APP_DISPLAY_NAME = "CartoVox"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 
