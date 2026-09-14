@@ -226,16 +226,23 @@
       ownerId: () => state.activeWorldId, URL: urls,
       isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
         || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
-    const featureLetteringEditor = featureLetteringTools.create({document:doc,studio,state,request,
-      isLocal:()=>sceneOnly||studio.appearance?.scene?.space==='local'
-        ||studio.layers?.some(id=>id==='scene'||id==='scene_grid'),
-      onAdd(caption,row){
-        if(studio.appearance.page_labels.length>=50)throw Error('A composition can contain up to 50 captions.');
-        rememberCaptions();studio.appearance.page_labels.push(caption);
-        captionsChanged(`add ${lettering.ROLES[caption.role]?.label.toLowerCase()||'feature'} label`);
-        if(!studio.layers.includes('captions'))studio.layers.push('captions');
-        renderCaptions();renderLayers();update();
-      }});
+    if (!featureLetteringTools?.create && !sceneOnly) {
+      throw Error('Feature lettering tools are unavailable. Reload the world editor.');
+    }
+    // Standalone scenes have no world feature paths. Keep their shared recipe
+    // editor usable without loading a world-only helper and its data endpoint.
+    const featureLetteringEditor = featureLetteringTools?.create
+      ? featureLetteringTools.create({document:doc,studio,state,request,
+        isLocal:()=>sceneOnly||studio.appearance?.scene?.space==='local'
+          ||studio.layers?.some(id=>id==='scene'||id==='scene_grid'),
+        onAdd(caption,row){
+          if(studio.appearance.page_labels.length>=50)throw Error('A composition can contain up to 50 captions.');
+          rememberCaptions();studio.appearance.page_labels.push(caption);
+          captionsChanged(`add ${lettering.ROLES[caption.role]?.label.toLowerCase()||'feature'} label`);
+          if(!studio.layers.includes('captions'))studio.layers.push('captions');
+          renderCaptions();renderLayers();update();
+        }})
+      : {render() {}, init() {}, dispose() {}};
     let captionBefore = null;
     let captionWorld=null,captionSignature='';
     function rememberCaptions(){captionBefore=settings();}

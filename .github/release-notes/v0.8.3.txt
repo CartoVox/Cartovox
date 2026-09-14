@@ -70,6 +70,10 @@ hand if you want them.
 
 ## Additional map, scene and world authoring work
 
+- Open standalone scenes reliably even when a world-only feature-lettering helper is
+  unavailable. Scene creation now keeps its shared recipe editor active instead of
+  falling back to a form reload, while the world editor reports an explicit missing-tool
+  error if that required helper fails to load.
 - Label saved realms, terrain regions, major rivers, roads and sea lanes directly in
   Render Studio. The guided chooser loads automatically from the open world's masks,
   hydrology and route geometry, then creates ordinary editable captions with appropriate
