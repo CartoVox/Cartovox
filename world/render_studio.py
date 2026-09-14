@@ -733,9 +733,16 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     width = resolution_width(resolution)
     height = width // 2
     chosen = _clean_layers(layers, base)
-    chosen = cartography.ordered_layers(chosen, layer_order, LAYER_IDS)
     appearance = cartography.clean_appearance(appearance, LAYER_IDS)
     scene_canvas = appearance['scene']['space'] == 'local' or 'scene' in chosen or 'scene_grid' in chosen
+    # Geographic layers use the catalog's conventional stack when the author
+    # has not supplied one.  Local paper is opaque, so its natural stack must
+    # keep captions above paper, artwork, atmosphere and the encounter grid.
+    # Otherwise a valid new scene silently exports every caption underneath
+    # the background.  An explicit authored order remains authoritative.
+    default_order = (['scene', 'objects', 'lighting', 'scene_grid', 'captions']
+                     if scene_canvas and layer_order is None else layer_order)
+    chosen = cartography.ordered_layers(chosen, default_order, LAYER_IDS)
     if scene_canvas:
         width, height = map_scene.dimensions(appearance['scene'], width)
         if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}:
