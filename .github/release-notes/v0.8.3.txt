@@ -35,6 +35,9 @@ hand if you want them.
   Linux. The override variable is `CARTOVOX_DATA_DIR`.
 - Stored interface preferences use `cartovox.*` keys, so a browser profile that
   used the old build starts from defaults.
+- Existing signed beta access keys remain valid after the CartoVox rename. The
+  verifier accepts both the established Atlas Studio audience and newly issued
+  CartoVox keys while continuing to reject keys for any other product.
 - Project backups are `project_backup.cartovox` and coastline tracing drafts are
   `.cartovox-trace.json`. World recipes, art packs, tracing drafts, project
   backups and voxel samples declare `cartovox-*` formats, so files exported by
