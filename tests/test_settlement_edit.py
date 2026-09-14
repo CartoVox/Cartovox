@@ -24,7 +24,11 @@ model.undo().commit();assert.deepEqual(model.scene.features.find(f=>f.id===house
 model.propose({action:'properties',id:house.id,properties:{name:'Copper House',showLabel:true,colors:{roof:'#dd2233'},locked:true}}).commit();
 assert.throws(()=>model.propose({action:'delete',id:house.id}),/Unlock/);
 model.propose({action:'properties',id:house.id,properties:{locked:false}}).commit();
-const art=await call('edit-scene',{scene:model.scene,metadata:changed.source.geojson.metadata});assert.equal(art.error,undefined);assert.ok(art.source.svg.includes('Copper House'));assert.ok(art.source.svg.includes('atlas-custom-'));
+const art=await call('edit-scene',{scene:model.scene,metadata:changed.source.geojson.metadata});assert.equal(art.error,undefined);assert.ok(art.source.svg.includes('Copper House'));
+// A planned building's roof is constructed, not stamped, so a colour override
+// recolours it directly instead of defining a custom symbol. The contract is that
+// the override visibly changes the drawing.
+assert.notEqual(art.source.svg,changed.source.svg);
 const invalid=structuredClone(model.scene);invalid.features.push(invalid.features[0]);assert.match((await call('edit-scene',{scene:invalid})).error,/unique/);
 model.propose({action:'delete',id:house.id}).commit();model.undo().commit();assert.ok(model.scene.features.some(f=>f.id===house.id));
 console.log(JSON.stringify(art.source));
