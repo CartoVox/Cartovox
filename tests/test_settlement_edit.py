@@ -14,7 +14,7 @@ for(const shape of ['organic','rectangular','elongated','twin','round']){
 
 def test_edit_history_and_worker_exports_use_edited_geometry():
     source=worker("""
-import {SettlementEdits} from './web/atlas-settlement-edit.js';
+import {SettlementEdits} from './web/cartovox-settlement-edit.js';
 const generated=await generate(),model=new SettlementEdits(generated.semantic),house=model.scene.features.find(f=>f.properties.kind==='house'),prior=structuredClone(house);
 const move=model.propose({action:'transform',id:house.id,dx:20,dy:10,angle:30,scale:1.2});move.commit();
 const changed=await call('edit-scene',{scene:model.scene,metadata:generated.source.geojson.metadata});assert.equal(changed.error,undefined);
@@ -43,13 +43,13 @@ recipe.worldContext={version:1,season:'midwinter',source:{world_id:'world_test'}
 const dry=await generate();assert.equal(dry.semantic.features.filter(f=>f.properties.kind==='field').length,0);
 recipe.worldContext.design.farm_fraction=1;recipe.worldContext.design.forest_fraction=1;recipe.worldContext.design.illustrate_river=true;
 const rich=await generate();assert.ok(rich.semantic.features.filter(f=>f.properties.kind==='tree').length>dry.semantic.features.filter(f=>f.properties.kind==='tree').length);
-assert.ok(rich.semantic.features.some(f=>f.properties.kind==='water'));assert.deepEqual(rich.source.geojson.metadata.atlas_generator.recipe.worldContext,recipe.worldContext);
+assert.ok(rich.semantic.features.some(f=>f.properties.kind==='water'));assert.deepEqual(rich.source.geojson.metadata.cartovox_generator.recipe.worldContext,recipe.worldContext);
 """)
 
 
 def test_theme_edit_is_valid_without_a_preexisting_skin_and_undo_restores_recipe():
     worker("""
-import {SettlementEdits} from './web/atlas-settlement-edit.js';
+import {SettlementEdits} from './web/cartovox-settlement-edit.js';
 const generated=await generate(),model=new SettlementEdits(generated.semantic);
 model.propose({action:'theme',colors:{land:'#bbaacc'}}).commit();
 const painted=await call('edit-scene',{scene:model.scene});assert.equal(painted.error,undefined);assert.ok(painted.source.svg.includes('#bbaacc'));

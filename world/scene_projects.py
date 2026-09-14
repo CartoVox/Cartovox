@@ -139,7 +139,7 @@ def create(name, canvas='square', parent_id='', *, settlement_source=None, image
         attach_new(item, parent_id)
         if source:
             item.update(settlement_source=True, settlement_fingerprint=digest)
-            context = source['geojson']['metadata'].get('atlas_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
+            context = source['geojson']['metadata'].get('cartovox_generator', {}).get('recipe', {}).get('worldContext', {}).get('source', {})
             if context.get('world_id') and context.get('world_created_at') is not None:
                 from .scene_links import choose
                 try:

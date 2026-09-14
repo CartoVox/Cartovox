@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox settlement buildings: footprints fitted into lots, aligned to their street.
+ *
+ * Two rules do almost all the visible work:
+ *
+ * 1. Every building fronting the same street edge puts its front face on ONE shared
+ *    line, plus a ward-scoped jitter. That single constraint is the difference between
+ *    a street and a scatter of boxes.
+ * 2. The footprint is shrunk to the ward's coverage while PINNING the front edge, so
+ *    open space ends up behind the building where a yard belongs, not around it.
+ *
+ * Footprints are composed from one to three frame-aligned ranges rather than drawn as
+ * one box. That yields L, U and T plans, and it lets the renderer draw a roof from the
+ * ranges instead of stretching a 64x64 symbol to fit whatever rectangle it was given.
+ */
+import {area, centroid, orientedBox, dist, sub, add, unit, dot, lerp, pointInRing} from './cartovox-settlement-geom.js';
+import {vary, gauss, pick} from './cartovox-settlement-rng.js';
+import {WARDS} from './cartovox-settlement-blocks.js';
+
+/** Largest axis-aligned rectangle in the lot frame, by an eight-step depth sweep. */
+function fitRectangle(ring,origin,u,v,maxDepth){
+ const local=ring.map(p=>{const d=sub(p,origin);return [dot(d,u),dot(d,v)];});
+ let vLo=Infinity,vHi=-Infinity;
+ for(const p of local){if(p[1]<vLo)vLo=p[1];if(p[1]>vHi)vHi=p[1];}
+ vLo=Math.max(vLo,0);
+ vHi=Math.min(vHi,maxDepth);
+ if(vHi<=vLo)return null;
+ let best=null;
+ for(let k=1;k<=8;k++){
+  const depth=vLo+(vHi-vLo)*k/8;
+  // u-interval common to every depth up to here, so the rectangle stays inside
+  let lo=-Infinity,hi=Infinity;
+  for(let s=1;s<=k;s++){
+   const d=vLo+(vHi-vLo)*s/8;
+   const span=spanAt(local,d);
+   if(!span)return best;
+   lo=Math.max(lo,span[0]);hi=Math.min(hi,span[1]);
+  }
+  if(hi-lo<1.5)continue;
+  const a=(hi-lo)*(depth-vLo);
+  if(!best||a>best.area)best={lo,hi,depth:depth-vLo,base:vLo,area:a};
+ }
+ return best;
+}
+
+/** Horizontal extent of a polygon at a given depth, in the local frame. */
+function spanAt(local,depth){
+ const xs=[];
+ for(let i=0;i<local.length;i++){
+  const a=local[i],b=local[(i+1)%local.length];
+  if((a[1]>depth)!==(b[1]>depth)){
+   const t=(depth-a[1])/(b[1]-a[1]);
+   xs.push(a[0]+(b[0]-a[0])*t);
+  }
+ }
+ if(xs.length<2)return null;
+ xs.sort((p,q)=>p-q);
+ return [xs[0],xs[xs.length-1]];
+}
+
+const rectRing=(cx,cy,w,d,u,v)=>{
+ const hw=w/2,hd=d/2;
+ return [[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]].map(([a,b])=>[cx+u[0]*a+v[0]*b,cy+u[1]*a+v[1]*b]);
+};
+
+/**
+ * Compose a footprint from frame-aligned ranges.
+ * U keeps a gateway gap rather than closing into a courtyard, because the scene schema
+ * allows one ring with no holes, and a gated yard is the historically correct form too.
+ */
+function compose(form,cx,cy,w,d,u,v,rng){
+ const ranges=[{cx,cy,w,d}];
+ if(form==='rect'||w<7||d<7)return {ring:rectRing(cx,cy,w,d,u,v),ranges,form:'gable'};
+ if(form==='L'){
+  const aw=w*(.5+rng()*.18),ad=d;
+  const bw=w-aw,bd=d*(.42+rng()*.18);
+  const ax=cx+u[0]*(aw-w)/2+v[0]*0,ay=cy+u[1]*(aw-w)/2;
+  const bx=cx+u[0]*(w-bw)/2+v[0]*(d-bd)/2,by=cy+u[1]*(w-bw)/2+v[1]*(d-bd)/2;
+  const ring=unionRanges([{cx:ax,cy:ay,w:aw,d:ad},{cx:bx,cy:by,w:bw,d:bd}],u,v);
+  return {ring,ranges:[{cx:ax,cy:ay,w:aw,d:ad},{cx:bx,cy:by,w:bw,d:bd}],form:'gable'};
+ }
+ if(form==='T'){
+  const fw=w,fd=d*(.46+rng()*.14);
+  const wingW=w*(.36+rng()*.16),wingD=d-fd;
+  const fx=cx-v[0]*(d-fd)/2,fy=cy-v[1]*(d-fd)/2;
+  const gx=cx+v[0]*fd/2,gy=cy+v[1]*fd/2;
+  const r=[{cx:fx,cy:fy,w:fw,d:fd},{cx:gx,cy:gy,w:wingW,d:wingD}];
+  return {ring:unionRanges(r,u,v),ranges:r,form:'hip'};
+ }
+ // U: a front range with two wings running back, open at the rear
+ const fw=w,fd=d*(.34+rng()*.1),wingW=w*(.26+rng()*.08),wingD=d-fd;
+ const fx=cx-v[0]*(d-fd)/2,fy=cy-v[1]*(d-fd)/2;
+ const off=(fw-wingW)/2;
+ const r=[
+  {cx:fx,cy:fy,w:fw,d:fd},
+  {cx:cx-u[0]*off+v[0]*fd/2,cy:cy-u[1]*off+v[1]*fd/2,w:wingW,d:wingD},
+  {cx:cx+u[0]*off+v[0]*fd/2,cy:cy+u[1]*off+v[1]*fd/2,w:wingW,d:wingD},
+ ];
+ return {ring:unionRanges(r,u,v),ranges:r,form:'hip'};
+}
+
+/**
+ * Outline of a set of axis-aligned ranges in the local frame, as one ring.
+ * Marching the local-frame rectangles keeps the result a simple polygon, which the
+ * scene schema requires.
+ */
+function unionRanges(ranges,u,v){
+ const pts=[];
+ for(const r of ranges)pts.push(...rectRing(r.cx,r.cy,r.w,r.d,u,v));
+ // A convex hull of the ranges loses the notch that makes an L an L, so walk the
+ // local-frame silhouette instead: sample the outline on a fine grid of range edges.
+ const local=pts.map(p=>[dot(p,u),dot(p,v)]);
+ const xs=[...new Set(local.map(p=>Math.round(p[0]*1e4)/1e4))].sort((a,b)=>a-b);
+ const cells=[];
+ for(let i=0;i+1<xs.length;i++){
+  const mx=(xs[i]+xs[i+1])/2;
+  let lo=Infinity,hi=-Infinity;
+  for(const r of ranges){
+   const rc=[dot([r.cx,r.cy],u),dot([r.cx,r.cy],v)];
+   if(mx<rc[0]-r.w/2-1e-6||mx>rc[0]+r.w/2+1e-6)continue;
+   lo=Math.min(lo,rc[1]-r.d/2);hi=Math.max(hi,rc[1]+r.d/2);
+  }
+  if(lo<hi)cells.push({x0:xs[i],x1:xs[i+1],lo,hi});
+ }
+ if(!cells.length)return rectRing(ranges[0].cx,ranges[0].cy,ranges[0].w,ranges[0].d,u,v);
+ const top=[],bottom=[];
+ for(const c of cells){top.push([c.x0,c.lo],[c.x1,c.lo]);bottom.push([c.x0,c.hi],[c.x1,c.hi]);}
+ const ring=[...top,...bottom.reverse()];
+ const dedup=ring.filter((p,i)=>i===0||Math.abs(p[0]-ring[i-1][0])>1e-6||Math.abs(p[1]-ring[i-1][1])>1e-6);
+ return dedup.map(([a,b])=>[u[0]*a+v[0]*b,u[1]*a+v[1]*b]);
+}
+
+/**
+ * Place a building in each lot.
+ * `frontLines` memoises one line per (street edge, side) so every building on that side
+ * of that street lands on the same line. This is the alignment.
+ */
+export function buildingsFor(lots,streams,options={}){
+ const out=[];
+ const table=options.wards||WARDS;
+ const frontLines=new Map();
+ for(const lot of lots){
+  const ward=table[lot.ward]||table.residential;
+  if(!ward.coverage||!ward.forms||!ward.forms.length)continue;
+  const rng=streams.streamFor('building.fit',lot.id);
+  const front=lot.frontage;
+  let u,v,origin;
+  if(front){
+   u=front.dir;v=[-u[1],u[0]];
+   const c=centroid(lot.ring);
+   // point v into the lot
+   if(dot(sub(c,front.mid),v)<0)v=[-v[0],-v[1]];
+   const key=front.street.edge+':'+(dot(sub(c,front.mid),v)>=0?1:0);
+   let setback=frontLines.get(key);
+   if(setback===undefined){
+    setback=ward.setback;
+    frontLines.set(key,setback);
+   }
+   const jitter=ward.align?(rng()*2-1)*(ward.jitter||0):(rng()*2-1)*(ward.jitter||0)+ward.jitter*.5;
+   origin=[front.mid[0]+v[0]*(setback+jitter),front.mid[1]+v[1]*(setback+jitter)];
+  }else{
+   const box=orientedBox(lot.ring);
+   u=box.axis;v=[-u[1],u[0]];
+   origin=[box.centre[0]-u[0]*box.long/2,box.centre[1]-u[1]*box.long/2];
+   origin=[box.centre[0]-v[0]*box.short/2,box.centre[1]-v[1]*box.short/2];
+  }
+  const maxDepth=Math.sqrt(lot.area)*2.4;
+  const fit=fitRectangle(lot.ring,origin,u,v,maxDepth);
+  if(!fit)continue;
+  let w=fit.hi-fit.lo,d=fit.depth;
+  if(w<2.5||d<2.5)continue;
+  // shrink to the ward's coverage, pinning the front edge so the yard goes behind
+  const want=lot.area*ward.coverage;
+  const have=w*d;
+  if(have>want){
+   const k=Math.sqrt(want/have);
+   const nw=Math.max(2.5,w*k),nd=Math.max(2.5,d*k);
+   fit.lo+=(w-nw)/2;fit.hi-=(w-nw)/2;w=nw;d=nd;
+  }
+  // Cap the proportion. A narrow street frontage running deep is the correct burgage
+  // form, but past about 3:1 a dwelling stops reading as one and becomes a wall.
+  const CAP=3.2,span=fit.hi-fit.lo;
+  if(d>w*CAP){
+   const widened=Math.min(span,d/CAP);
+   if(widened>w){const grow=widened-w;fit.lo-=grow/2;fit.hi+=grow/2;w=widened;}
+   d=Math.min(d,w*CAP);
+  }else if(w>d*CAP){
+   const trimmed=d*CAP;
+   fit.lo+=(w-trimmed)/2;fit.hi-=(w-trimmed)/2;w=trimmed;
+  }
+  const cu=(fit.lo+fit.hi)/2,cv=fit.base+d/2;
+  const cx=origin[0]+u[0]*cu+v[0]*cv,cy=origin[1]+u[1]*cu+v[1]*cv;
+  const form=pick(streams.streamFor('lot.form',lot.id),ward.forms);
+  if(form==='stall')continue;
+  const built=compose(form,cx,cy,w,d,u,v,rng);
+  if(!built.ring||built.ring.length<3)continue;
+  if(area(built.ring)<4)continue;
+  out.push({
+   ring:built.ring,ranges:built.ranges,roof:built.form,ward:lot.ward,lot:lot.id,
+   angle:Math.atan2(u[1],u[0]),area:area(built.ring),
+   frontage:!!front,
+  });
+ }
+ return out;
+}

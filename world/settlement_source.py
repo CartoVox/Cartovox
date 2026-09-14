@@ -6,7 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 
 MAX_BYTES = 48 * 1024 * 1024
-FORMAT = 'atlas-settlement-source'
+FORMAT = 'cartovox-settlement-source'
 SVG_TAGS = set('svg g path defs use circle rect line polyline polygon ellipse text tspan title desc style clipPath mask linearGradient radialGradient stop pattern symbol metadata textPath'.split())
 
 
@@ -52,7 +52,7 @@ def clean(value):
     meta = data.get('metadata')
     if (not isinstance(meta, dict) or meta.get('schema_version') != 1
             or not isinstance(meta.get('generator'), dict)
-            or meta['generator'].get('id') != 'atlas-native'
+            or meta['generator'].get('id') != 'cartovox-native'
             or not isinstance(meta['generator'].get('version'), str)
             or meta.get('coordinate_system') != 'local_metres_y_down'):
         raise ValueError('Use CartoVox native settlement geometry version 1')

@@ -643,7 +643,7 @@ def _book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir:
     style = manifest["style"]
     title = html.escape(manifest["title"], quote=False)
     author = html.escape(style.get("author") or "", quote=False)
-    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "cartovox:" + manifest["title"]))
+    book_id = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "atlas:" + manifest["title"]))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)

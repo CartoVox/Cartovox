@@ -163,7 +163,7 @@ def test_world_derived_settlement_links_only_matching_world_identity(linked_worl
     from uuid import uuid4
     value=payload()
     provenance={'world_id':linked_world.name,'world_created_at':123}
-    value['geojson']['metadata']['atlas_generator']={'recipe':{'worldContext':{'source':provenance}}}
+    value['geojson']['metadata']['cartovox_generator']={'recipe':{'worldContext':{'source':provenance}}}
     before={p.name:p.read_bytes() for p in linked_world.iterdir() if p.is_file()}
     request=uuid4().hex
     first=scenes.create('Derived town',settlement_source=value,image=picture(),request_id=request)

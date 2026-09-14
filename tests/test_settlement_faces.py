@@ -18,9 +18,9 @@ def node(code):
     if not NODE: pytest.skip('Node is required for the settlement graph modules')
     script = """
 import assert from 'node:assert/strict';
-import * as G from './web/atlas-settlement-geom.js';
-import {PlanarGraph, buildStreetGraph, pruneToCore, countCrossings} from './web/atlas-settlement-graph.js';
-import {extractFaces, eulerCheck} from './web/atlas-settlement-faces.js';
+import * as G from './web/cartovox-settlement-geom.js';
+import {PlanarGraph, buildStreetGraph, pruneToCore, countCrossings} from './web/cartovox-settlement-graph.js';
+import {extractFaces, eulerCheck} from './web/cartovox-settlement-faces.js';
 
 // Build a graph directly from points and index pairs, bypassing planarisation, so a
 // test exercises the walk itself rather than the cleanup that precedes it.
@@ -39,7 +39,7 @@ const areas=fs=>fs.map(f=>Math.round(G.area(f.ring)*1e6)/1e6).sort((a,b)=>a-b);
 
 
 def test_license_header_and_no_foreign_engine():
-    for name in ['atlas-settlement-graph.js', 'atlas-settlement-faces.js']:
+    for name in ['cartovox-settlement-graph.js', 'cartovox-settlement-faces.js']:
         source = (ROOT / 'web' / name).read_text(encoding='utf-8')
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source

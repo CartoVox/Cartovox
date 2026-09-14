@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: MIT. Atlas feature editing and bounded command history. */
+import {CATALOG,validateRecipe} from './cartovox-settlement.js';
+const clone=value=>structuredClone(value);
+const finite=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
+export function validateFeature(f){
+ if(!f||f.type!=='Feature'||typeof f.id!=='string'||!f.id||f.id.length>160)throw Error('Each feature needs a unique, short identity.');
+ const p=f.properties,g=f.geometry;if(!p||!CATALOG.slots.includes(p.kind))throw Error('Choose a supported feature type.');
+ if(!g||!['Polygon','LineString'].includes(g.type))throw Error('Use a polygon or a line.');
+ if(g.type==='Polygon'&&(!Array.isArray(g.coordinates)||g.coordinates.length!==1))throw Error('Use one polygon outline without holes.');
+ const pts=g.type==='Polygon'?g.coordinates[0]:g.coordinates;
+ if(!Array.isArray(pts)||pts.length<(g.type==='Polygon'?4:2)||pts.length>10000)throw Error('A shape needs 3 corners or a line 2 points, with at most 10,000 points.');
+ for(const pt of pts){if(!Array.isArray(pt)||pt.length!==2)throw Error('Each point needs x and y.');pt.forEach(n=>finite(n,-1e6,1e6,'Coordinate'));}
+ if(g.type==='Polygon'&&(pts[0][0]!==pts.at(-1)[0]||pts[0][1]!==pts.at(-1)[1]))throw Error('Close the polygon by repeating its first point.');
+ if(g.type==='Polygon'&&Math.abs(pts.slice(0,-1).reduce((sum,a,i)=>{const b=pts[i+1];return sum+a[0]*b[1]-b[0]*a[1];},0))<.02)throw Error('The polygon must enclose some area.');
+ if(p.name!==undefined&&(typeof p.name!=='string'||p.name.length>120))throw Error('Names support up to 120 characters.');
+ if(p.notes!==undefined&&(typeof p.notes!=='string'||p.notes.length>4000))throw Error('Notes support up to 4,000 characters.');
+ for(const key of ['hidden','locked','showLabel','freeform'])if(p[key]!==undefined&&typeof p[key]!=='boolean')throw Error(key+' must be a checkbox.');
+ if(p.artworkStyle!==undefined&&!CATALOG.artwork.includes(p.artworkStyle))throw Error('Choose a supported artwork style.');
+ if(p.opacity!==undefined)finite(p.opacity,0,1,'Opacity');if(p.width!==undefined)finite(p.width,.1,100,'Line width');
+ if(p.angle!==undefined)finite(p.angle,-1e6,1e6,'Rotation');
+ if(p.asset!==undefined&&!CATALOG.assets.some(a=>a.id===p.asset))throw Error('Choose an artwork item from the catalog.');
+ for(const [key,value] of Object.entries(p.colors||{}))if(!CATALOG.tokens.includes(key)||typeof value!=='string'||!/^#[\da-f]{6}$/i.test(value))throw Error('Use a six-digit hex colour for a supported colour token.');
+ return f;
+}
+export function validateEditableScene(scene){
+ if(scene?.format!=='cartovox-settlement-scene'||scene.version!==1)throw Error('Use native CartoVox scene geometry.');
+ validateRecipe(scene.recipe);if(!Array.isArray(scene.features)||scene.features.length>50000)throw Error('A map supports up to 50,000 features.');
+ const ids=new Set();for(const f of scene.features){validateFeature(f);if(ids.has(f.id))throw Error('Feature identities must be unique.');ids.add(f.id);}
+ if(new TextEncoder().encode(JSON.stringify(scene)).length>48*1024*1024)throw Error('Scene geometry exceeds 48 MiB.');
+ return scene;
+}
+export function featurePoints(f){return f.geometry.type==='Polygon'?f.geometry.coordinates[0].slice(0,-1):f.geometry.coordinates;}
+export function featureCentre(f){const pts=featurePoints(f),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return [(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];}
+function withPoints(f,pts){f.geometry.coordinates=f.geometry.type==='Polygon'?[[...pts,[...pts[0]]]]:pts;return f;}
+export class SettlementEdits{
+ constructor(scene){this.scene=clone(validateEditableScene(scene));this.past=[];this.future=[];}
+ propose(command){
+  if(command.action==='theme'){const recipe=clone(this.scene.recipe);recipe.skin={format:'cartovox-settlement-skin',version:1,...recipe.skin,colors:clone(command.colors)};validateRecipe(recipe);return this.prepare({recipeBefore:this.scene.recipe,recipeAfter:recipe},'edit');}
+  const index=this.scene.features.findIndex(f=>f.id===command.id),before=index<0?null:this.scene.features[index];let after=before?clone(before):null;
+  if(command.action!=='add'&&command.action!=='add-many'&&!before)throw Error('Select a feature first.');
+  if(before?.properties.locked&&command.action!=='properties')throw Error('Unlock this feature before changing it.');
+  if(command.action==='add-many'){
+   // Scattering a copse is one author action, so it is one undo step. Without this the
+   // user would have to press Undo once per tree.
+   if(!Array.isArray(command.features)||!command.features.length)throw Error('Add at least one feature.');
+   if(command.features.length>200)throw Error('Place at most 200 features at a time.');
+   const adds=command.features.map(f=>clone(f)),seen=new Set(this.scene.features.map(f=>f.id));
+   for(const f of adds){
+    if(seen.has(f.id))throw Error('This identity is already in use.');
+    seen.add(f.id);validateFeature(f);
+   }
+   return this.prepare({index:this.scene.features.length,adds},'edit');
+  }
+  if(command.action==='add'){after=clone(command.feature);if(this.scene.features.some(f=>f.id===after.id))throw Error('This identity is already in use.');}
+  else if(command.action==='delete')after=null;
+  else if(command.action==='properties'){
+   if(before.properties.locked&&Object.keys(command.properties).some(k=>k!=='locked'))throw Error('Unlock this feature before changing it.');
+   Object.assign(after.properties,clone(command.properties));
+  }else if(command.action==='transform'){
+   const [cx,cy]=featureCentre(after),dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement'),scale=finite(command.scale??1,.02,50,'Scale'),angle=finite(command.angle??0,-3600,3600,'Rotation')*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+   withPoints(after,featurePoints(after).map(([x,y])=>[cx+(x-cx)*scale*c-(y-cy)*scale*s+dx,cy+(x-cx)*scale*s+(y-cy)*scale*c+dy]));after.properties.angle=(after.properties.angle||0)+angle;
+  }else if(command.action==='points'){
+   withPoints(after,clone(command.points));after.properties.freeform=true;
+  }else throw Error('Unknown edit.');
+  if(after)validateFeature(after);
+  const patch={index:index<0?this.scene.features.length:index,before,after};return this.prepare(patch,'edit');
+ }
+ prepare(patch,mode){
+  const features=this.scene.features.slice();
+  if(patch.adds)features.splice(patch.index,0,...patch.adds);
+  else if(patch.removes)features.splice(patch.index,patch.removes);
+  else if(!patch.recipeAfter)features.splice(patch.index,patch.before?1:0,...(patch.after?[patch.after]:[]));
+  if(features.length>50000)throw Error('A map supports up to 50,000 features.');
+  const scene={...this.scene,features,recipe:patch.recipeAfter||this.scene.recipe};return {scene,commit:()=>{
+   this.scene=scene;
+   if(mode==='edit'){this.past.push(patch);this.future=[];while(this.past.length>60||JSON.stringify(this.past).length>8*1024*1024)this.past.shift();}
+   if(mode==='undo'){this.future.push(this.past.pop());}if(mode==='redo'){this.past.push(this.future.pop());}
+  }};
+ }
+ undo(){
+  const p=this.past.at(-1);if(!p)throw Error('Nothing to undo.');
+  const inverse=p.recipeAfter?{recipeBefore:p.recipeAfter,recipeAfter:p.recipeBefore}
+   :p.adds?{index:p.index,removes:p.adds.length}
+   :p.removes!==undefined?{index:p.index,adds:p.restore||[]}
+   :{index:p.index,before:p.after,after:p.before};
+  return this.prepare(inverse,'undo');
+ }
+ redo(){const p=this.future.at(-1);if(!p)throw Error('Nothing to redo.');return this.prepare(p,'redo');}
+}

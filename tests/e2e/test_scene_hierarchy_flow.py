@@ -12,7 +12,7 @@ def child(page,name):
     if not page.locator('#scene-child-options').evaluate('el=>el.open'):
         page.get_by_text('Create a child scene',exact=True).click()
     page.locator('#scene-child-name').fill(name)
-    (reveal(page,'#scene-child-submit') or page.get_by_role('button',name='Create child scene',exact=True).click())
+    reveal(page,'#scene-child-submit');page.get_by_role('button',name='Create child scene',exact=True).click()
     page.locator('#scene-title').get_by_text(name,exact=True).wait_for()
     page.locator('#scene-parent-status').get_by_text('Inside',exact=False).wait_for()
 
@@ -35,7 +35,7 @@ def test_nested_navigation_preserves_artwork_and_reparenting(atlas_page,tmp_path
     if not page.locator('#scene-parent-options').evaluate('el=>el.open'):
         page.get_by_text('Change parent scene',exact=True).click()
     page.locator('#scene-parent').select_option(label='My scene')
-    (reveal(page,'#scene-parent-save') or page.get_by_role('button',name='Save parent',exact=True).click())
+    reveal(page,'#scene-parent-save');page.get_by_role('button',name='Save parent',exact=True).click()
     page.locator('#scene-parent-status').get_by_text('Inside My scene',exact=True).wait_for()
     assert page.locator('#scene-ancestors button').count()==1
     page.locator('#scene-back').click()
