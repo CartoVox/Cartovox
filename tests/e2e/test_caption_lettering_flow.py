@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel
 pytestmark=pytest.mark.e2e
 
 
@@ -31,7 +32,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     change('Caption 2 text size','4')
     page.get_by_label('Caption 2 path and fine tuning',exact=True).click()
     # Adding a drawing after the caption exists refreshes its path choices.
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-kind').select_option('line')
     page.locator('#btn-object-add').click()
     object_id=page.locator('#render-object-list').input_value()

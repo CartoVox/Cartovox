@@ -6,13 +6,13 @@ from test_art_capacity_flow import open_scene
 from test_map_structures_flow import open_structures, structure_file, read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 
 def open_library(page):
     open_structures(page)
-    summary=page.get_by_text('Saved structure library',exact=True)
-    if not summary.evaluate('el=>el.parentElement.open'):summary.click()
+    reveal(page,'#btn-library-refresh')
     page.wait_for_function("!document.querySelector('#btn-library-refresh').disabled")
 
 
@@ -34,14 +34,14 @@ def test_saved_structure_cross_scene_reload_and_portable_export(atlas_page,tmp_p
     page.locator('#scene-back').click();page.locator('#scene-name').fill('Library destination')
     page.get_by_role('button',name='Create scene',exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    if not page.locator('#render-object-canvas').is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not page.locator('#render-object-canvas').is_visible():open_object_panel(page)
     open_library(page)
     assert page.locator('#btn-structure-center').is_disabled()
     page.locator('#structure-library-search').fill('fortress')
     assert page.locator('#structure-library-list option').count()==1
     page.locator('#btn-library-load').click()
     page.locator('#structure-library-status').get_by_text('Loaded Tower courtyard',exact=False).wait_for()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     before=read_recipe(page,tmp_path)
     assert len(before['objects'])==2 and len(before['assets'])==1
     page.locator('#btn-map-document-save').click()
@@ -49,7 +49,7 @@ def test_saved_structure_cross_scene_reload_and_portable_export(atlas_page,tmp_p
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open Library destination',exact=True).click()
     page.wait_for_function("document.querySelectorAll('#render-object-list option').length===2")
-    if not page.locator('#render-object-canvas').is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not page.locator('#render-object-canvas').is_visible():open_object_panel(page)
     open_library(page)
     page.wait_for_function("document.querySelectorAll('#structure-library-list option').length===1")
     with page.expect_download() as download:page.locator('#btn-library-export').click()
@@ -73,7 +73,7 @@ def test_selection_metadata_trash_restore_delete_leave_map_unchanged(atlas_page,
     page.locator('#structure-library-search').fill('defence');assert page.locator('#structure-library-list option').count()==1
     page.locator('#btn-library-load').click()
     page.locator('#structure-library-status').get_by_text('Loaded Hill keep',exact=False).wait_for()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     original=read_recipe(page,tmp_path)
     page.locator('#btn-library-trash').click()
     page.locator('#structure-library-status').get_by_text('Moved to library trash.',exact=False).wait_for()
@@ -118,5 +118,5 @@ def test_late_library_load_cannot_replace_a_newly_loaded_file(atlas_page,tmp_pat
     page.locator('#structure-library-status').get_by_text('changed during loading',exact=False).wait_for()
     assert 'Tower courtyard' in page.locator('#render-structure-status').inner_text()
     page.unroute('**/api/structure-library?id=*')
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==3

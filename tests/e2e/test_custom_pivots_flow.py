@@ -6,6 +6,7 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -20,13 +21,13 @@ def exact(page,x,y):
         page.get_by_text('Exact pivot position (optional)',exact=True).click()
     page.get_by_label('Pivot from left (%)',exact=True).fill(str(x))
     page.get_by_label('Pivot from top (%)',exact=True).fill(str(y))
-    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    (reveal(page,'#btn-pivot-apply') or page.get_by_role('button',name='Apply pivot',exact=True).click())
     expect(page.locator('#render-pivot-status')).to_contain_text('Fixed pivot:')
 
 
 def test_pivot_pick_rotation_numeric_scale_undo_and_reload(atlas_page,tmp_path):
     page,original=setup(atlas_page,tmp_path,[item(id='a',kind='rectangle',x=55,y=50,size=8)],'portrait')
-    controls(page);page.get_by_role('button',name='Pick pivot on canvas',exact=True).click()
+    controls(page);(reveal(page,'#btn-pivot-pick') or page.get_by_role('button',name='Pick pivot on canvas',exact=True).click())
     canvas=page.locator('#render-object-canvas');box=canvas.bounding_box()
     canvas.click(position={'x':box['width']*.4,'y':box['height']*.5})
     expect(page.locator('#render-pivot-status')).to_contain_text('Fixed pivot:')
@@ -39,12 +40,12 @@ def test_pivot_pick_rotation_numeric_scale_undo_and_reload(atlas_page,tmp_path):
     assert result['x']==pytest.approx(40+15*math.cos(math.pi/12))
     assert result['y']==pytest.approx(50+10*math.sin(math.pi/12))
     assert result['angle']==15
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo.json')['objects']==original
     assert page.locator('[data-transform-pivot]').count()==1
     page.locator('#render-selection-scale').fill('1.2')
     page.locator('#render-selection-angle').fill('0')
-    page.get_by_role('button',name='Transform selection',exact=True).click()
+    (reveal(page,'#btn-selection-transform') or page.get_by_role('button',name='Transform selection',exact=True).click())
     scaled=read_recipe(page,tmp_path,'scaled.json')['objects'][0]
     assert scaled['x']==pytest.approx(58) and scaled['y']==50 and scaled['size']==pytest.approx(9.6)
     assert 'pivot' not in read_recipe(page,tmp_path,'guide.json')
@@ -79,22 +80,22 @@ def test_side_pivot_nudge_reset_cancel_and_selection_scope(atlas_page,tmp_path):
     page.mouse.move(box['x']+box['width']/2+15,box['y']+box['height']/2+10,steps=3)
     assert marker.get_attribute('transform')==anchor
     page.mouse.up();assert marker.get_attribute('transform')==anchor
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     before=read_recipe(page,tmp_path,'before.json')
-    controls(page);page.get_by_role('button',name='Pick pivot on canvas',exact=True).click()
+    controls(page);(reveal(page,'#btn-pivot-pick') or page.get_by_role('button',name='Pick pivot on canvas',exact=True).click())
     page.keyboard.press('Escape')
     expect(page.locator('#render-pivot-status')).to_contain_text('cancelled')
     assert float(page.locator('#render-pivot-x').input_value())==38
     assert read_recipe(page,tmp_path,'cancel.json')==before
     page.locator('#render-object-list').select_option('b')
     assert page.locator('[data-transform-pivot]').count()==0
-    controls(page);page.get_by_role('button',name='Use selection center',exact=True).click()
+    controls(page);(reveal(page,'#btn-pivot-selection') or page.get_by_role('button',name='Use selection center',exact=True).click())
     assert float(page.locator('#render-pivot-x').input_value())==pytest.approx(75)
-    page.get_by_role('button',name='Use canvas center',exact=True).click()
+    (reveal(page,'#btn-pivot-canvas') or page.get_by_role('button',name='Use canvas center',exact=True).click())
     assert float(page.locator('#render-pivot-x').input_value())==50
-    page.get_by_role('button',name='Reset pivot',exact=True).click()
+    (reveal(page,'#btn-pivot-reset') or page.get_by_role('button',name='Reset pivot',exact=True).click())
     assert page.locator('[data-transform-pivot]').count()==0
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     expect(page.get_by_role('button',name='Pick pivot on canvas',exact=True)).to_be_disabled()
 
 
@@ -110,10 +111,10 @@ def test_custom_pivot_preview_cancel_and_invalid_values(atlas_page,tmp_path):
     page.keyboard.press('Escape');page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path,'cancel.json')['objects']==original
     page.get_by_label('Pivot from left (%)',exact=True).fill('101')
-    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    (reveal(page,'#btn-pivot-apply') or page.get_by_role('button',name='Apply pivot',exact=True).click())
     expect(page.locator('#render-pivot-status')).to_contain_text('inside the canvas')
     page.get_by_label('Pivot from left (%)',exact=True).fill('')
-    page.get_by_role('button',name='Apply pivot',exact=True).click()
+    (reveal(page,'#btn-pivot-apply') or page.get_by_role('button',name='Apply pivot',exact=True).click())
     expect(page.locator('#render-pivot-status')).to_contain_text('Enter both')
     # An invalid draft does not change the active origin.
     grip(page,'rotate').press('ArrowUp')

@@ -8,6 +8,7 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -77,11 +78,11 @@ def test_mixed_angles_and_partial_or_locked_groups_do_not_offer_side_handles(atl
     page,_=setup(atlas_page,tmp_path)
     assert page.locator('[data-transform-handle]').count()==5
     expect(page.locator('#render-side-handle-help')).to_contain_text('mixes rotations')
-    page.locator('#render-object-angle').fill('0');page.get_by_role('button',name='Apply object changes',exact=True).click()
+    page.locator('#render-object-angle').fill('0');(reveal(page,'#btn-object-apply') or page.get_by_role('button',name='Apply object changes',exact=True).click())
     assert page.locator('[data-transform-handle]').count()==9
-    page.locator('#render-object-lock').check()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('[data-transform-handle]').count()==0
-    page.locator('#render-object-lock').uncheck()
+    reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-layer-visible').uncheck()
     assert page.locator('[data-transform-handle]').count()==0
     page.locator('#render-layer-visible').check()

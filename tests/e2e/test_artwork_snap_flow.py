@@ -6,6 +6,7 @@ from test_map_objects import item
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -67,7 +68,7 @@ def test_snap_cancel_bypass_hidden_targets_and_selection_change(atlas_page,tmp_p
     page.mouse.up();page.keyboard.up('Alt')
     result=read_recipe(page,tmp_path,'bypass.json')['objects'];assert result[0]['x']!=pytest.approx(65)
     page.locator('#btn-object-undo').click()
-    page.locator('#render-object-list').select_option('target');page.locator('#render-object-lock').uncheck()
+    page.locator('#render-object-list').select_option('target');reveal(page,'#render-object-lock');page.locator('#render-object-lock').uncheck()
     page.locator('#render-object-visible').uncheck();page.locator('#btn-object-apply').click()
     page.locator('#render-object-list').select_option('a');at,box=start(page)
     page.mouse.move(at(66.5,60)[0]-3,at(66.5,60)[1]-3,steps=3)

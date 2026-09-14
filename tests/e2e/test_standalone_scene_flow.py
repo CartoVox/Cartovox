@@ -3,6 +3,7 @@ import shutil
 from contextlib import contextmanager
 import pytest
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -46,7 +47,12 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     open_scene_sections(page)
     assert page.locator('#render-object-canvas').get_attribute('viewBox')=='0 0 1000 2000'
-    assert page.locator('[data-render-layer]').count() == 4
+    # A local scene offers exactly the layers the server supports for one, and no
+    # geographic layer may leak in. Naming them catches a wrong layer, which a bare
+    # count cannot: captions belong here and render_studio.py says so explicitly.
+    offered = set(page.locator('[data-render-layer]').evaluate_all(
+        'boxes => boxes.map(box => box.dataset.renderLayer)'))
+    assert offered == {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}, offered
     assert not page.locator('#render-palette').is_visible()
     # Layer moves must cross hidden geographic entries in the stored order.
     before = page.locator('[data-layer-id]').evaluate_all('rows => rows.map(row => row.dataset.layerId)')
@@ -77,7 +83,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert page.locator('#render-object-list option').count()==1
     page.locator('#scene-back').click()
-    page.get_by_role('button',name='Move to trash',exact=True).click()
+    (reveal(page,'#manuscript-delete-chapter') or page.get_by_role('button',name='Move to trash',exact=True).click())
     page.locator('#scene-confirm').get_by_role('button',name='Move to trash').click()
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
     page.get_by_text('Scene trash',exact=True).click()

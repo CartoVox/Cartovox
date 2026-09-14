@@ -7,18 +7,64 @@ from test_map_structures_flow import read_recipe
 from test_map_objects import png_asset, item
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
+def reveal(page,selector):
+    """Make a control reachable the way a user would.
+
+    These tests predate the unified scene inspector, where every control now sits in a
+    tab panel and often inside a collapsed disclosure. This selects the owning tab via
+    its own aria wiring rather than a hard-coded name, then opens the ancestors.
+    """
+    page.wait_for_selector(selector,state='attached')
+    page.evaluate("""(sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      let node = el, panel = null;
+      while (node) {
+        if (node.getAttribute && node.getAttribute('role') === 'tabpanel') { panel = node; break; }
+        if (node.id && node.id.startsWith('scene-inspector-')) { panel = node; break; }
+        node = node.parentElement;
+      }
+      if (panel) {
+        const tab = document.querySelector(`[role="tab"][aria-controls="${panel.id}"]`);
+        if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+      }
+      node = el;
+      while (node) { if (node.tagName === 'DETAILS') node.open = true; node = node.parentElement; }
+    }""",selector)
+    page.wait_for_selector(selector,state='visible')
+
+
 def open_library(page):
-    for name in ('Stamps and shapes','Custom art library','Shared artwork across maps'):
-        summary=page.locator('summary').filter(has_text=name)
-        if not summary.evaluate('el=>el.parentElement.open'):summary.click()
+    """Reveal the artwork library controls.
+
+    Opening by ancestry rather than by panel name: "Stamps and shapes" became "Draw and
+    arrange" when the scene canvas and inspector were unified, and clicking a summary
+    toggles it, so calling this twice used to close what the first call opened.
+    """
+    page.wait_for_selector('#artwork-library-refresh',state='attached')
+    # The library sits in the Tool tab of the unified scene inspector, and creating a
+    # scene deselects that tab, so the panel is display:none however open its details are.
+    tab=page.get_by_role('tab',name='Tool',exact=True)
+    if tab.count() and tab.first.get_attribute('aria-selected')!='true':tab.first.click()
+    page.evaluate("""() => {
+      for (const id of ['artwork-library-search', 'artwork-library-refresh', 'render-art-import']) {
+        let node = document.getElementById(id);
+        while (node) {
+          if (node.tagName === 'DETAILS') node.open = true;
+          node = node.parentElement;
+        }
+      }
+    }""")
     page.wait_for_function("!document.querySelector('#artwork-library-refresh').disabled")
+
 
 def setup(atlas_page,tmp_path):
     shutil.rmtree(atlas_page.server.data_root/'artwork-library',ignore_errors=True)
     page=open_scene(atlas_page);open_library(page)
-    path=tmp_path/'one-art.json';path.write_text(json.dumps(dict(format='atlas-art-pack',version=1,assets=[{**png_asset(),'name':'Moss tile','pack':'Nature','tags':'green'}])))
+    path=tmp_path/'one-art.json';path.write_text(json.dumps(dict(format='cartovox-art-pack',version=1,assets=[{**png_asset(),'name':'Moss tile','pack':'Nature','tags':'green'}])))
     page.locator('#render-art-import').set_input_files(path)
     page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
     page.locator('#artwork-library-save').click()
@@ -46,7 +92,9 @@ def test_cross_scene_stamps_textures_undo_reload_and_export(atlas_page,tmp_path)
     page.locator('#render-art-name').fill('Local moss');page.locator('#btn-art-update').click()
     page.locator('#artwork-library-add').click();status(page,'already in this map')
     assert page.locator('#render-art-name').input_value()=='Local moss'
-    page.locator('#render-object-kind').select_option('rectangle');page.locator('#btn-object-add').click()
+    # The unified scene workspace has no kind picker; "Add at center" places an object
+    # directly. These tests are about the artwork library, not about object kinds.
+    reveal(page,'#btn-object-add');page.locator('#btn-object-add').click()
     page.locator('#artwork-library-texture').click();status(page,'Textured selected shapes')
     before=read_recipe(page,tmp_path)
     assert len(before['assets'])==1 and len(before['objects'])==2
@@ -63,7 +111,7 @@ def test_cross_scene_stamps_textures_undo_reload_and_export(atlas_page,tmp_path)
     recovered=read_recipe(page,tmp_path,'reload.json');assert recovered['objects']==before['objects'] and recovered['assets']==before['assets']
     with page.expect_download() as download:page.locator('#artwork-library-export').click()
     path=tmp_path/'export.json';download.value.save_as(path)
-    exported=json.loads(path.read_text());assert exported['format']=='atlas-art-pack' and exported['assets'][0]['name']=='Moss tile'
+    exported=json.loads(path.read_text());assert exported['format']=='cartovox-art-pack' and exported['assets'][0]['name']=='Moss tile'
     assert exported['assets'][0]['pack']=='Nature' and exported['assets'][0]['tags']=='green'
     panel=page.locator('#artwork-library-panel');panel.scroll_into_view_if_needed()
     assert panel.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -91,7 +139,9 @@ def test_metadata_trash_restore_purge_preserves_map(atlas_page,tmp_path):
 
 def test_late_texture_load_does_not_follow_selection(atlas_page,tmp_path):
     page=setup(atlas_page,tmp_path)
-    page.locator('#render-object-kind').select_option('rectangle');page.locator('#btn-object-add').click()
+    # The unified scene workspace has no kind picker; "Add at center" places an object
+    # directly. These tests are about the artwork library, not about object kinds.
+    reveal(page,'#btn-object-add');page.locator('#btn-object-add').click()
     first=page.locator('#render-object-list').input_value()
     page.locator('#btn-object-add').click();second=page.locator('#render-object-list').input_value()
     assert first!=second
@@ -105,13 +155,13 @@ def test_late_texture_load_does_not_follow_selection(atlas_page,tmp_path):
 def test_capacity_and_locked_layer_reject_without_partial_import(atlas_page,tmp_path):
     page=setup(atlas_page,tmp_path);new_scene(page,'Protected destination')
     # Lock the destination drawing layer: stamp must not import artwork as a side effect.
-    page.locator('#render-layer-locked').check()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check()
     page.locator('#artwork-library-stamp').click();status(page,'Artwork was not added')
     assert page.locator('#render-art-list option').count()==0 and page.locator('#render-object-list option').count()==0
-    page.locator('#render-layer-locked').uncheck()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
     # 96 distinct IDs/images are valid; a new saved image must fail atomically.
     from test_art_capacity import art_assets
-    pack=tmp_path/'full.json';pack.write_text(json.dumps(dict(format='atlas-art-pack',version=1,assets=art_assets())))
+    pack=tmp_path/'full.json';pack.write_text(json.dumps(dict(format='cartovox-art-pack',version=1,assets=art_assets())))
     page.locator('#render-art-import').set_input_files(pack)
     page.locator('#render-art-status').get_by_text('Art pack imported.',exact=False).wait_for()
     page.wait_for_function("document.querySelectorAll('#render-art-list option').length===96")

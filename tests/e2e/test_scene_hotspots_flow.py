@@ -5,6 +5,7 @@ from test_art_capacity_flow import open_scene
 from test_scene_hierarchy_flow import child
 from test_standalone_scene_flow import navigating, open_scene_sections
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -23,7 +24,7 @@ def save(page):
 
 
 def preview(page):
-    page.get_by_role('button',name='Open scene map',exact=True).click()
+    (reveal(page,'#scene-map-open') or page.get_by_role('button',name='Open scene map',exact=True).click())
     expect(page.locator('#render-preview-img')).to_be_visible()
     page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth>0")
 

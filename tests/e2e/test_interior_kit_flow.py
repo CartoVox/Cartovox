@@ -6,6 +6,7 @@ from test_village_kit_flow import open_kit
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -27,7 +28,7 @@ def test_collection_filter_palette_loaded_snapshot_and_library(atlas_page,tmp_pa
     page.locator('#render-kit-collection').select_option('village')
     assert page.locator('#render-kit-category').input_value()=='all'
     page.locator('#render-kit-palette').select_option('moss')
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     first=read_recipe(page,tmp_path)
     assert len(first['objects'])==parts
     assert any(o['fill']==color for o in first['objects'])
@@ -40,7 +41,7 @@ def test_collection_filter_palette_loaded_snapshot_and_library(atlas_page,tmp_pa
     expect(page.locator('#structure-library-status')).to_contain_text('Saved '+name)
     page.locator('#btn-structure-clear').click();page.locator('#btn-library-load').click()
     expect(page.locator('#structure-library-status')).to_contain_text('Loaded '+name)
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     second=read_recipe(page,tmp_path,'two.json')
     assert len(second['objects'])==parts*2 and second['objects'][:parts]==first['objects']
     assert second['objects'][0]['group']!=second['objects'][-1]['group']
@@ -71,9 +72,9 @@ def test_kit_keyboard_placement_backup_and_preview_gallery(atlas_page,tmp_path,c
     page.locator('#render-kit-category').select_option(other_category)
     assert page.locator('.render-kit-card').count()==other_count
     page.get_by_role('button',name='Load '+other_name,exact=True).click()
-    page.locator('#render-layer-locked').check();page.locator('#btn-structure-center').click()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check();reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert read_recipe(page,tmp_path,'locked.json')['objects']==original['objects']
-    page.locator('#render-layer-locked').uncheck()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
@@ -81,7 +82,7 @@ def test_kit_keyboard_placement_backup_and_preview_gallery(atlas_page,tmp_path,c
     page.locator('#scene-back').click();page.locator('#scene-import').set_input_files(backup)
     page.locator('#scene-title').get_by_text('My scene (Imported)',exact=True).wait_for()
     assert read_recipe(page,tmp_path,'restored.json')['objects']==original['objects']
-    if not canvas.is_visible():page.locator('summary').filter(has_text='Stamps and shapes').click()
+    if not canvas.is_visible():open_object_panel(page)
     open_kit(page);page.locator('#render-kit-collection').select_option(collection)
     assert page.locator('.render-kit-card').count()==8
     for svg in page.locator('.render-kit-card svg').all():

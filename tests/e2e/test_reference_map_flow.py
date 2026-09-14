@@ -7,6 +7,7 @@ from test_art_capacity_flow import open_scene
 from test_map_structures_flow import read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import open_object_panel, reveal
 pytestmark=pytest.mark.e2e
 
 def image_file(tmp_path,name='reference.png',size=(1200,600)):
@@ -28,20 +29,20 @@ def exact(page):
 
 def test_reference_full_dimensions_place_save_backup_and_recipe(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
-    exact(page);page.locator('#render-reference-rotation').fill('37');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    exact(page);page.locator('#render-reference-rotation').fill('37');(reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
     spec=read_recipe(page,tmp_path)['reference'];assert spec['rotation']==37
     assert (spec['width'],spec['height'])==(1200,600) and spec['export'] is False
     expect(page.locator('#render-reference-info')).to_contain_text('1200 × 600 pixels retained')
-    page.get_by_role('button',name='Place reference center',exact=True).click()
+    (reveal(page,'#btn-reference-place') or page.get_by_role('button',name='Place reference center',exact=True).click())
     canvas=page.locator('#render-object-canvas');box=canvas.bounding_box()
     canvas.click(position={'x':box['width']*.4,'y':box['height']*.6})
     moved=read_recipe(page,tmp_path,'placed.json')['reference']
     assert moved['x']==pytest.approx(40,abs=.5) and moved['y']==pytest.approx(60,abs=.5)
     panel(page);page.locator('#render-reference-export').check();page.locator('#render-reference-visible').uncheck()
-    page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    (reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
     assert page.locator('[data-reference-map]').count()==0
     saved=read_recipe(page,tmp_path,'saved.json')['reference'];assert saved['export'] and not saved['visible']
-    page.get_by_role('button',name='Preview composition',exact=True).click()
+    (reveal(page,'#btn-render-preview') or page.get_by_role('button',name='Preview composition',exact=True).click())
     page.wait_for_function("document.querySelector('#render-preview-img')?.naturalWidth>0")
     page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with page.expect_download() as download:page.locator('#scene-backup').click()
@@ -63,24 +64,24 @@ def test_jpeg_replacement_undo_fit_invalid_and_remove(atlas_page,tmp_path):
     imported(page,image_file(tmp_path,'portrait.png',(600,1200)))
     replacement=read_recipe(page,tmp_path,'replacement.json')['reference']
     assert replacement['width_percent']==50  # square scene contains portrait image
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo.json')['reference']==original
-    page.get_by_role('button',name='Redo object edit',exact=True).click()
+    reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click()
     exact(page);page.locator('#render-reference-width').fill('180');page.locator('#render-reference-opacity').fill('0.8')
-    page.get_by_role('button',name='Apply reference settings',exact=True).click()
-    page.get_by_role('button',name='Fit reference to canvas',exact=True).click()
+    (reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
+    (reveal(page,'#btn-reference-fit') or page.get_by_role('button',name='Fit reference to canvas',exact=True).click())
     fitted=read_recipe(page,tmp_path,'fit.json')['reference'];assert fitted['width_percent']==50 and fitted['opacity']==.8
-    page.locator('#render-reference-x').fill('101');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    page.locator('#render-reference-x').fill('101');(reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
     expect(page.locator('#render-reference-status')).to_contain_text('Invalid reference x')
     assert read_recipe(page,tmp_path,'invalid.json')['reference']==fitted
     bad=tmp_path/'bad.png';bad.write_bytes(b'not an image');page.locator('#render-reference-import').set_input_files(bad)
     expect(page.locator('#render-reference-status')).not_to_contain_text('Reading')
     assert read_recipe(page,tmp_path,'bad.json')['reference']==fitted
-    page.get_by_role('button',name='Place reference center',exact=True).click();page.keyboard.press('Escape')
+    (reveal(page,'#btn-reference-place') or page.get_by_role('button',name='Place reference center',exact=True).click());page.keyboard.press('Escape')
     expect(page.locator('#render-reference-status')).to_contain_text('cancelled')
-    panel(page);page.get_by_role('button',name='Remove reference',exact=True).click()
+    panel(page);(reveal(page,'#btn-reference-remove') or page.get_by_role('button',name='Remove reference',exact=True).click())
     assert read_recipe(page,tmp_path,'removed.json')['reference'] is None
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'restored.json')['reference']==fitted
     page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'reference-map.png'))
 
@@ -109,43 +110,43 @@ def canvas_point(page,x,y):
 def test_reference_landmark_preview_apply_undo_and_reload(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
     original=read_recipe(page,tmp_path)['reference']
-    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    (reveal(page,'#btn-reference-align') or page.get_by_role('button',name='Align reference landmarks',exact=True).click())
     for x,y in [(.25,.5),(.75,.5),(.5,.25),(.5,.75)]:canvas_point(page,x,y)
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
     assert read_recipe(page,tmp_path,'preview.json')['reference']==original
     expect(page.locator('[data-reference-alignment-guide]')).to_have_count(1)
-    page.get_by_role('button',name='Apply reference alignment',exact=True).click()
+    (reveal(page,'#btn-reference-align-apply') or page.get_by_role('button',name='Apply reference alignment',exact=True).click())
     expect(page.locator('#render-reference-status')).to_contain_text('Reference aligned')
     aligned=read_recipe(page,tmp_path,'aligned.json')['reference']
     assert aligned['rotation']==pytest.approx(90,abs=1)
     assert aligned['width_percent']==pytest.approx(100,abs=2)
     assert aligned['data']==original['data']
     expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
-    page.get_by_role('button',name='Undo object edit',exact=True).click()
+    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
     assert read_recipe(page,tmp_path,'undo-alignment.json')['reference']==original
-    page.get_by_role('button',name='Redo object edit',exact=True).click()
+    reveal(page,'#btn-object-redo');page.locator('#btn-object-redo').click()
     assert read_recipe(page,tmp_path,'redo-alignment.json')['reference']==aligned
     page.locator('#btn-map-document-save').click();page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
     page.get_by_role('button',name='Open My scene',exact=True).click()
     assert read_recipe(page,tmp_path,'reload-alignment.json')['reference']==aligned
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-canvas').screenshot(path=str(tmp_path/'aligned-reference.png'))
 
 
 def test_reference_rotation_fit_and_alignment_cancel(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
     original=read_recipe(page,tmp_path)['reference']
-    page.get_by_role('button',name='Rotate reference right 90°',exact=True).click()
+    (reveal(page,'#btn-reference-right') or page.get_by_role('button',name='Rotate reference right 90°',exact=True).click())
     assert read_recipe(page,tmp_path,'right.json')['reference']['rotation']==90
-    page.get_by_role('button',name='Rotate reference left 90°',exact=True).click()
+    (reveal(page,'#btn-reference-left') or page.get_by_role('button',name='Rotate reference left 90°',exact=True).click())
     assert read_recipe(page,tmp_path,'left.json')['reference']==original
-    exact(page);page.locator('#render-reference-rotation').fill('37');page.get_by_role('button',name='Apply reference settings',exact=True).click()
-    page.get_by_role('button',name='Fit reference to canvas',exact=True).click()
+    exact(page);page.locator('#render-reference-rotation').fill('37');(reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
+    (reveal(page,'#btn-reference-fit') or page.get_by_role('button',name='Fit reference to canvas',exact=True).click())
     fitted=read_recipe(page,tmp_path,'rotated-fit.json')['reference'];assert fitted['rotation']==37
-    page.locator('#render-reference-rotation').fill('181');page.get_by_role('button',name='Apply reference settings',exact=True).click()
+    page.locator('#render-reference-rotation').fill('181');(reveal(page,'#btn-reference-apply') or page.get_by_role('button',name='Apply reference settings',exact=True).click())
     expect(page.locator('#render-reference-status')).to_contain_text('Invalid reference rotation')
-    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    (reveal(page,'#btn-reference-align') or page.get_by_role('button',name='Align reference landmarks',exact=True).click())
     canvas=page.locator('#render-object-canvas');canvas.press('Enter');canvas.press('Shift+ArrowRight');canvas.press('Enter');canvas.press('Shift+ArrowDown');canvas.press('Enter');canvas.press('Shift+ArrowDown');canvas.press('Enter')
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
     canvas.press('Escape')
@@ -157,7 +158,7 @@ def test_reference_rotation_fit_and_alignment_cancel(atlas_page,tmp_path):
 def test_reference_alignment_rejects_repeated_points_and_clears_on_map_switch(atlas_page,tmp_path):
     page=open_scene(atlas_page);imported(page,image_file(tmp_path))
     original=read_recipe(page,tmp_path)['reference']
-    page.get_by_role('button',name='Align reference landmarks',exact=True).click()
+    (reveal(page,'#btn-reference-align') or page.get_by_role('button',name='Align reference landmarks',exact=True).click())
     canvas_point(page,.5,.1)
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('inside the reference')
     canvas_point(page,.5,.5);canvas_point(page,.5,.5)
@@ -165,7 +166,7 @@ def test_reference_alignment_rejects_repeated_points_and_clears_on_map_switch(at
     canvas_point(page,.75,.5);canvas_point(page,.5,.25);canvas_point(page,.5,.25)
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('distinct landmarks')
     expect(page.get_by_role('button',name='Apply reference alignment',exact=True)).to_be_disabled()
-    page.get_by_role('button',name='Back one alignment point',exact=True).click();canvas_point(page,.5,.75)
+    (reveal(page,'#btn-reference-align-back') or page.get_by_role('button',name='Back one alignment point',exact=True).click());canvas_point(page,.5,.75)
     expect(page.locator('#render-reference-alignment-status')).to_contain_text('Preview:')
     page.locator('#map-document-name').fill('Alignment copy');page.locator('#btn-map-document-copy').click()
     page.wait_for_function("document.querySelector('#map-document-name').value==='Alignment copy (copy)'")

@@ -5,6 +5,7 @@ from test_art_capacity_flow import open_scene
 from test_map_structures_flow import open_structures,read_recipe
 from test_standalone_scene_flow import navigating
 
+from conftest import reveal
 pytestmark=pytest.mark.e2e
 
 
@@ -28,7 +29,7 @@ def test_kit_browsing_placement_palette_undo_and_library(atlas_page,tmp_path):
     assert page.locator('#btn-structure-center').is_enabled()
     assert page.locator('#render-object-list option').count()==0
     page.locator('#render-kit-palette').select_option('moss')
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     first=read_recipe(page,tmp_path)
     assert len(first['objects'])==10 and not first['assets']
     assert any(o['fill']=='#586e7b' for o in first['objects'])
@@ -38,7 +39,7 @@ def test_kit_browsing_placement_palette_undo_and_library(atlas_page,tmp_path):
     assert page.locator('#render-object-list option').count()==0
     page.locator('#btn-object-redo').click()
     page.get_by_role('button',name='Load Timber cottage',exact=True).click()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     second=read_recipe(page,tmp_path,'two.json')
     assert len(second['objects'])==20
     assert second['objects'][:10]==first['objects']
@@ -49,7 +50,7 @@ def test_kit_browsing_placement_palette_undo_and_library(atlas_page,tmp_path):
     page.locator('#btn-structure-clear').click()
     page.locator('#btn-library-load').click()
     page.locator('#structure-library-status').get_by_text('Loaded Timber cottage',exact=False).wait_for()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==30
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
@@ -81,7 +82,7 @@ def test_kit_direct_placement_export_import_and_responsive_previews(atlas_page,t
     assert json.loads(path.read_text())['objects']==original['objects']
     page.locator('#render-structure-import').set_input_files(path)
     page.locator('#render-structure-status').get_by_text('My market variant',exact=False).wait_for()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==18
     page.locator('#render-kit-category').select_option('all')
     for svg in page.locator('.render-kit-card svg').all():
@@ -95,13 +96,13 @@ def test_kit_direct_placement_export_import_and_responsive_previews(atlas_page,t
 def test_kit_locked_layer_blocks_placement_without_editing_map(atlas_page,tmp_path):
     page=open_scene(atlas_page);open_kit(page)
     page.get_by_role('button',name='Load Stone well',exact=True).click()
-    page.locator('#render-layer-locked').check()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').check()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==0
-    page.locator('#render-layer-locked').uncheck()
-    page.locator('#btn-structure-center').click()
+    reveal(page,'#render-layer-locked');page.locator('#render-layer-locked').uncheck()
+    reveal(page,'#btn-structure-center');page.locator('#btn-structure-center').click()
     assert page.locator('#render-object-list option').count()==9
-    page.locator('#btn-object-ungroup').click()
+    reveal(page,'#btn-object-ungroup');page.locator('#btn-object-ungroup').click()
     page.locator('#render-object-list').select_option(label='✓ Well water [Base]')
     page.locator('#render-object-fill').fill('#ffcc00')
     page.locator('#btn-object-apply').click()

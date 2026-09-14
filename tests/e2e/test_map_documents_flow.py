@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render
 
+from conftest import open_object_panel
 pytestmark = pytest.mark.e2e
 
 
@@ -28,7 +29,7 @@ def test_legacy_art_migrates_and_copies_start_fresh_undo_history(atlas_page):
     page.evaluate("localStorage.removeItem(AtlasRenderRecipes.STORAGE_KEY);localStorage.removeItem(AtlasRenderRecipes.ART_KEY)")
     atlas_page.reload(); page = _open_render(atlas_page)
     assert page.locator('#render-object-list option').count() == 1
-    page.locator('summary').filter(has_text='Stamps and shapes').click()
+    open_object_panel(page)
     page.locator('#render-object-kind').select_option('rectangle')
     page.locator('#btn-object-add').click()
     assert page.locator('#btn-object-undo').is_enabled()
