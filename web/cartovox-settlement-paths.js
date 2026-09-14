@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: MIT
+ * Water-aware path partitioning and deliberate settlement crossing selection.
+ */
+
+const EPSILON=1e-7;
+const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.001;
+const point=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+
+function inside(p,polygon){
+ let result=false;
+ for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+  const a=polygon[i],b=polygon[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;
+ }
+ return result;
+}
+
+function intersection(a,b,c,d){
+ const rx=b[0]-a[0],ry=b[1]-a[1],sx=d[0]-c[0],sy=d[1]-c[1],den=rx*sy-ry*sx;
+ if(Math.abs(den)<EPSILON)return null;
+ const qx=c[0]-a[0],qy=c[1]-a[1],t=(qx*sy-qy*sx)/den,u=(qx*ry-qy*rx)/den;
+ return t>EPSILON&&t<1-EPSILON&&u>=-EPSILON&&u<=1+EPSILON?t:null;
+}
+
+export function pathLength(points){
+ let length=0;
+ for(let index=1;index<points.length;index++)length+=Math.hypot(points[index][0]-points[index-1][0],points[index][1]-points[index-1][1]);
+ return length;
+}
+
+export function pathMidpoint(points){
+ const target=pathLength(points)/2;let travelled=0;
+ for(let index=1;index<points.length;index++){
+  const a=points[index-1],b=points[index],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  if(travelled+length>=target)return point(a,b,length?(target-travelled)/length:0);
+  travelled+=length;
+ }
+ return points.at(-1)||[0,0];
+}
+
+export function partitionPathByPolygons(points,polygons){
+ const sections=[];let active=null;
+ const blocked=p=>polygons.some(polygon=>inside(p,polygon));
+ const append=(wet,start,end)=>{
+  if(Math.hypot(end[0]-start[0],end[1]-start[1])<EPSILON)return;
+  if(active&&active.wet===wet&&near(active.points.at(-1),start))active.points.push(end);
+  else{if(active)sections.push(active);active={wet,points:[start,end]};}
+ };
+ for(let index=1;index<points.length;index++){
+  const a=points[index-1],b=points[index],cuts=[0,1];
+  for(const polygon of polygons)for(let edge=0;edge<polygon.length;edge++){
+   const t=intersection(a,b,polygon[edge],polygon[(edge+1)%polygon.length]);if(t!==null)cuts.push(t);
+  }
+  cuts.sort((x,y)=>x-y);
+  const unique=cuts.filter((value,cut)=>!cut||value-cuts[cut-1]>EPSILON);
+  for(let cut=1;cut<unique.length;cut++){
+   const from=unique[cut-1],to=unique[cut],middle=point(a,b,(from+to)/2);
+   append(blocked(middle),point(a,b,from),point(a,b,to));
+  }
+ }
+ if(active)sections.push(active);
+ return {sections,dry:sections.filter(section=>!section.wet).map(section=>section.points),wet:sections.filter(section=>section.wet).map(section=>section.points)};
+}
+
+export function selectBridgeCrossings(roads,riverPolygons,{limit=2,minSeparation=40}={}){
+ if(!riverPolygons.length||limit<1)return [];
+ const rank={royal:0,main:0,market:4,town:12,local:28,'farm-spine':42,'farm-access':48,trail:60,foot:60,footpath:60};
+ const candidates=[];
+ for(const road of roads){
+  const result=partitionPathByPolygons(road.points,riverPolygons);
+  for(let index=0;index<result.sections.length;index++){
+   const section=result.sections[index];
+   if(!section.wet||result.sections[index-1]?.wet!==false||result.sections[index+1]?.wet!==false)continue;
+   const length=pathLength(section.points),midpoint=pathMidpoint(section.points),priority=rank[road.class]??36;
+   candidates.push({road,points:section.points,length,midpoint,score:length+priority-road.width*1.5});
+  }
+ }
+ candidates.sort((a,b)=>a.score-b.score||a.road.id.localeCompare(b.road.id));
+ const selected=[],roadsUsed=new Set();
+ for(const candidate of candidates){
+  if(selected.length>=limit)break;
+  if(roadsUsed.has(candidate.road.id)||selected.some(other=>Math.hypot(other.midpoint[0]-candidate.midpoint[0],other.midpoint[1]-candidate.midpoint[1])<minSeparation))continue;
+  selected.push(candidate);roadsUsed.add(candidate.road.id);
+ }
+ return selected;
+}

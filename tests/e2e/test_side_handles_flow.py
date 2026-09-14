@@ -78,7 +78,7 @@ def test_mixed_angles_and_partial_or_locked_groups_do_not_offer_side_handles(atl
     page,_=setup(atlas_page,tmp_path)
     assert page.locator('[data-transform-handle]').count()==5
     expect(page.locator('#render-side-handle-help')).to_contain_text('mixes rotations')
-    page.locator('#render-object-angle').fill('0');(reveal(page,'#btn-object-apply') or page.get_by_role('button',name='Apply object changes',exact=True).click())
+    page.locator('#render-object-angle').fill('0');reveal(page,'#btn-object-apply');page.get_by_role('button',name='Apply object changes',exact=True).click()
     assert page.locator('[data-transform-handle]').count()==9
     reveal(page,'#render-object-lock');page.locator('#render-object-lock').check()
     assert page.locator('[data-transform-handle]').count()==0

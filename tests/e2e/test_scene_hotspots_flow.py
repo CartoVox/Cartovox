@@ -24,7 +24,7 @@ def save(page):
 
 
 def preview(page):
-    (reveal(page,'#scene-map-open') or page.get_by_role('button',name='Open scene map',exact=True).click())
+    reveal(page,'#scene-map-open');page.get_by_role('button',name='Open scene map',exact=True).click()
     expect(page.locator('#render-preview-img')).to_be_visible()
     page.wait_for_function("document.querySelector('#render-preview-img').naturalWidth>0")
 

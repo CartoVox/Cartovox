@@ -30,18 +30,18 @@ async function generate(value=recipe){const result=await call('generate',{recipe
 
 def test_native_engine_has_no_bundled_external_engine_or_artwork():
     assert not VENDOR.exists()
-    for name in ['atlas-settlement-art.js','atlas-settlement-shape.js','atlas-settlement-paths.js','atlas-settlement.js','atlas-settlement-io.js','settlement-worker.js','settlement-generator.js']:
+    for name in ['cartovox-settlement-art.js','cartovox-settlement-shape.js','cartovox-settlement-paths.js','cartovox-settlement.js','cartovox-settlement-io.js','settlement-worker.js','settlement-generator.js']:
         source=(ROOT/'web'/name).read_text()
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source
-    assert (ROOT/'web/atlas-settlement-guide.html').exists()
+    assert (ROOT/'web/cartovox-settlement-guide.html').exists()
 
 
 def test_seeded_geometry_and_saved_recipe_roundtrip():
     value=worker("""
 const a=await generate(),b=await generate();assert.equal(a.source.svg,b.source.svg);
 assert.deepEqual(a.source.geojson.features,b.source.geojson.features);
-assert.deepEqual(a.source.geojson.metadata.atlas_generator.recipe,recipe);
+assert.deepEqual(a.source.geojson.metadata.cartovox_generator.recipe,recipe);
 console.log(JSON.stringify(a.source));
 """)
     from world import settlement_source
@@ -68,8 +68,8 @@ for(const theme of ['temperate','desert','tundra','tropical','coastal']){recipe.
 @pytest.mark.parametrize('skin',['technological','crystal'])
 def test_portable_skins_both_planners(skin):
     worker(f"""
-recipe.skin={{format:'atlas-settlement-skin',version:1,style:'{skin}'}};
-for(const population of [150,2500]){{recipe.settlement.population=population;const r=await generate();assert.deepEqual(r.source.geojson.metadata.atlas_generator.recipe.skin,recipe.skin);}}
+recipe.skin={{format:'cartovox-settlement-skin',version:1,style:'{skin}'}};
+for(const population of [150,2500]){{recipe.settlement.population=population;const r=await generate();assert.deepEqual(r.source.geojson.metadata.cartovox_generator.recipe.skin,recipe.skin);}}
 """)
 
 
@@ -131,7 +131,7 @@ assert.match((await call('generate',{recipe:{...recipe,planner:'blocks',layout:'
 delete recipe.planner;
 recipe.layout='crossroads';delete recipe.settlement.oceanBearing;recipe.settlement.port=false;
 const plain=await generate();
-recipe.skin={format:'atlas-settlement-skin',version:1,colors:{roof:'#ff00ff'},glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#de1234'}]}};
+recipe.skin={format:'cartovox-settlement-skin',version:1,colors:{roof:'#ff00ff'},glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#de1234'}]}};
 const custom=await generate();assert.ok(custom.source.svg.includes('#de1234'));assert.notEqual(custom.source.svg,plain.source.svg);
 recipe.skin.glyphs.house[0].fill='url(https://example.com/x)';assert.match((await call('generate',{recipe})).error,/hex/);
 """)
@@ -139,7 +139,7 @@ recipe.skin.glyphs.house[0].fill='url(https://example.com/x)';assert.match((awai
 
 def test_city_perimeters_grow_from_seeded_districts_instead_of_regular_templates():
     worker("""
-import {chooseSettlementShape,settlementBoundary} from './web/atlas-settlement-shape.js';
+import {chooseSettlementShape,settlementBoundary} from './web/cartovox-settlement-shape.js';
 const seeded=seed=>{let value=seed>>>0;return()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};};
 const families=new Set();
 for(let seed=1;seed<=80;seed++)families.add(chooseSettlementShape({shape:'auto',waterSystem:{surface:seed%3?'river':'none'},worldContext:{evidence:{regional_relief_m:seed%4?640:20}}},seed%5?'organic':'radial',seeded(Math.imul(seed,2654435761))));
@@ -225,9 +225,9 @@ assert.match((await call('generate',{recipe})).error,/cover/);
 
 def test_native_url_retains_custom_skin_and_rejects_other_formats():
     worker("""
-recipe.engine='city';recipe.layout='radial';recipe.skin={format:'atlas-settlement-skin',version:1,style:'crystal',colors:{water:'#123abc'}};
+recipe.engine='city';recipe.layout='radial';recipe.skin={format:'cartovox-settlement-skin',version:1,style:'crystal',colors:{water:'#123abc'}};
 const saved=await call('url-export',{recipe,base:'http://localhost:51921/settlement-import.html'});
-assert.ok(saved.url.includes('#atlas='));assert.ok(!saved.url.includes('?'));
+assert.ok(saved.url.includes('#cartovox='));assert.ok(!saved.url.includes('?'));
 assert.deepEqual((await call('url',{url:saved.url})).recipe,recipe);
 assert.match((await call('url',{url:'http://localhost/?i=not-native'})).error,/CartoVox recipe link/);
 recipe.skin={version:1,name:'External artwork'};assert.match((await call('generate',{recipe})).error,/CartoVox settlement skin/);
@@ -236,14 +236,14 @@ recipe.skin={version:1,name:'External artwork'};assert.match((await call('genera
 
 def test_detailed_artwork_references_resolve_and_rerender():
     source=worker("""
-import {ASSETS} from './web/atlas-settlement-art.js';
-import {renderScene} from './web/atlas-settlement.js';
+import {ASSETS} from './web/cartovox-settlement-art.js';
+import {renderScene} from './web/cartovox-settlement.js';
 assert.equal(ASSETS.length,57);assert.equal(new Set(ASSETS.map(a=>a.id)).size,57);
 const r=await generate();const svg=r.source.svg;
 const ids=new Set([...svg.matchAll(/<symbol id="([^"]+)"/g)].map(m=>m[1]));
 const uses=[...svg.matchAll(/<use href="#([^"]+)"/g)];assert.ok(uses.length>100);
 for(const match of uses)assert.ok(ids.has(match[1]),match[1]);
-for(const asset of ASSETS)assert.ok(svg.includes('id="atlas-art-'+asset.id+'-0"'));
+for(const asset of ASSETS)assert.ok(svg.includes('id="cartovox-art-'+asset.id+'-0"'));
 assert.equal(renderScene(r.semantic),svg);
 assert.ok(svg.includes('data-asset="market"'));assert.ok(svg.includes('data-asset="well"'));
 console.log(JSON.stringify(r.source));
@@ -275,7 +275,7 @@ const features=a.semantic.features,kinds=new Set(features.map(f=>f.properties.ki
 for(const kind of ['aquifer','spring','well','cistern'])assert.ok(kinds.has(kind),kind);
 for(const kind of ['river','reservoir'])assert.ok(waterKinds.has(kind),kind);
 const report=a.source.geojson.metadata.water;assert.equal(report.features.river,1);assert.equal(report.features.reservoir,3);assert.equal(report.features.spring,2);assert.equal(report.features.well,3);assert.equal(report.features.cistern,2);assert.equal(report.groundwater.name,'Grey Basin');assert.equal(report.groundwater.renewable,false);assert.equal(report.daily_demand_m3,228);assert.equal(report.estimated_groundwater_capacity_m3_day,270);
-assert.ok(a.source.svg.includes('atlas-aquifer-pattern'));assert.ok(a.source.svg.includes('data-water-kind="river"'));assert.ok(a.source.svg.includes('data-asset="spring"'));assert.ok(a.source.svg.includes('data-asset="cistern"'));
+assert.ok(a.source.svg.includes('cartovox-aquifer-pattern'));assert.ok(a.source.svg.includes('data-water-kind="river"'));assert.ok(a.source.svg.includes('data-asset="spring"'));assert.ok(a.source.svg.includes('data-asset="cistern"'));
 const inside=(p,poly)=>{let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const x=poly[i],y=poly[j];if((x[1]>p[1])!==(y[1]>p[1])&&p[0]<(y[0]-x[0])*(p[1]-x[1])/(y[1]-x[1])+x[0])yes=!yes;}return yes;};
 const wet=features.filter(f=>f.properties.kind==='water').map(f=>f.geometry.coordinates[0]);for(const house of features.filter(f=>['house','temple','market','citadel','hall'].includes(f.properties.kind)))for(const point of house.geometry.coordinates[0])assert.ok(!wet.some(poly=>inside(point,poly)));
 """)
@@ -283,7 +283,7 @@ const wet=features.filter(f=>f.properties.kind==='water').map(f=>f.geometry.coor
 
 def test_roads_stop_visually_at_water_and_only_planned_crossings_get_bridges():
     worker("""
-import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './web/atlas-settlement-paths.js';
+import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './web/cartovox-settlement-paths.js';
 const river=[[[-10,-100],[10,-100],[10,100],[-10,100]]],path=[[-80,0],[80,0]],parts=partitionPathByPolygons(path,river);
 assert.equal(parts.sections.length,3);assert.equal(parts.dry.length,2);assert.equal(parts.wet.length,1);assert.ok(Math.abs(pathLength(parts.wet[0])-20)<.001);
 const candidates=selectBridgeCrossings([
@@ -322,7 +322,7 @@ const detailed=await generate();assert.ok(detailed.source.svg.includes('<use'));
 recipe.assetSet='schematic';const simple=await generate();assert.ok(!simple.source.svg.includes('<use'));assert.ok(!simple.source.svg.includes('<symbol'));
 assert.deepEqual(simple.source.geojson.features,detailed.source.geojson.features);
 recipe.assetSet='refined';const bold=await generate();assert.notEqual(bold.source.svg,detailed.source.svg);assert.deepEqual(bold.source.geojson.features,detailed.source.geojson.features);
-recipe.skin={format:'atlas-settlement-skin',version:1,glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#12de34'}],tree:[{points:[[-20,-20],[20,-20],[0,20]],fill:'#45de67'}]}};
+recipe.skin={format:'cartovox-settlement-skin',version:1,glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#12de34'}],tree:[{points:[[-20,-20],[20,-20],[0,20]],fill:'#45de67'}]}};
 const custom=await generate();assert.ok(custom.source.svg.includes('#12de34'));assert.ok(custom.source.svg.includes('#45de67'));
 assert.ok(!custom.source.svg.includes('data-asset="oak"'));assert.ok(!custom.source.svg.includes('data-asset="cottage"'));
 """)
@@ -330,7 +330,7 @@ assert.ok(!custom.source.svg.includes('data-asset="oak"'));assert.ok(!custom.sou
 
 def test_orchard_canopies_remain_round_in_long_rotated_plots():
     worker(r"""
-import {fieldArtwork} from './web/atlas-settlement-art.js';
+import {fieldArtwork} from './web/cartovox-settlement-art.js';
 const p={paper:'#eee5ce',land:'#baca9d',water:'#89b5bd',road:'#d1b88c',roof:'#83654c',ink:'#544b3b'};
 for(const angle of [0,.4,1.2]){
  const poly=[[-70,-15],[70,-15],[70,15],[-70,15]].map(([x,y])=>[x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)]);
@@ -379,7 +379,7 @@ for(const seed of [7,42,918,4421]){
 
 def test_population_land_budget_scales_by_area_and_exposes_supply_gap():
     worker("""
-import {polygonArea} from './web/atlas-settlement-land.js';
+import {polygonArea} from './web/cartovox-settlement-land.js';
 const small=await generate();recipe.settlement.population=12000;const large=await generate();
 const a=small.source.geojson.metadata.agriculture,b=large.source.geojson.metadata.agriculture;
 assert.ok(Math.abs(b.required_hectares/a.required_hectares-48)<1e-10);
@@ -427,7 +427,7 @@ field.properties.hidden=true;forest.properties.colors={land:'#167834'};
 const edited=await call('edit-scene',{scene,metadata:a.source.geojson.metadata});assert.equal(edited.error,undefined);
 assert.ok(edited.source.geojson.metadata.agriculture.drawn_hectares<a.source.geojson.metadata.agriculture.drawn_hectares);
 assert.equal(edited.source.geojson.metadata.agriculture.plots,a.source.geojson.metadata.agriculture.plots-1);
-assert.ok(edited.source.svg.includes('atlas-cover-'));
+assert.ok(edited.source.svg.includes('cartovox-cover-'));
 console.log(JSON.stringify(edited.source));
 """)
     from world.settlement_source import clean

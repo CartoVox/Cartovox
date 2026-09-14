@@ -94,7 +94,7 @@ def test_world_recipe_roundtrips_through_generator_and_editor(tmp_path):
     recipe=settlement_context(str(world),world.name,'C1','midwinter')['recipe']
     recipe['settlement']['population']=400
     recipe['shape']='twin'
-    worker("import {validateEditableScene} from './web/atlas-settlement-edit.js';const result=await generate("+json.dumps(recipe)+");validateEditableScene(result.semantic);assert.ok(result.semantic.features.some(f=>f.properties.kind==='road'&&f.properties.route_id));")
+    worker("import {validateEditableScene} from './web/cartovox-settlement-edit.js';const result=await generate("+json.dumps(recipe)+");validateEditableScene(result.semantic);assert.ok(result.semantic.features.some(f=>f.properties.kind==='road'&&f.properties.route_id));")
 
 
 def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():

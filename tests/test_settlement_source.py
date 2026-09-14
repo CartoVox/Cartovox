@@ -17,7 +17,7 @@ def library(tmp_path,monkeypatch):
 
 def payload():
     return {'format':source.FORMAT,'version':1,'svg':'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#879955"/></svg>',
-            'geojson':{'type':'FeatureCollection','metadata':{'schema_version':1,'generator':{'id':'atlas-native','version':'1.0.0'},'coordinate_system':'local_metres_y_down','coordinate_units':'metres'},'features':[{'type':'Feature','id':'bld:1','properties':{'kind':'building'},'geometry':{'type':'Polygon','coordinates':[[[0,0],[4,0],[4,3],[0,0]]]}}]}}
+            'geojson':{'type':'FeatureCollection','metadata':{'schema_version':1,'generator':{'id':'cartovox-native','version':'1.0.0'},'coordinate_system':'local_metres_y_down','coordinate_units':'metres'},'features':[{'type':'Feature','id':'bld:1','properties':{'kind':'building'},'geometry':{'type':'Polygon','coordinates':[[[0,0],[4,0],[4,3],[0,0]]]}}]}}
 
 
 def picture():

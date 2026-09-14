@@ -1,0 +1,286 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox settlement blocks: densify the street graph, then turn faces into wards.
+ *
+ * A block is a face of the street graph inset by each bounding street's half-width.
+ * Wards then give blocks different characters, and that is where "this quarter looks
+ * different from that one" actually comes from: lot size, coverage, setback, building
+ * forms and whether frontages align at all.
+ */
+import {area, centroid, orientedBox, insetVariable, segmentIntersect, dist, sub, dot, unit, bbox, pointInRing} from './cartovox-settlement-geom.js';
+import {extractFaces} from './cartovox-settlement-faces.js';
+import {vary, qid} from './cartovox-settlement-rng.js';
+import {CLASS} from './cartovox-settlement-graph.js';
+
+/**
+ * Ward parameters. This table is the visible difference between quarters.
+ * `align: false` on slums is deliberate: without somewhere unaligned, the aligned
+ * wards stop reading as aligned.
+ */
+export const WARDS={
+ market:    {lot:0,    sigma:0,   coverage:.08, setback:0,  strategy:'none', forms:['stall'],            align:true,  jitter:0,   open:true},
+ green:     {lot:0,    sigma:0,   coverage:0,   setback:0,  strategy:'none', forms:[],                   align:true,  jitter:0,   open:true},
+ craft:     {lot:130,  sigma:.30, coverage:.52, setback:1,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:.4,  terrace:true},
+ townhouse: {lot:100,  sigma:.25, coverage:.62, setback:.5, strategy:'comb', forms:['rect'],             align:true,  jitter:.2,  terrace:true},
+ gentry:    {lot:380,  sigma:.35, coverage:.32, setback:4,  strategy:'obb',  forms:['L','U','T'],        align:true,  jitter:0},
+ manor:     {lot:1800, sigma:.2,  coverage:.2,  setback:9,  strategy:'obb',  forms:['U','T'],            align:true,  jitter:0},
+ temple:    {lot:800,  sigma:.2,  coverage:.28, setback:6,  strategy:'obb',  forms:['T'],                align:true,  jitter:0},
+ docks:     {lot:210,  sigma:.30, coverage:.58, setback:.5, strategy:'comb', forms:['rect','L'],         align:true,  jitter:.3,  terrace:true},
+ slum:      {lot:52,   sigma:.55, coverage:.72, setback:0,  strategy:'comb', forms:['rect'],             align:false, jitter:2.4},
+ toft:      {lot:900,  sigma:.40, coverage:.07, setback:3,  strategy:'comb', forms:['rect','L'],         align:true,  jitter:1},
+ residential:{lot:165, sigma:.35, coverage:.46, setback:1.5,strategy:'comb', forms:['rect','L'],         align:true,  jitter:.5},
+};
+
+/**
+ * Apply the author's plan controls to the ward table.
+ * Returns a fresh table so two settlements in one session cannot affect each other.
+ */
+export function tunedWards(plan={}){
+ const lot=Math.max(.25,Math.min(4,plan.lotScale??1));
+ const cover=Math.max(.3,Math.min(1.8,plan.coverage??1));
+ const rough=Math.max(0,Math.min(3,plan.irregularity??1));
+ const out={};
+ for(const [name,ward] of Object.entries(WARDS)){
+  out[name]={...ward,
+   lot:ward.lot*lot,
+   coverage:Math.min(.92,ward.coverage*cover),
+   sigma:Math.min(1.2,ward.sigma*(.5+rough*.5)),
+   jitter:(ward.jitter||0)*rough,
+  };
+ }
+ return out;
+}
+
+/** Split an edge at a point, appending a node and an edge. Existing indices stay valid. */
+function splitEdge(graph,e,point){
+ const b=graph.eb[e];
+ const v=graph.addNode(point[0],point[1]);
+ graph.eb[e]=v;
+ graph.addEdge(v,b,graph.emeta[e]);
+ graph.eclass[graph.edgeCount-1]=graph.eclass[e];
+ graph.ewidth[graph.edgeCount-1]=graph.ewidth[e];
+ graph.csr=null;
+ return v;
+}
+
+/**
+ * Pick a chord across a face, perpendicular to its long axis.
+ * Both endpoints lie on the face boundary, so the chord cannot cross any other edge
+ * and planarity is preserved without re-planarising the whole graph.
+ */
+function chooseChord(graph,face,rng){
+ const ring=face.ring;
+ if(ring.length<4)return null;
+ const box=orientedBox(ring),c=centroid(ring);
+ const axis=box.axis,cut=[-axis[1],axis[0]];
+ const far=Math.max(box.long,box.short)*2;
+ // Retry across offsets. A single attempt often lands both hits within a few metres
+ // of a corner, and rejecting those outright leaves long blocks undivided.
+ for(let attempt=0;attempt<7;attempt++){
+  const spread=attempt===0?0:(rng()-.5)*box.long*.5;
+  const origin=[c[0]+axis[0]*spread,c[1]+axis[1]*spread];
+  const p0=[origin[0]-cut[0]*far,origin[1]-cut[1]*far],p1=[origin[0]+cut[0]*far,origin[1]+cut[1]*far];
+  const hits=[];
+  for(let i=0;i<face.half.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length];
+   const hit=segmentIntersect(p0,p1,a,b);
+   if(hit.kind!=='point')continue;
+   // Keep the cut clear of existing corners: a cut that lands on one makes a sliver.
+   // An absolute margin is the meaningful test, not a fraction of a varying edge.
+   const edgeLength=dist(a,b);
+   if(hit.u*edgeLength<3.5||(1-hit.u)*edgeLength<3.5)continue;
+   hits.push({half:face.half[i],edge:face.half[i]>>>1,point:hit.point,t:hit.t});
+  }
+  if(hits.length<2)continue;
+  hits.sort((p,q)=>p.t-q.t);
+  const first=hits[0],last=hits[hits.length-1];
+  if(first.edge===last.edge)continue;
+  if(dist(first.point,last.point)<11)continue;
+  return {a:first,b:last};
+ }
+ return null;
+}
+
+/**
+ * Insert lanes until no block is larger than its target, in rounds.
+ * Rounds rather than one-at-a-time: face extraction is O(E) and a handful of rounds
+ * is far cheaper than re-extracting after every single cut.
+ */
+export function densifyBlocks(graph,targetArea,rng,rounds=9){
+ for(let round=0;round<rounds;round++){
+  const {faces,diagnostics}=extractFaces(graph);
+  if(diagnostics.length)return {faces,diagnostics};
+  const oversize=faces.filter(f=>area(f.ring)>targetArea*1.9);
+  if(!oversize.length)return {faces,diagnostics};
+  oversize.sort((p,q)=>area(q.ring)-area(p.ring));
+  const touched=new Set();
+  let cuts=0;
+  for(const face of oversize){
+   const chord=chooseChord(graph,face,rng);
+   if(!chord)continue;
+   if(touched.has(chord.a.edge)||touched.has(chord.b.edge))continue;
+   touched.add(chord.a.edge);touched.add(chord.b.edge);
+   const va=splitEdge(graph,chord.a.edge,chord.a.point);
+   const vb=splitEdge(graph,chord.b.edge,chord.b.point);
+   graph.addEdge(va,vb,{cls:CLASS.ALLEY,width:4,role:'lane'});
+   cuts++;
+  }
+  if(!cuts)break;
+ }
+ const final=extractFaces(graph);
+ return {faces:final.faces,diagnostics:final.diagnostics};
+}
+
+/**
+ * Turn faces into blocks: inset by each bounding street's half-width plus a verge,
+ * and remember which street each surviving edge came from. That tag is what carries
+ * frontage through every later subdivision.
+ */
+export function buildBlocks(graph,faces,options={}){
+ const verge=options.verge??1.5,minArea=options.minArea??45;
+ const blocks=[],dropped=[];
+ for(const face of faces){
+  if(face.bridges&&face.bridges.length){dropped.push('self-touching face');continue;}
+  const ring=face.ring;
+  const distances=ring.map((_,i)=>{
+   const e=face.half[i]>>>1;
+   return graph.ewidth[e]/2+verge;
+  });
+  const inset=insetVariable(ring,distances,minArea);
+  if(!inset){dropped.push('collapsed');continue;}
+  // re-tag frontage: the inset keeps edge order for surviving edges
+  const streets=inset.map((_,i)=>{
+   const e=face.half[Math.min(i,face.half.length-1)]>>>1;
+   return {edge:e,cls:graph.eclass[e],width:graph.ewidth[e],role:graph.emeta[e]?.role||''};
+  });
+  const c=centroid(inset);
+  blocks.push({
+   id:qid(c[0],c[1]),ring:inset,streets,centroid:c,area:area(inset),
+   box:orientedBox(inset),face,ward:'residential',
+  });
+ }
+ return {blocks,dropped};
+}
+
+/**
+ * Assign wards. Priority with quotas, then a majority smoothing pass so districts are
+ * contiguous rather than salt-and-pepper.
+ */
+export function assignWards(blocks,context={}){
+ if(!blocks.length)return blocks;
+ const {population=400,anchors=[],water=[],walls=null,village=population<=1000}=context;
+ const areas=blocks.map(b=>b.area).sort((a,b)=>a-b);
+ const median=areas[Math.floor(areas.length/2)]||1;
+ const centre=anchors.find(a=>a.kind==='market'||a.kind==='green')?.pt||[0,0];
+ const far=Math.max(...blocks.map(b=>dist(b.centroid,centre)))||1;
+
+ for(const b of blocks){
+  b.dCore=dist(b.centroid,centre)/far;
+  b.access=Math.max(...b.streets.map(s=>s.cls),1);
+  b.dWater=water.length?Math.min(...water.map(w=>dist(b.centroid,w))):Infinity;
+  b.ward='residential';
+ }
+ const byCore=[...blocks].sort((p,q)=>p.dCore-q.dCore||p.id-q.id);
+
+ // open ground at the centre: a market for a town, a green for a village
+ const openCount=Math.max(1,Math.round(1+population/15000));
+ let opened=0;
+ for(const b of byCore){
+  if(opened>=openCount)break;
+  if(b.area<120)continue;
+  b.ward=village?'green':'market';opened++;
+ }
+ const templeTarget=Math.max(1,Math.round(1+population/8000));
+ let temples=0;
+ for(const b of byCore){
+  if(temples>=templeTarget)break;
+  if(b.ward!=='residential'||b.area<median*.7)continue;
+  b.ward='temple';temples++;
+ }
+ if(!village){
+  const manor=[...blocks].filter(b=>b.ward==='residential').sort((p,q)=>q.area-p.area||p.id-q.id)[0];
+  if(manor)manor.ward='manor';
+ }
+ for(const b of blocks){
+  if(b.ward!=='residential')continue;
+  if(b.dWater<45){b.ward='docks';continue;}
+  if(b.access>=CLASS.TOWN&&b.dCore<.45){b.ward='craft';continue;}
+  if(b.dCore<.35&&b.area>median*1.6){b.ward='gentry';continue;}
+  if(!village&&b.dCore<.55&&b.area<median*.9){b.ward='townhouse';continue;}
+  if(b.dCore>.8&&b.area>median){b.ward='toft';continue;}
+ }
+ // Poor quarters are capped because unlimited unaligned building is the confetti look
+ // the rewrite exists to remove. The author can raise the cap, but not past half a town.
+ //
+ // They are grown as one contiguous district from the worst block outward, not sprinkled.
+ // Scattered singles read as noise and, worse, the majority filter below erases them, so
+ // an explicit author request would quietly produce nothing.
+ const neighbours=blockNeighbours(blocks);
+ const asked=context.slumShare!==undefined;
+ const share=Math.max(0,Math.min(.5,context.slumShare??(village?0:.18)));
+ const slumCap=Math.floor(blocks.length*share);
+ if(slumCap>0){
+  const score=b=>b.dCore*2+(median/Math.max(1,b.area))*.6-b.access*.25;
+  const eligible=blocks.filter(b=>b.ward==='residential'&&(asked||b.dCore>.75&&b.access<=CLASS.ALLEY||b.area<median*.4));
+  const ranked=[...eligible].sort((p,q)=>score(q)-score(p)||p.id-q.id);
+  const claimed=new Set();
+  while(claimed.size<slumCap&&ranked.length){
+   const seed=ranked.find(b=>!claimed.has(b));
+   if(!seed)break;
+   const frontier=[seed];
+   while(frontier.length&&claimed.size<slumCap){
+    frontier.sort((p,q)=>score(q)-score(p)||p.id-q.id);
+    const b=frontier.shift();
+    if(claimed.has(b)||b.ward!=='residential')continue;
+    claimed.add(b);b.ward='slum';
+    for(const other of neighbours.get(b)||[])if(!claimed.has(other)&&other.ward==='residential')frontier.push(other);
+   }
+   if(!frontier.length&&claimed.size<slumCap){
+    const next=ranked.find(b=>!claimed.has(b)&&b.ward==='residential');
+    if(!next)break;
+   }
+  }
+ }
+ smoothWards(blocks,neighbours);
+ // Author districts are applied last and are never smoothed away: drawing a boundary
+ // and naming it is an explicit decision, not a suggestion the generator may overrule.
+ for(const district of context.districts||[]){
+  if(!WARDS[district.ward]||!Array.isArray(district.ring)||district.ring.length<3)continue;
+  for(const b of blocks)if(pointInRing(b.centroid,district.ring))b.ward=district.ward;
+ }
+ return blocks;
+}
+
+/** Neighbour lookup over a coarse grid of block centroids. */
+function blockNeighbours(blocks){
+ const grid=new Map(),map=new Map();
+ for(const b of blocks){
+  const key=Math.round(b.centroid[0]/60)+','+Math.round(b.centroid[1]/60);
+  if(grid.has(key))grid.get(key).push(b);else grid.set(key,[b]);
+ }
+ for(const b of blocks){
+  const out=[];
+  const ix=Math.round(b.centroid[0]/60),iy=Math.round(b.centroid[1]/60);
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const o of grid.get((ix+dx)+','+(iy+dy))||[])if(o!==b)out.push(o);
+  map.set(b,out);
+ }
+ return map;
+}
+
+/** Two majority passes over block neighbours, keeping the singleton wards fixed. */
+function smoothWards(blocks,neighbours){
+ // Poor quarters are deliberate once grown as a district, so smoothing leaves them be.
+ const fixed=new Set(['market','green','manor','temple','docks','slum']);
+ const near=b=>neighbours.get(b)||[];
+ for(let pass=0;pass<2;pass++){
+  const next=new Map();
+  for(const b of blocks){
+   if(fixed.has(b.ward))continue;
+   const tally=new Map();
+   for(const o of near(b))tally.set(o.ward,(tally.get(o.ward)||0)+1);
+   let best=null,count=0;
+   for(const [ward,n] of tally)if(n>count||(n===count&&best&&ward<best)){best=ward;count=n;}
+   if(best&&!fixed.has(best)&&count>=3&&best!==b.ward)next.set(b,best);
+  }
+  for(const [b,ward] of next)b.ward=ward;
+ }
+}

@@ -1,0 +1,162 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox settlement outline: the shape the built blocks actually add up to.
+ *
+ * The old engine chose a silhouette before it placed anything, which is why every
+ * settlement had the same rounded blob. A convex hull of the blocks is no better: it
+ * fills in every bay and inlet, so a harbour row and a hilltop ring come out the same
+ * convex lozenge.
+ *
+ * This rasterises the built blocks, closes the gaps between them (dilate then erode, a
+ * morphological close), and traces the result. Streets and yards inside the town get
+ * bridged; a genuine notch between two quarters survives. No polygon-clipping library.
+ */
+import {simplify, bbox, dist} from './cartovox-settlement-geom.js';
+
+/** Scanline-fill one ring into the grid. */
+function fillRing(grid,cols,rows,x0,y0,cell,ring){
+ let minY=Infinity,maxY=-Infinity;
+ for(const p of ring){if(p[1]<minY)minY=p[1];if(p[1]>maxY)maxY=p[1];}
+ const iy0=Math.max(0,Math.floor((minY-y0)/cell)),iy1=Math.min(rows-1,Math.ceil((maxY-y0)/cell));
+ for(let iy=iy0;iy<=iy1;iy++){
+  const y=y0+(iy+.5)*cell,xs=[];
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[i],b=ring[j];
+   if((a[1]>y)!==(b[1]>y))xs.push(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]));
+  }
+  if(xs.length<2)continue;
+  xs.sort((p,q)=>p-q);
+  for(let k=0;k+1<xs.length;k+=2){
+   const ix0=Math.max(0,Math.floor((xs[k]-x0)/cell)),ix1=Math.min(cols-1,Math.ceil((xs[k+1]-x0)/cell));
+   for(let ix=ix0;ix<=ix1;ix++)grid[iy*cols+ix]=1;
+  }
+ }
+}
+
+/**
+ * Separable max (dilate) or min (erode) over a square window of `r` cells.
+ * Written as two explicit passes: a single generic pass with flipped width and height
+ * indexes the wrong array on the vertical sweep, which silently makes dilation shrink.
+ */
+function morph(grid,cols,rows,r,dilate){
+ if(r<=0)return grid;
+ const mid=new Uint8Array(grid.length),out=new Uint8Array(grid.length);
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  let value=dilate?0:1;
+  for(let k=-r;k<=r;k++){
+   const c=x+k,sample=(c<0||c>=cols)?0:grid[y*cols+c];
+   value=dilate?(value|sample):(value&sample);
+  }
+  mid[y*cols+x]=value;
+ }
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  let value=dilate?0:1;
+  for(let k=-r;k<=r;k++){
+   const c=y+k,sample=(c<0||c>=rows)?0:mid[c*cols+x];
+   value=dilate?(value|sample):(value&sample);
+  }
+  out[y*cols+x]=value;
+ }
+ return out;
+}
+
+/**
+ * Trace the boundary of the filled region containing `seed`, in cell coordinates.
+ * Square tracing with a Jacob stopping condition: follow the edge, turning right on
+ * filled cells and left on empty ones.
+ */
+function traceComponent(grid,cols,rows,visited){
+ let start=-1;
+ for(let i=0;i<grid.length;i++){
+  if(grid[i]&&!visited[i]){start=i;break;}
+ }
+ if(start<0)return null;
+ const sx=start%cols,sy=(start-sx)/cols;
+ const filled=(x,y)=>x>=0&&y>=0&&x<cols&&y<rows&&grid[y*cols+x]===1;
+ // Moore-neighbourhood boundary following, clockwise from due west.
+ const dirs=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+ const path=[];
+ let cx=sx,cy=sy,dir=6,guard=0;
+ const cap=cols*rows*4+64;
+ do{
+  path.push([cx,cy]);
+  visited[cy*cols+cx]=1;
+  let moved=false;
+  for(let k=0;k<8;k++){
+   const d=(dir+6+k)%8,[dx,dy]=dirs[d];
+   if(filled(cx+dx,cy+dy)){cx+=dx;cy+=dy;dir=d;moved=true;break;}
+  }
+  if(!moved)break;
+  if(++guard>cap)break;
+ }while(!(cx===sx&&cy===sy));
+ // mark the whole component so the next call finds a different one
+ const stack=[start];visited[start]=2;
+ while(stack.length){
+  const i=stack.pop(),x=i%cols,y=(i-x)/cols;
+  for(const [dx,dy] of dirs){
+   const nx=x+dx,ny=y+dy;
+   if(!filled(nx,ny))continue;
+   const j=ny*cols+nx;
+   if(visited[j]===2)continue;
+   visited[j]=2;stack.push(j);
+  }
+ }
+ return path;
+}
+
+/**
+ * The built-up outline of a settlement.
+ * `rings` are the built block polygons. Returns one ring per connected built area,
+ * largest first; water can legitimately split a town into two banks.
+ */
+export function builtOutline(rings,options={}){
+ const usable=rings.filter(r=>Array.isArray(r)&&r.length>=3);
+ if(!usable.length)return [];
+ const cell=options.cell??4;
+ const close=options.close??12;   // bridge streets and yards this wide
+ const open=options.open??8;      // pull back, leaving a modest skirt
+ const pad=close+cell*4;
+ const box=bbox(usable.flat());
+ const x0=box.x0-pad,y0=box.y0-pad;
+ const cols=Math.max(4,Math.ceil((box.w+pad*2)/cell)+1);
+ const rows=Math.max(4,Math.ceil((box.h+pad*2)/cell)+1);
+ if(cols*rows>6e6)return [];// refuse to allocate an absurd raster; caller falls back
+ let grid=new Uint8Array(cols*rows);
+ for(const ring of usable)fillRing(grid,cols,rows,x0,y0,cell,ring);
+ grid=morph(grid,cols,rows,Math.round(close/cell),true);
+ grid=morph(grid,cols,rows,Math.round(open/cell),false);
+
+ const visited=new Uint8Array(grid.length),out=[];
+ for(let guard=0;guard<24;guard++){
+  const path=traceComponent(grid,cols,rows,visited);
+  if(!path||path.length<8)break;
+  const world=path.map(([ix,iy])=>[x0+(ix+.5)*cell,y0+(iy+.5)*cell]);
+  const ring=simplify(world,options.epsilon??3);
+  if(ring.length>=4)out.push(ring);
+ }
+ out.sort((a,b)=>span(b)-span(a));
+ return out;
+}
+
+const span=ring=>{const b=bbox(ring);return b.w*b.h;};
+
+/**
+ * A surveyed wall line around an outline.
+ * A wall is built to a plan, not grown, so it reads as a small number of straight runs
+ * with corners rather than following every wobble of the built edge.
+ */
+export function surveyedWall(outline,options={}){
+ if(!outline||outline.length<4)return null;
+ const standoff=options.standoff??26;
+ const centre=outline.reduce((acc,p)=>[acc[0]+p[0]/outline.length,acc[1]+p[1]/outline.length],[0,0]);
+ const pushed=outline.map(([x,y])=>{
+  const dx=x-centre[0],dy=y-centre[1],len=Math.hypot(dx,dy)||1;
+  return [x+dx/len*standoff,y+dy/len*standoff];
+ });
+ // Simplify hard until the wall is a surveyed circuit rather than a traced edge.
+ let epsilon=options.epsilon??10,runs=simplify(pushed,epsilon);
+ const maxRuns=options.maxRuns??24,minRuns=options.minRuns??12;
+ for(let i=0;i<8&&runs.length>maxRuns;i++){epsilon*=1.4;runs=simplify(pushed,epsilon);}
+ for(let i=0;i<8&&runs.length<minRuns&&epsilon>1.5;i++){epsilon/=1.4;runs=simplify(pushed,epsilon);}
+ if(runs.length>=2&&dist(runs[0],runs[runs.length-1])<epsilon)runs.pop();
+ return runs.length>=3?runs:null;
+}

@@ -1,0 +1,660 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox native settlement planner, written September 2026.
+ * Strategy: connected street lattice, reserved civic sites, road-frontage parcels,
+ * occupancy rejection, and procedural vector roofs. No external engine or assets.
+ */
+import {ASSETS, artworkDefinitions, artworkUse, fieldArtwork, mix} from './cartovox-settlement-art.js';
+import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
+import {validateWaterSystem,waterGeometry,waterReport} from './cartovox-settlement-water.js';
+import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
+import {planTown,townReport} from './cartovox-settlement-town.js';
+import {buildingArtwork} from './cartovox-settlement-roofs.js';
+import {WARDS} from './cartovox-settlement-blocks.js';
+import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
+import {builtOutline,surveyedWall} from './cartovox-settlement-outline.js';
+import {partitionPathByPolygons,pathLength,selectBridgeCrossings} from './cartovox-settlement-paths.js';
+export {waterReport} from './cartovox-settlement-water.js';
+export const VERSION='2.0.0';
+export const PALETTES={
+ // Aligned with the app's own art directions in world/cartography.py, so a settlement
+ // drawn beside an Illustrated adventure world map belongs to the same atlas.
+ // Order is paper, land, water, road, roof, ink.
+ adventure:['#f2e8d0','#a9c084','#36bec5','#e0c68d','#b0603c','#49372b'],
+ engraved:['#e8d9b6','#c3bf9c','#7e97a4','#d6c49b','#a2765a','#4b3927'],
+ tabletop:['#f6f1e4','#bfd3ae','#8fbfd6','#e6dcc4','#c07a55','#3f3a33'],
+ default:['#eee5ce','#c4cfab','#89b5bd','#d1b88c','#83654c','#544b3b'],
+ classic:['#f2e6bd','#b6c28a','#83bbc7','#ead3a3','#a45138','#514539'],
+ parchment:['#eee2bc','#c9c39c','#a2b5b0','#e0c995','#8f6d43','#63563f'],
+ blueprint:['#142f54','#203f63','#31739a','#254f7e','#79bdd8','#c2e8ef'],
+ bw:['#ffffff','#eeeeee','#dddddd','#ffffff','#aaaaaa','#222222'],
+ ink:['#faf6e8','#e2e0cd','#c0d0ce','#eee7d8','#c9b99a','#282f31'],
+ night:['#18202f','#293b40','#315968','#3b414a','#977c65','#c5bca3'],
+ ancient:['#dfd1ad','#b4b392','#9daaa3','#c5b08b','#9e7259','#685442'],
+ colour:['#f2e8d7','#b3cca3','#73b4ca','#e7c48d','#bc775d','#526157'],
+ simple:['#f2f0e9','#d5dfc6','#99bfd1','#dfd8c3','#b9957b','#646454']
+};
+const BIOMES={temperate:['#baca9d','#866343'],desert:['#dbbf82','#be8254'],tundra:['#dbe4dc','#779092'],tropical:['#8dba88','#ad8053'],coastal:['#c5d7b5','#ad7659'],steppe:['#c4bf87','#936d4c'],industrial:['#abbab3','#536c76'],steampunk:['#b7b695','#9a6b36'],modern:['#b5c8b7','#758b9d']};
+// Quarters an author may assign to a drawn district. Open ground is included so a
+// square or a green can be carved out of built-up blocks.
+export const QUARTERS=['market','green','craft','townhouse','gentry','manor','temple','docks','slum','toft','residential'];
+export const CATALOG={version:1,format:'cartovox-settlement-skin',palettes:Object.keys(PALETTES),assets:ASSETS,slots:['aquifer','woodland','meadow','road','water','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','haystack','rock','garden','shrub','woodpile','fence','pen','beehives','midden','signpost','shrine','stocks','grindstone','boat','jetty','house','temple','citadel','hall','market','shanty','windmill','watermill','granary','forge','chapel','gatehouse','tree','field','wall','tower','gate','bridge','dock','quay','plaza','yard'],tokens:['paper','land','water','road','roof','ink'],artwork:['medieval','technological','crystal']};
+const number=(value,min,max,label)=>{if(!Number.isFinite(value)||value<min||value>max)throw Error(`${label} must be between ${min} and ${max}.`);return value;};
+const dict=(value,label)=>{if(!value||typeof value!=='object'||Array.isArray(value))throw Error(`${label} must be an object.`);return value;};
+const bounded=(value,limit,label)=>{if(new TextEncoder().encode(JSON.stringify(value)).length>limit)throw Error(`${label} is too large.`);};
+const copy=value=>structuredClone(value);
+const round=n=>Math.round(n*1000)/1000;
+const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const colour=value=>{if(typeof value!=='string'||!/^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value))throw Error('Use hex colours in artwork themes.');return value;};
+function random(seed){let a=(seed^0x6d2b79f5)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};}
+function ring(cx,cy,w,h,angle=0){const c=Math.cos(angle),s=Math.sin(angle);return [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([x,y])=>[round(cx+x*c-y*s),round(cy+x*s+y*c)]);}
+function circle(cx,cy,r,count=32){return Array.from({length:count},(_,i)=>[round(cx+Math.cos(i/count*Math.PI*2)*r),round(cy+Math.sin(i/count*Math.PI*2)*r)]);}
+function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;}return result;}
+function distance(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
+function segmentsMeet(a,b,c,d){const cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);return cross(a,b,c)*cross(a,b,d)<=0&&cross(c,d,a)*cross(c,d,b)<=0&&Math.max(Math.min(a[0],b[0]),Math.min(c[0],d[0]))<=Math.min(Math.max(a[0],b[0]),Math.max(c[0],d[0]))&&Math.max(Math.min(a[1],b[1]),Math.min(c[1],d[1]))<=Math.min(Math.max(a[1],b[1]),Math.max(c[1],d[1]));}
+function overlaps(a,b){if(a.some(p=>inside(p,b))||b.some(p=>inside(p,a)))return true;return a.some((p,i)=>b.some((q,j)=>segmentsMeet(p,a[(i+1)%a.length],q,b[(j+1)%b.length])));}
+function coordinates(points,min,label){if(!Array.isArray(points)||points.length<min||points.length>10000)throw Error(`${label} needs ${min}–10,000 points.`);return points.map(p=>{const x=Array.isArray(p)?p[0]:p.x,y=Array.isArray(p)?p[1]:p.y;return [number(x,-1e6,1e6,label+' x'),number(y,-1e6,1e6,label+' y')];});}
+export function validateRecipe(input){
+ const r=copy(dict(input,'Recipe'));bounded(r,8*1024*1024,'Recipe');if(r.version!==1)throw Error('Use recipe version 1.');
+ for(const key of Object.keys(r))if(!['version','engine','layout','shape','planner','townPlan','agriculture','waterSystem','worldContext','seed','settlement','skin','palette','villageTheme','assetSet','svg','geojson','village'].includes(key))throw Error('Unknown recipe option: '+key);
+ validateWaterSystem(r.waterSystem);
+ if(r.worldContext){const context=dict(r.worldContext,'World context');bounded(context,256*1024,'World context');if(context.version!==1)throw Error('Use world context version 1.');const design=dict(context.design,'World design inputs');for(const key of ['forest_fraction','farm_fraction'])number(design[key],0,1,key);number(design.orientation_rad??0,-100,100,'World orientation');if(design.season_temperature_c!==null&&design.season_temperature_c!==undefined)number(design.season_temperature_c,-200,200,'Season temperature');if(design.illustrate_river!==undefined&&typeof design.illustrate_river!=='boolean')throw Error('River illustration must be a checkbox.');}
+ if(r.agriculture){dict(r.agriculture,'Agriculture');for(const key of Object.keys(r.agriculture))if(!['hectaresPerPerson','localShare','countrysideDepth'].includes(key))throw Error('Unknown agriculture option: '+key);number(r.agriculture.hectaresPerPerson??.6,.1,5,'Hectares per person');number(r.agriculture.localShare??1,0,1,'Local food share');number(r.agriculture.countrysideDepth??1,0,4,'Countryside depth');}
+ const b=dict(r.settlement,'Settlement');
+ for(const key of Object.keys(b))if(!['name','population','biome','port','citadel','walls','plaza','temple','shanty','capital','trade','urbanDensity','coreCapacity','roadBearings','oceanBearing','harbourSize','coastlineGeometry','rivers','waterContext','culture','elevation','temperature'].includes(key))throw Error('Unknown settlement option: '+key);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>80)throw Error('Choose a settlement name of 1–80 characters.');
+ number(b.population,1,200000,'Population');if(!Number.isInteger(b.population))throw Error('Population must be a whole number.');number(r.seed,0,2147483647,'Seed');if(!Number.isInteger(r.seed))throw Error('Seed must be a whole number.');
+ if(!['auto','village','city'].includes(r.engine))throw Error('Choose an automatic, village or city planner.');
+ if(r.engine==='village'&&b.population>1000)throw Error('Use a city planner above 1,000 people.');
+ if(r.planner&&!['blocks','classic'].includes(r.planner))throw Error('Choose the blocks or classic street planner.');
+ if(r.townPlan){
+  dict(r.townPlan,'Town plan');
+  const limits={blockScale:[.3,3,'Street density'],lotScale:[.25,4,'Plot size'],coverage:[.3,1.8,'Building coverage'],irregularity:[0,3,'Irregularity'],slumShare:[0,.5,'Poor-quarter share'],radius:[40,8000,'Pinned radius']};
+  for(const key of Object.keys(r.townPlan)){
+   if(key==='districts'){
+    if(!Array.isArray(r.townPlan.districts))throw Error('Districts must be a list.');
+    if(r.townPlan.districts.length>40)throw Error('Use at most 40 drawn districts.');
+    for(const district of r.townPlan.districts){
+     dict(district,'District');
+     if(!QUARTERS.includes(district.ward))throw Error('Choose a supported quarter for a district.');
+     coordinates(district.ring,3,'District outline');
+    }
+    continue;
+   }
+   if(!limits[key])throw Error('Unknown town-plan option: '+key);
+   const [lo,hi,label]=limits[key];number(r.townPlan[key],lo,hi,label);
+  }
+ }
+ const blockPlanner=(r.planner??'blocks')==='blocks';
+ const layouts=blockPlanner?['auto','linear','green','crossroads','radial','organic','harbour','hilltop','twin']:['auto','organic','grid','radial','roadside'];
+ if(r.layout&&!layouts.includes(r.layout))throw Error('Choose a supported street pattern.');
+ if(r.shape&&!['auto','organic','clustered','rectangular','elongated','waterside','hillside','twin','round'].includes(r.shape))throw Error('Choose a supported settlement shape.');
+ const village=r.engine==='village'||r.engine==='auto'&&b.population<=1000;
+ for(const key of ['port','walls','temple','citadel','plaza','shanty','capital','trade'])if(b[key]!==undefined&&typeof b[key]!=='boolean')throw Error(key+' must be a checkbox value.');
+ for(const key of ['urbanDensity','coreCapacity'])if(b[key]!==undefined)number(b[key],.01,1e7,key);
+ for(const key of ['elevation','temperature'])if(b[key]!==undefined)number(b[key],-1e7,1e7,key);
+ if(b.harbourSize&&!['small','large'].includes(b.harbourSize))throw Error('Choose small or large harbour size.');
+ if(b.oceanBearing!==undefined)number(b.oceanBearing,-36000,36000,'Ocean direction');
+ if(!village&&(b.waterContext||b.rivers))throw Error('Measured water context and river inputs are village-only; use filled city water polygons.');
+ if(village&&Object.keys(r.svg||{}).length)throw Error('City SVG options do not apply to villages.');
+ if(village&&Object.keys(r.geojson||{}).length)throw Error('City GeoJSON options do not apply to villages.');
+ if(!village&&Object.keys(r.village||{}).length)throw Error('Village rendering options do not apply to cities.');
+ for(const group of ['svg','geojson','village'])if(r[group])dict(r[group],group);
+ for(const g of ['svg','geojson'])if(r[g]?.padding!==undefined)number(r[g].padding,0,10000,'Padding');
+ if(r.svg?.padding!==undefined&&r.geojson?.padding!==undefined&&r.svg.padding!==r.geojson.padding)throw Error('SVG and GeoJSON padding must match.');
+ if(r.village?.pxPerMetre!==undefined)number(r.village.pxPerMetre,.1,16,'Pixels per metre');
+ if(r.palette&&!Object.hasOwn(PALETTES,r.palette))throw Error('Unknown city palette.');
+ if(r.villageTheme&&!['temperate','desert','tundra','tropical','coastal'].includes(r.villageTheme))throw Error('Unknown village theme.');
+ if(r.skin)validateSkin(r.skin);
+ const allowed={svg:['palette','theme','symbols','padding','clipId','skinBiome'],geojson:['padding','generatedAt'],village:['theme','pxPerMetre']};
+ for(const [group,keys] of Object.entries(allowed))for(const key of Object.keys(r[group]||{}))if(!keys.includes(key))throw Error(`Unsupported ${group}.${key}; the recipe guide lists native options.`);
+ if(r.svg?.clipId&&!/^[a-zA-Z_][\w-]{0,79}$/.test(r.svg.clipId))throw Error('Clip identity must be a short XML identifier.');
+ for(const theme of [r.svg?.theme,r.village?.theme])if(theme){dict(theme,'Theme');for(const [key,value] of Object.entries(theme)){if(![...CATALOG.tokens,'ground','background','waterColor','buildingFill','stroke'].includes(key))throw Error('Unsupported theme field '+key+'; use a native colour token.');colour(value);}}
+ if(r.svg?.palette){if(Array.isArray(r.svg.palette)&&r.svg.palette.length===6)r.svg.palette.forEach(colour);else throw Error('Custom palettes use six hex colours: paper, land, water, road, roof, ink.');}
+ if(r.assetSet&&!['default','settlement','refined','schematic'].includes(r.assetSet))throw Error('Choose a native artwork rendering mode.');
+ return r;
+}
+export function validateSkin(input){
+ const skin=dict(input,'Skin');bounded(skin,8*1024*1024,'Skin');
+ if(skin.format!=='cartovox-settlement-skin'||skin.version!==1)throw Error('Use a CartoVox settlement skin v1 file.');
+ if(skin.style&&!['medieval','technological','crystal'].includes(skin.style))throw Error('Choose a supported procedural artwork style.');
+ for(const [key,value] of Object.entries(skin.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown colour token: '+key);colour(value);}
+ for(const [name,glyph] of Object.entries(skin.glyphs||{})){
+  if(!CATALOG.slots.includes(name))throw Error('Unknown artwork slot: '+name);
+  if(!Array.isArray(glyph)||glyph.length>100)throw Error('Each glyph supports up to 100 polygon primitives.');
+  for(const shape of glyph){coordinates(shape.points,3,'Glyph polygon');colour(shape.fill);if(shape.stroke)colour(shape.stroke);}
+ }
+ for(const biome of Object.values(skin.biomes||{})){dict(biome,'Custom biome');if(biome.base&&!BIOMES[biome.base])throw Error('Unknown base biome.');for(const value of Object.values(biome.colors||{}))colour(value);}
+ return copy(skin);
+}
+export function paintFor(r){
+ const values=r.svg?.palette||PALETTES[r.palette||'adventure'];if(!values)throw Error('Unknown palette.');const colors=Object.fromEntries(CATALOG.tokens.map((key,i)=>[key,values[i]]));
+ const custom=r.skin?.biomes?.[r.svg?.skinBiome||r.settlement.biome],biome=custom?.base||r.villageTheme||r.settlement.biome||'temperate';
+ // Biome tints the ground, but the roof keeps the direction's colour: a settlement
+ // should read as built from one material, not recoloured by the countryside.
+ if(!r.palette&&BIOMES[biome])colors.land=BIOMES[biome][0];
+ const seasonTemperature=r.worldContext?.design?.season_temperature_c;if(Number.isFinite(seasonTemperature)&&seasonTemperature<0){colors.land=mix(colors.land,colors.paper,.65);colors.roof=mix(colors.roof,colors.paper,.3);}else if(r.worldContext?.season==='autumn'){colors.land=mix(colors.land,colors.road,.3);}
+ Object.assign(colors,r.skin?.colors||{},custom?.colors||{});
+ const theme=r.village?.theme||r.svg?.theme||{};
+ for(const key of CATALOG.tokens)if(theme[key])colors[key]=colour(theme[key]);
+ const aliases={ground:'land',background:'paper',waterColor:'water',buildingFill:'roof',stroke:'ink'};
+ for(const [key,dest] of Object.entries(aliases))if(theme[key])colors[dest]=colour(theme[key]);
+ return colors;
+}
+export function generate(input){
+ const recipe=validateRecipe(input),b=recipe.settlement,rng=random(recipe.seed),village=recipe.engine==='village'||recipe.engine==='auto'&&b.population<=1000;
+ const target=Math.max(1,Math.ceil(b.population/(b.urbanDensity|| (village?4:8))));
+ if(target>30000)throw Error('This population/density combination exceeds 30,000 building lots. Increase occupancy or reduce population.');
+ // The sheet is sized from the settlement, never from the annual land budget.
+ // Drawing every hectare a population eats left the town in 0.1% of the map. The
+ // full catchment is still computed and reported; it is simply larger than a sheet.
+ // Radius is left at the density the current placement sampler can actually fill.
+ // Measured coverage is 13-22%; tightening it starves the sampler (24-57% shortfall)
+ // until block-and-lot subdivision replaces rejection sampling.
+ const land=landPlan(recipe);
+ const angle=rng()*.65-.325+(recipe.worldContext?.design?.orientation_rad||0),c=Math.cos(angle),s=Math.sin(angle),rotate=(x,y)=>[round(x*c-y*s),round(x*s+y*c)];
+ // The block planner builds the street graph first and lets the outline emerge from
+ // the blocks. The classic planner picks a silhouette first and scatters buildings in
+ // it; it is retained only so a recipe can ask for the old behaviour explicitly.
+ const usesBlocks=(recipe.planner??'blocks')==='blocks';
+ // The classic shape vocabulary describes a silhouette. Under the block planner there
+ // is no silhouette to choose, so each name maps to the plan whose blocks produce that
+ // character. Keeping the mapping means an existing recipe still means something
+ // rather than validating and then being silently ignored.
+ const SHAPE_ARCHETYPE={round:'radial',rectangular:'crossroads',elongated:'linear',twin:'twin',clustered:'organic',organic:'organic',waterside:'harbour',hillside:'hilltop'};
+ const requestedShape=recipe.shape&&recipe.shape!=='auto'?recipe.shape:null;
+ // Street pattern is the plan. Shape is only a bias, used when no plan was asked for;
+ // otherwise two adjacent controls would silently contradict each other.
+ const requestedPlan=recipe.layout&&recipe.layout!=='auto'?recipe.layout:null;
+ const askedArchetype=requestedPlan||(requestedShape?SHAPE_ARCHETYPE[requestedShape]:null);
+ const town=usesBlocks?planTown(recipe,{axis:angle,water:[],archetype:askedArchetype||undefined}):null;
+ // The town calibrates its own radius to carry its population, so that radius is the
+ // authoritative one. Sizing water, fields and woodland off a separate formula put the
+ // whole settlement inside a lake at some populations.
+ const radius=town?Math.max(60,town.builtRadius):Math.max(95,Math.sqrt(target)*(village?14:16));
+ const padding=recipe.svg?.padding??recipe.geojson?.padding??20;
+ const countrysideDepth=recipe.agriculture?.countrysideDepth??1;
+ const urbanHalf=radius*1.35+padding,half=Math.max(urbanHalf,radius*(1.25+Math.max(0,countrysideDepth))+padding);
+ const objects=[],warnings=[],waters=[],riverWaters=[],roads=[];let serial=0;
+ const add=(kind,geometry,props={})=>{const feature={type:'Feature',id:`cartovox:${recipe.seed}:${++serial}`,properties:{...props,kind},geometry};objects.push(feature);return feature;};
+ const area=(kind,points,props={})=>add(kind,{type:'Polygon',coordinates:[[...points,points[0]]]},props);
+ const path=(kind,points,props={})=>add(kind,{type:'LineString',coordinates:points},props);
+ const waterArea=(points,props={})=>{waters.push(points);if(props.water_kind==='river')riverWaters.push(points);area('water',points,{water_kind:'water',...props});};
+ for(const note of town?.notes||[])warnings.push(note);
+ if(recipe.worldContext?.evidence?.land===false)warnings.push('The saved world cell is water. This local land plan is illustrative; check whether the settlement predates terrain changes.');
+ const survey=b.waterContext;
+ if(survey){
+  if(survey.version!==1||!['measured','unknown-units'].includes(survey.status))throw Error('Use water-context version 1 with a measured or unknown-units status.');
+  if(survey.status==='measured'){
+   if(survey.coordinateSpace!=='local-metres')throw Error('Village surveys must use local metres.');
+   number(survey.geometryErrorM,0,100,'Survey error');number(survey.surveyRadiusM,1,1e6,'Survey radius');
+   if(survey.surveyRadiusM<half)throw Error(`The water survey must cover at least ${Math.ceil(half)} metres.`);
+   if(!Array.isArray(survey.bodies))throw Error('Measured water needs a bodies array.');
+   for(const body of survey.bodies){if(!['ocean','lake'].includes(body.kind))throw Error('Unknown surveyed water kind.');number(body.distanceM,0,1e6,'Water distance');number(body.bearingDeg,-36000,36000,'Water bearing');if(body.polygonIndices?.some(i=>!Number.isInteger(i)||!b.coastlineGeometry?.[i]))throw Error('A water body references a missing polygon.');}
+  }else warnings.push('Water input has unknown units; it is not a measured survey.');
+ }
+ for(const polygon of b.coastlineGeometry||[])waterArea(coordinates(polygon,3,'Water polygon'),{water_kind:'authored',name:'Authored water body',source_basis:'authored'});
+ if(survey?.status==='measured')for(const body of survey.bodies){
+  if(body.distanceM>half||body.polygonIndices?.length)continue;
+  if(body.kind==='ocean'&&body.coastApproximation==='simple-local-coast'){
+   const angle=(body.bearingDeg-90)*Math.PI/180,co=Math.cos(angle),si=Math.sin(angle),f=(x,y)=>[x*co-y*si,x*si+y*co];waterArea([f(body.distanceM,-half*2),f(half*3,-half*2),f(half*3,half*2),f(body.distanceM,half*2)],{water_kind:body.kind==='ocean'?'coast':'lake',name:body.kind==='ocean'?'Surveyed coast':'Surveyed lake',source_basis:'survey'});warnings.push('This shore uses the explicitly requested local straight-coast approximation.');
+  }else throw Error('Nearby measured water needs polygon associations or an explicit ocean-coast approximation.');
+ }
+ if(!waters.length&&!survey&&b.oceanBearing!==undefined){
+  const a=(b.oceanBearing-90)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),shore=radius*.6;
+  const transform=(x,y)=>[round(x*c-y*s),round(x*s+y*c)];
+  waterArea([transform(shore,-half*2),transform(half*3,-half*2),transform(half*3,half*2),transform(shore,half*2)],{water_kind:'coast',name:'Coast',source_basis:'authored'});
+ }
+ for(const river of b.rivers||[]){
+  const line=coordinates(river.centreline,2,'River'),width=number(river.widthM,.1,10000,'River width');
+  for(let i=1;i<line.length;i++){
+   const a=line[i-1],z=line[i],steps=river.meander===false?1:8;let prior=a;
+   for(let j=1;j<=steps;j++){const t=j/steps,dx=z[0]-a[0],dy=z[1]-a[1],d=Math.hypot(dx,dy)||1,offset=Math.sin(t*Math.PI*2)*width*.7,next=[a[0]+dx*t-dy/d*offset,a[1]+dy*t+dx/d*offset];const angle=Math.atan2(next[1]-prior[1],next[0]-prior[0]);waterArea(ring((prior[0]+next[0])/2,(prior[1]+next[1])/2,Math.hypot(next[0]-prior[0],next[1]-prior[1])+width,width,angle),{water_kind:'river',name:river.name||'Authored river',source_basis:'authored',width_m:width});prior=next;}
+  }
+ }
+ if(recipe.worldContext?.design?.illustrate_river&&recipe.worldContext?.evidence?.is_river){const waterWidth=Number(recipe.worldContext.evidence.channel_width_m)||12;number(waterWidth,.1,10000,'River sketch width');const flow=Number(recipe.worldContext.evidence.flow_angle_rad)||Math.PI/2;waterArea(ring(0,radius*.25,half*3,waterWidth,flow),{water_kind:'river',name:'Regional river sketch',source_basis:'world-evidence'});warnings.push('River position is an illustrative sketch from regional cells, not surveyed local banks.');}
+ const localWater=waterGeometry(recipe.waterSystem,{half,radius,seed:recipe.seed});
+ for(const zone of localWater.zones)area('aquifer',zone.points,zone.properties);
+ for(const body of localWater.waters)waterArea(body.points,body.properties);
+ const wet=p=>waters.some(poly=>inside(p,poly));
+ const street=(points,props={})=>{const feature=path('road',points,props),road={points,width:props.width||6,class:props.class||'road',id:feature.id};roads.push(road);return feature;};
+ const layoutRng=random(recipe.seed^0x82b391),layout=recipe.layout&&recipe.layout!=='auto'?recipe.layout:(town?town.archetype:['organic','organic','organic','grid','radial','roadside'][Math.floor(layoutRng()*6)]);
+ const shapeRng=random(recipe.seed^0x398a1),shape=town?(requestedShape||town.archetype):chooseSettlementShape(recipe,layout,shapeRng);
+ // Emergent outline: the hull of the built blocks, eased outward. The old engine chose
+ // this polygon up front, which is why every settlement had the same silhouette.
+ // The outline is traced from the built blocks, not hulled around them: a convex hull
+ // fills in every bay and inlet, so a harbour row and a hilltop ring come out as the
+ // same convex lozenge, which is most of what made settlements look alike.
+ let townOutlines=[];
+ if(town&&town.blocks.length){
+  townOutlines=builtOutline(town.blocks.map(x=>x.ring),{cell:Math.max(2,radius/120),close:Math.max(10,radius*.06),open:Math.max(6,radius*.04)});
+  if(!townOutlines.length)townOutlines=[simplifyRing(hullOf(town.blocks.flatMap(x=>x.ring)),2.5)];
+ }
+ const borderLocal=townOutlines.length
+  ?townOutlines[0]
+  :settlementBoundary(radius,shape,shapeRng,{rotation:angle,worldContext:recipe.worldContext,waterSystem:recipe.waterSystem});
+ const outline=town?borderLocal.map(([x,y])=>[round(x),round(y)]):borderLocal.map(([x,y])=>rotate(x,y));
+ const buildBoundary=outline.map(([x,y])=>[x*1.055,y*1.055]);
+ // A wall is built to a plan, so it is a short circuit of straight runs standing off
+ // the built edge, rather than a scaled tracing of every wobble in it.
+ const wallBoundary=town&&townOutlines.length
+  ?(surveyedWall(outline,{standoff:Math.max(18,radius*.09),maxRuns:24,minRuns:10})||outline.map(([x,y])=>[x*1.14,y*1.14])).map(([x,y])=>[round(x),round(y)])
+  :outline.map(([x,y])=>[x*1.14,y*1.14]);
+ const block=village?64:Math.max(45,Math.min(130,85*Math.sqrt((b.coreCapacity||10000)/10000))),grid=Math.ceil(radius*1.35/block);
+ if(town){
+  // Streets come straight from the planar graph. Each edge is already split at every
+  // junction, so an approach road meets a lane at a real node rather than crossing it.
+  const g=town.graph;
+  for(let e=0;e<g.edgeCount;e++){
+   const a=g.point(g.ea[e]),z=g.point(g.eb[e]);
+   const meta=g.emeta[e]||{};
+   const cls=meta.kind||(g.eclass[e]>=6?'royal':g.eclass[e]>=5?'main':g.eclass[e]>=4?'town':g.eclass[e]>=2?'local':'trail');
+   street([[round(a[0]),round(a[1])],[round(z[0]),round(z[1])]],{width:g.ewidth[e],class:cls,role:meta.role||'street'});
+  }
+  for(const spur of town.spurs){
+   street([[round(spur.a[0]),round(spur.a[1])],[round(spur.b[0]),round(spur.b[1])]],{width:3.5,class:'local',role:'lane'});
+  }
+ }else if(layout==='radial'){
+  for(const fraction of [.3,.6,.9]){const points=outline.map(([x,y])=>[x*fraction,y*fraction]);street([...points,points[0]],{width:6,class:'town'});}
+  for(let i=0;i<8;i++){const point=outline[Math.floor(i*outline.length/8)];street([[0,0],point],{width:i%2===0?10:6,class:'main'});}
+ }else if(layout==='organic'||layout==='roadside'){
+  // A curving main lane grows side branches. Neighbouring branches join at
+  // unequal depths, producing T-junctions and irregular blocks instead of a bent grid.
+  const grow=random(recipe.seed^0x5c1921),xs=borderLocal.map(p=>p[0]),left=Math.min(...xs)+12,right=Math.max(...xs)-12;
+  const limits=x=>{const hits=[];for(let k=0;k<borderLocal.length;k++){const a=borderLocal[k],b=borderLocal[(k+1)%borderLocal.length];if((a[0]>x)!==(b[0]>x))hits.push(a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]));}hits.sort((a,b)=>a-b);return hits.length>=2?[hits[0]+8,hits.at(-1)-8]:[-4,4];};
+  const phase=grow()*Math.PI*2,spineY=x=>{const [lo,hi]=limits(x);return (lo+hi)/2+Math.sin((x-left)/(right-left)*Math.PI*1.5+phase)*(hi-lo)*.13;};
+  const columns=[];for(let x=left;x<right;x+=block*(.8+grow()*.45))columns.push(x);if(right-columns.at(-1)>block*.4)columns.push(right);
+  const spine=columns.map(x=>[x,spineY(x)]),branches=[[],[]];
+  const lane=(pts,width,role)=>street(pts.map(p=>rotate(...p)),{width,class:role});
+  lane(spine,10,'main');
+  for(let i=0;i<columns.length;i++)for(let side=0;side<2;side++){
+   const x=columns[i],[lo,hi]=limits(x),start=spine[i],reach=(side?hi:lo)-start[1];
+   if(Math.abs(reach)<22)continue;
+   const count=Math.max(1,Math.ceil(Math.abs(reach)/(block*(.75+grow()*.5)))),nodes=[start];
+   for(let j=1;j<=count;j++){const xx=Math.max(left,Math.min(right,x+(grow()-.5)*block*.45)),bounds=limits(xx),fraction=j/count*(layout==='roadside'?.55+grow()*.25:1);nodes.push([xx,spineY(xx)+(bounds[side]-spineY(xx))*fraction]);}
+   lane(nodes,layout==='roadside'?4:6,'local');branches[side][i]=nodes;
+   if(layout==='roadside'||!branches[side][i-1])continue;
+   const prior=branches[side][i-1];
+   for(let j=1;j<nodes.length;j++){if(grow()<.18&&j<nodes.length-1)continue;const fraction=j/(nodes.length-1),k=Math.max(1,Math.round(fraction*(prior.length-1))),a=prior[k],b=nodes[j],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2+(grow()-.5)*block*.18];if(inside(mid,borderLocal))lane([a,mid,b],4.5,'town');}
+  }
+ }else for(let i=-grid;i<=grid;i++){
+  const offset=i*block;
+  for(const horizontal of [true,false]){
+   if(layout==='roadside'&&(horizontal&&i!==0||!horizontal&&Math.abs(i)>1))continue;
+   const crossings=[];
+   for(let k=0;k<borderLocal.length;k++){const a=borderLocal[k],z=borderLocal[(k+1)%borderLocal.length],axis=horizontal?1:0,other=1-axis;if((a[axis]>offset)!==(z[axis]>offset))crossings.push(a[other]+(offset-a[axis])*(z[other]-a[other])/(z[axis]-a[axis]));}
+   crossings.sort((a,b)=>a-b);
+   for(let k=0;k+1<crossings.length;k+=2){const start=crossings[k]+8,end=crossings[k+1]-8;if(end-start<18)continue;const points=[];
+    for(let j=0;j<=8;j++){const pos=start+(end-start)*j/8,bend=layout==='organic'?Math.sin(j/8*Math.PI*2+i)*Math.sin(j/8*Math.PI)*12:0;points.push(rotate(horizontal?pos:offset+bend,horizontal?offset+bend:pos));}
+    street(points,{width:i===0?10:6,class:i===0?'main':'local'});
+   }
+  }
+ }
+
+ const internalRoads=roads.slice();
+ let approaches=b.roadBearings;
+ if(approaches===undefined)approaches=village?[]:[rng()*360,rng()*360];
+ if(!Array.isArray(approaches)||approaches.length>64)throw Error('Use at most 64 approaches.');
+ for(const input of approaches){const record=typeof input==='number'?{bearing_deg:input}:dict(input,'Road');const bearing=number(record.bearing_deg,-36000,36000,'Road bearing');if(record.kind==='sea')continue;
+  const kind=record.kind||'main';if(!['royal','main','market','town','local','trail','footpath','road','foot','roads','trails'].includes(kind))throw Error('Unknown land road class.');
+  if(record.relief&&!['flat','valley','descent','ascent','ridge'].includes(record.relief))throw Error('Unknown road relief hint.');
+  const a=(bearing-90)*Math.PI/180,turn=record.through?0:({valley:-.12,descent:-.06,ascent:.06,ridge:.12}[record.relief]||.03),mid=[Math.cos(a+turn)*radius*.55,Math.sin(a+turn)*radius*.55];
+  if(record.followsRiver&&b.rivers?.length){const points=b.rivers.flatMap(r=>coordinates(r.centreline,2,'River'));const nearest=points.reduce((best,p)=>Math.hypot(p[0]-mid[0],p[1]-mid[1])<Math.hypot(best[0]-mid[0],best[1]-mid[1])?p:best);mid[0]=(mid[0]+nearest[0])*.5;mid[1]=(mid[1]+nearest[1])*.5;}
+  for(const key of ['through','followsRiver'])if(record[key]!==undefined&&typeof record[key]!=='boolean')throw Error(key+' must be true or false.');
+  let join=[0,0],best=Infinity;
+  for(const road of internalRoads)for(let i=1;i<road.points.length;i++){const p=road.points[i-1],q=road.points[i],dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((mid[0]-p[0])*dx+(mid[1]-p[1])*dy)/(dx*dx+dy*dy||1))),point=[p[0]+t*dx,p[1]+t*dy],d=Math.hypot(point[0]-mid[0],point[1]-mid[1]);if(d<best){best=d;join=point;}}
+  const points=[join,mid,[Math.cos(a)*half*.95,Math.sin(a)*half*.95]].map(p=>p.map(round));
+  street(points,{...record,class:kind,width:['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8});
+ }
+ // With no regional approach, connect a local farm track before reserving
+ // housing. Its start is an existing street endpoint, so it cannot sever lots.
+ if(land.requiredHa>0&&land.suitability>0&&!roads.some(r=>r.points.some(p=>!inside(p,wallBoundary)))){
+  let join=null,edge=null,parent=null,best=Infinity;
+  for(const road of roads)for(const p of [road.points[0],road.points.at(-1)])for(const q of outline){const d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(d<best){best=d;join=p;edge=q;parent=road;}}
+  if(join){const size=Math.max(Math.abs(edge[0]),Math.abs(edge[1]))||1;street([join,edge.map(v=>v*1.2),edge.map(v=>v/size*half*.9)],{width:4,class:'farm-spine',source_road:parent.id});}
+ }
+ // Civic reservations are made before ordinary frontage lots, so houses cannot
+ // consume a landmark's site. Grid buckets keep collision checks local.
+ const buckets=new Map(),largeReservations=[],cell=32;
+ const keys=poly=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]),result=[];for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)for(let y=Math.floor(Math.min(...ys)/cell);y<=Math.floor(Math.max(...ys)/cell);y++)result.push(x+','+y);return result;};
+ const blocked=poly=>{
+  if(waters.some(w=>overlaps(poly,w)))return true;
+  const nearby=new Set(keys(poly).flatMap(k=>buckets.get(k)||[]));return [...nearby,...largeReservations].some(other=>overlaps(poly,other));
+ };
+ const reserve=(poly)=>{const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1]);if((Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))>20000){largeReservations.push(poly);return;}for(const key of keys(poly)){if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(poly);}};
+ const landmark=(kind,w,h,preferred)=>{
+  for(let n=0;n<160;n++){const a=n*2.39996,r=preferred+Math.sqrt(n)*4,p=rotate(Math.cos(a)*r,Math.sin(a)*r),poly=ring(p[0],p[1],w,h,angle);if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance(p,road.points[j-1],q)<Math.hypot(w,h)/2+road.width/2)))continue;reserve(ring(p[0],p[1],w+8,h+8,angle));area(kind,poly,{angle,landmark:true});return true;}
+  warnings.push(`No dry site could fit the requested ${kind}.`);return false;
+ };
+ if(village||b.plaza||b.trade)landmark('market',village?22:38,village?25:38,block*.38);
+ if(b.temple)landmark('temple',village?16:26,village?26:40,block*.5);
+ if(!village&&b.citadel)landmark('citadel',55,48,radius*.55);
+ if(!village&&b.capital)landmark('hall',36,24,radius*.3);
+ if(!village&&b.trade)landmark('market',32,26,radius*.5);
+ for(const source of localWater.utilities){
+  let placedSource=false;
+  for(let n=0;n<120&&!placedSource;n++){
+   const a=n*2.39996,spread=radius*.92*Math.sqrt(n/120),x=n?Math.cos(a)*spread:source.point[0],y=n?Math.sin(a)*spread:source.point[1],poly=ring(x,y,source.size,source.size,0);
+   if(!poly.every(p=>inside(p,buildBoundary))||blocked(poly)||roads.some(road=>road.points.some((q,j)=>j&&distance([x,y],road.points[j-1],q)<source.size/2+road.width/2+2)))continue;
+   reserve(ring(x,y,source.size+4,source.size+4));area(source.kind,poly,{...source.properties,angle:0});placedSource=true;
+  }
+  if(!placedSource)warnings.push(`No dry accessible site could fit ${source.properties.name.toLowerCase()}.`);
+ }
+ let placed=0;
+ if(town){
+  // Lots do not overlap by construction, so there is no rejection sampling here. The
+  // old loop ran up to 240,000 candidates against an unindexed occupancy test.
+  const wardAsset={craft:'workshop',townhouse:'townhouse',gentry:'courtyard',manor:'courtyard',temple:'temple',docks:'longhouse',slum:'cottage',toft:'longhouse',residential:'cottage'};
+  const dry=poly=>!waters.length||!waters.some(w=>overlaps(poly,w));
+  // A ward decides what its buildings ARE, not just how they are shaped. This is how
+  // the civic buildings get placed now: the street plan reserves a prominent block for
+  // them, instead of a radial search hunting for a gap among the houses.
+  const civicOf=ward=>{
+   if(ward==='temple')return b.temple||village?'temple':'house';
+   if(ward==='manor')return b.citadel?'citadel':b.capital?'hall':'house';
+   return null;
+  };
+  const civicUsed=new Set();
+  for(const built of town.buildings){
+   const poly=built.ring.map(([x,y])=>[round(x),round(y)]);
+   if(poly.length<3||!dry(poly))continue;
+   let kind=built.ward==='slum'?'shanty':'house';
+   const civic=civicOf(built.ward);
+   if(civic&&civic!=='house'&&!civicUsed.has(built.ward+':'+built.lot)){
+    // one civic building per reserved block; the rest of that block stays housing
+    if(!civicUsed.has(built.ward)){kind=civic;civicUsed.add(built.ward);}
+   }
+   reserve(poly);
+   // Properties outweigh geometry in a big city's export, so defaults are omitted
+   // rather than repeated on every one of twenty-five thousand buildings.
+   const landmark=kind!=='house'&&kind!=='shanty';
+   area(kind,poly,{
+    angle:Math.round(built.angle*1e4)/1e4,variant:Math.floor(rng()*6),ward:built.ward,
+    asset:kind==='house'||kind==='shanty'?(wardAsset[built.ward]||'cottage'):kind,
+    roof:{form:built.roof,ranges:built.ranges.map(r=>({cx:round(r.cx),cy:round(r.cy),w:round(r.w),d:round(r.d)}))},
+    ...(built.frontage?{}:{frontage:false}),
+    ...(landmark?{landmark:true}:{}),
+   });
+   placed++;
+  }
+  for(const block of town.blocks){
+   const ward=WARDS[block.ward];
+   if(!ward||!ward.open)continue;
+   // Open ground is inset off its streets, and never laid over water.
+   const open=block.ring.map(([x,y])=>[round(x),round(y)]);
+   if(!dry(open))continue;
+   reserve(open);
+   const isMarket=block.ward==='market'||b.plaza||b.trade;
+   area(isMarket?'market':'meadow',open,{
+    role:isMarket?'market-place':'village-green',
+    name:isMarket?'Market place':'Village green',
+    notes:'Open ground reserved by the street plan. Reshape or delete it to build here.',
+   });
+  }
+  if(b.temple&&!civicUsed.has('temple'))warnings.push('No block was prominent enough to reserve for a temple.');
+  if(b.citadel&&!civicUsed.has('manor'))warnings.push('No block was prominent enough to reserve for a citadel.');
+ }
+ const tries=town?0:Math.min(240000,target*24+300);
+ for(let n=0;n<tries&&placed<target;n++){
+  const road=roads[Math.floor(rng()*roads.length)],segment=Math.floor(rng()*(road.points.length-1)),a=road.points[segment],z=road.points[segment+1],t=rng(),heading=Math.atan2(z[1]-a[1],z[0]-a[0]),side=rng()<.5?-1:1;
+  const w=village?8+rng()*7:9+rng()*10,h=village?10+rng()*8:11+rng()*13;
+  const offset=side*(road.width/2+h/2+3+(village?rng()*8:rng()*2)),x=a[0]+(z[0]-a[0])*t-Math.sin(heading)*offset,y=a[1]+(z[1]-a[1])*t+Math.cos(heading)*offset;
+  if(!inside([x,y],buildBoundary))continue;
+  const clearance=ring(x,y,w+3,h+3,heading),poly=ring(x,y,w,h,heading);
+  if(!clearance.every(p=>inside(p,buildBoundary))||blocked(clearance))continue;
+  if(roads.some(r=>r.points.some((p,i)=>i&&distance([x,y],r.points[i-1],p)<Math.min(w,h)/2+r.width/2+1)))continue;
+  reserve(clearance);area(b.shanty&&!village&&Math.hypot(x,y)>radius*.8?'shanty':'house',poly,{angle:heading,variant:Math.floor(rng()*6),district:Math.floor((Math.atan2(y,x)+Math.PI)/(Math.PI/3))});placed++;
+ }
+ // Decoration uses its own stream so artwork additions cannot change house lots.
+ const decor=random(recipe.seed^0x71a75),choose=items=>items[Math.floor(decor()*items.length)];
+ const sceneryClear=poly=>{
+  if(blocked(poly))return false;
+  if(roads.some(road=>road.points.some((q,j)=>j&&(inside(q,poly)||poly.some((p,k)=>distance(p,road.points[j-1],q)<road.width/2+2||segmentsMeet(p,poly[(k+1)%poly.length],road.points[j-1],q))))))return false;
+  return !b.walls||!wallBoundary.some((q,j)=>{const next=wallBoundary[(j+1)%wallBoundary.length];return inside(q,poly)||poly.some((p,k)=>distance(p,q,next)<9||segmentsMeet(p,poly[(k+1)%poly.length],q,next));});
+ };
+ const decorate=(kind,poly,props)=>{if(!sceneryClear(poly))return false;reserve(poly);area(kind,poly,props);return true;};
+ // Farm groups grow beside a connected access lane near the built edge.
+ // Each candidate is checked against water, reserved lots, streets and walls.
+ // Fields are drawn as a working fringe belt around the town, not as the whole
+ // catchment. beltArea is the annulus between the built edge and the sheet edge;
+ // fieldShare leaves room for woodland, lanes, water and gaps inside it.
+ const beltInner=radius*1.25,beltArea=Math.max(0,Math.PI*(half*half-beltInner*beltInner)),fieldShare=.38;
+ const drawnBudget=land.requiredHa>0&&land.suitability>0?Math.min(land.requiredHa*10000,beltArea*fieldShare):0;
+ const farmTarget=drawnBudget>0?Math.min(800,Math.max(12,Math.ceil(Math.sqrt(b.population)*3))):0;
+ const farmScale=Math.max(.7,Math.min(1.45,Math.sqrt(drawnBudget/Math.max(1,farmTarget)/1100))),farming={target:farmTarget,plots:0,groups:[],buildings:0,plot_scale:farmScale};let fields=0,farmedArea=0;
+ const roadNetwork=roads.filter(road=>road.points.some(p=>!inside(p,wallBoundary)));
+
+ const corridor=(a,b,width)=>ring((a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(b[0]-a[0],b[1]-a[1])+2,width,Math.atan2(b[1]-a[1],b[0]-a[0]));
+ const within=poly=>poly.every(([x,y])=>Math.abs(x)<half-6&&Math.abs(y)<half-6);
+ // Grow connected farm lanes out of existing approaches. Near-town smallholdings
+ // transition to larger rural strips; low suitability increases land demand.
+ for(let trial=0;trial<14000&&farmTarget>0&&roadNetwork.length>0&&fields<1000&&farmedArea<drawnBudget;trial++){
+  const parent=choose(roadNetwork),segment=Math.floor(decor()*(parent.points.length-1)),a=parent.points[segment],z=parent.points[segment+1],t=decor(),join=[a[0]+(z[0]-a[0])*t,a[1]+(z[1]-a[1])*t];
+  if(inside(join,wallBoundary))continue;
+  const scale=Math.min(farmScale*1.5,Math.max(1,(Math.hypot(...join)-radius*.9)/80)),heading=Math.atan2(z[1]-a[1],z[0]-a[0])+(decor()<.5?-1:1)*(Math.PI/2+(decor()-.5)*.28),c=Math.cos(heading),sn=Math.sin(heading),origin=[join[0]+c*12,join[1]+sn*12],at=(x,y)=>[round(origin[0]+x*c-y*sn),round(origin[1]+x*sn+y*c)],length=(55+decor()*40)*scale,end=at(length,0),approach=corridor(join,origin,5),spine=corridor(origin,end,5);
+  if(!within(spine)||!within(approach)||blocked(approach)||blocked(spine))continue;
+  const access=street([join.map(round),origin.map(round),end],{width:3,class:'farm-access',source_road:parent.id}),group={id:'farm:'+trial,access:access.id,plots:[]};let accepted=0;
+  for(const side of [-1,1])for(let along=10;along<length-12&&farmedArea<drawnBudget;){
+   const w=(13+decor()*10)*scale,depth=(19+decor()*17)*scale,offset=7,skew=(decor()-.5)*5*scale;
+   const local=[[along,side*offset],[along+w-3,side*(offset+1)],[along+w,side*(offset+depth-5)],[along+w-5,side*(offset+depth)],[along+skew,side*(offset+depth-2)],[along-2,side*(offset+8)]];
+   const poly=local.map(([x,y])=>at(x,y));along+=w+4;if(!within(poly)||poly.some(p=>inside(p,wallBoundary))||overlaps(poly,wallBoundary)||!sceneryClear(poly))continue;
+   const candidates=recipe.worldContext?.design?.crop_candidates||[],crop=candidates.length?candidates[fields%candidates.length]:null;
+   const asset=crop?(/fruit|tree|oil/i.test(crop)?'orchard':/pulse|vegetable|root/i.test(crop)?'vegetables':'grain'):['orchard','grain','grain','grain','vegetables','grain'][fields%6];
+   reserve(poly);const field=area('field',poly,{angle:heading,asset,detailSeed:Math.floor(decor()*2147483647),farm_id:group.id,access_road:access.id,crop_candidate:crop,crop_candidates:candidates,fallow:Number.isFinite(recipe.worldContext?.design?.season_temperature_c)&&recipe.worldContext.design.season_temperature_c<0,notes:crop?'Design crop candidate from regional tradition: '+crop:'Illustrative agricultural land; adjust the land budget to suit your setting.'});
+   path('shrub',poly.slice(1),{width:1.2,role:'field-boundary',near:field.id,farm_id:group.id});group.plots.push(field.id);fields++;accepted++;farmedArea+=polygonArea(poly);
+  }
+  if(!accepted){roads.pop();objects.splice(objects.indexOf(access),1);continue;}
+  roadNetwork.push(roads.at(-1));
+  for(const [index,asset] of ['cottage','longhouse'].entries())for(const side of [-1,1]){
+   const p=at(2+index*18,side*17),poly=ring(p[0],p[1],index?14:10,index?18:13,heading);
+   if(!within(poly)||!sceneryClear(poly))continue;reserve(poly);area('house',poly,{angle:heading,asset,farm_id:group.id,role:index?'barn':'farmhouse',access_road:access.id});farming.buildings++;break;
+  }
+  farming.groups.push(group);
+ }
+ farming.plots=fields;
+ const agriculture=agricultureReport(recipe,objects);
+ // Not a failure: the sheet deliberately draws the near fields and reports the rest.
+ if(!agriculture.target_met)warnings.push(`This sheet draws ${Math.round(agriculture.drawn_hectares).toLocaleString()} ha of the ${Math.round(agriculture.required_hectares).toLocaleString()} ha annual land budget. The remaining fields lie beyond the map edge. Raise countryside depth to draw more of them.`);
+
+ const biome=land.biome;
+ const species=({desert:['acacia','acacia','palm','deadtree'],tundra:['pine','pine','birch','cypress'],tropical:['palm','palm','oak','willow'],coastal:['pine','palm','oak','poplar'],steppe:['acacia','birch','poplar']})[biome]||['oak','oak','birch','pine','willow','poplar'];
+ // Editable woodland parcels carry dense canopy texture at every map size.
+ // Clearing follows farms, water and lanes; regional canopy is an influence,
+ // not a claim to reproduce the exact local forest boundary.
+ let woodlands=0;
+ // Woodland is a land-cover layer. Clearings and cultivated parcels are drawn
+ // over it, so connected forest can surround fields instead of isolated dots.
+ for(let i=0;i<Math.ceil(land.forest*65);i++){
+  const x=(decor()-.5)*half*2,y=(decor()-.5)*half*2,size=half*(.12+decor()*.22),phase=decor()*6;
+  const poly=Array.from({length:48},(_,j)=>{const t=j*Math.PI/24,f=1+.13*Math.sin(t*3+phase)+.07*Math.cos(t*7-phase);return [round(Math.max(-half,Math.min(half,x+Math.cos(t)*size*f))),round(Math.max(-half,Math.min(half,y+Math.sin(t)*size*f*.8)))];});
+  area('woodland',poly,{asset:choose(species),biome,name:biome+' woodland',role:'land-cover',notes:'Regional canopy-inspired extent. Town clearings, fields, water and roads take precedence over this underlying cover.'});woodlands++;
+ }
+ area('meadow',outline.map(([x,y])=>[x*1.23,y*1.23]),{name:'Settlement clearing',role:'town-clearing',notes:'Cleared land around the settlement. Reshape this area to change the forest edge.'});
+ const treeTarget=Math.min(2000,Math.ceil(radius*(land.forest*2.5+.1)));let trees=0;
+ for(let i=0;i<Math.max(1800,treeTarget*12)&&trees<treeTarget;i++){
+  const inner=i%3===0,a=decor()*Math.PI*2,r=radius*Math.sqrt(decor())*(inner?1:1.9),x=Math.cos(a)*r,y=Math.sin(a)*r,size=4+decor()*6;
+  if(!within(ring(x,y,size*2,size*2)))continue;
+  if(decorate('tree',ring(x,y,size*2,size*2),{asset:choose(species),angle:decor()*Math.PI*2,variant:Math.floor(decor()*3),grove:inner?'village-green':'outskirts'}))trees++;
+ }
+ const props=['cart','barrels','crates','bench','haystack','rock','garden','shrub',
+  'woodpile','fence','pen','beehives','signpost','shrine','grindstone','midden','stocks'];
+ const homes=objects.filter(f=>['house','shanty'].includes(f.properties.kind)),farms=objects.filter(f=>f.properties.kind==='field'),civic=objects.filter(f=>['market','hall','temple'].includes(f.properties.kind));
+ const propTarget=village?36:60;let scenery=0;
+ for(let i=0;i<propTarget*24&&scenery<propTarget;i++){
+  const kind=props[scenery%props.length],pool=kind==='haystack'?farms:kind==='bench'?civic:homes;
+  if(!pool.length){scenery++;continue;}
+  const anchor=choose(pool),pts=anchor.geometry.coordinates[0].slice(0,-1),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+  const size=kind==='garden'?8:kind==='shrub'||kind==='rock'?5:3;
+  const a=Number.isFinite(anchor.properties.angle)?anchor.properties.angle:0,side=decor()<.5?-1:1;
+  // Put useful objects beside their host: supplies by houses, seats by civic sites,
+  // and hay beside fields. Ground and lane clearance still decide whether they fit.
+  const local=pts.map(([x,y])=>[(x-cx)*Math.cos(a)+(y-cy)*Math.sin(a),-(x-cx)*Math.sin(a)+(y-cy)*Math.cos(a)]);
+  const w=Math.max(...local.map(p=>p[0]))-Math.min(...local.map(p=>p[0])),h=Math.max(...local.map(p=>p[1]))-Math.min(...local.map(p=>p[1]));
+  const u=side*(w/2+size/2+3+decor()*4),v=(decor()-.5)*h,x=cx+u*Math.cos(a)-v*Math.sin(a),y=cy+u*Math.sin(a)+v*Math.cos(a);
+  if(decorate(kind,ring(x,y,size,size,a),{asset:kind,angle:a,near:anchor.id,variant:Math.floor(decor()*3)}))scenery++;
+ }
+
+ if(b.walls){
+  const gates=[];
+  // A wall is a controlled perimeter, so only routes worth guarding get a gate; minor
+  // lanes simply stop at it. Without this a long wall crossed by every back lane grew
+  // dozens of gatehouses, which is neither defensible nor how a town was built.
+  const gateClasses=new Set(['royal','main','town','market']);
+  const gateBudget=Math.max(2,Math.min(8,Math.round(2+Math.log10(Math.max(10,b.population))*1.6)));
+  const gateRoads=roads.filter(road=>gateClasses.has(road.class));
+  for(let i=0;i<wallBoundary.length;i++){
+   const a=wallBoundary[i],z=wallBoundary[(i+1)%wallBoundary.length],dx=z[0]-a[0],dy=z[1]-a[1],length=Math.hypot(dx,dy),cuts=[];
+   for(const road of gateRoads)for(let j=1;j<road.points.length;j++){
+    const p=road.points[j-1],q=road.points[j],rx=q[0]-p[0],ry=q[1]-p[1],den=dx*ry-dy*rx;if(Math.abs(den)<1e-8)continue;
+    const t=((p[0]-a[0])*ry-(p[1]-a[1])*rx)/den,u=((p[0]-a[0])*dy-(p[1]-a[1])*dx)/den;
+    if(t<0||t>1||u<0||u>1)continue;
+    const centre=[a[0]+t*dx,a[1]+t*dy],width=Math.max(12,road.width+4);if(wet(centre))continue;cuts.push([Math.max(0,t-width/2/length),Math.min(1,t+width/2/length)]);
+    if(gates.length>=gateBudget)continue;
+    if(!gates.some(g=>Math.hypot(g[0]-centre[0],g[1]-centre[1])<Math.max(width*.6,length*.35))){gates.push(centre);area('gate',ring(centre[0],centre[1],width,7,Math.atan2(dy,dx)));}
+   }
+   cuts.sort((a,b)=>a[0]-b[0]);let start=0;const at=t=>[round(a[0]+dx*t),round(a[1]+dy*t)],wall=(from,to)=>{if(to<=from+.001)return;for(const points of partitionPathByPolygons([at(from),at(to)],waters).dry)if(pathLength(points)>.5)path('wall',points.map(p=>p.map(round)),{width:village?3:5});};
+   for(const [from,to] of cuts){wall(start,from);start=Math.max(start,to);}
+   wall(start,1);
+   if(!wet(a)&&i%Math.max(1,Math.floor(wallBoundary.length/16))===0)area('tower',circle(a[0],a[1],village?4:6,8));
+  }
+ }
+
+ if(b.port){let built=0;for(const polygon of waters){for(let i=0;i<polygon.length&&built<(b.harbourSize==='large'?6:3);i++){const a=polygon[i],z=polygon[(i+1)%polygon.length],mid=[(a[0]+z[0])/2,(a[1]+z[1])/2];if(Math.hypot(...mid)>radius*1.3)continue;area('dock',ring(mid[0],mid[1],b.harbourSize==='large'?40:24,7,Math.atan2(z[1]-a[1],z[0]-a[0])+Math.PI/2));built++;}}if(!built)warnings.push('The requested port has no usable shoreline near the settlement.');}
+ // Ordinary streets render beneath water. Only a limited, spaced set of complete
+ // bank-to-bank river crossings receive bridge decks above it.
+ const bridgeLimit=village?1:b.population>=10000?4:b.population>=3000?3:2;
+ const crossings=selectBridgeCrossings(roads,riverWaters,{limit:bridgeLimit,minSeparation:Math.max(35,radius*.2)});
+ for(const [index,crossing] of crossings.entries())path('bridge',crossing.points.map(p=>p.map(round)),{width:crossing.road.width+3,class:'river-crossing',role:'planned-river-crossing',source_road:crossing.road.id,name:`River bridge ${index+1}`});
+ if(placed<target)warnings.push(`Building target: ${placed} placed out of ${target}; ${target-placed} could not fit.`);
+ const water=waterReport(recipe,objects);
+ if(water.status==='no-visible-source')warnings.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');
+ if(water.status==='groundwater-capacity-gap')warnings.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
+ if(water.groundwater.renewable===false)warnings.push('The saved aquifer is fossil or weakly recharged; long-term extraction is at risk.');
+ const metadata={schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',generated_at:recipe.geojson?.generatedAt||new Date().toISOString(),layout_shape:shape,boundary_model:town?'emergent-block-hull':(shape==='rectangular'?'planned-perimeter':'district-growth-front'),street_pattern:layout,town:town?townReport(town):null,farming,agriculture,water,landscape:{biome,woodland_parcels:woodlands,individual_trees:trees,regional_canopy:land.forest},urban_bounds:town?{x:-town.builtRadius*1.12,y:-town.builtRadius*1.12,width:town.builtRadius*2.24,height:town.builtRadius*2.24}:{x:-radius*1.65,y:-radius*1.65,width:radius*3.3,height:radius*3.3},building_capacity:{target,placed,shortfall:target-placed},diagnostics:warnings,cartovox_generator:{version:1,engine_version:VERSION,engine_id:'cartovox-native',recipe}};
+ const scene={format:'cartovox-settlement-scene',version:1,name:b.name,seed:recipe.seed,population:b.population,bounds:{x:-half,y:-half,width:half*2,height:half*2},features:objects,recipe};
+ const svg=renderScene(scene),geojson={type:'FeatureCollection',metadata,features:objects};
+ return {source:{format:'cartovox-settlement-source',version:1,svg,geojson},semantic:scene,diagnostics:{kind:village?'village':'settlement',version:VERSION,degraded:[],water,metadata,warnings}};
+}
+export function renderScene(scene,overrides={}){
+ dict(scene,'Scene');bounded(scene,48*1024*1024,'Scene');if(scene.format!=='cartovox-settlement-scene'||scene.version!==1)throw Error('Use CartoVox scene geometry v1.');
+ if(!Array.isArray(scene.features)||scene.features.length>50000)throw Error('A scene supports up to 50,000 features.');
+ const r=validateRecipe(scene.recipe);if(overrides.palette)r.palette=overrides.palette;if(overrides.skin)r.skin=validateSkin(overrides.skin);
+ let primitiveCost=0;for(const feature of scene.features){const glyph=r.skin?.glyphs?.[feature.properties?.kind];if(glyph)primitiveCost+=glyph.reduce((n,shape)=>n+shape.points.length,0);}
+ if(primitiveCost>2000000)throw Error('Custom artwork is too detailed for this map size. Simplify its polygons or reduce population.');
+ const p=paintFor(r),bounds=dict(scene.bounds,'Bounds');for(const k of ['x','y','width','height'])number(bounds[k],k==='width'||k==='height'?.1:-1e7,1e7,k);
+ const style=r.skin?.style||'medieval',symbols=r.svg?.symbols!==false&&r.assetSet!=='schematic',stroke=r.assetSet==='refined'?1.1:.7;
+ const points=poly=>poly.map(pt=>pt.map(round).join(',')).join(' '),polygon=(poly,fill,line=p.ink,width=stroke)=>`<polygon points="${points(poly)}" fill="${fill}" stroke="${line}" stroke-width="${width}"/>`;
+ const basePaint=p,customDefinitions=[],customPaints=new Map();
+ // Roof detail is the largest per-building cost in the SVG, so it scales with how
+ // many buildings there are. A 200,000-person city otherwise blows the 48 MiB
+ // source cap on shingle courses nobody can see at that zoom.
+ const roofCount=scene.features.filter(f=>f.properties&&f.properties.roof).length;
+ const roofDetail=roofCount<=2500,roofChimneys=roofCount<=1200,roofSimple=roofCount>9000;
+ const fieldCount=scene.features.filter(f=>f.properties?.kind==='field').length;
+ const pieces=[];const assetIds=new Set(ASSETS.map(a=>a.id));const order=['woodland','meadow','field','aquifer','road','water','plaza','quay','yard','market','garden','haystack','rock','shrub','midden','pen','fence','woodpile','beehives','tree','spring','well','cistern','trough','fountain','cart','barrels','crates','bench','grindstone','stocks','signpost','shrine','boat','jetty','house','shanty','temple','hall','citadel','windmill','watermill','granary','forge','chapel','dock','bridge','wall','tower','gatehouse','gate'];
+ for(const kind of order)for(const f of scene.features){if(f.properties?.kind!==kind||f.properties.hidden)continue;const g=f.geometry,props=f.properties,p={...basePaint};for(const [key,value] of Object.entries(props.colors||{})){if(!CATALOG.tokens.includes(key))throw Error('Unknown feature colour.');p[key]=colour(value);}
+  const start=pieces.length;try {
+  if(g.type==='LineString'){const pts=coordinates(g.coordinates,2,'Line');
+   const glyph=r.skin?.glyphs?.[kind];if(symbols&&glyph){const start=pts[0],end=pts[pts.length-1],x=(start[0]+end[0])/2,y=(start[1]+end[1])/2,scale=Math.max(4,Math.hypot(end[0]-start[0],end[1]-start[1]))/64;pieces.push(`<g transform="translate(${round(x)} ${round(y)}) scale(${round(scale)})">`);for(const shape of glyph)pieces.push(polygon(coordinates(shape.points,3,'Glyph'),colour(shape.fill),shape.stroke?colour(shape.stroke):p.ink));pieces.push('</g>');continue;}
+pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${kind==='road'?p.road:kind==='bridge'?p.roof:kind==='shrub'?mix(p.land,p.ink,.25):p.ink}" stroke-width="${number(props.width||4,.1,100,'Line width')}" stroke-linecap="round" stroke-linejoin="round"/>`);if(kind==='road')pieces.push(`<polyline points="${points(pts)}" fill="none" stroke="${p.ink}" opacity=".15" stroke-width=".5"/>`);continue;}
+  if(g.type!=='Polygon')throw Error('Unsupported geometry in scene.');const poly=coordinates(g.coordinates[0],3,'Polygon'),xs=poly.map(q=>q[0]),ys=poly.map(q=>q[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+  // A house glyph covers every dwelling unless the skin names shanty separately.
+  // An author replacing the house artwork means dwellings, not one feature kind.
+  const glyph=r.skin?.glyphs?.[kind]||(kind==='shanty'?r.skin?.glyphs?.house:undefined);
+  if(symbols&&glyph){const scale=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/64;pieces.push(`<g transform="translate(${round(cx)} ${round(cy)}) scale(${round(scale)})">`);for(const shape of glyph)pieces.push(polygon(coordinates(shape.points,3,'Glyph'),colour(shape.fill),shape.stroke?colour(shape.stroke):p.ink));pieces.push('</g>');continue;}
+  if(kind==='woodland'){
+   const asset=['oak','pine','palm','acacia','birch'].includes(props.asset)?props.asset:'oak';
+   // A colour override must reach the canopy, not just the backdrop. The previous key
+   // ignored props.colors entirely, so a recoloured wood got an identically painted
+   // pattern under a new id, and its trees kept the base palette regardless.
+   const cover=Object.keys(props.colors||{}).length?{...p,...props.colors}:p;
+   pieces.push(polygon(poly,mix(cover.land,cover.ink,.24),mix(cover.land,cover.ink,.32),1.5));
+   if(symbols){
+    let prefix='cartovox-wood-';
+    if(cover!==p){
+     const key=JSON.stringify(['woodland',cover]);
+     if(!customPaints.has(key)){
+      const id='cartovox-cover-'+customPaints.size+'-';
+      customPaints.set(key,id);
+      // artworkUse appends its own separator, so the prefix carries no trailing dash
+      // while the symbol rename does. Getting that backwards yields a double dash.
+      const artId=id+'art';
+      customDefinitions.push(artworkDefinitions(cover,style,1,ASSETS.filter(a=>['oak','pine','palm','acacia','birch'].includes(a.id))).replaceAll('cartovox-art-',artId+'-'));
+      customDefinitions.push(woodlandDefinitions(cover,true,artId).replaceAll('cartovox-wood-',id));
+     }
+     prefix=customPaints.get(key);
+    }
+    pieces.push(polygon(poly,'url(#'+prefix+asset+')','none',0));
+   }
+   continue;
+  }
+  if(kind==='aquifer'){pieces.push(`<g data-water-kind="aquifer">${polygon(poly,'url(#cartovox-aquifer-pattern)',mix(p.water,p.ink,.25),.7).replace('/>',' stroke-dasharray="5 4"/>')}</g>`);continue;}
+  if(kind==='meadow'){pieces.push(polygon(poly,mix(p.land,p.road,.25),mix(p.land,p.ink,.12),.5));continue;}
+  if(kind==='water'){
+   const waterKind=String(props.water_kind||'water'),shore=mix(p.water,p.ink,.32),fill=waterKind==='reservoir'?mix(p.water,p.paper,.12):p.water;
+   pieces.push(`<g data-water-kind="${escape(waterKind)}">`,polygon(poly,fill,shore,waterKind==='river'?1.1:1.5));
+   if(['lake','pond','reservoir'].includes(waterKind)){const span=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));for(const offset of [-.18,.08,.32])pieces.push(`<path d="M${round(cx-span*.2)} ${round(cy+span*offset)} Q${round(cx)} ${round(cy+span*(offset-.08))} ${round(cx+span*.2)} ${round(cy+span*offset)}" fill="none" stroke="${mix(p.water,p.paper,.4)}" stroke-width="${round(Math.max(.5,span/70))}" opacity=".65"/>`);}
+   if(waterKind==='reservoir')pieces.push(polygon(poly,'none',p.road,2).replace('/>',' stroke-dasharray="4 2"/>'));
+   pieces.push('</g>');continue;
+  }
+  if(kind==='field'&&symbols){pieces.push(polygon(poly,p.land,p.land,8));let prefix='cartovox-art';if(Object.keys(props.colors||{}).length||props.artworkStyle){const key=JSON.stringify(['field',p,props.artworkStyle||style]);if(!customPaints.has(key)){const id='cartovox-custom-'+customPaints.size;customPaints.set(key,id);customDefinitions.push(artworkDefinitions(p,props.artworkStyle||style,1,ASSETS.filter(a=>a.id==='oak')).replaceAll('cartovox-art-',id+'-'));}prefix=customPaints.get(key);}pieces.push(fieldArtwork(poly,props,p,Math.max(1,Math.min(180,30000/Math.max(1,fieldCount))),prefix));continue;}
+  const fallback=kind==='house'||kind==='shanty'?['cottage','hipped','workshop','longhouse','courtyard','townhouse'][Math.abs(Math.trunc(props.variant||0))%6]:kind==='tree'?'oak':kind==='field'?'grain':kind;
+  const asset=assetIds.has(props.asset)?props.asset:fallback;
+  if(symbols&&assetIds.has(asset)){
+   // Four-corner footprints preserve each parcel's rotation and aspect ratio.
+   // Other imported polygons fit artwork to their bounding box.
+   const rectangular=poly.length===5&&poly[0][0]===poly[4][0]&&poly[0][1]===poly[4][1];
+   let matrix=rectangular?[(poly[1][0]-poly[0][0])/64,(poly[1][1]-poly[0][1])/64,(poly[3][0]-poly[0][0])/64,(poly[3][1]-poly[0][1])/64,cx,cy]:[(Math.max(...xs)-Math.min(...xs))/64,0,0,(Math.max(...ys)-Math.min(...ys))/64,cx,cy];
+   if(kind==='tree'){const size=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/64,a=Number.isFinite(props.angle)?props.angle:0;matrix=[Math.cos(a)*size,Math.sin(a)*size,-Math.sin(a)*size,Math.cos(a)*size,cx,cy];}
+   pieces.push(`<g data-feature-id="${escape(f.id)}" data-asset="${asset}"${['house','shanty','temple','hall','citadel'].includes(kind)?' data-building-id="'+escape(f.id)+'"':''}>`);
+   if(!roofSimple&&['house','shanty','temple','hall','citadel'].includes(kind))pieces.push(polygon(poly.map(([x,y])=>[x+1.8,y+2.5]),p.ink,p.ink,0).replace('fill="','opacity=".16" fill="'));
+   // A planned building carries the ranges it was composed from, so its roof is built
+   // in the footprint's own frame rather than stamped from a stretched 64x64 drawing.
+   if(props.roof&&!props.freeform&&['house','shanty','temple','hall','citadel'].includes(kind)){
+    // A per-feature colour override recolours the roof directly; there is no symbol
+    // to redefine, because the artwork is constructed rather than stamped.
+    const roofPalette=Object.keys(props.colors||{}).length?{...p,...props.colors}:p;
+    const drawn=buildingArtwork(poly,props.roof,props.angle,roofPalette,{detail:roofDetail,simple:roofSimple,chimney:roofChimneys&&(Math.trunc(props.variant||0)%3)===0});
+    if(drawn){pieces.push(drawn,'</g>');continue;}
+   }
+   let prefix='cartovox-art';
+   if(Object.keys(props.colors||{}).length||props.artworkStyle){
+    const featureStyle=props.artworkStyle||style;if(!CATALOG.artwork.includes(featureStyle))throw Error('Unknown artwork style.');
+    const key=JSON.stringify([asset,p,featureStyle]);if(!customPaints.has(key)){const id='cartovox-custom-'+customPaints.size;customPaints.set(key,id);customDefinitions.push(artworkDefinitions(p,featureStyle,1,ASSETS.filter(a=>a.id===asset||asset==='orchard'&&a.id==='oak')).replaceAll('cartovox-art-',id+'-'));}prefix=customPaints.get(key);
+   }
+   if(props.freeform&&kind!=='tree'){const clip='cartovox-edit-clip-'+customDefinitions.length;customDefinitions.push(`<clipPath id="${clip}">${polygon(poly,'white','none',0)}</clipPath>`);pieces.push(polygon(poly,p.roof),`<g clip-path="url(#${clip})">`,artworkUse(asset,Number.isFinite(props.variant)?Math.trunc(props.variant):0,matrix,prefix),'</g>');}
+   else pieces.push(artworkUse(asset,Number.isFinite(props.variant)?Math.trunc(props.variant):0,matrix,prefix));
+   pieces.push('</g>');continue;
+  }
+  if(['well','cart','barrels','crates','bench','haystack','rock','garden','shrub'].includes(kind)){pieces.push(polygon(poly,kind==='garden'||kind==='shrub'?p.land:p.road));continue;}
+  if(kind==='field'){pieces.push(polygon(poly,p.land,p.road));continue;}
+  if(kind==='tree'){pieces.push(polygon(circle(cx,cy,Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.45,12),p.land,p.ink,.3));continue;}
+  if(kind==='market'){pieces.push(polygon(poly,p.road));pieces.push(polygon(circle(cx,cy,3,12),p.water));continue;}
+  pieces.push(`<g data-building-id="${escape(f.id)}">`);pieces.push(polygon(poly.map(([x,y])=>[x+1.8,y+2.5]),p.ink,p.ink,0).replace('fill="','opacity=".16" fill="'));
+  pieces.push(polygon(poly,['tower','gate','citadel'].includes(kind)?p.road:p.roof));
+  if(symbols){
+   if(style==='crystal'){pieces.push(polygon([poly[0],poly[1],[cx,cy-5]],p.paper));pieces.push(polygon([poly[1],poly[2],[cx,cy-5]],p.water));}
+   else if(style==='technological'){pieces.push(polygon(poly.slice(0,4).map(([x,y])=>[cx+(x-cx)*.65,cy+(y-cy)*.65]),p.water));pieces.push(polygon(circle(cx+2,cy-2,2,8),p.road));}
+   else{const a=poly[0],b=poly[1],c=poly[2],d=poly[3],m=[(a[0]+d[0])/2,(a[1]+d[1])/2],n=[(b[0]+c[0])/2,(b[1]+c[1])/2];pieces.push(polygon([a,b,n,m],p.paper,p.ink,.4).replace('fill="','opacity=".25" fill="'));pieces.push(`<path d="M${points([m,n]).replace(' ',' L')}" stroke="${p.ink}" stroke-width=".7"/>`);}
+   if(kind==='house'&&style!=='crystal'){
+    const variant=props.variant||0;
+    if(variant%3===0)pieces.push(polygon(ring(cx+2,cy-2,2.3,3.5,props.angle||0),p.road,p.ink,.3));
+    if(variant%3===1)pieces.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="${style==='technological'?3:1.8}" fill="${p.road}" stroke="${p.ink}" stroke-width=".5"/>`);
+    if(variant%3===2)pieces.push(polygon(ring(cx,cy,3,3,props.angle||0),p.land,p.ink,.4));
+   }
+   if(props.landmark)pieces.push(`<circle cx="${round(cx)}" cy="${round(cy)}" r="2.5" fill="${p.paper}" stroke="${p.ink}"/>`);
+  }pieces.push('</g>');
+  }finally{
+   const chunk=pieces.splice(start);pieces.push(`<g data-map-feature="${escape(f.id)}" opacity="${number(props.opacity??1,0,1,'Opacity')}">`,...chunk);
+   if(props.showLabel&&props.name){const pts=g.type==='Polygon'?g.coordinates[0]:g.coordinates,xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x=(Math.min(...xs)+Math.max(...xs))/2,y=Math.max(...ys)+4;pieces.push(`<text x="${round(x)}" y="${round(y)}" text-anchor="middle" font-family="sans-serif" font-size="3.5" fill="${p.ink}">${escape(String(props.name).slice(0,120))}</text>`);}
+   pieces.push('</g>');
+  }
+ }
+ const scale=r.village?.pxPerMetre||4;
+ const ground=mix(p.paper,p.land,.8),washRng=random(scene.seed^0xabc31),washes=[];
+ for(let i=0;i<18;i++){
+  const x=bounds.x+washRng()*bounds.width,y=bounds.y+washRng()*bounds.height,rx=bounds.width*(.07+washRng()*.12),ry=rx*(.5+washRng()*.6),phase=washRng()*6;
+  const patch=Array.from({length:36},(_,j)=>{const a=j*Math.PI/18,f=1+.09*Math.sin(a*5+phase);return [x+Math.cos(a)*rx*f,y+Math.sin(a)*ry*f];});
+  washes.push(polygon(patch,i%3?p.land:p.road,'none',0).replace('fill="','opacity=".08" fill="'));
+ }
+
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}" width="${round(bounds.width*scale)}" height="${round(bounds.height*scale)}" data-px-per-metre="${scale}"><title>${escape(scene.name)}</title>${symbols?artworkDefinitions(p,style,r.assetSet==='refined'?1.5:1):''}<defs><clipPath id="cartovox-ground-clip"><rect x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}"/></clipPath><pattern id="cartovox-aquifer-pattern" patternUnits="userSpaceOnUse" width="12" height="12"><rect width="12" height="12" fill="${mix(p.land,p.water,.18)}" fill-opacity=".28"/><path d="M-3 12 L12 -3 M3 15 L15 3" stroke="${p.water}" stroke-width="1" stroke-opacity=".48"/></pattern>${woodlandDefinitions(p,symbols)}${customDefinitions.join('')}</defs><rect data-bg="paper" x="${bounds.x}" y="${bounds.y}" width="${bounds.width}" height="${bounds.height}" fill="${ground}"/><g data-ground-washes="true" clip-path="url(#cartovox-ground-clip)">${washes.join('')}</g><g${r.svg?.clipId?' id="'+escape(r.svg.clipId)+'"':''}>${pieces.join('')}</g></svg>`;
+}

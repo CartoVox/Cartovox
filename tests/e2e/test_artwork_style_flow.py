@@ -14,13 +14,13 @@ def start(atlas_page,tmp_path,locked=False):
     values=[item(id='source',name='Source style',kind='rectangle',x=20,y=20,size=8,fill='#aa3311',stroke='#223344',width=3,dash='dashed',opacity=.4,shadow=.7,shadow_blur=1,shadow_x=1,shadow_y=2,shadow_color='#123456',blend='erase'),item(id='a',name='Target one',kind='rectangle',x=40,y=45,size=8,group='room',group_names=['Dining room'],texture='art-1',masks=[dict(mode='erase',points=[[0,0]],width=.2,feather=0,opacity=.5)]),item(id='b',name='Target two',kind='art',asset='art-1',x=60,y=50,size=6,group='room',group_names=['Dining room'],locked=locked)]
     page,_=setup(atlas_page,tmp_path,values,'square')
     page.get_by_text('Copy artwork style',exact=True).click()
-    (reveal(page,'#btn-style-copy') or page.get_by_role('button',name='Copy active object style',exact=True).click())
+    reveal(page,'#btn-style-copy');page.get_by_role('button',name='Copy active object style',exact=True).click()
     page.locator('#render-object-list').select_option('a')
     return page,values
 
 
-def preview(page):(reveal(page,'#btn-style-preview') or page.get_by_role('button',name='Preview style on selection',exact=True).click())
-def apply(page):(reveal(page,'#btn-style-apply') or page.get_by_role('button',name='Apply style to selection',exact=True).click())
+def preview(page):reveal(page,'#btn-style-preview');page.get_by_role('button',name='Preview style on selection',exact=True).click()
+def apply(page):reveal(page,'#btn-style-apply');page.get_by_role('button',name='Apply style to selection',exact=True).click()
 def status(page,text):expect(page.locator('#render-style-status')).to_contain_text(text)
 
 
@@ -86,7 +86,7 @@ def test_property_scope_cancel_and_preview_stays_unsaved(atlas_page,tmp_path):
     preview(page);page.locator('#render-object-list').select_option('source')
     expect(page.locator('#render-style-preview-controls')).to_be_hidden()
     assert read_recipe(page,tmp_path,'selection.json')['objects']==original
-    (reveal(page,'#btn-style-clear') or page.get_by_role('button',name='Clear copied style',exact=True).click())
+    reveal(page,'#btn-style-clear');page.get_by_role('button',name='Clear copied style',exact=True).click()
     expect(page.get_by_role('button',name='Preview style on selection',exact=True)).to_be_disabled()
 
 

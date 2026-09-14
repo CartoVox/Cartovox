@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT. CartoVox native worker protocol, September 2026. */
-import {generate,renderScene,CATALOG,VERSION,waterReport} from './atlas-settlement.js';
-import {agricultureReport} from './atlas-settlement-land.js';
-import {readRecipeUrl,recipeUrl,tile,pyramid} from './atlas-settlement-io.js';
-import {validateEditableScene} from './atlas-settlement-edit.js';
+import {generate,renderScene,CATALOG,VERSION,waterReport} from './cartovox-settlement.js';
+import {agricultureReport} from './cartovox-settlement-land.js';
+import {readRecipeUrl,recipeUrl,tile,pyramid} from './cartovox-settlement-io.js';
+import {validateEditableScene} from './cartovox-settlement-edit.js';
 let completed;
 self.onmessage=async event=>{
  const request=event.data;
@@ -15,8 +15,8 @@ self.onmessage=async event=>{
     const water=waterReport(scene.recipe,scene.features),diagnostics=(prior.diagnostics||[]).filter(note=>!String(note).startsWith('Local farmland covers')&&!String(note).startsWith('No visible water source')&&!String(note).startsWith('Estimated groundwater capacity'));
     if(water.status==='no-visible-source')diagnostics.push('No visible water source supports this settlement. Add a river, lake, pond, spring, well or cistern.');
     if(water.status==='groundwater-capacity-gap')diagnostics.push('Estimated groundwater capacity is below the settlement water-demand assumption.');
-    const metadata={...prior,diagnostics,agriculture:agricultureReport(scene.recipe,scene.features),water,schema_version:1,generator:{id:'atlas-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',atlas_generator:{version:1,engine_id:'atlas-native',engine_version:VERSION,recipe:scene.recipe},authoring:{version:1,revision:(prior.authoring?.revision||0)+1,feature_count:scene.features.length,ordinary_buildings:scene.features.filter(f=>['house','shanty'].includes(f.properties.kind)).length,updated_at:new Date().toISOString()}};
-    const candidate={source:{format:'atlas-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',metadata,features:scene.features}},semantic:scene,diagnostics:{kind:scene.recipe.engine==='village'||scene.recipe.engine==='auto'&&scene.recipe.settlement.population<=1000?'village':'settlement',water:metadata.water}};
+    const metadata={...prior,diagnostics,agriculture:agricultureReport(scene.recipe,scene.features),water,schema_version:1,generator:{id:'cartovox-native',version:VERSION},coordinate_system:'local_metres_y_down',coordinate_units:'metres',cartovox_generator:{version:1,engine_id:'cartovox-native',engine_version:VERSION,recipe:scene.recipe},authoring:{version:1,revision:(prior.authoring?.revision||0)+1,feature_count:scene.features.length,ordinary_buildings:scene.features.filter(f=>['house','shanty'].includes(f.properties.kind)).length,updated_at:new Date().toISOString()}};
+    const candidate={source:{format:'cartovox-settlement-source',version:1,svg,geojson:{type:'FeatureCollection',metadata,features:scene.features}},semantic:scene,diagnostics:{kind:scene.recipe.engine==='village'||scene.recipe.engine==='auto'&&scene.recipe.settlement.population<=1000?'village':'settlement',water:metadata.water}};
     // Size-check from the SVG length plus a single JSON pass over the GeoJSON. The old
     // check stringified the whole source a second time purely to measure it, which on a
     // large city meant building and discarding a thirty-megabyte string.

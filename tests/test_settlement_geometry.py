@@ -17,8 +17,8 @@ def node(code):
     if not NODE: pytest.skip('Node is required for the settlement geometry modules')
     script = """
 import assert from 'node:assert/strict';
-import * as G from './web/atlas-settlement-geom.js';
-import * as R from './web/atlas-settlement-rng.js';
+import * as G from './web/cartovox-settlement-geom.js';
+import * as R from './web/cartovox-settlement-rng.js';
 """ + code
     proc = subprocess.run([NODE, '--input-type=module', '-e', script], cwd=ROOT,
                           text=True, capture_output=True, timeout=180)
@@ -27,7 +27,7 @@ import * as R from './web/atlas-settlement-rng.js';
 
 
 def test_license_header_and_no_foreign_engine():
-    for name in ['atlas-settlement-geom.js', 'atlas-settlement-rng.js']:
+    for name in ['cartovox-settlement-geom.js', 'cartovox-settlement-rng.js']:
         source = (ROOT / 'web' / name).read_text(encoding='utf-8')
         assert 'SPDX-License-Identifier: MIT' in source
         assert 'vendor/settlemaker' not in source and 'GPL-3.0' not in source
@@ -245,8 +245,8 @@ def outline_node(code):
     if not NODE: pytest.skip('Node is required for the settlement outline module')
     script = """
 import assert from 'node:assert/strict';
-import * as G from './web/atlas-settlement-geom.js';
-import {builtOutline, surveyedWall} from './web/atlas-settlement-outline.js';
+import * as G from './web/cartovox-settlement-geom.js';
+import {builtOutline, surveyedWall} from './web/cartovox-settlement-outline.js';
 """ + code
     proc = subprocess.run([NODE, '--input-type=module', '-e', script], cwd=ROOT,
                           text=True, capture_output=True, timeout=180)

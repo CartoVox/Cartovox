@@ -38,6 +38,24 @@ hand if you want them.
   backups and voxel samples declare `cartovox-*` formats, so files exported by
   0.8.2 or earlier are not accepted.
 
+## Settlement files and links carry the CartoVox name
+
+The settlement engine was the last place still writing the old name into saved data.
+There is no migration, in keeping with the rest of this release.
+
+- Saved scene geometry is `cartovox-settlement-scene`, source packages are
+  `cartovox-settlement-source`, and artwork skins are `cartovox-settlement-skin`.
+  Files written by 0.8.2 or earlier are not accepted.
+- Recipe links use a `#cartovox=` fragment. A link produced by an older build will be
+  refused with an explanation rather than misread.
+- The generator identifies itself as `cartovox-native`, feature identities begin
+  `cartovox:`, and the identifiers inside an exported SVG use the same prefix.
+- Downloads are named `cartovox-settlement-url.txt`, `cartovox-settlement.png`,
+  `cartovox-rendered-settlement.svg` and `cartovox-artwork-catalog.json`.
+
+The Atlas keeps its name throughout: Atlas plates, Atlas lettering and the
+illustrated-atlas settings name the publication the app draws, not the app.
+
 ## Villages and towns are planned street-first
 
 Settlements are rebuilt from the ground up. The generator used to choose an outline and

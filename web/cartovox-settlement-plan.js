@@ -1,0 +1,238 @@
+/* SPDX-License-Identifier: MIT
+ * CartoVox settlement plan seeds: the structural grammar of a settlement.
+ *
+ * This is what makes two settlements genuinely different rather than differently
+ * jittered. The old engine had six "shapes" that changed parameters of one radial
+ * blob, so every map had the same silhouette and the same character. An archetype
+ * here changes the topology of the street network, which changes the blocks, which
+ * changes the lots, the buildings and the outline.
+ *
+ * Each archetype returns polylines and typed anchors. Everything downstream is shared.
+ * Every network must contain loops: a tree of streets encloses nothing, and a
+ * settlement with no enclosed blocks has nowhere to put a building.
+ */
+import {pick, gauss} from './cartovox-settlement-rng.js';
+import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.js';
+
+export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin'];
+
+const TAU=Math.PI*2;
+const rot=(p,a)=>[p[0]*Math.cos(a)-p[1]*Math.sin(a),p[0]*Math.sin(a)+p[1]*Math.cos(a)];
+
+/** A gently wandering polyline from a to b. Streets are surveyed by feet, not rulers. */
+function wander(a,b,rng,segments,amplitude){
+ const out=[a];
+ const d=sub(b,a),n=[-unit(d)[1],unit(d)[0]];
+ for(let i=1;i<segments;i++){
+  const t=i/segments,bow=Math.sin(t*Math.PI)*amplitude*(rng()*2-1);
+  out.push([a[0]+d[0]*t+n[0]*bow,a[1]+d[1]*t+n[1]*bow]);
+ }
+ out.push(b);
+ return out;
+}
+
+/** An irregular closed ring: the village green, a precinct wall, a ring road. */
+function ringPath(radius,rng,count,wobble){
+ const pts=[];
+ const phase=rng()*TAU;
+ for(let i=0;i<count;i++){
+  const a=i/count*TAU;
+  const r=radius*(1+wobble*(Math.sin(a*3+phase)*.6+(rng()-.5)));
+  pts.push([Math.cos(a)*r,Math.sin(a)*r]);
+ }
+ pts.push(pts[0]);
+ return pts;
+}
+
+/**
+ * Choose the archetype from evidence the recipe already carries, so a settlement on a
+ * river reads as a river settlement. Only fall back to a seeded choice when the world
+ * says nothing useful.
+ */
+export function chooseArchetype(recipe,rng){
+ if(recipe.layout&&ARCHETYPES.includes(recipe.layout))return recipe.layout;
+ const b=recipe.settlement||{},evidence=recipe.worldContext?.evidence||{};
+ const water=recipe.waterSystem?.surface,relief=Number(evidence.regional_relief_m)||0;
+ const bearings=(Array.isArray(b.roadBearings)?b.roadBearings:[]).map(r=>typeof r==='number'?r:r?.bearing_deg).filter(Number.isFinite);
+ if(b.port||water==='coast')return 'harbour';
+ if(relief>220)return 'hilltop';
+ if(bearings.length>=4)return 'radial';
+ if(bearings.length>=2){
+  // two roads meeting at a sharp angle make a crossroads; opposed ones make a street
+  const delta=Math.abs(((bearings[0]-bearings[1])%360+540)%360-180);
+  if(delta<35)return 'linear';
+  return 'crossroads';
+ }
+ if(b.population<=400)return pick(rng,['linear','green','organic']);
+ return pick(rng,['green','crossroads','organic','radial']);
+}
+
+/**
+ * Build the primary street skeleton for an archetype.
+ * `radius` is the intended built radius; the real outline emerges from the blocks.
+ */
+export function planSeed(archetype,radius,rng,context={}){
+ const lines=[],anchors=[];
+ const axis=context.axis??rng()*TAU;
+ const block=context.block??46;
+ const add2=(pts,cls,width,role)=>lines.push({pts:pts.map(p=>rot(p,axis)),cls,width,role});
+
+ const main=Math.max(6,Math.round(radius*2/block));
+
+ if(archetype==='linear'){
+  // A street village: one through road with back lanes and cross connectors. The
+  // ladder is what encloses blocks; a lone street would enclose nothing.
+  //
+  // Tiers grow with the settlement. Without that a large population only stretches the
+  // street, and a town of thousands comes out as a thread of houses several kilometres
+  // long rather than a place.
+  const tiers=Math.max(1,Math.min(9,Math.round(Math.sqrt((context.lots??60)/90))));
+  const L=radius*Math.max(.55,1.9-tiers*.16),depth=block*(.85+rng()*.4);
+  const spine=wander([-L/2,0],[L/2,0],rng,main,radius*.09);
+  add2(spine,5,9,'main');
+  for(const side of [-1,1])for(let tier=1;tier<=tiers;tier++){
+   const reach=depth*tier;
+   const lane=spine.map(([x,y],i)=>[x*(.92-rng()*.04-tier*.03),y+side*reach*(1+.12*Math.sin(i+tier))]);
+   add2(lane,3,5,'back');
+   const inner=tier===1?spine:spine.map(([x,y],i)=>[x*(.92-rng()*.04-(tier-1)*.03),y+side*depth*(tier-1)*(1+.12*Math.sin(i+tier-1))]);
+   const steps=Math.max(2,Math.round(spine.length/2));
+   for(let k=1;k<steps;k++){
+    const i=Math.round(k*(spine.length-1)/steps);
+    add2([inner[i],lane[i]],3,4.5,'cross');
+   }
+   // close the ladder at both tips, so the end blocks are enclosed rather than open
+   add2([inner[0],lane[0]],3,4,'cross');
+   add2([inner[inner.length-1],lane[lane.length-1]],3,4,'cross');
+  }
+  anchors.push({kind:'green',pt:rot([L*.08,0],axis),importance:.7},{kind:'church',pt:rot([-L*.22,depth*.5],axis),importance:.8});
+ }else if(archetype==='green'){
+  // Houses face a commons. The green itself is a face that is never subdivided.
+  const green=radius*(.3+rng()*.12);
+  add2(ringPath(green,rng,7+Math.floor(rng()*3),.14),4,7,'green-ring');
+  add2(ringPath(radius*.95,rng,11+Math.floor(rng()*4),.12),3,6,'outer-ring');
+  const spokes=5+Math.floor(rng()*3);
+  for(let i=0;i<spokes;i++){
+   const a=i/spokes*TAU+rng()*.3;
+   // Overshoot both rings. They wobble, so a spoke aimed at the nominal radius
+   // often stops short, dangles, and is pruned away as a spur.
+   add2([[Math.cos(a)*green*.55,Math.sin(a)*green*.55],[Math.cos(a)*radius*1.14,Math.sin(a)*radius*1.14]],3,5,'spoke');
+  }
+  anchors.push({kind:'green',pt:[0,0],importance:1},{kind:'church',pt:rot([green*1.4,green*.3],axis),importance:.85});
+ }else if(archetype==='crossroads'){
+  const L=radius*1.95;
+  add2(wander([-L/2,0],[L/2,0],rng,main,radius*.06),5,9,'main');
+  add2(wander([0,-L/2],[0,L/2],rng,main,radius*.06),5,8,'main');
+  add2(ringPath(radius*.55,rng,9,.13),4,6,'inner-ring');
+  add2(ringPath(radius*.95,rng,13,.1),3,5,'outer-ring');
+  const spokes=4+Math.floor(rng()*4);
+  for(let i=0;i<spokes;i++){
+   // Offset every spoke off the cardinals. A spoke landing exactly on a main street is
+   // a collinear overlap, and removing those cascades until the plan has no blocks left.
+   const a=(i+.5)/spokes*TAU+.16+rng()*.22;
+   add2([[Math.cos(a)*radius*.34,Math.sin(a)*radius*.34],[Math.cos(a)*radius*1.14,Math.sin(a)*radius*1.14]],3,5,'spoke');
+  }
+  anchors.push({kind:'market',pt:[0,0],importance:1});
+ }else if(archetype==='radial'||archetype==='hilltop'){
+  const rings=archetype==='hilltop'?4:3+Math.floor(rng()*2);
+  for(let k=1;k<=rings;k++){
+   const r=radius*Math.pow(.97,0)*(k/rings);
+   add2(ringPath(r,rng,8+k*3,archetype==='hilltop'?.09:.13),k===rings?3:4,k===rings?5:6,'ring');
+  }
+  const spokes=6+Math.floor(rng()*4);
+  for(let i=0;i<spokes;i++){
+   const a=i/spokes*TAU+rng()*.18;
+   // not every spoke reaches the centre, which is what stops a wheel pattern
+   const from=rng()<.45?radius/rings*.85:0;
+   add2([[Math.cos(a)*from,Math.sin(a)*from],[Math.cos(a)*radius*1.16,Math.sin(a)*radius*1.16]],i%2?3:4,i%2?5:7,'spoke');
+  }
+  anchors.push({kind:archetype==='hilltop'?'citadel':'market',pt:[0,0],importance:1});
+ }else if(archetype==='harbour'){
+  // Burgage morphology: a quay, a back street, and cross lanes. Blocks come out
+  // 45-70 m deep and 35-60 m wide without being told to.
+  const shore=radius*.85,L=radius*2.05;
+  add2(wander([-L/2,shore],[L/2,shore],rng,main,radius*.05),4,8,'quay');
+  // Rows of burgage plots run back from the quay; a bigger port has more of them
+  // rather than a longer waterfront.
+  const backs=Math.max(2,Math.min(7,2+Math.round(Math.sqrt((context.lots??60)/70))));
+  for(let k=1;k<=backs;k++){
+   const y=shore-k*block*(1.05+rng()*.3);
+   add2(wander([-L/2*(1-k*.06),y],[L/2*(1-k*.06),y],rng,main,radius*.05),k===1?5:3,k===1?8:5,'back');
+  }
+  const lanes=Math.max(3,Math.round(L/(block*1.15)));
+  for(let i=0;i<=lanes;i++){
+   const x=-L/2+i*L/lanes;
+   add2([[x*.95,shore+block*.3],[x*.9,shore-(backs+.6)*block*1.5]],3,4.5,'lane');
+  }
+  anchors.push({kind:'quay',pt:rot([0,shore],axis),importance:1},{kind:'market',pt:rot([0,shore-block],axis),importance:.9});
+ }else if(archetype==='twin'){
+  // Two neighbourhoods that grew together: each has its own loop and centre, joined by
+  // a single link road. The join is usually the narrowest part of the built-up area.
+  const sep=radius*(.78+rng()*.2);
+  const centres=[[-sep/2,0],[sep/2,(rng()-.5)*radius*.3]];
+  const link=wander(centres[0],centres[1],rng,5,radius*.12);
+  add2(link,5,9,'main');
+  centres.forEach((centre,k)=>{
+   const r=radius*(k?.52:.6)*(.85+rng()*.3);
+   const loop=ringPath(r,rng,8+Math.floor(rng()*4),.16).map(([x,y])=>[x+centre[0],y+centre[1]]);
+   add2(loop,k?3:4,k?5:6,'loop');
+   const spokes=3+Math.floor(rng()*3);
+   for(let i=0;i<spokes;i++){
+    const a=i/spokes*TAU+rng()*.4;
+    add2([[centre[0],centre[1]],[centre[0]+Math.cos(a)*r*1.25,centre[1]+Math.sin(a)*r*1.25]],3,5,'spoke');
+   }
+  });
+  anchors.push({kind:'market',pt:rot(centres[0],axis),importance:1},{kind:'church',pt:rot(centres[1],axis),importance:.8});
+ }else{
+  // organic: a wandering spine with lanes that reconnect, so loops form naturally.
+  // The spine must overshoot the outer ring, or it never crosses it and the town
+  // breaks into disconnected fragments on unlucky seeds.
+  const L=radius*2.3;
+  const spine=wander([-L/2,rng()*radius*.2-radius*.1],[L/2,rng()*radius*.2-radius*.1],rng,main+2,radius*.16);
+  add2(spine,5,9,'main');
+  const loops=5+Math.floor(rng()*4);
+  for(let k=0;k<loops;k++){
+   const i=1+Math.floor(rng()*(spine.length-3)),j=Math.min(spine.length-1,i+2+Math.floor(rng()*3));
+   const side=rng()<.5?-1:1,bulge=block*(1+rng()*1.2)*side;
+   const mid=[(spine[i][0]+spine[j][0])/2,(spine[i][1]+spine[j][1])/2+bulge];
+   add2([spine[i],[mid[0]-block*.5,mid[1]],[mid[0]+block*.5,mid[1]],spine[j]],3,5,'loop');
+  }
+  add2(ringPath(radius*.92,rng,12,.18),3,5,'outer-ring');
+  anchors.push({kind:'market',pt:rot([spine[Math.floor(spine.length/2)][0],spine[Math.floor(spine.length/2)][1]],axis),importance:1});
+ }
+ return {archetype,lines,anchors,axis};
+}
+
+/**
+ * Approach roads from the world, routed to the most fitting anchor.
+ * The old engine joined an approach to the nearest point on any street, which left a
+ * T-junction at an arbitrary place with no node there; the planariser now makes the
+ * junction real because the approach is inserted before the graph is built.
+ */
+export function approachLines(bearings,radius,reach,anchors,rng){
+ const lines=[];
+ const merged=[];
+ for(const entry of bearings){
+  const bearing=typeof entry==='number'?entry:Number(entry?.bearing_deg);
+  if(!Number.isFinite(bearing))continue;
+  const kind=(typeof entry==='object'&&entry?.kind)||'main';
+  if(kind==='sea')continue;
+  // fold near-identical bearings together so 64 adversarial approaches cannot
+  // produce 64 parallel roads down one corridor
+  if(merged.some(m=>Math.abs(((m.bearing-bearing)%360+540)%360-180)>174))continue;
+  merged.push({bearing,kind});
+ }
+ for(const {bearing,kind} of merged){
+  const a=(bearing-90)*Math.PI/180;
+  const entry=[Math.cos(a)*reach,Math.sin(a)*reach];
+  let target=[Math.cos(a)*radius*.35,Math.sin(a)*radius*.35];
+  let best=-Infinity;
+  for(const anchor of anchors){
+   const toward=Math.cos(Math.atan2(anchor.pt[1],anchor.pt[0])-a);
+   const score=(anchor.importance||.5)+toward*.35;
+   if(score>best){best=score;target=anchor.pt;}
+  }
+  const width=['trail','foot','footpath','trails'].includes(kind)?3:kind==='royal'?11:['local','town'].includes(kind)?6:8;
+  lines.push({pts:wander(entry,target,rng,4,radius*.08),cls:kind==='royal'?6:5,width,role:'approach',kind});
+ }
+ return lines;
+}

@@ -26,7 +26,7 @@ def picker(page):
     if not details.evaluate('el=>el.open'):page.get_by_text('Move selected group',exact=True).click()
 def move(page,parent):
     picker(page);page.get_by_label('New parent group',exact=True).select_option('group:'+parent if parent else 'root:')
-    (reveal(page,'#btn-group-move') or page.get_by_role('button',name='Move group',exact=True).click())
+    reveal(page,'#btn-group-move');page.get_by_role('button',name='Move group',exact=True).click()
 
 
 def test_picker_hidden_members_undo_backup_and_noop(atlas_page,tmp_path):
@@ -98,7 +98,7 @@ def test_parent_search_beyond_page_depth_and_keyboard(atlas_page,tmp_path):
     page.get_by_label('Find artwork groups',exact=True).fill('')
     page.get_by_label('Find parent groups',exact=True).fill('Group')
     page.get_by_label('New parent group',exact=True).select_option('group:d7')
-    (reveal(page,'#btn-group-move') or page.get_by_role('button',name='Move group',exact=True).click())
+    reveal(page,'#btn-group-move');page.get_by_role('button',name='Move group',exact=True).click()
     expect(page.locator('#render-group-move-status')).to_contain_text('eight group levels')
     assert read_recipe(page,tmp_path,'depth.json')['objects'][0]['group_path']==['g104','table']
     assert page.locator('#render-group-controls').evaluate('el=>el.scrollWidth<=el.clientWidth+1')

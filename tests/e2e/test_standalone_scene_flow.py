@@ -83,7 +83,7 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert page.locator('#render-object-list option').count()==1
     page.locator('#scene-back').click()
-    (reveal(page,'#manuscript-delete-chapter') or page.get_by_role('button',name='Move to trash',exact=True).click())
+    reveal(page,'#manuscript-delete-chapter');page.get_by_role('button',name='Move to trash',exact=True).click()
     page.locator('#scene-confirm').get_by_role('button',name='Move to trash').click()
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
     page.get_by_text('Scene trash',exact=True).click()

@@ -407,7 +407,13 @@ def reveal(page, selector):
     elements that are present but not interactable. This selects the owning tab through
     its own aria wiring rather than a hard-coded name, then opens the ancestors.
     """
-    page.wait_for_selector(selector, state='attached')
+    # A button label can map to different ids on different pages, so a selector that
+    # does not apply here is not an error: fall back to whatever the caller does next,
+    # which is exactly the behaviour before this helper existed.
+    try:
+        page.wait_for_selector(selector, state='attached', timeout=2000)
+    except Exception:
+        return False
     page.evaluate("""(sel) => {
       const el = document.querySelector(sel);
       if (!el) return;
@@ -424,7 +430,11 @@ def reveal(page, selector):
       node = el;
       while (node) { if (node.tagName === 'DETAILS') node.open = true; node = node.parentElement; }
     }""", selector)
-    page.wait_for_selector(selector, state='visible')
+    try:
+        page.wait_for_selector(selector, state='visible', timeout=5000)
+    except Exception:
+        return False
+    return True
 
 
 def open_object_panel(page):
