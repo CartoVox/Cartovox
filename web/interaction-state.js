@@ -238,11 +238,15 @@
         const own = controlTip(control);
         if (own) control.dataset.originalDisabledTitle = own;
       }
-      if (control.dataset.disabledReason !== copy) control.dataset.disabledReason = copy;
+      const arriving = control.dataset.disabledReason !== copy;
+      if (arriving) control.dataset.disabledReason = copy;
       if (controlTip(control) !== copy) control.setAttribute('title', copy);
       if (control.getAttribute('aria-description') !== copy) {
         control.setAttribute('aria-description', copy);
       }
+      // Only when the reason is new or has changed its words. Re-asserting the
+      // same one must not undo an Escape the reader has already pressed.
+      if (arriving) activeDisabledTooltip?.revealIfPointerOn?.(control);
     } else {
       const generatedTitle = control.dataset.disabledReason || '';
       delete control.dataset.disabledReason;
@@ -297,10 +301,10 @@
       doc.body.appendChild(tooltip);
     }
     let shownFor = null;
+    let pointerAt = null;
     const hide = () => { tooltip.classList.add('hidden'); shownFor = null; };
-    activeDisabledTooltip = { hide, control: () => shownFor };
-    doc.addEventListener('pointerover', event => {
-      const control = event.target?.closest?.('[data-disabled-reason]');
+    const reveal = node => {
+      const control = node?.closest?.('[data-disabled-reason]');
       if (!control) return;
       shownFor = control;
       const box = control.getBoundingClientRect();
@@ -308,8 +312,33 @@
       tooltip.style.left = `${Math.max(8, Math.min(box.left, innerWidth - 330))}px`;
       tooltip.style.top = `${Math.min(innerHeight - 60, box.bottom + 8)}px`;
       tooltip.classList.remove('hidden');
+    };
+    activeDisabledTooltip = {
+      hide,
+      control: () => shownFor,
+      /* A control can be blocked while the pointer is already resting on it: a
+         run starts, a selection empties. No further pointerover will fire, and
+         the hint layer has just taken the control's description off the screen
+         to make room, so without this the reader is left with nothing until
+         they move away and come back. */
+      revealIfPointerOn: control => {
+        if (pointerAt?.isConnected && control?.contains?.(pointerAt)) reveal(control);
+      },
+    };
+    const show = event => reveal(event.target);
+    doc.addEventListener('pointerover', event => {
+      pointerAt = event.target;
+      reveal(event.target);
     }, true);
+    /* This is the only tooltip a blocked control has -- the hint layer stands
+       down while a reason is set, so that the two do not draw over each other
+       -- which means reaching one by keyboard has to answer as hovering does.
+       A natively disabled control cannot take focus; one held by aria-disabled
+       can, and used to be the case this surface never saw. */
+    doc.addEventListener('focusin', show, true);
     doc.addEventListener('pointerout', event => {
+      // The pointer leaving the window reports no element to have moved to.
+      if (!event.relatedTarget) pointerAt = null;
       if (event.target?.closest?.('[data-disabled-reason]')) hide();
     }, true);
     // A reason is about a moment: once the author acts, moves on, or the

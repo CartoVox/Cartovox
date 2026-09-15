@@ -9,6 +9,12 @@ index.html rather than a fixture so that stays honest.
 
 The first-run half -- the note standing, still linked by aria-describedby --
 is asserted in tests/e2e/test_create_flow.py.
+
+This file also pins what happens when a folded note and a disabled reason want
+the same control at the same time: the reason wins until the control returns.
+Because that is a question about which tooltip a reader actually sees, the
+tests below hover and focus for real and read both tooltips at once. Asserting
+attributes alone is what let the two of them share a screen unnoticed.
 """
 import re
 from pathlib import Path
@@ -58,33 +64,128 @@ def test_the_search_consequence_becomes_the_buttons_own_tooltip(page):
         "#candidate-search-consequence", "class")
 
 
-def test_a_folded_note_keeps_the_tooltip_through_disable_and_enable(page):
-    """A control explained by a note is never left stranded by being disabled.
+def wire_disabled_explanations(page):
+    """The two modules as index.html loads them, with app.js's startup call.
 
-    Its own words are what the tooltip shows throughout. The disabled reason
-    reaches aria-description, but not the tooltip: a folded note outranks a
-    native title, and interaction-state writes its reason as a title. That
-    ranking is long-standing rather than chosen for this case, and it means a
-    sighted reader hovering a disabled control of this kind is told what the
-    control does rather than why they cannot use it. Recorded here so that
-    changing it is a decision rather than an accident.
+    Without that call there is no reason tooltip to yield to, and a test can
+    conclude the reason never reaches the screen when in fact it does.
     """
     page.add_script_tag(content=(ROOT / "web/formatting.js").read_text())
     page.add_script_tag(content=(ROOT / "web/interaction-state.js").read_text())
     page.wait_for_function("() => window.AtlasInteractionState")
+    page.evaluate("() => AtlasInteractionState.setupDisabledExplanations(document)")
+    page.wait_for_timeout(SETTLE_MS)
+
+
+def speaking(page):
+    """Which tooltip is on screen, by the classes the two modules own.
+
+    Asserting on rendered visibility would measure the stylesheets, which this
+    page deliberately does without.
+    """
+    return page.evaluate("""() => {
+      const hint = document.getElementById('ui-tip');
+      const reason = document.getElementById('disabled-action-tooltip');
+      return {
+        hint: hint && hint.classList.contains('is-visible') ? hint.textContent : null,
+        reason: reason && !reason.classList.contains('hidden') ? reason.textContent : null,
+      };
+    }""")
+
+
+def hover(page, selector):
+    """Settle the scroll before pointing, the way a reader arrives at a control.
+
+    A scroll dismisses the tip that is pending, so hovering something below the
+    fold in one motion measures the scroll rather than the hover.
+    """
+    page.eval_on_selector(selector, "el => el.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(SETTLE_MS)
+    page.hover(selector)
+    page.wait_for_timeout(SETTLE_MS)
+    return speaking(page)
+
+
+def test_a_disabled_reason_outranks_the_folded_note_until_the_control_returns(page):
+    """A blocker is more urgent than a description, and it is temporary.
+
+    While the control cannot be used, the reason speaks and the folded note
+    waits; when the control comes back, so do its own words. The note is never
+    taken off the control, only kept off the screen, which is what makes the
+    second half free.
+
+    This replaces a test that pinned the opposite ranking -- the note winning,
+    because interaction-state writes its reason as a native title and a folded
+    note outranks one. That ranking was long-standing rather than chosen, and
+    it was never only a ranking: both tooltips anchor to the same rectangle, so
+    the hint layer's tip (z-index 1000) was drawn over the reason's (z-index
+    220) rather than instead of it, covering about two thirds of it including
+    all of its text. Yielding is what un-covers it.
+    """
+    wire_disabled_explanations(page)
     own = page.get_attribute("#btn-roll-batch", "data-tip")
+    assert "no world is saved" in own
+
+    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
+
+    page.mouse.move(0, 0)
+    page.evaluate(
+        "() => AtlasInteractionState.setDisabled("
+        "document.getElementById('btn-roll-batch'), true, 'Describe a world first.')")
+    page.wait_for_timeout(SETTLE_MS)
+    assert hover(page, "#btn-roll-batch") == {
+        "hint": None, "reason": "Describe a world first."}
+    # Folded, not cut: the note is still the control's own tooltip text, and
+    # assistive technology is told the reason as it always was.
+    assert page.get_attribute("#btn-roll-batch", "data-tip") == own
+    assert page.get_attribute(
+        "#btn-roll-batch", "aria-description") == "Describe a world first."
+
+    page.mouse.move(0, 0)
+    page.evaluate(
+        "() => AtlasInteractionState.setDisabled("
+        "document.getElementById('btn-roll-batch'), false)")
+    page.wait_for_timeout(SETTLE_MS)
+    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
+    assert page.get_attribute("#btn-roll-batch", "aria-description") is None
+
+
+def test_the_handover_happens_under_a_pointer_that_never_moved(page):
+    """A control can be blocked while the reader is already resting on it.
+
+    The pointer entered while the control still worked, so no further
+    pointerover will fire: whatever is on screen at that moment is what stays
+    there. The description has to leave and the reason has to arrive without
+    the reader doing anything, or they are left with the wrong answer, or none.
+    """
+    wire_disabled_explanations(page)
+    own = page.get_attribute("#btn-roll-batch", "data-tip")
+    assert hover(page, "#btn-roll-batch") == {"hint": own, "reason": None}
 
     page.evaluate(
         "() => AtlasInteractionState.setDisabled("
         "document.getElementById('btn-roll-batch'), true, 'Describe a world first.')")
     page.wait_for_timeout(SETTLE_MS)
-    assert page.get_attribute("#btn-roll-batch", "data-tip") == own
-    assert page.get_attribute(
-        "#btn-roll-batch", "aria-description") == "Describe a world first."
+    assert speaking(page) == {"hint": None, "reason": "Describe a world first."}
 
-    page.evaluate(
-        "() => AtlasInteractionState.setDisabled("
-        "document.getElementById('btn-roll-batch'), false)")
+
+def test_a_blocked_control_reached_by_keyboard_is_told_why(page):
+    """Focus has to answer as hovering does, now that the hint layer stands down.
+
+    A natively disabled control cannot take focus at all, so this is the whole
+    of the keyboard case: `#btn-open-current-map` is an anchor the page ships
+    already held by aria-disabled, and the reason tooltip used to answer only
+    the pointer.
+    """
+    wire_disabled_explanations(page)
+    reason = page.get_attribute("#btn-open-current-map", "data-disabled-reason")
+    assert "Open a saved world" in reason
+
+    # Settle the scroll first: a scroll dismisses this tooltip too, so focusing
+    # something below the fold in one motion measures the scroll.
+    page.eval_on_selector(
+        "#btn-open-current-map", "el => el.scrollIntoView({block: 'center'})")
     page.wait_for_timeout(SETTLE_MS)
-    assert page.get_attribute("#btn-roll-batch", "data-tip") == own
-    assert page.get_attribute("#btn-roll-batch", "aria-description") is None
+    page.focus("#btn-open-current-map")
+    page.wait_for_timeout(SETTLE_MS)
+    assert speaking(page) == {"hint": None, "reason": reason}

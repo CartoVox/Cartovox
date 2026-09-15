@@ -16,7 +16,14 @@
    Notes that carry live state (`aria-live`, `role="status"`, `role="alert"`)
    are never folded, nor is anything that opts out with `data-keep-note`.
    A note the module cannot find a label for is left standing: losing an
-   explanation is worse than showing one. */
+   explanation is worse than showing one.
+
+   One control, one tooltip. A control that cannot be used carries the reason
+   in `data-disabled-reason`, and interaction-state gives that reason a tip of
+   its own. This module stays silent for as long as the reason stands: what a
+   control does matters less than why it will not, and the two tips are drawn
+   from the same rectangle, so the one on top is not ranked above the other,
+   it covers it. The words come back when the control does. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -198,6 +205,29 @@
       return (element.getAttribute('data-tip') || '').trim();
     }
 
+    /* Why a control cannot be used right now, if interaction-state has said
+       so. A blocker outranks a description: it is the more urgent of the two
+       and it is temporary, so the control's own words are not lost, only
+       waiting. See yieldsToReason. */
+    function disabledReason(element) {
+      return (element.getAttribute?.('data-disabled-reason') || '').trim();
+    }
+
+    /* Whether this tip should stay down. A reason has a tooltip of its own,
+       anchored to the same control and drawn from the same rectangle -- and
+       ours is the higher layer, so showing both does not rank them, it hides
+       the reason behind the description.
+
+       An empty reason is not a reason: yielding to one would leave the control
+       saying nothing at all. A mark never yields either. It is not a control
+       with a reason to give, it is the affordance that gives reasons, and a
+       mute one is a dead end; interaction-state spares it today by reading
+       `.disabled` rather than `:disabled`, which a mark inside a disabled
+       fieldset matches, so this keeps it spared if that ever changes. */
+    function yieldsToReason(element) {
+      return !element.classList.contains('hint-mark') && Boolean(disabledReason(element));
+    }
+
     function place(element) {
       const box = element.getBoundingClientRect();
       const width = tip.offsetWidth;
@@ -214,6 +244,7 @@
     }
 
     function showTip(element, immediate) {
+      if (yieldsToReason(element)) return;
       const text = tipTextFor(element);
       if (!text) return;
       win.clearTimeout(tipTimer);
@@ -302,6 +333,10 @@
     function ownerStillVisible() {
       if (!tipOwner) return;
       if (!tipOwner.isConnected || !tipOwner.getClientRects().length) hideTip();
+      /* The pointer can be resting on a control at the moment it becomes
+         unavailable -- a run starts, a selection empties. The tip that is
+         already on screen has to leave for the reason arriving behind it. */
+      else if (yieldsToReason(tipOwner)) hideTip();
     }
 
     function onKey(event) {
@@ -481,7 +516,7 @@
           subtree: true,
           characterData: true,
           attributes: true,
-          attributeFilter: ['title', 'class', 'hidden'],
+          attributeFilter: ['title', 'class', 'hidden', 'data-disabled-reason'],
         });
       }
     }
