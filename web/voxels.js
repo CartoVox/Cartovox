@@ -135,11 +135,43 @@
       const up = new T.Vector3().crossVectors(direction, right);
       camera.lookAt(target.clone().addScaledVector(up, lookOffset));
       camera.updateMatrixWorld();
+      updateCompass();
+    }
+    /* Where north is on screen, and on the globe where you are looking.
+       A landscape camera has a heading, so the arrow turns with it. The
+       planet camera has none: its up vector is the planet's own axis, so the
+       pole projects straight above the centre at every angle and the arrow
+       cannot move however far the globe is dragged -- which read as a frozen
+       compass. North is genuinely up there, so the globe says so once and
+       spends the indicator on the thing dragging does change: the place at
+       the centre of the view. */
+    function updateCompass() {
+      const arrow = $('north-arrow'), readout = $('view-centre');
+      if (!arrow || !camera || !target) return;
+      if (isPlanet()) {
+        arrow.style.transform = 'rotate(0deg)';
+        const direction = camera.position.clone().sub(target).normalize();
+        const latitude = Math.asin(Math.max(-1, Math.min(1, direction.y))) * 180 / Math.PI;
+        // The same sphere the mesh is built on: longitude runs east from the
+        // sheet's centre column, which is +Z. See terrain-geometry's `direction`.
+        const longitude = Math.atan2(direction.x, direction.z) * 180 / Math.PI;
+        if (readout) {
+          // Within a degree of the axis -- where the Top view preset parks,
+          // against its own 0.86° clamp -- every meridian is underfoot and a
+          // longitude would be invented from which way the camera drifted.
+          readout.textContent = Math.abs(latitude) >= 89
+            ? `over the ${latitude > 0 ? 'north' : 'south'} pole`
+            : `${Math.abs(latitude).toFixed(0)}°${latitude >= 0 ? 'N' : 'S'} `
+              + `${Math.abs(longitude).toFixed(0)}°${longitude >= 0 ? 'E' : 'W'}`;
+        }
+        return;
+      }
       // Project geographic north into the camera's screen plane.
-      const northPoint = (isPlanet() ? new T.Vector3(0, meshData.radius, 0) : target.clone().add(new T.Vector3(0, 0, -10))).project(camera);
+      const northPoint = target.clone().add(new T.Vector3(0, 0, -10)).project(camera);
       const center = target.clone().project(camera);
       const northAngle = Math.atan2(northPoint.x - center.x, northPoint.y - center.y);
-      $('north-arrow').style.transform = `rotate(${northAngle * 180 / Math.PI}deg)`;
+      arrow.style.transform = `rotate(${northAngle * 180 / Math.PI}deg)`;
+      if (readout) readout.textContent = '';
     }
     function resize() {
       if (!renderer || !stage.clientWidth || !stage.clientHeight) return;
@@ -161,7 +193,7 @@
       $('surface-note').textContent = planet ? 'A complete globe. Inspect a place, then explore its region as a landscape.'
         : voxel ? 'Fine, stepped relief with softly lit faces. Height step controls the terraces.'
         : 'Continuous slopes and blended natural colors on a rectangular relief model.';
-      $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
+      $('controls-help').textContent = `Drag or arrow keys to orbit · ${planet ? 'right-drag also rotates the globe · north stays up, and the compass reads the centre of the view' : 'right-drag or Shift-drag to pan'} · scroll or +/− to zoom · pinch to zoom · Enter inspects center · Home resets`;
     }
     function geometryEstimate(cells) {
       // Bytes per cell of GPU/worker geometry: continuous surfaces share

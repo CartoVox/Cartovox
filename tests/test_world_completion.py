@@ -125,7 +125,105 @@ def test_resized_transparent_placement_never_reinterprets_the_confirmed_water(fi
     assert (coverage & ~result.land).sum() > coverage.sum() * 0.7
 
 
-@pytest.mark.parametrize("options", [{"completion_fill": "invalid"}, {"coverage_fraction": float("nan")}])
+@pytest.mark.parametrize("options", [
+    {"completion_fill": "invalid"},
+    {"coverage_fraction": float("nan")},
+    {"ocean_margin": float("nan")},
+])
 def test_invalid_placement_is_rejected(options):
     with pytest.raises(ValueError):
         prepare_generation(drawing(), kind="land-water", complete_world=True, **options)
+
+
+def test_trimming_the_sheets_own_ocean_spends_the_map_width_on_land():
+    """The width control resizes the sheet; the trim decides what is in it.
+
+    A drawn continent floats in the author's own painted sea, so at a fixed
+    map width most of the world they buy is that sea. Keeping less of it must
+    put more land on the planet, monotonically, and must leave the coastline
+    itself alone.
+    """
+    shares, removed = [], []
+    for margin in (1.0, 0.75, 0.5, 0.25, 0.0):
+        seen = inspect(drawing(), kind="land-water", complete_world=True,
+                       coverage_fraction=0.4, ocean_margin=margin)
+        shares.append(seen["placement"]["imported_land_fraction"])
+        removed.append(seen["placement"]["ocean_trim"]["water_removed"])
+        # The reading of the sheet itself never moves: only its framing does.
+        assert seen["after"]["land_share"] == pytest.approx(
+            inspect(drawing(), kind="land-water")["after"]["land_share"])
+    assert shares == sorted(shares), shares
+    assert shares[-1] > shares[0] * 2
+    assert removed[0] == 0.0 and removed[-1] > 0.85
+    assert removed == sorted(removed)
+
+
+def test_the_trimmed_sheet_is_what_generation_receives():
+    """The preview's trim is the prepared foundation's trim, cell for cell."""
+    seen = inspect(drawing(), kind="land-water", complete_world=True,
+                   coverage_fraction=0.4, ocean_margin=0.2, centre_latitude=20)
+    prepared = prepare_generation(drawing(), kind="land-water", complete_world=True,
+                                  coverage_fraction=0.4, ocean_margin=0.2,
+                                  centre_latitude=20)
+    pixels = np.asarray(Image.open(io.BytesIO(prepared["data"])))
+    mask = (pixels[..., 0] > 127) & (pixels[..., 3] > 127)
+    weights = np.cos(np.pi * ((np.arange(512) + 0.5) / 512 - 0.5))[:, None]
+    share = float((mask * weights).sum() / (weights.sum() * 1024))
+    assert seen["placement"]["imported_land_fraction"] == pytest.approx(share, abs=1e-6)
+    trim = prepared["report"]["world_completion"]["ocean_trim"]
+    assert trim["applied"] and trim["ocean_margin"] == 0.2
+    assert "water was trimmed away" in prepared["report"]["world_completion"]["outside_import"]
+    # An untrimmed import says so rather than claiming a trim of nothing.
+    plain = prepare_generation(drawing(), kind="land-water", complete_world=True,
+                               coverage_fraction=0.4)
+    assert plain["report"]["world_completion"]["ocean_trim"]["applied"] is False
+    assert "trimmed" not in plain["report"]["world_completion"]["outside_import"]
+
+
+def test_a_target_share_of_the_planet_resolves_to_the_width_that_reaches_it():
+    """Authors ask "how big is my continent"; the solver answers in widths."""
+    from world.import_workshop import MIN_COVERAGE_FRACTION
+
+    for target in (0.01, 0.03, 0.06):
+        seen = inspect(drawing(), kind="land-water", complete_world=True,
+                       target_land_fraction=target)
+        assert seen["placement"]["imported_land_fraction"] == pytest.approx(
+            target, rel=0.02)
+        # The resolved width is reported, so the control can follow it.
+        resolved = seen["placement"]["requested_longitude_fraction"]
+        assert MIN_COVERAGE_FRACTION <= resolved <= seen["placement"]["max_coverage_fraction"]
+        echoed = inspect(drawing(), kind="land-water", complete_world=True,
+                         coverage_fraction=resolved)
+        assert echoed["placement"]["imported_land_fraction"] == pytest.approx(
+            seen["placement"]["imported_land_fraction"], abs=1e-6)
+
+
+def test_an_unreachable_share_stops_at_the_reach_it_reports():
+    seen = inspect(drawing(), kind="land-water", complete_world=True,
+                   target_land_fraction=0.9)
+    low, high = seen["placement"]["land_fraction_reach"]
+    assert low < high < 0.9
+    assert seen["placement"]["imported_land_fraction"] == pytest.approx(high, abs=1e-6)
+    # Trimming the ocean raises the ceiling rather than leaving it stuck.
+    trimmed = inspect(drawing(), kind="land-water", complete_world=True,
+                      target_land_fraction=0.9, ocean_margin=0.0)
+    assert trimmed["placement"]["land_fraction_reach"][1] > high
+
+
+def test_the_width_control_stops_where_the_pole_ceiling_does():
+    """Past the ceiling the old control moved and the world did not change."""
+    from world.import_workshop import max_coverage_fraction
+
+    ceiling = max_coverage_fraction((128, 256))
+    assert 0.05 < ceiling <= 0.90
+    at_ceiling, past_ceiling = (
+        inspect(drawing(), kind="land-water", complete_world=True,
+                coverage_fraction=fraction)["placement"]
+        for fraction in (ceiling, 0.90))
+    assert past_ceiling["requested_longitude_fraction"] == pytest.approx(
+        at_ceiling["requested_longitude_fraction"])
+    assert past_ceiling["imported_land_fraction"] == pytest.approx(
+        at_ceiling["imported_land_fraction"])
+    # A tall sheet is capped; a 2:1 sheet is not.
+    assert max_coverage_fraction((256, 256)) < max_coverage_fraction((128, 256))
+    assert max_coverage_fraction((128, 256)) == pytest.approx(0.86)

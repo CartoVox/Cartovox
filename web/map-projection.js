@@ -191,11 +191,44 @@
   /* The projection the open sheet is drawn in: set by the catalogue when a
      view is shown, read by every overlay and pointer conversion. */
   let active = 'equirectangular';
+  /* Which longitude sits at the middle of the sheet. A world map is a
+     cylinder cut open somewhere, and where it is cut is a choice, not a
+     fact: a continent that straddles the cut is drawn in two halves at
+     opposite edges and cannot be looked at. Turning the cylinder moves the
+     cut. Every overlay already asks this module where a degree lands, so
+     they all turn with it. */
+  let centre = 0;
+
+  function wrapLongitude(value) {
+    const lon = Number(value) || 0;
+    return ((lon + 180) % 360 + 360) % 360 - 180;
+  }
+
   function setActive(id) { active = normalise(id); return active; }
   function activeId() { return active; }
-  function isActive() { return active !== 'equirectangular'; }
-  function activeToFraction(lon, lat) { return toFraction(active, lon, lat); }
-  function activeFromFraction(fx, fy) { return fromFraction(active, fx, fy); }
+  function setCentre(lon) { centre = wrapLongitude(lon); return centre; }
+  function centreLongitude() { return centre; }
+  /* Only a plain equirectangular sheet is a cylinder you can turn: its left
+     and right edges are the same meridian, so it tiles. Robinson, Mollweide
+     and the double disk have shaped edges and a turned one would tear. */
+  function canTurn() { return active === 'equirectangular'; }
+  /* The idle map HUD says the sheet turns, because nothing else does: a
+     gesture nobody knows about is a gesture nobody uses. */
+  function turnHint(text) {
+    if (centre) {
+      const degrees = Math.round(Math.abs(centre));
+      return `${degrees}°${centre > 0 ? 'E' : 'W'} at the centre · ${text}`;
+    }
+    return `${text} · drag or scroll sideways to turn the world`;
+  }
+  function isActive() { return active !== 'equirectangular' || centre !== 0; }
+  function activeToFraction(lon, lat) {
+    return toFraction(active, Number(lon) - centre, lat);
+  }
+  function activeFromFraction(fx, fy) {
+    const point = fromFraction(active, fx, fy);
+    return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
+  }
   function describe(id) {
     const projection = normalise(id);
     return { id: projection, ...PROJECTIONS[projection] };
@@ -204,5 +237,6 @@
   return {
     PROJECTIONS, IDS, normalise, toFraction, fromFraction, describe,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
+    setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
   };
 }));

@@ -26,7 +26,7 @@
   const SELECTION_DEBOUNCE_MS = 150;
 
   function create(ctx) {
-    const { view, editor, ids, hub, deps, el, listen } = ctx;
+    const { view, editor, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction, schedule, cancel, focusMap } = deps;
     const api = (...args) => hub.api(...args);
     const manuscriptUrl = (...args) => hub.manuscriptUrl(...args);
@@ -63,8 +63,12 @@
     // What the chapter holds
     // ------------------------------------------------------------------
 
+    // One shared empty list, so an unscened chapter still matches the
+    // memo in chapterScenes rather than splitting the text again.
+    const NO_SCENES = Object.freeze([]);
+
     function metadata() {
-      return Array.isArray(view.chapter?.scenes) ? view.chapter.scenes : [];
+      return Array.isArray(view.chapter?.scenes) ? view.chapter.scenes : NO_SCENES;
     }
 
     function scenes() {
@@ -205,9 +209,9 @@
     function renderPlaceResults() {
       const list = el(ids.scenePlaceResults);
       if (!list) return;
-      if (!placeRows.length) { list.innerHTML = ''; list.classList?.add?.('hidden'); return; }
-      list.innerHTML = placeRows.map(row =>
-        `<li><button type="button" role="option" data-place-id="${escapeHtml(row.gazetteerId || '')}" data-place-name="${escapeHtml(row.title)}">${escapeHtml(row.title)}<span>${escapeHtml(row.kindLabel || row.kind || '')}</span></button></li>`).join('');
+      if (!placeRows.length) { setHtml(list, ''); list.classList?.add?.('hidden'); return; }
+      setHtml(list, placeRows.map(row =>
+        `<li><button type="button" role="option" data-place-id="${escapeHtml(row.gazetteerId || '')}" data-place-name="${escapeHtml(row.title)}">${escapeHtml(row.title)}<span>${escapeHtml(row.kindLabel || row.kind || '')}</span></button></li>`).join(''));
       list.classList?.remove?.('hidden');
     }
 
@@ -295,13 +299,13 @@
       if (!box) return;
       const scene = selectedScene();
       if (!scene || !contextParams()) {
-        box.innerHTML = scene ? '<p class="ms-world-note">Pick a place from the world to see its weather, daylight, season and people on the scene\'s day.</p>' : '';
+        setHtml(box, scene ? '<p class="ms-world-note">Pick a place from the world to see its weather, daylight, season and people on the scene\'s day.</p>' : '');
         return;
       }
-      if (context.busy) { box.innerHTML = '<p class="ms-world-note">Asking the world…</p>'; return; }
-      if (context.error) { box.innerHTML = `<p class="ms-world-note is-error">${escapeHtml(context.error)}</p>`; return; }
+      if (context.busy) { setHtml(box, '<p class="ms-world-note">Asking the world…</p>'); return; }
+      if (context.error) { setHtml(box, `<p class="ms-world-note is-error">${escapeHtml(context.error)}</p>`); return; }
       const data = context.data;
-      if (!data) { box.innerHTML = ''; return; }
+      if (!data) { setHtml(box, ''); return; }
       const parts = [];
       parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>
         <span class="ms-world-tools">
@@ -339,7 +343,7 @@
         parts.push(`<div class="ms-world-group"><h5>Insert as prose</h5><ul class="ms-world-prose">${data.prose.map((line, index) =>
           `<li><span>${escapeHtml(line)}</span><button type="button" class="btn btn-ghost btn-sm" data-world-insert="${index}" title="Insert this sentence at the cursor">Insert</button></li>`).join('')}</ul></div>`);
       }
-      box.innerHTML = parts.join('');
+      setHtml(box, parts.join(''));
     }
 
     async function insertSceneMap(entryId) {
@@ -462,7 +466,7 @@
       const selected = selectedScene();
       if (selected && view.sceneId !== selected.id) view.sceneId = selected.id;
       if (list) {
-        list.innerHTML = rows.length ? rows.map((scene, index) =>
+        setHtml(list, rows.length ? rows.map((scene, index) =>
           `<li class="ms-scene-row${scene.id === view.sceneId ? ' active' : ''}">
             <button type="button" class="manuscript-scene" data-scene-jump="${index}" aria-current="${scene.id === view.sceneId ? 'true' : 'false'}">
               <strong>${escapeHtml(sceneLabel(scene, index))}</strong>
@@ -473,7 +477,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-scene-move="1" data-scene-id="${escapeHtml(scene.id)}" title="Move this scene down"${index === rows.length - 1 ? ' disabled' : ''}>▼</button>
             </span>
           </li>`).join('')
-          : '<li class="manuscript-scene-empty">One scene so far. Add a scene break where the next one begins.</li>';
+          : '<li class="manuscript-scene-empty">One scene so far. Add a scene break where the next one begins.</li>');
       }
       const form = el(ids.sceneForm);
       if (form) form.classList?.toggle?.('hidden', !selected);

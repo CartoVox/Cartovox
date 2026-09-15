@@ -21,7 +21,12 @@
 
   function create(ctx) {
     const { view, linkMenu, editor, ids, hub, deps, el, listen } = ctx;
-    const { document, escapeHtml, announceInteraction, requestConfirmation, editorKit } = deps;
+    const { document, escapeHtml, announceInteraction, requestConfirmation, editorKit,
+            schedule, cancel } = deps;
+    // How long the lenses wait after the last edit before they redraw. Until
+    // then the marks already on screen are carried along with the text, so
+    // typing never pays for a pass over the whole chapter.
+    const LENS_SETTLE_MS = 200;
 
     const handleTextChange = (...args) => hub.handleTextChange(...args);
     const onInput = (...args) => hub.onInput(...args);
@@ -272,11 +277,28 @@
         });
         return kit.DecorationSet.create(doc, rows);
       }
+      /* Redrawing the lenses reads every paragraph of the chapter, which is
+         far too much to do between two keystrokes. An edit therefore carries
+         the existing marks along with the text it moved, and the real pass
+         waits for the author to pause. */
+      let lensTimer = null;
+      function scheduleLensRebuild() {
+        if (lensTimer) cancel(lensTimer);
+        lensTimer = schedule(() => {
+          lensTimer = null;
+          if (editorView) editorView.dispatch(editorView.state.tr.setMeta(lensKey, true));
+        }, LENS_SETTLE_MS);
+      }
       const lensPlugin = new kit.Plugin({
         key: lensKey,
         state: {
           init: (_, editorState) => lensDecorations(editorState.doc),
-          apply: (tr, old, _oldState, newState) => (tr.docChanged || tr.getMeta(lensKey) || (tr.selectionSet && hub.focusActive && hub.focusActive())) ? lensDecorations(newState.doc) : old,
+          apply: (tr, old, _oldState, newState) => {
+            if (tr.getMeta(lensKey)) return lensDecorations(newState.doc);
+            if (tr.docChanged) { scheduleLensRebuild(); return old.map(tr.mapping, tr.doc); }
+            if (tr.selectionSet && hub.focusActive && hub.focusActive()) { scheduleLensRebuild(); return old; }
+            return old;
+          },
         },
         props: {
           decorations: editorState => lensKey.getState(editorState),
@@ -406,8 +428,22 @@
       }
 
       /* Typewriter scrolling: after a keystroke the line being written sits
-         at the middle of the pane, never along its bottom edge. */
+         at the middle of the pane, never along its bottom edge.
+
+         Measuring the caret forces the browser to lay the chapter out, so it
+         waits for the frame that is about to be drawn anyway rather than
+         interrupting the keystroke that asked for it. */
+      let caretPending = false;
       function keepCaretMidScreen() {
+        const frame = typeof globalThis !== 'undefined' && typeof globalThis.requestAnimationFrame === 'function'
+          ? globalThis.requestAnimationFrame : null;
+        if (!frame) { alignCaret(); return; }
+        if (caretPending) return;
+        caretPending = true;
+        frame(() => { caretPending = false; alignCaret(); });
+      }
+
+      function alignCaret() {
         const pane = el(ids.pane);
         if (!pane || typeof editorView.coordsAtPos !== 'function'
             || typeof pane.getBoundingClientRect !== 'function') return;
@@ -691,7 +727,10 @@
           editorView.focus();
           return applied;
         },
-        destroy() { editorView.destroy(); },
+        destroy() {
+          if (lensTimer) { cancel(lensTimer); lensTimer = null; }
+          editorView.destroy();
+        },
       };
     }
 

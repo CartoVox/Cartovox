@@ -34,7 +34,7 @@ import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 SCHEMA_VERSION = 1
 
@@ -54,6 +54,21 @@ MAX_SOURCE_PIXELS = 80_000_000
 
 #: Compatibility floor. Installed/browser clients receive a disk-aware limit.
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
+
+#: How much of a map's own painted ocean is carried onto the world by
+#: default: all of it. The author's sheet is placed as they drew it until
+#: they ask for the water around their coast to be trimmed away.
+DEFAULT_OCEAN_MARGIN = 1.0
+
+#: The map width the placement controls can span, as a fraction of the world.
+MIN_COVERAGE_FRACTION = 0.05
+MAX_COVERAGE_FRACTION = 0.90
+
+#: The global canvas a region is placed on, and how much of its height a
+#: placed map may occupy: a sheet stretched to the poles is a sheet whose
+#: top row has become a point.
+CANVAS_SHAPE = (512, 1024)
+MAX_CANVAS_HEIGHT_SHARE = 0.86
 
 SUPPORTED_SOURCE_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
@@ -807,10 +822,55 @@ def _land_for_kind(cleaned: Mapping[str, Any], kind: str,
                    else "explicit land and water mask")}
 
 
+#: What to do with the rivers drawn on an imported map.
+#:
+#: `author`    -- keep them: the world is cut to carry the lines as drawn.
+#: `generated` -- lift them out of the coastline, then let the simulation
+#:                decide where water runs. The lines are still recorded, so
+#:                the world can say how close its own rivers came to them.
+#: `water`     -- they are not rivers. The blue stays water in the coastline,
+#:                which is right for a map whose narrow blue is straits and
+#:                fjords rather than a river system.
+RIVER_MODES = ("author", "generated", "water")
+DEFAULT_RIVER_MODE = "author"
+
+
+def river_mode(value: Any) -> str:
+    """One of RIVER_MODES, from whatever the client or a recipe supplied."""
+    if value is True or value is None:
+        return DEFAULT_RIVER_MODE
+    if value is False:
+        return "water"
+    text = str(value).strip().lower()
+    return text if text in RIVER_MODES else DEFAULT_RIVER_MODE
+
+
+def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
+                    mode: Any = DEFAULT_RIVER_MODE
+                    ) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """The rivers drawn on the sheet, and the coastline with them filled in.
+
+    Returns the repaired land mask first, because that is the part every
+    later step depends on, and it is the part both river modes share: a river
+    left in the coastline is a sea-level inlet through the middle of the
+    author's continent whether or not they want that river simulated.
+    """
+    from . import map_rivers
+    mode = river_mode(mode)
+    if mode == "water":
+        return np.asarray(land, dtype=bool), {
+            "mode": "water", "enabled": False, "count": 0, "rivers": []}
+    reading = map_rivers.read_from_map(land, cleaned.get("rgb"))
+    return map_rivers.repaired_land(land, reading), {
+        "mode": mode, "enabled": True, "forced": mode == "author",
+        **map_rivers.json_safe(reading)}
+
+
 def preview(source: Mapping[str, Any],
             operations: Sequence[Mapping[str, Any]] = (),
             *, kind: str = "", sea_level: float = 0.5,
             ocean_sensitivity: float = 0.22,
+            import_rivers: Any = DEFAULT_RIVER_MODE,
             width: int = PREVIEW_WIDTH,
             height: int = PREVIEW_HEIGHT) -> Dict[str, Any]:
     """What CartoVox would read from this file, before it builds anything.
@@ -829,6 +889,8 @@ def preview(source: Mapping[str, Any],
     trace_land, interpretation, despeckled = _confirmed_land(
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
+    trace_land, river_reading = read_map_rivers(
+        cleaned, trace_land, import_rivers)
     before_land, _before_diagnostics = _land_for_kind(
         source, resolved_kind, sea_level, ocean_sensitivity, (),
         auto_mask=kind in ("", "auto"))
@@ -867,6 +929,7 @@ def preview(source: Mapping[str, Any],
             "landmasses": _landmass_count(land),
         },
         "drainage": drainage,
+        "map_rivers": river_reading,
         "land_mask": land,
         "_trace_land": trace_land,
         "elevation": elevation,
@@ -1182,6 +1245,9 @@ def inspect(data: bytes, filename: str = "",
             coverage_fraction: float = 0.68,
             centre_latitude: float = 0.0,
             completion_fill: str = "generated",
+            ocean_margin: float = DEFAULT_OCEAN_MARGIN,
+            target_land_fraction: Optional[float] = None,
+            import_rivers: Any = DEFAULT_RIVER_MODE,
             crop_frame: bool = True) -> Dict[str, Any]:
     """The whole bench in one call: read, clean, preview, and be honest.
 
@@ -1192,7 +1258,8 @@ def inspect(data: bytes, filename: str = "",
     source = read_source(
         data, filename, max_source_bytes=max_source_bytes, crop_frame=crop_frame)
     result = preview(source, operations, kind=kind, sea_level=sea_level,
-                     ocean_sensitivity=ocean_sensitivity)
+                     ocean_sensitivity=ocean_sensitivity,
+                     import_rivers=import_rivers)
     resolved = result["using_kind"]
     land = result.pop("land_mask")
     elevation = result.pop("elevation")
@@ -1219,7 +1286,8 @@ def inspect(data: bytes, filename: str = "",
     regional = (result["world_extent"]["suggested"] == "region"
                 if complete_world is None else bool(complete_world))
     result["placement"] = preview_world_placement(
-        trace_land, regional, coverage_fraction, centre_latitude, completion_fill)
+        trace_land, regional, coverage_fraction, centre_latitude,
+        completion_fill, ocean_margin, target_land_fraction)
     # The map's meaning, read from the cleaned colours and the confirmed
     # coastline at the reading size -- the same reading generation gets.
     cleaned = apply_operations(source, operations)
@@ -1228,6 +1296,9 @@ def inspect(data: bytes, filename: str = "",
             cleaned, resolved, sea_level, ocean_sensitivity, operations)
     else:
         confirmed = land
+    if result["map_rivers"].get("count"):
+        result["map_rivers"]["overlay_data_url"] = render_river_overlay(
+            result["map_rivers"], trace_land.shape)
     reading = read_map_meaning(cleaned, confirmed, resolved, legend)
     reading.pop("_class_index", None)
     result["reading"] = reading
@@ -1277,6 +1348,29 @@ def render_mask_data_url(land: np.ndarray) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def render_river_overlay(reading: Mapping[str, Any], shape,
+                         width: int = 720) -> str:
+    """The read river network, drawn over nothing, for the author to check.
+
+    A reading the author cannot see is a reading they cannot correct, and
+    this one rewrites their coastline: every line here was water on their
+    sheet and is ground on the world.
+    """
+    height, source_width = int(shape[0]), int(shape[1])
+    scale = width / max(source_width, 1)
+    plate = (width, max(1, int(round(height * scale))))
+    image = Image.new("RGBA", plate, (0, 0, 0, 0))
+    pen = ImageDraw.Draw(image)
+    for river in reading.get("rivers") or []:
+        points = [(fx * plate[0], fy * plate[1]) for fx, fy in river["points"]]
+        if len(points) >= 2:
+            pen.line(points, fill=(96, 176, 255, 235), width=2, joint="curve")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(
+        buffer.getvalue()).decode("ascii")
+
+
 def render_preview_data_url(result: Mapping[str, Any]) -> str:
     """Browser-ready preview without writing an author upload to disk."""
     buffer = io.BytesIO()
@@ -1286,23 +1380,118 @@ def render_preview_data_url(result: Mapping[str, Any]) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+def ocean_trim_box(land: np.ndarray, ocean_margin: float
+                   ) -> Optional[Tuple[float, float, float, float]]:
+    """The crop, in fractions of the sheet, that keeps ``ocean_margin`` water.
+
+    A region map is usually a continent adrift in the author's own painted
+    ocean, and that ocean is what the placement controls actually resize: at
+    a 66% map width, a sheet that is four-fifths water puts a continent on
+    the world barely a fifth as wide as the number suggests. This interpolates
+    between the land's bounding box (0.0, tight to the coast) and the whole
+    sheet (1.0, exactly what was uploaded), so the author can spend the map's
+    width on land instead of margin.
+
+    Returns ``None`` when nothing would be cropped.
+    """
+    margin = float(ocean_margin)
+    if not np.isfinite(margin):
+        raise ValueError("The ocean margin to keep must be a finite number")
+    keep = float(np.clip(margin, 0.0, 1.0))
+    if keep >= 1.0:
+        return None
+    mask = np.asarray(land, dtype=bool)
+    if not mask.any():
+        return None
+    height, width = mask.shape
+    rows = np.nonzero(mask.any(axis=1))[0]
+    cols = np.nonzero(mask.any(axis=0))[0]
+    top, bottom = rows[0] / height, (rows[-1] + 1) / height
+    left, right = cols[0] / width, (cols[-1] + 1) / width
+    # Each edge travels from the coast (keep 0) out to the sheet's own edge
+    # (keep 1), so the margin shrinks evenly on all four sides.
+    box = (float(top * (1.0 - keep)), float(left * (1.0 - keep)),
+           float(bottom + (1.0 - bottom) * keep),
+           float(right + (1.0 - right) * keep))
+    if box[2] - box[0] <= 0 or box[3] - box[1] <= 0:
+        return None
+    return box
+
+
+def max_coverage_fraction(shape: Sequence[int]) -> float:
+    """The widest this sheet can be placed before the pole ceiling caps it.
+
+    A tall sheet runs out of canvas height long before it runs out of width,
+    and the placement then scales the whole thing back down. Reporting the
+    real ceiling keeps the width control honest: every point on it moves the
+    world, and an author is told when their map is the thing setting the limit.
+    """
+    height = max(int(shape[0]), 1)
+    width = max(int(shape[1]), 1)
+    ceiling = (MAX_CANVAS_HEIGHT_SHARE * CANVAS_SHAPE[0] * width
+               / (height * CANVAS_SHAPE[1]))
+    return float(min(MAX_COVERAGE_FRACTION,
+                     max(MIN_COVERAGE_FRACTION, ceiling)))
+
+
+def _crop_to_box(array: np.ndarray,
+                 box: Optional[Tuple[float, float, float, float]]) -> np.ndarray:
+    """Crop any raster with a fractional box, at that raster's own size."""
+    if box is None:
+        return np.asarray(array)
+    source = np.asarray(array)
+    height, width = source.shape[:2]
+    top = max(0, min(height - 1, int(np.floor(box[0] * height))))
+    left = max(0, min(width - 1, int(np.floor(box[1] * width))))
+    bottom = max(top + 1, min(height, int(np.ceil(box[2] * height))))
+    right = max(left + 1, min(width, int(np.ceil(box[3] * width))))
+    return source[top:bottom, left:right]
+
+
+def ocean_trim_report(land: np.ndarray, ocean_margin: float) -> Dict[str, Any]:
+    """What the trim costs and buys, in the author's own numbers."""
+    mask = np.asarray(land, dtype=bool)
+    box = ocean_trim_box(mask, ocean_margin)
+    water = int((~mask).sum())
+    if box is None:
+        return {"ocean_margin": 1.0, "applied": False,
+                "water_share": round(float((~mask).mean()), 4),
+                "water_removed": 0.0, "sheet_kept": 1.0}
+    kept = _crop_to_box(mask, box)
+    kept_water = int((~kept).sum())
+    return {
+        "ocean_margin": round(float(np.clip(ocean_margin, 0.0, 1.0)), 4),
+        "applied": True,
+        "box": [round(float(v), 6) for v in box],
+        "water_share": round(float((~mask).mean()), 4),
+        "water_removed": round((water - kept_water) / water, 4) if water else 0.0,
+        "sheet_kept": round(kept.size / max(mask.size, 1), 4),
+    }
+
+
 def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
                            *, categorical: bool = False,
-                           centre_latitude: float = 0.0
+                           centre_latitude: float = 0.0,
+                           trim: Optional[Tuple[float, float, float, float]] = None
                            ) -> Tuple[np.ndarray, np.ndarray, Dict[str, Any]]:
     """Place one regional source on a 2:1 global canvas with a coverage mask.
 
     The source is centred on the meridian and on ``centre_latitude``, kept
     whole inside the canvas: an author who drew a northern kingdom can put
-    it in the north without its top row becoming the pole.
+    it in the north without its top row becoming the pole. ``trim`` crops the
+    sheet's own ocean margin first, so the width below buys land.
     """
-    source = np.asarray(array)
-    canvas_height, canvas_width = 512, 1024
-    fraction = float(np.clip(coverage_fraction, 0.05, 0.90))
+    source = _crop_to_box(array, trim)
+    canvas_height, canvas_width = CANVAS_SHAPE
+    # Never wider than the height ceiling allows: past that point every extra
+    # percent of width was quietly scaled straight back off, so the control
+    # moved and nothing on the world changed.
+    fraction = float(np.clip(coverage_fraction, MIN_COVERAGE_FRACTION,
+                             max_coverage_fraction(source.shape)))
     target_width = max(32, int(round(canvas_width * fraction)))
     target_height = max(16, int(round(
         target_width * source.shape[0] / max(source.shape[1], 1))))
-    maximum_height = int(round(canvas_height * 0.86))
+    maximum_height = int(round(canvas_height * MAX_CANVAS_HEIGHT_SHARE))
     if target_height > maximum_height:
         scale = maximum_height / target_height
         target_height = maximum_height
@@ -1328,6 +1517,8 @@ def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
     coverage = np.zeros((canvas_height, canvas_width), dtype=bool)
     coverage[top:top + target_height, left:left + target_width] = True
     return canvas, coverage, {
+        # Resolved, not merely asked for: this is the width actually used,
+        # after clipping and after any solve for a target land share.
         "requested_longitude_fraction": round(fraction, 3),
         "centre_latitude": round(latitude, 2),
         "placed_latitudes": [round(90.0 - (top + target_height) / canvas_height * 180.0, 2),
@@ -1337,25 +1528,107 @@ def _place_on_world_canvas(array: np.ndarray, coverage_fraction: float,
         "placed_bounds_pixels": [top, left, top + target_height,
                                   left + target_width],
         "imported_canvas_share": round(float(coverage.mean()), 4),
+        "source_trim_box": ([round(float(v), 6) for v in trim]
+                            if trim is not None else None),
     }
 
 
-def preview_world_placement(land, regional, fraction, latitude, fill):
+def _spherical_land_share(mask: np.ndarray) -> float:
+    """Land as a share of the globe, weighted by each row's true width."""
+    mask = np.asarray(mask, dtype=bool)
+    weights = np.cos(np.pi * ((np.arange(mask.shape[0]) + 0.5) / mask.shape[0] - 0.5))
+    return float((mask * weights[:, None]).sum()
+                 / (weights.sum() * mask.shape[1]))
+
+
+def coverage_ceiling(land, trim: Optional[Tuple[float, float, float, float]] = None
+                     ) -> float:
+    """The widest this map can be placed, after any ocean trim reshapes it."""
+    return max_coverage_fraction(_crop_to_box(land, trim).shape)
+
+
+def land_share_reach(land, latitude: float = 0.0, *,
+                     trim: Optional[Tuple[float, float, float, float]] = None
+                     ) -> Tuple[float, float]:
+    """The smallest and largest share of the planet this map's land can be."""
+    return (
+        _spherical_land_share(_place_on_world_canvas(
+            land, MIN_COVERAGE_FRACTION, categorical=True,
+            centre_latitude=latitude, trim=trim)[0]),
+        _spherical_land_share(_place_on_world_canvas(
+            land, coverage_ceiling(land, trim), categorical=True,
+            centre_latitude=latitude, trim=trim)[0]),
+    )
+
+
+def solve_coverage_fraction(land, target_land_fraction: float,
+                            latitude: float = 0.0, *,
+                            trim: Optional[Tuple[float, float, float, float]] = None,
+                            steps: int = 24) -> float:
+    """The map width whose placed land covers ``target_land_fraction`` of the planet.
+
+    Authors think in "my continent is a twentieth of this world", not in "my
+    sheet is 43% of the world's width" -- and the two are not the same number,
+    because the sheet carries its own ocean and the poles carry less area than
+    the equator. Placed land grows monotonically with width, so a bisection on
+    the real placement gives the width that answers the author's question
+    exactly, rather than an estimate that the preview then contradicts.
+    """
+    target = float(target_land_fraction)
+    if not np.isfinite(target):
+        raise ValueError("A target land share must be a finite number")
+    target = float(np.clip(target, 0.0, 1.0))
+    low, high = MIN_COVERAGE_FRACTION, coverage_ceiling(land, trim)
+    if high <= low:
+        return low
+    if _spherical_land_share(_place_on_world_canvas(
+            land, low, categorical=True, centre_latitude=latitude,
+            trim=trim)[0]) >= target:
+        return low
+    if _spherical_land_share(_place_on_world_canvas(
+            land, high, categorical=True, centre_latitude=latitude,
+            trim=trim)[0]) <= target:
+        return high
+    for _step in range(max(1, int(steps))):
+        middle = (low + high) / 2.0
+        share = _spherical_land_share(_place_on_world_canvas(
+            land, middle, categorical=True, centre_latitude=latitude,
+            trim=trim)[0])
+        if share < target:
+            low = middle
+        else:
+            high = middle
+        if high - low < 5e-4:
+            break
+    return round((low + high) / 2.0, 3)
+
+
+def preview_world_placement(land, regional, fraction, latitude, fill,
+                            ocean_margin: float = DEFAULT_OCEAN_MARGIN,
+                            target_land_fraction: Optional[float] = None):
     """Preview the same placed mask generation uses, with spherical area."""
     if fill not in {"generated", "ocean"}:
         raise ValueError("World surroundings must be generated terrain or ocean")
     if not np.isfinite(fraction) or not np.isfinite(latitude):
         raise ValueError("Map size and latitude must be finite numbers")
+    trim = ocean_trim_box(land, ocean_margin) if regional else None
+    reach = ceiling = None
     if regional:
+        if target_land_fraction is not None:
+            fraction = solve_coverage_fraction(
+                land, target_land_fraction, latitude, trim=trim)
+        reach = land_share_reach(land, latitude, trim=trim)
+        ceiling = coverage_ceiling(land, trim)
         mask, coverage, report = _place_on_world_canvas(
-            land, fraction, categorical=True, centre_latitude=latitude)
+            land, fraction, categorical=True, centre_latitude=latitude,
+            trim=trim)
     else:
         mask = np.asarray(Image.fromarray(np.asarray(land, np.uint8)).resize(
-            (1024, 512), Image.Resampling.NEAREST), dtype=bool)
+            (CANVAS_SHAPE[1], CANVAS_SHAPE[0]), Image.Resampling.NEAREST),
+            dtype=bool)
         coverage = np.ones(mask.shape, bool)
         report = {}
-    weights = np.cos(np.pi * ((np.arange(mask.shape[0]) + 0.5) / mask.shape[0] - 0.5))[:, None]
-    share = float((mask * weights).sum() / (weights.sum() * mask.shape[1]))
+    share = _spherical_land_share(mask)
     pixels = np.empty((*mask.shape, 3), np.uint8)
     pixels[:] = (28, 62, 104)
     pixels[mask] = (244, 230, 162)
@@ -1365,6 +1638,10 @@ def preview_world_placement(land, regional, fraction, latitude, fill):
     Image.fromarray(pixels).save(output, format="PNG", optimize=True)
     return {**report, "enabled": regional, "fill": fill,
             "imported_land_fraction": round(share, 6),
+            "land_fraction_reach": ([round(reach[0], 6), round(reach[1], 6)]
+                                    if reach else None),
+            "max_coverage_fraction": round(ceiling, 3) if ceiling else None,
+            "ocean_trim": ocean_trim_report(land, ocean_margin) if regional else None,
             "preview_data_url": "data:image/png;base64," + base64.b64encode(output.getvalue()).decode("ascii")}
 
 
@@ -1377,6 +1654,8 @@ def prepare_generation(data: bytes, filename: str = "",
                        completion_fill: str = "generated",
                        coverage_fraction: float = 0.68,
                        centre_latitude: float = 0.0,
+                       ocean_margin: float = DEFAULT_OCEAN_MARGIN,
+                       import_rivers: Any = DEFAULT_RIVER_MODE,
                        legend: Optional[Sequence[Mapping[str, Any]]] = None,
                        answers: Optional[Mapping[str, str]] = None,
                        drawn: bool = False,
@@ -1408,6 +1687,9 @@ def prepare_generation(data: bytes, filename: str = "",
     land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
+    # Exactly the repair the preview showed: the author confirmed a continent
+    # with its rivers filled in, so that is the continent generation gets.
+    land, river_reading = read_map_rivers(cleaned, land, import_rivers)
 
     land_share = float(land.mean())
     if land_share < 0.005 or land_share > 0.995:
@@ -1430,13 +1712,17 @@ def prepare_generation(data: bytes, filename: str = "",
 
     output = io.BytesIO()
     completion = None
+    # The sheet's own ocean margin, dropped before the map is sized against
+    # the world, so the chosen width buys the author's land and not their sea.
+    trim = ocean_trim_box(land, ocean_margin) if complete_world else None
+    trim_report = ocean_trim_report(land, ocean_margin) if complete_world else None
     if resolved in ("land-water", "colour-map", "transparent-mask",
                     "contour-map"):
         coverage = None
         if complete_world:
             land, coverage, completion = _place_on_world_canvas(
                 land, coverage_fraction, categorical=True,
-                centre_latitude=centre_latitude)
+                centre_latitude=centre_latitude, trim=trim)
         pixels = np.empty((*land.shape, 3), dtype=np.uint8)
         pixels[~land] = (24, 72, 156)
         pixels[land] = (255, 255, 255)
@@ -1454,7 +1740,8 @@ def prepare_generation(data: bytes, filename: str = "",
         field = np.asarray(cleaned["field"], dtype=np.float32)
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
-                field, coverage_fraction, centre_latitude=centre_latitude)
+                field, coverage_fraction, centre_latitude=centre_latitude,
+                trim=trim)
             np.savez_compressed(
                 output, elevation=field,
                 coverage=coverage.astype(np.uint8))
@@ -1471,7 +1758,8 @@ def prepare_generation(data: bytes, filename: str = "",
         coverage = None
         if complete_world:
             field, coverage, completion = _place_on_world_canvas(
-                field, coverage_fraction, centre_latitude=centre_latitude)
+                field, coverage_fraction, centre_latitude=centre_latitude,
+                trim=trim)
         pixels = np.rint(field * 255.0).astype(np.uint8)
         if coverage is not None:
             pixels = np.dstack((pixels, pixels, pixels,
@@ -1486,13 +1774,14 @@ def prepare_generation(data: bytes, filename: str = "",
         prepared_sea_level = sea_level
 
     if class_index is not None and complete_world and completion:
-        # The class raster is placed exactly where the land was placed;
-        # outside the import there is no reading.
+        # The class raster is placed exactly where the land was placed --
+        # same trim, same box; outside the import there is no reading.
         from .map_intent import NO_READING
         canvas_h, canvas_w = completion["canvas_shape"]
         top, left, bottom, right = completion["placed_bounds_pixels"]
         placed = np.asarray(Image.fromarray(
-            np.asarray(class_index, dtype=np.uint8), mode="L").resize(
+            np.asarray(_crop_to_box(class_index, trim), dtype=np.uint8),
+            mode="L").resize(
                 (right - left, bottom - top), Image.Resampling.NEAREST))
         canvas_classes = np.full((canvas_h, canvas_w), NO_READING, dtype=np.uint8)
         canvas_classes[top:bottom, left:right] = placed
@@ -1519,15 +1808,20 @@ def prepare_generation(data: bytes, filename: str = "",
             "rejected_operations": cleaned["rejected"],
             "specks_removed": int(specks_removed),
             "realized_land_fraction": round(land_share, 6),
+            "map_rivers": river_reading,
             "interview": interview,
             "world_completion": {
                 "enabled": bool(complete_world),
                 "fill": completion_fill,
                 **(completion or {}),
+                "ocean_trim": trim_report,
                 "outside_import": (
                     ("Generated terrain" if completion_fill == "generated" else "Ocean")
                     + " surrounds the placed source with an exterior transition; "
                     "the confirmed source is unchanged inside its coverage."
+                    + ("" if trim is None else
+                       f" {trim_report['water_removed']:.0%} of the sheet's own "
+                       "water was trimmed away before it was placed.")
                     if complete_world else
                     "The confirmed source covers the complete planet."),
             },

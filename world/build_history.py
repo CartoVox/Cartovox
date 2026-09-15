@@ -103,7 +103,7 @@ def step_durations(step_log: List[Dict[str, Any]], total_seconds: float,
     return rows[:limit]
 
 
-def record(seconds: float, *, quick: bool = False, atlas: bool = False,
+def record(seconds: float, *, tier: str = "full", atlas: bool = False,
            width: int = 0, height: int = 0, samples_per_year: int = 4,
            atlas_quality: str = "", atlas_supersample: int = 0,
            label_output: str = "both",
@@ -123,7 +123,7 @@ def record(seconds: float, *, quick: bool = False, atlas: bool = False,
         rows = load(data_root)
         row = {
             "seconds": round(float(seconds), 1),
-            "quick": bool(quick),
+            "tier": str(tier),
             "atlas": bool(atlas),
             "width": int(width),
             "height": int(height),

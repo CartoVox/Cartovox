@@ -602,6 +602,16 @@
               view.dataset.renderView = entry.name;
               actions.appendChild(view);
             }
+            if (entry.tiltable) {
+              const tilt = doc.createElement('button');
+              tilt.type = 'button';
+              tilt.className = 'btn btn-ghost btn-sm';
+              tilt.textContent = 'Oblique view';
+              tilt.title = 'Tilt this sheet so its terrain has a far side. '
+                + 'A picture, not a plate: the vertical scale is invented.';
+              tilt.dataset.renderOblique = entry.name;
+              actions.appendChild(tilt);
+            }
             actions.appendChild(download);
             row.append(label, actions);
             host.appendChild(row);
@@ -616,9 +626,76 @@
       }
 
       function handleListClick(event) {
+        const tilt = event.target.closest?.('[data-render-oblique]');
+        if (tilt) {
+          const tilted = studio.renders.get(tilt.dataset.renderOblique);
+          if (tilted) tiltOutput(tilted, tilt);
+          return;
+        }
         const button = event.target.closest?.('[data-render-view]');
         const entry = button && studio.renders.get(button.dataset.renderView);
         if (entry) viewOutput(entry);
+      }
+
+      async function tiltOutput(entry, button) {
+        if (!state.activeWorldId || !entry?.name || !entry.tiltable) return;
+        const worldId = state.activeWorldId;
+        const label = button?.textContent;
+        if (button) { button.disabled = true; button.textContent = 'Tilting…'; }
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/render-studio/oblique`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: entry.name }) });
+          const report = await response.json();
+          if (!response.ok) throw new Error(report.error || 'the tilt failed');
+          if (state.activeWorldId !== worldId) return;
+          showOblique(entry, report, worldId);
+        } catch (error) {
+          const progress = doc.getElementById?.('render-progress');
+          if (progress) progress.textContent = error.message;
+        } finally {
+          if (button) { button.disabled = false; button.textContent = label; }
+        }
+      }
+
+      function showOblique(entry, report, worldId) {
+        // Its own catalog entry rather than a variant of the plan sheet: they
+        // are not the same picture, and only one of them has a scale.
+        const url = `/api/worlds/${encodeURIComponent(worldId)}`
+          + `/render-studio/oblique?name=${encodeURIComponent(entry.name)}`
+          + `&t=${Date.now()}`;
+        const viewId = `render_studio_oblique:${entry.name}`;
+        const view = {
+          id: viewId,
+          group: 'cartography',
+          title: `${viewTitle(entry)} · oblique`,
+          description: [report.statement, ...(report.notes || [])].join(' '),
+          kind: 'render',
+          layout: 'world-map',
+          coordinates: null,
+          inspectable: false,
+          available: true,
+          url,
+          original_url: url,
+          download_name: `${entry.name}_oblique.png`,
+          original_download_name: `${entry.name}_oblique.png`,
+          resolution: {
+            selector: false,
+            mode: 'render_studio_oblique',
+            source_dimensions: report.size || null,
+            note: 'An oblique picture of the finished sheet. Nothing on it is '
+              + 'measurable off the page.',
+            honesty: { notice: report.statement,
+                       simulation: entry.simulation || {} },
+          },
+        };
+        state.mapCatalog ||= [];
+        const index = state.mapCatalog.findIndex(item => item.id === viewId);
+        if (index >= 0) state.mapCatalog[index] = view;
+        else state.mapCatalog.push(view);
+        setWorkbenchOpen(null, false);
+        selectMapView(viewId);
       }
 
       function viewTitle(entry) {

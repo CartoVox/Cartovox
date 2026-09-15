@@ -43,9 +43,16 @@ def _run(script):
         removeEventListener(name,handler){{if(this.listeners[name]===handler)delete this.listeners[name];}},
         setAttribute(){{}},click(){{this.clicked=(this.clicked||0)+1;}},
         querySelector:()=>null,querySelectorAll:()=>[]}});}}
+      const tierNodes=['sketch','quick','full'].map(value=>{{
+        const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
       const document={{getElementById:node,createElement:()=>({{href:'',download:'',
         click(){{globalThis.downloaded=this.download;}}}}),
-        querySelectorAll(selector){{const match=/^#([^ ]+) option$/.exec(selector);
+        querySelector(selector){{
+          return selector==='input[name="header-tier"]:checked'
+            ?(tierNodes.find(radio=>radio.checked)||null):null;}},
+        querySelectorAll(selector){{
+          if(selector==='input[name="header-tier"]') return tierNodes;
+          const match=/^#([^ ]+) option$/.exec(selector);
           return match?(node(match[1]).options||[]):[];}}}};
       const stored=new Map();const storage={{getItem:key=>stored.get(key)??null,
         setItem:(key,value)=>stored.set(key,value),removeItem:key=>stored.delete(key)}};
@@ -70,7 +77,7 @@ def _run(script):
 
 RECIPE = {
     "kind": "cartovox-world-recipe", "schema_version": 1, "world_name": "Tapurangi",
-    "seed": 4471, "preset": "inland_sea", "quick": True, "atlas": False,
+    "seed": 4471, "preset": "inland_sea", "tier": "quick", "atlas": False,
     "atlas_options": {"quality": "draft", "label_output": "named",
                       "include_continents": False},
     "overrides": {"relief_scale": 1.3},
@@ -109,8 +116,8 @@ def test_pure_helpers_name_files_and_refuse_the_wrong_kind_of_file():
         other:m.shapeProblems({hello:1}),array:m.shapeProblems([1]),
         line:m.describe({seed:4471,preset:'inland_sea',override_count:2,has_brief:true,
           has_thesis:true,realm_count:1,has_tectonic_intent:true,has_terrain:true,
-          terrain_drawn:true,quick:true}),
-        noSeed:m.describe({preset:'balanced',override_count:0,quick:false},{includeSeed:false})}));
+          terrain_drawn:true,tier:'quick'}),
+        noSeed:m.describe({preset:'balanced',override_count:0,tier:'full'},{includeSeed:false})}));
     """)
     assert result["name"] == "sea-of-glass-seed-12.atlas-recipe.json"
     assert result["bare"] == "atlas-world.atlas-recipe.json"
@@ -144,7 +151,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
           return {{ok:true,json:async()=>({{recipe:body,notes:['one note'],problems:[],
             summary:{{seed:body.seed,preset:body.preset,override_count:1,has_brief:true,
               has_thesis:true,realm_count:1,has_tectonic_intent:true,has_terrain:true,
-              terrain_drawn:true,quick:true,world_name:'Tapurangi'}}}})}};}},
+              terrain_drawn:true,tier:'quick',world_name:'Tapurangi'}}}})}};}},
         requestConfirmation:async options=>{{confirmations++;globalThis.dialog=options;return true;}},
         announce:(...args)=>announcements.push(args),setStatus:message=>statuses.push(message)}});
       const applied=await controller.replicateWorld('world_1');
@@ -174,7 +181,7 @@ def test_replicating_a_world_applies_every_input_in_dependency_order():
     assert result["schema"] == {"reset": True, "values": {"relief_scale": 1.3}}
     assert result["seed"] == 4471
     assert result["brief"]["thesis"] == "A warm inner sea."
-    assert result["options"] == {"quick": True, "atlas": False,
+    assert result["options"] == {"tier": "quick", "atlas": False,
                                  "atlas_options": RECIPE["atlas_options"]}
     assert result["terrain"] == "source_map_original.png"
     assert result["cleared"] is False
@@ -259,17 +266,19 @@ def test_domain_hooks_translate_a_recipe_into_each_editor():
       const restored=workshop.restoreUpload(recipe.terrain_import);
       await new Promise(resolve=>setTimeout(resolve,0));
       const html=nodes['import-workshop'].innerHTML;
-      ['header-quick','header-atlas','header-atlas-world','header-atlas-continents','header-atlas-regions']
+      ['header-atlas','header-atlas-world','header-atlas-continents','header-atlas-regions']
         .forEach(id=>{{node(id).checked=true;}});
+      const tierRadios=tierNodes;
       const controls=controlsModule.create({{document,state,storage,workflow:{{}},elements:{{}},
         fetch:async()=>({{}}),...timing}});
-      const options=controls.applyOptions({{quick:true,atlas:false,
+      const options=controls.applyOptions({{tier:'quick',atlas:false,
         atlas_options:{{quality:'draft',label_output:'named',lake_profile:'major',
           include_continents:false,label_profile:'imax'}}}});
       process.stdout.write(JSON.stringify({{realms,nationPayload,cleared,intentPayload,applied,emptied,
         restored,inspect:calls[0],overrides,
         drawnNote:html.includes('Carried by a world recipe'),editLink:html.includes('data-import-draw'),
-        quick:node('header-quick').checked,atlas:node('header-atlas').checked,
+        tier:tierRadios.find(radio=>radio.checked)?.value||'',
+        atlas:node('header-atlas').checked,
         quality:node('header-atlas-quality').value,output:node('header-atlas-label-output').value,
         lake:node('header-lake-display-profile').value,profile:node('header-atlas-label-profile').value,
         continents:node('header-atlas-continents').checked,world:node('header-atlas-world').checked}}));
@@ -294,7 +303,7 @@ def test_domain_hooks_translate_a_recipe_into_each_editor():
     assert result["overrides"] >= 1
     assert result["drawnNote"] is True and result["editLink"] is False, \
         "a drawing carried by a recipe cannot be edited on a canvas that is not here"
-    assert result["quick"] is True and result["atlas"] is False
+    assert result["tier"] == "quick" and result["atlas"] is False
     assert result["quality"] == "draft" and result["output"] == "named" and result["lake"] == "major"
     assert result["profile"] == "", "an unknown profile is left alone"
     assert result["continents"] is False and result["world"] is True

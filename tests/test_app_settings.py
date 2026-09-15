@@ -75,6 +75,16 @@ STATE_OWNERSHIP = {
     "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
     "cartovox.capabilityTourDismissed.v1": ("app.js", CLEAR, ""),
+    "cartovox.tourSeenVersion.v1": (
+        "first-run-tour.js", CLEAR,
+        "which version's welcome tour has been dismissed. A preference reset "
+        "is a request to be shown the introduction again"),
+    "cartovox.hintSessions.v1": (
+        "ui-hints.js", CLEAR,
+        "how many times CartoVox has been opened, which is what resolves the "
+        "Explanations preference when it is left on `auto`. Clearing it is "
+        "the point: someone resetting the interface to defaults is asking to "
+        "be treated as a newcomer again, and the explanations come back"),
     "cartovox.commandRecent.v1": ("atlas-command.js", CLEAR, ""),
     "cartovox.manuscriptSide.v1": ("manuscript-store.js", CLEAR, ""),
     "cartovox.manuscriptZoom.v1": ("manuscript-store.js", CLEAR, ""),
@@ -297,7 +307,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             "version": 1,
             "appearance": {"theme": "system", "density": "compact",
                            "textScale": 1.25, "motion": "reduced",
-                           "units": "imperial"},
+                           "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False},
             "updates": {"automaticChecks": False},
         }
@@ -328,7 +338,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         """)
         self.assertEqual(result, {"theme": "cartovox-dark", "density": "compact",
                                   "textScale": 1.25, "motion": "reduced",
-                                  "units": "metric"})
+                                  "units": "metric", "explanations": "auto"})
 
     def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
         result = _run_settings("""
@@ -416,6 +426,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             "data-text-scale": "1.1",
             "data-motion": "reduced",
             "data-unit-system": "imperial",
+            "data-explanations": "auto",
         })
         self.assertEqual(result["scheme"], "light")
         self.assertEqual(result["color"], "#f4ece0")
@@ -469,7 +480,7 @@ class FirstPaintBootstrapTests(unittest.TestCase):
     def test_the_bootstrap_sets_every_attribute_the_module_would(self):
         for attribute in ("data-app-theme", "data-theme-choice",
                           "data-ui-density", "data-text-scale", "data-motion",
-                          "data-unit-system"):
+                          "data-unit-system", "data-explanations"):
             self.assertIn(attribute, self.bootstrap)
             self.assertIn(attribute, self.module)
         self.assertIn("colorScheme", self.bootstrap)
@@ -635,7 +646,9 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         # write the generation record itself.
         surface = self.module[self.module.index("function mountSurface"):]
         self.assertIn("GENERATION_BINDINGS", surface)
-        self.assertIn("header-quick", surface)
+        # The simulation tier is a radio group in Create, so the binding
+        # addresses it by name; the settings select still only drives it.
+        self.assertIn("'gen-tier': 'name:header-tier'", surface)
         self.assertIn("'gen-atlas-label-output': 'header-atlas-label-output'",
                       surface)
         self.assertIn('dialog.querySelector(`[name="${name}"]`)', surface)

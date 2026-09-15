@@ -65,6 +65,10 @@ class AtlasServer:
     data_root: Path
     world_dir: Path
     logs: list[str]
+    #: The release the first-run tour offers itself for. Every fresh browser
+    #: context is a first run, so without it the tour opens a modal over the
+    #: journey each test is trying to drive.
+    version: str = ""
 
 
 @dataclass
@@ -245,8 +249,17 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
                 if time.monotonic() >= deadline:
                     raise RuntimeError("CartoVox test server did not start")
                 time.sleep(0.05)
+        version = ""
+        try:
+            with urllib.request.urlopen(f"{url}api/app-info", timeout=2) as info:
+                version = str(json.loads(info.read()).get("version") or "")
+        except (OSError, ValueError):
+            # A tour that cannot be pre-dismissed is a visible modal, not a
+            # silent failure: the journeys say so plainly when they fail.
+            version = ""
         yield AtlasServer(
-            url=url, data_root=data_root, world_dir=world_dir, logs=logs)
+            url=url, data_root=data_root, world_dir=world_dir, logs=logs,
+            version=version)
     finally:
         if server is not None:
             server.shutdown()
@@ -328,9 +341,10 @@ def atlas_page(
         if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
           localStorage.setItem('cartovox.capabilityTourDismissed.v1', 'true');
+          localStorage.setItem('cartovox.tourSeenVersion.v1', %s);
           sessionStorage.setItem('cartovox.e2eInitialized', 'true');
         }
-    """)
+    """ % json.dumps(atlas_server.version))
     # Network/DOM snapshots are enough to reproduce a UI failure. Embedding
     # every source file made teardown slower than the journeys themselves.
     context.tracing.start(screenshots=True, snapshots=True, sources=False)

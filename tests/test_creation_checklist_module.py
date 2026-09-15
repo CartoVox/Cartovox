@@ -37,7 +37,7 @@ def _run(script):
       const ids=['creation-checklist','checklist-steps','btn-checklist-mode',
         'btn-expert-mode','checklist-progress','checklist-progress-chip',
         'create-generation-preflight','create-cost-details','create-cost-summary',
-        'preflight-notices','header-preset-select','header-quick','header-atlas',
+        'preflight-notices','header-preset-select','header-atlas',
         'header-atlas-quality','header-atlas-label-output','header-atlas-world',
         'header-atlas-continents','header-atlas-regions','btn-open-checklist',
         'create-start'];
@@ -45,12 +45,18 @@ def _run(script):
       nodes['creation-checklist'].hidden=true;
       nodes['create-start'].classList.add('hidden');
       nodes['header-preset-select'].value='balanced';
-      nodes['header-quick'].checked=true;
+      const tierRadios=['sketch','quick','full'].map(value=>{{
+        const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
+      tierRadios.find(radio=>radio.value==='quick').checked=true;
       const shortcuts=[node('shortcut-shape'),node('shortcut-variations')];
       shortcuts[0].dataset.checklistShortcut='shape';
       shortcuts[1].dataset.checklistShortcut='variations';
       const document={{getElementById:id=>nodes[id]||null,
-        querySelectorAll:selector=>selector==='[data-checklist-shortcut]'?shortcuts:[],
+        querySelector:selector=>selector==='input[name="header-tier"]:checked'
+          ?(tierRadios.find(radio=>radio.checked)||null):null,
+        querySelectorAll:selector=>
+          selector==='[data-checklist-shortcut]'?shortcuts:
+          selector==='input[name="header-tier"]'?tierRadios:[],
         createElement:tag=>{{const made=node(`${{tag}}-${{created.length}}`);
           const close=node('close');const draft=node('draft');
           made.queries['.preflight-notice-close']=close;
@@ -115,7 +121,7 @@ def test_persisted_progress_is_sanitized_and_request_payload_is_exact():
     """)
     assert result["normal"] == {
         "path": "generate", "purpose": "writing", "preset": "balanced",
-        "values": {"count": 4}, "quick": True, "atlas": False,
+        "values": {"count": 4}, "tier": "quick", "atlas": False,
         "atlas_options": {"quality": "publication"},
         "visited": ["begin"],
     }

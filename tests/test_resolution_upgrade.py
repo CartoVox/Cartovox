@@ -72,6 +72,37 @@ def test_a_full_world_is_not_offered_a_noop_upgrade(tmp_path):
         resolution_upgrade_plan(str(source))
 
 
+def test_a_sketch_can_climb_one_rung_without_paying_for_full(tmp_path):
+    """The ladder is the point: Sketch to Quick is a 4x step, not a 16x one."""
+    source = tmp_path / "world_sketch"
+    _quick_world(source, width=360, height=180)
+
+    to_quick = resolution_upgrade_plan(str(source), "quick")
+    assert to_quick["source"]["width"] == 360
+    assert to_quick["target"]["width"] == 720
+    assert to_quick["target_tier"] == "quick"
+
+    to_full = resolution_upgrade_plan(str(source), "full")
+    assert to_full["target"]["width"] == 1440
+    assert to_full["target_tier"] == "full"
+
+
+def test_a_quick_world_is_not_offered_a_sideways_rebuild(tmp_path):
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+
+    with pytest.raises(ValueError, match="already uses the quick simulation"):
+        resolution_upgrade_plan(str(source), "quick")
+
+
+def test_an_unknown_target_tier_is_refused_rather_than_guessed(tmp_path):
+    source = tmp_path / "world_quick"
+    _quick_world(source)
+
+    with pytest.raises(ValueError, match="Unknown simulation tier"):
+        resolution_upgrade_plan(str(source), "publication")
+
+
 def test_preparation_creates_a_separate_project_and_copies_author_state(
         tmp_path):
     source = tmp_path / "world_quick"

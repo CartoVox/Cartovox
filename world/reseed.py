@@ -234,7 +234,7 @@ def plan_reseed(world_dir: str, *, seed: Optional[int] = None,
         "source": {"id": source.get("id"), "name": source.get("name"),
                    "seed": old_seed, "story_seed": old_story},
         "preset": str(recipe.get("preset") or "balanced"),
-        "quick": bool(recipe.get("quick")),
+        "tier": str(recipe.get("tier") or "full"),
         "atlas": bool(recipe.get("atlas", True)),
         # A saved record keeps nulls for options that were never chosen; the
         # request normaliser treats a present null as a bad value.

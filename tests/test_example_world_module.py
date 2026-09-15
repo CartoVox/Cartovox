@@ -1,0 +1,214 @@
+"""Executable contract for the example-world card.
+
+Two behaviours here were bugs first. The card is drawn in more than one place
+and one of them is re-rendered by the Library, so a single bound listener and a
+single render were both wrong; and the server marks the project a moment after
+it accepts the job, so a module that stopped asking on one "absent" left the
+button inviting a second build of work already running.
+"""
+
+import json
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+
+def _run(script):
+    module = (WEB / "example-world.js").as_posix()
+    source = textwrap.dedent(f"""
+        const exampleWorld = require({json.dumps(module)});
+
+        function node(tag) {{
+          const attributes = new Map();
+          return {{
+            tag, textContent: '', disabled: false, attributes,
+            matches(selector) {{ return attributes.has(selector); }},
+            setAttribute(name, value) {{ attributes.set(name, value); }},
+          }};
+        }}
+
+        /* Two mounts, as the real page has: the Create card and the Library's
+           empty state. */
+        const createButton = node('button');
+        createButton.setAttribute('data-example-world-action', '');
+        const createNote = node('p');
+        createNote.setAttribute('data-example-world-note', '');
+        const libraryButton = node('button');
+        libraryButton.setAttribute('data-example-world-action', '');
+        const libraryNote = node('p');
+        libraryNote.setAttribute('data-example-world-note', '');
+
+        let mounts = [createButton, createNote, libraryButton, libraryNote];
+        const listeners = new Map();
+        const document = {{
+          querySelectorAll(selector) {{
+            return mounts.filter(item => item.attributes.has(
+              selector.replace('[', '').replace(']', '')));
+          }},
+          addEventListener(type, handler) {{
+            const rows = listeners.get(type) || [];
+            rows.push(handler);
+            listeners.set(type, rows);
+          }},
+          dispatch(type, detail) {{
+            for (const handler of [...(listeners.get(type) || [])]) {{
+              handler(detail || {{ type }});
+            }}
+          }},
+        }};
+
+        const requests = [];
+        let answers = [];
+        const fetchStub = async (url, options) => {{
+          requests.push({{ url, method: (options && options.method) || 'GET' }});
+          const answer = answers.shift() || {{ ok: true, body: {{ status: 'absent' }} }};
+          return {{ ok: answer.ok !== false, status: answer.status || 200,
+                   json: async () => answer.body }};
+        }};
+
+        const opened = [];
+        const timers = [];
+        let now = 1000;
+        const controller = exampleWorld.create({{
+          document,
+          fetch: fetchStub,
+          openWorld: id => opened.push(id),
+          setTimeout: (callback) => {{ timers.push(callback); return timers.length; }},
+          clearTimeout: () => {{}},
+        }});
+
+        const labels = () => [createButton.textContent, libraryButton.textContent];
+        const notes = () => [createNote.textContent, libraryNote.textContent];
+
+        /* Node refuses to guess a module format when `require` and top-level
+           await appear together, so the body runs inside an async function. */
+        (async () => {{
+        {script}
+        }})();
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_every_mount_shows_the_same_answer_and_states_the_cost_first():
+    result = _run("""
+      answers = [{ ok: true, body: { status: 'absent',
+        cost: { text: 'about a minute and a half' } } }];
+      await controller.refresh();
+      process.stdout.write(JSON.stringify({ labels: labels(), notes: notes() }));
+    """)
+    assert result["labels"] == ["Build the example world"] * 2
+    # The cost belongs in front of the click, on both cards.
+    for note in result["notes"]:
+        assert "about a minute and a half" in note
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_mount_drawn_later_is_filled_in_from_the_answer_already_held():
+    """The Library re-renders its empty state; a blank button is a bug."""
+    result = _run("""
+      answers = [{ ok: true, body: { status: 'ready', world_id: 'world_x' } }];
+      controller.init();
+      await new Promise(resolve => setImmediate(resolve));
+      // The Library redraws: fresh markup, empty labels.
+      libraryButton.textContent = '';
+      libraryNote.textContent = '';
+      document.dispatch(exampleWorld.MOUNT_EVENT);
+      await new Promise(resolve => setImmediate(resolve));
+      process.stdout.write(JSON.stringify({
+        labels: labels(), requests: requests.length }));
+    """)
+    assert result["labels"] == ["Open the example world"] * 2
+    # Answered from the state already held rather than asking again.
+    assert result["requests"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_one_delegated_listener_serves_a_card_the_library_replaced():
+    result = _run("""
+      answers = [
+        { ok: true, body: { status: 'absent' } },
+        { ok: true, body: { status: 'started', world_id: 'world_x' } },
+        { ok: true, body: { status: 'building', world_id: 'world_x' } },
+      ];
+      controller.init();
+      await new Promise(resolve => setImmediate(resolve));
+      // A button that did not exist when init() ran.
+      const replacement = node('button');
+      replacement.setAttribute('data-example-world-action', '');
+      mounts = [replacement, createNote, libraryNote];
+      document.dispatch('click', { target: { closest: () => replacement },
+                                   preventDefault() {} });
+      await new Promise(resolve => setImmediate(resolve));
+      await new Promise(resolve => setImmediate(resolve));
+      process.stdout.write(JSON.stringify({
+        methods: requests.map(row => row.method),
+        label: replacement.textContent }));
+    """)
+    # GET on init, POST from the replaced button, GET to confirm.
+    assert result["methods"] == ["GET", "POST", "GET"]
+    assert result["label"] == "Building the example world…"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_build_just_started_is_not_reported_as_absent():
+    """The server marks the project a moment after accepting the job. Showing
+    "Build the example world" in that window invites a second click."""
+    result = _run("""
+      answers = [
+        { ok: true, body: { status: 'absent' } },
+        { ok: true, body: { status: 'started', world_id: 'world_x' } },
+        { ok: true, body: { status: 'absent' } },
+      ];
+      controller.init();
+      await new Promise(resolve => setImmediate(resolve));
+      await controller.activate();
+      process.stdout.write(JSON.stringify({
+        labels: labels(), polling: timers.length }));
+    """)
+    assert result["labels"] == ["Building the example world…"] * 2
+    # And it keeps asking, so it recovers on its own.
+    assert result["polling"] >= 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_ready_example_opens_instead_of_building_a_second_one():
+    result = _run("""
+      answers = [{ ok: true, body: { status: 'ready', world_id: 'world_x' } }];
+      await controller.refresh();
+      await controller.activate();
+      process.stdout.write(JSON.stringify({
+        opened, methods: requests.map(row => row.method) }));
+    """)
+    assert result["opened"] == ["world_x"]
+    assert "POST" not in result["methods"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_refused_build_explains_itself_rather_than_failing_silently():
+    result = _run("""
+      answers = [
+        { ok: true, body: { status: 'absent' } },
+        { ok: false, status: 409, body: { error: 'Already building something' } },
+        { ok: true, body: { status: 'absent' } },
+      ];
+      await controller.refresh();
+      await controller.activate();
+      process.stdout.write(JSON.stringify({ notes: notes(), labels: labels() }));
+    """)
+    for note in result["notes"]:
+        assert note == "Already building something"
+    # And the offer comes back rather than staying stuck on "Starting…".
+    assert result["labels"] == ["Build the example world"] * 2

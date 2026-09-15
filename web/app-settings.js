@@ -42,6 +42,12 @@
   const MOTIONS = Object.freeze(['system', 'reduced']);
   const UNIT_SYSTEMS = Object.freeze(['metric', 'imperial']);
   const STARTUPS = Object.freeze(['library', 'create', 'resume']);
+  /* Whether the explanation under a control stands where it was written, or is
+     folded behind the small "i" beside its label. `auto` stands for the first
+     few sessions and folds afterwards: the explanations exist for someone who
+     has not met the control before, and a hover-only mark is invisible on a
+     first pass and unreachable on a touch screen. */
+  const EXPLANATIONS = Object.freeze(['auto', 'always', 'folded']);
 
   /* Only CartoVox Dark has a token set today; Parchment Light is designed in
      Phase 3. The schema accepts it now so the record does not need a migration
@@ -60,6 +66,7 @@
       textScale: 1,
       motion: 'system',
       units: 'metric',
+      explanations: 'auto',
     }),
     workspace: Object.freeze({
       startup: 'library',
@@ -76,6 +83,7 @@
     'appearance.textScale': TEXT_SCALES,
     'appearance.motion': MOTIONS,
     'appearance.units': UNIT_SYSTEMS,
+    'appearance.explanations': EXPLANATIONS,
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'updates.automaticChecks': Object.freeze([true, false]),
@@ -480,6 +488,7 @@
       'data-motion': resolveMotion(
         prefs.appearance.motion, hints.prefersReducedMotion),
       'data-unit-system': prefs.appearance.units,
+      'data-explanations': prefs.appearance.explanations,
     };
   }
 
@@ -568,6 +577,8 @@
       'cartovox.creationChecklist',
       'cartovox.createRoute',
       'cartovox.capabilityTourDismissed.v1',
+      'cartovox.hintSessions.v1',
+      'cartovox.tourSeenVersion.v1',
       'cartovox.commandRecent.v1',
       'cartovox.manuscriptSide.v1',
       'cartovox.manuscriptZoom.v1',
@@ -676,7 +687,9 @@
        write. `GENERATION_BINDINGS` maps a settings input to the control it
        stands in for. */
     const GENERATION_BINDINGS = {
-      'gen-quick': 'header-quick',
+      /* A `name:` spec addresses a radio group rather than one element, so a
+         three-way choice can be mirrored by a single select here. */
+      'gen-tier': 'name:header-tier',
       'gen-atlas': 'header-atlas',
       'gen-atlas-world': 'header-atlas-world',
       'gen-atlas-continents': 'header-atlas-continents',
@@ -684,10 +697,34 @@
       'gen-atlas-label-output': 'header-atlas-label-output',
     };
 
+    /* A binding target is either one element by id, or a radio group named
+       after `name:`. Both answer the same three questions, so the rest of the
+       settings code never has to know which kind it is looking at. */
+    function boundSource(spec) {
+      if (!spec.startsWith('name:')) return doc.getElementById(spec) || null;
+      const group = spec.slice(5);
+      const radios = Array.from(
+        doc.querySelectorAll?.(`input[name="${group}"]`) || []);
+      if (!radios.length) return null;
+      return {
+        radios,
+        get value() {
+          return radios.find(radio => radio.checked)?.value || '';
+        },
+        set value(next) {
+          radios.forEach(radio => { radio.checked = radio.value === next; });
+        },
+        dispatchEvent(event) {
+          const chosen = radios.find(radio => radio.checked) || radios[0];
+          chosen.dispatchEvent(event);
+        },
+      };
+    }
+
     function syncGenerationControls() {
-      Object.entries(GENERATION_BINDINGS).forEach(([name, sourceId]) => {
+      Object.entries(GENERATION_BINDINGS).forEach(([name, spec]) => {
         const here = dialog.querySelector(`[name="${name}"]`);
-        const source = doc.getElementById(sourceId);
+        const source = boundSource(spec);
         if (!here) return;
         if (!source) { here.disabled = true; return; }
         if (source.type === 'checkbox') here.checked = source.checked;
@@ -1142,6 +1179,7 @@
       set('text-scale', String(prefs.appearance.textScale));
       set('ui-motion', prefs.appearance.motion);
       set('unit-system', prefs.appearance.units);
+      set('explanations', prefs.appearance.explanations);
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('auto-updates', prefs.updates.automaticChecks ? 'on' : 'off');
@@ -1474,7 +1512,7 @@
       // already owns and let its own change handler persist and re-label.
       const boundTo = GENERATION_BINDINGS[input.name];
       if (boundTo) {
-        const source = doc.getElementById(boundTo);
+        const source = boundSource(boundTo);
         const valueChanged = source && (source.type === 'checkbox'
           ? source.checked !== input.checked : source.value !== input.value);
         if (valueChanged) {
@@ -1493,6 +1531,7 @@
         'text-scale': () => ({ appearance: { textScale: Number(input.value) } }),
         'ui-motion': () => ({ appearance: { motion: input.value } }),
         'unit-system': () => ({ appearance: { units: input.value } }),
+        explanations: () => ({ appearance: { explanations: input.value } }),
         'startup': () => ({ workspace: { startup: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
@@ -1515,10 +1554,12 @@
 
     // Changing a generation control in Create must move this view too, so the
     // two can never show different answers.
-    Object.values(GENERATION_BINDINGS).forEach(sourceId => {
-      doc.getElementById(sourceId)?.addEventListener('change', () => {
+    Object.values(GENERATION_BINDINGS).forEach(spec => {
+      const source = boundSource(spec);
+      const targets = source?.radios || (source ? [source] : []);
+      targets.forEach(target => target.addEventListener?.('change', () => {
         if (isOpen()) syncGenerationControls();
-      });
+      }));
     });
 
     doc.addEventListener('keydown', event => {
@@ -1565,6 +1606,7 @@
     STORAGE_KEY,
     SCHEMA_VERSION,
     CHANGE_EVENT,
+    EXPLANATIONS,
     THEMES,
     DENSITIES,
     TEXT_SCALES,

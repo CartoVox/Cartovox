@@ -54,10 +54,23 @@ REFERENCE_NOTE = (
 
 # Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
 # review set; rounding outward prevents those two files masquerading as a
-# precise prediction.  Quick uses one quarter of the simulation cells.
+# precise prediction.  Quick uses one quarter of the simulation cells, and
+# Sketch one quarter of Quick's.  The Sketch band is anchored on a measured
+# 83 MB world whose atlas and lore vault were included; without an atlas the
+# same tier lands near the bottom of the band.
 BASE_OUTPUT_BYTES = {
+    "sketch": (25 * MIB, 60 * MIB),
     "quick": (45 * MIB, 100 * MIB),
     "full": (180 * MIB, 360 * MIB),
+}
+
+# Simulation-only wall clock, before any plate rendering is added.  Sketch is
+# anchored on a measured 30.5 s build of seed 20260914 including an atlas; the
+# Quick and Full bands are the established review-set figures.
+BASE_DURATION_SECONDS = {
+    "sketch": (15, 35),
+    "quick": (45, 90),
+    "full": (180, 480),
 }
 
 
@@ -103,7 +116,7 @@ def render_bundles(atlas: bool) -> list[Dict[str, str]]:
     return rows
 
 
-def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
+def selected_shape(cfg: Any, *, tier: str, atlas: bool,
                    atlas_options: Optional[Mapping[str, Any]] = None,
                    atlas_source: Optional[bool] = None) -> Dict[str, Any]:
     options = normalise_atlas_options(atlas_options)
@@ -128,7 +141,7 @@ def selected_shape(cfg: Any, *, quick: bool, atlas: bool,
     bundles = render_bundles(atlas)
     supersample = int(getattr(cfg, "atlas_supersample", 1)) if atlas else 0
     return {
-        "quick": bool(quick),
+        "tier": tier,
         "grid": {
             "width": int(getattr(cfg, "width", 0)),
             "height": int(getattr(cfg, "height", 0)),
@@ -292,7 +305,7 @@ def time_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any,
                 for row in rows),
         }
 
-    base = (45, 90) if shape["quick"] else (180, 480)
+    base = BASE_DURATION_SECONDS[shape["tier"]]
     if shape["atlas"]:
         work = _reference_plate_work(cfg, shape)
         # The standard full publication reference is 20--25 minutes in total.
@@ -381,7 +394,7 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
                   f"{'' if len(matching) == 1 else 's'} of this shape on "
                   f"{machine_label()}")
     else:
-        low, high = BASE_OUTPUT_BYTES["quick" if shape["quick"] else "full"]
+        low, high = BASE_OUTPUT_BYTES[shape["tier"]]
         pixels = _plate_output_pixels(cfg, shape)
         # Illustrated PNGs measured in this renderer usually land well below
         # raw RGBA.  The wide 0.6--2.0 byte/pixel band covers sparse parchment
@@ -405,7 +418,7 @@ def storage_estimate(history: Optional[Sequence[Mapping[str, Any]]], *, cfg: Any
     }
 
 
-def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
+def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
               atlas_options: Optional[Mapping[str, Any]] = None,
               overrides: Optional[Mapping[str, Any]] = None,
               history: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -423,7 +436,7 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
         # losing Create's setup surface.  The HTTP endpoint validates its body.
         effective_cfg = cfg
     effective_cfg, _adjustments = enforce_studio_quality(
-        effective_cfg, quick=quick)
+        effective_cfg, tier=tier)
     if width and height:
         effective_cfg = replace(
             effective_cfg, width=int(width), height=int(height))
@@ -433,7 +446,7 @@ def preflight(*, cfg: Any, quick: bool = False, atlas: bool = False,
             normalise_atlas_options(atlas_options)["quality"],
         )
 
-    shape = selected_shape(effective_cfg, quick=quick, atlas=atlas,
+    shape = selected_shape(effective_cfg, tier=tier, atlas=atlas,
                            atlas_options=atlas_options,
                            atlas_source=atlas_source)
     timing = time_estimate(history, cfg=effective_cfg, shape=shape,

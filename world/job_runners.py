@@ -30,6 +30,19 @@ def _saved_config(world_dir: str) -> dict[str, Any]:
     return read_json(os.path.join(world_dir, "world_config.json"), {})
 
 
+def _set_project_status(world_dir: str, status: str) -> None:
+    """Record a project lifecycle status without ever failing the job.
+
+    The status exists to keep the Library honest about a world that is being
+    rewritten.  Losing the update is far better than aborting a rebuild that
+    is otherwise succeeding, so a storage error here is deliberately ignored.
+    """
+    try:
+        update_manifest(world_dir, {"project_status": status})
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Later atlas plates
 # ---------------------------------------------------------------------------
@@ -204,7 +217,7 @@ class GenerationSpec:
     preset: str
     atlas: bool
     atlas_options: Mapping[str, Any]
-    quick: bool
+    tier: str
     world_name: str
     user_overrides: Mapping[str, Any]
     world_brief: Mapping[str, Any] | None
@@ -220,6 +233,10 @@ class GenerationSpec:
     #: Where this build came from when it is a reseed of a saved world.
     lineage: Mapping[str, Any] | None = None
     resolved_config: Mapping[str, Any] | None = None
+    #: Extra manifest keys written with the project's first manifest. The
+    #: example world marks itself this way, so the marker exists before the
+    #: build finishes and a second one can never be offered mid-run.
+    manifest_extras: Mapping[str, Any] | None = None
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
@@ -287,7 +304,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     # Quick again would shrink the saved grid a second time.
     quality_adjustments = {}
     if not spec.resolved_config:
-        cfg, quality_adjustments = enforce_studio_quality(cfg, quick=spec.quick)
+        cfg, quality_adjustments = enforce_studio_quality(
+            cfg, tier=spec.tier)
     # This is a renderer policy shared by relief and illustrated sheets, so it
     # remains meaningful when the atlas itself is disabled.
     cfg = dataclasses.replace(
@@ -345,6 +363,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                     name=spec.world_name or f"World {seed}",
                     brief=resolved_brief, resolved_config=cfg,
                     project_status="generating")
+    if spec.manifest_extras:
+        update_manifest(out_dir, dict(spec.manifest_extras))
     rebuild_index()
     handle.checkpoint.world_dir = out_dir
     if resolved_brief:
@@ -358,6 +378,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                             log_callback=handle.log,
                             progress_callback=handle.progress,
                             cancel_callback=handle.cancel,
+                            # Frames of the world as it is built. Carried on
+                            # the job the browser is already polling, so the
+                            # wait shows the world rather than only a bar.
+                            preview_callback=lambda frame: handle.update(
+                                live_preview=frame),
                             atlas_plan=atlas_options,
                             atlas_stop_callback=handle.skip_atlas_requested,
                             # Save the light renderer source and exact plate
@@ -393,8 +418,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             # here too so the library can show at a glance that a world is
             # not a plain preset run.
             "overrides": dict(user_overrides),
-            "quick": spec.quick,
-            "quality": "quick" if spec.quick else "full",
+            "tier": spec.tier,
             "quality_adjustments": quality_adjustments,
         }
         register_world(world_id, seed=seed, name=actual_name,
@@ -405,7 +429,7 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             resolved_config=archive_cfg, brief=resolved_brief,
             extra={"atlas": atlas, "atlas_options": atlas_options,
                    "atlas_render": stats.get("atlas_render"),
-                   "quick": spec.quick,
+                   "tier": spec.tier,
                    "overrides": dict(user_overrides),
                    "quality_adjustments": quality_adjustments,
                    "geologic_history_id": spec.foundation_history_id or None,
@@ -543,6 +567,7 @@ class ResolutionUpgradeSpec:
     target_dir: str
     seed: int
     preset: str
+    target_tier: str = "full"
 
 
 def run_resolution_upgrade(handle: JobHandle,
@@ -555,11 +580,12 @@ def run_resolution_upgrade(handle: JobHandle,
     started = time.time()
     try:
         _cfg, prepared = prepare_resolution_upgrade(
-            spec.source_dir, target_dir, spec.target_world_id)
+            spec.source_dir, target_dir, spec.target_world_id,
+            spec.target_tier)
         handle.checkpoint.world_dir = target_dir
         handle.log(
-            "[upgrade] Quick project left untouched; rebuilding a "
-            "separate full-simulation project")
+            f"[upgrade] source project left untouched; rebuilding a "
+            f"separate {spec.target_tier}-simulation project")
         handle.log(
             f"[upgrade] grid {prepared['source']['width']}x"
             f"{prepared['source']['height']} -> "
@@ -592,7 +618,7 @@ def run_resolution_upgrade(handle: JobHandle,
             from .build_history import directory_size, record as record_build
             atlas_render = stats.get("atlas_render") or {}
             record_build(
-                time.time() - started, quick=False,
+                time.time() - started, tier=plan["target_tier"],
                 atlas=bool(atlas_render.get("requested")),
                 width=prepared["target"]["width"],
                 height=prepared["target"]["height"],
@@ -649,14 +675,26 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
     world_dir = spec.world_dir
     overrides = dict(spec.overrides)
     t0 = time.time()
+    # A rebuild replaces the saved archive and every derived map.  Until it
+    # finishes, the folder is neither the old world nor the new one, so the
+    # Library must not advertise it as ready.  Reconciliation turns an
+    # abandoned ``editing`` manifest back into an honest entry on next start.
+    _set_project_status(world_dir, "editing")
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        handle.protect(
+            "Writing the updated world; cancellation is no longer "
+            "offered so the maps and the archive cannot disagree.")
+
     try:
         resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, overrides,
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel,
-            commit_callback=lambda: handle.protect(
-                "Writing the updated world; cancellation is no longer "
-                "offered so the maps and the archive cannot disagree."),
+            commit_callback=_commit,
             merge_existing=(spec.override_strategy == "append"))
         manifest = load_manifest(world_dir) or {}
         record_revision(
@@ -678,13 +716,22 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
         if report:
             handle.append_logs(["", "— continuity diff —",
                                 *report.splitlines()])
+        _set_project_status(world_dir, "completed")
         handle.complete(f"Finished in {time.time() - t0:.1f}s", eta=None,
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
+        # Cancellation is refused once the commit begins, so a cancelled
+        # rebuild always leaves the previous world exactly as it was.
+        _set_project_status(world_dir, "completed")
         handle.cancelled(
             exc, "Re-simulation cancelled",
             "[cancelled] Re-simulation stopped at a safe pipeline boundary.")
     except Exception as exc:
+        # Before the commit the saved world is untouched.  After it, the
+        # archive holds the rebuilt fields while the active revision still
+        # describes the previous ones, and no revision records the new state.
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
         handle.fail(exc)
 
 

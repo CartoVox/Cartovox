@@ -8,6 +8,15 @@
   function mapMeasurementModule() {
     'use strict';
 
+    /* The map HUD's resting line, with the turn gesture named on it: a
+       gesture nobody is told about is a gesture nobody uses. */
+    function turnHint(text) {
+      const projection = typeof globalThis !== 'undefined'
+        ? globalThis.AtlasMapProjection : null;
+      return projection?.turnHint ? projection.turnHint(text) : text;
+    }
+
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -88,7 +97,7 @@
         if (view?.inspectable === false) {
           return 'Composite or illustrated sheet · cell inspection is unavailable';
         }
-        return 'Hover for coordinates · click to inspect';
+        return turnHint('Hover for coordinates · click to inspect');
       }
 
       function measurementPointMarkup(point, plate, className) {

@@ -40,9 +40,11 @@ def _world_action(root: Path, suffix: str, body=None):
 
 def test_registries_are_unique_governed_and_match_examples():
     patterns = [route.pattern for route in ACTION_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 14
+    # 14 before the virtual-tabletop export.
+    assert len(patterns) == len(set(patterns)) == 15
     world_patterns = [route.pattern for route in WORLD_ACTION_ROUTES]
-    assert len(world_patterns) == len(set(world_patterns)) == 25
+    # 25 before the oblique camera.
+    assert len(world_patterns) == len(set(world_patterns)) == 26
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     assert len(history) == len(set(history)) == 6
     inventory = {(row["method"], row["pattern"]) for row in route_inventory()}
@@ -93,9 +95,9 @@ def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
     assert bad.status == 400 and "list" in bad.body["error"]
     with patch("world.edit_plan.plan", return_value={"plan": True}) as plan, \
             patch("world.build_history.load", return_value=[]):
-        response = _action("/api/edit-plan", {"quick": True, "atlas": True})
+        response = _action("/api/edit-plan", {"tier": "quick", "atlas": True})
     assert response.body == {"plan": True}
-    assert plan.call_args.kwargs["quick"] is True
+    assert plan.call_args.kwargs["tier"] == "quick"
     assert plan.call_args.kwargs["width"] == 720
 
     bad = _action("/api/import-workshop/inspect", {"data_url": "data:x,%%%"},

@@ -1,10 +1,11 @@
-"""Turn a saved Quick world into a separate full-simulation project.
+"""Turn a saved world into a separate project at a finer simulation tier.
 
 Drawing a larger PNG from saved fields is lossless with respect to the saved
 simulation.  Increasing the grid is different: the same seed and author recipe
 are evaluated on more cells, so coastlines, rivers, settlements, names, and lore
 can move.  The upgrade therefore starts a new project and leaves the chosen
-Quick world untouched.
+source world untouched -- a Sketch stays a Sketch even after it becomes the
+parent of a Quick or Full world.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import shutil
 from typing import Any, Dict, Tuple
 
 from .config import load_saved_config
-from .generation_quality import enforce_studio_quality
+from .generation_quality import enforce_studio_quality, normalise_tier
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, read_json, update_manifest)
 
@@ -32,14 +33,20 @@ SOURCE_FIELDS = (
 )
 
 
-def resolution_upgrade_plan(world_dir: str) -> Dict[str, Any]:
-    """Describe the full-simulation rebuild available for ``world_dir``."""
+def resolution_upgrade_plan(world_dir: str,
+                            target_tier: str = "full") -> Dict[str, Any]:
+    """Describe the finer-simulation rebuild available for ``world_dir``.
+
+    ``target_tier`` names the tier to rebuild at. A Sketch world can become
+    Quick without paying for Full, which is the point of having a ladder.
+    """
+    target_tier = normalise_tier(target_tier)
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     if not isinstance(saved, dict) or not saved:
         raise ValueError(
             "This world has no saved simulation recipe to rebuild from.")
     cfg, migration = load_saved_config(saved)
-    full_cfg, adjustments = enforce_studio_quality(cfg, quick=False)
+    finer_cfg, adjustments = enforce_studio_quality(cfg, tier=target_tier)
     source = {
         "width": int(cfg.width),
         "height": int(cfg.height),
@@ -47,16 +54,18 @@ def resolution_upgrade_plan(world_dir: str) -> Dict[str, Any]:
         "current_iterations": int(cfg.current_iterations),
     }
     target = {
-        "width": int(full_cfg.width),
-        "height": int(full_cfg.height),
-        "moisture_iterations": int(full_cfg.moisture_iterations),
-        "current_iterations": int(full_cfg.current_iterations),
+        "width": int(finer_cfg.width),
+        "height": int(finer_cfg.height),
+        "moisture_iterations": int(finer_cfg.moisture_iterations),
+        "current_iterations": int(finer_cfg.current_iterations),
     }
     if source == target:
-        raise ValueError("This world already uses the full simulation tier.")
+        raise ValueError(
+            f"This world already uses the {target_tier} simulation tier.")
     return {
         "source": source,
         "target": target,
+        "target_tier": target_tier,
         "adjustments": adjustments,
         "migration": migration,
         "notice": (
@@ -94,12 +103,15 @@ def _copy_configured_source(source_dir: str, target_dir: str,
 
 
 def prepare_resolution_upgrade(source_dir: str, target_dir: str,
-                               target_world_id: str) -> Tuple[Any, Dict[str, Any]]:
-    """Create the isolated project shell consumed by the full re-simulation."""
-    plan = resolution_upgrade_plan(source_dir)
+                               target_world_id: str,
+                               target_tier: str = "full",
+                               ) -> Tuple[Any, Dict[str, Any]]:
+    """Create the isolated project shell consumed by the finer re-simulation."""
+    plan = resolution_upgrade_plan(source_dir, target_tier)
     saved = read_json(os.path.join(source_dir, "world_config.json"), {}) or {}
     cfg, _migration = load_saved_config(saved)
-    cfg, _adjustments = enforce_studio_quality(cfg, quick=False)
+    cfg, _adjustments = enforce_studio_quality(
+        cfg, tier=plan["target_tier"])
     source_manifest = load_manifest(source_dir) or {}
     seed = source_manifest.get("seed", saved.get("seed"))
     if seed is None:
@@ -107,7 +119,7 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
             "This world does not record the seed needed for a full rebuild.")
     preset = str(source_manifest.get("preset") or "balanced")
     source_name = str(source_manifest.get("name") or f"World {seed}")
-    target_name = f"{source_name} - Full simulation"
+    target_name = f"{source_name} - {plan['target_tier'].capitalize()} simulation"
 
     os.makedirs(target_dir, exist_ok=False)
     try:

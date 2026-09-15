@@ -9,6 +9,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from studio_routes.actions import dispatch_action_route
+from tests.map_fixtures import polar_world_sheet
 from world import outline_detection as detector
 
 
@@ -217,6 +218,76 @@ def test_solid_dark_continent_with_a_lake_is_not_mistaken_for_ink():
     assert result["method"] == "dark-land"
     mask = mask_of(result)
     assert mask[175, 450] and not mask[260, 450] and not mask[50, 50]
+
+
+def test_whole_world_sheet_reads_its_ocean_through_the_polar_ice():
+    # Perimeter prominence cannot name the sea on a sheet whose top and bottom
+    # rows are ice: the ocean fills the middle of the picture and the ice looks
+    # like the margin. The coast belongs to the body of water, wherever it sits.
+    result = detector.detect_outline(encoded(Image.fromarray(polar_world_sheet())), {"min_area": 1})
+    mask = mask_of(result)
+    assert result["method"] == "colour"
+    assert mask[265, 350] and mask[250, 810] and mask[238, 68]
+    assert not mask[100, 512] and not mask[430, 512]
+    assert 0.15 < result["land_share"] < 0.30
+
+
+def test_a_landlocked_map_is_not_read_inside_out():
+    # Nothing blue reaches the edge of a kingdom map. Taking the colour that
+    # does to be the sea leaves the page as ocean and the lake as the only
+    # land; the blue the map actually carries is the better evidence.
+    image = Image.new("RGB", (1024, 512), (222, 206, 170))
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((430, 210, 590, 310), fill=(66, 118, 180))
+    pen.line([(140, 40), (200, 180), (120, 320), (180, 470)], fill=(66, 118, 180), width=5)
+    result = detector.detect_outline(encoded(image), {"min_area": 1})
+    mask = mask_of(result)
+    assert mask[100, 100] and mask[430, 800]
+    assert not mask[260, 510]
+    assert result["land_share"] > 0.9
+    assert any("reaches the edge" in warning for warning in result["warnings"])
+
+
+def test_land_painted_close_to_the_sea_colour_keeps_its_coast():
+    # A blue-green island in a blue sea is a colour of its own, not a deeper
+    # part of the water. The hue family has to be learned from the water the
+    # map paints at its edge; learned from every blue the sea touches, it
+    # widens until it swallows the island it was meant to draw.
+    image = Image.new("RGB", (1024, 512), (40, 110, 150))
+    ImageDraw.Draw(image).ellipse((230, 100, 790, 410), fill=(70, 140, 150))
+    result = detector.detect_outline(encoded(image), {"min_area": 1})
+    mask = mask_of(result)
+    assert mask[255, 510] and not mask[60, 60] and not mask[450, 900]
+    assert 0.2 < result["land_share"] < 0.35
+    # Raising the water tolerance is how an author folds such shallows in.
+    wide = detector.detect_outline(encoded(image), {"min_area": 1, "sensitivity": 90})
+    assert not mask_of(wide)[255, 510]
+
+
+def test_a_pale_province_drawn_out_to_the_coast_is_not_swallowed_by_the_sea():
+    # A tinted country shares the sea's hue and touches it, so nothing about
+    # where it sits separates them — only how washed out it is beside the water
+    # the map actually paints. Its lake stays water, so the limit is a limit
+    # and not a rule against pale water.
+    image = Image.new("RGB", (1024, 512), (46, 92, 160))
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((140, 60, 890, 450), fill=(232, 216, 176))
+    pen.polygon([(170, 260), (490, 150), (540, 340), (230, 410)], fill=(168, 198, 232))
+    pen.ellipse((640, 180, 720, 250), fill=(46, 92, 160))
+    mask = mask_of(detector.detect_outline(encoded(image), {"min_area": 1}))
+    assert mask[270, 350] and mask[256, 700]
+    assert not mask[256, 40] and not mask[215, 680]
+
+
+def test_a_sea_coloured_margin_outranks_an_inland_blue_mark():
+    # A slate-green margin is water even when the only blue on the sheet is a
+    # compass rose inland. Only a page that could not be water gives way.
+    image = Image.new("RGB", (1024, 512), (127, 153, 148))
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((170, 90, 850, 430), fill=(214, 198, 160))
+    pen.ellipse((700, 130, 790, 220), fill=(70, 110, 190))
+    mask = mask_of(detector.detect_outline(encoded(image), {"min_area": 1}))
+    assert not mask[250, 40] and mask[250, 450] and mask[175, 745]
 
 
 def test_sepia_land_and_water_are_distinguished_by_more_than_hue():

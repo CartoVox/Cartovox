@@ -36,9 +36,9 @@ PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
 CloseScheduler = Callable[[float, Callable[[], None]], None]
 FolderPicker = Callable[[], Optional[Path]]
-FEEDBACK_URL = (
-    "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
-)
+# Beta support is the Discord server and nothing else: one place testers are
+# actually read, rather than an issue tracker nobody watches.
+FEEDBACK_URL = "https://discord.gg/nGNatfuXe"
 
 
 def _schedule_close(delay: float, action: Callable[[], None]) -> None:
@@ -215,7 +215,7 @@ class DesktopApi:
         return self._updates.open_release_page()
 
     def open_feedback_page(self) -> dict:
-        """Open the one fixed public issue-form URL; arbitrary URLs are forbidden."""
+        """Open the one fixed support-server URL; arbitrary URLs are forbidden."""
         try:
             if not self._url_opener(FEEDBACK_URL):
                 raise RuntimeError("The browser did not open the feedback page.")

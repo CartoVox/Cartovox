@@ -9,6 +9,7 @@ from .sculpt_preview import calculate_delta, _summary, _validated_operations
 from .terrain_protection import sculpt_protection_mask, TerrainProtection
 from .edit_plan import plan
 from .build_history import load as load_build_history
+from .generation_quality import tier_for_grid
 from .local_regeneration import review_boundary
 
 
@@ -101,7 +102,7 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     def area(mask):
         return {"cells": int(mask.sum()), "area_km2": float(grid.cell_area_km2[mask].sum())}
     estimate_plan = plan(changes, history=load_build_history(), width=grid.w, height=grid.h,
-                         quick=grid.w <= 720,
+                         tier=tier_for_grid(grid.w),
                          atlas=os.path.isdir(os.path.join(world_dir, "plates"))
                          or os.path.isfile(os.path.join(world_dir, "16_atlas_world.png")))
     local_regeneration = review_boundary(

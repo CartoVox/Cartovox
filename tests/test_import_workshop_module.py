@@ -96,6 +96,13 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
         "coverage_fraction": 0.68,
         "centre_latitude": 0,
         "completion_fill": "generated",
+        # The whole sheet, ocean and all, until the author trims it, and no
+        # target share until they type one.
+        "ocean_margin": 1,
+        "target_land_fraction": None,
+        # A map's own rivers are kept by default: leaving them in the
+        # coastline is what cut sea-level inlets through a continent.
+        "import_rivers": "author",
     }
     assert result["interpretation"]["confirmed"] is False
     assert result["interpretation"]["complete_world"] is False
@@ -105,6 +112,52 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
     assert result["status"] == "coast.png · preview ready · not generated yet"
     assert "Text, borders, roads and icons" in result["html"]
     assert result["original"] == "data:image/png;base64,AAAA"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_attached_map_can_be_dropped_from_the_panel_it_blocks_generation_in():
+    """A map that outlived the world it was imported for has a way out.
+
+    The only control that removed one used to live in the Advanced sidebar,
+    which is hidden behind a view switch while the map review is on screen --
+    the exact moment a blocked Generate sends an author here.
+    """
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:{confirmed:true}};
+      const asked=[];const opened=[];let contracts=0;
+      const controller=workshopModule.create({...base,
+        requestConfirmation:options=>{asked.push(options);return true;},
+        openAdvanced:()=>opened.push('advanced'),
+        showMapReview:()=>opened.push('review'),
+        hideMapReview:()=>opened.push('hidden'),
+        continueToCreate:()=>opened.push('create'),
+        renderCreateContract:()=>contracts++});
+      controller.init();
+      controller.renderImportWorkshop(nodes['import-workshop'],
+        {using_kind:'land-water',after:{land_share:.4},detected:{}});
+      const html=nodes['import-workshop'].innerHTML;
+      const reviewed=controller.reviewMap();
+      nodes['import-workshop'].listeners.click({target:{
+        closest:selector=>selector==='[data-import-remove]' ? node('remove') : null}});
+      await Promise.resolve();
+      process.stdout.write(JSON.stringify({asked,opened,reviewed,contracts,
+        remove:html.includes('data-import-remove'),
+        upload:state.terrainImportUpload,
+        status:nodes['terrain-heightfield-status'].textContent}));
+    """)
+    assert result["remove"] is True
+    assert result["reviewed"] is True
+    # Reviewing opens the workspace on the review; removing from there ends
+    # the reason that workspace was open, so the author lands back in Create.
+    assert result["opened"] == ["advanced", "review", "hidden", "create"]
+    assert result["asked"][0]["title"] == "Remove the imported map?"
+    assert result["asked"][0]["confirmLabel"] == "Remove map"
+    assert result["upload"] is None
+    assert result["status"] == "Generated terrain will be used."
+    # Create states which map its Generate button will build from, so every
+    # arrival, confirmation and removal has to reach that row.
+    assert result["contracts"] > 0
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -153,6 +206,106 @@ def test_review_generation_requires_confirmation_and_respects_running_jobs():
         disabled:nodes['btn-import-generate'].disabled}));
     """)
     assert result == {"before": 0, "after": 1, "blocked": 1, "disabled": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_typed_share_of_the_planet_becomes_the_width_the_server_resolved():
+    """The two size controls can never drift: the placement settles both."""
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const response={using_kind:'land-water',after:{land_share:.2,landmasses:1},
+        detected:{kind:'land-water'},
+        placement:{enabled:true,imported_land_fraction:0.0403,
+          requested_longitude_fraction:0.36,max_coverage_fraction:0.61,
+          land_fraction_reach:[0.0008,0.115],
+          ocean_trim:{applied:false,water_share:0.85,water_removed:0}}};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.init();
+      const panel=nodes['import-workshop'];
+      panel.listeners.change({target:{dataset:{importLandTarget:''},value:'4'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      process.stdout.write(JSON.stringify({calls,
+        interpretation:state.terrainImportUpload.interpretation}));
+    """)
+    assert result["calls"][-1]["target_land_fraction"] == pytest.approx(0.04)
+    # The width the server reached is adopted, and the target does not linger.
+    assert result["interpretation"]["coverage_fraction"] == 0.36
+    assert "target_land_fraction" not in result["interpretation"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_ocean_trim_travels_with_the_confirmed_interpretation():
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const response={using_kind:'land-water',after:{land_share:.2,landmasses:1},
+        detected:{kind:'land-water'},
+        placement:{enabled:true,imported_land_fraction:0.34,
+          requested_longitude_fraction:0.5,max_coverage_fraction:0.5,
+          land_fraction_reach:[0.004,0.34],
+          ocean_trim:{applied:true,water_share:0.85,water_removed:0.95}}};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.init();
+      const panel=nodes['import-workshop'];
+      panel.listeners.change({target:{dataset:{importOceanMargin:''},value:'0'}});
+      await new Promise(resolve=>setImmediate(resolve));
+      const trimmed=state.terrainImportUpload.interpretation;
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{...trimmed}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({calls,
+        interpretation:state.terrainImportUpload.interpretation}));
+    """)
+    assert result["calls"][0]["ocean_margin"] == 0
+    assert result["interpretation"]["ocean_margin"] == 0
+    # A recipe carrying the trim re-asks for exactly the same trim.
+    assert result["calls"][-1]["ocean_margin"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_choosing_who_puts_the_rivers_travels_to_generation():
+    """Three answers, one of which is not "off": both river readings repair
+    the coastline, so the only thing that changes is who decides the rivers."""
+    result = _run("""
+      state.terrainImportUpload={name:'coast.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:null};
+      const response={using_kind:'land-water',after:{land_share:.4,landmasses:1},
+        detected:{kind:'land-water'},
+        map_rivers:{mode:'author',enabled:true,forced:true,count:3,rivers:[],
+          overlay_data_url:'data:image/png;base64,CCCC'}};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      controller.init();
+      await controller.inspectImportSource();
+      const panel=nodes['import-workshop'];
+      const sent=[];
+      for (const mode of ['generated','water','author']) {
+        panel.listeners.change({target:{dataset:{importRivers:''},value:mode,
+          checked:true},});
+        await new Promise(resolve=>setImmediate(resolve));
+        sent.push(calls[calls.length-1].import_rivers);
+      }
+      const interpretation=state.terrainImportUpload.interpretation;
+      controller.restoreUpload({name:'recipe.png',data_url:'data:image/png;base64,AAAA',
+        interpretation:{...interpretation, import_rivers:'generated'}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({first:calls[0].import_rivers,sent,
+        restored:calls[calls.length-1].import_rivers,
+        interpretation:state.terrainImportUpload.interpretation}));
+    """)
+    # Kept by default, because leaving the blue in the coastline is the one
+    # answer that cuts a sea-level inlet through somebody's continent.
+    assert result["first"] == "author"
+    assert result["sent"] == ["generated", "water", "author"]
+    # A recipe that chose the simulation's rivers re-asks for exactly that.
+    assert result["restored"] == "generated"
+    assert result["interpretation"]["import_rivers"] == "generated"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

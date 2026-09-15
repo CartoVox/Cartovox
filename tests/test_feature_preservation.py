@@ -29,6 +29,17 @@ RENAMED = {
     # question, so it is not asked again on arrival.
     "data:button:data-open-tab=explorer|occurrence:3":
         "data:button:data-create-choice=generate;data-open-tab=explorer",
+    # v0.8.4: a third simulation tier arrived below Quick, and a checkbox
+    # cannot hold three answers. The Quick switch became a radio group and
+    # the settings mirror became a select; the choice itself is unchanged
+    # and still reachable from both places.
+    "id:header-quick": "id:header-tier-quick",
+    "name:input:gen-quick": "name:select:gen-tier",
+    # v0.8.4: beta support is the Discord server and nothing else. The manual's
+    # bug link keeps its job and changes its destination; GitHub Issues is no
+    # longer read, so pointing testers at it was pointing them at silence.
+    "label:a:Report a bug or suggest a feature on GitHub":
+        "label:a:the CartoVox Discord",
 }
 
 

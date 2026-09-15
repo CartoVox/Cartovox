@@ -233,18 +233,18 @@ def test_ready_only_once_nothing_blocks():
 # ---------------------------------------------------------------------------
 
 def test_no_history_means_no_estimate():
-    record = cc.estimate([], quick=False, atlas=True)
+    record = cc.estimate([], tier="full", atlas=True)
     assert record["known"] is False
     assert "nothing to estimate from" in record["text"]
 
 
 def test_an_estimate_comes_from_builds_of_the_same_shape():
     history = [
-        {"seconds": 2700, "quick": False, "atlas": True, "samples_per_year": 4},
-        {"seconds": 3300, "quick": False, "atlas": True, "samples_per_year": 4},
-        {"seconds": 180, "quick": True, "atlas": False, "samples_per_year": 4},
+        {"seconds": 2700, "tier": "full", "atlas": True, "samples_per_year": 4},
+        {"seconds": 3300, "tier": "full", "atlas": True, "samples_per_year": 4},
+        {"seconds": 180, "tier": "quick", "atlas": False, "samples_per_year": 4},
     ]
-    record = cc.estimate(history, quick=False, atlas=True)
+    record = cc.estimate(history, tier="full", atlas=True)
     assert record["known"] is True
     assert record["seconds"] == 3300 or record["seconds"] == 2700
     assert record["exact_shape"] is True
@@ -257,9 +257,9 @@ def test_it_refuses_to_extrapolate_across_shapes():
     wrong now; an unmatched shape reports the observed spread and says it is
     not an estimate."""
     history = [
-        {"seconds": 2700, "quick": False, "atlas": True, "samples_per_year": 4},
+        {"seconds": 2700, "tier": "full", "atlas": True, "samples_per_year": 4},
     ]
-    record = cc.estimate(history, quick=False, atlas=False)
+    record = cc.estimate(history, tier="full", atlas=False)
     assert record["known"] is False
     assert "different" in record["text"]
     assert record["range_seconds"] == [2700, 2700]
@@ -267,18 +267,18 @@ def test_it_refuses_to_extrapolate_across_shapes():
 
 def test_finer_rainfall_sampling_is_flagged_rather_than_multiplied():
     history = [
-        {"seconds": 600, "quick": False, "atlas": False, "samples_per_year": 4},
+        {"seconds": 600, "tier": "full", "atlas": False, "samples_per_year": 4},
     ]
-    record = cc.estimate(history, quick=False, atlas=False, samples_per_year=12)
+    record = cc.estimate(history, tier="full", atlas=False, samples_per_year=12)
     assert record["known"] is True
     assert record["same_sampling"] is False
     assert "expect longer" in record["text"]
 
 
 def test_the_shape_of_the_run_is_always_described():
-    for quick in (True, False):
+    for tier in ("sketch", "quick", "full"):
         for atlas in (True, False):
-            record = cc.estimate([], quick=quick, atlas=atlas)
+            record = cc.estimate([], tier=tier, atlas=atlas)
             assert len(record["shape"]) >= 2
 
 
@@ -396,7 +396,7 @@ from world import build_history as bh
 def test_a_recorded_build_comes_back(tmp_path):
     root = str(tmp_path)
     assert bh.load(root) == []
-    assert bh.record(1234.5, quick=False, atlas=True, width=1440, height=720,
+    assert bh.record(1234.5, tier="full", atlas=True, width=1440, height=720,
                      samples_per_year=12, data_root=root) is True
     rows = bh.load(root)
     assert len(rows) == 1
@@ -492,12 +492,12 @@ def test_test_scale_builds_cannot_poison_a_real_estimate():
     run the tests would have been told their next full world would take about
     six seconds."""
     history = [
-        {"seconds": 6.0, "quick": True, "atlas": False,
+        {"seconds": 6.0, "tier": "quick", "atlas": False,
          "width": 180, "height": 90, "samples_per_year": 4},
-        {"seconds": 6.3, "quick": True, "atlas": False,
+        {"seconds": 6.3, "tier": "quick", "atlas": False,
          "width": 120, "height": 60, "samples_per_year": 4},
     ]
-    record = cc.estimate(history, quick=True, atlas=False,
+    record = cc.estimate(history, tier="quick", atlas=False,
                          width=720, height=360)
     assert record["known"] is False, \
         "a 180x90 fixture is not evidence about a 720x360 world"
@@ -505,12 +505,12 @@ def test_test_scale_builds_cannot_poison_a_real_estimate():
 
 def test_a_real_build_of_the_same_grid_is_used():
     history = [
-        {"seconds": 6.0, "quick": True, "atlas": False,
+        {"seconds": 6.0, "tier": "quick", "atlas": False,
          "width": 180, "height": 90, "samples_per_year": 4},
-        {"seconds": 400, "quick": True, "atlas": False,
+        {"seconds": 400, "tier": "quick", "atlas": False,
          "width": 720, "height": 360, "samples_per_year": 4},
     ]
-    record = cc.estimate(history, quick=True, atlas=False,
+    record = cc.estimate(history, tier="quick", atlas=False,
                          width=720, height=360)
     assert record["known"] is True
     assert record["seconds"] == 400
@@ -520,8 +520,8 @@ def test_the_studio_grid_is_what_the_estimate_asks_about():
     """Studio floors a committed run at one of two grids; the endpoint has to
     ask about the grid the run would really use, not the config's raw value."""
     from world.config import CONFIG
-    assert studio_grid(CONFIG, quick=False) == (1440, 720)
-    assert studio_grid(CONFIG, quick=True) == (720, 360)
+    assert studio_grid(CONFIG, tier="full") == (1440, 720)
+    assert studio_grid(CONFIG, tier="quick") == (720, 360)
 
 
 def test_the_assembled_plan_includes_the_visible_preflight(tmp_path):

@@ -286,7 +286,7 @@ def test_update_install_waits_for_active_world_work(tmp_path):
     assert updates.opened is False
 
 
-def test_feedback_bridge_opens_only_the_fixed_issue_form(tmp_path):
+def test_feedback_bridge_opens_only_the_fixed_support_server(tmp_path):
     opened = []
     api = DesktopApi(
         make_session(tmp_path),
@@ -297,6 +297,4 @@ def test_feedback_bridge_opens_only_the_fixed_issue_form(tmp_path):
     result = api.open_feedback_page()
 
     assert result["ok"] is True
-    assert opened == [
-        "https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
-    ]
+    assert opened == ["https://discord.gg/nGNatfuXe"]

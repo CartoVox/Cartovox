@@ -63,7 +63,7 @@ class StudioQualityGuardTests(unittest.TestCase):
             CONFIG, width=180, height=90,
             moisture_iterations=40, current_iterations=120)
 
-        fixed, adjustments = enforce_studio_quality(low, quick=False)
+        fixed, adjustments = enforce_studio_quality(low, tier="full")
 
         self.assertEqual((fixed.width, fixed.height), (1440, 720))
         self.assertEqual(
@@ -77,12 +77,43 @@ class StudioQualityGuardTests(unittest.TestCase):
             CONFIG, width=180, height=90,
             moisture_iterations=40, current_iterations=120)
 
-        fixed, _ = enforce_studio_quality(low, quick=True)
+        fixed, _ = enforce_studio_quality(low, tier="quick")
 
         self.assertEqual((fixed.width, fixed.height), (720, 360))
         self.assertEqual(
             (fixed.moisture_iterations, fixed.current_iterations),
             (140, 500))
+
+    def test_a_sketch_costs_the_same_whatever_was_requested(self):
+        """The tier's promise is a fixed cost, so nothing scales with input."""
+        for width, height in ((180, 90), (1440, 720), (4800, 2400)):
+            fixed, _ = enforce_studio_quality(
+                replace(CONFIG, width=width, height=height), tier="sketch")
+            self.assertEqual((fixed.width, fixed.height), (360, 180))
+            self.assertEqual(
+                (fixed.moisture_iterations, fixed.current_iterations),
+                (80, 250))
+
+    def test_a_quick_request_still_halves_an_unusually_large_grid(self):
+        """Sketch pins; Quick scales. That difference is deliberate."""
+        fixed, _ = enforce_studio_quality(
+            replace(CONFIG, width=4800, height=2400), tier="quick")
+        self.assertEqual((fixed.width, fixed.height), (2400, 1200))
+
+    def test_an_unknown_tier_is_refused_rather_than_silently_downgraded(self):
+        with self.assertRaises(ValueError):
+            enforce_studio_quality(CONFIG, tier="preview")
+
+    def test_the_ladder_only_ever_points_upward(self):
+        from world.generation_quality import finer_tiers, tier_for_grid
+        self.assertEqual(finer_tiers("sketch"), ("quick", "full"))
+        self.assertEqual(finer_tiers("quick"), ("full",))
+        self.assertEqual(finer_tiers("full"), ())
+        # A saved world's grid names its own tier when nothing recorded it.
+        self.assertEqual(tier_for_grid(360), "sketch")
+        self.assertEqual(tier_for_grid(720), "quick")
+        self.assertEqual(tier_for_grid(1440), "full")
+        self.assertEqual(tier_for_grid(4800), "full")
 
     def test_studio_does_not_expose_preview_performance_internals(self):
         names = {

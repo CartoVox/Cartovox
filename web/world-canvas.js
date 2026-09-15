@@ -1439,6 +1439,7 @@
         tools: Array.isArray(extra.tools) ? extra.tools : [],
         starter_seed: Number.isInteger(extra.starterSeed) ? extra.starterSeed : null,
         rivers: normaliseRivers(extra.rivers, width, height),
+        rivers_mode: extra.riversMode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(extra.labels, width, height),
         outlines: normaliseOutlines(extra.outlines, width, height),
         realms: normaliseRealms(extra.realms, width, height),
@@ -1492,6 +1493,9 @@
           ? draft.tools.filter(tool => TOOL_IDS.includes(tool)) : [],
         starterSeed: Number.isInteger(draft.starter_seed) ? draft.starter_seed : null,
         rivers: normaliseRivers(draft.rivers, width, height),
+        // A draft saved before the choice existed had its rivers carved, so
+        // that is the answer it kept.
+        riversMode: draft.rivers_mode === 'generated' ? 'generated' : 'author',
         labels: normaliseLabels(draft.labels, width, height),
         outlines: normaliseOutlines(draft.outlines, width, height),
       };
@@ -1727,10 +1731,25 @@
             state.shown[i] = layer && layer[i] > ground ? layer[i] : ground;
           }
         }
-        for (const river of rivers) {
-          carveRiver(state.shown, state.width, state.height, river.points);
+        // An author who has asked CartoVox to decide where the water runs
+        // gets no valleys cut for their lines: the ground that leaves here
+        // is the ground they sculpted, and the lines travel as a record.
+        // The drawn rivers stay on screen either way -- they are an overlay
+        // on the canvas, not a shadow in the surface.
+        if (riversMode() === 'author') {
+          for (const river of rivers) {
+            carveRiver(state.shown, state.width, state.height, river.points);
+          }
         }
         return area;
+      }
+
+      /* Whose rivers the world built from this drawing gets. Matches the
+         choice the map-import panel offers, minus its third answer: a stroke
+         drawn with the river tool is a river, so there is no "that blue was
+         never a river" to ask about here. */
+      function riversMode() {
+        return state.riversMode === 'generated' ? 'generated' : 'author';
       }
 
       function shownField() {
@@ -1987,6 +2006,7 @@
               tools: [...state.tools],
               starterSeed: state.starterSeed,
               rivers: whole.rivers,
+              riversMode: riversMode(),
               labels: whole.labels,
               outlines: whole.outlines,
               realms: state.realms,
@@ -2028,6 +2048,7 @@
         state.tools = new Set(draft.tools);
         state.starterSeed = draft.starterSeed;
         state.rivers = draft.rivers;
+        state.riversMode = draft.riversMode || 'author';
         state.labels = draft.labels;
         state.outlines = draft.outlines || [];
         state.realms = draft.realms || [];
@@ -2678,6 +2699,8 @@
       function syncControls() {
         const zoomLabel = node('world-canvas-zoom-label');
         if (zoomLabel) zoomLabel.textContent = `${Math.round(state.view.zoom * 100)}%`;
+        const riversSelect = node('world-canvas-rivers-mode');
+        if (riversSelect) riversSelect.value = riversMode();
         for (const tool of [...TOOL_IDS, 'pan']) {
           const button = node(`world-canvas-tool-${tool}`);
           if (!button) continue;
@@ -4522,6 +4545,9 @@
             points: river.points.map(point => [point[0], point[1]]),
             geo: river.points.map(point => canvasToGeo(point[0], point[1], state.width, state.height)),
           })),
+          // Whose rivers this world gets. The surface above already agrees:
+          // it carries the drawn valleys only when the answer is "mine".
+          rivers_mode: riversMode(),
           labels: state.labels.map((label) => {
             const [lon, lat] = canvasToGeo(label.x, label.y, state.width, state.height);
             return { text: label.text, kind: label.kind, x: label.x, y: label.y, lon, lat };
@@ -4759,6 +4785,17 @@
         listen(node('world-canvas-roughen'), 'click', roughen);
         listen(node('world-canvas-weather'), 'click', weather);
         listen(node('world-canvas-size'), 'change', event => resizeCanvas(event.target?.value));
+        listen(node('world-canvas-rivers-mode'), 'change', event => {
+          state.riversMode = event.target?.value === 'generated'
+            ? 'generated' : 'author';
+          // The valleys are part of the surface, so the answer changes what
+          // is on the canvas, not only what is sent: redraw it all and let
+          // the author see the ground they are actually exporting.
+          rebuildSurface(null);
+          requestDraw();
+          scheduleDraft();
+          syncControls();
+        });
         listen(node('world-canvas-trace-file'), 'change', event => {
           const file = event.target?.files?.[0];
           if (file) openTraceFile(file);

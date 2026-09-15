@@ -1,4 +1,5 @@
 """Real WebGL/worker voxel navigation, exports, recovery and responsive layout."""
+import re
 from pathlib import Path
 
 import pytest
@@ -152,14 +153,43 @@ def test_planet_navigation_region_and_presentation_controls(atlas_page, tmp_path
     page.locator('#voxel-smoothing').fill('75')
     ready(page)
     page.locator('#voxel-texture').fill('80')
+    # The globe's camera has no heading: its up vector is the planet's own
+    # axis, so the pole always projects straight above the centre and the
+    # arrow cannot turn however far the globe is dragged. It read as a frozen
+    # compass. The indicator reports the thing dragging does change instead.
+    place = re.compile(r'^(\d+)°([NS]) (\d+)°([EW])$')
+    compass = page.locator('#voxel-view-centre')
+    expect(compass).to_have_text(place)
+    arrow = "document.getElementById('voxel-north-arrow').style.transform"
+    assert page.evaluate(arrow) == 'rotate(0deg)'
+    start = compass.inner_text()
     page.locator('#voxel-canvas').focus()
+    page.keyboard.press('ArrowLeft')
+    spun = compass.inner_text()
+    assert spun != start, 'the compass must follow the globe'
+    # Spinning is a change of longitude alone, and never of the arrow.
+    assert spun.split()[0] == start.split()[0]
+    assert page.evaluate(arrow) == 'rotate(0deg)'
+    # Enter inspects the centre of the view, which is the place the compass
+    # names, so the two readings agree to within a cell of this 48 × 24 world.
+    page.keyboard.press('Enter')
+    expect(page.locator('#voxel-inspection')).to_contain_text('latitude')
+    named = place.match(spun)
+    assert abs((1 if named.group(2) == 'N' else -1) * float(named.group(1))
+               - float(page.locator('#voxel-inspection').inner_text()
+                       .split('°')[0])) <= 8, f'{spun} is not the view centre'
     for _ in range(15):
         page.keyboard.press('ArrowUp')
+    # Straight down the axis every meridian is underfoot, so none is invented.
+    expect(compass).to_have_text('over the south pole')
     page.keyboard.press('Enter')
     expect(page.locator('#voxel-inspection')).to_contain_text('latitude')
     text = page.locator('#voxel-inspection').inner_text()
     assert float(text.split('°')[0]) < 0  # southern hemisphere remains reachable
+    page.locator('#voxel-top').click()
+    expect(compass).to_have_text('over the north pole')
     page.locator('#voxel-horizon').click()
+    expect(compass).to_have_text(place)
     page.locator('#voxel-atmosphere').check()
     with page.expect_download() as download:
         page.locator('#voxel-export').click()

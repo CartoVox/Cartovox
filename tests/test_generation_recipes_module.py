@@ -179,7 +179,7 @@ WORLD = {
     "seed": 4471, "brief": {"thesis": "A warm inner sea."},
     "nation_brief": {"realms": [{"name": "Ashford"}]},
     "tectonic_intent": {"plates": [{"id": "p1"}]},
-    "quick": True, "atlas": False, "atlas_options": {"quality": "draft"},
+    "tier": "quick", "atlas": False, "atlas_options": {"quality": "draft"},
     "terrain_import": {"name": "map.png", "data_url": "data:image/png;base64,AAAA",
                        "interpretation": {"kind": "heightfield", "confirmed": True},
                        "drawn": {"strokes": 2}},
@@ -245,7 +245,7 @@ def test_saved_recipes_are_listed_in_advanced_settings_and_a_row_loads_one():
       const listDocument={{getElementById:id=>id==='settings-recipe-list'?list:nodes.get(id)||null,
         createElement:tag=>element(tag)}};
       const controller=recipeModule.create({{...base,document:listDocument,
-        collectWorldRecipe:()=>({{seed:9,preset:'balanced',overrides:{{width:120}},quick:true}})}});
+        collectWorldRecipe:()=>({{seed:9,preset:'balanced',overrides:{{width:120}},tier:'quick'}})}});
       await controller.restoreSettingsDraft();
       const emptyText=list.children[0].textContent;
       overrides={{width:120}};

@@ -87,3 +87,87 @@ def test_the_viewer_loads_the_lens_before_any_consumer_and_offers_the_choice():
     controls = (WEB / "create-generation-controls.js").read_text(encoding="utf-8")
     assert "projection: node('header-map-projection')?.value" in controls
     assert "mapProjection" in controls
+
+
+def test_turning_the_sheet_moves_every_helper_with_it():
+    """A world map is a cylinder cut open somewhere, and the cut can move.
+
+    The point of turning it through this module rather than in the viewport is
+    that every overlay already asks this module where a degree lands, so they
+    all turn together. If one of these drifts, markers sit off their features.
+    """
+    result = _run("""
+      const rect = { left: 0, top: 0, width: 1000, height: 500 };
+      const at = () => ({
+        world: annotations.projectWorld(60, 0).x,
+        plate: extras.lonLatToPlate(60, 0).x,
+        fraction: geometry.latLonToFraction(0, 60).x,
+        middle: geometry.pointToLatLon(rect, 500, 250).lon,
+      });
+      const before = at();
+      projection.setCentre(60);
+      const turned = at();
+      projection.setCentre(0);
+      return { before, turned, back: at(), centre: projection.centreLongitude() };
+    """)
+    # Untouched: 60E sits five sixths of the way across, and the middle is 0.
+    assert result["before"]["middle"] == 0
+    # Turned to 60E: that meridian is now the middle, and every helper agrees.
+    assert result["turned"]["middle"] == pytest.approx(60)
+    assert result["turned"]["world"] == pytest.approx(500)
+    assert result["turned"]["plate"] == pytest.approx(500)
+    assert result["turned"]["fraction"] == pytest.approx(0.5)
+    assert result["back"] == result["before"]
+    assert result["centre"] == 0
+
+
+def test_a_turn_wraps_and_survives_going_round_and_round():
+    result = _run("""
+      const turns = [];
+      projection.setCentre(0);
+      for (let i = 0; i < 12; i += 1) turns.push(projection.setCentre(
+        projection.centreLongitude() + 30));
+      const full = projection.centreLongitude();
+      projection.setCentre(170);
+      const past = projection.setCentre(projection.centreLongitude() + 20);
+      return { turns, full, past, roundTrip: geometry.pointToLatLon(
+        { left: 0, top: 0, width: 1000, height: 500 }, 500, 250).lon };
+    """)
+    # Twelve thirty-degree turns is one full turn, landing back at the start.
+    assert result["full"] == 0
+    # And past the antimeridian it comes out the other side, not at 190.
+    assert result["past"] == pytest.approx(-170)
+    assert result["roundTrip"] == pytest.approx(-170)
+    assert max(result["turns"]) <= 180 and min(result["turns"]) >= -180
+
+
+def test_only_a_sheet_that_tiles_may_be_turned_in_the_browser():
+    """A shaped sheet has to be redrawn; saying so is what routes it to the
+    server instead of tiling a Mollweide ellipse into a row of ellipses."""
+    result = _run("""
+      const rows = {};
+      for (const id of ['equirectangular', 'equal-earth', 'mollweide', 'gott']) {
+        projection.setActive(id);
+        rows[id] = projection.canTurn();
+      }
+      projection.setActive('equirectangular');
+      projection.setCentre(0);
+      return rows;
+    """)
+    assert result == {"equirectangular": True, "equal-earth": False,
+                      "mollweide": False, "gott": False}
+
+
+def test_the_lens_counts_as_active_once_it_is_turned():
+    """Every overlay's fast path is `isActive()`. A turned equirectangular
+    sheet that reported inactive would leave markers where they used to be."""
+    result = _run("""
+      projection.setActive('equirectangular');
+      const plain = projection.isActive();
+      projection.setCentre(45);
+      const turned = projection.isActive();
+      projection.setCentre(0);
+      return { plain, turned, hint: projection.turnHint('Hover') };
+    """)
+    assert result["plain"] is False and result["turned"] is True
+    assert "turn the world" in result["hint"]

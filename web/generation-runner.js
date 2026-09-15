@@ -34,6 +34,40 @@
         return duration(seconds);
       }
 
+      /* A frame of the world as it is being built. The same stage can be
+         reported by several polls, so the image is only re-fetched when the
+         file it points at actually changes. */
+      let shownPreview = '';
+
+      function showLivePreview(worldId, frame) {
+        const figure = node('generation-preview');
+        if (!figure) return;
+        if (!frame || !frame.file || !worldId) return;
+        const key = `${worldId}:${frame.file}`;
+        if (key === shownPreview) return;
+        shownPreview = key;
+        const image = node('generation-preview-image');
+        if (image) {
+          /* One template literal, not two joined: the endpoint contract reads
+             these literally, and a split path normalises to a route that does
+             not exist. */
+          const id = encodeURIComponent(worldId);
+          image.src = `/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`;
+          image.alt = frame.label ? `${frame.label}, drawn while the world builds`
+            : 'The world as it is being built';
+        }
+        const label = node('generation-preview-label');
+        if (label) label.textContent = frame.label || '';
+        const note = node('generation-preview-note');
+        if (note) note.textContent = frame.note || '';
+        figure.classList.remove('hidden');
+      }
+
+      function hideLivePreview() {
+        shownPreview = '';
+        node('generation-preview')?.classList.add('hidden');
+      }
+
       function presentJob(job) {
         const copy = presentation.describe(job);
         if (copy.sheets) context.setGenerationRecipeNote?.(null);
@@ -217,6 +251,46 @@
         }
       }
 
+      /* A map whose coastline has not been confirmed cannot be generated
+         from, and an author who wanted an ordinary world had no way to say
+         so: Generate jumped to Advanced settings, landed on the settings
+         sheet instead of the review panel it was pointing at, and left the
+         map attached. Ask instead. Removing it returns true and the run
+         continues; keeping it leaves the author where they pressed, beside
+         the row that names the map and the button that opens its review. */
+      async function resolveUncheckedImport() {
+        const upload = state.terrainImportUpload;
+        const name = upload?.name || 'The imported map';
+        const remove = await context.requestConfirmation?.({
+          eyebrow: 'Foundation map',
+          title: 'Remove the map and generate an ordinary world?',
+          description: `${name} is still attached to Create, and its coastline `
+            + 'has not been confirmed, so no world can be built on it yet. '
+            + 'Remove it to generate from your current settings alone, or keep '
+            + 'it and check the coastline first.',
+          confirmLabel: 'Remove map and generate',
+        });
+        if (remove) {
+          context.clearTerrainImport?.();
+          return true;
+        }
+        // Kept. Answering "no" to a question is not a request to be moved to
+        // another workspace, so point at the foundation row standing above
+        // the button they pressed; Review map is the next step from there.
+        const status = node('terrain-heightfield-status');
+        if (status) {
+          status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating — or remove the map.';
+        }
+        const row = node('create-foundation-map');
+        if (!row || row.hidden) {
+          if (!context.reviewImportMap?.()) context.switchTab?.('settings');
+          return false;
+        }
+        row.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        node('btn-create-review-map')?.focus?.();
+        return false;
+      }
+
       async function start(seed, preset, options = {}) {
         if (!initialized) return false;
         if (state.isGenerating) {
@@ -224,15 +298,8 @@
           return false;
         }
         if (state.terrainImportUpload
-            && !state.terrainImportUpload.interpretation?.confirmed) {
-          context.switchTab?.('settings');
-          node('import-workshop')?.scrollIntoView?.({
-            behavior: 'smooth', block: 'center',
-          });
-          const status = node('terrain-heightfield-status');
-          if (status) {
-            status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating.';
-          }
+            && !state.terrainImportUpload.interpretation?.confirmed
+            && !await resolveUncheckedImport()) {
           return false;
         }
 
@@ -259,9 +326,15 @@
         const atlasNode = node('header-atlas');
         const atlas = atlasNode ? Boolean(atlasNode.checked) : true;
         const atlasOptions = context.collectAtlasOptions?.() || {};
-        const quick = Boolean(node('header-quick')?.checked);
+        const tier = (() => {
+          const chosen = doc?.querySelector?.(
+            'input[name="header-tier"]:checked');
+          return ['sketch', 'quick', 'full'].includes(chosen?.value)
+            ? chosen.value : 'full';
+        })();
         const brief = context.collectBrief?.() || {};
 
+        hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind: 'generation', status: 'running' });
         if (elements.generationModal) {
@@ -282,7 +355,7 @@
             + (overrideCount
               ? ` · ${overrideCount} custom setting${overrideCount === 1 ? '' : 's'}`
               : ' · preset defaults')
-            + (quick ? ' · quick' : '')
+            + (tier === 'full' ? '' : ` · ${tier}`)
             + (atlas ? ` · ${atlasOptions.quality} atlas` : '');
         }
         if (elements.generationClock) {
@@ -304,7 +377,7 @@
               preset,
               atlas,
               atlas_options: atlasOptions,
-              quick,
+              tier,
               overrides,
               brief,
               foundation_history_id: options.foundationHistoryId || null,
@@ -409,6 +482,7 @@
             if (data.current_step && elements.generationStepText) {
               elements.generationStepText.textContent = data.current_step;
             }
+            showLivePreview(worldId, data.live_preview);
             if (typeof data.elapsed === 'number') elapsed = data.elapsed;
             eta = typeof data.eta === 'number' ? data.eta : null;
             setClock(percent, elapsed, eta);

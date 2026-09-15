@@ -28,7 +28,7 @@
     const MAX_STORED_TERRAIN_BYTES = 1024 * 1024;
     const WORLD_RECIPE_KIND = 'cartovox-world-recipe';
     const WORLD_KEYS = Object.freeze([
-      'seed', 'brief', 'nation_brief', 'tectonic_intent', 'quick', 'atlas',
+      'seed', 'brief', 'nation_brief', 'tectonic_intent', 'tier', 'atlas',
       'atlas_options', 'terrain_import',
     ]);
     const AUTO_RECIPE_ID = 'recipe-auto';
@@ -218,7 +218,9 @@
             out[key] = JSON.parse(JSON.stringify(source[key]));
           }
         });
-        if (typeof source.quick === 'boolean') out.quick = source.quick;
+        if (['sketch', 'quick', 'full'].includes(source.tier)) {
+          out.tier = source.tier;
+        }
         if (typeof source.atlas === 'boolean') out.atlas = source.atlas;
         const terrain = source.terrain_import;
         if (terrain && typeof terrain === 'object') {
@@ -257,7 +259,8 @@
           brief: world.brief || null,
           nation_brief: world.nation_brief || null,
           tectonic_intent: world.tectonic_intent || null,
-          quick: Boolean(world.quick),
+          tier: ['sketch', 'quick', 'full'].includes(world.tier)
+            ? world.tier : 'full',
           atlas: world.atlas !== false,
           atlas_options: world.atlas_options || {},
           terrain_import: world.terrain_import?.data_url ? world.terrain_import : null,
@@ -293,7 +296,10 @@
         } else if (world?.terrain_import) {
           parts.push('the map interpretation (map not kept)');
         }
-        if (world) parts.push(world.quick ? 'Quick output' : 'full output');
+        if (world) {
+          parts.push(world.tier === 'sketch' ? 'Sketch output'
+            : world.tier === 'quick' ? 'Quick output' : 'full output');
+        }
         return parts.join(', ');
       }
 

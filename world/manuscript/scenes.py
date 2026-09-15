@@ -110,15 +110,29 @@ def split_scenes(markdown: str) -> list[dict[str, Any]]:
     return segments
 
 
-def scene_rows(markdown: str, metadata: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
-    """Scenes in text order with their metadata and word counts."""
+def scene_splits(markdown: str) -> list[dict[str, Any]]:
+    """The half of ``scene_rows`` that only the text decides: which scenes
+    there are, in what order, and how long each one is. Kept apart from the
+    metadata so a listing can remember it per file (see ``_measured``)."""
+    return [{"id": segment["id"], "index": index, "words": count_words(segment["text"])}
+            for index, segment in enumerate(split_scenes(markdown))]
+
+
+def scene_rows_from(splits: list[dict[str, Any]],
+                    metadata: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """``scene_rows`` once the text has already been split."""
     by_id = {row["id"]: row for row in (metadata or [])}
     rows = []
-    for index, segment in enumerate(split_scenes(markdown)):
-        meta = by_id.get(segment["id"]) or {"id": segment["id"], "title": "", "pov": "", "location": "", "when": "", "summary": "",
-                                              "location_id": "", "day": None, "hour": None, "year": None}
-        rows.append({**meta, "id": segment["id"], "index": index, "words": count_words(segment["text"])})
+    for split in splits:
+        meta = by_id.get(split["id"]) or {"id": split["id"], "title": "", "pov": "", "location": "", "when": "", "summary": "",
+                                          "location_id": "", "day": None, "hour": None, "year": None}
+        rows.append({**meta, **split})
     return rows
+
+
+def scene_rows(markdown: str, metadata: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Scenes in text order with their metadata and word counts."""
+    return scene_rows_from(scene_splits(markdown), metadata)
 
 
 def next_scene_id(markdown: str, metadata: list[dict[str, Any]] | None) -> str:

@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--tier', choices=('quick', 'full'), default='quick')
+    parser.add_argument('--tier', choices=('sketch', 'quick', 'full'),
+                        default='quick')
     parser.add_argument('--seed', type=int, default=822666382)
     parser.add_argument('--brief', type=Path)
     parser.add_argument('--heightmap', type=Path)
@@ -93,7 +94,7 @@ def worker(args):
     world_dir.mkdir(parents=True)
     brief = json.loads(args.brief.read_text(encoding='utf-8')) if args.brief else starter_brief()
     cfg, brief, messages = compile_brief(brief, seed=args.seed)
-    cfg, adjustments = enforce_studio_quality(cfg, quick=args.tier == 'quick')
+    cfg, adjustments = enforce_studio_quality(cfg, tier=args.tier)
     cfg = dataclasses.replace(cfg, out_dir=str(world_dir))
     if args.heightmap:
         cfg = dataclasses.replace(cfg, terrain_heightmap_path=str(args.heightmap.resolve()))

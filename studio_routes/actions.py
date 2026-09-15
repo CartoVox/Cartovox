@@ -163,14 +163,14 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
     fields = body.get("settings_fields")
     if fields is not None and not isinstance(fields, list):
         return JsonResponse({"error": "Settings fields must be a list"}, 400)
-    quick = bool(body.get("quick"))
-    grid = studio_grid(CONFIG, quick)
+    tier = str(body.get("tier") or "full")
+    grid = studio_grid(CONFIG, tier)
     return JsonResponse(edit_plan(
         edits or {},
         settings_fields=[str(f) for f in (fields or [])],
         history=load_build_history(),
         width=grid[0], height=grid[1],
-        quick=quick, atlas=bool(body.get("atlas"))))
+        tier=tier, atlas=bool(body.get("atlas"))))
 
 
 def post_recipe_inspect(body: Body, _params: Mapping[str, str],
@@ -205,12 +205,71 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
             mime = "application/geo+json"
         else:
             elevation = _elevation_from(field, "heightfield", 0.5, land)
-            data = mesh_bytes(elevation, kind)
+            data = mesh_bytes(elevation, kind, str(body.get("detail") or "full"))
             mime = "model/stl" if kind == "stl" else "text/plain"
     except (OSError, ValueError, binascii.Error) as exc:
         return JsonResponse({"error": str(exc)}, 400)
     return JsonResponse({"name": f"drawn-world.{kind}",
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
+
+
+def post_vtt_export(body: Body, _params: Mapping[str, str],
+                    _context: Context) -> JsonResponse:
+    """Turn settlement geometry into a virtual-tabletop map.
+
+    The geometry arrives from the caller rather than being read from a saved
+    scene, because the settlement studio is where an encounter map is made and
+    its geometry is live there. It is the same shape the scene file stores.
+    """
+    import json
+
+    from world.vtt_export import (DEFAULT_GRID, DEFAULT_PIXELS_PER_GRID,
+                                  filename, foundry_scene, plan, universal_vtt)
+
+    kind = str(body.get("format") or "dd2vtt")
+    if kind not in {"dd2vtt", "foundry", "plan"}:
+        return JsonResponse(
+            {"error": "Choose the Universal VTT or Foundry format"}, 400)
+    geojson = body.get("geojson")
+    grid = body.get("grid") or DEFAULT_GRID
+    pixels = body.get("pixels_per_grid") or DEFAULT_PIXELS_PER_GRID
+    name = str(body.get("name") or "settlement")
+
+    image = None
+    supplied = str(body.get("image_data_url") or "")
+    if supplied:
+        header, _, encoded = supplied.partition(",")
+        if header != "data:image/png;base64":
+            return JsonResponse(
+                {"error": "Supply the map image as a PNG data URL"}, 400)
+        try:
+            image = base64.b64decode(encoded, validate=True)
+        except binascii.Error:
+            return JsonResponse({"error": "The map image is not valid base64"},
+                                400)
+
+    try:
+        if kind == "plan":
+            return JsonResponse(plan(geojson, grid=grid))
+        if kind == "dd2vtt":
+            document = universal_vtt(geojson, grid=grid,
+                                     pixels_per_grid=int(pixels),
+                                     image_png=image)
+            mime = "application/json"
+        else:
+            document = foundry_scene(geojson, name=name, grid=grid,
+                                     pixels_per_grid=int(pixels))
+            mime = "application/json"
+    except (TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+
+    data = json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    return JsonResponse({
+        "name": filename(name, kind),
+        "format": kind,
+        "bytes": len(data),
+        "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii"),
+    })
 
 
 def post_tracing_drafts(body: Body, _params: Mapping[str, str], _context: Context) -> JsonResponse:
@@ -256,6 +315,17 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             coverage_fraction=float(body.get("coverage_fraction", 0.68)),
             centre_latitude=float(body.get("centre_latitude", 0.0)),
             completion_fill=str(body.get("completion_fill", "generated")),
+            # A fully trimmed margin is 0.0, so read it explicitly rather
+            # than letting a falsy value fall back to keeping the whole sheet.
+            ocean_margin=(1.0 if body.get("ocean_margin") is None
+                          else float(body["ocean_margin"])),
+            # When present, the map is resized until its land covers this
+            # share of the planet, and the resolved width comes back with
+            # the placement so the slider can follow it.
+            target_land_fraction=(
+                float(body["target_land_fraction"])
+                if body.get("target_land_fraction") is not None else None),
+            import_rivers=body.get("import_rivers"),
             painted_classes=(body.get("painted_classes")
                              if isinstance(body.get("painted_classes"), list)
                              else []))
@@ -399,6 +469,7 @@ ACTION_ROUTES = (
     _exact("/api/tracing-drafts", post_tracing_drafts),
     _exact("/api/world-canvas/export", post_world_canvas_export),
     _exact("/api/world-canvas/detect-outline", post_outline_detect),
+    _exact("/api/vtt-export", post_vtt_export),
     _exact("/api/recipe/inspect", post_recipe_inspect),
     _exact("/api/tectonic-director/preflight",
            post_tectonic_director_preflight),

@@ -635,6 +635,17 @@ const galleryDomain = window.AtlasGallery.create({
 });
 galleryDomain.init();
 
+/* The example world lives on the Create screen's first-world card, which is
+   already hidden once a library has anything in it. */
+const exampleWorldDomain = window.CartoVoxExampleWorld.create({
+  document,
+  fetch: (...args) => window.fetch(...args),
+  openWorld: worldId => loadWorldIntoStudio(worldId),
+  setTimeout: (...args) => window.setTimeout(...args),
+  clearTimeout: (...args) => window.clearTimeout(...args),
+});
+exampleWorldDomain.init();
+
 const planetClassificationDomain = window.AtlasPlanetClassification.create({
   document,
   state,
@@ -706,6 +717,12 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
   openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
   continueToCreate: () => switchTab('explorer'),
+  // Which of the Advanced settings workspace's two panels is on screen.
+  showMapReview: () => {
+    setSettingsViewsAvailable(true);
+    setSettingsView('import');
+  },
+  hideMapReview: () => setSettingsViewsAvailable(false),
   generateWorld: () => document.getElementById('btn-settings-generate')?.click(),
   document,
   state,
@@ -715,6 +732,7 @@ const importWorkshopDomain = window.AtlasImportWorkshop.create({
   viewer: importViewerDomain,
   openCanvas: () => worldCanvasDomain.open(),
   requestConfirmation,
+  renderCreateContract: renderCreateContractInputs,
   FileReader: window.FileReader,
   setTimeout: (callback, delay) => window.setTimeout(callback, delay),
   clearTimeout: timer => window.clearTimeout(timer),
@@ -1000,6 +1018,10 @@ const createGenerationControlsDomain =
     openWorld: worldId => loadWorldIntoStudio(worldId),
     rollBatch,
     triggerFullGeneration,
+    // The foundation map row beside Generate: where it goes, and how it is
+    // dropped without leaving Create.
+    reviewImportMap: () => importWorkshopDomain.reviewMap(),
+    removeImportMap: () => importWorkshopDomain.requestRemoveMap(),
     openExternal: (url, target) => window.open(url, target),
   });
 
@@ -1034,6 +1056,11 @@ const generationRunnerDomain = window.AtlasGenerationRunner.create({
   directorPayload,
   resetDockDismissal: () => generationJobsDomain.resetDismissal(),
   showDock: job => generationJobsDomain.render(job),
+  // A run blocked by an unchecked foundation map offers to drop it rather
+  // than dumping the author in Advanced settings with no way out.
+  requestConfirmation,
+  clearTerrainImport,
+  reviewImportMap: () => importWorkshopDomain.reviewMap(),
   loadArchive,
   loadWorldIntoStudio,
   setInterval: (...args) => window.setInterval(...args),
@@ -1313,10 +1340,22 @@ const cellInspectorDomain = window.AtlasCellInspector.create({
   },
 });
 
+/* The world sheet is a cylinder: turning it brings any continent to the
+   middle. Built before the interaction domain, which drives it. */
+const mapWrapDomain = window.AtlasMapWrap.create({
+  document,
+  mapGeometry: window.AtlasMapGeometry,
+  projection: window.AtlasMapProjection,
+  image: () => elements.activeMapImg,
+  stage: () => elements.mapContainer,
+  frame: () => currentGeoFrame(),
+});
+
 const mapInteractionsDomain = window.AtlasMapInteractions.create({
   document,
   window,
   state,
+  mapWrap: mapWrapDomain,
   elements: {
     mapContainer: elements.mapContainer,
     activeMapImg: elements.activeMapImg,
@@ -1436,13 +1475,23 @@ const storageManagerDomain = window.AtlasStorageManager.create({
 });
 storageManagerDomain.init();
 
+/* The welcome. Opened once per version, and only if it has not already been
+   dismissed for that version. The packaged app offers it through the desktop
+   bridge; a source run has no bridge, so `/api/app-info` supplies the version
+   instead and the same guard keeps it from appearing twice. */
+const firstRunTourDomain = window.CartoVoxFirstRunTour.create({
+  document,
+  window,
+  storage: localStorage,
+});
+
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   document,
   window,
   state,
   elements,
   storage: localStorage,
-  openManual: setManualOpen,
+  offerTour: version => firstRunTourDomain.offer(version),
   appSettings: () => window.atlasAppSettings,
   CustomEvent: window.CustomEvent,
   logError: (...args) => console.error(...args),
@@ -1591,6 +1640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupCellInspector();
   setupTextInputModal();
   setupDesktopIntegration();
+  offerFirstRunTour();
   setupPanZoom();
   setupPlanetToggle();
   setupWorkbenchToggles();
@@ -1708,6 +1758,14 @@ function switchTab(tabId, options = {}) {
   return workspaceNavigationDomain.switchTab(tabId, options);
 }
 
+function setSettingsView(view) {
+  return workspaceNavigationDomain.setSettingsView(view);
+}
+
+function setSettingsViewsAvailable(available) {
+  return workspaceNavigationDomain.setSettingsViewsAvailable(available);
+}
+
 function setManualOpen(open) {
   return workspaceNavigationDomain.openManual(open);
 }
@@ -1761,6 +1819,22 @@ async function initializeDesktopIntegration() {
 
 function setupDesktopIntegration() {
   return desktopIntegrationDomain.init();
+}
+
+/* A source run and a browser have no desktop bridge, so the tour would never
+   be offered there. The version comes from the server instead, and the tour's
+   own per-version guard means the two paths cannot both show it. */
+async function offerFirstRunTour() {
+  firstRunTourDomain.init();
+  try {
+    const response = await fetch('/api/app-info');
+    if (!response.ok) return;
+    const info = await response.json();
+    firstRunTourDomain.offer(info.version || 'unknown');
+  } catch (_error) {
+    /* No version, no tour: showing it every launch would be worse than
+       never showing it. */
+  }
 }
 function escapeHtml(value) {
   return Formatting.escapeHtml(value);
@@ -1980,7 +2054,11 @@ function collectWorldRecipe() {
     brief: collectBrief() || null,
     nation_brief: nationBriefDomain.payload(),
     tectonic_intent: tectonicDirectorDomain.payload(),
-    quick: Boolean(document.getElementById('header-quick')?.checked),
+    tier: (() => {
+      const chosen = document.querySelector('input[name="header-tier"]:checked');
+      return ['sketch', 'quick', 'full'].includes(chosen?.value)
+        ? chosen.value : 'full';
+    })(),
     atlas: atlasNode ? Boolean(atlasNode.checked) : true,
     atlas_options: createGenerationControlsDomain.atlasOptions(),
     terrain_import: upload ? {
@@ -3927,6 +4005,17 @@ function revealControl(elementId) {
     const target = document.getElementById(elementId);
     if (!target) return;
 
+    // Advanced settings shows one of two panels — the map review or the
+    // settings sheet. Revealing a control means showing the panel it is in;
+    // otherwise the walk below measures a display:none box and gives up.
+    const workshop = document.getElementById('import-workshop');
+    const reviewing = workshop && !workshop.classList.contains('hidden');
+    if (reviewing && (workshop === target || workshop.contains(target))) {
+      setSettingsView('import');
+    } else if (document.getElementById('settings-layout')?.contains(target)) {
+      setSettingsView('settings');
+    }
+
     // Open every collapsed disclosure between here and the page.
     for (let node = target.parentElement; node; node = node.parentElement) {
       if (node.tagName === 'DETAILS' && !node.open) node.open = true;
@@ -3967,6 +4056,10 @@ function capabilityTourTasks() {
 
 function capabilityTourIsSuppressed() {
   const create = document.getElementById('tab-explorer');
+  // Two pieces of onboarding at once is one too many. The welcome explains
+  // what CartoVox is; this card only says where a control lives, and it can
+  // wait until the reader has finished reading.
+  if (firstRunTourDomain?.isOpen()) return true;
   return Boolean(create?.classList.contains('active')
     && ['loading', 'asking'].includes(create.dataset.createRouteState));
 }

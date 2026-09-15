@@ -184,16 +184,22 @@ def evaluate(rivers: Sequence[Mapping[str, Any]],
     rows = []
     total_cells = 0
     followed_cells = 0
+    any_forced = False
+    any_simulated = False
     for index, river in enumerate(rivers, 1):
         cells = river_cells(river.get("points") or [], width, height)
         followed = sum(1 for row, column in cells if near[row, column])
         share = followed / len(cells) if cells else 0.0
+        forced = bool(river.get("forced", True))
+        any_forced = any_forced or forced
+        any_simulated = any_simulated or not forced
         rows.append({
             "index": index,
             "cells": len(cells),
             "followed_cells": followed,
             "followed_share": round(share, 4),
             "followed": share >= FOLLOWED_SHARE,
+            "forced": forced,
         })
         total_cells += len(cells)
         followed_cells += followed
@@ -204,23 +210,45 @@ def evaluate(rivers: Sequence[Mapping[str, Any]],
                            if total_cells else 0.0),
         "threshold": FOLLOWED_SHARE,
         "rivers": rows,
-        "note": ("A drawn river was carved into the imported surface as a "
-                 "descending valley. The hydrology solver routed water over "
-                 "the solved terrain; these shares say how much of each "
-                 "drawn line it actually followed. Nothing was forced."),
+        "note": _follow_note(any_forced, any_simulated),
     }
 
 
+#: What the follow-through shares mean depends on what the author asked for,
+#: and saying the wrong one is a lie either way: a world that simulated its
+#: own rivers must not report a forced line it never cut, and a world that
+#: was cut must not present the agreement as a happy accident.
+_FORCED_NOTE = (
+    "Every author river here -- drawn on the canvas or read off an imported "
+    "map -- was cut into the surface as a strictly descending channel, so the "
+    "solved ground has one lowest path and it is the author's line. The "
+    "solver was not overruled: it routed water downhill as always. These "
+    "shares are the check on that, not a hope; a line that comes back short "
+    "is one the forcing could not carry, and the world says so rather than "
+    "claiming it.")
+_SIMULATED_NOTE = (
+    "The author asked CartoVox to decide where the water runs, so nothing "
+    "was cut to carry these lines. They were lifted out of the coastline so "
+    "the continent is whole, and kept only as a record: these shares say how "
+    "near the simulated rivers came to the ones on the author's map, which "
+    "is a measurement rather than a promise.")
+_MIXED_NOTE = (
+    "This world carries author rivers of both kinds. The ones marked forced "
+    "were cut into the surface as descending channels; the rest were left to "
+    "the simulation and are measured against what it decided on its own. "
+    "Each row says which it was.")
+
+
+def _follow_note(any_forced: bool, any_simulated: bool) -> str:
+    if any_forced and any_simulated:
+        return _MIXED_NOTE
+    return _FORCED_NOTE if any_forced else _SIMULATED_NOTE
+
+
 def evaluate_from_recipe(world_dir: str, hydrology: Any) -> Dict[str, Any] | None:
-    """Evaluate the rivers recorded in the world's import recipe, if any."""
-    path = os.path.join(world_dir, "terrain_import_recipe.json")
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            recipe = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    drawn = recipe.get("drawn_canvas") if isinstance(recipe, Mapping) else None
-    rivers = normalise_rivers(drawn.get("rivers")) if isinstance(drawn, Mapping) else []
+    """Evaluate every author river this world was given, drawn or read."""
+    from .author_rivers import author_rivers_from_recipe
+    rivers = author_rivers_from_recipe(world_dir)
     if not rivers:
         return None
     is_river = getattr(hydrology, "is_river", None)

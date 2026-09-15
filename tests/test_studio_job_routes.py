@@ -56,7 +56,9 @@ def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
 
 def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
-    assert len(keys) == len(set(keys)) == 12
+    # 12 before `/api/example-world`, which launches an ordinary
+    # generation from a fixed recipe.
+    assert len(keys) == len(set(keys)) == 13
     inventory = {row["pattern"] for row in route_inventory()
                  if row["method"] == "POST"}
     assert set(keys) <= inventory
@@ -154,7 +156,7 @@ def test_generation_validates_options_and_mints_its_own_identity(tmp_path):
                return_value="world_minted"):
         response, launcher = _dispatch(
             tmp_path, "/api/generate",
-            {"seed": 42, "preset": "pangaea", "quick": True,
+            {"seed": 42, "preset": "pangaea", "tier": "quick",
              "overrides": {"n_plates": 9},
              "atlas_options": {"village_label_density": 0.9,
                                "lake_profile": "major"}})

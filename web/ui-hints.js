@@ -65,6 +65,15 @@
   const CONTROL_ANCHOR_SELECTOR = 'button, a, .btn';
   const TIP_DELAY_MS = 220;
 
+  /* How many sessions an explanation stands before it folds away. The notes
+     exist for someone meeting a control for the first time, and a hover-only
+     mark is invisible on a first pass and unreachable on a touch screen -- so
+     the default is to show them, and to stop once the app is familiar.
+     `Settings > Explanations` overrides this in either direction. */
+  const OPEN_SESSIONS = 5;
+  const SESSION_KEY = 'cartovox.hintSessions.v1';
+  const PREFERENCES_EVENT = 'atlas:preferences-changed';
+
   function isHintSource(element) {
     if (!element || element.nodeType !== 1) return false;
     if (!element.matches(HINT_SELECTOR)) return false;
@@ -123,12 +132,50 @@
 
   function createApi(doc, win) {
     let tip = null;
+    let sessions = 0;
     let tipTimer = 0;
     let tipOwner = null;
     let observer = null;
     let scanTimer = 0;
     let active = false;
     let lastNavKeyAt = 0;
+
+    function store() {
+      try { return win.localStorage; } catch (_error) { return null; }
+    }
+
+    /* Counted once per load. A blocked or full store simply means the count
+       never rises, which leaves the explanations standing -- the safer of the
+       two failures.
+
+       Written without optional chaining on the receiver on purpose: the
+       storage-key contract in `tests/test_app_settings.py` resolves keys by
+       reading `<receiver>.getItem(...)`, and `keep?.getItem(...)` is invisible
+       to it. A key it cannot see is a key nobody has classified. */
+    function countSession() {
+      const keep = store();
+      if (!keep) { sessions = 1; return sessions; }
+      let seen = 0;
+      try {
+        seen = Number.parseInt(keep.getItem(SESSION_KEY) || '0', 10);
+      } catch (_error) { seen = 0; }
+      sessions = Number.isFinite(seen) && seen > 0 ? seen + 1 : 1;
+      try {
+        keep.setItem(SESSION_KEY, String(sessions));
+      } catch (_error) { /* full or blocked; the count simply stops rising */ }
+      return sessions;
+    }
+
+    /* `always` and `folded` are the author's explicit answer; `auto` keeps the
+       notes standing until the app has been opened a few times. */
+    function shouldFold() {
+      const choice = doc.documentElement?.getAttribute('data-explanations');
+      if (choice === 'always') return false;
+      if (choice === 'folded') return true;
+      return sessions > OPEN_SESSIONS;
+    }
+
+    function onPreferences() { scan(); }
 
     function ensureTip() {
       if (tip) return tip;
@@ -186,6 +233,25 @@
       if (element && tipOwner && element !== tipOwner) return;
       tipOwner = null;
       if (tip) tip.classList.remove('is-visible');
+    }
+
+    /* A tooltip's words can change while it is on screen: a count that
+       climbs as the author writes, a figure that settles when a job ends.
+       Every write goes through here so the open tip is rewritten instead of
+       being left showing what it said when the pointer arrived. */
+    function setTip(element, text) {
+      if (element.getAttribute('data-tip') === text) return;
+      element.setAttribute('data-tip', text);
+      if (tipOwner === element && tip && tip.classList.contains('is-visible')) {
+        tip.textContent = text;
+        place(element);
+      }
+    }
+
+    function clearTip(element) {
+      if (!element.hasAttribute('data-tip')) return;
+      element.removeAttribute('data-tip');
+      if (tipOwner === element) hideTip(element);
     }
 
     function tipTarget(node) {
@@ -246,20 +312,46 @@
 
     /* Native titles become data-tip so every tooltip in the product looks
        the same. The accessible name is unaffected: a title was never a
-       reliable one, and controls keep their aria-label or text. */
+       reliable one, and controls keep their aria-label or text.
+
+       A title that is rewritten while the page is open -- a word count, a
+       progress figure -- has to reach the tooltip every time, so a tip this
+       function wrote before is refreshed rather than kept. What anyone else
+       put in data-tip or aria-label, a folded hint note included, still
+       wins: only what came from a title here is replaced by a later one.
+
+       Setting the title to '' is how a control takes its tooltip back. It
+       cannot take it back by removing the attribute, because this function
+       already removed it: a second removeAttribute changes nothing, raises
+       no mutation, and leaves the old words on screen. */
     function convertTitles(scope) {
       const nodes = scope.querySelectorAll('[title]');
       nodes.forEach(node => {
         if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
         if (node.matches('iframe, img, abbr, [data-keep-title]')) return;
         const title = node.getAttribute('title');
-        if (!title) return;
-        if (!node.hasAttribute('data-tip')) node.setAttribute('data-tip', title);
+        const tipNow = node.getAttribute('data-tip');
+        const ours = tipNow === null || tipNow === node.hintTipFromTitle;
+        if (!title) {
+          if (ours) {
+            clearTip(node);
+            node.hintTipFromTitle = undefined;
+          }
+          node.removeAttribute('title');
+          return;
+        }
+        if (ours) {
+          setTip(node, title);
+          node.hintTipFromTitle = title;
+        }
         // An icon-only control named itself by its title. Keep that name
         // where assistive technology reads it, up to the first colon.
-        if (!node.hasAttribute('aria-label') && !node.hasAttribute('aria-labelledby')
-            && !(node.textContent || '').trim()) {
-          node.setAttribute('aria-label', title.split(':')[0].trim() || title);
+        const name = title.split(':')[0].trim() || title;
+        const labelNow = node.getAttribute('aria-label');
+        if (!node.hasAttribute('aria-labelledby') && !(node.textContent || '').trim()
+            && (labelNow === null || labelNow === node.hintLabelFromTitle)) {
+          node.setAttribute('aria-label', name);
+          node.hintLabelFromTitle = name;
         }
         node.removeAttribute('title');
       });
@@ -308,8 +400,8 @@
       const control = note.hintControl;
       if (!control) return;
       const text = note.textContent.replace(/\s+/g, ' ').trim();
-      if (text && !note.hidden) control.setAttribute('data-tip', text);
-      else if (control.getAttribute('data-tip') === control.hintTipFromNote) control.removeAttribute('data-tip');
+      if (text && !note.hidden) setTip(control, text);
+      else if (control.getAttribute('data-tip') === control.hintTipFromNote) clearTip(control);
       control.hintTipFromNote = text;
     }
 
@@ -323,7 +415,7 @@
 
     function unfoldNote(note) {
       if (note.hintControl) {
-        note.hintControl.removeAttribute('data-tip');
+        clearTip(note.hintControl);
         note.hintControl = null;
         note.classList.remove('hint-collapsed');
         return;
@@ -341,8 +433,9 @@
       const target = scope && scope.nodeType === 1 ? scope : doc.body;
       if (!target) return;
       convertTitles(target);
+      const folding = shouldFold();
       target.querySelectorAll(HINT_SELECTOR).forEach(note => {
-        if (isHintSource(note)) foldNote(note);
+        if (folding && isHintSource(note)) foldNote(note);
         else if (note.hintMark || note.hintControl) unfoldNote(note);
         if (note.hintControl) syncControl(note);
         if (note.hintMark) {
@@ -369,7 +462,10 @@
     function init() {
       if (active || !doc.body) return;
       active = true;
+      countSession();
       scan();
+      /* Changing the preference must move the page, not the next launch. */
+      win.addEventListener?.(PREFERENCES_EVENT, onPreferences);
       doc.addEventListener('pointerover', onPointerOver, true);
       doc.addEventListener('pointerout', onPointerOut, true);
       doc.addEventListener('pointermove', onPointerMove, true);
@@ -401,6 +497,7 @@
       doc.removeEventListener('focusout', onFocusOut, true);
       doc.removeEventListener('keydown', onKey, true);
       win.removeEventListener('scroll', onScroll, true);
+      win.removeEventListener?.(PREFERENCES_EVENT, onPreferences);
       if (observer) observer.disconnect();
       observer = null;
       win.clearTimeout(scanTimer);
@@ -416,6 +513,8 @@
   const api = {
     HINT_SELECTOR,
     KEEP_SELECTOR,
+    OPEN_SESSIONS,
+    SESSION_KEY,
     isHintSource,
     findAnchor,
     create: createApi,

@@ -179,7 +179,12 @@ def test_service_ownership_is_specific_for_high_risk_families():
 
 def test_every_literal_frontend_action_has_a_governed_endpoint():
     actions = extract_frontend_actions()
-    assert len(actions) == 159
+    # 159 before the example world added its GET and POST, 161 before the
+    # bound PDF atlas gained its download link, 162 before the settlement
+    # studio gained its virtual-tabletop export, 163 before the oblique camera.
+    # The camera's GET is not here: it arrives as an image source on a map
+    # catalog entry rather than as a literal fetch.
+    assert len(actions) == 164
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {

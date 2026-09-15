@@ -25,6 +25,23 @@ def biome_map(height=160, width=320):
     return np.asarray(image)
 
 
+def polar_world_sheet(height=512, width=1024):
+    """A whole-world sheet: a dark ocean in the middle, polar ice on the rows.
+
+    The colours crowding the border of such a sheet are the ice caps, not the
+    sea, and the sea itself is the one thing that never reaches the top or
+    bottom edge.
+    """
+    image = Image.new("RGB", (width, height), (9, 22, 44))
+    draw = ImageDraw.Draw(image)
+    draw.ellipse([140, 150, 560, 380], fill=(74, 104, 56))        # continent
+    draw.ellipse([640, 170, 980, 330], fill=(108, 96, 74))        # continent
+    draw.ellipse([40, 210, 96, 266], fill=(74, 104, 56))          # island
+    draw.rectangle([0, 0, width, 48], fill=(196, 214, 244))       # north ice
+    draw.rectangle([0, height - 48, width, height], fill=(196, 214, 244))
+    return np.asarray(image)
+
+
 def framed_painted_map():
     """Original test artwork: edge continents, islands and shaded blue water."""
     import cv2

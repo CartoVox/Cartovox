@@ -116,6 +116,13 @@
     appearance.ocean_bands = number(appearance.ocean_bands, 0, 24);
     if (!Number.isInteger(appearance.ocean_bands)) throw new Error('Ocean bands must be a whole number.');
     appearance.contour_interval = number(appearance.contour_interval, 100, 5000);
+    if (!['off', 'subtle', 'full'].includes(appearance.relief_depth || 'off')) {
+      throw new Error('Choose a supported relief depth.');
+    }
+    appearance.relief_depth = appearance.relief_depth || 'off';
+    appearance.relief_depth_strength = number(
+      appearance.relief_depth_strength === undefined
+        ? 1 : appearance.relief_depth_strength, 0, 1);
     appearance.graticule_step = number(appearance.graticule_step, 5, 90);
     appearance.settlement_density = number(appearance.settlement_density, .25, 2);
     const styles = appearance.layer_styles;
@@ -352,6 +359,7 @@
       catalog.map_styles.forEach(x => option(palette, x.id, x.label));
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
+        ['render-relief-depth', 'relief_depth'],
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
       node('render-base').value = studio.base;
@@ -575,6 +583,7 @@
       });
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],
         ['render-ocean-bands', 'ocean_bands'], ['render-contour-interval', 'contour_interval'],
+        ['render-relief-depth', 'relief_depth'],
         ['render-grid-step', 'graticule_step'], ['render-scale-unit', 'scale_unit'],
         ['render-settlement-density', 'settlement_density']]) {
         listen(node(id), 'change', e => {

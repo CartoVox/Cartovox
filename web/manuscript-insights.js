@@ -1,9 +1,9 @@
 /* Manuscript insights: what the prose engine says about the writing.
 
-   Three scopes: the open chapter (measured on the main thread as the
-   author types), the book, and the whole series (every book in the world,
-   measured chapter by chapter in a worker and merged). Chapter results are
-   cached by file and version, so a book re-measures only what changed.
+   Three scopes: the open chapter, the book, and the whole series (every
+   book in the world). All of them are measured in a worker, so a pause in
+   the typing never costs the author a frame, and chapter results are cached
+   by file and version, so a book re-measures only what changed.
 
    The side tab shows the headline numbers beside the prose; the full-width
    Insights view lays out every table and chart, with per-book columns for
@@ -32,7 +32,7 @@
   const WORKER_PATH = '/prose-analysis-worker.js';
 
   function create(ctx) {
-    const { view, ids, hub, deps, el, listen } = ctx;
+    const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { document, storage, escapeHtml, announceInteraction, schedule, cancel } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -60,8 +60,13 @@
     let chapterResult = null;
     let chapterText = null;
     let chapterNamesKey = '';
+    // The status bar's hover line, worked out once per measurement. It can
+    // only change when chapterResult does, and the status bar is redrawn on
+    // every keystroke.
+    let chapterLine = '';
     let scopeData = null;
     let scopeSequence = 0;
+    let chapterSequence = 0;
     let worker = null;
     let workerSequence = 0;
     const pending = new Map();
@@ -201,9 +206,21 @@
       return Array.from(names).sort();
     }
 
+    /* A world of a few thousand named things rebuilds the same sorted list
+       on every measurement; it only changes when the gazetteer or the vault
+       listing does. */
+    let optionsMemo = { gazetteer: null, targets: null, dialogue: null, options: null };
+
     function analysisOptions() {
+      const dialogue = dialogueStyle();
+      if (optionsMemo.options && optionsMemo.gazetteer === view.gazetteer
+          && optionsMemo.targets === view.linkTargets && optionsMemo.dialogue === dialogue) {
+        return optionsMemo.options;
+      }
       const names = worldNames();
-      return { names, dialogue: dialogueStyle(), key: `${dialogueStyle()}|${names.length}|${names.slice(0, 3).join('|')}` };
+      const options = { names, dialogue, key: `${dialogue}|${names.length}|${names.slice(0, 3).join('|')}` };
+      optionsMemo = { gazetteer: view.gazetteer, targets: view.linkTargets, dialogue, options };
+      return options;
     }
 
     // ------------------------------------------------------------------
@@ -214,34 +231,65 @@
       if (chapterTimer) cancel(chapterTimer);
       chapterTimer = schedule(() => {
         chapterTimer = null;
-        measureChapter();
+        return measureChapter();
       }, CHAPTER_DEBOUNCE_MS);
     }
 
-    function measureChapter() {
-      if (!view.chapter) { chapterResult = null; chapterText = null; return null; }
+    /* The open chapter, measured in the worker like the books are, so a
+       pause in the typing never costs the author a frame. An answer that
+       arrives after the author has moved on is dropped. */
+    async function measureChapter() {
+      if (!view.chapter) { chapterResult = null; chapterText = null; chapterLine = ''; return null; }
       const options = analysisOptions();
-      if (chapterText === view.text && chapterNamesKey === options.key && chapterResult) return chapterResult;
-      chapterResult = Prose.analyze(view.text, options);
-      chapterText = view.text;
+      const text = view.text;
+      if (chapterText === text && chapterNamesKey === options.key && chapterResult) return chapterResult;
+      const sequence = ++chapterSequence;
+      const bookId = view.bookId;
+      const file = view.chapter.chapter;
+      let measured;
+      try {
+        measured = (await analyzeMany([{ key: 'chapter', markdown: text }], options)).chapter;
+      } catch (error) {
+        measured = Prose.analyze(text, options);
+      }
+      if (!measured || sequence !== chapterSequence
+          || view.bookId !== bookId || view.chapter?.chapter !== file) return chapterResult;
+      chapterResult = measured;
+      chapterText = text;
       chapterNamesKey = options.key;
+      measureStatusLine();
       hub.renderWords?.();
+      // Summarising the chapter and laying out six sections of tables and
+      // charts is only worth doing for someone who can see them; a closed
+      // panel gets its numbers when it opens.
       if (view.insightsScope === 'chapter') {
-        scopeData = chapterScope(chapterResult);
-        renderInsights();
-        if (view.insightsOpen) renderInsightsView();
+        if (insightsShowing()) {
+          scopeData = chapterScope(chapterResult);
+          renderInsights();
+          if (view.insightsOpen) renderInsightsView();
+        } else {
+          scopeData = null;
+        }
       }
       if (view.lenses.overused) refreshLenses();
       return chapterResult;
     }
 
+    /* Whether anything is on screen that draws from a measurement. */
+    function insightsShowing() {
+      return Boolean(view.insightsOpen || (view.sideOpen && view.sideTab === 'insights'));
+    }
+
     /* One line for the status bar's hover: the chapter in numbers. */
     function chapterStatusLine() {
-      const result = chapterResult;
-      if (!result) return '';
-      const summary = Prose.summarize(result, { limit: 1 });
+      return chapterLine;
+    }
+
+    function measureStatusLine() {
+      if (!chapterResult) { chapterLine = ''; return; }
+      const summary = Prose.summarize(chapterResult, { limit: 1 });
       const o = summary.overview;
-      return `${o.chars.toLocaleString()} characters · ${o.sentences.toLocaleString()} sentences · ${o.paragraphs.toLocaleString()} paragraphs · `
+      chapterLine = `${o.chars.toLocaleString()} characters · ${o.sentences.toLocaleString()} sentences · ${o.paragraphs.toLocaleString()} paragraphs · `
         + `${o.avgSentenceWords} words per sentence · ${o.avgWordChars} letters per word · ${summary.dialogue.share}% dialogue`;
     }
 
@@ -340,8 +388,11 @@
     async function measureScope(scope) {
       const sequence = ++scopeSequence;
       if (scope === 'chapter') {
-        const result = measureChapter();
+        const result = await measureChapter();
+        if (sequence !== scopeSequence) return null;
         scopeData = result ? chapterScope(result) : null;
+        renderInsights();
+        if (view.insightsOpen) renderInsightsView();
         return scopeData;
       }
       const books = scope === 'book' ? [currentBook()].filter(Boolean) : (view.manuscript?.books || []);
@@ -548,20 +599,20 @@
     /* The side tab: headline numbers and the short tables. */
     function renderInsights() {
       const scopeBox = el(ids.insightsScope);
-      if (scopeBox) scopeBox.innerHTML = scopeButtons(view.insightsScope);
+      if (scopeBox) setHtml(scopeBox, scopeButtons(view.insightsScope));
       const body = el(ids.insightsBody);
       if (!body) return;
       if (!view.chapter && view.insightsScope === 'chapter') {
-        body.innerHTML = '<p class="ms-insights-empty">Open a chapter to measure it, or choose Book or Series.</p>';
+        setHtml(body, '<p class="ms-insights-empty">Open a chapter to measure it, or choose Book or Series.</p>');
         return;
       }
       const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
       if (!data) {
-        body.innerHTML = statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>';
+        setHtml(body, statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>');
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
-      body.innerHTML = statusHtml() + [
+      setHtml(body, statusHtml() + [
         `<section class="ms-insights-section"><h4>${escapeHtml(data.title)}</h4>${overviewHtml(data, true)}</section>`,
         `<section class="ms-insights-section"><h4>Sentence length</h4>${sentencesHtml(data, true)}</section>`,
         `<section class="ms-insights-section"><h4>Most reused words</h4>${wordsHtml(data, true)}</section>`,
@@ -569,7 +620,7 @@
         `<section class="ms-insights-section"><h4>Dialogue tags</h4>${tagsHtml(data, true)}</section>`,
         `<section class="ms-insights-section"><h4>Names</h4>${namesHtml(data, true)}</section>`,
         `<p class="ms-insights-more"><button type="button" class="btn btn-ghost btn-sm" data-insights-open>Open the full Insights view</button></p>`,
-      ].join('');
+      ].join(''));
     }
 
     function renderInsightsState() {
@@ -591,7 +642,7 @@
       const info = el(ids.insightsInfo);
       const scopeBox = el(ids.insightsScope2);
       const save = el(ids.insightsSave);
-      if (scopeBox) scopeBox.innerHTML = scopeButtons(view.insightsScope);
+      if (scopeBox) setHtml(scopeBox, scopeButtons(view.insightsScope));
       const data = scopeData && scopeData.scope === view.insightsScope ? scopeData : null;
       if (save) save.disabled = !data || view.insightsBusy;
       if (info) {
@@ -601,11 +652,11 @@
       }
       if (!body) return;
       if (!data) {
-        body.innerHTML = statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>';
+        setHtml(body, statusHtml() || '<p class="ms-insights-empty">Nothing measured yet.</p>');
         if (!view.insightsBusy && !view.insightsError) measureScope(view.insightsScope);
         return;
       }
-      body.innerHTML = [
+      setHtml(body, [
         `<section class="ms-insights-section"><h3>Overview</h3>${overviewHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Sentence length</h3>${sentencesHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Most reused words</h3>${wordsHtml(data, false)}</section>`,
@@ -613,7 +664,7 @@
         `<section class="ms-insights-section"><h3>Dialogue tags</h3>${tagsHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Names</h3>${namesHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Habits</h3>${extrasHtml(data)}</section>`,
-      ].join('');
+      ].join(''));
     }
 
     async function setInsightsOpen(flag) {

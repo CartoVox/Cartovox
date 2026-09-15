@@ -360,6 +360,41 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     return BinaryResponse(image, content_type="image/png", cache_control="no-store")
 
 
+def post_render_studio_oblique(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    """Tilt a finished render and report what the camera did.
+
+    A POST because it writes a picture into the bundle. The picture itself
+    comes back through the GET beside it, so a reader that only wants to look
+    again does not rebuild it.
+    """
+    from world import oblique, render_studio
+
+    def _number(key: str, fallback: float | None) -> float | None:
+        raw = body.get(key)
+        if raw is None or raw == "":
+            return fallback
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a number") from None
+
+    try:
+        bundle = render_studio.resolve_render(world_dir, str(body.get("name") or ""))
+        report = render_studio.oblique_view(
+            world_dir, bundle,
+            pitch_deg=_number("pitch", oblique.DEFAULT_PITCH_DEGREES),
+            exaggeration=_number("exaggeration", None),
+            relief_share=_number("relief", oblique.DEFAULT_RELIEF_SHARE),
+            face_shade=_number("shade", oblique.DEFAULT_FACE_SHADE))
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    report.pop("file", None)
+    return JsonResponse(report)
+
+
 def post_render_studio_editable_terrain(
         _world_id: str, world_dir: str, body: Body,
         _context: Context) -> JsonResponse:
@@ -662,6 +697,8 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/plan", post_render_studio_plan),
     _world_route("/api/worlds/{world_id}/render-studio/preview",
                  "render-studio/preview", post_render_studio_preview),
+    _world_route("/api/worlds/{world_id}/render-studio/oblique",
+                 "render-studio/oblique", post_render_studio_oblique),
     _world_route("/api/worlds/{world_id}/render-studio/editable-terrain",
                  "render-studio/editable-terrain",
                  post_render_studio_editable_terrain),

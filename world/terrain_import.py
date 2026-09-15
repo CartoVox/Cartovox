@@ -29,6 +29,9 @@ class TerrainImport:
     #: Grid-sized leanings read from the map's colours (see map_intent), or
     #: None when the import carried no class raster.
     intent: dict[str, Any] | None = None
+    #: Which cells came from the author's sheet, when their map covered part
+    #: of the world rather than all of it. None means the whole planet.
+    coverage: np.ndarray | None = None
 
 
 def _resolve_source(cfg) -> str:
@@ -471,7 +474,8 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
     if map_reading_report is not None:
         report["map_reading"] = map_reading_report
     atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"), report)
-    return TerrainImport(elevation, land.astype(bool), report, local_name, intent)
+    return TerrainImport(elevation, land.astype(bool), report, local_name,
+                         intent, coverage)
 
 
 def report_mapping_uses_tectonics(mapping: dict[str, Any]) -> bool:

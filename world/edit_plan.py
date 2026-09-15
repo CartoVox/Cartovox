@@ -250,7 +250,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
          settings_fields: Sequence[str] = (),
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          width: int = 0, height: int = 0,
-         quick: bool = False, atlas: bool = False) -> Dict[str, Any]:
+         tier: str = "full", atlas: bool = False) -> Dict[str, Any]:
     """What applying this batch would rebuild, leave alone, and cost.
 
     ``edits`` is the pending batch in ``overrides.json`` shape — the same
@@ -340,7 +340,7 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
         },
         "checkpoint": _checkpoint_note(bool(resimulated)),
         "estimate": _estimate(bool(resimulated), history, width=width,
-                              height=height, quick=quick, atlas=atlas),
+                              height=height, tier=tier, atlas=atlas),
         "waste": _waste_note(entries, bool(resimulated), shallowest),
         "browsing": "The map, the codex and every export stay usable while "
                     "edits are pending. Nothing is applied until you say so.",
@@ -374,7 +374,7 @@ def _checkpoint_note(resimulated: bool) -> Dict[str, Any]:
 
 def _estimate(resimulated: bool,
               history: Optional[Sequence[Mapping[str, Any]]],
-              *, width: int, height: int, quick: bool, atlas: bool
+              *, width: int, height: int, tier: str, atlas: bool
               ) -> Dict[str, Any]:
     """How long applying this would take, from this machine's own builds.
 
@@ -386,7 +386,7 @@ def _estimate(resimulated: bool,
         return {"known": True, "seconds": 0,
                 "text": "Applies immediately — nothing is re-simulated."}
     from world.creation_checklist import estimate as build_estimate
-    record = build_estimate(history, quick=quick, atlas=atlas,
+    record = build_estimate(history, tier=tier, atlas=atlas,
                             width=width, height=height)
     record["text"] = ("Re-simulating runs the same cascade a build does. "
                       + record["text"])

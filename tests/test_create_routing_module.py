@@ -33,10 +33,22 @@ def _run(script):
         'create-start-choices','create-start-back','create-start-skip','create-route',
         'create-route-title','create-route-detail','create-route-steps','create-route-change',
         'creation-checklist','create-workspace','create-foundry','nation-brief-panel',
-        'domestication-intent','brief-domestication-hearths','header-atlas','header-quick',
+        'domestication-intent','brief-domestication-hearths','header-atlas',
         'create-route-why'];
       const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
-      const document={{getElementById:id=>nodes[id]||null}};
+      const tierRadios=['sketch','quick','full'].map(value=>{{
+        const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
+      tierRadios.find(radio=>radio.value==='full').checked=true;
+      const document={{getElementById:id=>nodes[id]||null,
+        querySelector(selector){{
+          if(selector==='input[name="header-tier"]:checked'){{
+            return tierRadios.find(radio=>radio.checked)||null;}}
+          const found=tierRadios.find(
+            radio=>selector===`input[name="header-tier"][value="${{radio.value}}"]`);
+          return found||null;
+        }},
+        querySelectorAll:selector=>
+          selector==='input[name="header-tier"]'?tierRadios:[]}};
       const values=new Map();const storage={{getItem:key=>values.get(key)||null,
         setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}};
       const state={{activeBrief:null}};const calls=[];let timerId=0;const timers=new Map();
@@ -120,8 +132,10 @@ def test_resolved_route_updates_visible_controls_before_routing_to_next_action()
       controller.route.purpose='writing';const applied=await controller.applyCreateRoute();
       [...timers.values()].filter(timer=>timer.delay===0).forEach(timer=>timer.callback());
       process.stdout.write(JSON.stringify({applied,stored:JSON.parse(values.get('cartovox.createRoute')),
-        atlas:nodes['header-atlas'].checked,quick:nodes['header-quick'].checked,
-        events:{atlas:nodes['header-atlas'].events,quick:nodes['header-quick'].events},
+        atlas:nodes['header-atlas'].checked,
+        tier:tierRadios.find(radio=>radio.checked)?.value||'',
+        events:{atlas:nodes['header-atlas'].events,
+          tier:tierRadios.find(radio=>radio.checked)?.events},
         title:nodes['create-route-title'].textContent,detail:nodes['create-route-detail'].textContent,
         steps:nodes['create-route-steps'].innerHTML,justSet:nodes['create-route'].attributes['data-just-set'],
         mode:controller.route.surfaceMode,calls}));
@@ -129,7 +143,8 @@ def test_resolved_route_updates_visible_controls_before_routing_to_next_action()
     assert result["applied"]["purpose"]["id"] == "writing"
     assert result["stored"] == {"path": "generate", "purpose": "writing"}
     assert result["atlas"] is True
-    assert result["quick"] is False
+    # An atlas run defaults to the production grid, so the tier stays Full.
+    assert result["tier"] == "full"
     assert result["events"]["atlas"] == ["change"]
     assert result["title"] == "Generate a world · Writing"
     assert result["detail"] == "A deliberate route."

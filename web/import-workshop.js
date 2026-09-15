@@ -37,6 +37,14 @@
         completion_fill: 'generated',
         coverage_fraction: 0.68,
         centre_latitude: 0,
+        ocean_margin: 1,
+        import_rivers: 'author',
+        // Transient: set when the author types a share of the planet, and
+        // cleared as soon as the server answers with the width that reaches
+        // it. The width, not the target, is what a world is generated from.
+        target_land_fraction: null,
+        target_out_of_reach: null,
+        coverage_ceiling: 0.90,
         extent_chosen: false,
         request_id: 0,
       };
@@ -72,6 +80,11 @@
         cleanup.completion_fill = 'generated';
         cleanup.coverage_fraction = 0.68;
         cleanup.centre_latitude = 0;
+        cleanup.ocean_margin = 1;
+        cleanup.import_rivers = 'author';
+        cleanup.target_land_fraction = null;
+        cleanup.target_out_of_reach = null;
+        cleanup.coverage_ceiling = 0.90;
         cleanup.extent_chosen = false;
         cleanup.legend = {};
         cleanup.request_id += 1;
@@ -114,12 +127,173 @@
           control.disabled = waiting || control.classList.contains('is-blocked-by-job');
           control.title = waiting ? 'Confirm the interpreted coastline first' : '';
         }
+        // Create owns the Generate button an author actually presses, and it
+        // has to say which map that button will build from. Every arrival,
+        // adjustment, confirmation and removal passes through here.
+        context.renderCreateContract?.();
       }
 
       function formatLatitude(value) {
         const degrees = Math.round(Number(value) || 0);
         if (!degrees) return 'equator';
         return `${Math.abs(degrees)}°${degrees > 0 ? 'N' : 'S'}`;
+      }
+
+      /* How far along its range a slider sits, for the filled part of the
+         rail. A rail with no fill reads as decoration; a filled one reads
+         as a value. */
+      function rangeFill(value, min, max) {
+        const span = Number(max) - Number(min);
+        if (!span) return '0%';
+        const at = (Number(value) - Number(min)) / span;
+        return `${(Math.min(1, Math.max(0, at)) * 100).toFixed(1)}%`;
+      }
+
+      /* A share of the planet, at the precision that share deserves: a
+         continent reads as 19%, an island as 0.42%, and neither is rounded
+         into "0%". */
+      function formatShare(fraction) {
+        const percent = Math.max(0, Number(fraction) || 0) * 100;
+        if (percent >= 10) return percent.toFixed(1);
+        if (percent >= 1) return percent.toFixed(2);
+        return percent.toFixed(3);
+      }
+
+      /* The widest this sheet can be placed. A tall map runs out of canvas
+         height first, and the server reports where; without that the width
+         control has a dead top end that silently changes nothing. */
+      function coverageCeiling() {
+        const ceiling = Number(cleanup.coverage_ceiling);
+        return Number.isFinite(ceiling) && ceiling > 0.05 ? ceiling : 0.90;
+      }
+
+      function formatOceanMargin(value) {
+        const keep = Math.min(1, Math.max(0, Number(value)));
+        if (keep >= 0.999) return 'the whole sheet';
+        if (keep <= 0.001) return 'trimmed to the coast';
+        return `${Math.round(keep * 100)}% kept`;
+      }
+
+      /* The author's own question — "how big is my continent on this
+         planet?" — asked as a number they can type. The width slider below
+         answers the same question in the world's units; whichever one is
+         moved, the server resolves the other and both are re-rendered from
+         the measured placement, so the two can never drift apart. */
+      function renderLandShareTarget(placement) {
+        const share = Number(placement?.imported_land_fraction || 0);
+        const reach = Array.isArray(placement?.land_fraction_reach)
+          ? placement.land_fraction_reach : null;
+        const missed = cleanup.target_out_of_reach;
+        const roomToTrim = (placement?.ocean_trim?.water_share || 0) > 0.45
+          && !placement?.ocean_trim?.applied;
+        return `<label class="composer-field import-share-field">
+          <span>Your land on the planet</span>
+          <span class="import-share-target">
+            <input type="number" min="0.001" max="100" step="0.01"
+                   data-import-land-target value="${formatShare(share)}"
+                   aria-label="Share of the planet your imported land covers">
+            <span class="import-share-unit">% of the planet</span>
+          </span>
+          ${reach ? `<p class="import-share-reach ${missed ? 'is-clamped' : ''}"
+             data-import-share-reach>${missed
+              ? `${formatShare(missed)}% is out of this map's reach: it can cover ${
+                formatShare(reach[0])}% to ${formatShare(reach[1])}% of the planet.`
+              : `Anything from ${formatShare(reach[0])}% to ${formatShare(reach[1])}% is within reach.`}
+            ${roomToTrim ? 'Trimming the ocean below raises that ceiling.' : ''}</p>` : ''}
+          <small>Type the share you want and CartoVox resizes the map to match. It measures land only, on the sphere, so ground near the poles does not count for more than it is.</small>
+        </label>`;
+      }
+
+      /* While a placement rail is being dragged: keep its readout, its filled
+         portion and the pending interpretation in step, without a request per
+         pixel. The world is re-placed on `change`, when the drag ends. */
+      function trackPlacement(panel, control, field, value, labelSelector,
+                              labelText, min, max) {
+        cleanup.extent_chosen = true;
+        const interpretation = state.terrainImportUpload?.interpretation;
+        if (interpretation) {
+          interpretation.confirmed = false;
+          interpretation[field] = value;
+        }
+        const label = panel.querySelector?.(labelSelector);
+        if (label) label.textContent = labelText;
+        control.style?.setProperty?.('--range-fill', rangeFill(value, min, max));
+        syncImportGenerateAvailability();
+      }
+
+      /* The rivers CartoVox found drawn on the map, and the choice to use
+         them. This one rewrites the author's coastline -- every line here
+         was water on their sheet and becomes ground on the world -- so it
+         is shown with a count, an overlay and an off switch rather than
+         happening quietly. */
+
+      /* Whose rivers this map's world gets: the author's, the simulation's,
+         or neither because the blue was never a river. See RIVER_MODES. */
+      const RIVER_MODES = ['author', 'generated', 'water'];
+      function riverMode() {
+        const value = cleanup.import_rivers;
+        if (value === true || value == null) return 'author';
+        if (value === false) return 'water';
+        return RIVER_MODES.includes(String(value)) ? String(value) : 'author';
+      }
+
+      function renderMapRivers(reading) {
+        if (!reading) return '';
+        const mode = riverMode();
+        const count = Number(reading.count || 0);
+        if (!count && mode !== 'water') {
+          return '<p class="side-note import-river-none">No rivers were found '
+            + 'on this map. A river is read as the narrow water inside your '
+            + 'coastline; wide water stays a lake or a sea.</p>';
+        }
+        const drawn = `${count} river${count === 1 ? '' : 's'} read from your sheet`;
+        const choice = (value, title, detail) =>
+          `<label class="import-extent-choice ${mode === value ? 'is-selected' : ''}">
+            <input type="radio" name="import-rivers" value="${value}"
+                   data-import-rivers ${mode === value ? 'checked' : ''}>
+            <span class="import-extent-copy"><strong>${title}</strong>
+              <em>${detail}</em></span>
+          </label>`;
+        return `<fieldset class="import-world-extent import-river-field"
+                          data-import-rivers-field>
+          <legend>The rivers on this map</legend>
+          ${choice('author', 'Keep the rivers I drew',
+            `${drawn}, shown in blue over the map above. Each one is cut into `
+            + 'the world as a descending channel, so the simulated rivers run '
+            + 'where you drew them. The world reports how much of each line it took.')}
+          ${choice('generated', 'Let CartoVox put the rivers',
+            'Your lines still come out of the coastline, so your continent is '
+            + 'whole, but where the water runs is decided by the terrain, the '
+            + 'rainfall and the slope the simulation solves. The world reports '
+            + 'how near its own rivers came to yours.')}
+          ${choice('water', 'They are not rivers',
+            'Leave the blue as water. Right for a map whose narrow blue is '
+            + 'straits, fjords and inlets rather than a river system: your '
+            + 'coastline keeps every one of them.')}
+          <p class="side-note">Lakes and inland seas are left as water either way.</p>
+        </fieldset>`;
+      }
+
+      /* An imported sheet is usually a continent adrift in the author's own
+         painted ocean, and the width control resizes both. This spends the
+         width on the land instead. */
+      function renderOceanMargin(placement) {
+        const trim = placement?.ocean_trim || null;
+        const water = Number(trim?.water_share || 0);
+        const removed = Number(trim?.water_removed || 0);
+        return `<label class="composer-field import-range-field">
+          <span>Ocean kept around your land <b data-import-margin-label>${
+            escapeHtml(formatOceanMargin(cleanup.ocean_margin))}</b></span>
+          <input type="range" class="import-range" min="0" max="1" step="0.01"
+                 style="--range-fill:${rangeFill(cleanup.ocean_margin, 0, 1)}"
+                 data-import-ocean-margin value="${cleanup.ocean_margin}">
+          <small data-import-margin-note>${water
+            ? `Your sheet is ${Math.round(water * 100)}% water.`
+            : ''} ${removed
+            ? `${Math.round(removed * 100)}% of it is trimmed off before the map is placed, so the width above buys your land rather than your sea.`
+            : 'Trim it to spend the map width on your land rather than the sea you painted around it.'}
+            The coastline itself is never touched; CartoVox fills what it removes.</small>
+        </label>`;
       }
 
       function importOperations() {
@@ -136,6 +310,12 @@
         return `<div class="import-source-actions">
           <span class="import-source-name">${escapeHtml(state.terrainImportUpload?.name || 'Imported map')}</span>
           <button type="button" class="btn btn-ghost btn-sm" data-import-replace>Change map</button>
+          <!-- The way out. Generate sends an author here whenever an
+               unchecked map is attached, and until this button existed the
+               only control that could drop it was a text link on the other
+               panel of this workspace -- hidden behind the view switch at
+               exactly the moment they were told to look here. -->
+          <button type="button" class="btn btn-ghost btn-sm" data-import-remove>Remove map</button>
         </div>`;
       }
 
@@ -146,11 +326,16 @@
         if (!upload) {
           panel.classList.add('hidden');
           panel.innerHTML = '';
+          context.hideMapReview?.();
           syncImportGenerateAvailability();
           return false;
         }
 
         panel.classList.remove('hidden');
+        // Every caller below is a map arriving or one of this panel's own
+        // controls, so the review is always what the author wants in front
+        // of them here; the sheet is one click away on the switch.
+        context.showMapReview?.();
         panel.setAttribute?.('aria-busy', 'true');
         const readingStatus = panel.querySelector('.import-uncommitted');
         if (readingStatus) readingStatus.textContent = 'Updating preview…';
@@ -187,6 +372,9 @@
               completion_fill: cleanup.completion_fill,
               coverage_fraction: cleanup.coverage_fraction,
               centre_latitude: cleanup.centre_latitude,
+              ocean_margin: cleanup.ocean_margin,
+              import_rivers: riverMode(),
+              target_land_fraction: cleanup.target_land_fraction,
               painted_classes: Array.isArray(upload.drawn?.cover?.classes)
                 ? upload.drawn.cover.classes.filter(c => typeof c === 'string') : [],
             }),
@@ -205,9 +393,26 @@
           if (!cleanup.extent_chosen && data.world_extent?.suggested) {
             cleanup.complete_world = data.world_extent.suggested === 'region';
           }
+          // The placement reports the width it actually used: the one that
+          // reaches a typed share of the planet, or the author's own width
+          // capped by how tall their sheet is. Adopt it either way, so the
+          // control can never show a width the world was not built at.
+          const asked = cleanup.target_land_fraction;
+          if (Number.isFinite(data.placement?.requested_longitude_fraction)
+              && data.placement.enabled) {
+            cleanup.coverage_fraction = data.placement.requested_longitude_fraction;
+          }
+          cleanup.coverage_ceiling =
+            Number(data.placement?.max_coverage_fraction) || 0.90;
+          cleanup.target_land_fraction = null;
+          const reached = Number(data.placement?.imported_land_fraction || 0);
+          cleanup.target_out_of_reach = asked != null
+            && Math.abs(reached - asked) > Math.max(asked * 0.02, 1e-5)
+            ? asked : null;
           upload.source_data_url = data.source_data_url || '';
           upload.preview_data_url = data.preview_data_url || '';
           upload.placement_data_url = data.placement?.preview_data_url || '';
+          upload.placement_land_fraction = reached;
           upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.interview = data.interview || null;
           // Answers only count for questions this reading still asks.
@@ -223,6 +428,8 @@
             completion_fill: cleanup.completion_fill,
             coverage_fraction: cleanup.coverage_fraction,
             centre_latitude: cleanup.centre_latitude,
+            ocean_margin: cleanup.ocean_margin,
+            import_rivers: riverMode(),
             operations: importOperations(),
             legend: importLegend(),
             reading: data.reading ? {
@@ -307,14 +514,22 @@
             <div class="import-generation-buttons">
               <button type="button" class="btn btn-ghost" data-confirm-import>Use this coastline</button>
               <button type="button" class="btn btn-primary" id="btn-import-generate" data-import-generate disabled>Generate world</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled>Change generation settings</button>
+              <!-- Named for where it goes. It used to read "Change
+                   generation settings", which is what an author looking for
+                   the settings sheet clicks — and it leaves for Create. The
+                   sheet is on the World settings tab above this panel. -->
+              <button type="button" class="btn btn-ghost btn-sm" data-import-continue disabled
+                      title="Return to Create: the world brief, seed, world size and the illustrated-atlas option">Back to the world brief</button>
             </div>
           </div>
           <div class="import-review-layout">
           <div class="import-visuals">
           <div class="import-preview-pair">
             <figure><img data-import-original data-import-zoom alt="${
-              upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in"><figcaption>${
+              upload?.drawn ? 'Your drawing' : 'The uploaded map'}" title="Zoom in">${
+              data.map_rivers?.overlay_data_url && riverMode() !== 'water'
+                ? `<img class="import-river-overlay" data-import-river-overlay alt=""
+                       aria-hidden="true" src="${data.map_rivers.overlay_data_url}">` : ''}<figcaption>${
               state.terrainImportTrace ? 'Uploaded map (under your trace)'
                 : upload?.drawn ? (cleanup.kind === 'land-water' ? 'Your coastline drawing' : 'Your drawing (heights as grey)') : 'Uploaded map'}</figcaption></figure>
             <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" data-world-placement><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
@@ -324,7 +539,12 @@
             ${cleanup.complete_world && cleanup.completion_fill === 'generated'
               ? 'Purple shows the area CartoVox will generate. Its additional land is not included in this percentage.'
               : 'Blue shows ocean.'}
-            ${cleanup.complete_world ? 'Reduce map width to make the world larger around your coastline.' : ''}
+            ${cleanup.complete_world
+              ? `Set that share directly, or size the map by width, beside the previews.${
+                data.placement.ocean_trim?.applied
+                  ? ` ${Math.round(data.placement.ocean_trim.water_removed * 100)}% of your sheet's own water was trimmed before placing.`
+                  : ''}`
+              : ''}
           </p>` : ''}
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong>Drawn on the blank canvas</strong> · ${
@@ -336,7 +556,11 @@
               upload.drawn.labels?.length
                 ? ` · ${upload.drawn.labels.length} label${upload.drawn.labels.length === 1 ? '' : 's'}` : ''}.
               ${upload.drawn.rivers?.length || upload.drawn.labels?.length
-                ? '<em>Drawn rivers are carved valleys the hydrology follows where it can; the finished world reports how much of each it kept. Labels return as an overlay on the map.</em> '
+                ? `<em>${upload.drawn.rivers?.length
+                  ? (upload.drawn.rivers_mode === 'generated'
+                    ? 'Your rivers were kept as a record: you asked CartoVox to decide where the water runs, and the finished world reports how near it came to your lines. '
+                    : 'Your rivers are cut into the world as descending channels, so the simulated rivers run where you drew them; the finished world reports how much of each line it took. ')
+                  : ''}Labels return as an overlay on the map.</em> `
                 : ''}
               ${upload.drawn.restored
                 ? '<em>Carried by a world recipe; the canvas it was drawn on is not here.</em>'
@@ -388,6 +612,8 @@
           ${extreme ? `<p class="workshop-warn">Almost all of this file reads as
               ${share > 0.5 ? 'land' : 'water'}. Check the sea level, and whether the
               image needs inverting.</p>` : ''}
+          ${(data.interpretation?.warnings || []).map(note =>
+            `<p class="workshop-warn">${escapeHtml(note)}</p>`).join('')}
           <p class="workshop-boundary"><strong>Kept:</strong> the coastline shown above${
             ['heightfield', 'elevation-metres', 'hypsometric-map']
               .includes(data.using_kind) ? ' and supplied or inferred heights' : ''}${
@@ -397,6 +623,7 @@
             settlements, realms, names and lore${
             data.reading?.readable ? ', steered toward the classes you confirm' : ''}. Text, borders, roads and icons in a
             picture are not imported as editable data.</p>
+          ${renderMapRivers(data.map_rivers)}
           <fieldset class="import-world-extent" data-import-extent-field>
             <legend>What does this map show?</legend>
             <label class="import-extent-choice ${cleanup.complete_world ? 'is-selected' : ''}">
@@ -415,22 +642,32 @@
               ? `<p class="side-note import-extent-reason">${escapeHtml(data.world_extent.reason)}</p>` : ''}
             <div class="import-extent-placement ${cleanup.complete_world ? '' : 'hidden'}"
                  data-import-coverage-field>
-              <label class="composer-field">
-                <span>Map width in the world · <b data-import-coverage-label>${
-                  Math.round(cleanup.coverage_fraction * 100)}%</b> of the world</span>
-                <input type="range" min="0.05" max="0.90" step="0.01"
+              ${renderLandShareTarget(data.placement)}
+              <label class="composer-field import-range-field">
+                <span>Map width in the world <b data-import-coverage-label>${
+                  Math.round(cleanup.coverage_fraction * 100)}% of the world</b></span>
+                <input type="range" class="import-range" min="0.05" step="0.01"
+                       max="${coverageCeiling()}"
+                       style="--range-fill:${rangeFill(cleanup.coverage_fraction, 0.05, coverageCeiling())}"
                        data-import-coverage value="${cleanup.coverage_fraction}">
+                ${coverageCeiling() < 0.895
+                  ? `<small>A sheet this tall stops at ${Math.round(coverageCeiling() * 100)}% of the world's width; any wider and its top and bottom would reach the poles.${
+                    data.placement?.ocean_trim?.applied ? ''
+                      : ' Trimming its ocean lets the land itself grow past that.'}</small>`
+                  : ''}
               </label>
+              ${renderOceanMargin(data.placement)}
               <label class="composer-field"><span>Outside your map</span>
                 <select data-import-fill>
                   <option value="generated" ${cleanup.completion_fill === 'generated' ? 'selected' : ''}>Generate more continents and oceans</option>
                   <option value="ocean" ${cleanup.completion_fill === 'ocean' ? 'selected' : ''}>Ocean only</option>
                 </select>
               </label>
-              <label class="composer-field">
-                <span>Centre latitude · <b data-import-latitude-label>${
+              <label class="composer-field import-range-field">
+                <span>Centre latitude <b data-import-latitude-label>${
                   formatLatitude(cleanup.centre_latitude)}</b></span>
-                <input type="range" min="-60" max="60" step="1"
+                <input type="range" class="import-range" min="-60" max="60" step="1"
+                       style="--range-fill:${rangeFill(cleanup.centre_latitude, -60, 60)}"
                        data-import-latitude value="${cleanup.centre_latitude}">
                 <small>Where the map sits between the equator and the poles: a temperate north at 45°N, a tropical realm near 0°.</small>
               </label>
@@ -735,6 +972,9 @@
           ? Number(interpretation.coverage_fraction) : 0.68;
         cleanup.centre_latitude = Number.isFinite(Number(interpretation.centre_latitude))
           ? Number(interpretation.centre_latitude) : 0;
+        cleanup.ocean_margin = Number.isFinite(Number(interpretation.ocean_margin))
+          ? Math.min(1, Math.max(0, Number(interpretation.ocean_margin))) : 1;
+        cleanup.import_rivers = interpretation.import_rivers ?? 'author';
         cleanup.extent_chosen = true;
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
@@ -911,6 +1151,49 @@
         Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });
       }
 
+      /* Drop the attached map, asked in the same words wherever it is asked
+         from: the review panel, the Advanced sidebar, and the offer Create
+         makes when Generate finds a map still waiting to be checked. */
+      function requestRemoveMap(options = {}) {
+        const upload = state.terrainImportUpload;
+        if (!upload) return false;
+        confirmThen({
+          eyebrow: upload.drawn ? 'Drawn map' : 'Existing map',
+          title: upload.drawn ? 'Remove your drawing?' : 'Remove the imported map?',
+          description: `${upload.name || 'The map'}, its reading${
+            state.terrainImportTrace ? ' and your traced coastline' : ''
+          } leave the Create sheet. CartoVox generates terrain for the next world instead. ${
+            upload.drawn
+              // A drawing from this machine's canvas is still there; one
+              // carried in by a world recipe never was.
+              ? (upload.drawn.restored
+                ? 'It arrived with a world recipe, so load that recipe again to bring it back.'
+                : 'Your drawing stays on the blank canvas; open it again to bring it back.')
+              : 'Choose the file again to bring it back.'}`,
+          confirmLabel: upload.drawn ? 'Remove drawing' : 'Remove map',
+        }, () => {
+          clearTerrainImport();
+          // This workspace existed to review that map. With the map gone the
+          // author wanted Create, not an empty settings sheet -- but only
+          // when they left from here; a removal from the Advanced sidebar is
+          // someone working in the sheet on purpose.
+          if (options.returnToCreate) context.continueToCreate?.();
+        });
+        return true;
+      }
+
+      /* Put the map review in front of the author, from anywhere. Create's
+         own foundation row and its blocked Generate both land here. */
+      function reviewMap() {
+        if (!state.terrainImportUpload) return false;
+        context.openAdvanced?.();
+        context.showMapReview?.();
+        node('import-workshop')?.scrollIntoView?.({
+          behavior: 'smooth', block: 'center',
+        });
+        return true;
+      }
+
       function clearTerrainImport() {
         state.terrainImportUpload = null;
         state.terrainImportOriginal = null;
@@ -927,6 +1210,7 @@
           panel.classList.add('hidden');
           panel.innerHTML = '';
         }
+        context.hideMapReview?.();
         syncImportGenerateAvailability();
         updateOverrideCount();
       }
@@ -945,16 +1229,7 @@
         initialized = true;
         loadImportLimits();
         listen(input, 'change', () => readImportFile(input.files?.[0]));
-        listen(node('btn-clear-heightfield'), 'click', () => {
-          const upload = state.terrainImportUpload;
-          if (!upload) return;
-          confirmThen({
-            eyebrow: 'Existing map',
-            title: 'Remove the imported map?',
-            description: `${upload.name || 'The map'}, its reading${state.terrainImportTrace ? ' and your traced coastline' : ''} leave the Create sheet. Generated terrain is used instead. Choose the file again to bring it back.`,
-            confirmLabel: 'Remove map',
-          }, clearTerrainImport);
-        });
+        listen(node('btn-clear-heightfield'), 'click', requestRemoveMap);
         listen(node('btn-draw-world'), 'click', () => openCanvas());
         ['dragenter', 'dragover'].forEach(name => listen(drop, name, event => {
           event.preventDefault();
@@ -977,14 +1252,39 @@
             inspectImportSource();
             return;
           }
+          if (event.target.dataset.importRivers !== undefined) {
+            cleanup.import_rivers = String(event.target.value || 'author');
+            panel.querySelectorAll?.('[data-import-rivers-field] .import-extent-choice')
+              ?.forEach?.(choice => choice.classList.toggle(
+                'is-selected', choice.querySelector('input')?.checked === true));
+            inspectImportSource();
+            return;
+          }
           if (event.target.dataset.importFill !== undefined) {
             cleanup.completion_fill = event.target.value === 'ocean' ? 'ocean' : 'generated';
             inspectImportSource();
             return;
           }
-          if (event.target.dataset.importCoverage !== undefined || event.target.dataset.importLatitude !== undefined) {
+          if (event.target.dataset.importCoverage !== undefined
+              || event.target.dataset.importLatitude !== undefined
+              || event.target.dataset.importOceanMargin !== undefined) {
             if (event.target.dataset.importCoverage !== undefined) cleanup.coverage_fraction = Number(event.target.value);
+            else if (event.target.dataset.importOceanMargin !== undefined) cleanup.ocean_margin = Number(event.target.value);
             else cleanup.centre_latitude = Number(event.target.value);
+            cleanup.extent_chosen = true;
+            inspectImportSource();
+            return;
+          }
+          // A share of the planet, typed. The server resolves the map width
+          // that reaches it; the author never has to work it out themselves.
+          if (event.target.dataset.importLandTarget !== undefined) {
+            const percent = Number(event.target.value);
+            if (!Number.isFinite(percent) || percent <= 0) {
+              event.target.value = formatShare(
+                state.terrainImportUpload?.placement_land_fraction || 0);
+              return;
+            }
+            cleanup.target_land_fraction = Math.min(1, percent / 100);
             cleanup.extent_chosen = true;
             inspectImportSource();
             return;
@@ -1039,29 +1339,25 @@
             cleanup.ocean_sensitivity = Number(event.target.value);
           } else if (event.target.dataset.importLatitude !== undefined) {
             cleanup.centre_latitude = Number(event.target.value) || 0;
-            cleanup.extent_chosen = true;
-            if (state.terrainImportUpload?.interpretation) {
-              state.terrainImportUpload.interpretation.confirmed = false;
-              state.terrainImportUpload.interpretation.centre_latitude =
-                cleanup.centre_latitude;
-            }
-            const label = panel.querySelector?.('[data-import-latitude-label]');
-            if (label) label.textContent = formatLatitude(cleanup.centre_latitude);
-            syncImportGenerateAvailability();
+            trackPlacement(panel, event.target, 'centre_latitude',
+                           cleanup.centre_latitude,
+                           '[data-import-latitude-label]',
+                           formatLatitude(cleanup.centre_latitude), -60, 60);
             return;
           } else if (event.target.dataset.importCoverage !== undefined) {
             cleanup.coverage_fraction = Number(event.target.value);
-            if (state.terrainImportUpload?.interpretation) {
-              state.terrainImportUpload.interpretation.confirmed = false;
-              state.terrainImportUpload.interpretation.coverage_fraction =
-                cleanup.coverage_fraction;
-            }
-            const label = panel.querySelector?.('[data-import-coverage-label]');
-            if (label) {
-              label.textContent = `${Math.round(
-                cleanup.coverage_fraction * 100)}%`;
-            }
-            syncImportGenerateAvailability();
+            trackPlacement(panel, event.target, 'coverage_fraction',
+                           cleanup.coverage_fraction,
+                           '[data-import-coverage-label]',
+                           `${Math.round(cleanup.coverage_fraction * 100)}% of the world`,
+                           0.05, coverageCeiling());
+            return;
+          } else if (event.target.dataset.importOceanMargin !== undefined) {
+            cleanup.ocean_margin = Number(event.target.value);
+            trackPlacement(panel, event.target, 'ocean_margin',
+                           cleanup.ocean_margin,
+                           '[data-import-margin-label]',
+                           formatOceanMargin(cleanup.ocean_margin), 0, 1);
             return;
           } else return;
           scheduleInspection();
@@ -1078,6 +1374,10 @@
             // cancelling leaves the current map and its confirmation intact.
             input.value = '';
             input.click?.();
+            return;
+          }
+          if (target.closest?.('[data-import-remove]')) {
+            requestRemoveMap({ returnToCreate: true });
             return;
           }
           if (target.closest?.('[data-import-generate]')) {
@@ -1144,6 +1444,8 @@
         confirmImport,
         readImportFile,
         clearTerrainImport,
+        requestRemoveMap,
+        reviewMap,
         scheduleInspection,
         openViewer,
         resumeTraceDraft,

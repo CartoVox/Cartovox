@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
+from tests.map_fixtures import polar_world_sheet
 from world import import_workshop as iw
 from world.outline_detection import detect_outline
 
@@ -36,6 +37,22 @@ def test_import_draw_and_prepared_foundation_agree_on_simple_maps(sea, land):
     prepared = iw.prepare_generation(raw, "coast.png")
     pixels = np.asarray(Image.open(io.BytesIO(prepared["data"])))
     assert np.array_equal(pixels[..., 0] == 255, trace)
+
+
+def test_a_polar_world_sheet_imports_the_sea_it_was_drawn_with():
+    # An exported world comes back with ice on its top and bottom rows. Reading
+    # that ice as the sea leaves the ocean as one continent-sized landmass, so
+    # the import review reports almost a whole planet of land.
+    raw = png(Image.fromarray(polar_world_sheet()))
+    imported = iw.inspect(raw, "world-sheet.png")
+    trace = decode(imported["land_mask_data_url"])
+    assert np.array_equal(trace, decode(detect_outline(raw, {"min_area": 1})["mask_data_url"]))
+    assert trace[265, 350] and trace[250, 810]
+    assert not trace[100, 512] and not trace[430, 512]
+    assert 0.15 < imported["before"]["land_share"] < 0.30
+    # The share of the planet the review reports is placement's to set exactly;
+    # this only holds it away from the whole-planet reading the bug produced.
+    assert imported["placement"]["imported_land_fraction"] < 0.5
 
 
 def test_trace_uses_working_resolution_and_preserves_small_islands():

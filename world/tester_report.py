@@ -40,6 +40,8 @@ import re
 import time
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from .generation_quality import SKETCH_MINIMUMS, tier_for_grid
+
 REPORTS_DIRNAME = "tester_reports"
 SCHEMA_VERSION = 1
 
@@ -262,12 +264,17 @@ def quality_tier(manifest: Mapping[str, Any],
     if not metadata and revisions:
         metadata = revisions[-1].get("metadata") or {}
 
-    if metadata.get("quick"):
-        tier = "Quick"
-    elif width and width < 720:
+    # A grid below the smallest committed tier is a developer fixture, not a
+    # world anyone chose to build; naming it Sketch would overstate it.
+    recorded = metadata.get("tier")
+    if recorded:
+        tier = str(recorded).capitalize()
+    elif not width:
+        tier = "Full"
+    elif width < int(SKETCH_MINIMUMS["width"]):
         tier = "Preview"
     else:
-        tier = "Full"
+        tier = tier_for_grid(width).capitalize()
     grid = f"{width} x {height}" if width and height else "unknown grid"
     return f"{tier} ({grid})"
 

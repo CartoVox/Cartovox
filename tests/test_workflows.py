@@ -182,7 +182,9 @@ class ConfigTests(unittest.TestCase):
     def test_non_atlas_purposes_start_with_a_quick_commit(self):
         for row in wf.PURPOSES:
             resolved = wf.resolve("generate", row["id"])
-            self.assertEqual(resolved["quick"], row["id"] != "atlas", row["id"])
+            self.assertEqual(
+                resolved["tier"],
+                "full" if row["id"] == "atlas" else "quick", row["id"])
 
     def test_nation_brief_is_surfaced_only_for_writing_and_game_routes(self):
         for row in wf.PURPOSES:

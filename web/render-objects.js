@@ -19,10 +19,11 @@
   const groupTools = isNode ? require('./render-groups.js') : globalThis.AtlasRenderGroups;
   const curves = isNode ? require('./render-curves.js') : globalThis.AtlasRenderCurves;
   const numericKeys = ['name', 'x', 'y', 'size', 'aspect', 'angle', 'opacity', 'width', 'stroke',
-    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur'];
+    'shadow', 'shadow_blur', 'shadow_x', 'shadow_y', 'shadow_color', 'blur', 'height'];
   const NUMERIC_LIMITS = [['x', 0, 100], ['y', 0, 100], ['size', .25, 100], ['aspect', .25, 4],
     ['angle', -180, 180], ['opacity', 0, 1], ['width', .25, 40], ['shadow', 0, 1],
-    ['shadow_blur', 0, 20], ['shadow_x', -30, 30], ['shadow_y', -30, 30], ['blur', 0, 20]];
+    ['shadow_blur', 0, 20], ['shadow_x', -30, 30], ['shadow_y', -30, 30], ['blur', 0, 20],
+    ['height', 0, 500]];
   const DRAWING_KINDS = ['path', 'polygon'];
   const CAPTION_PATH_KINDS = ['path', 'polygon', 'line', 'ellipse'];
   const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
@@ -157,6 +158,8 @@
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const lighting = () => studio.appearance?.lighting || lightingTools.defaults;
+    const sceneSun = () => ({...studio.catalog.scene_sun_defaults,
+                             ...(studio.appearance?.scene_sun || {})});
     const currentLight = () => lighting().lights.find(item => item.id === activeLight);
     const chosen = () => objects().filter(item => selection.has(item.id));
     const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
@@ -878,6 +881,63 @@
       }
     }
 
+    // Height and shadow. Kept beside the lighting rig because they look alike
+    // and are not: the rig is the lamps in the room, this is the light
+    // everything stands in, and only this one knows how tall anything is.
+    function ensureSceneReliefLayer() {
+      if (!studio.layers.includes('scene_relief')) studio.layers.push('scene_relief');
+      if (!studio.layerOrder.includes('scene_relief')) {
+        const lighting = studio.layerOrder.indexOf('lighting');
+        const grid = studio.layerOrder.indexOf('scene_grid');
+        const at = lighting >= 0 ? lighting : grid;
+        studio.layerOrder.splice(at < 0 ? studio.layerOrder.length : at, 0, 'scene_relief');
+      }
+    }
+
+    function renderSceneSunControls() {
+      if (!node('render-scene-sun-enabled')) return;
+      const sun = sceneSun();
+      node('render-scene-sun-enabled').checked = !!sun.enabled;
+      for (const key of ['azimuth', 'altitude', 'strength', 'quality', 'shade']) {
+        node(`render-scene-sun-${key}`).value = sun[key];
+      }
+      const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
+      const standing = objects().filter(item => item.visible && Number(item.height) > 0);
+      const tallest = standing.reduce((best, item) => Math.max(best, Number(item.height)), 0);
+      // A shape has one height, and what was drawn is what stands. The stock
+      // interior draws its floor and its outer walls as a single filled
+      // rectangle, so a wall's height there turns the whole room into a solid
+      // block with everything in it buried. Said here, where it is fixable.
+      const block = standing.find(item => item.fill !== 'none' && Number(item.size) >= 25);
+      node('render-scene-sun-status').textContent = !standing.length
+        ? `No shape has a height yet. Give one a height in ${scene.unit} under Stamps and shapes, and it will cast a shadow.`
+        : `${sun.enabled ? 'On' : 'Off'} · ${standing.length} shape${standing.length === 1 ? '' : 's'} with a height, the tallest ${tallest} ${scene.unit}.`
+          + (sun.enabled ? '' : ' Turn it on to see them stand up.')
+          + (block ? ` ${block.name} is filled and covers most of the sheet, so it stands as one solid block ${block.height} ${scene.unit} high and hides whatever sits on it. Draw its walls as their own unfilled shape to have them cast alone.` : '');
+    }
+
+    function editSceneSun(fn, label) {
+      cancelDrawing();
+      return change(() => {
+        const sun = {...sceneSun()};
+        fn(sun);
+        studio.appearance.scene_sun = sun;
+        if (sun.enabled) ensureSceneReliefLayer();
+      }, label, false);
+    }
+
+    function initSceneSun() {
+      if (!node('render-scene-sun-enabled')) return;
+      listen('render-scene-sun-enabled', 'change', event => editSceneSun(
+        sun => { sun.enabled = event.target.checked; },
+        event.target.checked ? 'turn on height and shadow' : 'turn off height and shadow'));
+      for (const key of ['azimuth', 'altitude', 'strength', 'quality', 'shade']) {
+        listen(`render-scene-sun-${key}`, 'change', event => editSceneSun(
+          sun => { sun[key] = event.target.type === 'number' ? Number(event.target.value) : event.target.value; },
+          'change the scene sun'));
+      }
+    }
+
     function renderLightingControls() {
       if (!node('render-light-list')) return;
       const spec = lightingTools.validate(lighting());
@@ -1157,6 +1217,7 @@
       if (selected && !selection.size) selection.add(selected);
       renderDrawingLayers();
       renderLightingControls();
+      renderSceneSunControls();
       renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
@@ -2243,6 +2304,7 @@
       artworkLibrary.init();
       initDrawingLayers();
       initLighting();
+      initSceneSun();
       alive = true;
       if (doc.defaultView?.ResizeObserver) {
         resizeObserver = new doc.defaultView.ResizeObserver(() => draw());

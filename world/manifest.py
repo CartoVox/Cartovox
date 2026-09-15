@@ -405,9 +405,12 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
 
 def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
     manifest = ensure_manifest(world_dir)
+    # Unlisted keys are dropped rather than written, so a typo cannot invent a
+    # manifest field that later code half-believes in. Anything genuinely new
+    # has to be added here on purpose.
     allowed = {"name", "is_favorite", "tags", "notes", "brief",
                "resolved_config", "active_revision", "health", "project_status",
-               "interrupted_job"}
+               "interrupted_job", "example_world"}
     for key, value in updates.items():
         if key in allowed:
             manifest[key] = value

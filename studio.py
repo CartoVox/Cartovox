@@ -134,10 +134,19 @@ def _reconcile_interrupted_generations(world_id=None):
                 or candidate_id in live_world_ids):
             continue
         manifest = load_manifest(candidate_dir) or {}
-        if manifest.get("project_status") != "generating":
+        status = manifest.get("project_status")
+        if status not in ("generating", "editing"):
             continue
-        next_status = ("completed" if manifest.get("active_revision")
-                       else "interrupted")
+        if status == "editing":
+            # A rebuild of an already-finished world.  The archive is written
+            # atomically, so the folder holds either the old fields or the new
+            # ones -- but only a recorded revision proves the new ones were
+            # accepted.  Without one the world is back to its previous state.
+            next_status = ("completed" if manifest.get("active_revision")
+                           else "incomplete")
+        else:
+            next_status = ("completed" if manifest.get("active_revision")
+                           else "interrupted")
         updates = {"project_status": next_status}
         explanation = explain_interrupted_job(candidate_dir)
         if explanation is not None:

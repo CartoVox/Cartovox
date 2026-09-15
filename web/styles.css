@@ -491,8 +491,11 @@ a { color: inherit; text-decoration: none; }
   color: var(--ink-3);
   white-space: nowrap;
 }
+/* Text and select fields sit flush in the composer's own frame. A range is
+   excluded: it has no frame to sit in, only a rail, and clearing its
+   background used to clear the rail with it. */
 .composer-field select,
-.composer-field input {
+.composer-field input:not([type=range]) {
   border: 0;
   background: none;
   color: var(--ink);
@@ -602,6 +605,38 @@ a { color: inherit; text-decoration: none; }
 .switch-text { display: flex; flex-direction: column; gap: 1px; }
 .switch-text strong { font-size: 0.8125rem; font-weight: 500; }
 .switch-text em { font-style: normal; font-size: 0.71875rem; color: var(--ink-3); line-height: 1.4; }
+
+/* --- tier choice ------------------------------------------------------- */
+/* Three mutually exclusive simulation tiers. A switch could only carry two,
+   so this reads as one question with three answers rather than as three
+   independent toggles: the radios share a group box and one explanation. */
+.tier-choice { border: 0; margin: 0; padding: 0 0 4px; }
+.tier-choice > legend {
+  padding: 9px 10px 4px;
+  font-size: 0.71875rem; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+.tier-option {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.tier-option:hover { background: var(--bg-hover); }
+.tier-option input {
+  flex: none;
+  width: 14px; height: 14px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.tier-text { display: flex; flex-direction: column; gap: 1px; }
+.tier-text strong { font-size: 0.8125rem; font-weight: 500; }
+.tier-text em { font-style: normal; font-size: 0.71875rem; color: var(--ink-3); line-height: 1.4; }
+/* Only the inset. The note keeps the app's small-prose size, which is the
+   whole point of `.side-note` -- a nested override here would quietly undo it
+   for the one note most worth reading. */
+.tier-note { margin: 2px 10px 0; }
 
 /* ============================================================== buttons == */
 
@@ -2483,13 +2518,29 @@ input[type=range] {
   appearance: none;
   height: 3px;
   border-radius: 2px;
-  background: var(--bg-active);
+  /* The rail is painted on the track pseudo-element, not on the input's own
+     box. A slider whose rail lives in its background disappears the moment
+     any later sheet flattens inputs to a transparent field -- which is how
+     the placement sliders became two loose dots on an empty panel. */
+  background: transparent;
   cursor: pointer;
   accent-color: var(--accent);
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg-active);
+}
+input[type=range]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg-active);
 }
 input[type=range]::-webkit-slider-thumb {
   appearance: none;
   width: 13px; height: 13px;
+  /* Styling the track makes WebKit stop centring the thumb for us. */
+  margin-top: -5px;
   border-radius: 50%;
   background: var(--accent);
   border: 0;
@@ -2615,6 +2666,18 @@ input[type=range]::-moz-range-thumb {
   position: absolute; inset: 0;
   display: grid; place-items: center;
   transform-origin: center center;
+}
+/* The world sheet, tiled. An equirectangular plate's left and right edges
+   are the same meridian, so repeating it sideways is seamless and the map
+   runs on for ever in both directions. It sits exactly over the plate the
+   image element occupies, takes no pointer events, and leaves hit testing,
+   overlays and every measurement registered against that element. */
+.map-turned-sheet {
+  position: absolute; display: none; z-index: 0;
+  background-repeat: repeat-x;
+  background-position-y: center;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 24px rgba(0, 0, 0, .55));
 }
 /* Fill the stage rather than sitting marooned in the middle of it: a preview
    is rendered at 720x360 and would otherwise occupy a third of the viewport. */
@@ -3456,6 +3519,26 @@ input[type=range]::-moz-range-thumb {
 .settings-return-bar strong { font-size: 0.78125rem; font-weight: 600; white-space: nowrap; }
 .settings-return-bar span { color: var(--ink-3); font-size: 0.6875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The map review and the settings sheet are views of one workspace, not a
+   stack: only one is in the flex column at a time, so neither can squeeze
+   the other out of it. */
+.settings-view-switch {
+  flex: none; display: flex; gap: 2px;
+  padding: 6px 14px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+.settings-view-btn {
+  padding: 6px 12px;
+  border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--ink-3); font-size: 0.75rem; font-weight: 600;
+  cursor: pointer;
+}
+.settings-view-btn:hover { color: var(--ink); }
+.settings-view-btn.active { color: var(--ink); border-bottom-color: var(--accent); }
+#tab-settings[data-settings-view="settings"] > .import-workshop { display: none; }
+#tab-settings[data-settings-view="import"] > .settings-layout { display: none; }
+
 .settings-layout {
   flex: 1;
   display: grid;
@@ -4159,7 +4242,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .manual-workflow {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  /* Auto-fit rather than a pinned count: the strip has grown a step before
+     and the six cells have to survive the 920px modal without being pinched. */
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
   gap: 1px;
   margin: 0 0 24px;
   padding: 0;
@@ -4191,7 +4276,16 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .manual-workflow strong { font-size: 0.75rem; font-weight: 600; }
 .manual-workflow small { color: var(--ink-3); font-size: 0.65625rem; line-height: 1.4; }
-.manual-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.manual-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  /* Cards are their own height. Stretching them to match a taller neighbour
+     left a bordered box with a long empty tail under the short one. */
+  align-items: start;
+}
+/* An odd section count would otherwise leave a hole beside the last card. */
+.manual-grid > .manual-section:nth-child(odd):last-child { grid-column: 1 / -1; }
 .manual-section {
   padding: 16px;
   border: 1px solid var(--line);
@@ -4221,6 +4315,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .manual-limits { margin-top: 14px; padding: 15px 16px; border: 1px solid var(--line); border-radius: var(--r-md); }
 .manual-limits ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 0.71875rem; line-height: 1.6; }
 .manual-limits code { color: var(--ink); font-family: var(--mono); font-size: 0.65625rem; }
+/* Support row: three destinations, and a phone-width modal has to hold them. */
+.manual-body > .manual-limits > .btn-row { flex-wrap: wrap; margin-top: 11px; }
 .desktop-support { background: var(--bg-sunken); }
 .desktop-support-head {
   display: flex;
@@ -4502,6 +4598,48 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   justify-content: flex-end;
   gap: 8px;
 }
+/* The attached foundation map, stated where Generate is pressed rather than
+   in the workspace it was imported from. */
+.create-foundation-map {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-recessed);
+}
+.create-foundation-map[hidden] { display: none; }
+.create-foundation-copy { min-width: 0; }
+.create-foundation-copy strong {
+  display: block;
+  color: var(--ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.create-foundation-copy small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+/* A map still waiting for its coastline check blocks every generate, so it
+   is marked as work in progress rather than as a settled input. */
+.create-foundation-map.needs-review {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--line));
+}
+.create-foundation-map.needs-review .create-foundation-copy small {
+  color: var(--warning);
+}
+.create-foundation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .create-action-choice,
 .candidate-search-commit {
   display: grid;
@@ -4699,6 +4837,11 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .quickstart-card strong { display: block; margin-top: 3px; font-size: 0.78125rem; font-weight: 600; }
 .quickstart-card p { margin: 4px 0 0; color: var(--ink-3); font-size: 0.65625rem; line-height: 1.45; }
 .quickstart-card .text-btn { white-space: nowrap; }
+/* Wraps rather than shrinks: at 390px the manual link drops under the button
+   instead of the two sharing a line neither can finish a word on. */
+.quickstart-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+}
 
 .eyebrow {
   display: block;
@@ -6570,11 +6713,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
   gap: 24px; align-items: start;
 }
-.import-visuals { min-width: 0; position: sticky; top: 16px; }
+.import-visuals { min-width: 0; }
 .import-controls {
   min-width: 0;
-  /* Leave room for the app header, review title and generation actions. */
-  max-height: max(12rem, calc(100dvh - 20rem));
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -6594,15 +6735,45 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .import-visuals .import-reading-figure { max-width: 480px; }
 .import-visuals .import-reading-block { margin-top: 20px; }
 #tab-settings > .import-workshop {
-  padding: 24px; margin: 0 0 24px; border: 1px solid var(--line);
+  padding: 24px; margin: 0; border: 1px solid var(--line);
   border-radius: 12px;
+  /* Its own scroller within the workspace column. The section used to take
+     its content height in a column that does not scroll, so anything past
+     the fold — the reading, the extent choices — was simply cut off. */
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
 }
 #tab-settings > .import-workshop .import-workshop-head h5 { font-size: 1.25rem; }
 #tab-settings > .import-workshop .import-preview-pair { gap: 16px; }
 #tab-settings > .import-workshop .import-preview-pair figcaption { font-size: .8125rem; }
+/* Two columns, each reaching its own end inside the panel.
+   The questions column used to carry a guessed `100dvh - 20rem` height while
+   the panel scrolled behind it, so its box ended below the window: the last
+   question could only be reached by scrolling the panel as well, which slid
+   the previews it was meant to be read against out from beside it. The panel
+   holds the height here and hands the rest to the two columns, so neither
+   number is guessed and one wheel scrolls one thing. The floor keeps a window
+   too short for both columns honest: the panel's own scroller above takes
+   over rather than crushing them to nothing. */
+#tab-settings > .import-workshop { display: flex; flex-direction: column; }
+#tab-settings > .import-workshop > .import-review-layout {
+  flex: 1 1 auto; min-height: 18rem; align-items: stretch;
+}
+#tab-settings > .import-workshop .import-visuals,
+#tab-settings > .import-workshop .import-controls {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-right: 8px;
+}
+/* One column below the two-column breakpoint, and one scroller with it: the
+   panel scrolls, the columns do not. Scoped to the same depth as the rules
+   above, which a bare class selector could not outrank. */
 @media (max-width: 1000px) {
   .import-review-layout { grid-template-columns: minmax(0, 1fr); }
-  .import-visuals { position: static; }
+  #tab-settings > .import-workshop { display: block; }
+  #tab-settings > .import-workshop .import-visuals,
+  #tab-settings > .import-workshop .import-controls,
   .import-controls {
     max-height: none; overflow-y: visible; overscroll-behavior-y: auto;
     scrollbar-gutter: auto; padding-right: 0;
@@ -6620,6 +6791,22 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 }
 .import-preview-pair figure { position: relative; }
 .import-preview-pair img { cursor: zoom-in; }
+/* The rivers read off the sheet, laid over the sheet they were read from:
+   a reading the author cannot see is a reading they cannot correct. */
+/* Scoped to the pair, not bare, so it outranks `.import-preview-pair img`:
+   that rule gives every preview an opaque ocean-blue backing, and an overlay
+   wearing one is a sheet of blue over the map it is annotating. */
+.import-preview-pair .import-river-overlay {
+  /* The same box as the map under it, letterboxed the same way: the figure
+     is taller than the plate, so `inset: 0` put the lines a dozen pixels
+     below the coast they were read from. */
+  position: absolute; left: 0; top: 0;
+  width: 100%; height: auto; aspect-ratio: 2 / 1;
+  object-fit: contain; pointer-events: none;
+  border-color: transparent; background: transparent;
+}
+.import-river-field { margin: 10px 0 4px; }
+.import-river-none { margin: 10px 0 4px; }
 .import-preview-actions {
   display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px;
 }
@@ -9225,3 +9412,90 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .continuity-map-browser [hidden] { display:none !important; }
 .continuity-map-browser [data-map-marker] { cursor:pointer; }
 .map-browser-choices button { min-height:40px; }
+
+/* ========================================================= first-run tour == */
+/* Six panels, each one drawing and two sentences. The box is a fixed height so
+   the modal does not jump as the reader moves through it, and the artwork is
+   inline SVG on the app's own tokens so it follows the theme instead of being
+   a screenshot that goes stale. */
+.tour-content { max-width: 560px; }
+.tour-title { font-size: 1.25rem; line-height: 1.25; }
+.tour-body { display: flex; flex-direction: column; gap: 14px; }
+.tour-figure {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 190px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+}
+.tour-art { width: 100%; max-width: 380px; height: auto; }
+.tour-text { margin: 0; color: var(--ink-2); font-size: 0.875rem; line-height: 1.6; }
+.tour-note { margin: 0; }
+
+.tour-foot {
+  display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 12px;
+}
+.tour-dots { display: flex; align-items: center; gap: 7px; }
+.tour-dot {
+  width: 8px; height: 8px; padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.tour-dot.is-current { background: var(--accent); border-color: var(--accent); }
+.tour-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* --- tour artwork ------------------------------------------------------- */
+/* Named by what the shape means, not by its colour, so a theme can move
+   underneath without the drawings having to be redrawn. */
+.art-sea   { fill: var(--bg-active); }
+.art-land  { fill: var(--bg-hover); stroke: var(--line-strong); stroke-width: 1.5; }
+.art-page  { fill: var(--bg-raised); stroke: var(--line-strong); stroke-width: 1.5; }
+.art-globe { fill: var(--bg-raised); stroke: var(--line-strong); stroke-width: 1.5; }
+.art-cloud { fill: var(--bg-hover); }
+.art-rule  { stroke: var(--ink-3); stroke-width: 1.5; fill: none; opacity: .55; }
+.art-line,
+.art-arrow,
+.art-quill { stroke: var(--ink-2); stroke-width: 2; fill: none; stroke-linecap: round; }
+.art-river { stroke: var(--accent); stroke-width: 2.5; fill: none; stroke-linecap: round; }
+.art-star  { fill: var(--accent); }
+.art-chosen { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-dim); }
+
+@media (max-width: 560px) {
+  .tour-figure { min-height: 150px; }
+  .tour-foot { justify-content: center; }
+}
+
+/* ==================================================== live build preview == */
+/* The world taking shape inside the progress modal. A fixed aspect box so the
+   dialog does not jump when the first frame lands, and a caption that says
+   which stage drew it -- this is a look at the work, not a finished map. */
+.generation-preview {
+  margin: 12px 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.generation-preview img {
+  display: block;
+  width: 100%; height: auto;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  background: var(--bg-sunken);
+}
+.generation-preview figcaption {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.generation-preview figcaption strong {
+  font-size: 0.78125rem; font-weight: 600;
+}
+.generation-preview figcaption span {
+  color: var(--ink-3); font-size: 0.6875rem; line-height: 1.45;
+}

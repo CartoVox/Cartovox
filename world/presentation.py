@@ -355,14 +355,69 @@ def _draw_caption(image: Image.Image, text: str) -> None:
     draw.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
 
 
+def turn_source(image: "Image.Image", centre_lon: float) -> "Image.Image":
+    """Turn an equirectangular sheet so ``centre_lon`` sits at its middle.
+
+    A world map is a cylinder cut open at one meridian, and the cut is where
+    it is only because that is where the simulation happened to put it. This
+    moves the cut. It is a whole-pixel roll of the source, so no sample is
+    resampled and no colour changes: the same sheet, opened somewhere else.
+    """
+    centre = float(centre_lon) or 0.0
+    centre = ((centre + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    if not centre:
+        return image
+    pixels = np.asarray(image)
+    shift = int(round(centre / 360.0 * pixels.shape[1])) % pixels.shape[1]
+    if not shift:
+        return image
+    return Image.fromarray(np.roll(pixels, -shift, axis=1), mode=image.mode)
+
+
 def project_png_bytes(data: bytes, projection: str, *,
-                      width: Optional[int] = None, keep_caption: bool = True) -> bytes:
+                      width: Optional[int] = None, keep_caption: bool = True,
+                      centre_lon: float = 0.0) -> bytes:
     projection = normalise_projection(projection)
-    if projection == "equirectangular" and keep_caption:
+    # A turn of a whole circle is not a turn: wrap first so it costs nothing
+    # rather than re-encoding the same sheet.
+    centre_lon = ((float(centre_lon) + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    if projection == "equirectangular" and keep_caption and not centre_lon:
         return data
     with Image.open(io.BytesIO(data)) as image:
         image.load()
-        warped = project_image(image, projection, width=width)
+        warped = project_image(
+            turn_source(image, centre_lon), projection, width=width)
+    out = io.BytesIO()
+    warped.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def project_png_turned(world_dir: str, source_path: str, projection: str, *,
+                       keep_caption: bool = True,
+                       centre_lon: float = 0.0) -> bytes:
+    """A saved sheet, turned and projected, rendered rather than cached.
+
+    The cached copies under ``projections/`` are keyed by projection alone.
+    A turn is a viewing gesture with three hundred and sixty possible values,
+    so it is rendered on the way out instead of filling a world's folder with
+    a sheet per degree.
+    """
+    clean_path = source_path
+    with Image.open(source_path) as source:
+        caption = str(source.info.get("atlas_caption") or "")
+    if caption:
+        clean_path = os.path.join(os.path.dirname(source_path),
+                                  "projection_sources",
+                                  os.path.basename(source_path))
+        if not os.path.isfile(clean_path):
+            raise ValueError(
+                "This map has no clean projection source. Redraw the map "
+                "from saved fields.")
+    with Image.open(clean_path) as image:
+        image.load()
+        warped = project_image(
+            turn_source(image, centre_lon), normalise_projection(projection),
+            caption=caption if keep_caption else "")
     out = io.BytesIO()
     warped.save(out, format="PNG", optimize=True)
     return out.getvalue()

@@ -31,6 +31,7 @@
       const elements = context.elements || {};
       const geometry = context.mapGeometry || {};
       const workspace = context.mapWorkspace || {};
+      const wrap = context.mapWrap || null;
       const escape = context.escapeHtml || (value => String(value ?? ''));
       const requestFrame = context.requestAnimationFrame
         || (callback => callback());
@@ -39,6 +40,7 @@
       let resizeObserver = null;
       let focusVersion = 0;
       let pendingFocus = null;
+      let lastPlateWidth = 0;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -162,6 +164,10 @@
       }
 
       function handleOverlaySync() {
+        // The turned sheet is a background sized to the plate, so it has to
+        // be re-laid whenever the plate moves -- a new map, a resize, a
+        // return from a hidden tab.
+        wrap?.adopt?.();
         context.syncMapOverlays?.();
         syncMapPointOverlay();
       }
@@ -262,15 +268,75 @@
         ) > 5) {
           state.mapWasDragged = true;
         }
-        state.mapPan.x = event.clientX - state.panStart.x;
+        // Sideways on a whole-world sheet turns the cylinder rather than
+        // shoving the picture off the side of the viewport: the map runs on
+        // for ever in both directions and every continent can be centred.
+        if (wrap?.available?.() && state.mapZoom <= 1.001) {
+          const moved = event.clientX - state.panPointerStart.x;
+          state.panPointerStart.x = event.clientX;
+          turnSheet(moved);
+        } else {
+          state.mapPan.x = event.clientX - state.panStart.x;
+        }
         state.mapPan.y = event.clientY - state.panStart.y;
         clampPan();
         updateTransform();
       }
 
+      /* Turn the sheet by a drag in screen pixels, then keep every overlay
+         registered with where the degrees now are. */
+      function turnSheet(pixels) {
+        if (!wrap?.available?.()) return;
+        const width = turnScaleWidth();
+        if (!width) return;
+        wrap.turnByPixels(pixels, width, state.mapZoom);
+        context.syncMapOverlays?.();
+        context.renderMapInteractionPoints?.(currentMapView());
+        announceTurn();
+      }
+
+      function plateRect() {
+        const image = elements.activeMapImg;
+        if (!image?.naturalWidth) return null;
+        const rect = geometry.geoRectInLayout?.(image, currentGeoFrame()) || null;
+        if (rect?.width > 0) lastPlateWidth = rect.width;
+        return rect;
+      }
+
+      /* How wide the plate is in layout pixels. While a turned sheet is
+         being fetched the picture has no natural size, and a gesture made in
+         that moment is still a gesture: it is measured against the last
+         width the plate had rather than thrown away. */
+      function turnScaleWidth() {
+        const rect = plateRect();
+        if (rect?.width > 0) return rect.width;
+        if (lastPlateWidth > 0) return lastPlateWidth;
+        const bounds = viewport()?.getBoundingClientRect?.();
+        return bounds?.width > 0 ? bounds.width : 0;
+      }
+
+      function announceTurn() {
+        const readout = elements.mapMouseCoords;
+        if (!readout || !wrap?.turned?.()) return;
+        const centre = Math.round(wrap.centre());
+        readout.textContent = centre
+          ? `${Math.abs(centre)}°${centre > 0 ? 'E' : 'W'} at the centre · drag or scroll sideways to turn`
+          : 'drag or scroll sideways to turn the world';
+      }
+
       function handleWheel(event) {
         if (mapEventTargetsInterface(event)) return;
         event.preventDefault();
+        // A sideways scroll -- two fingers on a trackpad, or shift and a
+        // wheel -- turns the world. Plain vertical scroll still zooms, which
+        // is the gesture this map has always had.
+        const sideways = event.shiftKey
+          ? event.deltaY : (event.deltaX || 0);
+        if (wrap?.available?.() && Math.abs(sideways)
+            > Math.abs(event.shiftKey ? 0 : event.deltaY)) {
+          turnSheet(-sideways);
+          return;
+        }
         const rect = viewport()?.getBoundingClientRect?.();
         if (!rect) return;
         const point = {
@@ -300,6 +366,18 @@
 
       function resetZoom() {
         applyView(workspace.resetView?.());
+        turnTo(0);
+      }
+
+      /* Put a given longitude at the middle of the sheet. Recentre uses it to
+         put the world back the way it was generated. */
+      function turnTo(longitude) {
+        if (!wrap?.available?.()) return 0;
+        const applied = wrap.turn(longitude);
+        context.syncMapOverlays?.();
+        context.renderMapInteractionPoints?.(currentMapView());
+        announceTurn();
+        return applied;
       }
 
       function applyView(next, shouldClamp = false) {
@@ -432,6 +510,7 @@
           state.mapPan.y}px) scale(${state.mapZoom})`;
         const stage = elements.mapContainer || node('map-container');
         if (stage) stage.style.transform = transform;
+        wrap?.render?.();
         if (elements.activeMapImg) elements.activeMapImg.style.transform = '';
         if (elements.measureMapOverlay) {
           elements.measureMapOverlay.style.transform = '';
@@ -514,6 +593,8 @@
         updateTransform,
         focusCoordinate,
         cancelPendingFocus,
+        turnSheet,
+        turnTo,
         isInitialized: () => initialized,
       });
       return controller;
