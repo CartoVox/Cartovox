@@ -48,7 +48,10 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     initial_transform = map_stage.evaluate("element => element.style.transform")
     page.get_by_role("button", name="Zoom in", exact=True).click()
     assert map_stage.evaluate("element => element.style.transform") != initial_transform
-    page.get_by_role("button", name="Actual size", exact=True).click()
+    # The button resets the turn as well as the zoom now that a world map can
+    # be turned on its axis, and its accessible name says both.
+    page.get_by_role(
+        "button", name="Actual size and recentre the world", exact=True).click()
     assert "scale(1)" in map_stage.evaluate(
         "element => element.style.transform")
 
@@ -115,7 +118,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         "Orbit & tides provenance (JSON)",
         "Simulation health & repair outcomes (JSON)",
         "Scalable vector (SVG)",
-        "Land outlines + GIS features (GeoJSON)",
+        # Renamed with the export itself: its polygons now enclose land rather
+        # than tracing the line between land and sea.
+        "Coastlines + GIS features (GeoJSON)",
         "Terrain surface (STL)",
         "Terrain surface (OBJ)",
         "Vector bundle (.zip)",

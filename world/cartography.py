@@ -270,8 +270,12 @@ DEFAULTS = {
     "lighting": {"enabled": False, "darkness": .45, "shade": "#172033", "lights": []},
     # The sun a local scene's own heights stand in, as opposed to the lamps in
     # `lighting`. Off by default, and with no shape given a height it would
-    # draw nothing anyway.
-    "scene_sun": {},
+    # draw nothing anyway. Written out in full, like `lighting` beside it: the
+    # browser reads these defaults straight into its composition snapshot, and
+    # a default that is not already the cleaned shape makes every sheet read as
+    # unsaved the moment Render Studio opens it.
+    "scene_sun": {"enabled": False, "azimuth": 315.0, "altitude": 40.0,
+                  "strength": .7, "quality": "full", "shade": "#1b1a17"},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
                        "opacity": 1, "blend": "normal", "masks": []}],
 }

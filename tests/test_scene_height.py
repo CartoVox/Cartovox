@@ -311,7 +311,7 @@ def _render(appearance, layers=LAYERS, resolution=512, **options):
 
 
 def test_the_layer_is_off_for_every_scene_that_has_not_asked():
-    assert cart.DEFAULTS["scene_sun"] == {}
+    assert cart.DEFAULTS["scene_sun"]["enabled"] is False
     cleaned = cart.clean_appearance({}, rs.LAYER_IDS)
     assert cleaned["scene_sun"]["enabled"] is False
     assert OBJECT_DEFAULT["height"] == 0
@@ -410,3 +410,28 @@ def test_the_catalog_carries_what_the_controls_need():
     assert catalog["scene_sun_defaults"]["enabled"] is False
     assert catalog["scene_sun_qualities"] == ["full", "subtle"]
     assert catalog["object_defaults"]["height"] == 0
+
+
+def test_the_declared_default_is_already_the_shape_the_server_cleans_to():
+    """The browser serialises `appearance` straight into its saved composition.
+
+    A default that is not already the cleaned shape makes every sheet read as
+    unsaved the moment Render Studio opens it: the snapshot says `scene_sun:
+    {}` and the saved document says the expanded dict, so they never agree, the
+    document saves a fresh revision on open, and the unsaved-work guard fires
+    on the next reload. That is how `"scene_sun": {}` shipped and broke
+    tests/e2e/test_world_flow.py.
+
+    `scene` is the one standing exception, and it is safe for a reason that
+    does not generalise: the browser builds it from the catalog's own
+    `scene_defaults` rather than from these, so the empty default is never the
+    thing serialised.
+    """
+    cleaned = cart.clean_appearance({}, rs.LAYER_IDS)
+    drifted = sorted(key for key, value in cart.DEFAULTS.items()
+                     if key in cleaned and cleaned[key] != value)
+    assert drifted == ["scene"], (
+        "an appearance default is not the shape clean_appearance produces, so "
+        "a composition carrying it will never compare equal to its own saved "
+        f"copy: {drifted}")
+    assert cart.DEFAULTS["scene_sun"] == sh.DEFAULT
