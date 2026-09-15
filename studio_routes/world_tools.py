@@ -89,6 +89,25 @@ def get_render_view(_world_id: str, world_dir: str, query: Query,
         cache_control="private, no-cache, must-revalidate")
 
 
+def get_render_oblique(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str],
+                       _context: Context) -> RouteResponse:
+    """The oblique picture a POST built, served back without rebuilding it."""
+    from world import render_studio
+    try:
+        bundle = render_studio.resolve_render(
+            world_dir, _query_value(query, "name"))
+    except (FileNotFoundError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    target = os.path.join(bundle, render_studio.OBLIQUE_FILENAME)
+    if not os.path.isfile(target):
+        return JsonResponse(
+            {"error": "This render has no oblique view yet"}, 404)
+    return FileResponse(
+        target, content_type="image/png",
+        cache_control="private, no-cache, must-revalidate")
+
+
 def get_render_download(world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str],
                         _context: Context) -> RouteResponse:
@@ -148,6 +167,8 @@ WORLD_TOOL_ROUTES = (
                  "render-studio/job", get_render_job),
     _world_route("/api/worlds/{world_id}/render-studio/view",
                  "render-studio/view", get_render_view),
+    _world_route("/api/worlds/{world_id}/render-studio/oblique",
+                 "render-studio/oblique", get_render_oblique),
     _world_route("/api/worlds/{world_id}/render-studio/download",
                  "render-studio/download", get_render_download),
     _world_route("/api/worlds/{world_id}/tester-report/reports",

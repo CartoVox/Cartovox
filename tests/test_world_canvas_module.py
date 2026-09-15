@@ -908,7 +908,8 @@ def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
                     "world-canvas-download", "world-canvas-open", "world-canvas-hint",
                     "world-canvas-status", "world-canvas-readout", "world-canvas-city-kind",
                     "world-canvas-city-realm", "world-canvas-label-colour",
-                    "world-canvas-region-cover", "world-canvas-region-count", "world-canvas-range-count"):
+                    "world-canvas-region-cover", "world-canvas-region-count",
+                    "world-canvas-range-count", "world-canvas-rivers-mode"):
         assert index.count(f'id="{control}"') == 1, control
     assert '<option value="landmark">' in index
     assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles
@@ -1019,3 +1020,59 @@ def test_hd_region_refines_the_zoomed_view_and_folds_edits_back_into_the_world()
     assert after["sum"] > result["parentSum"], "the hill raised inside the patch is in the world"
     assert after["history"] >= 1
     assert abs(result["undone"] - result["parentSum"]) < 1e-3, "undo restores the world as it was"
+
+
+def test_the_canvas_chooses_whose_rivers_its_world_gets():
+    """The choice the map import offers, on the drawing surface too.
+
+    It changes the ground, not only the payload: the exported surface carries
+    the drawn valleys only when the author asked to keep their own rivers.
+    An author who asked CartoVox to put the rivers and still got valleys
+    would have been given the choice and then overruled.
+    """
+    result = _run("""
+      const m=canvasModule;const applied=[];
+      const controller=m.create({...base,onApply:result=>applied.push(result)});
+      controller.open();flush();controller.scatterContinents(4471);flush();
+      const stage=nodes['world-canvas-stage'];
+      controller.setTool('land');controller.setRadius(60);
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
+      stage.listeners.pointermove({clientX:330,clientY:200});stage.listeners.pointerup({});flush();
+      const bare=controller.shownField().reduce((a,b)=>a+b,0);
+      controller.setTool('river');
+      stage.listeners.pointerdown({button:0,clientX:200,clientY:120,preventDefault(){}});
+      stage.listeners.pointermove({clientX:260,clientY:150});
+      stage.listeners.pointermove({clientX:330,clientY:200});
+      stage.listeners.pointerup({});
+      document.listeners.keydown({key:'Enter',target:{tagName:'DIV'},preventDefault(){}});flush();
+      const carved=controller.shownField().reduce((a,b)=>a+b,0);
+      const select=nodes['world-canvas-rivers-mode'];
+      const chose=value=>{select.value=value;
+        select.listeners.change({target:{value}});flush();
+        return controller.shownField().reduce((a,b)=>a+b,0);};
+      const simulated=chose('generated');
+      nodes['world-canvas-apply'].listeners.click({});flush();
+      const sentSimulated=applied[applied.length-1]?.rivers_mode;
+      controller.open();flush();
+      const kept=chose('author');
+      nodes['world-canvas-apply'].listeners.click({});flush();
+      const sentKept=applied[applied.length-1]?.rivers_mode;
+      process.stdout.write(JSON.stringify({
+        bare,carved,simulated,kept,sentSimulated,sentKept,
+        rivers:controller.state.rivers.length,
+        control:select.value,
+      }));
+    """)
+    # Drawing the river cuts its valley into the surface.
+    assert result["carved"] < result["bare"]
+    # Handing the rivers to CartoVox gives that ground back, exactly.
+    assert result["simulated"] == pytest.approx(result["bare"])
+    # And taking them back cuts it again.
+    assert result["kept"] == pytest.approx(result["carved"])
+    # The line itself is never deleted: only the valley under it.
+    assert result["rivers"] == 1
+    assert result["control"] == "author"
+    # And the answer travels with the drawing, so the world agrees with the
+    # surface it was handed.
+    assert result["sentSimulated"] == "generated"
+    assert result["sentKept"] == "author"

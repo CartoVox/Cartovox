@@ -33,11 +33,20 @@ def _run(script):
               this.children.push(...rows);this.scrollHeight+=rows.length*10;}},
           }};
         }}
-        const ids=['header-atlas','header-quick','btn-work-elsewhere',
-          'generation-operation-note','import-workshop','terrain-heightfield-status','modal-title'];
+        const tierRadios=['sketch','quick','full'].map(value=>{{
+          const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
+        tierRadios.find(radio=>radio.value==='quick').checked=true;
+        const ids=['header-atlas','btn-work-elsewhere',
+          'generation-operation-note','import-workshop','terrain-heightfield-status','modal-title',
+          'create-foundation-map','btn-create-review-map'];
         const nodes=Object.fromEntries(ids.map(id=>[id,node(id)]));
         nodes['header-atlas'].checked=true;
         const document={{getElementById:id=>nodes[id]||null,
+          querySelector(selector){{
+            return selector==='input[name="header-tier"]:checked'
+              ? (tierRadios.find(radio=>radio.checked)||null) : null;}},
+          querySelectorAll:selector=>
+            selector==='input[name="header-tier"]'?tierRadios:[],
           createDocumentFragment(){{return {{isFragment:true,children:[],
             appendChild(child){{this.children.push(child);}}}};}},
           createElement:tag=>node(tag)}};
@@ -100,7 +109,7 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
     assert request["body"] == {
         "seed": 0, "preset": "archipelago", "atlas": True,
         "atlas_options": {"quality": "publication", "include_world": True},
-        "quick": False, "overrides": {"rain": 2, "orbit": 3},
+        "tier": "quick", "overrides": {"rain": 2, "orbit": 3},
         "brief": {"thesis": "A divided sea"},
         "foundation_history_id": "era-2", "terrain_import": None,
         "nation_brief": {"realms": [{"name": "North"}]},
@@ -201,7 +210,7 @@ def test_saved_render_terminals_keep_their_identity_and_actual_completeness(kind
     """)
     assert result['title'] == title
     assert result['destination'] == 'atlas'
-    assert result['button'] == 'View in CartoVox'
+    assert result['button'] == 'View in Atlas'
     assert result['docks'][0]['kind'] == kind
     assert result['opened'] == []  # Saved rendering does not force Map navigation.
     if status == 'completed':
@@ -212,6 +221,54 @@ def test_saved_render_terminals_keep_their_identity_and_actual_completeness(kind
     elif status == 'failed':
         assert 'Disk full' in result['step']
         assert 'Completed sheets remain saved' in result['step']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("answer,removed,requested", [(True, True, False),
+                                                      (False, False, True)])
+def test_an_unchecked_map_offers_its_own_removal_instead_of_blocking_generate(
+        answer, removed, requested):
+    """Generate stays reachable for an author who wants an ordinary world.
+
+    An imported map outlives the run it was brought in for. While its
+    coastline was unconfirmed, Generate used to jump to Advanced settings,
+    land on the settings sheet rather than the map review it pointed at, and
+    leave the map attached -- so the next ordinary world could not be started
+    at all.
+    """
+    result = _run("""
+      const upload={name:'coast.png',interpretation:{confirmed:false}};
+      const state={activePreset:'balanced',isGenerating:false,
+        terrainImportUpload:upload};
+      const asked=[];const tabs=[];const reviews=[];const requests=[];
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,seedValue:value=>Number(value),
+        fetch:async(url)=>{requests.push(url);
+          return {ok:true,json:async()=>({world_id:'world-3'})};},
+        requestConfirmation:async options=>{asked.push(options);return ANSWER;},
+        clearTerrainImport:()=>{state.terrainImportUpload=null;},
+        reviewImportMap:()=>{reviews.push('review');return true;},
+        switchTab:tab=>tabs.push(tab)});
+      controller.init();
+      controller.start(7,'balanced').then(value=>process.stdout.write(
+        JSON.stringify({value:Boolean(value),asked,tabs,reviews,requests,
+          upload:state.terrainImportUpload,
+          scrolled:Boolean(nodes['create-foundation-map'].scrolled),
+          status:nodes['terrain-heightfield-status'].textContent})));
+    """.replace("ANSWER", "true" if answer else "false"))
+    assert result["asked"][0]["title"] == \
+        "Remove the map and generate an ordinary world?"
+    assert result["asked"][0]["confirmLabel"] == "Remove map and generate"
+    assert "coast.png" in result["asked"][0]["description"]
+    assert (result["upload"] is None) is removed
+    assert bool(result["requests"]) is removed
+    # Declining is not a request to be moved elsewhere: the foundation row
+    # above the button they pressed is where the next step already is.
+    assert result["tabs"] == []
+    assert result["reviews"] == []
+    assert result["scrolled"] is requested
+    if requested:
+        assert "remove the map" in result["status"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

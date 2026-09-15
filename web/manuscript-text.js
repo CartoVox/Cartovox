@@ -66,10 +66,23 @@
   });
   const PAGE_MARGINS = Object.freeze({ narrow: 48, normal: 72, wide: 96 });
 
+  /* Counting a chapter's words and splitting it into scenes each walk the
+     whole text, and within one frame the status bar, the binder, the scene
+     list and the outline all ask the same question about the same string.
+     Remember the last answer to each: a keystroke makes a new string, so a
+     changed chapter never reads a stale one. The rows handed back are
+     shared and every caller only reads them. */
+  const NO_SCENES = Object.freeze([]);
+  let countMemo = { text: null, count: 0 };
+  let scenesMemo = { text: null, metadata: null, rows: null };
+
   /* One counter for the status bar, the Insights panel and the server:
      prose-analysis.js owns the rules (world/manuscript/metrics.py mirrors). */
   function wordCount(text) {
-    return Prose.wordCount(text);
+    if (typeof text === 'string' && text === countMemo.text) return countMemo.count;
+    const count = Prose.wordCount(text);
+    if (typeof text === 'string') countMemo = { text, count };
+    return count;
   }
 
   function chapterOutline(markdown) {
@@ -109,7 +122,14 @@
   /* The chapter as ordered scenes: the text before the first marker is the
      implicit opening scene; each marker starts the next. Mirrors
      world/manuscript/scenes.py. */
-  function chapterScenes(markdown, metadata = []) {
+  function chapterScenes(markdown, metadata = NO_SCENES) {
+    if (markdown === scenesMemo.text && metadata === scenesMemo.metadata) return scenesMemo.rows;
+    const rows = splitChapterScenes(markdown, metadata);
+    scenesMemo = { text: markdown, metadata, rows };
+    return rows;
+  }
+
+  function splitChapterScenes(markdown, metadata) {
     const text = String(markdown || '');
     const byId = new Map((metadata || []).map(row => [row.id, row]));
     const markers = [];

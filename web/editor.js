@@ -2053,7 +2053,12 @@ class MapEditor {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             edits,
-            quick: !!document.getElementById('header-quick')?.checked,
+            tier: (() => {
+              const chosen = document.querySelector(
+                'input[name="header-tier"]:checked');
+              return ['sketch', 'quick', 'full'].includes(chosen?.value)
+                ? chosen.value : 'full';
+            })(),
             atlas: !!document.getElementById('header-atlas')?.checked,
           }),
         });

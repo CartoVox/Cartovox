@@ -29,7 +29,7 @@ def _capture_services(monkeypatch):
         lambda preset: captured.setdefault("preset", (preset, fake_config))[1])
     monkeypatch.setattr(
         creation, "studio_grid",
-        lambda config, quick: (720, 360) if quick else (1440, 720))
+        lambda config, tier: (720, 360) if tier == "quick" else (1440, 720))
     monkeypatch.setattr(creation, "load_build_history", lambda: [
         {"seconds": 90, "width": 720, "height": 360},
     ])
@@ -83,7 +83,7 @@ def test_get_adapter_resolves_query_choices_into_the_real_service_contract(
     captured, fake_config = _capture_services(monkeypatch)
     response = creation.get_creation_checklist({
         "path": ["history"], "purpose": ["writing"],
-        "preset": ["ice_age"], "quick": ["1"], "atlas": ["false"],
+        "preset": ["ice_age"], "tier": ["quick"], "atlas": ["false"],
     })
 
     assert response == JsonResponse({"steps": [], "received": True})
@@ -92,7 +92,7 @@ def test_get_adapter_resolves_query_choices_into_the_real_service_contract(
         "path_id": "history",
         "purpose_id": "writing",
         "preset_config": fake_config,
-        "quick": True,
+        "tier": "quick",
         "atlas": False,
         "history": [{"seconds": 90, "width": 720, "height": 360}],
         "width": 720,
@@ -130,7 +130,7 @@ def test_post_adapter_coerces_identifiers_but_preserves_authored_values(
         "purpose": "game",
         "preset": "balanced",
         "values": values,
-        "quick": True,
+        "tier": "quick",
         "atlas": 1,
         "atlas_options": {"quality": "draft"},
         "visited": ["physical", 4],
@@ -143,7 +143,7 @@ def test_post_adapter_coerces_identifiers_but_preserves_authored_values(
         "purpose_id": "game",
         "values": values,
         "preset_config": fake_config,
-        "quick": True,
+        "tier": "quick",
         "atlas": True,
         "atlas_options": {"quality": "draft"},
         "history": [{"seconds": 90, "width": 720, "height": 360}],

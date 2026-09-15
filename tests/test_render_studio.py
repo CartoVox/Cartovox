@@ -409,6 +409,41 @@ def test_a_finished_bundle_can_supply_one_viewable_composite(world, tmp_path):
     assert listed["simulation"]["columns"] == COLUMNS
 
 
+def test_flattening_is_the_same_sheet_whatever_band_it_is_worked_out_in(
+        world, tmp_path, monkeypatch):
+    """The property that lets an 8K sheet flatten in under a gigabyte.
+
+    `flatten` composites a band of rows at a time so it never holds the whole
+    sheet in float. That is only legitimate because no pixel in the blend
+    depends on another one, and a blend that quietly acquired a neighbour —
+    a blur, a normalisation, an edge-aware pass — would show up here as a
+    sheet that changes when the band size does.
+    """
+    out = str(tmp_path / "bundle")
+    manifest = rs.render(world, out, plan=rs.plan(
+        world, resolution=512,
+        layers=["ocean", "land", "relief", "lakes", "coastline"]))
+    assert any(layer.get("blend") == "multiply" for layer in manifest["layers"]), (
+        "the multiply branch has to be one of the bands being compared")
+
+    whole = np.asarray(rs.flatten(manifest, out))
+    for rows in (1, 7, 128, 256, manifest["resolution"]["height"] * 2):
+        monkeypatch.setattr(rs, "BLEND_BAND_ROWS", rows)
+        assert np.array_equal(np.asarray(rs.flatten(manifest, out)), whole), (
+            f"a {rows}-row band flattened to a different sheet")
+
+
+def test_flattening_refuses_a_bundle_whose_layers_are_not_one_size(world, tmp_path):
+    out = str(tmp_path / "ragged")
+    manifest = rs.render(world, out, plan=rs.plan(
+        world, resolution=512, layers=["ocean", "land"]))
+    path = os.path.join(out, manifest["layers"][1]["file"])
+    Image.open(path).crop((0, 0, 256, 128)).save(path)
+
+    with pytest.raises(ValueError, match="not all one size"):
+        rs.flatten(manifest, out)
+
+
 def test_a_tiled_bundle_stays_tile_only_when_asked_for_a_view(world, tmp_path):
     name = f"tile-only-{tmp_path.name}"
     out = os.path.join(rs.renders_dir(world), name)

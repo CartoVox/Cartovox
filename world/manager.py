@@ -351,7 +351,7 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         from .generation_quality import enforce_studio_quality
         saved_cfg, _migration = load_saved_config(saved_config)
         full_config, _adjustments = enforce_studio_quality(
-            saved_cfg, quick=False)
+            saved_cfg, tier="full")
         full_width = int(full_config.width)
         full_height = int(full_config.height)
         world["resolution"] = {

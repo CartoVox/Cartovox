@@ -201,11 +201,20 @@
     return 'This action becomes available when its required inputs are ready.';
   }
 
+  /* A control's own tooltip. The hint layer moves a native title into its
+     own `data-tip` and takes the attribute away, so by the time anything
+     here reads one back it may be in either place; reading only the title
+     finds nothing and quietly falls through to a generic answer. */
+  function controlTip(control) {
+    return String(control?.getAttribute?.('title')
+      || control?.getAttribute?.('data-tip') || '');
+  }
+
   function reasonFor(control, reasons = {}) {
     if (!control) return '';
     return String(control.dataset?.disabledReason
       || reasons[control.id] || DEFAULT_DISABLED_REASONS[control.id]
-      || control.getAttribute?.('title') || fallbackDisabledReason(control)).trim();
+      || controlTip(control) || fallbackDisabledReason(control)).trim();
   }
 
   let activeDisabledTooltip = null;
@@ -225,12 +234,12 @@
     if (unavailable) {
       const copy = String(reason || reasonFor(control)).trim();
       const alreadyExplained = Boolean(control.dataset.disabledReason);
-      if (!alreadyExplained && !control.dataset.originalDisabledTitle
-          && control.getAttribute('title')) {
-        control.dataset.originalDisabledTitle = control.getAttribute('title');
+      if (!alreadyExplained && !control.dataset.originalDisabledTitle) {
+        const own = controlTip(control);
+        if (own) control.dataset.originalDisabledTitle = own;
       }
       if (control.dataset.disabledReason !== copy) control.dataset.disabledReason = copy;
-      if (control.getAttribute('title') !== copy) control.setAttribute('title', copy);
+      if (controlTip(control) !== copy) control.setAttribute('title', copy);
       if (control.getAttribute('aria-description') !== copy) {
         control.setAttribute('aria-description', copy);
       }
@@ -238,11 +247,15 @@
       const generatedTitle = control.dataset.disabledReason || '';
       delete control.dataset.disabledReason;
       control.removeAttribute('aria-description');
+      const shown = controlTip(control);
       if (control.dataset.originalDisabledTitle) {
         control.setAttribute('title', control.dataset.originalDisabledTitle);
         delete control.dataset.originalDisabledTitle;
-      } else if (generatedTitle && control.getAttribute('title') === generatedTitle) {
-        control.removeAttribute('title');
+      } else if (generatedTitle && shown === generatedTitle) {
+        // Emptied, not removed: once the hint layer has taken the attribute
+        // away, removing it again would leave a working control still
+        // explaining why it cannot be used.
+        control.setAttribute('title', '');
       }
     }
   }

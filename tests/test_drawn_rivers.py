@@ -273,7 +273,10 @@ class FollowThroughTests(unittest.TestCase):
         self.assertEqual(result["rivers"][2]["followed_share"], 0.0)
         self.assertEqual(result["followed_count"], 2)
         self.assertTrue(0 < result["followed_share"] < 1)
-        self.assertIn("Nothing was forced", result["note"])
+        # The note says what the world now does: the ground is cut to carry
+        # the author's line, and this measurement is the check on that.
+        self.assertIn("descending channel", result["note"])
+        self.assertIn("The solver was not overruled", result["note"])
 
     def test_evaluate_from_recipe_reads_the_world_and_tolerates_absence(self):
         class Hydrology:

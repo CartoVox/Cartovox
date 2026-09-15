@@ -1,0 +1,186 @@
+"""Browser regression: a tooltip follows the title it was made from.
+
+Controls rewrite their own `title` while the user works -- a word count that
+climbs, an undo label, a toggle that flips between Show and Hide. The hint
+module moves every native title into `data-tip`, so a tip that only ever read
+the first title would freeze there while the control kept changing.
+"""
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+MARKUP = """
+<main>
+  <button id="counter" type="button">1,000 words</button>
+  <button id="authored" type="button" data-tip="Authored tip">Authored</button>
+  <button id="noted" type="button">Save
+    <small class="field-help">Saves the chapter</small>
+  </button>
+  <button id="named" type="button"></button>
+  <button id="export" type="button" title="Export the finished map">Export</button>
+  <button id="solve" type="button">Calculate</button>
+</main>
+"""
+
+# The module debounces its rescan by 120ms after a mutation.
+SETTLE_MS = 350
+
+
+@pytest.fixture(scope="module")
+def browser(playwright_browser):
+    return playwright_browser
+
+
+@pytest.fixture
+def page(browser):
+    page = browser.new_page(viewport={"width": 900, "height": 700})
+    page.set_default_timeout(5000)
+    page.route("**/*", lambda route: route.abort())
+    page.set_content(MARKUP)
+    # Explanations only fold themselves away once the app is familiar, which
+    # is a count this page has no history for. Ask for folded notes outright
+    # so the ranking between a note and a title is what is under test.
+    page.evaluate(
+        "() => document.documentElement.setAttribute('data-explanations', 'folded')")
+    page.add_style_tag(content=(ROOT / "web/redesign.css").read_text())
+    for name in ("formatting.js", "interaction-state.js", "ui-hints.js"):
+        page.add_script_tag(content=(ROOT / "web" / name).read_text())
+    page.wait_for_function("() => window.AtlasUiHints && window.AtlasInteractionState")
+    yield page
+    page.close()
+
+
+def set_title(page, selector, value):
+    page.evaluate(
+        "([selector, value]) => document.querySelector(selector).title = value",
+        [selector, value],
+    )
+    page.wait_for_timeout(SETTLE_MS)
+
+
+def set_disabled(page, selector, disabled, reason=""):
+    page.evaluate(
+        "([selector, disabled, reason]) => AtlasInteractionState.setDisabled("
+        "document.querySelector(selector), disabled, reason)",
+        [selector, disabled, reason],
+    )
+    page.wait_for_timeout(SETTLE_MS)
+
+
+def tip_of(page, selector):
+    return page.eval_on_selector(selector, "node => node.getAttribute('data-tip')")
+
+
+def label_of(page, selector):
+    return page.eval_on_selector(selector, "node => node.getAttribute('aria-label')")
+
+
+def test_a_rewritten_title_replaces_the_tip_it_wrote(page):
+    set_title(page, "#counter", "1,000 words · 12 paragraphs")
+    assert tip_of(page, "#counter") == "1,000 words · 12 paragraphs"
+    # The native title is spent: the styled tip is the only one left.
+    assert page.eval_on_selector("#counter", "node => node.hasAttribute('title')") is False
+
+    set_title(page, "#counter", "2,400 words · 31 paragraphs")
+    assert tip_of(page, "#counter") == "2,400 words · 31 paragraphs"
+
+
+def test_a_title_never_overwrites_a_tip_authored_in_the_markup(page):
+    set_title(page, "#authored", "Native title")
+    assert tip_of(page, "#authored") == "Authored tip"
+
+    # ...and clearing that title leaves the authored tip standing.
+    set_title(page, "#authored", "")
+    assert tip_of(page, "#authored") == "Authored tip"
+
+
+def test_a_folded_notes_tip_outranks_a_changing_title(page):
+    assert tip_of(page, "#noted") == "Saves the chapter"
+
+    set_title(page, "#noted", "Keyboard shortcut: Ctrl+S")
+    assert tip_of(page, "#noted") == "Saves the chapter"
+
+
+def test_clearing_a_title_clears_the_tip_it_stood_for(page):
+    set_title(page, "#counter", "Chapter is open")
+    assert tip_of(page, "#counter") == "Chapter is open"
+
+    set_title(page, "#counter", "")
+    assert tip_of(page, "#counter") is None
+
+
+def test_an_icon_only_control_takes_its_name_from_its_title(page):
+    # Only the first segment becomes the name; the rest stays tooltip copy.
+    # Whether a later title may rewrite that name is a separate question this
+    # test deliberately does not settle.
+    set_title(page, "#named", "Fullscreen: show this map alone")
+    assert page.eval_on_selector("#named", "node => node.getAttribute('aria-label')") == "Fullscreen"
+    assert tip_of(page, "#named") == "Fullscreen: show this map alone"
+
+
+def test_a_renamed_icon_follows_its_title_unless_the_markup_named_it(page):
+    """The question the test above leaves open.
+
+    An icon that flips meaning -- Play becoming Pause -- has to rename itself
+    or anyone reading the page aloud is told the wrong thing. A name the
+    markup chose is nobody else's to overwrite.
+    """
+    set_title(page, "#named", "Play: start the run")
+    assert label_of(page, "#named") == "Play"
+
+    set_title(page, "#named", "Pause: stop the run")
+    assert label_of(page, "#named") == "Pause"
+
+    page.evaluate(
+        "() => document.querySelector('#named').setAttribute('aria-label', 'Chosen name')")
+    set_title(page, "#named", "Play: start the run")
+    assert label_of(page, "#named") == "Chosen name"
+    # The tooltip still follows the title; only the name is spoken for.
+    assert tip_of(page, "#named") == "Play: start the run"
+
+
+def test_a_tip_on_screen_follows_the_title_under_the_pointer(page):
+    set_title(page, "#counter", "1,000 words · 12 paragraphs")
+    page.hover("#counter")
+    page.wait_for_selector("#ui-tip.is-visible")
+    assert page.text_content("#ui-tip") == "1,000 words · 12 paragraphs"
+
+    # No second hover: the pointer has not moved, the control counted up.
+    set_title(page, "#counter", "2,400 words · 31 paragraphs")
+    assert page.text_content("#ui-tip") == "2,400 words · 31 paragraphs"
+    assert "is-visible" in page.get_attribute("#ui-tip", "class")
+
+
+def test_a_control_takes_its_own_tip_back_when_it_is_enabled_again(page):
+    """interaction-state reads the title back, which the conversion removed.
+
+    Without the data-tip fallback the original is never captured and the
+    reason is never withdrawn, so an available action goes on explaining why
+    it is not.
+    """
+    assert tip_of(page, "#export") == "Export the finished map"
+
+    set_disabled(page, "#export", True, "Generate a world first")
+    assert tip_of(page, "#export") == "Generate a world first"
+
+    set_disabled(page, "#export", False)
+    assert tip_of(page, "#export") == "Export the finished map"
+
+
+def test_a_control_with_no_tip_of_its_own_is_left_with_none(page):
+    set_disabled(page, "#solve", True, "Choose two places first.")
+    assert tip_of(page, "#solve") == "Choose two places first."
+
+    set_disabled(page, "#solve", False)
+    assert tip_of(page, "#solve") is None
+
+
+def test_a_tip_on_screen_leaves_when_its_title_is_cleared(page):
+    set_title(page, "#counter", "1,000 words · 12 paragraphs")
+    page.hover("#counter")
+    page.wait_for_selector("#ui-tip.is-visible")
+
+    set_title(page, "#counter", "")
+    assert "is-visible" not in page.get_attribute("#ui-tip", "class")

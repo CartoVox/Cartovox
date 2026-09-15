@@ -67,7 +67,7 @@ def _saved_world(world_dir, *, with_terrain=True, history=False):
                     name="Tapurangi", brief=brief)
     record_revision(world_dir, kind="generation", label="Initial generation",
                     brief=brief, extra={
-                        "atlas": False, "quick": True,
+                        "atlas": False, "tier": "quick",
                         "atlas_options": {"quality": "draft", "label_output": "named",
                                           "label_profile": "quiet", "lake_profile": "major",
                                           "include_world": True, "include_continents": False,
@@ -90,7 +90,7 @@ class BuildRecipeTests(unittest.TestCase):
         self.assertEqual(recipe["seed"], 4471)
         self.assertEqual(recipe["preset"], "inland_sea")
         self.assertEqual(recipe["world_name"], "Tapurangi")
-        self.assertTrue(recipe["quick"])
+        self.assertEqual(recipe["tier"], "quick")
         self.assertFalse(recipe["atlas"])
         self.assertEqual(recipe["atlas_options"]["quality"], "draft")
         self.assertEqual(recipe["overrides"], {"relief_scale": 1.3, "n_cradles": 6})
@@ -137,7 +137,9 @@ class NormaliseRecipeTests(unittest.TestCase):
             report["source_frame"] = {"bounds": [32, 24, 544, 280], "applied": False}
             report["world_completion"] = {"enabled": True, "fill": "ocean",
                                           "requested_longitude_fraction": 0.08,
-                                          "centre_latitude": 35}
+                                          "centre_latitude": 35,
+                                          "ocean_trim": {"applied": True,
+                                                         "ocean_margin": 0.25}}
             report["drawn_canvas"]["source_geometry"] = {
                 "labels": [{"text": "Source port", "lon": 20, "lat": -10}]}
             path.write_text(json.dumps(report))
@@ -150,6 +152,9 @@ class NormaliseRecipeTests(unittest.TestCase):
         self.assertEqual(terrain["interpretation"]["completion_fill"], "ocean")
         self.assertEqual(terrain["interpretation"]["coverage_fraction"], 0.08)
         self.assertEqual(terrain["interpretation"]["centre_latitude"], 35)
+        # How much of the author's own ocean was kept travels too: without it
+        # the rebuilt world places a continent a quarter of the intended size.
+        self.assertEqual(terrain["interpretation"]["ocean_margin"], 0.25)
         self.assertEqual(terrain["drawn"]["labels"][0]["lat"], -10)
 
     def test_an_exported_recipe_round_trips_through_the_studio_normalisers(self):

@@ -12,7 +12,7 @@ from studio_routes.create import (
     post_celestial_summary, post_planet_class_resolution,
 )
 from studio_routes.creation import (
-    get_creation_checklist, post_creation_checklist,
+    get_creation_checklist, get_example_world, post_creation_checklist,
 )
 from studio_routes.artwork import get_artwork, post_artwork, get_artwork_preview
 from studio_routes.structures import get_structures, post_structures, get_structure_preview
@@ -101,6 +101,8 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/setting-preview", get_setting_preview, "query"),
     ExactRoute("GET", "/api/creation-checklist", get_creation_checklist,
                "query"),
+    ExactRoute("GET", "/api/example-world", get_example_world,
+               "context", "generation_activity"),
     ExactRoute("POST", "/api/celestial-summary", post_celestial_summary,
                "body"),
     ExactRoute("POST", "/api/creation-checklist", post_creation_checklist,

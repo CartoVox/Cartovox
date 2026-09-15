@@ -139,6 +139,112 @@ def map_content_bounds(rgb):
     return left, top, right, bottom
 
 
+def _blue(rgb):
+    """The blue-of-water test, on a palette table or on a picture."""
+    channels = np.asarray(rgb, np.int16)
+    return ((channels[..., 2] - channels[..., 0] > 14)
+            & (channels[..., 2] - channels[..., 1] > 3))
+
+
+def _sea_regions(thumbnail_rgb, edge_band):
+    """The bodies of water in a thumbnail: blue that reaches the map edge.
+
+    A sea reaches the edge of the sheet; an interior political fill does not.
+    Prominence *along* that edge cannot stand in for this: on a whole-world
+    sheet the ocean fills the middle of the picture while polar ice holds the
+    top and bottom rows, so the ice looks far more like a margin than the sea
+    it covers. Small blue rims, roses and marginalia are dropped by area.
+    """
+    blue = cv2.morphologyEx(_blue(thumbnail_rgb).astype(np.uint8), cv2.MORPH_OPEN,
+                            np.ones((3, 3), np.uint8)) != 0
+    _, labels, stats, _ = _components(blue)
+    reaching = np.unique(labels[edge_band & blue])
+    reaching = reaching[reaching > 0]
+    if not reaching.size:
+        return np.zeros(blue.shape, bool)
+    areas = stats[reaching, cv2.CC_STAT_AREA]
+    keep = reaching[areas >= max(blue.size * 0.005, int(areas.max()) * 0.05)]
+    return np.isin(labels, keep)
+
+
+def _water_like(colour):
+    """Could this colour be a map's water? Blue, blue-green or slate."""
+    hue, saturation, _value = cv2.cvtColor(
+        np.asarray(colour, np.uint8).reshape(1, 1, 3), cv2.COLOR_RGB2HSV)[0, 0]
+    return saturation >= 15 and 75 <= hue <= 135
+
+
+def _inland_water(thumbnail_rgb):
+    """The water on a sheet that has none at its edge.
+
+    A landlocked map — a kingdom with a lake, a river basin — still says which
+    colour its water is, and lakes and rivers are the whole of the evidence.
+    A whole sheet turns on this evidence, so the decision asks for blue that is
+    unmistakably painted rather than a compression tint on an ink edge; the
+    shades around it still join the water once that is settled.
+    """
+    blue = _blue(thumbnail_rgb)
+    channels = np.asarray(thumbnail_rgb, np.int16)
+    confident = blue & (channels[..., 2] - channels[..., 0] > 30)
+    if np.count_nonzero(confident) < blue.size * 0.0015:
+        return np.zeros(blue.shape, bool)
+    return blue
+
+
+def _ocean_palette(blue, counts, totals, inside, sea_area, at_edge=True):
+    """Which quantised colours are the sea itself."""
+    # A colour is ocean when its own pixels lie in a body of water, and — for a
+    # sea, which by definition runs off the sheet — when that colour is itself
+    # found at the edge. A lagoon or a province painted a different blue inside
+    # the coast is not the sea, however firmly the two touch.
+    chosen = blue & (inside > totals * 0.5) & (inside > max(4, sea_area * 0.02))
+    if at_edge:
+        # Presence, not prominence: a coastal shelf or a depth band reaches the
+        # edge in a handful of places, while a body that never reaches it at all
+        # is something the sea encloses rather than the sea.
+        chosen = chosen & (counts >= 2)
+    if chosen.any() or not blue.any():
+        return chosen
+    # No body of water was found: fall back to blue that is prominent along
+    # the edge, as the margin sea of a framed map is.
+    affinity = (counts / max(1, counts.sum())) / np.maximum(totals / max(1, totals.sum()), 1e-6)
+    chosen = blue & (counts > counts.sum() * 0.005) & (affinity > 0.8)
+    if not chosen.any():
+        chosen[int(np.argmax(np.where(blue, counts, 0)))] = True
+    return chosen
+
+
+def _water_gates(centre_hsv, training_hues, sensitivity):
+    """One hue/saturation/value gate per ocean colour, without the duplicates.
+
+    A learned ocean palette holds a dozen near-identical shades of the same
+    water. Their gates are unioned, so any gate another one already contains
+    costs a full pass over the picture and can add nothing.
+    """
+    gates = []
+    for hue, saturation, value in centre_hsv:
+        tolerance = 3 + sensitivity * 0.07
+        if training_hues is not None:
+            spread = np.abs(training_hues.astype(float) - hue)
+            spread = np.minimum(spread, 180 - spread)
+            tolerance = max(tolerance, min(12, float(np.percentile(spread, 99)) + 1))
+        # Shallows are a washed-out version of the water beside them, so a gate
+        # has to reach below its own colour — but only so far. Reaching all the
+        # way down by ratio alone lets a pale fill sharing the sea's hue, a
+        # province drawn out to the coast, pass as more sea. Paler water than
+        # this has a colour of its own and is learned as one.
+        floor = max(6, saturation * 0.35, saturation - (60 + sensitivity))
+        gates.append((float(hue), tolerance, floor, value * 0.55))
+    kept = []
+    for gate in sorted(gates, key=lambda g: (g[2], g[3], -g[1])):
+        hue, tolerance, floor, dimmest = gate
+        if any(min(abs(hue - other[0]), 180 - abs(hue - other[0])) + tolerance <= other[1]
+               and other[2] <= floor and other[3] <= dimmest for other in kept):
+            continue
+        kept.append(gate)
+    return kept
+
+
 def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
     # Quantising only learns the ocean palette; detection keeps full resolution.
@@ -154,67 +260,68 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     small_edge = _border(small_labels, 5)
     counts = np.bincount(small_labels[small_edge], minlength=len(palette))
     totals = np.bincount(small_labels.ravel(), minlength=len(palette))
-    blue = ((palette[:, 2].astype(float) - palette[:, 0]) > 14) & (
-        (palette[:, 2].astype(float) - palette[:, 1]) > 3)
-    blue_ocean = counts[blue].sum() > counts.sum() * 0.08
-    if blue_ocean:
-        affinity = (counts / max(1, counts.sum())) / np.maximum(totals / max(1, totals.sum()), 1e-6)
-        selected = blue & (counts > counts.sum() * 0.005) & (affinity > 0.8)
-        if not selected.any():
-            selected[int(np.argmax(np.where(blue, counts, 0)))] = True
+    blue = _blue(palette)
+    sea = _sea_regions(np.asarray(thumbnail), small_edge)
+    # Either a blue edge or a body of water says this map paints its sea blue.
+    blue_ocean = (counts[blue].sum() > counts.sum() * 0.08
+                  or float(sea.mean()) > 0.12)
+    dominant = int(np.argmax(counts))
+    main = int(np.argmax(totals))
+    if totals[dominant] < totals.sum() * 0.25 and totals[main] > totals.sum() * 0.25:
+        dominant = main
+    if not blue_ocean and not sea.any() and not _water_like(palette[dominant]):
+        # Nothing blue reaches the edge and the colour that does could not be
+        # water. Reading it as the sea anyway turns a landlocked sheet inside
+        # out — the page becomes ocean and its lakes the only land. The blue
+        # the map does carry is better evidence than the colour of its paper.
+        sea = _inland_water(np.asarray(thumbnail))
+    inside = np.bincount(small_labels[sea], minlength=len(palette))
+    selected = (_ocean_palette(blue, counts, totals, inside, int(sea.sum()),
+                               at_edge=blue_ocean)
+                if blue_ocean or sea.any() else np.zeros(len(palette), bool))
+    reading = "sea" if blue_ocean else "inland"
+    if selected.any():
         centres = palette[selected]
     else:
-        dominant = int(np.argmax(counts))
-        main = int(np.argmax(totals))
-        if totals[dominant] < totals.sum() * 0.25 and totals[main] > totals.sum() * 0.25:
-            dominant = main
+        reading = "edge"
         centres = palette[[dominant]]
     water_samples = [(x, y) for x, y, kind in samples if kind == "water"]
     if water_samples:
         centres = np.array([rgb[y, x] for x, y in water_samples], dtype=np.uint8)
     palette_lab = cv2.cvtColor(centres[None, ...], cv2.COLOR_RGB2LAB)[0].astype(np.float32)
-    distance = np.full(barriers.shape, np.inf, np.float32)
     lab_float = lab.astype(np.float32)
-    for centre in palette_lab:
-        delta = lab_float - centre
-        delta[..., 0] *= 0.15
-        distance = np.minimum(distance, np.sum(delta ** 2, axis=2))
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.float32)
     centre_hsv = cv2.cvtColor(centres[None, ...], cv2.COLOR_RGB2HSV)[0].astype(np.float32)
-    # Water's value changes under waves, coastal halos and bathymetric bands;
-    # its hue is much more stable. Learn that family rather than tracing each
-    # decorative value band as a second coastline.
-    primary = int(np.argmax([counts[np.argmin(np.sum((palette.astype(float) - colour) ** 2, axis=1))]
+    # Water's value changes under waves, coastal halos, ice and bathymetric
+    # bands; its hue is much more stable. Learn that family from every ocean
+    # colour rather than tracing each value band as a second coastline. The
+    # widest body of water speaks for the sea where one reading must be named.
+    weight = inside if sea.any() else counts
+    primary = int(np.argmax([weight[np.argmin(np.sum((palette.astype(float) - colour) ** 2, axis=1))]
                              for colour in centres]))
-    ocean_hsv = centre_hsv if water_samples else centre_hsv[[primary]]
     training_hues = None
-    if blue_ocean and not water_samples:
-        # Learn shaded/coastal water from blue regions connected to the map
-        # perimeter. Interior political fills must not widen the ocean palette.
-        small_rgb = np.asarray(thumbnail).astype(np.int16)
-        blue_regions = ((small_rgb[..., 2] - small_rgb[..., 0] > 14)
-                        & (small_rgb[..., 2] - small_rgb[..., 1] > 3))
-        blue_regions = cv2.morphologyEx(blue_regions.astype(np.uint8), cv2.MORPH_OPEN,
-                                       np.ones((3, 3), np.uint8)) != 0
-        _, labels, _, _ = _components(blue_regions)
-        connected = np.unique(labels[small_edge & blue_regions])
-        ocean = np.isin(labels, connected[connected > 0])
-        if ocean.any():
-            training_hues = cv2.cvtColor(np.asarray(thumbnail), cv2.COLOR_RGB2HSV)[..., 0][ocean]
-    if blue_ocean and np.max(ocean_hsv[:, 1]) >= 20:
+    if reading != "edge" and not water_samples and sea.any():
+        # How far the hue of *this* water actually ranges — shading, ice, depth
+        # bands — measured on the colours learned as water rather than on every
+        # blue pixel they touch. Widening the family with the neighbour the
+        # reading is meant to exclude would only argue in a circle.
+        learned = sea & selected[small_labels]
+        if learned.any():
+            training_hues = cv2.cvtColor(np.asarray(thumbnail), cv2.COLOR_RGB2HSV)[..., 0][learned]
+    if reading != "edge" and np.max(centre_hsv[:, 1]) >= 20:
         candidate = np.zeros(barriers.shape, bool)
-        for hue, saturation, _value in ocean_hsv:
+        for hue, tolerance, floor, dimmest in _water_gates(centre_hsv, training_hues, sensitivity):
             dh = np.abs(hsv[..., 0] - hue)
             dh = np.minimum(dh, 180 - dh)
-            tolerance = 3 + sensitivity * 0.07
-            if training_hues is not None:
-                spread = np.abs(training_hues.astype(float) - hue)
-                spread = np.minimum(spread, 180 - spread)
-                tolerance = max(tolerance, min(12, float(np.percentile(spread, 99)) + 1))
-            candidate |= ((dh <= tolerance)
-                          & (hsv[..., 1] >= max(6, saturation * 0.35))
-                          & (hsv[..., 2] >= _value * 0.55))
+            candidate |= (dh <= tolerance) & (hsv[..., 1] >= floor) & (hsv[..., 2] >= dimmest)
     else:
+        # A map without a blue sea is read by colour distance instead. The
+        # whole-picture pass per ocean colour is only paid for when it is used.
+        distance = np.full(barriers.shape, np.inf, np.float32)
+        for centre in palette_lab:
+            delta = lab_float - centre
+            delta[..., 0] *= 0.15
+            distance = np.minimum(distance, np.sum(delta ** 2, axis=2))
         candidate = distance <= (3 + sensitivity * 0.12) ** 2
     if cleanup:
         # Grid lines and rivers must not connect a pale blue political fill
@@ -225,7 +332,7 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     # Thin disconnected neutral ink is decoration; coloured compact islets
     # keep their full mask. This never applies to explicit alpha/flat masks.
     count, marks, mark_stats, _ = _components(land)
-    weak_colour = (hsv[..., 1] < max(20, float(ocean_hsv[:, 1].max()) * 0.55)) | (hsv[..., 2] < 95)
+    weak_colour = (hsv[..., 1] < max(20, float(centre_hsv[:, 1].max()) * 0.55)) | (hsv[..., 2] < 95)
     for index in range(1, count) if cleanup else ():
         x, y, w, h, area = map(int, mark_stats[index])
         local = marks[y:y+h, x:x+w] == index
@@ -254,7 +361,7 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
             continue
         x, y, w, h, area = map(int, water_stats[index])
         local = water_labels[y:y+h, x:x+w] == index
-        water_saturation = ocean_hsv[primary if water_samples else 0, 1]
+        water_saturation = centre_hsv[primary, 1]
         region_saturation = np.mean(hsv[y:y+h, x:x+w, 1][local])
         if area < max(16, land.size * 0.00005) or region_saturation < water_saturation * 0.7:
             land[y:y+h, x:x+w][local] = True
@@ -280,7 +387,7 @@ def _colour_land(rgb, barriers, samples, sensitivity, cleanup=True):
     if bounds:
         land[:top] = land[bottom:] = False
         land[:, :left] = land[:, right:] = False
-    return land, lab, blue_ocean
+    return land, lab, reading
 
 
 def _line_land(gray, edges, samples, gap):
@@ -408,10 +515,13 @@ def segment_land(rgb: np.ndarray, alpha: np.ndarray | None = None,
         _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         land = binary != 0 if mode == "light-land" else binary == 0
     else:
-        land, lab, blue = _colour_land(smooth, edges, samples, sensitivity,
-                                      cleanup=options.get("cleanup", True) is not False)
+        land, lab, reading = _colour_land(smooth, edges, samples, sensitivity,
+                                         cleanup=options.get("cleanup", True) is not False)
         land[alpha < 128] = False
-        if not blue:
+        marked = any(kind == "water" for _x, _y, kind in samples)
+        if reading == "inland" and not marked:
+            warnings.append("No water reaches the edge of this map, so its blue areas were read as water and everything else as land. Mark water, or swap land and water, if this sheet has a coast.")
+        elif reading == "edge" and not marked:
             warnings.append("Water was inferred from edge colours. Mark a water area if the map has a border or unusual colours.")
         land = _correct_samples(land, lab, edges, samples, sensitivity)
     if mode not in {"colour", "line-art"}:

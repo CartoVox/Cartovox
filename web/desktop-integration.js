@@ -18,7 +18,9 @@
       const state = context.state || {};
       const elements = context.elements || {};
       const storage = context.storage;
-      const openManual = context.openManual || (() => {});
+      /* The welcome is the illustrated tour now; the manual is still
+         one click away inside it, as reference rather than a greeting. */
+      const offerTour = context.offerTour || (() => false);
       const appSettings = context.appSettings || (() => win.atlasAppSettings);
       const CustomEventClass = context.CustomEvent || win.CustomEvent;
       const logError = context.logError || (() => {});
@@ -240,8 +242,8 @@
           }
           renderDesktopInfo(info);
           if (storage.getItem(DESKTOP_WELCOME_KEY) !== info.version) {
-            state.desktopWelcomePending = true;
-            openManual(true);
+            storage.setItem(DESKTOP_WELCOME_KEY, info.version);
+            offerTour(info.version);
           }
           // Native caching prevents routine launches from repeatedly contacting
           // GitHub. This preference gates startup only, never Check now.
@@ -307,8 +309,8 @@
         listen(elements.btnDesktopFeedback, 'click', async () => {
           const result = await callDesktop('open_feedback_page');
           setDesktopSupportStatus(
-            result?.ok ? 'Feedback form opened in your browser.'
-              : (result?.error || 'Could not open the feedback form.'),
+            result?.ok ? 'The CartoVox Discord opened in your browser.'
+              : (result?.error || 'Could not open the Discord invite.'),
             !result?.ok,
           );
         });

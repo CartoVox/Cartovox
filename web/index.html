@@ -90,6 +90,7 @@
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
       var UNIT_SYSTEMS = ['metric', 'imperial'];
+      var EXPLANATIONS = ['auto', 'always', 'folded'];
       var THEME_COLORS = {
         'cartovox-dark': '#131417',
         'parchment-light': '#f4ece0'
@@ -139,6 +140,8 @@
           ? 'reduced' : 'full');
       root.setAttribute('data-unit-system',
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
+      root.setAttribute('data-explanations',
+        pick(EXPLANATIONS, appearance.explanations, 'auto'));
       root.style.colorScheme = resolved === 'parchment-light' ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
@@ -506,6 +509,27 @@
             </fieldset>
 
             <fieldset class="settings-field">
+              <legend>Explanations</legend>
+              <p class="settings-hint">Most controls carry a sentence saying
+                what they do. It can stand under the control, or fold behind
+                the small <strong>i</strong> beside its label.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="auto">
+                  <span>While CartoVox is new · then fold them away</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="always">
+                  <span>Always show them</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="explanations" value="folded">
+                  <span>Always fold them</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
               <legend>Custom themes</legend>
               <p class="settings-hint">A theme is a set of colours, saved as
                 JSON. It cannot add styles, fonts, images or scripts, and it
@@ -703,11 +727,17 @@
 
             <fieldset class="settings-field">
               <legend>First build</legend>
-              <p class="settings-hint">Quick skips the illustrated atlas, which
-                is most of the run time.</p>
+              <p class="settings-hint">A coarser tier runs the same simulation
+                on fewer cells, and can be rebuilt finer later. The illustrated
+                atlas is most of the run time whichever tier you choose.</p>
               <div class="settings-options">
                 <label class="settings-option">
-                  <input type="checkbox" name="gen-quick"><span>Quick world</span>
+                  <span>Simulation detail</span>
+                  <select name="gen-tier">
+                    <option value="sketch">Sketch — quarter resolution</option>
+                    <option value="quick">Quick — half resolution</option>
+                    <option value="full" selected>Full — production grid</option>
+                  </select>
                 </label>
                 <label class="settings-option">
                   <input type="checkbox" name="gen-atlas"><span>Illustrated atlas</span>
@@ -913,7 +943,8 @@
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="logs">Open logs</button>
             <button type="button" class="btn btn-ghost btn-sm" data-desktop-open="data">Open app data</button>
             <button type="button" id="btn-desktop-diagnostics" class="btn btn-primary btn-sm">Create diagnostics</button>
-            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm">Report a bug</button>
+            <button type="button" id="btn-desktop-feedback" class="btn btn-ghost btn-sm"
+                    title="Opens the CartoVox Discord, where bugs and requests are handled">Report a bug on Discord</button>
           </div>
           <p class="desktop-privacy">The diagnostics archive contains build details and
             redacted app logs—never generated worlds, maps, lore, briefs, shortlist notes,
@@ -1112,14 +1143,34 @@
                   <svg class="icon"><use href="#i-settings"/></svg>
                 </summary>
                 <div class="popover">
-                  <label class="switch">
-                    <input type="checkbox" id="header-quick">
-                    <span class="switch-track"><span class="switch-thumb"></span></span>
-                    <span class="switch-text">
-                      <strong>Quick</strong>
-                      <em>Half resolution. Much faster, coarser coastlines.</em>
-                    </span>
-                  </label>
+                  <fieldset class="tier-choice" id="header-tier-choice">
+                    <legend>Simulation detail</legend>
+                    <label class="tier-option">
+                      <input type="radio" id="header-tier-sketch" name="header-tier" value="sketch">
+                      <span class="tier-text">
+                        <strong>Sketch</strong>
+                        <em>Quarter resolution. About half a minute, blocky
+                            coastlines — a fast look at a seed.</em>
+                      </span>
+                    </label>
+                    <label class="tier-option">
+                      <input type="radio" id="header-tier-quick" name="header-tier" value="quick">
+                      <span class="tier-text">
+                        <strong>Quick</strong>
+                        <em>Half resolution. Much faster, coarser coastlines.</em>
+                      </span>
+                    </label>
+                    <label class="tier-option">
+                      <input type="radio" id="header-tier-full" name="header-tier" value="full" checked>
+                      <span class="tier-text">
+                        <strong>Full</strong>
+                        <em>The production grid every published map is drawn from.</em>
+                      </span>
+                    </label>
+                    <p class="side-note tier-note">Every tier runs the same simulation and
+                       saves the same archive. A Sketch can be rebuilt as a Quick
+                       or Full world later, as its own project.</p>
+                  </fieldset>
                   <div id="header-map-options" class="atlas-generation-options">
                     <label>
                       <span>Lake detail</span>
@@ -1195,6 +1246,27 @@
                       title="Return every pending Create input to its built-in default">
                 Reset all
               </button>
+            </div>
+            <!-- An imported or drawn map stays attached to Create until the
+                 author removes it, and it replaces the geography of every
+                 world generated from this sheet. It used to say so nowhere:
+                 the inputs line named the preset, seed and brief, Generate
+                 either rebuilt the same imported world or jumped to a review
+                 panel behind a view switch, and the only control that could
+                 drop the map was a text link in the Advanced sidebar. -->
+            <div id="create-foundation-map" class="create-foundation-map" hidden>
+              <div class="create-foundation-copy">
+                <span class="eyebrow">Foundation map</span>
+                <strong id="create-foundation-name"></strong>
+                <small id="create-foundation-state" role="status" aria-live="polite"></small>
+              </div>
+              <div class="create-foundation-actions">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-create-review-map">Review map</button>
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-create-remove-map"
+                        title="Drop this map and generate terrain from your current settings instead">Remove map</button>
+              </div>
             </div>
             <div class="create-primary-actions" aria-label="Generation actions">
               <div class="create-action-choice">
@@ -1375,7 +1447,14 @@
                 <strong>Brief → shortlist → build → inspect</strong>
                 <p>Start with previews. A finished simulation is deliberately slower.</p>
               </div>
-              <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
+              <div class="quickstart-actions">
+                <button type="button" id="btn-example-world"
+                        data-example-world-action
+                        class="btn btn-ghost btn-sm">Build the example world</button>
+                <button type="button" class="text-btn" data-open-manual>Open the 5-minute manual</button>
+              </div>
+              <p id="example-world-note" class="side-note"
+                 data-example-world-note aria-live="polite"></p>
             </div>
             <details class="nation-brief-panel" id="nation-brief-panel">
               <summary><strong>Nations, cultures and tongues</strong>
@@ -2514,6 +2593,7 @@
                     <label>Palette <select id="render-palette"></select></label>
                     <label>Global filter <select id="render-filter"><option value="none">None</option><option value="grayscale">Grayscale</option><option value="sepia">Sepia</option></select></label>
                     <label>Ocean depth bands (0 = smooth) <input id="render-ocean-bands" type="number" min="0" max="24" step="1" value="0"></label>
+                    <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it.">Relief depth <select id="render-relief-depth"><option value="off">Hillshade only</option><option value="subtle">Shadows, subtle</option><option value="full">Shadows and sky</option></select></label>
                     <label>Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label>Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label>Scale bar units <select id="render-scale-unit"><option value="km">Kilometres</option><option value="mi">Miles</option><option value="nmi">Nautical miles</option></select></label>
@@ -2563,6 +2643,19 @@
                     </div>
                     <button id="btn-scene-apply" type="button" class="btn btn-ghost btn-sm">Apply scene settings</button>
                     <p id="render-scene-status" class="side-note" role="status"></p>
+                    <details class="render-scene-sun">
+                      <summary>Height and shadow</summary>
+                      <p class="side-note">Give shapes a height and they cast shadows from one sun, so a standing tower and a collapsed wall tell themselves apart. Heights are yours, not measured: a shape twice as tall throws a shadow twice as long. Nothing is tilted — every footprint stays on the square it is on.</p>
+                      <label><input id="render-scene-sun-enabled" type="checkbox"> Height and shadow</label>
+                      <div class="render-row">
+                        <label>Light from (°) <input id="render-scene-sun-azimuth" type="number" min="0" max="360" step="5"></label>
+                        <label>Height of light (°) <input id="render-scene-sun-altitude" type="number" min="5" max="89" step="1"></label>
+                        <label>Strength <input id="render-scene-sun-strength" type="number" min="0" max="1" step="0.05"></label>
+                        <label>Detail <select id="render-scene-sun-quality"><option value="subtle">Subtle</option><option value="full">Full</option></select></label>
+                        <label>Shadow colour <input id="render-scene-sun-shade" type="color"></label>
+                      </div>
+                      <p id="render-scene-sun-status" class="side-note" role="status"></p>
+                    </details>
                   </details>
                   <details class="render-art-library">
                     <summary>Custom art library</summary>
@@ -2972,6 +3065,10 @@
                       <label>Shadow vertical <input id="render-object-shadow_y" type="number" min="-30" max="30" step="0.5"></label>
                       <label>Shadow color <input id="render-object-shadow_color" type="color"></label>
                     </div>
+                    <div class="render-row">
+                      <label>Height in scene units <input id="render-object-height" type="number" min="0" max="500" step="0.5"></label>
+                    </div>
+                    <p class="side-note">Height is how tall the thing is, in the scene's own units — not a drawing effect. Turn on Height and shadow under Scenes and encounter layouts, and every shape with a height throws a shadow of the right length in the same direction. Zero means it lies on the floor.</p>
                     <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Softness and shadow distances are pixels at 1K, scaled for export. Blend modes and erasers affect only Stamps and shapes. Erasers remove earlier artwork; raising, hiding or deleting an eraser changes what it removes.</p>
                     <label><input id="render-object-no-fill" type="checkbox"> No fill</label>
                     <label><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
@@ -3448,9 +3545,10 @@
                       <a href="#" id="btn-dl-orbit">Orbit &amp; tides provenance (JSON)</a>
                       <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
                       <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
-                      <a href="#" id="btn-dl-geojson">Land outlines + GIS features (GeoJSON)</a>
+                      <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
+                      <a href="#" id="btn-dl-atlas-pdf">Bound atlas, print-ready (PDF)</a>
                       <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
                       <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
                       <a href="#" id="btn-dl-project-backup">Complete project backup (.cartovox)</a>
@@ -3529,7 +3627,7 @@
                           title="Report something wrong with this map">Report</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
-                    <button id="btn-zoom-reset" title="Actual size" aria-label="Actual size">1:1</button>
+                    <button id="btn-zoom-reset" title="Actual size, and the world turned back to its own centre" aria-label="Actual size and recentre the world">1:1</button>
                     <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
                   </div>
                 </div>
@@ -3986,7 +4084,7 @@
       </section>
 
       <!-- ------------------------------------------------ Settings ---- -->
-      <section id="tab-settings" class="tab-view">
+      <section id="tab-settings" class="tab-view" data-settings-view="settings">
         <div class="settings-return-bar">
           <button type="button" class="btn btn-ghost btn-sm" data-return-create>
             <span aria-hidden="true">←</span> Back to Create
@@ -3999,8 +4097,27 @@
           </div>
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
+        <!-- Two panels share this workspace: the map review that an import
+             and the blank canvas both land in, and the settings sheet
+             itself. They used to be stacked in one flex column, which gave
+             the sheet zero height for as long as a map was open — the
+             settings were not merely below the fold, they were unreachable,
+             and Advanced settings looked like it reopened the map review.
+             They are views of the workspace now, and this is the switch.
+             It appears only while there is a map to review. -->
+        <div id="settings-view-switch" class="settings-view-switch hidden"
+             role="tablist" aria-label="Advanced settings view">
+          <button type="button" id="btn-settings-view-import"
+                  class="settings-view-btn active" role="tab"
+                  aria-selected="true" aria-controls="import-workshop"
+                  data-settings-view="import">Map review</button>
+          <button type="button" id="btn-settings-view-settings"
+                  class="settings-view-btn" role="tab" aria-selected="false"
+                  aria-controls="settings-layout"
+                  data-settings-view="settings">World settings</button>
+        </div>
         <section id="import-workshop" class="import-workshop hidden" aria-label="Map interpretation" tabindex="-1"></section>
-        <div class="settings-layout">
+        <div class="settings-layout" id="settings-layout">
           <aside class="side-panel" data-collapsible data-collapse-label="Advanced settings">
             <div class="side-head">
               <h2>World settings</h2>
@@ -4775,7 +4892,7 @@
               <span class="eyebrow">Every world</span>
               <h1>Map gallery</h1>
               <p>The plates, style renders and city plans of every saved world,
-                 newest first. Open any sheet in its world's CartoVox.</p>
+                 newest first. Open any sheet in its world's Atlas.</p>
             </div>
             <div class="btn-row">
               <button id="btn-gallery-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
@@ -4822,7 +4939,7 @@
           <img id="gallery-lightbox-img" src="" alt="" decoding="async">
         </figure>
         <div class="gallery-lightbox-actions">
-          <button id="btn-gallery-open-atlas" type="button" class="btn btn-primary btn-sm">Open in CartoVox</button>
+          <button id="btn-gallery-open-atlas" type="button" class="btn btn-primary btn-sm">Open in Atlas</button>
           <button id="btn-gallery-open-world" type="button" class="btn btn-ghost btn-sm">Open the world</button>
           <a id="gallery-lightbox-full" class="btn btn-ghost btn-sm" href="#" target="_blank">
             <svg class="icon"><use href="#i-open"/></svg> Original
@@ -4878,6 +4995,17 @@
                memory, the machine's free memory, and how long since the run
                last said anything. A bar alone cannot tell those apart. -->
           <p id="generation-health" class="generation-health hidden" aria-live="polite"></p>
+          <!-- The world as it is being made. Drawn from fields the pipeline
+               has already computed, so it costs a fraction of a second and
+               changes nothing about the run. It is a look at the work, not a
+               finished map: the caption says which stage it came from. -->
+          <figure id="generation-preview" class="generation-preview hidden">
+            <img id="generation-preview-image" alt="" width="720" height="360">
+            <figcaption>
+              <strong id="generation-preview-label"></strong>
+              <span id="generation-preview-note"></span>
+            </figcaption>
+          </figure>
           <p id="generation-operation-note" class="interaction-progress-note">
             CartoVox will report the current stage, elapsed time, estimate confidence,
             cancellation boundary, and saved output state here.
@@ -5103,6 +5231,11 @@
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-water" data-wc-group="water" role="group" aria-label="Water">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-river" id="world-canvas-tool-river" aria-pressed="false" title="River (7): click or drag from source to sea; Enter finishes">River</button>
+              <span class="wc-strip-label">Rivers</span> <select id="world-canvas-rivers-mode" aria-label="Whose rivers the world gets"
+                      title="Keep the rivers you draw and the world is cut to carry them, so the simulated rivers run where you drew them. Let CartoVox put them and your lines are kept as a record while the terrain, rainfall and slope decide where the water goes.">
+                <option value="author">Keep the ones I draw</option>
+                <option value="generated">Let CartoVox put them</option>
+              </select>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-territory" data-wc-group="territory" role="group" aria-label="Realms">
               <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-realm" id="world-canvas-tool-realm" aria-pressed="false" title="Realm (K): draw a kingdom's border; Enter, a double-click or the first point closes it. The realm is seeded inside and named in the nation brief.">Realm border</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-city" id="world-canvas-tool-city" aria-pressed="false" title="City (C): click to place a capital or town and name it. A capital anchors its realm; every name is locked.">City</button> <button type="button" class="btn btn-ghost btn-sm world-canvas-tool-road" id="world-canvas-tool-road" aria-pressed="false" title="Road (R): draw a road; Enter or double-click finishes. Roads return on the map as author canon.">Road</button>
@@ -5358,6 +5491,45 @@
     </div>
 
     <!-- ===================================================== Manual ==== -->
+    <!-- ============================================= First-run tour ==== -->
+    <!-- What replaced the auto-opened field guide: 1,587 words, twenty
+         paragraphs and no pictures, in a product whose whole value is
+         visual. The manual is still here, and still good, but it is
+         reference rather than a welcome. Six panels, each one image and two
+         sentences, ending on a finished world the reader can actually open. -->
+    <div id="tour-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="tour-title" aria-hidden="true">
+      <div class="modal-content tour-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Welcome to CartoVox</span>
+            <h2 id="tour-title" class="tour-title">A world, not a picture of one</h2>
+          </div>
+          <button type="button" class="close-modal" data-close-tour
+                  aria-label="Close the welcome tour">&times;</button>
+        </div>
+
+        <div class="modal-body tour-body">
+          <div class="tour-figure" id="tour-figure" aria-hidden="true"></div>
+          <p class="tour-text" id="tour-text"></p>
+          <p class="side-note tour-note" id="tour-example-note"
+             data-example-world-note aria-live="polite"></p>
+        </div>
+
+        <div class="modal-foot tour-foot">
+          <div class="tour-dots" id="tour-dots" role="tablist"
+               aria-label="Tour panels"></div>
+          <div class="tour-actions">
+            <button type="button" id="tour-skip" class="btn btn-ghost btn-sm">Skip</button>
+            <button type="button" id="tour-back" class="btn btn-ghost btn-sm">Back</button>
+            <button type="button" id="tour-next" class="btn btn-primary btn-sm">Next</button>
+            <button type="button" id="tour-example" class="btn btn-primary btn-sm hidden"
+                    data-example-world-action>Build the example world</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="manual-title" aria-hidden="true">
       <div class="modal-content manual-content">
@@ -5373,14 +5545,14 @@
              Use quick candidates to discover a geography first; spend the long build only
              on a seed whose story possibilities you already like. The responsive mobile
              layout supports review and light navigation, not the primary generation,
-             sculpting, writing, or publishing workflow.</p>
+             sculpting, drawing, writing, or publishing workflow.</p>
 
           <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
                    aria-label="Workspace tour">
-            <article><strong>Create</strong><span>Brief, shortlist, compare, and generate.</span></article>
-            <article><strong>World</strong><span>Explore maps and atlas plates, edit, plan journeys, and prepare campaigns.</span></article>
-            <article><strong>Write</strong><span>Develop the Codex and Chronicle of people and realms.</span></article>
-            <article><strong>Library</strong><span>Resume committed worlds, import projects, or recover trash.</span></article>
+            <article><strong>Create</strong><span>Brief, Deep Time, shortlist, compare, and generate.</span></article>
+            <article><strong>World</strong><span>Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
+            <article><strong>Write</strong><span>Chronicle, Codex and Manuscript: history, lore, and the book itself.</span></article>
+            <article><strong>Library</strong><span>Resume worlds, open Scenes and the Map gallery, import projects, or recover trash.</span></article>
           </section>
 
           <ol class="manual-workflow" aria-label="Recommended workflow">
@@ -5389,6 +5561,7 @@
             <li><span>3</span><strong>Curate</strong><small>Favourite, reject, compare, and note what works.</small></li>
             <li><span>4</span><strong>Generate</strong><small>Build climate, rivers, settlements, lore, and optional atlas art.</small></li>
             <li><span>5</span><strong>Inspect and revise</strong><small>Query cells, sculpt terrain, re-simulate, and export.</small></li>
+            <li><span>6</span><strong>Draw and publish</strong><small>Letter the map in Render Studio, plan a town, write the book.</small></li>
           </ol>
 
           <div class="manual-grid">
@@ -5430,7 +5603,8 @@
               <h3>World workspace</h3>
               <p>The <strong>Generated views</strong> library groups every available terrain,
                  climate, seasonal, wind, water, society, cartographic, atlas, and projection
-                 image. Use <strong>Auto</strong>, <strong>Original</strong>, or
+                 image, including Mercator, Gott double-disk and the other projections as live views
+                 rather than exports only. Use <strong>Auto</strong>, <strong>Original</strong>, or
                  <strong>2×–4×</strong> drawing density on eligible saved-field maps, then
                  <strong>PNG</strong> to save the exact view. Higher density reduces zoom blur
                  but interpolates the same simulated cells; it does not add terrain or increase
@@ -5447,7 +5621,12 @@
                  river permanence, stream order, channel form, dimensions, and floodplain width.
                  Terrain edits are staged first:
                  review their impact, then apply them to create a recoverable revision and re-run
-                 dependent systems.</p>
+                 dependent systems. <strong>Sculpt</strong> can <strong>Preserve terrain</strong> so
+                 saved elevation survives regeneration, and <strong>Protect area</strong> keeps a
+                 region safe from later brushes. Before you commit, a rebuild review reports the
+                 measured pending changes and the real scope of the run; a comparison draft can build
+                 the rebuilt world beside the original and show exactly which cells, coasts, rivers
+                 and biomes moved, then you keep it or discard it.</p>
               <p>Turn on <strong>Lore</strong> over the main map to filter and inspect capitals,
                  settlements, ports, places of power, story pins, and passes. Choose
                  <strong>Explore region</strong> from a marker—or enable <strong>Regional lens</strong>
@@ -5458,7 +5637,7 @@
                  its own working canvas. The child map remains anchored to the parent world's
                  coordinates and stable feature identities, while keeping independent notes,
                  local pins, and hand-drawn routes.</p>
-              <p><strong>CartoVox</strong> holds illustrated plates and six curated cartographer
+              <p><strong>Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
                  and clearly marks recommendations omitted from this build. During creation,
                  <strong>Atlas lettering</strong> can produce labeled sheets, a no-label painting base
@@ -5477,6 +5656,40 @@
                  reopens committed worlds.</p>
             </section>
             <section class="manual-section">
+              <h3>Drawing on top of the simulation</h3>
+              <p><strong>Render Studio</strong> is the drawing desk for a finished world. Coordinate
+                 the whole sheet with <strong>Illustrated adventure</strong>,
+                 <strong>Engraved parchment</strong> or <strong>Clear tabletop</strong>, preview the
+                 real result, then apply palette, linework, lettering, markers and atmosphere as one
+                 undoable step. <strong>Label</strong> saved realms, regions, rivers, roads and sea
+                 lanes: the chooser reads the open world's own masks and route geometry, places names
+                 with a hierarchy-aware layout that tries eight sides before omitting anything, and
+                 never renames or moves canonical geography.</p>
+              <p>Turn generated terrain into editable artwork with Light, Balanced or Rich
+                 conversion—mountains, hills, volcanoes, trees and reeds land on their own drawing
+                 layer and the matching procedural layers switch off. From there it is an ordinary
+                 vector editor: select, stamp, path, area, brush and erase tools; up to 32 named
+                 drawing layers with opacity, blending and non-destructive masks; nested groups eight
+                 levels deep; snapping, alignment, transform pivots; scene lighting; imported
+                 reference images you can calibrate against two world coordinates. One 40-step
+                 Undo/Redo history covers all of it, and nothing here alters simulation data.</p>
+              <p><strong>Scenes and encounter maps</strong> (Library → Scenes) draw a room,
+                 settlement or encounter with no generated world at all, in square, landscape or
+                 portrait proportions. Scenes nest into parent/child trees, link back to a world,
+                 region or mapped place, and export as portable backups. Reusable artwork lives in a
+                 shared on-device structure and art library.</p>
+              <p><strong>Settlements are planned street-first.</strong> Choose a place from a saved
+                 world and the generator lays the street network, takes the blocks those streets
+                 enclose, divides each block into plots, and fits a building to each plot facing its
+                 street—so a row reads as a row. Eight structural plans (street village, green,
+                 crossroads, radial, organic, harbour, hilltop, twin neighbourhoods) are chosen from
+                 the approach roads, water and relief the world already records. Quarters differ;
+                 roofs are built from each building's own footprint; water, roads, bridges and farm
+                 belts come from saved hydrology and seasonal evidence. Steer it by hand with street
+                 density, plot size, coverage, irregularity and countryside depth, or draw a quarter
+                 and rebuild only that part.</p>
+            </section>
+            <section class="manual-section">
               <h3>Deep Time, Chronicle and exports</h3>
               <p>Deep Time is an experimental supercontinent-cycle authoring tool: sketch or
                  generate an initial landmass, run eras, inspect diagnostics, and promote one
@@ -5487,9 +5700,22 @@
                  generated lore timeline, add or edit eras, draw settlements, wars, borders,
                  migrations, routes and disasters as point, line or area events, and play them over
                  the world. Persistent consequences remain visible in later eras.</p>
-              <p>Exports include map images, SVG/GeoJSON vector bundles, scientific rasters and
-                 metadata, markdown worldbooks, realm handbooks, an Obsidian vault, and a complete
-                 <strong>.cartovox project backup</strong> that can be imported into another installation.</p>
+              <p><strong>Manuscript</strong> is a world-aware word processor beside the map. Scenes
+                 live as durable markers in the chapter text and can be linked to a gazetteer place
+                 and a day in the world's year, so the panel shows that scene's date, season, moon,
+                 weather, realm, culture and travel time from the last one. Prose Insights measures
+                 sentence shape, dialogue, tags, adverbs, filter words and repeated families.
+                 Import PDF, Word or Markdown drafts—chapter structure and italics survive—and export
+                 to Word with real footnotes, HTML, EPUB, Markdown or Scrivener.</p>
+              <p><strong>Codex</strong> holds the editable lore vault and can import CSV rows and
+                 Markdown files as author-owned pages, typed as places, characters, factions or
+                 events, with pins on the world map and reviewed relationships between records.</p>
+              <p>Exports include map images, SVG/GeoJSON vector bundles, GeoTIFF scientific rasters
+                 and metadata, STL and OBJ terrain surfaces, markdown worldbooks, realm handbooks, an
+                 Obsidian vault, and a complete <strong>.cartovox project backup</strong> that can be
+                 imported into another installation. Coastlines and terrain come back in the same way:
+                 heightfields, painted maps, GeoJSON outlines, STL and OBJ all enter through coastline
+                 review.</p>
             </section>
           </div>
 
@@ -5498,17 +5724,27 @@
             <p>Version, update checks, folders, diagnostics and bug reporting
               live in App settings, so there is one place to fix rather than
               two that drift apart.</p>
-            <button type="button" class="btn btn-ghost btn-sm"
-                    data-open-app-settings-section="updates">
-              Open Updates &amp; support
-            </button>
+            <p><strong>The Discord server is where everything happens</strong> —
+              bug reports, feature requests, questions, and what other testers
+              are building. Post there rather than anywhere else; it is the only
+              place the beta is actually read.</p>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-open-app-settings-section="updates">
+                Open Updates &amp; support
+              </button>
+              <a class="btn btn-primary btn-sm" href="https://discord.gg/nGNatfuXe"
+                 target="_blank" rel="noopener noreferrer">Join the Discord</a>
+              <a class="btn btn-ghost btn-sm" href="https://cartovox.org/"
+                 target="_blank" rel="noopener noreferrer">cartovox.org</a>
+            </div>
           </section>
 
           <section class="manual-limits">
             <h3>App settings</h3>
             <p>The gear beside <strong>Help</strong>, or
               <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>,</kbd>. It changes how CartoVox
-              Studio looks and behaves on this computer, and nothing else.</p>
+              looks and behaves on this computer, and nothing else.</p>
             <ul>
               <li><strong>Appearance</strong> — CartoVox Dark, Parchment Light, or
                 follow the system. Custom themes live here too.</li>
@@ -5560,10 +5796,19 @@
               <li>2×–4× drawing density reduces blur without creating detail below one saved simulation cell.</li>
               <li>High-density display caches are rebuildable, excluded from project backups, and limited to 512 MiB per world.</li>
               <li>Treat generated lore as a proposal and physical outputs as a worldbuilding model, not scientific forecasting.</li>
+              <li>Drawn artwork, lettering and lighting sit on top of the simulation; they never change the world's saved data.</li>
+              <li>Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.</li>
+              <li>0.8.3 does not read worlds, settings or files saved under the old Atlas Studio name. Move them across by hand if you want them.</li>
               <li>Finished projects stay in your local CartoVox worlds folder; brief and shortlist notes stay in this app unless you export or share them.</li>
             </ul>
-            <p><a href="https://github.com/harsit14/FantasyMapGenerator-Beta/issues/new/choose"
-                  target="_blank" rel="noopener noreferrer">Report a bug or suggest a feature on GitHub</a>.</p>
+            <p>Report a bug or suggest a feature on
+              <a href="https://discord.gg/nGNatfuXe" target="_blank"
+                 rel="noopener noreferrer">the CartoVox Discord</a>. Include the
+              seed, preset, Quick/Full mode and any Advanced Settings overrides —
+              <em>Copy app info</em> in App settings gathers the build details for
+              you. News, guides and downloads live at
+              <a href="https://cartovox.org/" target="_blank"
+                 rel="noopener noreferrer">cartovox.org</a>.</p>
           </section>
         </div>
         <div class="modal-foot manual-foot">
@@ -5596,7 +5841,13 @@
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-horizon">Low angle</button>
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-whole" disabled>Whole world</button>
         </div>
-        <div class="voxel-compass" aria-hidden="true"><span id="voxel-north-arrow">↑</span><span>N</span></div>
+        <!-- The landscape cameras have a heading, so the arrow turns with it.
+             The globe's camera does not — its up vector is the planet's own
+             axis, so north is always screen-up and an arrow alone can never
+             move. It read as a frozen compass. The globe reports the place at
+             the centre of the view beneath it, which is what dragging changes. -->
+        <div class="voxel-compass" aria-hidden="true"><span id="voxel-north-arrow">↑</span><span
+          class="voxel-compass-text">N<small id="voxel-view-centre"></small></span></div>
       </div>
       <aside class="voxel-settings" aria-label="3D display settings">
         <label class="voxel-surface-label">View style<select id="voxel-surface"><option value="smooth">Landscape · smooth relief</option><option value="planet">Planet · spherical relief</option><option value="voxel">Voxels · sculpted blocks</option></select></label>
@@ -5727,6 +5978,7 @@
   <script src="geologic-history.js" defer></script>
   <script src="map-density.js" defer></script>
   <script src="map-workspace.js" defer></script>
+  <script src="map-wrap.js" defer></script>
   <script src="map-measurement.js" defer></script>
   <script src="cell-inspector.js" defer></script>
   <script src="map-interactions.js" defer></script>
@@ -5749,6 +6001,8 @@
   <script src="creation-checklist.js" defer></script>
   <script src="create-presets.js" defer></script>
   <script src="create-generation-controls.js" defer></script>
+  <script src="example-world.js" defer></script>
+  <script src="first-run-tour.js" defer></script>
   <script src="generation-runner.js" defer></script>
   <script src="storage-manager.js" defer></script>
   <script src="layout-presets.js" defer></script>

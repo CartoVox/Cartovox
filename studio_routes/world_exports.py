@@ -179,18 +179,65 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
         content_type="application/geo+json", missing_message="GeoJSON not found")
 
 
-def get_mesh(world_id: str, world_dir: str, _query: Query,
+def get_mesh(world_id: str, world_dir: str, query: Query,
              params: Mapping[str, str]) -> RouteResponse:
+    """Export the saved terrain as a mesh, at the detail the caller asked for.
+
+    The default is the world's own grid. It used to be a fixed 256 samples
+    across, which on a Full world is 3.2% of the cells the simulation solved,
+    with nothing anywhere saying so.
+    """
     from world.terrain_interchange import export_mesh
     kind = params["kind"]
+    detail = _query_value(query, "detail", "full")
     try:
-        path = export_mesh(world_dir, kind)
+        path = export_mesh(world_dir, kind, detail)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    return FileResponse(path, download_name=f"{world_id}_terrain.{kind}",
+    suffix = "" if detail == "full" else f"_{detail}"
+    return FileResponse(path, download_name=f"{world_id}_terrain{suffix}.{kind}",
                         content_type="model/stl" if kind == "stl" else "text/plain")
+
+
+def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """Bind the rendered plates into one print-ready PDF and return it.
+
+    Synchronous, like the other export routes: a real eleven-plate atlas at A3
+    measured 7.3 seconds. The plates themselves are the expensive part and they
+    already exist by the time anyone can ask for this.
+    """
+    from world.pdf_atlas import DEFAULT_PAGE, export_pdf_atlas
+
+    page = _query_value(query, "page", DEFAULT_PAGE)
+    labelled = _query_value(query, "labels", "named") != "unlabelled"
+    try:
+        result = export_pdf_atlas(world_dir, page=page, labelled=labelled)
+    except FileNotFoundError as exc:
+        return JsonResponse({"error": str(exc)}, 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    suffix = "" if labelled else "-unlabelled"
+    return FileResponse(
+        result["path"],
+        download_name=f"{world_id}_atlas_{page}{suffix}.pdf",
+        content_type="application/pdf")
+
+
+def get_pdf_atlas_plan(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    """What binding would produce, so the size is known before the wait."""
+    from world.pdf_atlas import DEFAULT_PAGE, atlas_plan
+
+    try:
+        return JsonResponse(atlas_plan(
+            world_dir,
+            page=_query_value(query, "page", DEFAULT_PAGE),
+            labelled=_query_value(query, "labels", "named") != "unlabelled"))
+    except (OSError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
 
 
 def get_vector_zip(world_id: str, world_dir: str, _query: Query,
@@ -310,6 +357,10 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/svg", "export/svg", get_svg),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
+    _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
+                 get_pdf_atlas),
+    _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",
+                 "export/atlas_pdf/plan", get_pdf_atlas_plan),
     _world_route("/api/worlds/{world_id}/export/vector_zip",
                  "export/vector_zip", get_vector_zip),
     _world_route("/api/worlds/{world_id}/export/project_backup",

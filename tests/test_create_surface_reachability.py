@@ -142,6 +142,12 @@ BRIEF = {
     "btn-generate-full": PERSISTENT,
     # Priority fix 4: one control resets every pending Create input.
     "btn-reset-create-defaults": PERSISTENT,
+    # The foundation-map row. Standing markup, shown by state rather than
+    # summoned by a trigger: an imported or drawn map outlives the run it was
+    # brought in for, so the row is on screen for exactly as long as a map is
+    # attached, and these are the only two ways to review or drop it.
+    "btn-create-review-map": PERSISTENT,
+    "btn-create-remove-map": PERSISTENT,
     "btn-roll-batch": PERSISTENT,
     "brief-budget": PERSISTENT,
     "composer-options": PERSISTENT,
@@ -152,9 +158,14 @@ BRIEF = {
     "btn-expert-mode": "MODE:checklist",
     "celestial-designer": PERSISTENT,
     "btn-open-celestial-advanced": "NESTED:celestial-designer",
+    # On the first-world card, which stays until a world of the author's own
+    # exists. The only door to the example world inside Create.
+    "btn-example-world": PERSISTENT,
 
     # --- generation options, behind the composer's own disclosure ---------
-    "header-quick": "NESTED:composer-options",
+    "header-tier-sketch": "NESTED:composer-options",
+    "header-tier-quick": "NESTED:composer-options",
+    "header-tier-full": "NESTED:composer-options",
     "header-atlas": "NESTED:composer-options",
     "header-atlas-world": "NESTED:composer-options",
     "header-atlas-continents": "NESTED:composer-options",
@@ -403,18 +414,27 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 126, (
+    assert controls <= 131, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
         "feedback model, the thesis example button, the draw-your-own "
         "door and the resume-tracing door beside the import door on the "
         "route strip, the two doors into Tongues (one in the constraints, "
-        "one beside the realms), and the four constraint panels that "
-        "replaced one grid of twenty always-open selects. Those four are "
-        "the only entries here that are not options: no author choice "
-        "arrived with them, and the column they group got shorter. "
-        "Re-measure before continuing.")
+        "one beside the realms), the four constraint panels that "
+        "replaced one grid of twenty always-open selects, the two "
+        "extra tier radios where a Quick checkbox used to be, the "
+        "example-world door on the first-world card, and the two buttons "
+        "on the foundation-map row. Those last "
+        "two are not new options either: an imported map was already an "
+        "input of every run, held on a sheet that never named it, and the "
+        "row states it beside the button that uses it with the way out "
+        "attached. The tier pair before them is the same single choice made "
+        "legible: a checkbox could "
+        "only say Quick or not-Quick, and a third tier does not fit in a "
+        "boolean. The four panels are the only entries here that are not "
+        "options: no author choice arrived with them, and the column they "
+        "group got shorter. Re-measure before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():

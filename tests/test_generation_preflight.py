@@ -29,7 +29,7 @@ ALL_SHEETS = {
 
 def test_publication_preflight_resolves_every_cost_lever(tmp_path):
     result = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[], storage_path=tmp_path)
 
     shape = result["shape"]
@@ -60,11 +60,11 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
 
 def test_draft_uses_the_same_effective_renderer_policy_as_generation(tmp_path):
     draft = preflight(
-        cfg=CONFIG, quick=False, atlas=True,
+        cfg=CONFIG, tier="full", atlas=True,
         atlas_options={**ALL_SHEETS, "quality": "draft"},
         history=[], storage_path=tmp_path)
     publication = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[], storage_path=tmp_path)
 
     assert draft["shape"]["supersample"] == 1
@@ -75,13 +75,13 @@ def test_draft_uses_the_same_effective_renderer_policy_as_generation(tmp_path):
 
 def test_selected_sheets_change_plate_ceiling_and_reference_range(tmp_path):
     world_only = preflight(
-        cfg=CONFIG, quick=False, atlas=True,
+        cfg=CONFIG, tier="full", atlas=True,
         atlas_options={
             "quality": "publication", "include_world": True,
             "include_continents": False, "include_regions": False,
         }, history=[], storage_path=tmp_path)
     all_sheets = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[], storage_path=tmp_path)
 
     assert world_only["shape"]["plate_count"]["maximum"] == 1
@@ -91,7 +91,7 @@ def test_selected_sheets_change_plate_ceiling_and_reference_range(tmp_path):
 
 def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
     detailed = {
-        "seconds": 1200, "quick": False, "atlas": True,
+        "seconds": 1200, "tier": "full", "atlas": True,
         "width": 1440, "height": 720, "samples_per_year": 4,
         "atlas_quality": "publication", "atlas_supersample": 3,
         "label_output": "both",
@@ -101,7 +101,7 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
         "output_bytes": 400 * 1024 ** 2,
     }
     result = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[detailed], storage_path=tmp_path)
     assert result["time"]["source"] == "local_history"
     assert result["time"]["range_seconds"][0] < 1200 < result["time"]["range_seconds"][1]
@@ -114,27 +114,27 @@ def test_only_detailed_same_shape_atlas_history_is_used(tmp_path):
               if key not in ("atlas_quality", "atlas_supersample", "sheet_types",
                              "label_output")}
     fallback = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[legacy], storage_path=tmp_path)
     assert fallback["time"]["source"] == "reference"
 
     partial = {**detailed, "completed_plate_count": 2}
     stopped = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[partial], storage_path=tmp_path)
     assert stopped["time"]["source"] == "reference"
 
 
 def test_both_versions_count_and_estimate_more_output_than_one_variant(tmp_path):
     both = preflight(
-        cfg=CONFIG, quick=False, atlas=True, atlas_options=ALL_SHEETS,
+        cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[], storage_path=tmp_path)
     named = preflight(
-        cfg=CONFIG, quick=False, atlas=True,
+        cfg=CONFIG, tier="full", atlas=True,
         atlas_options={**ALL_SHEETS, "label_output": "named"},
         history=[], storage_path=tmp_path)
     unlabelled = preflight(
-        cfg=CONFIG, quick=False, atlas=True,
+        cfg=CONFIG, tier="full", atlas=True,
         atlas_options={**ALL_SHEETS, "label_output": "unlabelled"},
         history=[], storage_path=tmp_path)
 
@@ -147,7 +147,7 @@ def test_both_versions_count_and_estimate_more_output_than_one_variant(tmp_path)
 def test_quick_preflight_has_no_plate_warning_and_reports_disk(tmp_path):
     cfg = dataclasses.replace(CONFIG, width=1440, height=720)
     result = preflight(
-        cfg=cfg, quick=True, atlas=False, history=[], storage_path=tmp_path)
+        cfg=cfg, tier="quick", atlas=False, history=[], storage_path=tmp_path)
     assert result["shape"]["grid"]["width"] == 720
     assert result["shape"]["plate_count"]["maximum"] == 0
     assert result["shape"]["bundle_count"] == 4
@@ -176,13 +176,13 @@ def test_runs_that_save_an_atlas_source_are_a_different_size(tmp_path):
 
     # Studio prepares the deferred source on a non-atlas run, so those three
     # rows are not evidence about the size of the run it is about to start.
-    studio = preflight(cfg=CONFIG, quick=True, atlas=False,
+    studio = preflight(cfg=CONFIG, tier="quick", atlas=False,
                        history=cli, storage_path=tmp_path)
     assert studio["shape"]["atlas_source"] is True
     assert studio["storage"]["samples"] == 0
 
     # The same three rows do answer for a run of their own shape.
-    command_line = preflight(cfg=CONFIG, quick=True, atlas=False,
+    command_line = preflight(cfg=CONFIG, tier="quick", atlas=False,
                              atlas_source=False, history=cli,
                              storage_path=tmp_path)
     assert command_line["shape"]["atlas_source"] is False
@@ -192,7 +192,7 @@ def test_runs_that_save_an_atlas_source_are_a_different_size(tmp_path):
     # Once a matching Studio row exists, the estimate covers what actually
     # happened rather than excluding it.
     learned = preflight(
-        cfg=CONFIG, quick=True, atlas=False,
+        cfg=CONFIG, tier="quick", atlas=False,
         history=cli + [_row(61.5, 86_472_160, atlas_source=True)],
         storage_path=tmp_path)
     assert learned["storage"]["samples"] == 1
@@ -203,7 +203,7 @@ def test_history_written_before_the_source_was_recorded_is_not_evidence(tmp_path
     """A row with no `atlas_source` key cannot say which shape it was."""
     legacy = [{"seconds": 60.0, "output_bytes": 70_000_000,
                "width": 720, "height": 360, "atlas": False}]
-    result = preflight(cfg=CONFIG, quick=True, atlas=False,
+    result = preflight(cfg=CONFIG, tier="quick", atlas=False,
                        history=legacy, storage_path=tmp_path)
     assert result["storage"]["samples"] == 0
     assert result["time"]["source"] == "reference"
@@ -232,33 +232,38 @@ def test_a_flag_is_read_the_same_way_however_the_caller_spells_it():
 def test_checklist_preflight_resolves_the_run_the_caller_asked_for():
     """The end-to-end symptom: three different shapes, three different costs."""
 
-    def plan(**query):
+    def plan(tier="full", **query):
         query = {key: [value] for key, value in query.items()}
         cfg = CONFIG
-        quick = query_flag(query, "quick")
-        grid = studio_grid(cfg, quick)
+        grid = studio_grid(cfg, tier)
         from world.creation_checklist import plan as checklist_plan
         return checklist_plan(
-            preset_config=cfg, quick=quick,
+            preset_config=cfg, tier=tier,
             atlas=query_flag(query, "atlas"),
             history=[], width=grid[0], height=grid[1])["preflight"]
 
-    publication = plan(atlas="1", quick="0")
+    publication = plan(atlas="1", tier="full")
     assert publication["shape"]["quality"] == "publication"
     assert publication["shape"]["plate_count"]["maximum"] == 12
     assert {w["id"] for w in publication["warnings"]} == {"long-publication"}
 
-    quick = plan(atlas="0", quick="1")
+    quick = plan(atlas="0", tier="quick")
     assert quick["shape"]["grid"]["width"] == 720
     assert quick["shape"]["plate_count"]["maximum"] == 0
     assert quick["warnings"] == []
 
-    # The three shapes are genuinely different, which is the whole point.
-    full = plan(atlas="false", quick="false")
+    # A Sketch is cheaper again, and says so.
+    sketch = plan(atlas="0", tier="sketch")
+    assert sketch["shape"]["grid"]["width"] == 360
+    assert sketch["warnings"] == []
+
+    # The four shapes are genuinely different, which is the whole point.
+    full = plan(atlas="false", tier="full")
     assert full["shape"]["grid"]["width"] == 1440
     assert full["shape"]["quality"] == "none"
     assert len({publication["time"]["range_text"], quick["time"]["range_text"],
-                full["time"]["range_text"]}) == 3
+                sketch["time"]["range_text"],
+                full["time"]["range_text"]}) == 4
 
 
 def test_the_visible_client_keeps_both_publication_escape_hatches():
@@ -288,7 +293,7 @@ def _preflight_with_free_bytes(monkeypatch, tmp_path, free_bytes, **kwargs):
         shutil, "disk_usage",
         lambda _path: usage(total=free_bytes * 2, used=free_bytes,
                             free=free_bytes))
-    options = {"cfg": CONFIG, "quick": False, "atlas": True,
+    options = {"cfg": CONFIG, "tier": "full", "atlas": True,
                "atlas_options": ALL_SHEETS, "history": [],
                "storage_path": tmp_path}
     options.update(kwargs)
@@ -336,7 +341,7 @@ def test_the_flat_threshold_is_only_a_fallback_for_an_unreadable_disk(
     monkeypatch.setattr(module, "disk_space", lambda _path=None: {
         "path": str(tmp_path), "available": False, "free_bytes": None,
         "total_bytes": None, "free_text": "Unavailable"})
-    result = preflight(cfg=CONFIG, quick=False, atlas=True,
+    result = preflight(cfg=CONFIG, tier="full", atlas=True,
                        atlas_options=ALL_SHEETS, history=[],
                        storage_path=tmp_path)
     warning = next((w for w in result["warnings"]

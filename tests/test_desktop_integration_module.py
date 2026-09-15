@@ -152,20 +152,22 @@ def test_first_run_help_respects_the_automatic_update_preference():
           name:'CartoVox', version:'0.8.0', packaged:true};},
         async check_for_updates(){calls.push('check'); return {ok:true};},
       }}, dispatchEvent(event){events.push([event.type, event.detail.version]);}};
-      const manual = [], state = {};
+      const offered = [], written = [], state = {};
       const controller = desktop.create({window, state, CustomEvent:EventStub,
-        elements:{}, storage:{getItem(){return null;}},
-        openManual(value){manual.push(value);},
+        elements:{},
+        storage:{getItem(){return null;}, setItem(key,value){written.push(value);}},
+        offerTour(version){offered.push(version);},
         appSettings(){return {get(){return {updates:{automaticChecks:false}};}};},
       });
-      return controller.initialize().then(() => ({calls, events, manual,
-        pending:state.desktopWelcomePending, version:state.desktopInfo.version}));
+      return controller.initialize().then(() => ({calls, events, offered,
+        written, version:state.desktopInfo.version}));
     """)
     assert result == {
         "calls": ["info"],
         "events": [["atlas:desktop-info", "0.8.0"]],
-        "manual": [True],
-        "pending": True,
+        # The welcome is the illustrated tour now, not the 1,587-word manual.
+        "offered": ["0.8.0"],
+        "written": ["0.8.0"],
         "version": "0.8.0",
     }
 

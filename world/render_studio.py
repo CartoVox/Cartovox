@@ -41,18 +41,22 @@ Krita, Photoshop, Affinity and QGIS all accept without a proprietary writer.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
 import tempfile
 import xml.etree.ElementTree as ET
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Mapping
+from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
+                    Sequence, Tuple)
 
 import numpy as np
 from PIL import Image, ImageDraw
 
 from .paths import data_root
 from . import cartography, map_illustration, map_objects, map_scene, map_lettering, map_lighting
+from . import oblique, scene_height
 
 
 # ---------------------------------------------------------------------------
@@ -160,6 +164,11 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
      "note": "Flat scene background; author scale, not world geography."},
     {"id": "objects", "label": "Stamps and shapes", "kind": "ink",
      "note": "Author-placed artwork and drawings; not terrain or settlement data."},
+    {"id": "scene_relief", "label": "Height and shadow", "kind": "shade",
+     "blend": "multiply",
+     "note": "Cast shadow and sky openness over the heights the author gave "
+             "each shape, from one sun. Heights are authored, not simulated, "
+             "and are drawn at life size. Multiply it over the scene."},
     {"id": "lighting", "label": "Lighting and atmosphere", "kind": "shade",
      "note": "Author-placed darkness and light sources in sheet space; not simulated illumination."},
     {"id": "scene_grid", "label": "Encounter grid", "kind": "ink",
@@ -169,6 +178,11 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
 )
 
 LAYER_IDS = tuple(entry["id"] for entry in LAYERS)
+
+#: What an author scene is allowed to be made of. Everything else needs saved
+#: geography underneath it.
+LOCAL_SCENE_LAYERS = frozenset(
+    {"scene", "scene_grid", "objects", "scene_relief", "lighting", "captions"})
 
 #: Layers whose colour a texture may replace.
 TEXTURE_SLOTS = ("land", "ocean", "biomes")
@@ -721,7 +735,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
          textures: Optional[Dict[str, Any]] = None,
          detail: float = 0.0, tile: int = TILE_SIZE,
          texture_root: Optional[str] = None, appearance: Optional[dict] = None,
-         layer_order: Optional[list] = None) -> Dict[str, Any]:
+         layer_order: Optional[list] = None,
+         window: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Everything about a render except the pixels.
 
     Separated from `render` so the UI can show the honesty statement, the tile
@@ -731,7 +746,15 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     if base not in BASE_IDS:
         raise ValueError(f"unknown base: {base}")
     width = resolution_width(resolution)
-    height = width // 2
+    # A whole-world sheet is 2:1 because the world is. A window takes its own
+    # shape, or a sixteen-degree square would be drawn as a letterbox.
+    window_box = window_degrees(window)
+    if whole_world(window_box):
+        height = width // 2
+    else:
+        span_x = window_box["east"] - window_box["west"]
+        span_y = window_box["north"] - window_box["south"]
+        height = max(1, int(round(width * span_y / max(span_x, 1e-9))))
     chosen = _clean_layers(layers, base)
     appearance = cartography.clean_appearance(appearance, LAYER_IDS)
     scene_canvas = appearance['scene']['space'] == 'local' or 'scene' in chosen or 'scene_grid' in chosen
@@ -740,17 +763,18 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # keep captions above paper, artwork, atmosphere and the encounter grid.
     # Otherwise a valid new scene silently exports every caption underneath
     # the background.  An explicit authored order remains authoritative.
-    default_order = (['scene', 'objects', 'lighting', 'scene_grid', 'captions']
+    default_order = (['scene', 'objects', 'scene_relief', 'lighting',
+                      'scene_grid', 'captions']
                      if scene_canvas and layer_order is None else layer_order)
     chosen = cartography.ordered_layers(chosen, default_order, LAYER_IDS)
     if scene_canvas:
         width, height = map_scene.dimensions(appearance['scene'], width)
-        if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}:
-            raise ValueError('Local scenes support scene paper, grid, objects and captions. Remove geographic layers or apply a world-map recipe.')
+        if (appearance['scene']['space'] == 'local' or appearance['scene']['canvas'] != 'wide') and set(chosen) - LOCAL_SCENE_LAYERS:
+            raise ValueError('Local scenes support scene paper, grid, objects, height shadows, lighting and captions. Remove geographic layers or apply a world-map recipe.')
     detail = max(min(float(detail or 0.0), 1.0), 0.0)
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
-    local_only = scene_canvas and not set(chosen) - {'scene', 'scene_grid', 'objects', 'lighting', 'captions'}
+    local_only = scene_canvas and not set(chosen) - LOCAL_SCENE_LAYERS
     tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
     single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
     if local_only:
@@ -758,6 +782,15 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
         have['objects']['available'] = any(item['visible'] for item in appearance['objects']) or bool(appearance.get('reference') and appearance['reference']['export'])
+        standing = scene_height.raised(appearance['objects'])
+        sun = appearance['scene_sun']
+        have['scene_relief']['available'] = bool(sun['enabled'] and standing)
+        have['scene_relief']['reason'] = (
+            '' if sun['enabled'] and standing else
+            'turn on height and shadow' if standing else
+            'give a shape a height first')
+        have['scene_relief']['source'] = (
+            f"{len(standing)} shapes with an authored height")
         have['lighting']['available'] = appearance['lighting']['enabled']
         have['lighting']['reason'] = '' if appearance['lighting']['enabled'] else 'lighting is off'
         have['lighting']['source'] = f"{len(appearance['lighting']['lights'])} authored light sources"
@@ -830,9 +863,20 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail) if source else None
     if scene_canvas:
         spec = appearance["scene"]
+        said = (f"Flat author scene at {width} x {height} pixels. "
+                f"{spec['columns']:g} grid columns, {map_scene.scale_label(spec)}. "
+                "Scene scale is chosen by the author; this sheet has no "
+                "geographic coordinates.")
+        if "scene_relief" in chosen:
+            # The heights are the author's and the sheet has to say so, because
+            # a shadow is the one thing on a scene that looks like evidence.
+            sun = appearance["scene_sun"]
+            said += " " + scene_height.statement(
+                spec, sun, scene_height.plan_field(
+                    spec, appearance["objects"],
+                    altitude_deg=sun["altitude"], quality=sun["quality"]))
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
-                  "invented_detail": None,
-                  "statement": f"Flat author scene at {width} x {height} pixels. {spec['columns']:g} grid columns, {map_scene.scale_label(spec)}. Scene scale is chosen by the author; this sheet has no geographic coordinates."}
+                  "invented_detail": None, "statement": said}
 
     return {
         "world_dir": str(world_dir),
@@ -843,6 +887,10 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "label_editor": label_editor,
         "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
         "resolution": {"width": width, "height": height},
+        # What ground the sheet covers. The whole world unless an author asked
+        # for less, and expressed the same way either way.
+        "window": (resolve_window(source, window_box) if source is not None
+                   else {"cells": None, "degrees": None, "whole_world": True}),
         "layers": [
             dict(entry, textured=any(
                 key == entry["id"] or key.startswith(entry["id"] + ":")
@@ -876,6 +924,85 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     }
 
 
+#: The smallest window worth rendering, in degrees. Below this the sheet is
+#: sampling a handful of simulation cells and every line on it is invention.
+MIN_WINDOW_DEGREES = 1.0
+
+
+def window_degrees(window) -> Dict[str, float]:
+    """Validate an author's lat/lon box. No source needed, so a sheet can take
+    its shape from the window before the saved world is opened."""
+    if window is None:
+        return {"north": 90.0, "south": -90.0, "west": -180.0, "east": 180.0}
+    if not isinstance(window, Mapping):
+        raise ValueError("A render window needs north, south, west and east")
+    try:
+        north = float(window["north"])
+        south = float(window["south"])
+        west = float(window["west"])
+        east = float(window["east"])
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(
+            "A render window needs north, south, west and east in degrees"
+        ) from error
+    for name, value, limit in (("north", north, 90.0), ("south", south, 90.0),
+                               ("west", west, 180.0), ("east", east, 180.0)):
+        if not math.isfinite(value) or abs(value) > limit:
+            raise ValueError(f"Window {name} must be within +/-{limit:g} degrees")
+    if north - south < MIN_WINDOW_DEGREES or east - west < MIN_WINDOW_DEGREES:
+        raise ValueError(
+            f"A render window must be at least {MIN_WINDOW_DEGREES:g} degrees "
+            "across. Below that a sheet is drawing more than the simulation "
+            "knows.")
+    return {"north": north, "south": south, "west": west, "east": east}
+
+
+def whole_world(degrees: Mapping[str, float]) -> bool:
+    return (abs(degrees["west"] + 180.0) < 1e-9
+            and abs(degrees["east"] - 180.0) < 1e-9
+            and abs(degrees["north"] - 90.0) < 1e-9
+            and abs(degrees["south"] + 90.0) < 1e-9)
+
+
+def resolve_window(source, window) -> Dict[str, Any]:
+    """Turn an author's lat/lon box into the source cells a sheet covers.
+
+    ``None`` means the whole world, which is what every sheet was until now --
+    and is expressed as the full cell box rather than as a special case, so the
+    drawing code has one transform instead of two.
+    """
+    degrees = window if (isinstance(window, Mapping)
+                         and set(window) == {"north", "south", "west", "east"}
+                         ) else window_degrees(window)
+    columns = float(source.columns)
+    rows = float(source.rows)
+    # Cells, not degrees, because every layer already speaks the source grid.
+    return {
+        "cells": [(degrees["west"] + 180.0) / 360.0 * columns,
+                  (90.0 - degrees["north"]) / 180.0 * rows,
+                  (degrees["east"] + 180.0) / 360.0 * columns,
+                  (90.0 - degrees["south"]) / 180.0 * rows],
+        "degrees": dict(degrees),
+        "whole_world": whole_world(degrees),
+    }
+
+
+def sheet_factors(plan_data: Dict[str, Any]) -> Tuple[float, float, float, float]:
+    """``(fx, fy, x0, y0)`` mapping a source cell to a sheet pixel.
+
+    ``sheet_x = (cell_x - x0) * fx``. For a whole-world sheet x0 and y0 are
+    zero and this is the scaling the renderer always used.
+    """
+    cells = plan_data.get("window", {}).get("cells")
+    width = plan_data["resolution"]["width"]
+    height = plan_data["resolution"]["height"]
+    if not cells:
+        return width, height, 0.0, 0.0
+    x0, y0, x1, y1 = cells
+    return (width / max(x1 - x0, 1e-9), height / max(y1 - y0, 1e-9),
+            float(x0), float(y0))
+
+
 # ---------------------------------------------------------------------------
 # Layer drawing
 # ---------------------------------------------------------------------------
@@ -906,11 +1033,14 @@ class _Window:
             self.noise = None
             return
 
-        sx = source.columns / float(width)
-        sy = source.rows / float(height)
-        self.box = (self.origin[0] * sx, self.origin[1] * sy,
-                    (self.origin[0] + self.size[0]) * sx,
-                    (self.origin[1] + self.size[1]) * sy)
+        # Sheet pixels to source cells. A whole-world sheet has fx = width /
+        # columns and no offset, which is what this always was; a regional one
+        # scales to its own window instead.
+        fx, fy, wx0, wy0 = sheet_factors(plan_data)
+        sx, sy = 1.0 / fx, 1.0 / fy
+        self.box = (wx0 + self.origin[0] * sx, wy0 + self.origin[1] * sy,
+                    wx0 + (self.origin[0] + self.size[0]) * sx,
+                    wy0 + (self.origin[1] + self.size[1]) * sy)
 
         self.elevation = sample_continuous(source.elevation, self.box, self.size)
         self.land = self.elevation > 0.0
@@ -920,12 +1050,18 @@ class _Window:
         self._canopy = None
         self._realm = None
 
+        # Ground per pixel follows the window: a regional sheet covers less
+        # world in the same pixels, and every scale bar, shadow and stroke
+        # width downstream reads this rather than assuming a whole planet.
+        cells = (plan_data.get("window") or {}).get("cells")
+        share_y = ((cells[3] - cells[1]) / float(source.rows)) if cells else 1.0
+        share_x = ((cells[2] - cells[0]) / float(source.columns)) if cells else 1.0
         self.km_per_pixel_y = (
-            math.pi * source.radius_km / max(height, 1))
+            math.pi * source.radius_km * share_y / max(height, 1))
         latitudes = np.deg2rad(source.latitudes(self.box[1], self.box[3],
                                                 self.size[1]))
         self.km_per_pixel_x = np.maximum(
-            2.0 * math.pi * source.radius_km / max(width, 1)
+            2.0 * math.pi * source.radius_km * share_x / max(width, 1)
             * np.cos(latitudes)[:, None], 1e-6)
 
         self.noise = None
@@ -1081,14 +1217,31 @@ def _layer_biomes(window: _Window) -> np.ndarray:
 
 def _layer_relief(window: _Window) -> np.ndarray:
     cfg = window.source.cfg
-    shade = window.hillshade(
-        float(getattr(cfg, "hillshade_exaggeration", 5.0)),
-        float(getattr(cfg, "hillshade_azimuth_deg", 315.0)))
+    exaggeration = float(getattr(cfg, "hillshade_exaggeration", 5.0))
+    azimuth = float(getattr(cfg, "hillshade_azimuth_deg", 315.0))
+    shade = window.hillshade(exaggeration, azimuth)
     # Grey with alpha, meant to be multiplied: 0.5 grey is neutral, so the
     # layer darkens slopes facing away and lightens those facing the light
     # without carrying any colour of its own.
-    value = np.clip(0.5 + 0.5 * (shade - 0.5) * 1.6, 0.0, 1.0) * 255.0
-    rgb = np.repeat(value[..., None], 3, axis=-1)
+    value = np.clip(0.5 + 0.5 * (shade - 0.5) * 1.6, 0.0, 1.0)
+
+    # The hillshade knows the angle of each slope and nothing about what stands
+    # in front of it. These two terms are what make a ridge throw a shadow
+    # across the land east of it, and a valley floor sit back from its walls.
+    appearance = window.plan.get("appearance", {})
+    quality = appearance.get("relief_depth", "off")
+    if quality != "off":
+        from .relief_depth import depth_shade
+        value = value * depth_shade(
+            window.elevation,
+            metres_per_pixel_x=window.km_per_pixel_x * 1000.0,
+            metres_per_pixel_y=window.km_per_pixel_y * 1000.0,
+            azimuth_deg=azimuth,
+            altitude_deg=float(getattr(cfg, "hillshade_altitude_deg", 42.0)),
+            exaggeration=exaggeration, quality=quality,
+            strength=float(appearance.get("relief_depth_strength", 1.0)))
+
+    rgb = np.repeat(np.clip(value, 0.0, 1.0)[..., None] * 255.0, 3, axis=-1)
     alpha = np.where(window.land, 0.85, 0.35)
     return _rgba(rgb, alpha)
 
@@ -1124,16 +1277,21 @@ def _layer_graticule(window: _Window) -> np.ndarray:
     draw = ImageDraw.Draw(image, "RGBA")
     ox, oy = window.origin
     weight = max(1, int(round(stroke_weight(width) * cartography.style(window.plan, "graticule").get("width", 1))))
+    # Degrees to source cells to sheet pixels, so a regional sheet's meridians
+    # land where its own window puts them.
+    fx, fy, wx0, wy0 = sheet_factors(window.plan)
+    columns = float(window.source.columns)
+    rows = float(window.source.rows)
     longitude = -180.0
     while longitude <= 180.0 + 1e-6:
-        x = (longitude + 180.0) / 360.0 * width - ox
+        x = ((longitude + 180.0) / 360.0 * columns - wx0) * fx - ox
         if -weight <= x <= window.size[0] + weight:
             draw.line([(x, 0), (x, window.size[1])],
                       fill=INK + (70,), width=weight)
         longitude += step
     latitude = -90.0
     while latitude <= 90.0 + 1e-6:
-        y = (90.0 - latitude) / 180.0 * height - oy
+        y = ((90.0 - latitude) / 180.0 * rows - wy0) * fy - oy
         if -weight <= y <= window.size[1] + weight:
             emphasis = 130 if abs(latitude) < 1e-6 else 70
             draw.line([(0, y), (window.size[0], y)],
@@ -1187,9 +1345,9 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
     sheet_width = window.plan["resolution"]["width"]
     sheet_height = window.plan["resolution"]["height"]
     ox, oy = window.origin
+    wx0 = wy0 = 0.0
     if cell_units:
-        fx = sheet_width / float(window.source.columns)
-        fy = sheet_height / float(window.source.rows)
+        fx, fy, wx0, wy0 = sheet_factors(window.plan)
     else:
         fx = fy = 1.0
     stroke = max(1, int(round(width_px)))
@@ -1203,8 +1361,8 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
             continue
         # Quantize in sheet coordinates: truncating negative tile-local floats
         # otherwise shifts strokes at tile boundaries.
-        xs = np.rint(points[:, 0] * fx)
-        ys = np.rint(points[:, 1] * fy)
+        xs = np.rint((points[:, 0] - wx0) * fx)
+        ys = np.rint((points[:, 1] - wy0) * fy)
         # Split where the path jumps more than half the sheet: that is the
         # antimeridian, not a real segment.
         breaks = np.nonzero(np.abs(np.diff(xs)) > sheet_width * 0.5)[0]
@@ -1213,8 +1371,12 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
             if len(piece) < 2:
                 continue
             # Three copies so a stroke that runs off one edge arrives on the
-            # other; only the copy that overlaps this tile costs anything.
-            for shift in (-sheet_width, 0.0, sheet_width):
+            # other; only the copy that overlaps this tile costs anything. A
+            # regional window has no far edge to arrive at, so it gets one.
+            wraps = ((-sheet_width, 0.0, sheet_width)
+                     if (window.plan.get("window") or {}).get("whole_world", True)
+                     else (0.0,))
+            for shift in wraps:
                 local = piece.copy()
                 local[:, 0] += shift - ox
                 local[:, 1] -= oy
@@ -1455,9 +1617,11 @@ def _channel_runs(chain: Dict[str, Any], threshold_km2: float, weight: float
 def _layer_rivers(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     buckets = cache.get("river_buckets")
     if buckets is None:
+        # Pixels per source cell, which on a regional sheet is far more than
+        # the whole-world figure -- and is why a window used to arrive with
+        # every river thinned away as too small to draw.
         chains, _dropped = visible_channels(
-            trace_channels(window.source),
-            window.plan["resolution"]["width"] / float(window.source.columns))
+            trace_channels(window.source), sheet_factors(window.plan)[0])
         weight = stroke_weight(window.plan["resolution"]["width"]) * cartography.style(window.plan, "rivers").get("width", 1)
         threshold = float(getattr(
             window.source.cfg, "river_threshold_km2", 20000.0) or 20000.0)
@@ -1569,7 +1733,8 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
 
 def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                  *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1,
-                 font_face: str = "serif", halo_width: float = 1, density: str = "balanced"
+                 font_face: str = "serif", halo_width: float = 1, density: str = "balanced",
+                 window_cells: Optional[Sequence[float]] = None
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay labels out once with hierarchy-aware, multi-position collision solving.
 
@@ -1579,8 +1744,12 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     all. Important places are placed first, so what falls out is always the
     least important of a clash.
     """
-    fx = sheet_width / float(columns)
-    fy = sheet_height / float(rows)
+    # A regional sheet places its labels against its own window; without the
+    # offset every name would be laid out for a world that is not on the page.
+    wx0, wy0, wx1, wy1 = (window_cells if window_cells
+                          else (0.0, 0.0, float(columns), float(rows)))
+    fx = sheet_width / max(float(wx1 - wx0), 1e-9)
+    fy = sheet_height / max(float(wy1 - wy0), 1e-9)
     base_size = max(9.0, sheet_width / 150.0) * label_scale
     measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
 
@@ -1622,8 +1791,8 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                           * edit.get("size", 1)))
         face = edit.get("font", font_face)
         font = _font_for(cache, size, face)
-        x = record["column"] * fx
-        y = record["row"] * fy
+        x = (record["column"] - wx0) * fx
+        y = (record["row"] - wy0) * fy
         manual = "x" in edit
         preferred = edit.get("placement")
         options = list(directions)
@@ -1679,7 +1848,9 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
         records, _dropped, _editor = cartography.label_context(window.source, window.plan["appearance"], sheet_width)
         placed, _collided = place_labels(
             records, cache, columns=window.source.columns,
-            rows=window.source.rows, sheet_width=sheet_width,
+            rows=window.source.rows,
+            window_cells=(window.plan.get("window") or {}).get("cells"),
+            sheet_width=sheet_width,
             sheet_height=sheet_height, label_scale=cartography.style(window.plan, "labels").get("size", 1),
             font_face=cartography.style(window.plan, "labels").get("font", "serif"),
             halo_width=cartography.style(window.plan, "labels").get("halo_width", 1),
@@ -1835,6 +2006,7 @@ _CACHED_LAYERS: Dict[str, Callable[[_Window, Dict[str, Any]], np.ndarray]] = {
     "settlements": cartography.settlements,
     "captions": cartography.captions,
     "objects": map_objects.render_objects,
+    "scene_relief": scene_height.render,
     "paint": map_illustration.render_paint,
     "mountains": map_illustration.render_mountains,
     "forests": map_illustration.render_forests,
@@ -1873,18 +2045,24 @@ def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
 # Writing the bundle
 # ---------------------------------------------------------------------------
 
-def world_file_text(width: int, height: int) -> str:
+def world_file_text(width: int, height: int,
+                    degrees: Optional[Mapping[str, float]] = None) -> str:
     """An ESRI world file for an equirectangular sheet, in degrees.
 
     Six lines: x pixel size, rotation, rotation, y pixel size, and the centre
     of the top-left pixel. Written beside each PNG so QGIS opens the layer in
-    the right place instead of at the origin.
+    the right place instead of at the origin -- which for a regional sheet
+    means its own window, not the whole planet it was cut from.
     """
-    x_size = 360.0 / float(width)
-    y_size = -180.0 / float(height)
+    west = float(degrees["west"]) if degrees else -180.0
+    east = float(degrees["east"]) if degrees else 180.0
+    north = float(degrees["north"]) if degrees else 90.0
+    south = float(degrees["south"]) if degrees else -90.0
+    x_size = (east - west) / float(width)
+    y_size = -(north - south) / float(height)
     return "\n".join([
         f"{x_size:.12f}", "0.0", "0.0", f"{y_size:.12f}",
-        f"{-180.0 + x_size / 2.0:.12f}", f"{90.0 + y_size / 2.0:.12f}", "",
+        f"{west + x_size / 2.0:.12f}", f"{north + y_size / 2.0:.12f}", "",
     ])
 
 
@@ -1986,7 +2164,9 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
             if plan_data['coordinates']['space'] == 'geographic':
                 with open(os.path.join(layers_dir, filename[:-4] + ".pgw"),
                           "w", encoding="utf-8") as handle:
-                    handle.write(world_file_text(width, height))
+                    handle.write(world_file_text(
+                        width, height,
+                        (plan_data.get("window") or {}).get("degrees")))
                 entry["world_file"] = f"layers/{filename[:-4]}.pgw"
         else:
             entry["tiles"] = tile_files
@@ -2012,11 +2192,15 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "resampling": plan_data["resampling"],
         "honesty": plan_data["honesty"],
         "coordinates": plan_data["coordinates"],
+        "window": plan_data.get("window"),
         "tiles": tiles if not single else [],
         "georeferencing": {
             "projection": "equirectangular (plate carree), WGS84 degrees",
-            "west_deg": -180.0, "east_deg": 180.0,
-            "north_deg": 90.0, "south_deg": -90.0,
+            **{f"{name}_deg": float(
+                ((plan_data.get("window") or {}).get("degrees")
+                 or {"west": -180.0, "east": 180.0,
+                     "north": 90.0, "south": -90.0})[name])
+               for name in ("west", "east", "north", "south")},
             "note": "Each single-image layer has an ESRI world file beside it.",
         },
     }
@@ -2117,36 +2301,90 @@ def readme(manifest: Dict[str, Any]) -> str:
 # Flattening, previewing and packing
 # ---------------------------------------------------------------------------
 
+#: Sheet rows converted to float at once while a layer is composited. The
+#: blend is per-pixel, so a band produces exactly the numbers the whole sheet
+#: produces; it just holds 16 MB of RGBA float at 8K instead of 537 MB, and
+#: the half-dozen working arrays the blend needs shrink with it. Measured on
+#: an 8K five-layer bundle: 128 rows is within 5% of the floor that smaller
+#: bands reach, at half their per-band overhead.
+BLEND_BAND_ROWS = 128
+
+
+def _bands(height: int) -> Iterator[Tuple[int, int]]:
+    """The sheet's row ranges, in the order they are composited."""
+    for top in range(0, height, BLEND_BAND_ROWS):
+        yield top, min(top + BLEND_BAND_ROWS, height)
+
+
+@contextlib.contextmanager
+def _as_rgba(handle: Image.Image) -> Iterator[Image.Image]:
+    """A layer as RGBA, without copying a sheet that is already RGBA.
+
+    Converting RGBA to RGBA duplicates the whole sheet to change nothing, and
+    a sheet the caller is finished with should not still be resident while the
+    next one decodes.
+    """
+    if handle.mode == "RGBA":
+        yield handle
+        return
+    frame = handle.convert("RGBA")
+    try:
+        yield frame
+    finally:
+        frame.close()
+
+
 def flatten(manifest: Dict[str, Any], bundle_dir: str) -> Image.Image:
     """Composite a bundle's single-image layers into one sheet.
 
     This is the reference implementation of the README's instructions, so if
     an editor follows them it gets exactly this. It is also what the preview
     shows, which means the preview cannot drift from the bundle.
+
+    The arithmetic below is the whole of it, and no pixel in it has ever
+    depended on another one — so it runs over a band of rows at a time, and
+    each layer is read a band at a time rather than held whole in float. An 8K
+    sheet flattens in under a gigabyte instead of five.
     """
     if manifest.get("tiled"):
         raise ValueError("a tiled bundle has no single-image layers to flatten")
     composite: Optional[np.ndarray] = None
     for layer in manifest["layers"]:
-        with Image.open(os.path.join(bundle_dir, layer["file"])) as handle:
-            pixels = np.asarray(handle.convert("RGBA"), dtype=np.float32)
-        if composite is None:
-            composite = pixels.copy()
-            continue
-        alpha = pixels[..., 3:4] / 255.0
-        backdrop_alpha = composite[..., 3:4] / 255.0
-        if layer.get("blend") == "multiply":
-            blend = composite[..., :3] * (pixels[..., :3] / 255.0)
-            tinted = pixels[..., :3] * (1 - backdrop_alpha) + blend * backdrop_alpha
-        else:
-            tinted = pixels[..., :3]
-        out_alpha = alpha + backdrop_alpha * (1 - alpha)
-        numerator = composite[..., :3] * backdrop_alpha * (1 - alpha) + tinted * alpha
-        composite[..., :3] = np.divide(numerator, out_alpha, out=np.zeros_like(numerator), where=out_alpha > 0)
-        composite[..., 3:4] = out_alpha * 255
+        with Image.open(os.path.join(bundle_dir, layer["file"])) as handle, \
+                _as_rgba(handle) as frame:
+            width, height = frame.size
+            if composite is None:
+                # The first layer is the backdrop the rest are blended onto.
+                composite = np.empty((height, width, 4), dtype=np.float32)
+                for top, bottom in _bands(height):
+                    composite[top:bottom] = np.asarray(
+                        frame.crop((0, top, width, bottom)))
+                continue
+            if (width, height) != (composite.shape[1], composite.shape[0]):
+                # Cropping a band would pad a short layer out in silence.
+                raise ValueError("this bundle's layers are not all one size")
+            for top, bottom in _bands(height):
+                band = composite[top:bottom]
+                pixels = np.asarray(
+                    frame.crop((0, top, width, bottom))).astype(np.float32)
+                alpha = pixels[..., 3:4] / 255.0
+                backdrop_alpha = band[..., 3:4] / 255.0
+                if layer.get("blend") == "multiply":
+                    blend = band[..., :3] * (pixels[..., :3] / 255.0)
+                    tinted = pixels[..., :3] * (1 - backdrop_alpha) + blend * backdrop_alpha
+                else:
+                    tinted = pixels[..., :3]
+                out_alpha = alpha + backdrop_alpha * (1 - alpha)
+                numerator = band[..., :3] * backdrop_alpha * (1 - alpha) + tinted * alpha
+                band[..., :3] = np.divide(numerator, out_alpha, out=np.zeros_like(numerator), where=out_alpha > 0)
+                band[..., 3:4] = out_alpha * 255
     if composite is None:
         raise ValueError("this bundle has no layers")
-    return cartography.filter_image(Image.fromarray(np.clip(composite, 0, 255).astype(np.uint8), "RGBA"),
+    finished = np.empty(composite.shape, dtype=np.uint8)
+    for top, bottom in _bands(composite.shape[0]):
+        finished[top:bottom] = np.clip(composite[top:bottom], 0, 255).astype(np.uint8)
+    del composite  # before the filter, which wants whole sheets of its own
+    return cartography.filter_image(Image.fromarray(finished, "RGBA"),
                                     manifest.get("appearance", {}).get("filter", "none"))
 
 
@@ -2207,6 +2445,186 @@ def ensure_composite(bundle_dir: str) -> str:
             except OSError:
                 pass
     return target
+
+
+def sheet_elevation(source: Source,
+                    plan_data: Mapping[str, Any]) -> Tuple[np.ndarray, float]:
+    """The saved elevation on exactly the pixels a sheet was drawn on.
+
+    Returned with the sheet's north-south ground scale in metres a pixel,
+    because anything reading the two together -- an oblique camera, a slope
+    measurement, a profile along a road -- needs them to be the same sheet. It
+    is the sampling `_Window` does for every tile, over the whole sheet at once;
+    `test_oblique` pins the two to each other.
+    """
+    width = int(plan_data["resolution"]["width"])
+    height = int(plan_data["resolution"]["height"])
+    cells = (plan_data.get("window") or {}).get("cells") or [
+        0.0, 0.0, float(source.columns), float(source.rows)]
+    elevation = sample_continuous(source.elevation, cells, (width, height))
+    share_y = (cells[3] - cells[1]) / float(source.rows)
+    metres = math.pi * source.radius_km * 1000.0 * share_y / max(height, 1)
+    return elevation, metres
+
+
+#: An oblique panorama above this is printing fiction at high resolution: its
+#: vertical scale is invented, so there is nothing to resolve by going wider,
+#: and the projection buffers grow with the square.
+MAX_OBLIQUE_WIDTH = 4096
+
+OBLIQUE_FILENAME = "oblique.png"
+OBLIQUE_NOTES_FILENAME = "oblique.txt"
+
+#: Layers drawn flat on the paper rather than onto the ground: a scale bar, a
+#: compass rose, a graticule, a title, a vignette. The camera leaves them out
+#: rather than bending them over a hill. A warped scale bar is worse than an
+#: absent one -- the sheet's own statement says nothing on it is measurable,
+#: and a scale bar in the corner says otherwise.
+FLAT_FURNITURE = frozenset(
+    {"graticule", "scale_bar", "compass", "captions", "vignette"})
+
+
+def oblique_view(world_dir: str, bundle_dir: str, *,
+                 pitch_deg: float = oblique.DEFAULT_PITCH_DEGREES,
+                 exaggeration: Optional[float] = None,
+                 relief_share: float = oblique.DEFAULT_RELIEF_SHARE,
+                 face_shade: float = oblique.DEFAULT_FACE_SHADE,
+                 supersample: int = oblique.DEFAULT_SUPERSAMPLE,
+                 max_width: int = MAX_OBLIQUE_WIDTH) -> Dict[str, Any]:
+    """Tilt a finished bundle's composited sheet and write it beside it.
+
+    A derived picture, like `ensure_composite` and for the same reason: the
+    editable layers stay the authored product. This one is further from the map
+    than the composite is -- its vertical scale is invented and its terrain has
+    sides no plan view drew -- so it is written to its own file, carries its own
+    statement, and never touches the manifest.
+    """
+    root = os.path.realpath(bundle_dir)
+    with open(os.path.join(root, "render_manifest.json"), encoding="utf-8") as h:
+        manifest = json.load(h)
+    if manifest.get("tiled"):
+        raise ValueError(
+            "This tiled render has no single flattened sheet to tilt; render "
+            "it at 8K or below, or download its bundle.")
+    # Asked as "is this an author scene", not "does it declare itself
+    # geographic": a bundle drawn before the coordinate space was recorded is a
+    # world map, because local scenes are the newer of the two.
+    if (manifest.get("coordinates") or {}).get("space") == "local":
+        raise ValueError(
+            "An oblique view needs saved terrain under the sheet. Author "
+            "scenes have no elevation to stand up.")
+
+    notes: List[str] = []
+    drawn = manifest.get("layers", [])
+    carried = [layer for layer in drawn if layer["id"] not in FLAT_FURNITURE]
+    if not carried:
+        raise ValueError(
+            "This render is all paper furniture -- a scale bar, a compass, a "
+            "title -- and none of it stands on the ground.")
+    dropped = [entry["label"] for entry in LAYERS
+               if entry["id"] in {layer["id"] for layer in drawn}
+               and entry["id"] in FLAT_FURNITURE]
+    if dropped:
+        notes.append(
+            f"Left out of the tilt: {', '.join(dropped).lower()}. These are "
+            "drawn flat on the paper, not onto the ground, and bending them "
+            "over a hill would make them say something untrue. They are still "
+            "on the plan sheet.")
+    width = int(manifest["resolution"]["width"])
+    height = int(manifest["resolution"]["height"])
+    if width > int(max_width):
+        scale = int(max_width) / float(width)
+        wanted = (int(max_width), max(1, round(height * scale)))
+        notes.append(
+            f"Reduced from {width:,} to {wanted[0]:,} pixels wide. An oblique "
+            "sheet has no vertical scale to resolve, so the extra pixels would "
+            "only be a larger copy of the same picture.")
+    else:
+        wanted = (width, height)
+        if width < height:
+            notes.append(
+                "A window taller than it is wide is mostly hidden behind "
+                "itself once tilted. A wider, shallower one shows more of its "
+                "ground.")
+
+    # Sampled at the size the camera will actually use rather than at the
+    # sheet's and reduced afterwards: one resampling instead of two, and a full
+    # 8K elevation field is a quarter of a gigabyte nobody needed.
+    source = Source(world_dir)
+    elevation, metres = sheet_elevation(
+        source, {**manifest,
+                 "resolution": {"width": wanted[0], "height": wanted[1]}})
+
+    sheet = flatten({**manifest, "layers": carried}, root)
+    if sheet.size != wanted:
+        sheet = sheet.resize(wanted, Image.Resampling.LANCZOS)
+
+    if (manifest.get("window") or {}).get("whole_world", True):
+        notes.append(
+            "An equirectangular sheet stretches each pole across its whole "
+            "width, so a whole-world panorama ends in a wall of polar ice "
+            "rather than a horizon. A window away from the poles reads as "
+            "terrain.")
+
+    view = oblique.project_sheet(
+        np.asarray(sheet), elevation, pitch_deg=pitch_deg,
+        metres_per_pixel=metres, exaggeration=exaggeration,
+        relief_share=relief_share, face_shade=face_shade,
+        supersample=supersample,
+        # The sea is flat. An ocean floor lifted with everything else is a
+        # seascape with hills in it, and the saved bathymetry is real enough
+        # that it would be a convincing one.
+        sea_level=0.0)
+
+    target = os.path.join(root, OBLIQUE_FILENAME)
+    # Both statements, in one Description. Someone who opens this file away
+    # from CartoVox has to learn from the file itself that its vertical scale
+    # is invented; the render's own statement does not say so, because for the
+    # sheet it describes it is not true.
+    honesty = dict(manifest.get("honesty") or {})
+    honesty.setdefault("simulation", None)
+    honesty.setdefault("render", None)
+    honesty["statement"] = " ".join(
+        part for part in (honesty.get("statement"), view["statement"]) if part)
+    metadata = honesty_png_metadata(
+        honesty, "Render Studio oblique view",
+        extra={"render_bundle": os.path.basename(root),
+               "oblique": {key: view[key] for key in (
+                   "pitch_deg", "exaggeration", "metres_per_pixel",
+                   "face_shade", "supersample")}})
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".oblique-", suffix=".png",
+                                         dir=root, delete=False) as handle:
+            temporary = handle.name
+        Image.fromarray(view["image"], "RGBA").save(temporary, pnginfo=metadata)
+        os.replace(temporary, target)
+    finally:
+        if temporary and os.path.exists(temporary):
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+    # And again in plain text beside it. A PNG text chunk is invisible to
+    # almost everybody, and this is the one sheet in the bundle whose caveat
+    # someone downstream has to read.
+    with open(os.path.join(root, OBLIQUE_NOTES_FILENAME), "w",
+              encoding="utf-8") as handle:
+        handle.write("\n\n".join(
+            ["CartoVox oblique view", "=" * 21, view["statement"], *notes]) + "\n")
+
+    return {
+        "file": target,
+        "size": {"width": view["size"][0], "height": view["size"][1]},
+        "pitch_deg": view["pitch_deg"],
+        "exaggeration": view["exaggeration"],
+        "metres_per_pixel": view["metres_per_pixel"],
+        "supersample": view["supersample"],
+        "relief_metres": float(np.max(np.maximum(elevation, 0.0))),
+        "statement": view["statement"],
+        "notes": notes,
+    }
 
 
 def preview(world_dir: str, out_path: str, *, width: int = 1024,
@@ -2308,9 +2726,15 @@ def list_renders(world_dir: str) -> List[Dict[str, Any]]:
             "statement": (manifest.get("honesty") or {}).get("statement", ""),
             "simulation": (manifest.get("honesty") or {}).get("simulation", {}),
             "coordinates": manifest.get("coordinates"),
+            "window": manifest.get("window"),
             "showcase_review": (manifest.get("appearance") or {}).get(
                 "showcase_review"),
             "viewable": not bool(manifest.get("tiled")),
+            # The oblique camera needs one flattened sheet and saved terrain
+            # beneath it; an author scene has neither.
+            "tiltable": (not bool(manifest.get("tiled"))
+                         and (manifest.get("coordinates") or {}).get("space")
+                         != "local"),
             "bytes": total,
             "modified": os.path.getmtime(manifest_path),
         })
@@ -2336,6 +2760,8 @@ def catalog(texture_root: Optional[str] = None) -> Dict[str, Any]:
         "object_defaults": map_objects.DEFAULT,
         "scene_defaults": map_scene.DEFAULT,
         "lighting_defaults": map_lighting.DEFAULT,
+        "scene_sun_defaults": scene_height.DEFAULT,
+        "scene_sun_qualities": sorted(scene_height.MAX_SHADOW_STEPS),
         "art_directions": list(cartography.ART_DIRECTIONS),
         "showcase_briefs": list(cartography.SHOWCASE_BRIEFS),
         "showcase_correction_areas": list(cartography.SHOWCASE_CORRECTION_AREAS),

@@ -35,15 +35,15 @@
       title, atlas, sheets,
       completed: atlas
         ? deferred
-          ? `${deferred} atlas plate${deferred === 1 ? '' : 's'} remain deferred. Completed sheets are saved; render the rest later from CartoVox.`
-          : 'Requested atlas sheets are saved. View them in CartoVox; the simulation was not re-run.'
+          ? `${deferred} atlas plate${deferred === 1 ? '' : 's'} remain deferred. Completed sheets are saved; render the rest later from Atlas.`
+          : 'Requested atlas sheets are saved. View them in Atlas; the simulation was not re-run.'
         : job.kind === 'city_plans'
-          ? 'City plans are saved. View them in CartoVox; the simulation was not re-run.'
+          ? 'City plans are saved. View them in Atlas; the simulation was not re-run.'
           : 'Requested outputs are saved.',
       recovery: sheets
         ? 'Completed sheets remain saved. Review the error and retry the rendering action.'
         : 'Review the error and saved output status before retrying. Your recipe remains available.',
-      openLabel: atlas || job.kind === 'city_plans' ? 'View in CartoVox' : 'Open in studio',
+      openLabel: atlas || job.kind === 'city_plans' ? 'View in Atlas' : 'Open in studio',
       destination: atlas || job.kind === 'city_plans' ? 'atlas' : 'studio',
     };
   }

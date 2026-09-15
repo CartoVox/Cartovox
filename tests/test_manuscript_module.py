@@ -1027,3 +1027,27 @@ def test_find_options_book_replace_diff_and_daily_goal_share_the_open_chapter():
     assert [op for op in result["change"]["words"] if op[0] != "equal"] == [["delete", "three."], ["insert", "four."]]
     assert result["logCall"]["words"] == 6 and result["logCall"]["book"] == "Book"
     assert "6 of 500 words today" in result["goal"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_word_count_clears_its_hover_text_through_an_empty_title():
+    """The statistics line is withdrawn with '', never removeAttribute.
+
+    ui-hints moves a native title into its own tooltip and removes the
+    attribute, so removing it a second time is a no-op no tooltip can see:
+    the previous chapter's figures would hover over the new chapter's count.
+    """
+    result = _run(HARNESS.replace("const controller", "const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        controller.init();
+        await controller.load();
+        const words = control('manuscript-words');
+        return { title: words.title ?? null, removeAttribute: typeof words.removeAttribute };
+    """)
+    # No measurement has been taken, so there is no line to show and the
+    # title must be an empty string rather than a leftover from before.
+    assert result["title"] == ""
+    # The old clear could never have worked here either: this element has no
+    # removeAttribute at all, and the optional call quietly did nothing.
+    assert result["removeAttribute"] == "undefined"

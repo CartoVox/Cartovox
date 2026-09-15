@@ -28,10 +28,10 @@ from studio_routes.parsers import (
 )
 
 
-def studio_grid(config: Any, quick: bool) -> tuple[int, int]:
+def studio_grid(config: Any, tier: str) -> tuple[int, int]:
     """Return the grid a committed Studio run will actually use."""
 
-    resolved, _ = enforce_studio_quality(config, quick=quick)
+    resolved, _ = enforce_studio_quality(config, tier=tier)
     return int(resolved.width), int(resolved.height)
 
 
@@ -44,13 +44,13 @@ def get_creation_checklist(query: QueryParams) -> JsonResponse:
 
     preset = query_value(query, "preset")
     config = _preset_config(preset)
-    quick = query_flag(query, "quick")
-    width, height = studio_grid(config, quick)
+    tier = query_value(query, "tier", "full") or "full"
+    width, height = studio_grid(config, tier)
     payload = checklist_plan(
         path_id=query_value(query, "path", "") or "",
         purpose_id=query_value(query, "purpose", "") or "",
         preset_config=config,
-        quick=quick,
+        tier=tier,
         atlas=query_flag(query, "atlas"),
         history=load_build_history(),
         width=width,
@@ -76,14 +76,14 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
     preset_value = body.get("preset") or None
     preset = str(preset_value) if preset_value is not None else None
     config = _preset_config(preset)
-    quick = bool(body.get("quick"))
-    width, height = studio_grid(config, quick)
+    tier = str(body.get("tier") or "full")
+    width, height = studio_grid(config, tier)
     payload = checklist_plan(
         path_id=str(body.get("path") or ""),
         purpose_id=str(body.get("purpose") or ""),
         values=values,
         preset_config=config,
-        quick=quick,
+        tier=tier,
         atlas=bool(body.get("atlas")),
         atlas_options=atlas_options,
         history=load_build_history(),
@@ -93,3 +93,17 @@ def post_creation_checklist(body: Mapping[str, Any]) -> JsonResponse:
         storage_path=worlds_dir(),
     )
     return JsonResponse(payload)
+
+
+def get_example_world(snapshot: Mapping[str, Any]) -> JsonResponse:
+    """Report whether the example world exists, is building, or is available.
+
+    The generation snapshot is the only place that knows a build is in flight,
+    and a half-built project is on disk with an incomplete manifest, so the
+    two have to be read together to tell "building" from "broken".
+    """
+    from world.example_world import example_state
+
+    running = (snapshot or {}).get("running") or []
+    busy = [str(row.get("world_id") or "") for row in running]
+    return JsonResponse(example_state(worlds_dir(), busy_world_ids=busy))

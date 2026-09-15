@@ -128,6 +128,11 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             completion.get("requested_longitude_fraction") or 0.68),
         "centre_latitude": float(completion.get("centre_latitude") or 0.0),
         "completion_fill": str(completion.get("fill") or "generated"),
+        "ocean_margin": float(
+            (completion.get("ocean_trim") or {}).get("ocean_margin", 1.0)),
+        # Whose rivers the world was built with; see import_workshop.RIVER_MODES.
+        "import_rivers": str((report.get("map_rivers") or {}).get("mode")
+                             or "author"),
         "confirmed": False,
     }
     interview = report.get("interview")
@@ -175,6 +180,11 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             "tools": list(drawn.get("tools_used") or []),
             "starter_seed": drawn.get("starter_seed"),
             "land_share": drawn.get("land_share"),
+            # Whose rivers the drawing asked for; rebuilding it without this
+            # would carve valleys the author had chosen not to have.
+            "rivers_mode": ("generated"
+                            if str(drawn.get("rivers_mode")) == "generated"
+                            else "author"),
             **{key: list(geometry.get(key) or []) for key in
                ("rivers", "labels", "realms", "cities", "roads")},
         }
@@ -255,7 +265,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True) -> Dict[str, Any
         "world_name": str(manifest.get("name") or "")[:MAX_WORLD_NAME],
         "seed": int(seed) if isinstance(seed, (int, float)) else None,
         "preset": str(manifest.get("preset") or "balanced"),
-        "quick": bool(metadata.get("quick", False)),
+        "tier": str(metadata.get("tier") or "full"),
         "atlas": bool(metadata.get("atlas", True)),
         "atlas_options": {
             key: value for key, value in atlas_options.items()
@@ -365,6 +375,11 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
         latitude = float(interpretation_raw.get("centre_latitude", 0.0))
     except (TypeError, ValueError):
         latitude = 0.0
+    try:
+        margin = float(interpretation_raw.get("ocean_margin", 1.0))
+    except (TypeError, ValueError):
+        margin = 1.0
+    from .import_workshop import river_mode
     operations = [dict(step) for step in interpretation_raw.get("operations") or []
                   if isinstance(step, Mapping) and isinstance(step.get("op"), str)]
     terrain: Dict[str, Any] = {
@@ -380,6 +395,9 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
             "complete_world": bool(interpretation_raw.get("complete_world", False)),
             "coverage_fraction": min(0.9, max(0.05, coverage)),
             "centre_latitude": min(60.0, max(-60.0, latitude)),
+            "ocean_margin": min(1.0, max(0.0, margin)),
+            "import_rivers": river_mode(
+                interpretation_raw.get("import_rivers")),
             "completion_fill": "ocean" if interpretation_raw.get("completion_fill") == "ocean" else "generated",
             # The person building this world confirms the coastline again.
             "confirmed": False,
@@ -513,7 +531,7 @@ def normalise_recipe(raw: Any, *,
                          if isinstance(raw.get("source_world"), Mapping) else {}),
         "seed": seed,
         "preset": preset,
-        "quick": bool(raw.get("quick", False)),
+        "tier": str(raw.get("tier") or "full"),
         "atlas": bool(raw.get("atlas", True)),
         "atlas_options": _normalise_atlas_options(raw.get("atlas_options")),
         "overrides": overrides,
@@ -562,7 +580,7 @@ def summarise(recipe: Mapping[str, Any]) -> Dict[str, Any]:
         "has_tectonic_intent": bool(recipe.get("tectonic_intent")),
         "has_terrain": bool(terrain),
         "terrain_drawn": bool(drawn),
-        "quick": bool(recipe.get("quick")),
+        "tier": str(recipe.get("tier") or "full"),
         "atlas": bool(recipe.get("atlas", True)),
         "world_name": recipe.get("world_name") or "",
         "line": ", ".join(parts),

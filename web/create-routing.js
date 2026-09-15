@@ -249,10 +249,11 @@
             'change', { bubbles: true }));
         }
         if (!options.silent) {
-          const quickToggle = node('header-quick');
-          if (quickToggle && quickToggle.checked !== controls.quick) {
-            quickToggle.checked = controls.quick;
-            quickToggle.dispatchEvent(new EventClass(
+          const tierRadio = doc?.querySelector?.(
+            `input[name="header-tier"][value="${controls.tier}"]`);
+          if (tierRadio && !tierRadio.checked) {
+            tierRadio.checked = true;
+            tierRadio.dispatchEvent(new EventClass(
               'change', { bubbles: true }));
           }
         }

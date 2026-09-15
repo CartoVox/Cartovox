@@ -53,6 +53,7 @@
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
+        listen(node('btn-dl-atlas-pdf'), 'click', exportPdfAtlas);
         listen(node('btn-dl-vector-zip'), 'click', exportVectorBundle);
         listen(node('btn-dl-scientific-zip'), 'click', exportScientificBundle);
         listen(node('btn-dl-project-backup'), 'click', exportProjectBackup);
@@ -309,6 +310,19 @@
         }
       }
 
+      /* The plates bound as a book. A page size is part of the request, so
+         the link asks rather than guessing: A4 fits a home printer, A3 is what
+         a print shop quotes for a wall map. */
+      function exportPdfAtlas(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'The bound atlas needs a saved world',
+          'Open or generate a committed world with illustrated plates first.');
+        if (worldId) {
+          openExternal(`/api/worlds/${worldId}/export/atlas_pdf?page=a4`, '_blank');
+        }
+      }
+
       function exportVectorBundle(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(
@@ -408,6 +422,7 @@
         downloadMapProvenance,
         exportSvg,
         exportGeoJson,
+        exportPdfAtlas,
         exportVectorBundle,
         exportScientificBundle,
         exportProjectBackup,

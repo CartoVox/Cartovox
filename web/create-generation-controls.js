@@ -10,6 +10,7 @@
 
     const CREATE_GENERATION_OPTIONS_KEY = 'cartovox.generationOptions';
     const QUALITY_VALUES = Object.freeze(['draft', 'publication']);
+    const TIER_VALUES = Object.freeze(['sketch', 'quick', 'full']);
     const LABEL_OUTPUT_VALUES = Object.freeze(['named', 'unlabelled', 'both']);
     const LABEL_PROFILE_VALUES = Object.freeze(['quiet', 'balanced', 'reference']);
     const LAKE_PROFILE_VALUES = Object.freeze(['scientific', 'balanced', 'major']);
@@ -32,6 +33,21 @@
       let cancelVersion = 0;
       const listeners = [];
 
+      /* The three tier radios share a name, so they are read and written as
+         one value rather than three independent controls. */
+      function tierValue() {
+        const chosen = doc.querySelector?.(
+          'input[name="header-tier"]:checked');
+        const value = chosen?.value;
+        return TIER_VALUES.includes(value) ? value : 'full';
+      }
+
+      function setTier(value) {
+        if (!TIER_VALUES.includes(value)) return;
+        (doc.querySelectorAll?.('input[name="header-tier"]') || []).forEach(
+          radio => { radio.checked = radio.value === value; });
+      }
+
       function node(id) {
         return doc.getElementById?.(id) || null;
       }
@@ -44,14 +60,17 @@
 
       function actionModel() {
         const atlas = Boolean(node('header-atlas')?.checked);
-        const quick = Boolean(node('header-quick')?.checked);
-        return workflow?.actionModel?.({ atlas, quick }) || {
-          id: atlas ? 'publication-atlas' : quick ? 'quick-world' : 'full-world',
+        const tier = tierValue();
+        return workflow?.actionModel?.({ atlas, tier }) || {
+          id: atlas ? 'publication-atlas' : `${tier}-world`,
           label: atlas ? 'Generate publication atlas'
-            : quick ? 'Create Quick world' : 'Create full-resolution world',
+            : tier === 'sketch' ? 'Create Sketch world'
+              : tier === 'quick' ? 'Create Quick world'
+                : 'Create full-resolution world',
           settingsLabel: atlas ? 'Generate publication atlas with these'
-            : quick ? 'Create Quick world with these'
-              : 'Create full-resolution world with these',
+            : tier === 'sketch' ? 'Create Sketch world with these'
+              : tier === 'quick' ? 'Create Quick world with these'
+                : 'Create full-resolution world with these',
           note: '',
         };
       }
@@ -61,8 +80,41 @@
           ?? null;
       }
 
+      /* The map an author imported or drew, as Create has to describe it: it
+         outlives the run it was brought in for, and every later world built
+         from this sheet stands on its coastline until it is removed. */
+      function foundationMapModel() {
+        const upload = state.terrainImportUpload;
+        if (!upload) return null;
+        const drawn = Boolean(upload.drawn);
+        return {
+          drawn,
+          confirmed: Boolean(upload.interpretation?.confirmed),
+          name: String(upload.name || (drawn ? 'Your drawing' : 'Imported map')),
+          label: drawn ? 'drawn map' : 'imported map',
+        };
+      }
+
+      function renderFoundationMap(model) {
+        const host = node('create-foundation-map');
+        if (!host) return null;
+        host.hidden = !model;
+        if (!model) return null;
+        const name = node('create-foundation-name');
+        if (name) name.textContent = model.name;
+        const status = node('create-foundation-state');
+        if (status) {
+          status.textContent = model.confirmed
+            ? 'Its coastline replaces generated geography on the next run. Remove it to generate an ordinary world.'
+            : 'Its coastline is not confirmed, so nothing can be generated until you review this map or remove it.';
+        }
+        host.classList?.toggle('needs-review', !model.confirmed);
+        return model;
+      }
+
       function renderContract() {
         const host = node('create-contract-inputs');
+        const foundation = renderFoundationMap(foundationMapModel());
         if (!host) return '';
         const selection = elements.headerPresetSelect?.selectedOptions?.[0]
           ?.textContent?.trim() || state.activePreset || 'World shape';
@@ -93,6 +145,10 @@
         if (overrides) {
           parts.push(`${overrides} advanced change${
             overrides === 1 ? '' : 's'} autosaved`);
+        }
+        if (foundation) {
+          parts.push(`${foundation.label} ${foundation.name}${
+            foundation.confirmed ? '' : ' · not confirmed'}`);
         }
         host.textContent = parts.join(' · ');
         host.classList?.toggle('is-invalid', seed === null);
@@ -142,11 +198,10 @@
       }
 
       function savePreferences() {
-        const quick = node('header-quick');
         const atlas = node('header-atlas');
         try {
           storage.setItem(CREATE_GENERATION_OPTIONS_KEY, JSON.stringify({
-            quick: Boolean(quick?.checked),
+            tier: tierValue(),
             atlas: atlas ? Boolean(atlas.checked) : true,
             atlasQuality: node('header-atlas-quality')?.value || 'publication',
             atlasLabelOutput: node('header-atlas-label-output')?.value || 'both',
@@ -185,12 +240,11 @@
       }
 
       function restorePreferences() {
-        const quick = node('header-quick');
         const atlas = node('header-atlas');
         try {
           const saved = JSON.parse(
             storage.getItem(CREATE_GENERATION_OPTIONS_KEY) || '{}');
-          if (quick && typeof saved.quick === 'boolean') quick.checked = saved.quick;
+          if (TIER_VALUES.includes(saved.tier)) setTier(saved.tier);
           if (atlas && typeof saved.atlas === 'boolean') atlas.checked = saved.atlas;
           const quality = node('header-atlas-quality');
           if (quality && QUALITY_VALUES.includes(saved.atlasQuality)) {
@@ -248,7 +302,7 @@
           const control = node(id);
           if (control && value !== undefined) control[property] = value;
         };
-        if (typeof options.quick === 'boolean') assign('header-quick', 'checked', options.quick);
+        if (TIER_VALUES.includes(options.tier)) setTier(options.tier);
         if (typeof options.atlas === 'boolean') assign('header-atlas', 'checked', options.atlas);
         const atlas = options.atlas_options && typeof options.atlas_options === 'object'
           ? options.atlas_options : {};
@@ -280,7 +334,7 @@
           const control = node(id);
           if (control) control[property] = value;
         };
-        assign('header-quick', 'checked', false);
+        setTier('full');
         assign('header-atlas', 'checked', true);
         assign('header-atlas-quality', 'value', 'publication');
         assign('header-atlas-label-output', 'value', 'both');
@@ -337,10 +391,11 @@
       }
 
       function installListeners() {
-        listen(node('header-quick'), 'change', () => {
-          savePreferences();
-          syncAction();
-        });
+        (doc.querySelectorAll?.('input[name="header-tier"]') || []).forEach(
+          radio => listen(radio, 'change', () => {
+            savePreferences();
+            syncAction();
+          }));
         listen(node('header-atlas'), 'change', syncAtlasOptions);
         listen(node('header-atlas-label-output'), 'change', syncAtlasOptions);
         doc.querySelectorAll?.(
@@ -361,6 +416,10 @@
           if (seed === null) return focusInvalidSeed();
           triggerFullGeneration(seed, elements.headerPresetSelect?.value);
         });
+        listen(node('btn-create-review-map'), 'click',
+               () => context.reviewImportMap?.());
+        listen(node('btn-create-remove-map'), 'click',
+               () => context.removeImportMap?.());
         listen(elements.btnRollBatch, 'click', () => rollBatch(6));
         listen(elements.btnRollSimilar, 'click', () => {
           const seed = seedValue();
@@ -411,6 +470,7 @@
         syncAction,
         seedValue,
         renderContract,
+        foundationMapModel,
         focusInvalidSeed,
         savePreferences,
         restorePreferences,

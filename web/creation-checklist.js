@@ -121,7 +121,12 @@
           preset: state.settingsPreset
             || node('header-preset-select')?.value || 'balanced',
           values: collectSettingsOverrides(),
-          quick: !!node('header-quick')?.checked,
+          tier: (() => {
+            const chosen = doc?.querySelector?.(
+              'input[name="header-tier"]:checked');
+            return ['sketch', 'quick', 'full'].includes(chosen?.value)
+              ? chosen.value : 'full';
+          })(),
           atlas: !!node('header-atlas')?.checked,
           atlas_options: collectAtlasOptions(),
           visited: checklist.visited,
@@ -653,7 +658,7 @@
           });
         });
         [
-          'header-quick', 'header-atlas', 'header-preset-select',
+          'header-tier-choice', 'header-atlas', 'header-preset-select',
           'header-atlas-quality', 'header-atlas-label-output',
           'header-atlas-world', 'header-atlas-continents',
           'header-atlas-regions',

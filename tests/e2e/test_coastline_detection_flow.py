@@ -76,6 +76,17 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
           const el=document.querySelector('.import-controls');
           return el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
         }""")
+        # Scrolled to its end, the end is on screen. The column used to carry
+        # a guessed viewport-relative height while the panel scrolled behind
+        # it, so its own box finished below the window: the last question was
+        # only reachable by scrolling the panel too, which slid the previews
+        # it was meant to be read against out from beside it.
+        assert page.evaluate("""() => {
+          const el = document.querySelector('.import-controls');
+          const last = el.lastElementChild.getBoundingClientRect();
+          return el.getBoundingClientRect().bottom <= innerHeight
+            && last.bottom <= innerHeight && last.top >= 0;
+        }""")
     else:
         assert controls.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
     # The action stays reachable while the author reads the optional controls.

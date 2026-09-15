@@ -8,6 +8,15 @@
   function mapCatalogModule() {
     'use strict';
 
+    /* The map HUD's resting line, with the turn gesture named on it: a
+       gesture nobody is told about is a gesture nobody uses. */
+    function turnHint(text) {
+      const projection = typeof globalThis !== 'undefined'
+        ? globalThis.AtlasMapProjection : null;
+      return projection?.turnHint ? projection.turnHint(text) : text;
+    }
+
+
     const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed';
 
     function create(context = {}) {
@@ -726,7 +735,7 @@
             ? 'Composite or illustrated sheet · cell inspection is unavailable'
             : (points.length
               ? `${points.length} clickable pin${points.length === 1 ? '' : 's'}`
-              : 'Hover for coordinates · click to inspect');
+              : turnHint('Hover for coordinates · click to inspect'));
           elements.mapMouseCoords.title = points.length
             ? 'Select any numbered pin to open its saved farming details.'
             : '';

@@ -318,7 +318,7 @@ def settings_for(step_id: str, preset_config=None,
 # says it has nothing to measure instead of inventing a number.
 
 def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
-             quick: bool = False, atlas: bool = False,
+             tier: str = "full", atlas: bool = False,
              samples_per_year: int = 4,
              width: int = 0, height: int = 0) -> Dict[str, Any]:
     """Roughly how long this run would take on this machine.
@@ -327,14 +327,14 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
     most of the shape: cost is roughly linear in cells, so a build of a
     different size is not evidence about this one.
 
-    Matching on the grid rather than on the quick/full flag also keeps the
+    Matching on the grid rather than on the tier name also keeps the
     estimate clean of the project's own test fixtures. The suite builds real
     worlds at 180x90 and 120x60, which take six seconds and are recorded like
     any other build — anyone who had run the tests would have been told their
     next world would take about six seconds.
     """
     rows = [row for row in (history or []) if row.get("seconds")]
-    shape = _shape_note(quick, atlas, samples_per_year)
+    shape = _shape_note(tier, atlas, samples_per_year)
     if not rows:
         return {
             "known": False,
@@ -347,7 +347,7 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
 
     def same_grid(row: Mapping[str, Any]) -> bool:
         if not width or not height:
-            return bool(row.get("quick")) == bool(quick)
+            return str(row.get("tier") or "") == tier
         return (int(row.get("width") or 0) == int(width)
                 and int(row.get("height") or 0) == int(height))
 
@@ -397,10 +397,17 @@ def estimate(history: Optional[Sequence[Mapping[str, Any]]] = None, *,
     }
 
 
-def _shape_note(quick: bool, atlas: bool, samples_per_year: int) -> List[str]:
+#: What each simulation tier costs the author, in their terms.
+TIER_NOTES = {
+    "sketch": "Sketch resolution — a fast look, blocky coastlines.",
+    "quick": "Half resolution — much faster, coarser coastlines.",
+    "full": "Full resolution.",
+}
+
+
+def _shape_note(tier: str, atlas: bool, samples_per_year: int) -> List[str]:
     notes = []
-    notes.append("Half resolution — much faster, coarser coastlines."
-                 if quick else "Full resolution.")
+    notes.append(TIER_NOTES.get(tier, TIER_NOTES["full"]))
     notes.append("Drawing the illustrated atlas, which is by far the slowest "
                  "stage." if atlas else "No illustrated atlas.")
     if int(samples_per_year) >= 8:
@@ -463,7 +470,7 @@ def outputs(*, atlas: bool = False, purpose_id: str = "") -> List[Dict[str, str]
 
 def plan(*, path_id: str = "", purpose_id: str = "",
          values: Optional[Mapping[str, Any]] = None,
-         preset_config=None, quick: bool = False, atlas: bool = False,
+         preset_config=None, tier: str = "full", atlas: bool = False,
          atlas_options: Optional[Mapping[str, Any]] = None,
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          visited: Sequence[str] = (),
@@ -512,7 +519,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
     preflight = generation_preflight(
         cfg=preset_config or CONFIG,
         overrides=values,
-        quick=quick,
+        tier=tier,
         atlas=atlas,
         atlas_options=atlas_options,
         history=history,

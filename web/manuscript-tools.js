@@ -109,7 +109,7 @@
   }
 
   function create(ctx) {
-    const { view, editor, ids, hub, deps, el, listen } = ctx;
+    const { view, editor, ids, hub, deps, el, listen, setHtml } = ctx;
     const { document, escapeHtml, announceInteraction, requestConfirmation, requestTextInput, schedule, cancel, copyText } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -313,18 +313,18 @@
     function renderNotes() {
       const list = el(ids.notesList);
       if (!list) return;
-      if (!view.chapter) { list.innerHTML = ''; return; }
+      if (!view.chapter) { setHtml(list, ''); return; }
       const ranges = editor.surface?.noteRanges?.() || [];
       const bodies = new Map(noteBodies().map(row => [row.id, row]));
       const rows = ranges.map(range => ({ ...range, body: bodies.get(range.id)?.text || '' }));
       for (const [id, body] of bodies) if (!ranges.some(range => range.id === id)) rows.push({ id, text: '', body: body.text, orphan: true });
       const add = el(ids.noteAdd);
       if (add) add.disabled = !view.chapter;
-      list.innerHTML = rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
+      setHtml(list, rows.length ? rows.map(row => `<li class="ms-note${row.orphan ? ' orphan' : ''}">
           <button type="button" class="ms-note-anchor" data-note-go="${escapeHtml(row.id)}" title="Go to the noted words">${escapeHtml(row.orphan ? 'The noted words were removed' : (row.text.slice(0, 90) + (row.text.length > 90 ? '…' : '')))}</button>
           <textarea data-note-text="${escapeHtml(row.id)}" rows="2" maxlength="2000" placeholder="Why this matters, what to fix…">${escapeHtml(row.body)}</textarea>
           <button type="button" class="btn btn-ghost btn-sm" data-note-delete="${escapeHtml(row.id)}" title="Remove the note and its anchor">Remove</button>
-        </li>`).join('') : '<li class="manuscript-scene-empty">Select some words and press Note to leave yourself a note here.</li>';
+        </li>`).join('') : '<li class="manuscript-scene-empty">Select some words and press Note to leave yourself a note here.</li>');
     }
 
     // ------------------------------------------------------------------
@@ -335,14 +335,14 @@
       const list = el(ids.versionsList);
       if (!list) return;
       const copies = view.chapter?.history || [];
-      list.innerHTML = copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
+      setHtml(list, copies.length ? copies.slice(0, 30).map(row => `<li class="ms-version">
           <span class="ms-version-stamp">${escapeHtml(formatStamp(row.stamp))} · ${Number(row.bytes).toLocaleString()} bytes</span>
           <input type="text" maxlength="160" data-version-name="${escapeHtml(row.stamp)}" value="${escapeHtml(row.name || '')}" placeholder="Name this version">
           <span class="ms-version-tools">
             <button type="button" class="btn btn-ghost btn-sm" data-version-compare="${escapeHtml(row.stamp)}">Compare</button>
             <button type="button" class="btn btn-ghost btn-sm" data-version-restore="${escapeHtml(row.stamp)}">Restore</button>
           </span>
-        </li>`).join('') : '<li class="manuscript-scene-empty">Every save keeps the previous copy here.</li>';
+        </li>`).join('') : '<li class="manuscript-scene-empty">Every save keeps the previous copy here.</li>');
     }
 
     async function nameVersion(stamp, name) {

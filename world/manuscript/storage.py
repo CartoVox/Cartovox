@@ -12,7 +12,9 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
+from collections import OrderedDict
 from typing import Any, Mapping
 from ..manifest import atomic_write_json, read_json
 from .base import (
@@ -52,6 +54,16 @@ def normalise_scenes(value):
 def scene_rows(text, metadata):
     from .scenes import scene_rows as _rows
     return _rows(text, metadata)
+
+
+def scene_splits(text):
+    from .scenes import scene_splits as _splits
+    return _splits(text)
+
+
+def scene_rows_from(splits, metadata):
+    from .scenes import scene_rows_from as _rows
+    return _rows(splits, metadata)
 
 
 # --------------------------------------------------------------------------
@@ -101,8 +113,12 @@ def _chapter_path(book_dir: str, chapter: Any) -> str:
 
 
 def _stamp() -> str:
-    now = time.time()
-    return time.strftime("%Y%m%dT%H%M%S", time.gmtime(now)) + f"{now % 1:.3f}"[1:]
+    # Both halves come from one rounded count of milliseconds so they cannot
+    # disagree: rounding the fraction on its own turned .9996 into 1.000 while
+    # gmtime still floored to the second, stamping the end of a second as
+    # though it were the start of one and sorting it before its own past.
+    whole, millis = divmod(round(time.time() * 1000), 1000)
+    return time.strftime("%Y%m%dT%H%M%S", time.gmtime(whole)) + f".{millis:03d}"
 
 
 def _atomic_write_text(path: str, text: str) -> None:
@@ -398,17 +414,56 @@ def _find_chapter(manifest: dict[str, Any], chapter: Any) -> dict[str, Any]:
 # Reads
 # --------------------------------------------------------------------------
 
-def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
-    path = os.path.join(book_dir, row["file"] + ".md")
+# What a chapter file measures is a pure function of its bytes, and every
+# manuscript command answers with the whole listing — so an autosave used to
+# re-read and re-count every word of every book in the world before it could
+# reply. Remember each file's measurements against what the filesystem says
+# about it; a file nobody touched is never read twice.
+_MEASURED: "OrderedDict[tuple[Any, ...], dict[str, Any]]" = OrderedDict()
+_MEASURED_MAX = 4096
+_MEASURED_LOCK = threading.Lock()
+
+
+def _measured(path: str) -> dict[str, Any]:
+    """Words, version and scene split for one chapter file.
+
+    Keyed by inode, size and modification time: every write here goes
+    through ``os.replace``, so a changed chapter always arrives as a
+    different key and is measured again.
+    """
+    try:
+        info = os.stat(path)
+        key = (path, info.st_ino, info.st_size, info.st_mtime_ns)
+    except OSError:
+        return {"words": 0, "version": _version(""), "scenes": []}
+    with _MEASURED_LOCK:
+        hit = _MEASURED.get(key)
+        if hit is not None:
+            _MEASURED.move_to_end(key)
+            return hit
     try:
         text = _read_text(path)
     except OSError:
-        text = ""
-    return {
-        **row,
+        return {"words": 0, "version": _version(""), "scenes": []}
+    measured = {
         "words": count_words(text),
         "version": _version(text),
-        "scenes": scene_rows(text, row.get("scenes")),
+        "scenes": scene_splits(text),
+    }
+    with _MEASURED_LOCK:
+        _MEASURED[key] = measured
+        while len(_MEASURED) > _MEASURED_MAX:
+            _MEASURED.popitem(last=False)
+    return measured
+
+
+def _chapter_summary(book_dir: str, row: dict[str, Any]) -> dict[str, Any]:
+    measured = _measured(os.path.join(book_dir, row["file"] + ".md"))
+    return {
+        **row,
+        "words": measured["words"],
+        "version": measured["version"],
+        "scenes": scene_rows_from(measured["scenes"], row.get("scenes")),
     }
 
 
@@ -430,17 +485,27 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
 # Mutations
 # --------------------------------------------------------------------------
 
+def _claim_history_path(history_dir: str, base: str) -> str:
+    """Two saves inside one millisecond share a stamp, so claim the name exclusively.
+
+    Saves arrive on the server's request threads, so testing for the file and
+    then writing it would let one save overwrite the other's copy.
+    """
+    index = 1
+    while True:
+        name = base if index == 1 else f"{base}-{index}"
+        path = os.path.join(history_dir, name + ".md")
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return path
+        except FileExistsError:
+            index += 1
+
+
 def _record_history(book_dir: str, stem: str, previous: str) -> None:
     history_dir = os.path.join(book_dir, HISTORY_DIR, stem)
     os.makedirs(history_dir, exist_ok=True)
-    # Two saves inside one millisecond must not share a copy.
-    base = _stamp()
-    target = os.path.join(history_dir, base + ".md")
-    index = 2
-    while os.path.exists(target):
-        target = os.path.join(history_dir, f"{base}-{index}.md")
-        index += 1
-    _atomic_write_text(target, previous)
+    _atomic_write_text(_claim_history_path(history_dir, _stamp()), previous)
     copies = sorted((name for name in os.listdir(history_dir) if name.endswith(".md")),
                     key=_history_key)
     for name in copies[:-HISTORY_KEEP] if len(copies) > HISTORY_KEEP else []:

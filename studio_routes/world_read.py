@@ -849,19 +849,39 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     """
     projection = _requested_projection(query, world_dir)
     keep_caption = (query_value(query, "caption", "") or "") not in ("0", "no", "off")
-    if projection == "equirectangular" and keep_caption:
+    # Which meridian the sheet is opened at. A viewing gesture, so it is
+    # rendered on the way out rather than cached: the projection cache is
+    # keyed by projection, and a turn has three hundred and sixty values.
+    try:
+        centre_lon = float(query_value(query, "centre_lon", "") or 0.0)
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "centre_lon must be a number"}, 400)
+    if not math.isfinite(centre_lon):
+        return JsonResponse({"error": "centre_lon must be a number"}, 400)
+    centre_lon = ((centre_lon + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    if projection == "equirectangular" and keep_caption and not centre_lon:
         return response
-    from world.presentation import project_png_bytes, project_png_file
+    from world.presentation import (project_png_bytes, project_png_file,
+                                    project_png_turned)
     try:
         if isinstance(response, FileResponse):
             if not response.path.lower().endswith(".png") or not os.path.isfile(response.path):
                 return response
+            if centre_lon:
+                return BinaryResponse(
+                    project_png_turned(world_dir, response.path, projection,
+                                       keep_caption=keep_caption,
+                                       centre_lon=centre_lon),
+                    "image/png", cache_control=response.cache_control,
+                    body_etag=True)
             return FileResponse(
                 project_png_file(world_dir, response.path, projection, keep_caption=keep_caption),
                 download_name=response.download_name, content_type="image/png",
                 cache_control=response.cache_control)
         if isinstance(response, BinaryResponse) and response.content_type == "image/png":
-            return BinaryResponse(project_png_bytes(response.body, projection, keep_caption=keep_caption),
+            return BinaryResponse(project_png_bytes(response.body, projection,
+                                                    keep_caption=keep_caption,
+                                                    centre_lon=centre_lon),
                                   "image/png", cache_control=response.cache_control,
                                   body_etag=True)
     except (OSError, ValueError) as exc:

@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import os
 import platform
+import shutil
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,19 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 BASELINES = Path(__file__).resolve().parent / "baselines"
+
+#: The one saved world every screen here is photographed against. `atlas_page`
+#: rebuilds it for each test but leaves every *other* world behind, so a file
+#: that creates worlds of its own -- the rebuild-draft journeys do -- puts
+#: extra cards in the Library for everything that runs afterwards. The screens
+#: that show the Library then reflow, and the comparison reports a stylesheet
+#: change that is really a test-order change.
+FIXTURE_WORLD = "world_professionalization"
+
+#: How many cards the Library is photographed with. Asserted rather than
+#: assumed: if the trim below ever stops working, this says so in one line
+#: instead of as a percentage of moved pixels.
+LIBRARY_CARDS = 1
 #: Share of pixels allowed to differ by more than ``PIXEL_TOLERANCE`` before
 #: a screen counts as changed. Anti-aliasing and cursor blink noise sit well
 #: below this; a moved control or a changed colour sits well above it.
@@ -64,6 +78,29 @@ def _compare(expected: bytes, actual: bytes) -> tuple[float, "object"]:
     return share, changed
 
 
+@pytest.fixture(autouse=True)
+def one_world_in_the_library(atlas_server):
+    """Photograph a Library of known size, whatever ran before this file.
+
+    Deliberately does not ask for `atlas_page`: this has to happen before the
+    browser loads, or the page renders the worlds it is about to lose and then
+    asks the server for their thumbnails. Those 404s land in the strict console
+    collector and fail the test at teardown even though the picture was right.
+
+    Only worlds are removed, and only ones no journey here creates. Files that
+    run afterwards build whatever they need through `atlas_page`, which is why
+    this is safe to do mid-suite rather than only at the end.
+    """
+    from world.manager import rebuild_index
+
+    worlds = Path(atlas_server.data_root) / "worlds"
+    for entry in sorted(worlds.iterdir()) if worlds.is_dir() else ():
+        if entry.is_dir() and entry.name != FIXTURE_WORLD:
+            shutil.rmtree(entry, ignore_errors=True)
+    rebuild_index()
+    return None
+
+
 @pytest.mark.parametrize("screen", SCREENS, ids=[row[0] for row in SCREENS])
 def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
     name, (workspace, tab), needs = screen
@@ -84,6 +121,18 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
         page.evaluate("document.querySelector('[data-open-draw]').click()")
         page.locator("#world-canvas-canvas").wait_for(state="visible")
         page.wait_for_timeout(400)
+    if (workspace, tab) == ("home", "archive"):
+        # Both screens photographed here show the Library grid, and its card
+        # count decides how the whole page lays out. Said here so that a stray
+        # world reads as "the Library is not what this test photographs"
+        # rather than as a share of moved pixels on a stylesheet comparison.
+        cards = page.locator("#archive-grid .world-card")
+        cards.first.wait_for(state="visible")
+        assert cards.count() == LIBRARY_CARDS, (
+            f"{cards.count()} worlds in the Library, expected {LIBRARY_CARDS}. "
+            "Something created a world that outlived its own test, and this "
+            "screen cannot be compared against a recorded baseline until the "
+            "grid is back to a known size.")
     if name == "home-library":
         # The world-card image is requested after the library response. A
         # screenshot must wait for that lazy preview rather than sometimes

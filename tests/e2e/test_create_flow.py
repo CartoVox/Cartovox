@@ -42,7 +42,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-route-title").filter(
         has_text="Generate a new world · Writing and world building").wait_for(
             state="visible")
-    assert page.locator("#header-quick").is_checked()
+    assert page.locator("#header-tier-quick").is_checked()
     assert not page.locator("#header-atlas").is_checked()
     assert page.locator("#nation-brief-panel").is_visible()
     assert page.locator("#domestication-intent").is_visible()
@@ -89,16 +89,19 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
         has_text="Commits a 720 × 360-or-larger simulation").is_visible()
-    # The consequence is folded into the search button's own tooltip by the
-    # hover-hint module and stays linked for assistive tech through
-    # aria-describedby; it is never simply deleted from the page.
-    page.wait_for_function(
-        "(document.getElementById('btn-roll-batch')?.getAttribute('data-tip')"
-        " || '').includes('no world is saved')")
+    # On a first run the consequence stands where it was written, rather than
+    # folding behind a hover mark: someone meeting this button for the first
+    # time is exactly who the sentence is for, and a mark is invisible on a
+    # first pass and unreachable by touch. It stays linked for assistive tech
+    # through aria-describedby either way, and is never simply deleted.
+    # The folded form, once the app is familiar, is covered by
+    # tests/test_ui_hints_folding.py.
+    consequence = page.locator("#candidate-search-consequence")
+    consequence.wait_for(state="visible")
+    assert "no world is saved" in consequence.text_content()
+    assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
     assert page.locator("#btn-roll-batch").get_attribute(
         "aria-describedby") == "candidate-search-consequence"
-    assert "no world is saved" in page.locator(
-        "#candidate-search-consequence").text_content()
 
     page.locator("#btn-open-checklist").click()
     page.locator("#creation-checklist").wait_for(state="visible")
@@ -164,6 +167,53 @@ def test_two_custom_tongues_survive_reload_and_the_next_brief_collection(atlas_p
     page.wait_for_function("document.querySelectorAll('#brief-family-allowed option[data-tongue]').length === 2")
     assert page.locator("#brief-family-allowed").evaluate(
         "el => Array.from(el.selectedOptions, option => option.value)") == selected
+
+
+def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
+    """An imported map cannot strand an author who wants an ordinary world.
+
+    The map survives the run it was brought in for, so a later Generate either
+    rebuilt the same imported world or refused to start -- and the only
+    control that could drop it sat on the settings panel, hidden behind the
+    view switch while the map review was on screen.
+    """
+    from pathlib import Path
+
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Writing and world building').click()
+    page.get_by_role('button', name='Bring in an existing map', exact=True).click()
+    source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
+    page.locator('#terrain-heightfield-file').set_input_files(source)
+    page.locator('[data-confirm-import]').wait_for(timeout=30_000)
+    # The map review carries its own way out, where a blocked run lands.
+    assert page.locator('[data-import-remove]').is_visible()
+
+    page.locator('.tab-btn[data-tab="explorer"]').click()
+    page.locator('#tab-explorer.active').wait_for(state='visible')
+    row = page.locator('#create-foundation-map')
+    row.wait_for(state='visible')
+    assert page.locator('#create-foundation-name').inner_text() == 'world-relief.png'
+    assert 'not confirmed' in page.locator('#create-foundation-state').inner_text()
+    assert 'world-relief.png' in page.locator('#create-contract-inputs').inner_text()
+
+    # Generate offers the way through instead of jumping to another workspace.
+    page.get_by_role('button', name='Create Quick world', exact=True).click()
+    page.locator('#text-input-modal:not(.hidden)').wait_for()
+    assert page.locator('#text-input-title').inner_text() == (
+        'Remove the map and generate an ordinary world?')
+    page.keyboard.press('Escape')
+    page.locator('#tab-explorer.active').wait_for(state='visible')
+    assert page.locator('#generation-modal').evaluate(
+        "element => element.classList.contains('hidden')")
+    assert page.evaluate("document.activeElement?.id") == 'btn-create-review-map'
+
+    page.locator('#btn-create-remove-map').click()
+    page.locator('#text-input-submit').click()
+    row.wait_for(state='hidden')
+    assert page.evaluate('state.terrainImportUpload') is None
+    assert 'world-relief' not in page.locator('#create-contract-inputs').inner_text()
 
 
 def test_confirmed_import_returns_to_the_generation_controls(atlas_page):

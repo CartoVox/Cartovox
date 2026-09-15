@@ -521,8 +521,8 @@ def resolve(path_id: str = "", purpose_id: str = "") -> Dict[str, Any]:
         "overrides": overrides,
         "atlas": bool(purpose["atlas"]),
         # Applied only when a purpose is newly selected. Reopening a saved
-        # route must not erase a later manual Quick/Full preference.
-        "quick": not bool(purpose["atlas"]),
+        # route must not erase a later manual tier preference.
+        "tier": "full" if purpose["atlas"] else "quick",
         "tools": list(purpose["tools"]),
         "steps": steps,
         "next_action": next_action,

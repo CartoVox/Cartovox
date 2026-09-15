@@ -14,8 +14,27 @@ import tempfile
 import numpy as np
 from matplotlib.path import Path as PolygonPath
 
+# Guards on *imported* meshes, which are untrusted input. They have never
+# been export limits, which is how the export came to sample a tenth of what
+# they allow.
 MAX_TRIANGLES = 300_000
 MAX_VERTICES = 900_000
+
+#: What an exported mesh may reach. A Full world is 1440 x 720, which is
+#: 2.07M triangles and about 100 MB in either format -- large, but it is the
+#: detail the simulation actually holds, and asking for it is a deliberate act.
+#: Beyond this the request is refused rather than silently reduced.
+MAX_EXPORT_TRIANGLES = 2_200_000
+
+#: Named detail levels, as fractions of the world's own grid width. `full`
+#: exports every cell; the rest exist because a 100 MB STL is not what someone
+#: sketching a printable relief wants.
+MESH_DETAIL = {
+    "full": 1.0,
+    "half": 0.5,
+    "quarter": 0.25,
+    "preview": 256,      # an absolute width, not a fraction: the old default
+}
 
 
 def geojson_field(data: bytes, width=1024, height=512):
@@ -169,11 +188,57 @@ def mesh_field(data: bytes, extension: str, width=512):
     return field
 
 
-def terrain_mesh(elevation, width=256):
+def mesh_sample_width(elevation, detail='full'):
+    """How many columns an export at ``detail`` will sample.
+
+    The answer is the world's own width for `full`, so the mesh carries the
+    terrain the simulation solved rather than a tenth of it.
+    """
+    elevation = np.asarray(elevation)
+    if elevation.ndim != 2:
+        raise ValueError('Saved terrain must be a 2D elevation grid')
+    w = elevation.shape[1]
+    if detail not in MESH_DETAIL:
+        raise ValueError(
+            f"Choose a mesh detail of {', '.join(sorted(MESH_DETAIL))}")
+    share = MESH_DETAIL[detail]
+    width = int(share) if share > 1 else max(2, round(w * share))
+    return max(2, min(w, width))
+
+
+def mesh_plan(elevation, detail='full'):
+    """What an export would cost, before anyone waits for it."""
+    elevation = np.asarray(elevation)
+    height, width = elevation.shape
+    columns = mesh_sample_width(elevation, detail)
+    rows = max(2, round(columns * height / width))
+    triangles = 2 * (columns - 1) * (rows - 1)
+    return {
+        'detail': detail,
+        'samples': [columns, rows],
+        'grid': [width, height],
+        'cell_share': round(columns * rows / float(width * height), 4),
+        'vertices': columns * rows,
+        'triangles': triangles,
+        # Binary STL is a fixed 50 bytes a triangle plus an 84-byte header;
+        # OBJ text measures close enough to the same for a warning.
+        'bytes': 84 + triangles * 50,
+        'within_limit': triangles <= MAX_EXPORT_TRIANGLES,
+    }
+
+
+def terrain_mesh(elevation, width=None, detail='full'):
     elevation = np.asarray(elevation, dtype=float)
     if elevation.ndim != 2 or min(elevation.shape) < 2 or not np.isfinite(elevation).all():
         raise ValueError('Saved terrain must be a finite 2D elevation grid')
     h, w = elevation.shape
+    if width is None:
+        width = mesh_sample_width(elevation, detail)
+    rows_wanted = max(2, round(width * h / w))
+    if 2 * (min(w, width) - 1) * (min(h, rows_wanted) - 1) > MAX_EXPORT_TRIANGLES:
+        raise ValueError(
+            'That mesh would exceed '
+            f'{MAX_EXPORT_TRIANGLES:,} triangles. Choose a lower detail.')
     cols = np.unique(np.linspace(0, w-1, min(w, width)).round().astype(int))
     rows = np.unique(np.linspace(0, h-1, min(h, max(2, round(width*h/w)))).round().astype(int))
     # Flat equirectangular terrain in metres. No extra simulation detail is invented.
@@ -188,10 +253,10 @@ def terrain_mesh(elevation, width=256):
     return vertices, np.asarray(faces, dtype=int)
 
 
-def mesh_bytes(elevation, kind: str):
+def mesh_bytes(elevation, kind: str, detail: str = 'full'):
     if kind not in {'obj', 'stl'}:
         raise ValueError('Choose OBJ or STL')
-    vertices, faces = terrain_mesh(elevation)
+    vertices, faces = terrain_mesh(elevation, detail=detail)
     if kind == 'obj':
         output = io.StringIO()
         output.write('# CartoVox terrain: X east, Y north, Z up; metres; open surface\n')
@@ -209,12 +274,15 @@ def mesh_bytes(elevation, kind: str):
     return data
 
 
-def export_mesh(world_dir: str, kind: str):
+def export_mesh(world_dir: str, kind: str, detail: str = 'full'):
     with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
-        data = mesh_bytes(saved['elevation'], kind)
+        data = mesh_bytes(saved['elevation'], kind, detail)
     directory = os.path.join(world_dir, 'exports')
     os.makedirs(directory, exist_ok=True)
-    target = os.path.join(directory, f'terrain.{kind}')
+    # The detail is in the filename: two exports of the same world at
+    # different detail are different files, not one that silently changed.
+    suffix = '' if detail == 'full' else f'-{detail}'
+    target = os.path.join(directory, f'terrain{suffix}.{kind}')
     fd, temporary = tempfile.mkstemp(dir=directory, suffix='.tmp')
     try:
         with os.fdopen(fd, 'wb') as stream:
@@ -227,15 +295,12 @@ def export_mesh(world_dir: str, kind: str):
 
 
 def land_features(land):
-    """Lossless cell-edge land polygons, merged horizontally per row."""
-    land = np.asarray(land, dtype=bool)
-    h, w = land.shape
-    polygons = []
-    for row in range(h):
-        edges = np.diff(np.r_[False, land[row], False].astype(int))
-        for left, right in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
-            west, east = -180 + left/w*360, -180 + right/w*360
-            north, south = 90-row/h*180, 90-(row+1)/h*180
-            polygons.append([[[west, south], [east, south], [east, north], [west, north], [west, south]]])
-    return {'type': 'Feature', 'properties': {'type': 'Land', 'name': 'Land outlines'},
-            'geometry': {'type': 'MultiPolygon', 'coordinates': polygons}}
+    """Land as traced coastlines, with lakes and inland seas as holes.
+
+    This used to emit one axis-aligned rectangle per run of wet cells -- 8,899
+    of them for a single Quick world. Each was accurate and the set was
+    useless: a staircase rather than a coastline, with no islands or lakes as
+    such. `world.coastline` traces the line the simulation solved for instead.
+    """
+    from .coastline import land_feature
+    return land_feature(land)

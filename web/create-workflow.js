@@ -132,7 +132,8 @@
 
   function actionModel(options = {}) {
     const atlas = Boolean(options.atlas);
-    const quick = Boolean(options.quick);
+    const tier = ['sketch', 'quick', 'full'].includes(options.tier)
+      ? options.tier : 'full';
     if (atlas) {
       return {
         id: 'publication-atlas',
@@ -144,7 +145,20 @@
           + 'high-end Apple Silicon and 50–55 minutes on high-end Windows.',
       };
     }
-    if (quick) {
+    if (tier === 'sketch') {
+      return {
+        id: 'sketch-world',
+        label: 'Create Sketch world',
+        settingsLabel: 'Create Sketch world with these',
+        consequence: 'Saved quarter-resolution simulation; plates can be added later',
+        note: 'Commits a 360 × 180 simulation without illustrated plates. The '
+          + 'measured reference run finished in 30.5 seconds on a fast Apple '
+          + 'Silicon Mac, atlas included; this machine may differ. Every stage '
+          + 'runs, so it is a real world -- rebuild it as Quick or Full later '
+          + 'and it becomes its own project.',
+      };
+    }
+    if (tier === 'quick') {
       return {
         id: 'quick-world',
         label: 'Create Quick world',
@@ -177,7 +191,7 @@
 
   function defaultsForPurpose(options = {}) {
     const atlas = Boolean(options.atlas);
-    return { atlas, quick: !atlas };
+    return { atlas, tier: atlas ? 'full' : 'quick' };
   }
 
   function resolvedControls(resolved = {}, options = {}) {
@@ -185,8 +199,9 @@
     const fallback = defaultsForPurpose({ atlas });
     return {
       atlas,
-      quick: options.silent ? null
-        : typeof resolved.quick === 'boolean' ? resolved.quick : fallback.quick,
+      tier: options.silent ? null
+        : ['sketch', 'quick', 'full'].includes(resolved.tier)
+          ? resolved.tier : fallback.tier,
     };
   }
 

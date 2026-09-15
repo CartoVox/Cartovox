@@ -438,6 +438,12 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
     # the detected coastline wins there.
     water_id = CLASS_IDS.index("water")
     class_index = np.where(~land, water_id, class_index).astype(np.int8)
+    # Kept before the vote. Coherence exists to turn a field of tree stamps
+    # back into a forest, and it is right to: it votes over a window wider
+    # than any symbol. A drawn river is three pixels across and loses every
+    # one of those votes, so the reading that decides regions is exactly the
+    # reading that cannot see a river. `map_rivers` reads this one instead.
+    fine_index = class_index.copy()
     if coherence:
         class_index = coherent_classes(class_index, land)
 
@@ -456,6 +462,7 @@ def read_classes(rgb: np.ndarray, land: np.ndarray, *,
         "legend": [{"cluster": c, "class": k} for c, k in sorted(overrides.items())],
         "labels": labels,
         "class_index": class_index,
+        "class_index_fine": fine_index,
         "map_lightness": round(map_light, 3),
     }
 
@@ -527,4 +534,4 @@ def describe(reading: Mapping[str, Any]) -> str:
 def json_safe(reading: Mapping[str, Any]) -> Dict[str, Any]:
     """The reportable part: rows and shares, never the rasters."""
     return {key: value for key, value in reading.items()
-            if key not in ("labels", "class_index")}
+            if key not in ("labels", "class_index", "class_index_fine")}

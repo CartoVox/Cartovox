@@ -630,13 +630,26 @@
       : detectDialogueStyle(blocks.map(block => block.text).join('\n'));
     options = { ...options, dialogue: wanted };
     result.dialogueStyle = wanted;
-    const names = Array.isArray(options.names) ? options.names.filter(Boolean) : [];
+    const texts = blocks.map(block => stripInlineMarkup(block.text));
+    /* A world holds thousands of named things and a chapter mentions a
+       handful of them. Matching every name against every paragraph cost
+       more than the whole of the rest of the analysis, so a name only earns
+       an expression when its first word is somewhere in this chapter —
+       without that word the name cannot match any paragraph, so the counts
+       are the same either way. */
+    const present = new Set();
+    for (const text of texts) for (const token of text.match(WORD_RE) || []) present.add(token);
+    const names = (Array.isArray(options.names) ? options.names.filter(Boolean) : [])
+      .filter(name => {
+        const first = (String(name).match(WORD_RE) || [])[0];
+        return Boolean(first) && present.has(first);
+      });
     const nameRes = names.map(name => ({ name, re: new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu') }));
     let state = { carry: false };
     let run = 0;
     const stems = new Map();
     blocks.forEach((block, index) => {
-      const text = stripInlineMarkup(block.text);
+      const text = texts[index];
       result.chars += text.length;
       result.charsNoSpace += text.replace(/\s/g, '').length;
       for (const { name, re } of nameRes) {

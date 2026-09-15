@@ -1,0 +1,504 @@
+"""The map tilted until its terrain has a far side.
+
+Every other sheet CartoVox draws is a plan view. This one has a horizon, and
+the things that can go wrong with it are all forms of the same mistake --
+drawing something the simulation did not say. So these tests hold three lines:
+
+* the camera moves the picture rather than inventing one, and `project_points`
+  predicts to within a pixel where a given piece of ground ended up, because
+  that is what a label, a symbol or a legend leader will rely on;
+* the pixels that *are* invented -- the sides of the terrain, which no top-down
+  drawing has a colour for -- are marked as such rather than passed off as map;
+* and the sheet says out loud that its vertical scale is fiction, because it is
+  the one CartoVox output where nothing can be measured off the page.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from world import oblique, render_studio as rs
+from test_render_studio import world  # shared small saved-world fixture
+
+
+SIZE = 128
+
+
+def _ramp_sheet(size: int = SIZE) -> np.ndarray:
+    """A sheet whose colour changes smoothly from the horizon to the foot."""
+    sheet = np.zeros((size, size, 4), dtype=np.uint8)
+    sheet[..., 3] = 255
+    ramp = np.linspace(20, 235, size).astype(np.uint8)
+    for channel in range(3):
+        sheet[..., channel] = ramp[:, None]
+    return sheet
+
+
+def _cone(size: int = SIZE, peak: float = 3000.0) -> np.ndarray:
+    rows, columns = np.mgrid[0:size, 0:size]
+    return np.clip(peak - 30.0 * np.hypot(rows - 60, columns - 64), 50.0, None)
+
+
+def _flat(size: int = SIZE, height: float = 100.0) -> np.ndarray:
+    return np.full((size, size), height)
+
+
+def _project(sheet, elevation, **options):
+    settings = dict(pitch_deg=55.0, metres_per_pixel=200.0, exaggeration=4.0,
+                    sky_share=0.0)
+    settings.update(options)
+    return oblique.project_sheet(sheet, elevation, **settings)
+
+
+# --- the tilt ---------------------------------------------------------------
+
+def test_looking_straight_down_at_flat_ground_is_the_sheet_itself():
+    """The projection is a generalisation of the plan view, not a replacement:
+    at no tilt and no relief it has to give the picture back."""
+    sheet = _ramp_sheet()
+    view = _project(sheet, _flat(), pitch_deg=0.0, exaggeration=0.0,
+                    supersample=1)
+    assert view["size"] == (SIZE, SIZE)
+    assert np.array_equal(view["image"], sheet)
+
+
+def test_a_tilt_compresses_the_rows_toward_the_horizon():
+    flat = _flat()
+    tall = _project(_ramp_sheet(), flat, pitch_deg=0.0, exaggeration=0.0)
+    tilted = _project(_ramp_sheet(), flat, pitch_deg=60.0, exaggeration=0.0)
+    assert tilted["size"][1] < tall["size"][1]
+    # And `plan_projection` says so before any terrain is loaded, which is what
+    # a caller sizing a page has to be able to ask.
+    predicted = oblique.plan_projection(SIZE, 60.0)
+    assert predicted["cos_pitch"] == pytest.approx(0.5)
+    assert tilted["size"][1] == pytest.approx(predicted["frame_rows"], abs=2)
+
+
+def test_terrain_stands_up_out_of_the_sheet():
+    flat = _project(_ramp_sheet(), _flat(), pitch_deg=55.0, exaggeration=4.0)
+    hilly = _project(_ramp_sheet(), _cone(), pitch_deg=55.0, exaggeration=4.0)
+    assert hilly["size"][1] > flat["size"][1], "the cone added no height"
+
+
+def test_a_pitch_beyond_the_useful_range_is_refused_by_name():
+    with pytest.raises(ValueError, match="degrees"):
+        _project(_ramp_sheet(), _flat(), pitch_deg=85.0)
+    with pytest.raises(ValueError, match="degrees"):
+        _project(_ramp_sheet(), _flat(), pitch_deg=-1.0)
+
+
+# --- occlusion --------------------------------------------------------------
+
+def test_a_ridge_hides_the_ground_behind_it():
+    """The whole point of a tilted camera: something can be in front of
+    something else."""
+    elevation = _flat(height=10.0)
+    elevation[64, :] = 9000.0                     # a wall across the middle
+    sheet = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
+    sheet[..., 3] = 255
+    sheet[..., 1] = 200                           # everything green
+    sheet[:60, :, 0] = 255                        # except the far ground, red
+    sheet[:60, :, 1] = 0
+
+    view = _project(sheet, elevation, pitch_deg=65.0, exaggeration=6.0,
+                    supersample=1, face_shade=1.0)
+    image = view["image"]
+    red = ((image[..., 0] > 200) & (image[..., 1] < 60)).sum()
+    assert red == 0, f"{red} pixels of hidden ground came through the wall"
+
+
+def test_a_ridge_hides_nothing_in_the_next_valley_along():
+    """Columns are independent in this projection. A wall that covered half the
+    map would be a bug that looked like depth."""
+    elevation = _flat(height=10.0)
+    elevation[64, :64] = 9000.0                   # a wall over the west half
+    sheet = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
+    sheet[..., 3] = 255
+    sheet[..., 1] = 200
+    sheet[:60, :, 0] = 255
+    sheet[:60, :, 1] = 0
+
+    image = _project(sheet, elevation, pitch_deg=65.0, exaggeration=6.0,
+                     supersample=1, face_shade=1.0)["image"]
+    visible = (image[..., 0] > 200) & (image[..., 1] < 60)
+    assert visible[:, :64].sum() == 0, "the wall leaked"
+    assert visible[:, 64:].sum() > 0, "the open east half went missing too"
+
+
+# --- the pixels the map never had -------------------------------------------
+
+def test_the_sides_of_the_terrain_are_shaded_because_no_sheet_drew_them():
+    sheet = np.full((SIZE, SIZE, 4), 200, dtype=np.uint8)
+    sheet[..., 3] = 255
+    view = _project(sheet, _cone(), face_shade=0.5, supersample=1)
+    tones = set(np.unique(view["image"][..., 0][view["image"][..., 3] > 0]))
+    assert 200 in tones, "the ground itself was shaded"
+    assert 100 in tones, "the sides were not marked as sides"
+
+
+def test_the_marking_can_be_turned_off_for_the_bare_smear():
+    sheet = np.full((SIZE, SIZE, 4), 200, dtype=np.uint8)
+    sheet[..., 3] = 255
+    view = _project(sheet, _cone(), face_shade=1.0, supersample=1)
+    lit = view["image"][..., 0][view["image"][..., 3] > 0]
+    assert set(np.unique(lit)) == {200}
+
+
+def test_a_face_shade_outside_its_range_is_refused():
+    with pytest.raises(ValueError, match="0 .black. to 1"):
+        _project(_ramp_sheet(), _flat(), face_shade=1.4)
+
+
+# --- how tall to stand it ---------------------------------------------------
+
+def test_the_exaggeration_can_be_asked_for_as_a_share_of_the_picture():
+    """"Eight times life size" means nothing without the scale of the sheet.
+    At nineteen kilometres a pixel it is invisible; at four hundred metres a
+    pixel it is a wall."""
+    coarse = oblique.exaggeration_for(_cone(), rows=SIZE, pitch_deg=55.0,
+                                      metres_per_pixel=19000.0, share=0.2)
+    fine = oblique.exaggeration_for(_cone(), rows=SIZE, pitch_deg=55.0,
+                                    metres_per_pixel=400.0, share=0.2)
+    assert coarse > fine * 40
+
+
+def test_the_chosen_exaggeration_puts_the_peak_where_it_was_asked_for():
+    elevation = _cone()
+    view = _project(_ramp_sheet(), elevation, exaggeration=None,
+                    relief_share=0.25, sky_share=0.0, supersample=1)
+    frame = view["size"][1]
+    # The peak stands a quarter of the frame above the ground it sits on.
+    lift = (float(elevation.max() - elevation.min())
+            * view["exaggeration"] / view["metres_per_pixel"])
+    assert lift == pytest.approx(frame * 0.25, rel=0.2)
+
+
+def test_ground_with_no_relief_at_all_falls_back_rather_than_dividing_by_zero():
+    assert oblique.exaggeration_for(_flat(), rows=SIZE, pitch_deg=55.0,
+                                    metres_per_pixel=200.0) == \
+        oblique.DEFAULT_EXAGGERATION
+
+
+def test_the_sea_can_be_held_flat_under_its_own_bathymetry():
+    """Saved sea floors are real terrain. Lifted with everything else they make
+    a convincing seascape with hills in it."""
+    elevation = _flat(height=-2000.0)
+    elevation[:, 64:] = 1500.0
+    lumpy = _project(_ramp_sheet(), elevation, sea_level=None)
+    calm = _project(_ramp_sheet(), elevation, sea_level=0.0)
+    assert calm["size"][1] < lumpy["size"][1]
+
+
+# --- registration, which is what lettering will depend on -------------------
+
+@pytest.mark.parametrize("over", [1, 3])
+def test_the_finished_image_is_the_callers_to_write_on(over):
+    """Whichever path produced it. A read-only array out of one branch and a
+    writable one out of the other is a trap for whatever letters the sheet."""
+    view = _project(_ramp_sheet(), _cone(), supersample=over)
+    view["image"][0, 0] = (1, 2, 3, 4)
+
+
+@pytest.mark.parametrize("over", [1, 3])
+def test_a_marked_pixel_lands_where_project_points_says_it_will(over):
+    sheet = _ramp_sheet()
+    sheet[110, 20] = (255, 0, 0, 255)
+    elevation = _cone()
+    view = _project(sheet, elevation, supersample=over, face_shade=1.0)
+    image = view["image"].astype(int)
+    found = np.argwhere((image[..., 0] - image[..., 1]) > 60)
+    assert len(found), "the marked ground never appeared"
+
+    predicted = oblique.project_points(
+        [(20, 110)], rows=SIZE, pitch_deg=55.0, elevations=[elevation[110, 20]],
+        metres_per_pixel=200.0, exaggeration=4.0, top=view["top"])
+    column, row = predicted[0]
+    assert set(found[:, 1]) == {20} and column == 20
+    assert abs(float(row) - float(found[:, 0].min())) <= 1.0
+
+
+# --- the scan lines the camera would otherwise print on the mountain --------
+
+def test_supersampling_averages_rows_instead_of_choosing_between_them():
+    """Without it a shallow slope comes out in horizontal terraces: several
+    source rows land on one output pixel and the rest are repeated."""
+    sheet, elevation = _ramp_sheet(), _cone()
+    tones = set(map(tuple, sheet[..., :3].reshape(-1, 3).tolist()))
+
+    plain = _project(sheet, elevation, supersample=1, face_shade=1.0)["image"]
+    smooth = _project(sheet, elevation, supersample=3, face_shade=1.0)["image"]
+
+    def blended(image):
+        body = image[..., 3] > 0
+        seen = set(map(tuple, image[..., :3][body].reshape(-1, 3).tolist()))
+        return len(seen - tones)
+
+    assert blended(plain) == 0, "nothing was averaged"
+    assert blended(smooth) > 20, "the averaging produced no new tones"
+
+
+def test_supersampling_leaves_fewer_rows_that_merely_repeat_the_one_above():
+    sheet, elevation = _ramp_sheet(), _cone()
+
+    def terraced(over):
+        image = _project(sheet, elevation, supersample=over,
+                         face_shade=1.0)["image"].astype(int)
+        body = image[..., 3] > 0
+        same = (np.abs(np.diff(image[..., :3], axis=0)).sum(axis=2) == 0)
+        return float((same & body[1:]).sum()) / max(int(body[1:].sum()), 1)
+
+    assert terraced(3) < terraced(1)
+
+
+def test_the_supersample_is_capped_rather_than_taken_on_trust():
+    view = _project(_ramp_sheet(), _cone(), supersample=99)
+    assert view["supersample"] == oblique.MAX_SUPERSAMPLE
+    assert _project(_ramp_sheet(), _cone(), supersample=0)["supersample"] == 1
+
+
+# --- the frame --------------------------------------------------------------
+
+def test_there_is_sky_above_the_highest_point():
+    view = _project(_ramp_sheet(), _cone(), sky_share=0.2, supersample=1)
+    image = view["image"]
+    band = int(view["size"][1] * 0.2)
+    assert image[:band - 2, :, 3].max() == 0, "the sky band has terrain in it"
+    assert image[band + 2:, :, 3].max() > 0
+
+
+def test_the_sky_is_transparent_so_a_sheet_can_be_put_on_paper():
+    view = _project(_ramp_sheet(), _cone(), sky_share=0.2)
+    assert tuple(view["image"][0, 0]) == oblique.SKY
+
+
+# --- refusals ---------------------------------------------------------------
+
+def test_a_sheet_that_is_not_rgba_is_refused():
+    with pytest.raises(ValueError, match="RGBA"):
+        _project(np.zeros((SIZE, SIZE, 3), dtype=np.uint8), _flat())
+    with pytest.raises(ValueError, match="8-bit"):
+        _project(np.zeros((SIZE, SIZE, 4), dtype=np.float32), _flat())
+
+
+def test_terrain_that_does_not_cover_the_sheet_is_refused():
+    with pytest.raises(ValueError, match="same ground"):
+        _project(_ramp_sheet(), _flat(size=64))
+
+
+# --- and what it says about itself ------------------------------------------
+
+def test_the_statement_refuses_to_let_the_sheet_be_measured():
+    view = _project(_ramp_sheet(), _cone())
+    statement = view["statement"]
+    assert "Nothing on this sheet is measurable off the page" in statement
+    assert f"{view['pitch_deg']:g} degrees from vertical" in statement
+    assert "times life size" in statement
+    # The invented pixels are named in the sheet's own words, not only in ours.
+    assert "sides of the terrain are the camera's" in statement
+
+
+# ===========================================================================
+# The bridge: a finished render bundle, tilted
+# ===========================================================================
+
+LAYERS = ["ocean", "land", "biomes", "relief", "coastline"]
+
+
+def test_the_elevation_is_the_one_the_sheet_was_drawn_from(world):
+    """Not a re-sampling that happens to look similar. If these two ever drift,
+    the camera lifts each pixel by its neighbour's height."""
+    source = rs.Source(world)
+    for window in (None, {"north": 50.0, "south": 34.0,
+                          "west": -20.0, "east": -4.0}):
+        plan = rs.plan(world, resolution=256, layers=["ocean", "land"],
+                       window=window)
+        width = plan["resolution"]["width"]
+        height = plan["resolution"]["height"]
+        tile = {"x": 0, "y": 0, "width": width, "height": height,
+                "column": 0, "row": 0}
+        drawn = rs._Window(source, plan, tile, None)
+        elevation, metres = rs.sheet_elevation(source, plan)
+        assert np.array_equal(elevation, drawn.elevation)
+        assert metres == pytest.approx(drawn.km_per_pixel_y * 1000.0)
+
+
+def test_a_bundle_can_be_tilted_and_the_bundle_is_not_changed(world, tmp_path):
+    """The layers are the authored product. This is a picture of them."""
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=LAYERS)
+    before = {
+        name: hashlib.sha256((tmp_path / "bundle" / "layers" / name).read_bytes()
+                             ).digest()
+        for name in os.listdir(os.path.join(bundle, "layers"))}
+    manifest_before = (tmp_path / "bundle" / "render_manifest.json").read_bytes()
+
+    report = rs.oblique_view(world, bundle, pitch_deg=55.0)
+    assert os.path.isfile(report["file"])
+    assert os.path.basename(report["file"]) == rs.OBLIQUE_FILENAME
+
+    after = {
+        name: hashlib.sha256((tmp_path / "bundle" / "layers" / name).read_bytes()
+                             ).digest()
+        for name in os.listdir(os.path.join(bundle, "layers"))}
+    assert after == before
+    assert (tmp_path / "bundle" / "render_manifest.json").read_bytes() == \
+        manifest_before
+
+
+def test_the_tilted_picture_is_the_shape_the_camera_reported(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=LAYERS)
+    report = rs.oblique_view(world, bundle, pitch_deg=55.0)
+    with Image.open(report["file"]) as handle:
+        assert handle.size == (report["size"]["width"], report["size"]["height"])
+        assert handle.mode == "RGBA"
+        # Someone who opens this file away from CartoVox has to learn from the
+        # file itself that its vertical scale is invented.
+        described = handle.info.get("Description", "")
+        assert "Nothing on this sheet is measurable off the page" in described
+        assert "cell simulation" in described, (
+            "the render's own statement was replaced rather than joined")
+
+
+def test_the_paper_furniture_is_left_behind_rather_than_bent_over_a_hill(
+        world, tmp_path):
+    """A warped scale bar is worse than an absent one: the sheet's own
+    statement says nothing on it is measurable, and a scale bar says
+    otherwise."""
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512,
+              layers=["ocean", "land", "scale_bar", "compass", "graticule"])
+    report = rs.oblique_view(world, bundle)
+    note = " ".join(report["notes"])
+    assert "Left out of the tilt" in note
+    for name in ("scale bar", "compass rose", "graticule"):
+        assert name in note
+    assert "still on the plan sheet" in note
+
+
+def test_a_render_with_nothing_standing_on_the_ground_is_refused(
+        world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=["scale_bar", "compass"])
+    with pytest.raises(ValueError, match="paper furniture"):
+        rs.oblique_view(world, bundle)
+
+
+def test_ground_layers_are_not_mistaken_for_furniture(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=["ocean", "land", "rivers"])
+    assert not any("Left out" in note
+                   for note in rs.oblique_view(world, bundle)["notes"])
+
+
+def test_the_caveat_travels_in_plain_text_as_well_as_in_the_png(
+        world, tmp_path):
+    """A PNG text chunk is invisible to almost everybody, and the bundle is
+    downloaded as a zip and opened somewhere else."""
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=256,
+              layers=["ocean", "land", "scale_bar"])
+    report = rs.oblique_view(world, bundle)
+    written = (tmp_path / "bundle" / rs.OBLIQUE_NOTES_FILENAME).read_text(
+        encoding="utf-8")
+    assert report["statement"] in written
+    for note in report["notes"]:
+        assert note in written
+
+
+def test_a_whole_world_panorama_says_what_the_projection_does_to_the_poles(
+        world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=LAYERS)
+    notes = " ".join(rs.oblique_view(world, bundle)["notes"])
+    assert "pole" in notes
+
+
+def test_a_regional_panorama_is_not_lectured_about_the_poles(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=512, layers=LAYERS,
+              window={"north": 50.0, "south": 34.0, "west": -40.0,
+                      "east": -4.0})
+    notes = " ".join(rs.oblique_view(world, bundle)["notes"])
+    assert "pole" not in notes
+
+
+def test_a_sheet_wider_than_the_camera_will_print_is_reduced_and_says_so(
+        world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    rs.render(world, bundle, resolution=1024, layers=["ocean", "land"])
+    report = rs.oblique_view(world, bundle, max_width=256)
+    assert report["size"]["width"] == 256
+    assert any("Reduced from" in note for note in report["notes"])
+    # And the ground scale was reduced with it, or the terrain would stand four
+    # times too tall for the pixels it stands in.
+    plain = rs.oblique_view(world, bundle, max_width=4096)
+    assert report["metres_per_pixel"] == pytest.approx(
+        plain["metres_per_pixel"] * 4, rel=0.01)
+
+
+def test_a_tiled_bundle_has_no_sheet_to_tilt_and_says_which(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    manifest = rs.render(world, bundle, resolution=512, layers=["ocean"])
+    manifest["tiled"] = True
+    (tmp_path / "bundle" / "render_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="tiled"):
+        rs.oblique_view(world, bundle)
+
+
+def test_an_author_scene_has_no_terrain_to_stand_up(world, tmp_path):
+    bundle = str(tmp_path / "bundle")
+    manifest = rs.render(world, bundle, resolution=512, layers=["ocean"])
+    manifest["coordinates"] = {"space": "local"}
+    (tmp_path / "bundle" / "render_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="no elevation"):
+        rs.oblique_view(world, bundle)
+
+
+def test_a_bundle_drawn_before_the_coordinate_space_was_recorded_still_tilts(
+        world, tmp_path):
+    """The question is whether this is an author scene, not whether it says so.
+    Local scenes are the newer of the two, so silence means a world map."""
+    bundle = str(tmp_path / "bundle")
+    manifest = rs.render(world, bundle, resolution=256, layers=["ocean", "land"])
+    manifest.pop("coordinates", None)
+    manifest.pop("window", None)
+    (tmp_path / "bundle" / "render_manifest.json").write_text(
+        json.dumps(manifest), encoding="utf-8")
+    assert rs.oblique_view(world, bundle)["size"]["width"] == 256
+
+
+def test_the_listing_says_which_renders_can_be_tilted(world, tmp_path):
+    rs.render(world, os.path.join(rs.renders_dir(world), "sheet"),
+              resolution=256, layers=["ocean", "land"])
+    entries = rs.list_renders(world)
+    assert entries and all(entry["tiltable"] for entry in entries)
+
+
+# --- the way in -------------------------------------------------------------
+
+def test_both_ends_of_the_route_are_registered():
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    from studio_routes.world_tools import WORLD_TOOL_ROUTES
+
+    assert any(route.pattern.endswith("/render-studio/oblique")
+               for route in WORLD_ACTION_ROUTES), "nothing builds one"
+    assert any(route.pattern.endswith("/render-studio/oblique")
+               for route in WORLD_TOOL_ROUTES), "nothing serves it back"
+
+
+def test_the_control_reaches_the_route_it_names():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "web"
+              / "render-studio.js").read_text(encoding="utf-8")
+    assert "data-render-oblique" in source
+    assert "render-studio/oblique" in source
+    assert "entry.tiltable" in source

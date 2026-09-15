@@ -15,7 +15,7 @@
   const { wordCount, formatWords, STATUS_LABELS } = Text;
 
   function create(ctx) {
-    const { view, ids, hub, deps, el, listen } = ctx;
+    const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { escapeHtml, announceInteraction, requestConfirmation, requestTextInput, openExternal, FileReaderClass } = deps;
 
     const api = (...args) => hub.api(...args);
@@ -412,8 +412,8 @@
       const select = el(ids.bookSelect);
       const books = view.manuscript?.books || [];
       if (select) {
-        select.innerHTML = books.map(row =>
-          `<option value="${escapeHtml(row.id)}"${row.id === view.bookId ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
+        setHtml(select, books.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === view.bookId ? ' selected' : ''}>${escapeHtml(row.title)}</option>`).join(''));
         select.disabled = books.length === 0;
       }
       const book = currentBook();
@@ -441,14 +441,14 @@
       const book = currentBook();
       const rows = book?.chapters || [];
       if (!book) {
-        list.innerHTML = '';
+        setHtml(list, '');
         return;
       }
       if (!rows.length) {
-        list.innerHTML = '<li class="manuscript-chapter-empty">No chapters yet. Add the first one.</li>';
+        setHtml(list, '<li class="manuscript-chapter-empty">No chapters yet. Add the first one.</li>');
         return;
       }
-      list.innerHTML = rows.map((row, index) => {
+      setHtml(list, rows.map((row, index) => {
         const active = view.chapter && view.chapter.chapter === row.file;
         const words = (active && !view.saving) ? wordCount(view.text) : row.words;
         const target = Number(row.target_words || 0);
@@ -463,7 +463,7 @@
           ${target ? `<span class="manuscript-progress" aria-label="${progress}% of target"><span style="width:${progress}%"></span></span>` : ''}
         </button>${hub.chapterScenesHtml ? hub.chapterScenesHtml(row, Boolean(active)) : ''}${
           !active && view.chapter ? `<button type="button" class="btn btn-ghost btn-sm manuscript-chapter-beside" data-chapter-beside="${escapeHtml(row.file)}" title="Read this chapter beside the one you are writing">Open beside</button>` : ''}</li>`;
-      }).join('');
+      }).join(''));
     }
 
     function renderTrash() {
@@ -472,12 +472,12 @@
       if (count) count.textContent = rows.length ? `(${rows.length})` : '';
       const list = el(ids.trashList);
       if (!list) return;
-      list.innerHTML = rows.length ? rows.map(row => {
+      setHtml(list, rows.length ? rows.map(row => {
         const detail = row.kind === 'book'
           ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
           : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
         return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button></li>`;
-      }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>';
+      }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>');
     }
 
     function bind() {

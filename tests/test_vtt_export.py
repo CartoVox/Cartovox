@@ -1,0 +1,296 @@
+"""A settlement as a virtual-tabletop map.
+
+CartoVox knows where every building, wall and gate stands, in metres. A
+tabletop wants lines that block sight, doors that open in them, and lights.
+These hold the translation: the units, which shapes become which kind of
+obstacle, and -- the part it would be easiest to get wrong and nobody would
+notice -- that the exporter does not invent lighting the simulation never
+claimed.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pytest
+
+from world.vtt_export import (
+    DEFAULT_PIXELS_PER_GRID, FORGE_LIGHT_RADIUS_M, GRID_PRESETS_METRES,
+    filename, foundry_scene, plan, universal_vtt,
+)
+
+
+def _poly(kind, points):
+    ring = list(points) + [list(points[0])]
+    return {"type": "Feature", "properties": {"kind": kind},
+            "geometry": {"type": "Polygon", "coordinates": [ring]}}
+
+
+def _line(kind, points):
+    return {"type": "Feature", "properties": {"kind": kind},
+            "geometry": {"type": "LineString", "coordinates": list(points)}}
+
+
+def _hamlet():
+    """A walled yard 60 x 40 metres with a gate, a house, a forge, a fence."""
+    return {
+        "type": "FeatureCollection",
+        "metadata": {"schema_version": 1,
+                     "coordinate_system": "local_metres_y_down"},
+        "features": [
+            _poly("wall", [[0, 0], [60, 0], [60, 40], [0, 40]]),
+            _line("gate", [[28, 0], [34, 0]]),
+            _poly("house", [[8, 8], [20, 8], [20, 18], [8, 18]]),
+            _poly("forge", [[46, 24], [56, 24], [56, 34], [46, 34]]),
+            _line("fence", [[8, 26], [26, 26]]),
+            _line("road", [[31, 0], [31, 40]]),
+        ],
+    }
+
+
+# --- units ------------------------------------------------------------------
+
+def test_metres_become_tabletop_squares_at_five_feet_by_default():
+    document = universal_vtt(_hamlet())
+    # 60 m across a 1.524 m square is 39.4, and a map is whole squares.
+    assert document["resolution"]["map_size"] == {"x": 40, "y": 27}
+    assert document["resolution"]["pixels_per_grid"] == DEFAULT_PIXELS_PER_GRID
+
+
+@pytest.mark.parametrize("grid,expected", [("5ft", 40), ("10ft", 20),
+                                           ("1m", 60), ("2m", 30)])
+def test_a_table_that_plays_in_other_units_gets_them(grid, expected):
+    assert universal_vtt(_hamlet(), grid=grid)["resolution"]["map_size"]["x"] == expected
+
+
+def test_an_unknown_grid_is_refused_by_name():
+    with pytest.raises(ValueError, match="Choose a grid of"):
+        universal_vtt(_hamlet(), grid="furlong")
+
+
+def test_a_custom_square_is_allowed_but_not_an_absurd_one():
+    assert universal_vtt(_hamlet(), grid=3.0)["resolution"]["map_size"]["x"] == 20
+    for bad in (0.01, 1000.0):
+        with pytest.raises(ValueError, match="between 0.1 and 100"):
+            universal_vtt(_hamlet(), grid=bad)
+
+
+def test_the_map_starts_at_its_own_origin():
+    """A settlement is drawn around zero, and half of it off the top-left of a
+    tabletop would be a map nobody can use."""
+    shifted = _hamlet()
+    for feature in shifted["features"]:
+        geometry = feature["geometry"]
+        rings = (geometry["coordinates"] if geometry["type"] == "LineString"
+                 else geometry["coordinates"][0])
+        for point in rings:
+            point[0] -= 500
+            point[1] -= 300
+
+    document = universal_vtt(shifted)
+    points = [point for ring in document["line_of_sight"] for point in ring]
+    assert min(p["x"] for p in points) == 0
+    assert min(p["y"] for p in points) == 0
+    assert document["resolution"]["map_size"] == {"x": 40, "y": 27}
+
+
+# --- what becomes what ------------------------------------------------------
+
+def test_buildings_and_walls_block_sight_and_fences_only_block_bodies():
+    document = universal_vtt(_hamlet())
+    # Town wall, house and forge; the gate is a door, not a wall.
+    assert len(document["line_of_sight"]) == 3
+    # A waist-high fence stops a cart, not a line of sight.
+    assert len(document["objects_line_of_sight"]) == 1
+
+
+def test_a_road_is_not_an_obstacle():
+    document = universal_vtt(_hamlet())
+    walls = len(document["line_of_sight"]) + len(document["objects_line_of_sight"])
+    assert walls == 4, "the road must not have become a wall"
+
+
+def test_a_gate_becomes_a_door_that_can_be_opened():
+    document = universal_vtt(_hamlet())
+    assert len(document["portals"]) == 1
+    portal = document["portals"][0]
+    assert portal["closed"] is True
+    assert portal["freestanding"] is False
+    # A gate drawn along the south wall lies flat.
+    assert abs(portal["rotation"]) < 1e-9
+    first, second = portal["bounds"]
+    assert portal["position"]["x"] == pytest.approx(
+        (first["x"] + second["x"]) / 2)
+
+
+def test_a_gate_drawn_as_a_footprint_is_spanned_across_its_opening():
+    """Its longest side is the way through, not the thickness of the arch."""
+    gate = _poly("gate", [[0, 0], [12, 0], [12, 2], [0, 2]])
+    document = universal_vtt({
+        "type": "FeatureCollection",
+        "features": [_poly("wall", [[0, 0], [40, 0], [40, 40], [0, 40]]), gate],
+    })
+    first, second = document["portals"][0]["bounds"]
+    span = math.hypot(second["x"] - first["x"], second["y"] - first["y"])
+    thickness = 2 / GRID_PRESETS_METRES["5ft"]
+    assert span > thickness * 2
+
+
+# --- lighting, and the restraint around it ----------------------------------
+
+def test_a_forge_is_a_light_because_a_forge_is_a_fire():
+    document = universal_vtt(_hamlet())
+    assert len(document["lights"]) == 1
+    light = document["lights"][0]
+    assert light["range"] == pytest.approx(
+        FORGE_LIGHT_RADIUS_M / GRID_PRESETS_METRES["5ft"])
+    assert light["shadows"] is True
+    # Placed in the middle of the forge, not at a corner of it.
+    assert 30 < light["position"]["x"] < 36
+
+
+def test_nothing_else_is_given_a_light_it_never_had():
+    """The exporter must not hang a lantern on every door. A referee who finds
+    invented lighting cannot trust the walls either."""
+    lit = {"type": "FeatureCollection", "features": [
+        _poly(kind, [[0, 0], [10, 0], [10, 10], [0, 10]])
+        for kind in ("house", "temple", "market", "chapel", "shrine",
+                     "gatehouse", "tower", "hall")
+    ]}
+    assert universal_vtt(lit)["lights"] == []
+
+
+def test_the_plan_says_out_loud_that_lighting_is_not_modelled():
+    note = plan(_hamlet())["lighting_note"]
+    assert "forges" in note.lower()
+    assert "yours to place" in note
+
+
+def test_the_plan_counts_what_the_export_will_contain():
+    counted = plan(_hamlet())["counts"]
+    document = universal_vtt(_hamlet())
+    assert counted["walls"] == len(document["line_of_sight"])
+    assert counted["objects"] == len(document["objects_line_of_sight"])
+    assert counted["doors"] == len(document["portals"])
+    assert counted["lights"] == len(document["lights"])
+
+
+# --- the documents themselves -----------------------------------------------
+
+def test_the_universal_document_is_the_shape_importers_read():
+    document = universal_vtt(_hamlet())
+    assert document["format"] == 0.3
+    assert set(document) == {
+        "format", "resolution", "line_of_sight", "objects_line_of_sight",
+        "portals", "environment", "lights"}
+    assert document["resolution"]["map_origin"] == {"x": 0, "y": 0}
+    assert document["environment"] == {"baked_lighting": True,
+                                       "ambient_light": "ffffffff"}
+
+
+def _png(width, height):
+    import io
+
+    from PIL import Image
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), (90, 110, 90)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_a_map_image_travels_with_the_geometry_when_one_is_supplied():
+    import base64
+    png = _png(400, 270)
+    document = universal_vtt(_hamlet(), image_png=png)
+    assert base64.b64decode(document["image"]) == png
+    # And is simply absent otherwise, rather than an empty string a reader
+    # would try to decode.
+    assert "image" not in universal_vtt(_hamlet())
+
+
+def test_the_declared_density_is_the_image_it_was_given_not_a_wish():
+    """Declaring 100 pixels a square over a 2,048-pixel render of a 436-square
+    village misplaces nothing -- both are in grid units -- but it describes a
+    sharpness the file does not contain, and every importer upscales to it."""
+    # 40 squares wide; a 400-pixel image is ten pixels a square.
+    document = universal_vtt(_hamlet(), image_png=_png(400, 270),
+                             pixels_per_grid=100)
+    assert document["resolution"]["map_size"]["x"] == 40
+    assert document["resolution"]["pixels_per_grid"] == 10
+
+
+def test_without_an_image_the_caller_chooses_the_density():
+    document = universal_vtt(_hamlet(), pixels_per_grid=140)
+    assert document["resolution"]["pixels_per_grid"] == 140
+
+
+def test_a_map_too_large_for_a_tabletop_says_so_rather_than_surprising_anyone():
+    wide = {"type": "FeatureCollection", "features": [
+        _poly("wall", [[0, 0], [800, 0], [800, 600], [0, 600]])]}
+    notes = plan(wide)["notes"]
+    assert notes and "squares" in notes[0]
+    assert "ten-foot grid" in notes[0]
+    # A village-sized map passes without a lecture.
+    assert plan(_hamlet())["notes"] == []
+
+
+def test_foundry_measures_in_pixels_and_marks_its_doors():
+    scene = foundry_scene(_hamlet(), name="Ashford")
+    assert scene["name"] == "Ashford"
+    assert scene["width"] == 40 * DEFAULT_PIXELS_PER_GRID
+    assert scene["height"] == 27 * DEFAULT_PIXELS_PER_GRID
+    assert scene["grid"]["size"] == DEFAULT_PIXELS_PER_GRID
+    assert scene["grid"]["units"] == "ft"
+    assert scene["grid"]["distance"] == pytest.approx(5.0, abs=0.01)
+    doors = [wall for wall in scene["walls"] if wall["door"] == 1]
+    assert len(doors) == 1
+    # Closed rings become segments, so there are more walls than there were
+    # shapes; every one carries four coordinates.
+    assert len(scene["walls"]) > 4
+    assert all(len(wall["c"]) == 4 for wall in scene["walls"])
+
+
+def test_a_metric_table_is_told_it_is_metric_rather_than_given_feet():
+    scene = foundry_scene(_hamlet(), grid="1m")
+    assert scene["grid"]["units"] == "m"
+    assert scene["grid"]["distance"] == pytest.approx(1.0)
+
+
+def test_foundry_scenes_announce_where_they_came_from():
+    scene = foundry_scene(_hamlet())
+    assert scene["flags"]["cartovox"]["generator"] == "cartovox-vtt"
+    assert scene["tokenVision"] is True and scene["globalLight"] is False
+
+
+# --- refusals ---------------------------------------------------------------
+
+def test_geometry_that_is_not_a_feature_collection_is_refused():
+    for bad in ({}, {"type": "Feature"}, {"type": "FeatureCollection"},
+                None, []):
+        with pytest.raises((ValueError, TypeError)):
+            universal_vtt(bad)
+
+
+def test_a_settlement_with_no_shapes_says_so():
+    with pytest.raises(ValueError, match="no geometry"):
+        universal_vtt({"type": "FeatureCollection", "features": []})
+
+
+def test_an_unusable_pixel_density_is_refused():
+    for bad in (2, 4096):
+        with pytest.raises(ValueError, match="between 20 and 512"):
+            universal_vtt(_hamlet(), pixels_per_grid=bad)
+
+
+def test_a_download_is_named_for_the_place_and_the_format():
+    assert filename("Ashford by the Sea", "dd2vtt") == "ashford-by-the-sea.dd2vtt"
+    assert filename("Ashford", "foundry") == "ashford.json"
+    assert filename("", "dd2vtt") == "settlement.dd2vtt"
+    assert filename("???", "dd2vtt") == "settlement.dd2vtt"
+
+
+def test_the_route_offers_both_formats_and_a_plan():
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "studio_routes"
+              / "actions.py").read_text(encoding="utf-8")
+    assert '"/api/vtt-export", post_vtt_export' in source
+    assert '{"dd2vtt", "foundry", "plan"}' in source

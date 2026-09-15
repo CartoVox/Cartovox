@@ -28,6 +28,7 @@ from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
 from world import job_runners
+from world.generation_quality import normalise_tier
 from world.jobs import LIGHT_MEMORY, JobLaunch
 from world.manager import create_world_identity, saved_world_seed
 from world.manifest import load_manifest, read_json
@@ -377,6 +378,9 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
     operations = interpretation.get("operations") or []
     if not isinstance(operations, list):
         raise ValueError("map cleanup operations must be a list")
+    # A fully trimmed margin is 0.0, which is falsy: read it explicitly so
+    # "trim every drop of my ocean" does not silently become "keep it all".
+    margin = interpretation.get("ocean_margin")
     preparation = prepare_generation(
         source_bytes,
         supplied_name,
@@ -392,6 +396,8 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         coverage_fraction=float(interpretation.get(
             "coverage_fraction", 0.68)),
         centre_latitude=float(interpretation.get("centre_latitude", 0.0) or 0.0),
+        ocean_margin=1.0 if margin is None else float(margin),
+        import_rivers=interpretation.get("import_rivers"),
         legend=(interpretation.get("legend")
                 if isinstance(interpretation.get("legend"), list) else []),
         answers=(interpretation.get("answers")
@@ -415,6 +421,19 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "mask_width": int(traced.get("width") or 0),
             "mask_height": int(traced.get("height") or 0),
         }
+    # Rivers read off the author's own picture become author rivers, placed
+    # through the same transform a drawn canvas river goes through, so from
+    # here on generation cannot tell the two apart -- and should not.
+    read_rivers = (preparation["report"].get("map_rivers") or {}).get("rivers")
+    if read_rivers:
+        from world.drawn_rivers import normalise_rivers
+        from world.map_rivers import as_geometry
+        # `rivers` stays the reading in sheet fractions; `placed` is where
+        # those lines land on the world, which is what generation carves.
+        preparation["report"]["map_rivers"]["placed"] = _place_drawn_geometry(
+            {"rivers": normalise_rivers(
+                as_geometry(preparation["report"]["map_rivers"]))},
+            preparation)["rivers"]
     drawn = terrain_upload.get("drawn")
     if isinstance(drawn, dict):
         from world.drawn_rivers import (normalise_cities, normalise_labels,
@@ -439,6 +458,12 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             **({"source_geometry": source_geometry}
                if preparation["report"]["world_completion"]["enabled"] else {}),
             "rivers": rivers,
+            # Whose rivers this world gets. The canvas has already agreed:
+            # the surface it exported carries the drawn valleys only when the
+            # answer is the author's own.
+            "rivers_mode": ("generated"
+                            if str(drawn.get("rivers_mode")) == "generated"
+                            else "author"),
             "labels": labels,
             "realms": realms,
             "cities": cities,
@@ -476,10 +501,20 @@ def _place_drawn_geometry(geometry: dict, preparation: dict) -> dict:
         return geometry
     top, left, bottom, right = placement["placed_bounds_pixels"]
     height, width = placement["canvas_shape"]
+    # Trimming the sheet's ocean margin moves everything drawn on it. Without
+    # this, a river read at the middle of a trimmed sheet lands where the
+    # middle of the *whole* sheet went, which is somewhere out at sea.
+    trim = placement.get("source_trim_box")
+    box = ([float(v) for v in trim] if isinstance(trim, (list, tuple))
+           and len(trim) == 4 else (0.0, 0.0, 1.0, 1.0))
+    span_y = max(box[2] - box[0], 1e-9)
+    span_x = max(box[3] - box[1], 1e-9)
 
     def point(lon: float, lat: float) -> list[float]:
-        return [round((left + (float(lon) + 180) / 360 * (right - left)) / width * 360 - 180, 6),
-                round(90 - (top + (90 - float(lat)) / 180 * (bottom - top)) / height * 180, 6)]
+        fx = ((float(lon) + 180) / 360 - box[1]) / span_x
+        fy = ((90 - float(lat)) / 180 - box[0]) / span_y
+        return [round((left + fx * (right - left)) / width * 360 - 180, 6),
+                round(90 - (top + fy * (bottom - top)) / height * 180, 6)]
 
     output = {}
     for key, rows in geometry.items():
@@ -539,7 +574,9 @@ def _drawn_cover(cover: Any, preparation: dict) -> dict:
             "classes": {k: v for k, v in shares.items() if v > 0}}
 
 
-def post_generate(body: Body, context: Context) -> JsonResponse:
+def post_generate(body: Body, context: Context,
+                  manifest_extras: Mapping[str, Any] | None = None,
+                  ) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
 
     worlds_root = str(_context(context, "worlds_root")())
@@ -558,7 +595,10 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
             {"error": ("Choose at least one atlas sheet type or turn "
                        "Illustrated atlas off")},
             400)
-    quick = bool(body.get("quick", False))
+    try:
+        tier = normalise_tier(body.get("tier") or "full")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
     world_name = body.get("name", "")
     user_overrides = body.get("overrides") or {}
     world_brief = (body.get("brief")
@@ -640,11 +680,11 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
                   if n_over else "")
                + (", from selected deep-time era" if foundation_path else "")
                + (", from confirmed imported map" if terrain else "")
-               + (", quick" if quick else "")
+               + (f", {tier}" if tier != "full" else "")
                + ((f", with {atlas_options['quality']} atlas") if atlas else ""))
     spec = job_runners.GenerationSpec(
         world_id=world_id, out_dir=out_dir, seed=seed, preset=preset,
-        atlas=atlas, atlas_options=atlas_options, quick=quick,
+        atlas=atlas, atlas_options=atlas_options, tier=tier,
         world_name=world_name, user_overrides=user_overrides,
         world_brief=world_brief,
         foundation_history_id=foundation_history_id,
@@ -654,7 +694,8 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
         terrain_source_bytes=terrain["source_bytes"] if terrain else None,
         terrain_source_filename=terrain["source_filename"] if terrain else "",
         terrain_preparation=terrain["preparation"] if terrain else None,
-        nation_brief=nation_brief, tectonic_intent=tectonic_intent)
+        nation_brief=nation_brief, tectonic_intent=tectonic_intent,
+        manifest_extras=dict(manifest_extras) if manifest_extras else None)
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset, first_line=opening,
         first_step="Preparing the simulation…",
@@ -662,6 +703,52 @@ def post_generate(body: Body, context: Context) -> JsonResponse:
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
         started_response={"seed": seed}))
+
+
+def post_example_world(_body: Body, context: Context) -> JsonResponse:
+    """Build the example world, or point at the one that already exists.
+
+    Deliberately not automatic. The build costs a measured minute and a half
+    and about 180 MB of the author's disk, and an app that quietly spends
+    either on first launch has decided something that was not its to decide.
+    """
+    from world.example_world import MANIFEST_KEY, RECIPE, find_example
+    from world.manifest import ensure_manifest, update_manifest
+
+    worlds_root = str(_context(context, "worlds_root")())
+    existing = find_example(worlds_root)
+    if existing is not None:
+        return JsonResponse(
+            {"status": "exists", "world_id": existing,
+             "error": ("This library already has an example world. Delete it "
+                       "first if you want a fresh one.")}, 409)
+
+    # No name override: the simulation names the world, as it does for every
+    # other project, and the recipe is deterministic so it is always the same.
+    response = post_generate(
+        dict(RECIPE), context, manifest_extras={MANIFEST_KEY: True})
+
+    # The runner writes its manifest several seconds in, after the config is
+    # resolved -- long enough that a status read taken straight after this
+    # call would answer "no example here" and offer to build a second one.
+    # Marking it the moment the job is accepted closes that window; the
+    # runner's own `ensure_manifest` merges into this one rather than
+    # replacing it, and `manifest_extras` keeps the marker if this write is
+    # ever lost.
+    world_id = (response.body or {}).get("world_id")
+    if response.status == 200 and world_id:
+        world_dir = os.path.join(worlds_root, str(world_id))
+        try:
+            ensure_manifest(world_dir, world_id=str(world_id),
+                            seed=int(RECIPE["seed"]),
+                            preset=str(RECIPE["preset"]),
+                            project_status="generating")
+            update_manifest(world_dir, {MANIFEST_KEY: True})
+        except OSError:
+            # The marker is an optimisation, not the record of truth. Losing
+            # it here only means the status lags until the runner writes it.
+            pass
+    return response
 
 
 def post_reseed(world_id: str, world_dir: str, body: Body,
@@ -713,12 +800,12 @@ def post_reseed(world_id: str, world_dir: str, body: Body,
                + (f", {n_over} custom setting{'' if n_over == 1 else 's'}"
                   if n_over else "")
                + (", from the confirmed foundation map" if terrain else "")
-               + (", quick" if plan["quick"] else ""))
+               + (f", {plan['tier']}" if plan["tier"] != "full" else ""))
     spec = job_runners.GenerationSpec(
         world_id=new_world_id, out_dir=out_dir, seed=plan["seed"],
         preset=plan["preset"], atlas=plan["atlas"],
         atlas_options=atlas_options,
-        quick=plan["quick"], world_name="",
+        tier=plan["tier"], world_name="",
         user_overrides=plan["overrides"], world_brief=plan["brief"],
         foundation_history_id="", foundation_path="",
         terrain_bytes=terrain["bytes"] if terrain else None,
@@ -820,13 +907,17 @@ def post_erosion_accept(world_id: str, world_dir: str, body: Body,
                           "settings": overrides_for(settings)}))
 
 
-def post_upgrade_resolution(source_world_id: str, source_dir: str, _body: Body,
+def post_upgrade_resolution(source_world_id: str, source_dir: str, body: Body,
                             context: Context) -> JsonResponse:
     from world.resolution_upgrade import resolution_upgrade_plan
 
     worlds_root = str(_context(context, "worlds_root")())
     try:
-        upgrade_plan = resolution_upgrade_plan(source_dir)
+        target_tier = normalise_tier(body.get("tier") or "full")
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    try:
+        upgrade_plan = resolution_upgrade_plan(source_dir, target_tier)
         seed = saved_world_seed(source_dir)
         if seed is None:
             raise ValueError(
@@ -842,11 +933,12 @@ def post_upgrade_resolution(source_world_id: str, source_dir: str, _body: Body,
     target_world_id = create_world_identity(worlds_root)
     target_dir = os.path.join(worlds_root, target_world_id)
     spec = job_runners.ResolutionUpgradeSpec(
-        source_world_id, source_dir, target_world_id, target_dir, seed, preset)
+        source_world_id, source_dir, target_world_id, target_dir, seed, preset,
+        target_tier)
     return _launch(context, JobLaunch(
         world_id=target_world_id, seed=seed, preset=preset,
-        first_line=(f"[   0.0s] rebuilding {source_world_id} at full "
-                    "simulation resolution"),
+        first_line=(f"[   0.0s] rebuilding {source_world_id} at "
+                    f"{target_tier} simulation resolution"),
         first_step="Copying the saved world recipe…",
         runner=lambda handle: job_runners.run_resolution_upgrade(handle, spec),
         kind="resolution_upgrade", cancellable=True, world_dir=target_dir,
@@ -1023,6 +1115,9 @@ WORLD_JOB_ROUTES = (
 GLOBAL_JOB_ROUTES = (
     JobRoute("/api/generate", re.compile(r"^/api/generate$"),
              lambda _world_id, _world_dir, body, context: post_generate(
+                 body, context), requires_world=False),
+    JobRoute("/api/example-world", re.compile(r"^/api/example-world$"),
+             lambda _world_id, _world_dir, body, context: post_example_world(
                  body, context), requires_world=False),
 )
 

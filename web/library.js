@@ -49,18 +49,33 @@
     function renderQuickstartCard() {
       const card = doc?.getElementById('quickstart-card');
       if (!card) return;
-      card.hidden = (state.savedWorlds || []).length > 0;
+      // Someone whose only world is the example has not built one yet, so the
+      // first-world card stays until a world of their own exists. It also
+      // keeps the example reachable from Create once it is ready.
+      card.hidden = (state.savedWorlds || [])
+        .some(world => !world?.manifest?.example_world);
+      doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
     }
 
     function renderArchiveGrid(worlds) {
       if (!elements.archiveGrid) return;
       if (!worlds || worlds.length === 0) {
+        // The one screen a newcomer reaches before deciding whether any of
+        // this is worth their afternoon. The offer belongs here, not only
+        // behind Create's third step.
         elements.archiveGrid.innerHTML = `
           <div class="empty-state">
             <p>Nothing here yet. Find a few candidates in Create, then
                build one — finished worlds are kept here with all their plates.</p>
+            <p>Or look at a finished one first:</p>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-example-world-action>Build the example world</button>
+            <p class="side-note" data-example-world-note aria-live="polite"></p>
           </div>
         `;
+        // The offer was just drawn into fresh markup; ask its owner to fill in
+        // the label and the cost rather than leaving a blank button behind.
+        doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
         return;
       }
 
@@ -76,10 +91,11 @@
           `/api/worlds/${encodedWorldId}/file/01_relief.png?projection=world&caption=0`);
         const fallbackUrl = escapeHtml(
           `/api/worlds/${encodedWorldId}/file/02_biomes.png?projection=world&caption=0`);
-        const pending = ['generating', 'interrupted', 'failed', 'incomplete']
-          .includes(w.project_status);
+        const pending = ['generating', 'editing', 'interrupted', 'failed',
+          'incomplete'].includes(w.project_status);
         const statusLabel = w.project_status === 'generating'
           ? 'Generation in progress'
+          : w.project_status === 'editing' ? 'Rebuilding edits'
           : w.project_status === 'interrupted' ? 'Generation interrupted'
           : w.project_status === 'failed' ? 'Generation failed'
           : w.project_status === 'incomplete' ? 'Incomplete project'
@@ -94,7 +110,7 @@
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">

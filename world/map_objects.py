@@ -67,11 +67,18 @@ DEFAULT = {"kind": "mountain", "name": "Mountain", "x": 50, "y": 50, "size": 2,
            "aspect": 1, "angle": 0, "flip": False, "opacity": 1, "visible": True,
            "locked": False, "stroke": "#493d30", "fill": "#eee0bb", "width": 1.5, "points": [], "asset": "", "texture": "", "group": "", "group_path": [], "group_names": [], "layer": "base",
            "dash": "solid", "shadow": 0, "shadow_blur": 2, "shadow_x": 3, "shadow_y": 3,
-           "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": []}
+           "shadow_color": "#000000", "blur": 0, "blend": "normal", "masks": [], "handles": [],
+           # How tall the thing is, in the scene's own units. Zero means it lies
+           # on the floor. Unlike `shadow`, which is a graphic effect with an
+           # offset the author picks, this is a fact about the object: the
+           # scene's one sun turns every height into a shadow of the right
+           # length in the same direction. See `world/scene_height.py`.
+           "height": 0}
 
 NUMERIC_LIMITS = (("x", 0, 100), ("y", 0, 100), ("size", .25, 100), ("aspect", .25, 4),
                   ("angle", -180, 180), ("opacity", 0, 1), ("width", .25, 40), ("shadow", 0, 1),
-                  ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20))
+                  ("shadow_blur", 0, 20), ("shadow_x", -30, 30), ("shadow_y", -30, 30), ("blur", 0, 20),
+                  ("height", 0, 500))
 IDENTIFIER = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 HEX_COLOR = re.compile(r"#[a-fA-F0-9]{6}")
 MAX_OBJECTS = 1000

@@ -43,6 +43,7 @@
       const ownedListeners = [];
       let initialized = false;
       let manualReturnFocus = null;
+      let settingsView = 'settings';
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -141,6 +142,42 @@
         });
       }
 
+      /* Advanced settings holds two panels that each want the whole column:
+         the map review an import or a drawing lands in, and the settings
+         sheet. Show one at a time. Arriving at the workspace shows the
+         sheet, because that is what its button promises; a map arriving
+         shows the review, because a coastline wants checking first. */
+      function setSettingsView(view) {
+        const wanted = view === 'import' ? 'import' : 'settings';
+        settingsView = wanted;
+        const tab = doc.getElementById?.('tab-settings');
+        tab?.setAttribute?.('data-settings-view', wanted);
+        doc.querySelectorAll?.(
+          '#settings-view-switch [data-settings-view]')?.forEach?.(button => {
+          const selected = button.dataset?.settingsView === wanted;
+          button.classList?.toggle('active', selected);
+          button.setAttribute?.('aria-selected', selected ? 'true' : 'false');
+        });
+        return wanted;
+      }
+
+      /* The switch is only meaningful while there is a map to review; with
+         no import pending the sheet is the whole workspace. */
+      function setSettingsViewsAvailable(available) {
+        doc.getElementById?.('settings-view-switch')
+          ?.classList?.toggle('hidden', !available);
+        if (!available) setSettingsView('settings');
+        return Boolean(available);
+      }
+
+      function setupSettingsViews() {
+        listen(doc.getElementById?.('settings-view-switch'), 'click', event => {
+          const button = event.target?.closest?.('[data-settings-view]');
+          if (!button) return;
+          setSettingsView(button.dataset.settingsView);
+        });
+      }
+
       function switchTab(tabId, options = {}) {
         const btn = doc.querySelector(
           `.tab-btn[data-tab="${tabId}"]`);
@@ -159,6 +196,7 @@
         if (tabId === 'settings') {
           doc.querySelector(
             '.tab-btn[data-tab="explorer"]')?.classList.add('active');
+          setSettingsView(options.view === 'import' ? 'import' : 'settings');
           schedule(renderCapabilityTour, 0);
           return loadSettingsSchema(options.settings || {});
         }
@@ -229,6 +267,7 @@
         initialized = true;
         setupWorldPanel();
         setupTabs();
+        setupSettingsViews();
         setupManual();
         return controller;
       }
@@ -251,6 +290,10 @@
         setupWorldPanel,
         setupTabs,
         switchTab,
+        setSettingsView,
+        setSettingsViewsAvailable,
+        setupSettingsViews,
+        settingsView: () => settingsView,
         openManual: setManualOpen,
         setupManual,
         isInitialized: () => initialized,

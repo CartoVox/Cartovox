@@ -1,0 +1,203 @@
+/* CartoVox example world: the finished world a newcomer can look at.
+
+   Three states, one control. The example is absent until the author asks for
+   it, because building it spends a measured minute and a half and about 180 MB
+   of their disk -- neither of which is ours to spend quietly. While it builds
+   the control reports progress; once it exists the control opens it.
+
+   The server owns the recipe, the cost and the answer to "does one exist"; this
+   module only asks and renders. That keeps the disclosed cost and the recipe in
+   one place rather than two that can drift. */
+(function attachCartoVoxExampleWorld(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.CartoVoxExampleWorld = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function exampleWorldModule() {
+    'use strict';
+
+    /* Slow enough not to matter, fast enough that the button stops lying
+       within a couple of seconds of the build finishing. */
+    const POLL_MS = 3000;
+
+    /* Dispatched on `document` by any view that has just drawn a mount point
+       into fresh markup. */
+    const MOUNT_EVENT = 'cartovox:example-world-mount';
+
+    /* How long after starting a build we keep asking even when the answer is
+       still "absent". Comfortably longer than the few seconds the generator
+       takes to resolve a config and write its first manifest. */
+    const SETTLE_MS = 30000;
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const request = context.fetch;
+      const openWorld = context.openWorld || (() => {});
+      const setTimer = context.setTimeout || (() => 0);
+      const clearTimer = context.clearTimeout || (() => {});
+
+      let timer = 0;
+      let latest = null;
+      let startedAt = 0;
+
+      /* Addressed by attribute rather than by id, because the same offer
+         belongs in more than one place: the Create screen's first-world card,
+         and the empty Library a newcomer actually lands on. Both stay in step
+         because both are rendered from the same answer. */
+      function buttons() {
+        return Array.from(doc.querySelectorAll?.('[data-example-world-action]') || []);
+      }
+
+      function notes() {
+        return Array.from(doc.querySelectorAll?.('[data-example-world-note]') || []);
+      }
+
+      const COPY = {
+        building: {
+          label: 'Building the example world…',
+          note: 'This runs in the background. You can keep working, or watch '
+            + 'it in the generation panel.',
+          disabled: true,
+        },
+        ready: {
+          label: 'Open the example world',
+          note: 'A finished world with its maps, illustrated plates, dossier '
+            + 'and codex. It is an ordinary project: change it, or throw it '
+            + 'away.',
+          disabled: false,
+        },
+        unusable: {
+          label: 'Example world unavailable',
+          note: 'An earlier attempt did not finish. Remove it from the Library '
+            + 'and the offer comes back.',
+          disabled: true,
+        },
+      };
+
+      function render(state) {
+        latest = state || null;
+        let status = state?.status || 'absent';
+        /* We started a build moments ago and the server has not caught up.
+           Reporting "absent" here would invite a second click on work that is
+           already running. */
+        if (status === 'absent' && startedAt
+            && (Date.now() - startedAt) < SETTLE_MS) {
+          status = 'building';
+        }
+        const copy = COPY[status] || {
+          label: 'Build the example world',
+          /* The cost is stated before the click, not after it. */
+          note: state?.cost?.text
+            ? `See what CartoVox produces without designing one first. Takes ${state.cost.text}.`
+            : 'See what CartoVox produces without designing one first.',
+          disabled: false,
+        };
+        buttons().forEach(action => {
+          action.disabled = copy.disabled;
+          action.textContent = copy.label;
+        });
+        notes().forEach(message => { message.textContent = copy.note; });
+      }
+
+      async function refresh() {
+        if (!request) return null;
+        try {
+          const response = await request('/api/example-world');
+          if (!response?.ok) return null;
+          const state = await response.json();
+          render(state);
+          schedule(state);
+          return state;
+        } catch (_error) {
+          /* A library that cannot be read is not worth an error dialog on the
+             Create screen; the control simply keeps its last honest state. */
+          return null;
+        }
+      }
+
+      /* Poll while a build is in flight, and also for a short while after we
+         have started one: the server marks the project as soon as it accepts
+         the job, but a status read can still overtake that write, and a module
+         that stopped asking on a single "absent" would never recover. */
+      function schedule(state) {
+        clearTimer(timer);
+        timer = 0;
+        const settling = startedAt
+          && (Date.now() - startedAt) < SETTLE_MS
+          && state?.status !== 'ready';
+        if (state?.status === 'building' || settling) {
+          timer = setTimer(refresh, POLL_MS);
+        }
+      }
+
+      async function activate() {
+        const state = latest;
+        if (state?.status === 'ready' && state.world_id) {
+          openWorld(state.world_id);
+          return;
+        }
+        if (state?.status === 'building') return;
+        startedAt = Date.now();
+        buttons().forEach(action => {
+          action.disabled = true;
+          action.textContent = 'Starting…';
+        });
+        try {
+          const response = await request('/api/example-world', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          });
+          const body = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            startedAt = 0;
+            await refresh();
+            notes().forEach(message => {
+              message.textContent = body.error
+                || 'The example world could not be started just now.';
+            });
+            return;
+          }
+        } catch (_error) {
+          startedAt = 0;
+          await refresh();
+          notes().forEach(message => {
+            message.textContent =
+              'The example world could not be started just now.';
+          });
+          return;
+        }
+        await refresh();
+      }
+
+      /* One delegated listener rather than one per mount, so a card the
+         Library re-renders keeps working without being re-bound.
+
+         A mount that appears later announces itself with `MOUNT_EVENT`; the
+         module answers from the state it already has, so a re-rendered card is
+         never briefly blank or briefly wrong. */
+      function init() {
+        doc.addEventListener?.('click', event => {
+          const action = event.target?.closest?.('[data-example-world-action]');
+          if (!action) return;
+          event.preventDefault();
+          activate();
+        });
+        doc.addEventListener?.(MOUNT_EVENT, () => {
+          if (latest) render(latest); else refresh();
+        });
+        refresh();
+      }
+
+      function dispose() {
+        clearTimer(timer);
+        timer = 0;
+      }
+
+      return { init, refresh, render, activate, dispose,
+               state: () => latest };
+    }
+
+    return { create, POLL_MS, MOUNT_EVENT, SETTLE_MS };
+  }));

@@ -1,0 +1,304 @@
+"""The welcome, and the explanations a newcomer needs to read it.
+
+Two features that only matter on someone's first hour: the illustrated tour
+that replaced a 1,587-word text modal, and the decision to leave every control's
+explanation standing until the app is familiar.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from conftest import strip_comments
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+TOUR = (WEB / "first-run-tour.js").read_text(encoding="utf-8")
+
+
+def _run(script, module_name="first-run-tour.js", extra=""):
+    module = (WEB / module_name).as_posix()
+    source = textwrap.dedent(f"""
+        const tour = require({json.dumps(module)});
+
+        function node(id) {{
+          const classes = new Set();
+          const listeners = new Map();
+          return {{
+            id, textContent: '', innerHTML: '', disabled: false,
+            focusCount: 0,
+            classList: {{
+              add: name => classes.add(name),
+              remove: name => classes.delete(name),
+              toggle(name, on) {{ if (on) classes.add(name); else classes.delete(name); }},
+              contains: name => classes.has(name),
+            }},
+            attributes: new Map(),
+            setAttribute(name, value) {{ this.attributes.set(name, String(value)); }},
+            getAttribute(name) {{ return this.attributes.get(name) ?? null; }},
+            addEventListener(type, handler) {{
+              const rows = listeners.get(type) || [];
+              rows.push(handler);
+              listeners.set(type, rows);
+            }},
+            fire(type, event) {{
+              for (const handler of [...(listeners.get(type) || [])]) handler(event);
+            }},
+            focus() {{ this.focusCount += 1; }},
+            querySelectorAll: () => [],
+          }};
+        }}
+
+        const ids = ['tour-modal', 'tour-title', 'tour-text', 'tour-figure',
+                     'tour-dots', 'tour-back', 'tour-next', 'tour-skip',
+                     'tour-example', 'tour-example-note'];
+        const nodes = Object.fromEntries(ids.map(id => [id, node(id)]));
+        const docListeners = new Map();
+        const document = {{
+          getElementById: id => nodes[id] || null,
+          activeElement: null,
+          addEventListener(type, handler) {{
+            const rows = docListeners.get(type) || [];
+            rows.push(handler);
+            docListeners.set(type, rows);
+          }},
+          fire(type, event) {{
+            for (const handler of [...(docListeners.get(type) || [])]) handler(event);
+          }},
+        }};
+
+        const records = new Map();
+        const storage = {{
+          getItem: key => (records.has(key) ? records.get(key) : null),
+          setItem: (key, value) => records.set(key, String(value)),
+          removeItem: key => records.delete(key),
+        }};
+
+        /* A click on `target`, reported the way the real listener reads it. */
+        const clickOn = id => nodes['tour-modal'].fire('click', {{
+          target: {{ closest: selector => (
+            selector === `#${{id}}` || (selector === '[data-tour-go]' && id.startsWith('go:'))
+              ? (id.startsWith('go:')
+                 ? {{ getAttribute: () => id.slice(3) }}
+                 : nodes[id])
+              : (selector === '[data-close-tour]' && id === 'close' ? {{}} : null)
+          ) }},
+        }});
+
+        const controller = tour.create({{ document, storage }});
+        {extra}
+        (async () => {{
+        {script}
+        }})();
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True,
+                            text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+# --- the panels themselves --------------------------------------------------
+
+def test_the_tour_is_six_illustrated_panels_not_a_wall_of_text():
+    """The guide it replaced was 1,587 words, 20 paragraphs and zero images."""
+    panels = re.findall(r"id: '([a-z]+)',", TOUR)
+    assert len(panels) == 6, panels
+    # Every panel carries a drawing, and the drawings are inline SVG rather
+    # than screenshots that go stale against a redesign.
+    assert TOUR.count("<svg ") == 6
+    assert TOUR.count('class="tour-art"') == 6
+    assert "<img" not in TOUR
+
+
+def test_every_illustration_is_described_for_a_reader_who_cannot_see_it():
+    labels = re.findall(r'aria-label="([^"]+)"', TOUR)
+    drawings = [label for label in labels if len(label.split()) >= 4]
+    assert len(drawings) >= 6, labels
+    assert all(TOUR.count(f'aria-label="{label}"') >= 1 for label in drawings)
+
+
+def test_no_panel_outstays_a_first_reading():
+    """Two sentences a panel. Someone who wanted an essay has the manual."""
+    texts = re.findall(r"text: '(.+?)',\n\s+art:", TOUR, re.S)
+    assert len(texts) == 6
+    for text in texts:
+        words = len(re.sub(r"['\s+]+", " ", text).split())
+        assert words <= 60, f"{words} words is a paragraph, not a panel"
+
+
+def test_the_manual_is_still_reachable_now_that_it_is_not_the_greeting():
+    # Help, the footer, the composer and the first-world card.
+    assert INDEX.count("data-open-manual") >= 3
+    assert 'id="manual-modal"' in INDEX
+
+
+# --- behaviour --------------------------------------------------------------
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_it_opens_once_for_a_version_and_not_again():
+    result = _run("""
+      const first = controller.offer('0.8.4');
+      controller.setOpen(false);
+      const second = controller.offer('0.8.4');
+      process.stdout.write(JSON.stringify({
+        first, second, seen: records.get(tour.SEEN_KEY) }));
+    """)
+    assert result["first"] is True
+    assert result["second"] is False
+    assert result["seen"] == "0.8.4"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_new_version_earns_a_new_welcome():
+    result = _run("""
+      controller.offer('0.8.4');
+      controller.setOpen(false);
+      process.stdout.write(JSON.stringify({ again: controller.offer('0.9.0') }));
+    """)
+    assert result["again"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_closing_halfway_still_counts_as_seen():
+    """The bug this pins: the handlers are bound before the version is known,
+    so marking it seen under the wrong name reopened the tour every launch."""
+    result = _run("""
+      controller.init();
+      controller.offer('0.8.4');
+      controller.show(2);
+      document.fire('keydown', { key: 'Escape' });
+      process.stdout.write(JSON.stringify({
+        seen: records.get(tour.SEEN_KEY),
+        reopens: controller.offer('0.8.4'),
+        open: controller.isOpen() }));
+    """)
+    assert result["seen"] == "0.8.4"
+    assert result["reopens"] is False
+    assert result["open"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_without_a_version_it_does_not_offer_something_it_cannot_dismiss():
+    result = _run("""
+      process.stdout.write(JSON.stringify({
+        blank: controller.offer(''),
+        missing: controller.offer(undefined),
+        open: controller.isOpen() }));
+    """)
+    assert result["blank"] is False
+    assert result["missing"] is False
+    assert result["open"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_last_panel_hands_over_the_world_instead_of_describing_it():
+    result = _run("""
+      controller.offer('0.8.4');
+      controller.show(5);
+      process.stdout.write(JSON.stringify({
+        title: nodes['tour-title'].textContent,
+        nextHidden: nodes['tour-next'].classList.contains('hidden'),
+        exampleHidden: nodes['tour-example'].classList.contains('hidden'),
+        skipHidden: nodes['tour-skip'].classList.contains('hidden') }));
+    """)
+    assert "already finished" in result["title"]
+    # A "Next" on the last panel would be a button that lies.
+    assert result["nextHidden"] is True
+    assert result["exampleHidden"] is False
+    assert result["skipHidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_example_button_belongs_to_the_module_that_owns_that_world():
+    """The tour never learns whether the world exists; it only gets out of the
+    way once the reader has acted."""
+    assert "data-example-world-action" in INDEX
+    assert "example_world" not in TOUR.lower().replace("example-world.js", "")
+    result = _run("""
+      controller.init();
+      controller.offer('0.8.4');
+      controller.show(5);
+      nodes['tour-modal'].fire('click', { target: {
+        closest: selector => selector === '[data-example-world-action]'
+          ? nodes['tour-example'] : null } });
+      process.stdout.write(JSON.stringify({ open: controller.isOpen() }));
+    """)
+    assert result["open"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_arrow_keys_walk_the_panels_and_stop_at_the_ends():
+    result = _run("""
+      controller.init();
+      controller.offer('0.8.4');
+      const seen = [];
+      document.fire('keydown', { key: 'ArrowLeft' });
+      seen.push(controller.at());
+      for (let step = 0; step < 7; step += 1) {
+        document.fire('keydown', { key: 'ArrowRight' });
+      }
+      seen.push(controller.at());
+      process.stdout.write(JSON.stringify({ seen }));
+    """)
+    # Clamped at both ends rather than wrapping or running off.
+    assert result["seen"] == [0, 5]
+
+
+# --- explanations that stand while the app is new ---------------------------
+
+HINTS = (WEB / "ui-hints.js").read_text(encoding="utf-8")
+SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
+
+
+def test_the_explanations_preference_is_a_published_choice_not_a_constant():
+    assert "'appearance.explanations': EXPLANATIONS" in SETTINGS
+    assert "['auto', 'always', 'folded']" in SETTINGS
+    # The first paint must agree with the module, or the notes flash.
+    assert "data-explanations" in INDEX
+    assert "data-explanations" in SETTINGS
+
+
+def test_the_preference_is_reachable_without_reading_the_source():
+    assert 'name="explanations"' in INDEX
+    for value in ("auto", "always", "folded"):
+        assert f'name="explanations" value="{value}"' in INDEX
+
+
+def test_the_notes_stand_by_default_and_fold_once_the_app_is_familiar():
+    """`auto` is the default, so a newcomer sees the explanations standing."""
+    assert "explanations: 'auto'," in SETTINGS
+    assert "const OPEN_SESSIONS = 5;" in HINTS
+    # Resolved against a count the module keeps itself.
+    assert "sessions > OPEN_SESSIONS" in HINTS
+
+
+def test_an_explicit_choice_is_not_overridden_by_the_session_count():
+    block = HINTS[HINTS.index("function shouldFold()"):]
+    block = block[:block.index("\n    }")]
+    assert "if (choice === 'always') return false;" in block
+    assert "if (choice === 'folded') return true;" in block
+
+
+def test_changing_the_preference_moves_the_page_rather_than_the_next_launch():
+    assert "PREFERENCES_EVENT, onPreferences" in HINTS
+    assert "atlas:preferences-changed" in HINTS
+
+
+def test_the_session_count_is_written_where_the_key_contract_can_see_it():
+    """`keep?.getItem(...)` is invisible to the storage-key scanner in
+    `test_app_settings.py`, so a key nobody had classified would have slipped
+    through. Checked against the code, not the comment explaining the rule."""
+    code = strip_comments(HINTS)
+    assert "keep.getItem(SESSION_KEY)" in code
+    assert "keep.setItem(SESSION_KEY" in code
+    assert "?.getItem" not in code
+    assert "?.setItem" not in code

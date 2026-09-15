@@ -49,11 +49,15 @@ def _run_workflow(source: str):
 def test_action_copy_names_the_three_honest_run_shapes():
     result = _run_workflow("""
         process.stdout.write(JSON.stringify({
-          quick: workflow.actionModel({atlas: false, quick: true}),
-          full: workflow.actionModel({atlas: false, quick: false}),
-          atlas: workflow.actionModel({atlas: true, quick: false}),
+          sketch: workflow.actionModel({atlas: false, tier: 'sketch'}),
+          quick: workflow.actionModel({atlas: false, tier: 'quick'}),
+          full: workflow.actionModel({atlas: false, tier: 'full'}),
+          atlas: workflow.actionModel({atlas: true, tier: 'full'}),
         }));
     """)
+    assert result["sketch"]["label"] == "Create Sketch world"
+    assert result["sketch"]["consequence"].startswith("Saved quarter-resolution")
+    assert "30.5 seconds" in result["sketch"]["note"]
     assert result["quick"]["label"] == "Create Quick world"
     assert result["quick"]["consequence"].startswith("Saved half-resolution")
     assert "63 seconds" in result["quick"]["note"]
@@ -95,8 +99,8 @@ def test_non_atlas_purpose_defaults_to_quick_and_atlas_purpose_does_not():
         }));
     """)
     assert result == {
-        "writing": {"atlas": False, "quick": True},
-        "atlas": {"atlas": True, "quick": False},
+        "writing": {"atlas": False, "tier": "quick"},
+        "atlas": {"atlas": True, "tier": "full"},
     }
 
 
@@ -178,14 +182,14 @@ def test_resolved_controls_do_not_overwrite_a_saved_quick_choice_on_restore():
     result = _run_workflow("""
         process.stdout.write(JSON.stringify({
           fresh: workflow.resolvedControls({atlas: false}),
-          explicit: workflow.resolvedControls({atlas: true, quick: true}),
+          explicit: workflow.resolvedControls({atlas: true, tier: 'sketch'}),
           restored: workflow.resolvedControls({atlas: false}, {silent: true}),
         }));
     """)
     assert result == {
-        "fresh": {"atlas": False, "quick": True},
-        "explicit": {"atlas": True, "quick": True},
-        "restored": {"atlas": False, "quick": None},
+        "fresh": {"atlas": False, "tier": "quick"},
+        "explicit": {"atlas": True, "tier": "sketch"},
+        "restored": {"atlas": False, "tier": None},
     }
 
 

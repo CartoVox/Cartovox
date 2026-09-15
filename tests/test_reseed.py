@@ -79,7 +79,7 @@ def _saved_world(world_dir, *, seed=4471, story_seed=-1, with_terrain=True,
                     name="Tapurangi", brief=brief)
     record_revision(world_dir, kind="generation", label="Initial generation",
                     brief=brief, extra={
-                        "atlas": False, "quick": True,
+                        "atlas": False, "tier": "quick",
                         "atlas_options": {"quality": "draft", "label_output": "named",
                                           "label_profile": "quiet", "lake_profile": "major",
                                           "include_world": True, "include_continents": False,
@@ -118,7 +118,7 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn("story_seed", plan["overrides"])
         self.assertEqual(plan["overrides"]["relief_scale"], 1.3)
         self.assertEqual(plan["preset"], "inland_sea")
-        self.assertTrue(plan["quick"])
+        self.assertEqual(plan["tier"], "quick")
         self.assertEqual(plan["brief"]["thesis"], "Rival shores.")
         self.assertIn("the coastline you confirmed and the cover you painted",
                       plan["keeps"])
@@ -345,7 +345,7 @@ def test_generation_runner_uses_effective_config_without_applying_quick_twice(tm
     assert error is None
     spec = GenerationSpec(
         world_id='new', out_dir=str(tmp_path / 'new'), seed=99, preset='balanced',
-        atlas=False, atlas_options=options, quick=True, world_name='',
+        atlas=False, atlas_options=options, tier="quick", world_name='',
         user_overrides={'relief_scale': 1.3}, world_brief={'topology': {'archetype': 'inland_sea'}},
         foundation_history_id='', foundation_path='', terrain_bytes=None,
         terrain_filename='', terrain_source_bytes=None, terrain_source_filename='',

@@ -12,16 +12,50 @@ from unittest.mock import patch
 import numpy as np
 
 import studio
-from world import jobs
+from world import job_runners, jobs
 from world.jobs import (
     GenerationCancelled, JobLaunch, JobRegistry, MemoryGate, classify_failure,
     explain_interrupted_job, output_state, read_checkpoint,
 )
-from world.manifest import ensure_manifest, load_manifest
+from world.manifest import ensure_manifest, load_manifest, update_manifest
 
 
 def _registry() -> JobRegistry:
     return JobRegistry("test", gate=MemoryGate())
+
+
+class _StubHandle:
+    """The parts of ``JobHandle`` a rebuild runner actually calls."""
+
+    def __init__(self):
+        self.completed = False
+        self.failed = None
+        self.cancelled_with = None
+        self.logs = []
+
+    def log(self, *_args, **_kwargs):
+        pass
+
+    def progress(self, *_args, **_kwargs):
+        pass
+
+    def cancel(self):
+        pass
+
+    def protect(self, _message):
+        pass
+
+    def append_logs(self, lines):
+        self.logs.extend(lines)
+
+    def complete(self, *_args, **_kwargs):
+        self.completed = True
+
+    def fail(self, exc, *_args, **_kwargs):
+        self.failed = exc
+
+    def cancelled(self, exc, *_args, **_kwargs):
+        self.cancelled_with = exc
 
 
 def test_finished_job_card_retains_atlas_completeness_without_the_full_output():
@@ -291,6 +325,104 @@ def test_interrupted_generation_is_explained_from_its_checkpoint(tmp_path):
     job["status"] = "completed"
     checkpoint.write(job, force=True)
     assert explain_interrupted_job(str(world)) is None
+
+
+def _resimulate_world(tmp_path, world_id="world_edit"):
+    root = tmp_path / "worlds"
+    world = root / world_id
+    world.mkdir(parents=True)
+    ensure_manifest(str(world), world_id=world_id, seed=5,
+                    project_status="completed")
+    update_manifest(str(world), {"active_revision": "rev-1"})
+    return root, world
+
+
+def _resimulate_spec(world_id, world):
+    return job_runners.ResimulateSpec(
+        world_id=world_id, world_dir=str(world), seed=5, preset="balanced",
+        overrides={}, override_strategy="append")
+
+
+def test_a_rebuild_marks_the_world_editing_and_restores_it_when_it_finishes(
+        tmp_path):
+    _root, world = _resimulate_world(tmp_path)
+    seen = []
+
+    def fake_resimulate(*_args, **kwargs):
+        seen.append(load_manifest(str(world))["project_status"])
+        kwargs["commit_callback"]()
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", fake_resimulate), \
+            patch("world.job_runners.record_revision"), \
+            patch("world.diff.diff_world", lambda _dir: ""):
+        job_runners.run_resimulate(
+            handle, _resimulate_spec("world_edit", world))
+
+    # The Library must not call a half-rewritten world ready.
+    assert seen == ["editing"]
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert handle.completed is True
+
+
+def test_a_rebuild_that_fails_before_its_commit_leaves_the_world_untouched(
+        tmp_path):
+    _root, world = _resimulate_world(tmp_path, "world_early")
+
+    def fail_early(*_args, **_kwargs):
+        raise RuntimeError("stage blew up before writing anything")
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", fail_early):
+        job_runners.run_resimulate(
+            handle, _resimulate_spec("world_early", world))
+
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert handle.failed is not None
+
+
+def test_a_rebuild_that_fails_after_its_commit_is_reported_incomplete(tmp_path):
+    _root, world = _resimulate_world(tmp_path, "world_late")
+
+    def fail_after_commit(*_args, **kwargs):
+        kwargs["commit_callback"]()
+        raise RuntimeError("the maps never finished")
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", fail_after_commit):
+        job_runners.run_resimulate(
+            handle, _resimulate_spec("world_late", world))
+
+    # The archive holds rebuilt fields that no revision describes.
+    assert load_manifest(str(world))["project_status"] == "incomplete"
+    assert handle.failed is not None
+
+
+def test_a_rebuild_abandoned_by_a_force_quit_is_reconciled_on_next_start(
+        tmp_path):
+    root, world = _resimulate_world(tmp_path, "world_killed")
+    update_manifest(str(world), {"project_status": "editing"})
+
+    with patch("world.paths.worlds_root", lambda: root):
+        changed = studio._reconcile_interrupted_generations()
+
+    # It kept a committed revision, so the previous world is still usable.
+    assert changed == [{"world_id": "world_killed", "status": "completed"}]
+    assert load_manifest(str(world))["project_status"] == "completed"
+
+
+def test_a_rebuild_abandoned_without_any_revision_is_reconciled_incomplete(
+        tmp_path):
+    root = tmp_path / "worlds"
+    world = root / "world_norev"
+    world.mkdir(parents=True)
+    ensure_manifest(str(world), world_id="world_norev", seed=5,
+                    project_status="editing")
+
+    with patch("world.paths.worlds_root", lambda: root):
+        changed = studio._reconcile_interrupted_generations()
+
+    assert changed == [{"world_id": "world_norev", "status": "incomplete"}]
 
 
 def test_studio_keeps_its_compatibility_aliases_on_the_shared_registry():

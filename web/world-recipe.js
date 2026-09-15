@@ -66,7 +66,8 @@
           ? 'the hand-drawn foundation (you confirm its coastline again)'
           : 'the imported foundation map (you confirm its coastline again)');
       }
-      parts.push(summary.quick ? 'Quick output' : 'full output');
+      parts.push((summary.tier === 'sketch' ? 'Sketch output'
+        : summary.tier === 'quick' ? 'Quick output' : 'full output'));
       const last = parts.pop();
       const list = parts.length ? `${parts.join(', ')} and ${last}` : last;
       return `Loads ${list} onto the Create sheet. ${includeSeed && Number.isInteger(summary.seed)
@@ -190,7 +191,7 @@
           hooks.clearTerrainImport?.();
         }
         hooks.applyGenerationOptions?.({
-          quick: recipe.quick, atlas: recipe.atlas,
+          tier: recipe.tier, atlas: recipe.atlas,
           atlas_options: recipe.atlas_options,
         });
         hooks.updateOverrideCount?.();

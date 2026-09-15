@@ -148,6 +148,21 @@
         ? document.getElementById(id) : null;
     }
 
+    /* Setting innerHTML replaces every node inside it, which throws away
+       the caret in a field, the row under the pointer, whatever had focus
+       and the choice in a select. A save or a keystroke redraws these lists
+       whether or not anything in them moved, and most of the time the
+       markup is exactly what is already on screen — so write it only when
+       it differs from what this editor last wrote there. */
+    const lastHtml = typeof WeakMap === 'function' ? new WeakMap() : null;
+    function setHtml(node, html) {
+      if (!node) return false;
+      if (lastHtml && lastHtml.get(node) === html) return false;
+      if (lastHtml) lastHtml.set(node, html);
+      node.innerHTML = html;
+      return true;
+    }
+
     const ids = Object.freeze({
       bookSelect: 'manuscript-book-select',
       newBook: 'manuscript-new-book',
@@ -302,7 +317,7 @@
     /* Every part registers its functions here and calls its neighbours
        through it; the controller adds render and the text-change entry. */
     const hub = {};
-    const ctx = { view, linkMenu, editor, ids, hub, deps, el, listen };
+    const ctx = { view, linkMenu, editor, ids, hub, deps, el, listen, setHtml };
 
     const store = Store.create(ctx);
     const surface = Surface.create(ctx);
@@ -343,9 +358,10 @@
       words.textContent = target
         ? `${formatWords(count)} of ${target.toLocaleString()}`
         : formatWords(count);
-      const line = insights.chapterStatusLine();
-      if (line) words.title = line;
-      else words.removeAttribute?.('title');
+      // An empty title, not a removed one: the hint layer already took the
+      // attribute away when it made the tooltip, so removing it again would
+      // leave the previous chapter's figures on screen.
+      words.title = insights.chapterStatusLine() || '';
       const session = el(ids.session);
       if (session) {
         const change = count - Number(view.sessionStartWords || 0);

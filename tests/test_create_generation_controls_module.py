@@ -40,7 +40,15 @@ def _run(script):
             focus(){{this.focusCount+=1;}},
           }};
         }}
-        const ids=['header-quick','header-atlas','header-atlas-quality',
+        /* The tier is a radio group, so it is addressed by name rather than
+           by id, exactly as the real markup is. */
+        const tierRadios=['sketch','quick','full'].map(value=>{{
+          const radio=node(`header-tier-${{value}}`);radio.value=value;return radio;}});
+        const setTier=value=>tierRadios.forEach(
+          radio=>{{radio.checked=radio.value===value;}});
+        const currentTier=()=>tierRadios.find(radio=>radio.checked)?.value||'';
+        setTier('full');
+        const ids=['header-atlas','header-atlas-quality',
           'header-atlas-label-output','header-atlas-label-profile',
           'header-lake-display-profile','header-atlas-world',
           'header-atlas-continents','header-atlas-regions',
@@ -48,12 +56,20 @@ def _run(script):
           'create-contract-inputs','brief-thesis','brief-must-have','brief-avoid',
           'btn-settings-generate','create-primary-note',
           'create-generate-consequence','create-output-summary',
-          'candidate-preview-generate'];
+          'candidate-preview-generate','create-foundation-map',
+          'create-foundation-name','create-foundation-state',
+          'btn-create-review-map','btn-create-remove-map'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const mapOption=node('map-option');
         const candidate=node('candidate-generate');
         const document={{getElementById:id=>controls[id]||null,
+          querySelector(selector){{
+            if(selector==='input[name="header-tier"]:checked'){{
+              return tierRadios.find(radio=>radio.checked)||null;}}
+            return null;
+          }},
           querySelectorAll(selector){{
+            if(selector==='input[name="header-tier"]') return tierRadios;
             if(selector.includes('.candidate-generate')) return [candidate,
               controls['candidate-preview-generate']];
             if(selector.includes('#header-map-options')) return [mapOption,
@@ -84,7 +100,7 @@ def _run(script):
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact():
     result = _run("""
-      records.set(createControls.STORAGE_KEY,JSON.stringify({quick:true,atlas:false,
+      records.set(createControls.STORAGE_KEY,JSON.stringify({tier:'quick',atlas:false,
         atlasQuality:'draft',atlasLabelOutput:'unlabelled',
         atlasVillageDensity:0.9,lakeDisplayProfile:'major',atlasWorld:true,
         atlasContinents:false,atlasRegions:true}));
@@ -100,7 +116,7 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
       const model=controller.syncAction();
       const saved=JSON.parse(records.get(createControls.STORAGE_KEY));
       process.stdout.write(JSON.stringify({restored,model,saved,
-        quick:controls['header-quick'].checked,atlas:controls['header-atlas'].checked,
+        tier:currentTier(),atlas:controls['header-atlas'].checked,
         profile:controls['header-atlas-label-profile'].value,
         profileDisabled:controls['header-atlas-label-profile'].disabled,
         detailHidden:controls['header-atlas-label-detail'].hidden,
@@ -121,7 +137,7 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
         "lake_profile": "major",
         "projection": "equal-earth",
     }
-    assert result["quick"] is True
+    assert result["tier"] == "quick"
     assert result["atlas"] is False
     assert result["profile"] == "reference"
     assert result["profileDisabled"] is True
@@ -142,9 +158,63 @@ def test_preferences_migrate_without_losing_options_and_contract_copy_is_exact()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_create_names_the_attached_foundation_map_and_can_send_it_away():
+    """An imported or drawn map is an input, so Create states it like one.
+
+    It outlives the run it was brought in for and replaces the geography of
+    every later world built from this sheet. While it was invisible here,
+    "Generate" either rebuilt the same imported world or refused to run, and
+    neither outcome said why.
+    """
+    result = _run("""
+      const calls={review:0,remove:0};
+      const state={activePreset:'balanced',settingsValues:{},settingsBaseline:{},
+        terrainImportUpload:{name:'coast.png',interpretation:{confirmed:false}}};
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow,reviewImportMap:()=>calls.review++,
+        removeImportMap:()=>calls.remove++});
+      controller.init();
+      controller.renderContract();
+      const waiting={hidden:controls['create-foundation-map'].hidden,
+        name:controls['create-foundation-name'].textContent,
+        state:controls['create-foundation-state'].textContent,
+        review:controls['create-foundation-map'].classList.contains('needs-review'),
+        contract:controls['create-contract-inputs'].textContent};
+      state.terrainImportUpload.interpretation.confirmed=true;
+      controller.renderContract();
+      const confirmed={state:controls['create-foundation-state'].textContent,
+        review:controls['create-foundation-map'].classList.contains('needs-review'),
+        contract:controls['create-contract-inputs'].textContent};
+      controls['btn-create-review-map'].dispatch('click');
+      controls['btn-create-remove-map'].dispatch('click');
+      state.terrainImportUpload=null;
+      controller.renderContract();
+      process.stdout.write(JSON.stringify({waiting,confirmed,calls,
+        model:controller.foundationMapModel(),
+        hidden:controls['create-foundation-map'].hidden,
+        contract:controls['create-contract-inputs'].textContent}));
+    """)
+    assert result["waiting"]["hidden"] is False
+    assert result["waiting"]["name"] == "coast.png"
+    assert "not confirmed" in result["waiting"]["state"]
+    assert result["waiting"]["review"] is True
+    assert "imported map coast.png · not confirmed" in result["waiting"]["contract"]
+
+    assert "replaces generated geography" in result["confirmed"]["state"]
+    assert result["confirmed"]["review"] is False
+    assert result["confirmed"]["contract"].endswith("imported map coast.png")
+
+    assert result["calls"] == {"review": 1, "remove": 1}
+    # Removed, the sheet says nothing about a map, because there is none.
+    assert result["model"] is None
+    assert result["hidden"] is True
+    assert "map" not in result["contract"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_reset_preferences_returns_every_create_output_option_to_default():
     result = _run("""
-      controls['header-quick'].checked=true;controls['header-atlas'].checked=false;
+      setTier('quick');controls['header-atlas'].checked=false;
       controls['header-atlas-quality'].value='draft';
       controls['header-atlas-label-output'].value='unlabelled';
       controls['header-atlas-label-profile'].value='reference';
@@ -157,11 +227,11 @@ def test_reset_preferences_returns_every_create_output_option_to_default():
         workflow:createWorkflow});
       const defaults=controller.resetPreferences();
       process.stdout.write(JSON.stringify({defaults,
-        quick:controls['header-quick'].checked,
+        tier:currentTier(),
         atlas:controls['header-atlas'].checked,
         saved:JSON.parse(records.get(createControls.STORAGE_KEY))}));
     """)
-    assert result["quick"] is False
+    assert result["tier"] == "full"
     assert result["atlas"] is True
     assert result["defaults"] == {
         "quality": "publication",
@@ -173,7 +243,7 @@ def test_reset_preferences_returns_every_create_output_option_to_default():
         "lake_profile": "balanced",
         "projection": "equal-earth",
     }
-    assert result["saved"]["quick"] is False
+    assert result["saved"]["tier"] == "full"
     assert result["saved"]["atlas"] is True
 
 

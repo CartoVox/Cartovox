@@ -587,6 +587,9 @@ class InspectTests(unittest.TestCase):
             "tools_used": ["land", "raise", "water"], "starter_seed": 4471,
             "land_share": 0.39,
             "rivers": [{"points": [[-20.0, 30.0], [-10.0, 25.5], [0.0, 20.0]]}],
+            # A drawing that did not say otherwise keeps its own rivers: the
+            # canvas already carved their valleys into the surface it sent.
+            "rivers_mode": "author",
             "labels": [{"text": "Ashford", "kind": "place",
                         "lon": -30.25, "lat": 12.5}],
             "realms": [], "cities": [], "roads": [], "cover": None,

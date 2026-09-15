@@ -119,7 +119,7 @@ def list_config(cfg):
 def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                 progress_callback=None, cancel_callback=None,
                 atlas_plan=None, atlas_stop_callback=None,
-                prepare_deferred_atlas=False):
+                prepare_deferred_atlas=False, preview_callback=None):
     """
     Run full world generation pipeline for a given configuration.
     Returns the stats dictionary.
@@ -139,13 +139,14 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                             log_callback=log_callback, progress_callback=progress_callback,
                             cancel_callback=cancel_callback, atlas_plan=atlas_plan,
                             atlas_stop_callback=atlas_stop_callback,
-                            prepare_deferred_atlas=prepare_deferred_atlas)
+                            prepare_deferred_atlas=prepare_deferred_atlas,
+                            preview_callback=preview_callback)
 
 
 def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                  progress_callback=None, cancel_callback=None,
                  atlas_plan=None, atlas_stop_callback=None,
-                 prepare_deferred_atlas=False):
+                 prepare_deferred_atlas=False, preview_callback=None):
     os.makedirs(cfg.out_dir, exist_ok=True)
     t_start = time.time()
 
@@ -158,6 +159,10 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
                     cancel_check=cancel_callback)
 
     step, build_timings = build_reporters(prog, t_start, log_callback)
+    # Drawing a world while it is still being built changes nothing about the
+    # build: the frames are read from fields the pipeline had already computed.
+    from world.live_preview import emitter as _preview_emitter
+    emit_preview = _preview_emitter(cfg.out_dir, preview_callback)
 
     step(f"seed {cfg.seed} — grid {cfg.width}x{cfg.height} "
          f"({cfg.width * cfg.height / 1e6:.2f}M cells)")
@@ -235,6 +240,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
 
     step(f"  land {grid.cell_area_km2[land].sum() / grid.total_area_km2:.1%}, "
          f"relief {elev.min():.0f} m to {elev.max():.0f} m")
+    # The first moment there is a world to look at, rather than a bar.
+    emit_preview("relief", grid=grid, elevation=elev, land=land)
 
     # ---- 2. climate ---------------------------------------------------
     step("climate: insolation, pressure, winds, currents, moisture transport",
@@ -269,6 +276,23 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # ---- 3. hydrology -------------------------------------------------
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
+    if terrain_import is not None:
+        # The author's own rivers, drawn or read off their map, cut into the
+        # surface as descending channels before anything solves on it. The
+        # solver is not told where water goes; the ground is.
+        from world.author_rivers import (author_rivers_from_recipe,
+                                         force_channels, forced_rivers)
+        _author_rivers = forced_rivers(author_rivers_from_recipe(cfg.out_dir))
+        if _author_rivers:
+            _forced = force_channels(
+                elev, land, _author_rivers,
+                sea_level_m=float(cfg.sea_level_m),
+                within=getattr(terrain_import, "coverage", None))
+            terrain_import.report["forced_rivers"] = _forced
+            if _forced["forced"]:
+                step(f"  author rivers forced: {_forced['count']} lines cut "
+                     f"into {_forced['cells']} channel cells, "
+                     f"mean {_forced['mean_cut_m']:.0f} m deep")
     hyd = Hydrology(
         grid, cfg, elev, land, clim.precip_annual, clim.temp_annual,
         climate=clim, glaciation=glacial, tectonics=tec)
@@ -321,6 +345,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     step(f"  deserts {_desert_area / max(_land_area, 1.0):.0%} of land, "
          f"drylands {_dry_area / max(_land_area, 1.0):.0%} "
          f"(planetary rainfall {cfg.global_mean_precip_mm:.0f} mm)")
+    emit_preview("biomes", biome_id=biome_id, land=land)
 
     step("surface geology: bedrock, soil depth, fertility and rockiness")
     surface = SurfaceGeology(
@@ -1109,6 +1134,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     stats["build_seconds"] = round(_seconds, 1)
     try:
         from world.build_history import record as record_build, directory_size
+        from world.generation_quality import tier_for_grid
         _atlas_requested = bool(atlas_enabled or atlas_region)
         _atlas_selection = {
             "world": bool((atlas_plan or {}).get("include_world", True)),
@@ -1118,7 +1144,7 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         }
         record_build(_seconds,
                      phases=(stats.get("build_timings") or {}).get("phases"),
-                     quick=bool(cfg.width <= 720),
+                     tier=tier_for_grid(cfg.width),
                      atlas=_atlas_requested,
                      width=int(cfg.width), height=int(cfg.height),
                      samples_per_year=int(

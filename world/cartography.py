@@ -259,11 +259,23 @@ SHOWCASE_CORRECTION_AREA_IDS = tuple(item["id"] for item in SHOWCASE_CORRECTION_
 DEFAULTS = {
     "art_direction": "custom", "map_style": "world", "filter": "none", "ocean_bands": 0,
     "contour_interval": 500, "graticule_step": 30, "scale_unit": "km",
+    # Cast shadow and sky openness over the hillshade. Off by default: it
+    # changes every existing sheet's relief, and a saved render must not move
+    # because the renderer learned something new.
+    "relief_depth": "off", "relief_depth_strength": 1.0,
     "settlement_density": 1,
     "layer_styles": {}, "page_labels": [], "label_edits": {"world": "", "items": []},
     "label_layout": {"density": "balanced"}, "objects": [], "assets": [], "scene": {},
     "reference": None, "showcase_review": None,
     "lighting": {"enabled": False, "darkness": .45, "shade": "#172033", "lights": []},
+    # The sun a local scene's own heights stand in, as opposed to the lamps in
+    # `lighting`. Off by default, and with no shape given a height it would
+    # draw nothing anyway. Written out in full, like `lighting` beside it: the
+    # browser reads these defaults straight into its composition snapshot, and
+    # a default that is not already the cleaned shape makes every sheet read as
+    # unsaved the moment Render Studio opens it.
+    "scene_sun": {"enabled": False, "azimuth": 315.0, "altitude": 40.0,
+                  "strength": .7, "quality": "full", "shade": "#1b1a17"},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
                        "opacity": 1, "blend": "normal", "masks": []}],
 }
@@ -383,6 +395,11 @@ def clean_appearance(value, layer_ids):
         raise ValueError("unknown map filter")
     if result["scale_unit"] not in ("km", "mi", "nmi"):
         raise ValueError("unknown scale unit")
+    from .relief_depth import QUALITY as RELIEF_DEPTH_QUALITY
+    if result["relief_depth"] not in RELIEF_DEPTH_QUALITY:
+        raise ValueError("unknown relief depth")
+    result["relief_depth_strength"] = _number(
+        result["relief_depth_strength"], 0.0, 1.0, "relief_depth_strength")
     for key, low, high in (("ocean_bands", 0, 24), ("contour_interval", 100, 5000),
                            ("graticule_step", 5, 90), ("settlement_density", .25, 2)):
         result[key] = _number(result[key], low, high, key)
@@ -427,6 +444,8 @@ def clean_appearance(value, layer_ids):
     result["reference"] = clean_reference(result["reference"])
     from .map_lighting import clean as clean_lighting
     result["lighting"] = clean_lighting(result["lighting"])
+    from .scene_height import clean as clean_scene_sun
+    result["scene_sun"] = clean_scene_sun(result["scene_sun"])
     result["label_layout"] = clean_label_layout(result["label_layout"])
     result["label_edits"] = clean_label_edits(result["label_edits"])
     result["showcase_review"] = clean_showcase_review(result["showcase_review"])
