@@ -2643,8 +2643,8 @@
                     </div>
                     <button id="btn-scene-apply" type="button" class="btn btn-ghost btn-sm">Apply scene settings</button>
                     <p id="render-scene-status" class="side-note" role="status"></p>
-                    <fieldset class="render-scene-sun">
-                      <legend>Height and shadow</legend>
+                    <details class="render-scene-sun">
+                      <summary>Height and shadow</summary>
                       <p class="side-note">Give shapes a height and they cast shadows from one sun, so a standing tower and a collapsed wall tell themselves apart. Heights are yours, not measured: a shape twice as tall throws a shadow twice as long. Nothing is tilted — every footprint stays on the square it is on.</p>
                       <label><input id="render-scene-sun-enabled" type="checkbox"> Height and shadow</label>
                       <div class="render-row">
@@ -2655,7 +2655,7 @@
                         <label>Shadow colour <input id="render-scene-sun-shade" type="color"></label>
                       </div>
                       <p id="render-scene-sun-status" class="side-note" role="status"></p>
-                    </fieldset>
+                    </details>
                   </details>
                   <details class="render-art-library">
                     <summary>Custom art library</summary>
