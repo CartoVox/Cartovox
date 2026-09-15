@@ -210,7 +210,7 @@ def test_saved_render_terminals_keep_their_identity_and_actual_completeness(kind
     """)
     assert result['title'] == title
     assert result['destination'] == 'atlas'
-    assert result['button'] == 'View in CartoVox'
+    assert result['button'] == 'View in Atlas'
     assert result['docks'][0]['kind'] == kind
     assert result['opened'] == []  # Saved rendering does not force Map navigation.
     if status == 'completed':
