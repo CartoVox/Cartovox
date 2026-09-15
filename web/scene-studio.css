@@ -96,7 +96,15 @@
    inventory behind five plain-language contexts. Existing controls are moved
    here by scene-workspace.js; there is only one editable copy of every field. */
 .scene-authoring-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,370px); gap:14px; align-items:start; margin:12px 0; }
-.scene-canvas-column { min-width:0; display:grid; gap:10px; }
+/* The canvas column is pinned to the window and lays its children out as a
+   column of fixed-height rows around one flexible drawing. Every row therefore
+   owns its band: the action bar cannot be painted over the drawing, and the
+   drawing cannot grow under the bar, however far down the page the column
+   begins or whatever is added above or below it. Sizing the drawing against
+   100vh alone cannot do this — the offset between the window and the column is
+   page content, so it is neither constant nor knowable in advance. */
+.scene-canvas-column { min-width:0; display:flex; flex-direction:column; gap:10px; position:sticky; top:12px; max-height:calc(100vh - 24px); }
+.scene-canvas-column > * { flex:none; }
 .scene-tool-rail { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg-sunken); }
 .scene-tool-button, .scene-inspector-tab { min-width:0; border:1px solid var(--line); border-radius:6px; background:var(--bg-panel); color:var(--ink); cursor:pointer; font:inherit; }
 .scene-tool-button { min-height:42px; padding:6px 8px; font-size:.82rem; font-weight:650; }
@@ -105,8 +113,8 @@
 .scene-canvas-column > .render-row { display:grid; grid-template-columns:minmax(180px,1fr) minmax(180px,1fr); gap:10px; margin:0; padding:10px; border:1px solid var(--line); border-radius:8px; }
 .scene-canvas-column > .render-row > label { display:grid; gap:5px; }
 .scene-canvas-column #scene-tool-help { min-height:1.4em; margin:0; }
-.scene-canvas-column #render-object-viewport { max-height:calc(100vh - 260px); min-height:320px; margin:0; background:var(--bg-sunken); }
-.scene-canvas-actions { position:sticky; bottom:8px; z-index:3; align-items:center; padding:8px; margin:0 !important; border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb,var(--bg-panel) 94%,transparent); box-shadow:0 5px 18px rgba(0,0,0,.18); }
+.scene-canvas-column #render-object-viewport { flex:1 1 auto; min-height:0; max-height:none; margin:0; background:var(--bg-sunken); }
+.scene-canvas-actions { align-items:center; padding:8px; margin:0 !important; border:1px solid var(--line); border-radius:8px; background:color-mix(in srgb,var(--bg-panel) 94%,transparent); box-shadow:0 5px 18px rgba(0,0,0,.18); }
 .scene-canvas-status { min-height:1.25rem; }
 .scene-canvas-status > :empty { display:none; }
 .scene-contextual-inspector { position:sticky; top:12px; max-height:calc(100vh - 24px); overflow:hidden; overflow:clip; display:grid; grid-template-rows:auto auto minmax(0,1fr); min-width:0; border:1px solid var(--line); border-radius:10px; background:var(--bg-panel); box-shadow:0 8px 24px rgba(0,0,0,.16); }
@@ -134,8 +142,8 @@
   .scene-authoring-workspace { grid-template-columns:1fr; }
   .scene-contextual-inspector { position:static; max-height:none; }
   .scene-inspector-panel { max-height:58vh; }
-  .scene-canvas-column #render-object-viewport { min-height:260px; max-height:65vh; }
-  .scene-canvas-actions { position:static; }
+  .scene-canvas-column { position:static; max-height:none; }
+  .scene-canvas-column #render-object-viewport { flex:none; min-height:260px; max-height:65vh; }
 }
 @media(max-width:600px) {
   .scene-tool-rail { grid-template-columns:repeat(3,minmax(0,1fr)); }

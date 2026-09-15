@@ -3,6 +3,29 @@ import shutil
 import pytest
 pytestmark = pytest.mark.e2e
 
+# Read the canvas column's two load-bearing edges plus what a pointer actually
+# lands on just inside the drawing's bottom edge and at the middle of the action
+# bar. Measuring the edges catches the overlap itself; hit testing catches it the
+# way a person meets it, as a click that silently reaches the wrong element.
+CANVAS_COLUMN_GEOMETRY = """
+() => {
+  const drawing = document.querySelector('#render-object-viewport');
+  const bar = document.querySelector('.scene-canvas-actions');
+  const d = drawing.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  const at = (x, y) => document.elementFromPoint(Math.round(x), Math.round(y));
+  const inDrawing = at(d.left + d.width / 2, d.bottom - 4);
+  const onBar = at(b.left + b.width / 2, b.top + b.height / 2);
+  return {
+    gap: b.top - d.bottom,
+    drawingHeight: d.height,
+    drawingBottomVisible: d.bottom <= innerHeight,
+    barTopVisible: b.top >= 0 && b.top <= innerHeight,
+    hitsDrawing: !!inDrawing && !!inDrawing.closest('#render-object-viewport'),
+    hitsBar: !!onBar && !!onBar.closest('.scene-canvas-actions'),
+  };
+}
+"""
+
 
 def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
@@ -84,6 +107,46 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     assert page.locator('#render-object-list option').count() == 1
     assert float(page.locator('#render-object-shadow').input_value()) == .4
+
+
+def test_canvas_action_bar_never_covers_the_drawing(atlas_page):
+    """The action bar keeps a lane of its own below the drawing, at any window height.
+
+    The bar used to be sticky, so on a column taller than the window it floated up
+    over the end of the drawing. A pointerdown in that band reached the bar instead
+    of the canvas: transform handles under it did nothing, and because no drag ever
+    began there was no status text and no console error to notice. Asserting the
+    edges rather than exercising one handle is deliberate — the previous coverage
+    only caught this while a handle happened to land in the band.
+    """
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
+    page.locator('#scene-name').fill('Canvas lane check')
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    page.get_by_role('button', name='Draw & arrange', exact=True).click()
+    bar = page.locator('.scene-canvas-actions')
+
+    # Short windows are the other way in: they grow the column past the window
+    # without anyone adding a control to it.
+    for height in [1000, 820, 700, 600]:
+        page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': height})
+        bar.scroll_into_view_if_needed()
+        seen = page.evaluate(CANVAS_COLUMN_GEOMETRY)
+        where = f"{atlas_page.viewport['name']} at {height}px: {seen}"
+        assert seen['gap'] >= 0, where
+        assert seen['drawingBottomVisible'] and seen['barTopVisible'], where
+        assert seen['hitsDrawing'], where
+        assert seen['hitsBar'], where
+        # Shrinking the drawing away would satisfy every edge above while making
+        # the canvas useless, so hold it to a height a person can draw in.
+        assert seen['drawingHeight'] >= 260, where
+    page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
+    page.get_by_role('button', name='Stamp: Place the chosen stamp, shape or imported artwork', exact=True).click()
+    page.locator('#render-object-kind').select_option('rectangle')
+    bar.get_by_role('button', name='Add at center', exact=True).click()
+    assert '1 selected' in page.locator('#scene-inspector-summary').inner_text()
 
 
 def test_one_scene_history_spans_canvas_text_and_artwork(atlas_page):
