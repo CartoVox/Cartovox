@@ -89,16 +89,19 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-output-details > summary").click()
     assert page.locator("#create-primary-note").filter(
         has_text="Commits a 720 × 360-or-larger simulation").is_visible()
-    # The consequence is folded into the search button's own tooltip by the
-    # hover-hint module and stays linked for assistive tech through
-    # aria-describedby; it is never simply deleted from the page.
-    page.wait_for_function(
-        "(document.getElementById('btn-roll-batch')?.getAttribute('data-tip')"
-        " || '').includes('no world is saved')")
+    # On a first run the consequence stands where it was written, rather than
+    # folding behind a hover mark: someone meeting this button for the first
+    # time is exactly who the sentence is for, and a mark is invisible on a
+    # first pass and unreachable by touch. It stays linked for assistive tech
+    # through aria-describedby either way, and is never simply deleted.
+    # The folded form, once the app is familiar, is covered by
+    # tests/test_ui_hints_folding.py.
+    consequence = page.locator("#candidate-search-consequence")
+    consequence.wait_for(state="visible")
+    assert "no world is saved" in consequence.text_content()
+    assert "hint-collapsed" not in (consequence.get_attribute("class") or "")
     assert page.locator("#btn-roll-batch").get_attribute(
         "aria-describedby") == "candidate-search-consequence"
-    assert "no world is saved" in page.locator(
-        "#candidate-search-consequence").text_content()
 
     page.locator("#btn-open-checklist").click()
     page.locator("#creation-checklist").wait_for(state="visible")
