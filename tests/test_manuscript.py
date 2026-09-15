@@ -7,6 +7,7 @@ import re
 import hashlib
 import json
 import os
+import time
 import zipfile
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from world.manuscript import (
     rename_book, rename_chapter, reorder_chapters, save_chapter,
     set_chapter_status, set_chapter_target, update_manuscript,
 )
+from world.manuscript import storage as manuscript_storage
 from world.storage import classify_path
 from world.writing_interchange import export_writing_bundle
 
@@ -41,6 +43,19 @@ def _world(tmp_path: Path) -> Path:
     (world / "world_summary.json").write_text('{"name": "Test"}', encoding="utf-8")
     (world / "world_lore.json").write_text('{"realms": []}', encoding="utf-8")
     return world
+
+
+class _FrozenClock:
+    """Stands in for storage's time module so saves land on a chosen millisecond."""
+
+    def __init__(self, now: float) -> None:
+        self.now = now
+
+    def time(self) -> float:
+        return self.now
+
+    def __getattr__(self, name):
+        return getattr(time, name)
 
 
 def _hashes(world: Path) -> dict[str, str]:
@@ -174,6 +189,52 @@ def test_save_records_history_reports_versions_and_refuses_stale_saves(tmp_path)
         save_chapter(world, "Book", "One", "x" * (MAX_CHAPTER_BYTES + 1))
     with pytest.raises(ManuscriptError):
         save_chapter(world, "Book", "One", None)
+
+
+def test_two_saves_in_one_millisecond_keep_separate_history_copies(tmp_path, monkeypatch):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One")
+    monkeypatch.setattr(manuscript_storage, "time", _FrozenClock(1757692800.400))
+
+    first = save_chapter(world, "Book", "One", "First words here.")
+    save_chapter(world, "Book", "One", "Second draft.", base_version=first["version"])
+
+    history = read_chapter(world, "Book", "One")["history"]
+    assert len({row["stamp"] for row in history}) == 2
+    assert [row["bytes"] for row in history] == [17, 0]
+    assert read_history(world, "Book", "One", history[0]["stamp"])[
+        "markdown"] == "First words here."
+    assert read_history(world, "Book", "One", history[1]["stamp"])["markdown"] == ""
+
+
+def test_history_stays_newest_first_across_a_second_boundary(tmp_path, monkeypatch):
+    """A save in the last half-millisecond of a second is still the newest copy."""
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One")
+    clock = _FrozenClock(1757692800.400)
+    monkeypatch.setattr(manuscript_storage, "time", clock)
+
+    first = save_chapter(world, "Book", "One", "First words here.")
+    clock.now = 1757692800.9996
+    save_chapter(world, "Book", "One", "Second draft.", base_version=first["version"])
+
+    history = read_chapter(world, "Book", "One")["history"]
+    assert [row["bytes"] for row in history] == [17, 0]
+    assert read_history(world, "Book", "One", history[0]["stamp"])[
+        "markdown"] == "First words here."
+
+
+def test_stamps_never_move_backwards_within_a_second(monkeypatch):
+    stamps = []
+    for fraction in (0.0, 0.1, 0.4, 0.999, 0.9994, 0.9996, 0.99999, 1.0002, 1.5):
+        monkeypatch.setattr(manuscript_storage, "time",
+                            _FrozenClock(1757692800.0 + fraction))
+        stamps.append(manuscript_storage._stamp())
+    assert stamps == sorted(stamps)
+    # The second and the millisecond agree: .9996 rolls both, never just one.
+    assert stamps[4].endswith("00.999") and stamps[5].endswith("01.000")
 
 
 def test_history_is_bounded_per_chapter(tmp_path):
