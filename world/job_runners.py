@@ -296,6 +296,8 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             terrain_image_mode=terrain_preparation["terrain_image_mode"],
             terrain_sea_level_fraction=terrain_preparation[
                 "terrain_sea_level_fraction"],
+            terrain_sea_level_auto=bool(terrain_preparation.get(
+                "terrain_sea_level_auto", False)),
             terrain_complete_world=bool(
                 terrain_preparation["report"]["world_completion"]["enabled"]),
             terrain_completion_fill=str(

@@ -304,7 +304,10 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
             raw, body.get("filename") or "",
             body.get("operations") or [],
             kind=body.get("kind") or "",
-            sea_level=float(body.get("sea_level", 0.5)),
+            # Absent means "read the water line from the sheet"; a number is
+            # the author's own choice and is never overruled.
+            sea_level=(None if body.get("sea_level") is None
+                       else float(body["sea_level"])),
             ocean_sensitivity=float(body.get("ocean_sensitivity", 0.22)),
             intents=body.get("intents") or [],
             legend=body.get("legend") or [],

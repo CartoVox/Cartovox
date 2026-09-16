@@ -868,7 +868,7 @@ def read_map_rivers(cleaned: Mapping[str, Any], land: np.ndarray,
 
 def preview(source: Mapping[str, Any],
             operations: Sequence[Mapping[str, Any]] = (),
-            *, kind: str = "", sea_level: float = 0.5,
+            *, kind: str = "", sea_level: Optional[float] = None,
             ocean_sensitivity: float = 0.22,
             import_rivers: Any = DEFAULT_RIVER_MODE,
             width: int = PREVIEW_WIDTH,
@@ -886,6 +886,8 @@ def preview(source: Mapping[str, Any],
         else detected["kind"]
 
     cleaned = apply_operations(source, operations)
+    sea_level, sea_level_source = resolve_sea_level(
+        cleaned, resolved_kind, sea_level)
     trace_land, interpretation, despeckled = _confirmed_land(
         cleaned, resolved_kind, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
@@ -914,6 +916,7 @@ def preview(source: Mapping[str, Any],
         "detected": detected,
         "using_kind": resolved_kind,
         "sea_level": round(float(sea_level), 4),
+        "sea_level_source": sea_level_source,
         "interpretation": interpretation,
         "shape": [height, width],
         "applied": cleaned["applied"],
@@ -940,6 +943,38 @@ def preview(source: Mapping[str, Any],
     }
 
 
+#: Where the water line sits when nothing else says. Mid-grey is the export
+#: convention of most heightfield tools, so it is the right thing to fall back
+#: on -- but only as a fallback: see `resolve_sea_level`.
+DEFAULT_SEA_LEVEL = 0.5
+
+#: The kinds whose coastline comes from a threshold on tone. Every other kind
+#: reads its coastline from colour or from transparency, and a sea level would
+#: only be able to disagree with it.
+TONE_KINDS = ("heightfield", "land-water")
+
+
+def resolve_sea_level(cleaned: Mapping[str, Any], kind: str,
+                      sea_level: Optional[float]
+                      ) -> Tuple[float, Dict[str, Any]]:
+    """The tone this sheet is cut at, and on what evidence.
+
+    ``sea_level`` of None means "read it from the sheet". A number means the
+    author moved the slider, and an author's number is never overruled.
+    """
+    if sea_level is not None:
+        return float(sea_level), {
+            "method": "author", "detail": "you set this sea level"}
+    if kind not in TONE_KINDS or cleaned.get("field") is None:
+        return DEFAULT_SEA_LEVEL, {
+            "method": "not used",
+            "detail": ("this reading takes its coastline from the map's "
+                       "colours, not from a brightness threshold")}
+    from .hypsometry import water_tone
+    return water_tone(np.asarray(cleaned["field"], dtype=float),
+                      stated=DEFAULT_SEA_LEVEL)
+
+
 def _land_from(field: np.ndarray, kind: str, sea_level: float) -> np.ndarray:
     if kind == "elevation-metres":
         return field > 0.0
@@ -959,10 +994,14 @@ def _elevation_from(field: np.ndarray, kind: str, sea_level: float,
         inland, _seed = jump_flood_distance(grid, ~land)
         offshore, _seed2 = jump_flood_distance(grid, land)
         return np.where(land, inland * 0.6, -offshore * 0.6)
-    sea = float(sea_level)
-    above = np.clip((field - sea) / max(1.0 - sea, 1e-6), 0.0, 1.0)
-    below = np.clip((sea - field) / max(sea, 1e-6), 0.0, 1.0)
-    return np.where(land, above * 6500.0, -below * 8000.0)
+    # The same calibration generation uses, so the drainage the author checks
+    # here is the drainage they get. See world/hypsometry.py.
+    from .hypsometry import HYPSOMETRIC_CEILING_SHARE, elevation_from_tone
+    summit = 6500.0 * (HYPSOMETRIC_CEILING_SHARE
+                       if kind == "hypsometric-map" else 1.0)
+    elevation, _report = elevation_from_tone(
+        field, land, summit_m=summit, trench_m=8000.0)
+    return np.asarray(elevation, dtype=float)
 
 
 def _hypsometric_field(rgb: Optional[np.ndarray], land: np.ndarray, *,
@@ -1234,7 +1273,7 @@ def suggest_world_extent(land: np.ndarray, interpretation: Optional[Mapping[str,
 
 def inspect(data: bytes, filename: str = "",
             operations: Sequence[Mapping[str, Any]] = (),
-            *, kind: str = "", sea_level: float = 0.5,
+            *, kind: str = "", sea_level: Optional[float] = None,
             ocean_sensitivity: float = 0.22,
             intents: Sequence[str] = (),
             legend: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -1293,7 +1332,7 @@ def inspect(data: bytes, filename: str = "",
     cleaned = apply_operations(source, operations)
     if resolved in COLOUR_KINDS and cleaned.get("rgb") is not None:
         confirmed, _interpretation, _specks = _confirmed_land(
-            cleaned, resolved, sea_level, ocean_sensitivity, operations)
+            cleaned, resolved, result["sea_level"], ocean_sensitivity, operations)
     else:
         confirmed = land
     if result["map_rivers"].get("count"):
@@ -1647,7 +1686,7 @@ def preview_world_placement(land, regional, fraction, latitude, fill,
 
 def prepare_generation(data: bytes, filename: str = "",
                        operations: Sequence[Mapping[str, Any]] = (),
-                       *, kind: str = "", sea_level: float = 0.5,
+                       *, kind: str = "", sea_level: Optional[float] = None,
                        ocean_sensitivity: float = 0.22,
                        max_source_bytes: int = MAX_SOURCE_BYTES,
                        complete_world: bool = False,
@@ -1684,6 +1723,7 @@ def prepare_generation(data: bytes, filename: str = "",
             and source.get("rgb") is None:
         raise ValueError(f"A {resolved} interpretation needs a colour image")
     cleaned = apply_operations(source, operations)
+    sea_level, sea_level_source = resolve_sea_level(cleaned, resolved, sea_level)
     land, interpretation, specks_removed = _confirmed_land(
         cleaned, resolved, sea_level, ocean_sensitivity, operations,
         auto_mask=kind in ("", "auto"))
@@ -1792,6 +1832,9 @@ def prepare_generation(data: bytes, filename: str = "",
         "extension": extension,
         "terrain_image_mode": terrain_mode,
         "terrain_sea_level_fraction": float(prepared_sea_level),
+        # The water line is settled here, on the same field generation gets,
+        # so the reader must not run again and reach a second opinion.
+        "terrain_sea_level_auto": False,
         "class_index": class_index,
         "report": {
             "reading": reading,
@@ -1803,6 +1846,7 @@ def prepare_generation(data: bytes, filename: str = "",
             "detected": detected,
             "using_kind": resolved,
             "sea_level": round(float(sea_level), 4),
+            "sea_level_source": sea_level_source,
             "interpretation": interpretation,
             "operations": cleaned["applied"],
             "rejected_operations": cleaned["rejected"],

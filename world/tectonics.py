@@ -29,6 +29,11 @@ CRUST_TO_LAND = 1.35
 # store it. Two is Nyquist and is not enough: a ridge one cell wide renders as
 # speckle. Four gives a crest, two flanks, and a valley beside it.
 CELLS_PER_LANDFORM = 4.0
+
+# How far a promoted deep-time lookup wanders, in history cells. Under one
+# cell: enough to dissolve the magnified staircase, not enough to move a
+# coastline the history actually resolved.
+FOUNDATION_GRAIN_CELLS = 0.8
 _CRUST_ADJUSTMENT_NOTICES = set()
 BOUNDARY_NAMES = {
     COLLIDE: "continental collision",
@@ -572,11 +577,45 @@ class Tectonics:
         self.primary_ridge_anchors = anchors
         self.motion_model = "ridge_correlated_snapshot"
 
+    def _foundation_grain(self, foundation, fields):
+        """Redraw the history's plates and crust along a wandering lookup.
+
+        A deep-time history runs on a grid a fraction of the finished world's
+        width, so nearest-neighbour promotion magnifies every boundary into a
+        staircase five or six cells on a step. On a plate boundary that is
+        visible as a landform: the island arc built along one came out as a row
+        of evenly stepped dots, which is what a tester saw and called "quite
+        out there".
+
+        Displacing the *lookup* by a smooth fraction of a history cell breaks
+        the staircase into a ragged edge without moving anything at the scale
+        the history actually resolved. Plates, crust type and terranes are all
+        read through the same displacement, so they stay in register with each
+        other — a continent cannot end up straddling the wrong plate.
+        """
+        g = self.grid
+        height, width = foundation.shape
+        # Wavelength of a few hundred kilometres, amplitude under one history
+        # cell: detail this grid can draw, at a scale the history cannot.
+        offsets = [self.noise.fbm(g.xyz, 3, 20.0, 2.1, 0.55, offset=k * 43.1)
+                   for k in range(2)]
+        rows = ((np.arange(g.h) + 0.5) * height / g.h - 0.5)[:, None]
+        columns = ((np.arange(g.w) + 0.5) * width / g.w - 0.5)[None, :]
+        row_index = np.clip(np.rint(rows + offsets[0] * FOUNDATION_GRAIN_CELLS),
+                            0, height - 1).astype(np.int64)
+        column_index = np.rint(
+            columns + offsets[1] * FOUNDATION_GRAIN_CELLS).astype(np.int64) % width
+        for name in ("plate_id", "crust_kind", "terrane_id"):
+            source = np.asarray(getattr(foundation, name))
+            fields[name] = source[row_index, column_index].astype(
+                fields[name].dtype)
+        return fields
+
     def _build_foundation_plates(self):
         """Promote one selected deep-time era onto the finished-world grid."""
         cfg, g = self.cfg, self.grid
         foundation = self.foundation
-        fields = foundation.resample(g.h, g.w)
+        fields = self._foundation_grain(foundation, foundation.resample(g.h, g.w))
         self.foundation_fields = fields
         self.foundation_selected_age_myr = foundation.selected_age_myr
         self.foundation_plate_group_id = foundation.plate_group_id.astype(np.int16)
@@ -1260,9 +1299,20 @@ class Tectonics:
         # --- intra-oceanic arcs: strings of volcanic islands over a trench.
         d_arc, arc_int, arc_over = self._field(ARC)
         arc_over_mask = self.plate_id == arc_over
-        beads = 0.5 + 0.5 * n.ridged(g.xyz, 4, 22.0, 2.0, 0.5, offset=61.9)
+        # A volcanic front stands where the slab under it first melts, and how
+        # far behind the trench that is depends on how steeply the slab goes
+        # in — which changes along the arc's own length. Read at the boundary
+        # and carried across the strike, that variation is what bends a chain
+        # into the arcs and cusps of a real one instead of ruling it parallel
+        # to the trench at a constant offset. The beading is carried the same
+        # way: a volcano is a place along the arc, not a lump of
+        # three-dimensional noise that happens to cross it.
+        front_km = 95.0 + 45.0 * self._carry(
+            ARC, n.fbm(g.xyz, 3, 9.0, 2.0, 0.55, offset=88.3))
+        beads = 0.5 + 0.5 * self._carry(
+            ARC, n.ridged(g.xyz, 4, 22.0, 2.0, 0.5, offset=61.9))
         arc_ridge = (4600.0 * cfg.volcanism * arc_int
-                     * np.exp(-(((d_arc - 95.0) / 85.0) ** 2)) * beads)
+                     * np.exp(-(((d_arc - front_km) / 85.0) ** 2)) * beads)
         elev += np.where(arc_over_mask & ocean, arc_ridge, 0.0)
         orogen = orogen + np.where(arc_over_mask, arc_ridge, 0.0)
         elev += np.where(

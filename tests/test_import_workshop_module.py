@@ -35,7 +35,8 @@ def _run(script):
         '.import-confirm-note':note}}[selector]||null);
       const document={{getElementById:id=>nodes[id]||null}};
       const state={{terrainImportUpload:null,
-        settingsValues:{{terrain_sea_level_fraction:0.42}}}};
+        settingsValues:{{terrain_sea_level_fraction:0.42}},
+        settingsBaseline:{{terrain_sea_level_fraction:0.5}}}};
       const calls=[];let overrides=0;let timerId=0;const timers=new Map();
       class FileReader {{readAsDataURL(file){{this.result='data:image/png;base64,AAAA';
         this.onload?.();}}}}
@@ -112,6 +113,42 @@ def test_inspection_posts_the_cleanup_recipe_and_blocks_generation_until_confirm
     assert result["status"] == "coast.png · preview ready · not generated yet"
     assert "Text, borders, roads and icons" in result["html"]
     assert result["original"] == "data:image/png;base64,AAAA"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_untouched_sea_level_asks_the_reader_and_the_answer_comes_back():
+    """Nobody's choice means "read it from the sheet", and the reading sticks.
+
+    The panel used to post the sea-level *setting* whether or not anyone had
+    moved it, so every heightfield was cut at 50% brightness. A terrain export
+    with its ocean clipped flat came back as its highest peaks and nothing
+    else. Absent a choice the request now carries no sea level at all, and the
+    level the server read is what the confirmed interpretation carries into
+    generation -- not the "work it out" that was sent.
+    """
+    result = _run("""
+      state.settingsValues={terrain_sea_level_fraction:0.5};
+      state.settingsBaseline={terrain_sea_level_fraction:0.5};
+      state.terrainImportUpload={name:'gaea.png',size:1024,
+        data_url:'data:image/png;base64,AAAA',interpretation:null};
+      const response={using_kind:'heightfield',sea_level:0.07,
+        sea_level_source:{method:'clipped floor',
+          detail:'one flat tone carries the sea'},
+        preview_data_url:'data:image/png;base64,BBBB',
+        detected:{kind:'heightfield',confidence:.8,reason:'continuous tone'},
+        after:{land_share:.21,landmasses:3},applied:[]};
+      const controller=workshopModule.create({...base,
+        fetch:async(url,options)=>{calls.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>response};}});
+      await controller.inspectImportSource();
+      process.stdout.write(JSON.stringify({sent:calls[0].sea_level,
+        kept:state.terrainImportUpload.interpretation.sea_level,
+        html:nodes['import-workshop'].innerHTML}));
+    """)
+    assert result["sent"] is None
+    assert result["kept"] == 0.07
+    assert "Sea level · 7% · read from your map" in result["html"]
+    assert "one flat tone carries the sea" in result["html"]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

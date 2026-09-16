@@ -88,6 +88,10 @@ def _terrain_from_world(world_dir: str, saved: Mapping[str, Any],
             "terrain_image_mode": str(saved.get("terrain_image_mode") or "auto"),
             "terrain_sea_level_fraction": float(
                 saved.get("terrain_sea_level_fraction", 0.5) or 0.5),
+            # The water line was settled when this world was first built.
+            # Reading it again from the archived sheet could move a coastline
+            # the author has been working on since.
+            "terrain_sea_level_auto": False,
             "class_index": sidecar["class_index"] if sidecar else None,
             "report": report,
         },

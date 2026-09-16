@@ -294,11 +294,24 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
                           + rgb[:, :, 2] * 0.114).astype(np.float32)
             applied_mode = "heightfield"
 
+        from .hypsometry import (HYPSOMETRIC_CEILING_SHARE, elevation_from_tone,
+                                 water_tone)
         sea = float(cfg.terrain_sea_level_fraction)
         gamma = float(cfg.terrain_height_gamma)
-        above = np.clip((normalized - sea) / max(1.0 - sea, 1e-6), 0.0, 1.0)
-        below = np.clip((sea - normalized) / max(sea, 1e-6), 0.0, 1.0)
-        land = categorical_land if categorical else normalized > sea
+        water_line = None
+        if categorical or applied_mode == "hypsometric-map":
+            # A colour reading already has a coastline; a threshold on the
+            # ramp it produced would only be able to disagree with it.
+            land = categorical_land
+        else:
+            if bool(getattr(cfg, "terrain_sea_level_auto", True)):
+                sea, water_line = water_tone(normalized, stated=sea)
+            land = normalized > sea
+        summit_m = float(cfg.terrain_land_max_m)
+        if applied_mode == "hypsometric-map":
+            # A physical map's tints are shore-to-foothill; its summits are
+            # the ranges it paints, which rise from their class below.
+            summit_m *= HYPSOMETRIC_CEILING_SHARE
         if categorical and reference_elevation is not None:
             # A colour mask defines coastlines but has no slope to route water
             # across. Reuse the generated tectonic relief *inside* the supplied
@@ -310,7 +323,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
 
             def scaled(values, mask, reverse=False):
                 sample = values[mask]
-                lo, hi = (np.percentile(sample, [3, 97])
+                # Wide percentiles: the calibration below reads this field by
+                # rank, so clipping a twentieth of the land to one value at
+                # each end would only tie its peaks to a single height.
+                lo, hi = (np.percentile(sample, [0.2, 99.8])
                           if sample.size else (float(values.min()), float(values.max())))
                 unit = np.clip((values - lo) / max(float(hi - lo), 1e-6), 0.0, 1.0)
                 return 1.0 - unit if reverse else unit
@@ -330,25 +346,34 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             offshore = np.clip(coast_distance_cells(~land, shore_cells * 2) / (shore_cells * 2), 0, 1)
             land_shape *= inland * inland * (3 - 2 * inland)
             ocean_shape *= offshore * offshore * (3 - 2 * offshore)
-            elevation = np.where(
-                land,
-                30.0 + np.power(land_shape, gamma)
-                * (float(cfg.terrain_land_max_m) - 30.0),
-                -80.0 - np.power(ocean_shape, gamma)
-                * (float(cfg.terrain_ocean_depth_m) - 80.0),
-            ).astype(np.float32)
+            # One tone field for both sides of the shore, bright for high
+            # ground and bright for shallow water, so the calibration below
+            # reads a mask exactly the way it reads a heightfield.
+            tone = np.where(land, 0.5 + 0.5 * land_shape, 0.5 - 0.5 * ocean_shape)
+            elevation, calibration = elevation_from_tone(
+                tone, land, summit_m=summit_m,
+                trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
+                within=coverage,
+                # Borrowed relief is not the author's heights: they drew a
+                # coastline. Nothing here is owed the benefit of the doubt.
+                correction="always")
             relief_basis = (
                 "author coastline mask with generated tectonic relief rescaled "
                 "inside land and water"
                 + ("" if placement_report["placement"] == "tectonic"
                    else f", gathered {placement_report['placement']}"))
         else:
-            elevation = (np.power(above, gamma) * float(cfg.terrain_land_max_m)
-                         - np.power(below, gamma) * float(cfg.terrain_ocean_depth_m))
-            elevation = elevation.astype(np.float32)
+            elevation, calibration = elevation_from_tone(
+                normalized, land, summit_m=summit_m,
+                trench_m=float(cfg.terrain_ocean_depth_m), gamma=gamma,
+                within=coverage,
+                # A colour ramp read off a printed map is an approximation of
+                # somebody's tints, not their heights.
+                correction=("always" if applied_mode == "hypsometric-map"
+                            else "as needed"))
             relief_basis = "author image luminance"
         mapping = {
-            "kind": "image luminance mapped around a sea-level threshold",
+            "kind": "image tone placed on a hypsometric curve by area rank",
             "requested_image_mode": requested_mode,
             "applied_image_mode": applied_mode,
             "sea_level_fraction": None if categorical else sea,
@@ -356,7 +381,10 @@ def import_heightfield(cfg, grid, reference_elevation=None) -> TerrainImport:
             "maximum_land_elevation_m": float(cfg.terrain_land_max_m),
             "maximum_ocean_depth_m": float(cfg.terrain_ocean_depth_m),
             "relief_basis": relief_basis,
+            "height_calibration": calibration,
         }
+        if water_line is not None:
+            mapping["water_line"] = water_line
         if categorical and reference_elevation is not None:
             mapping["relief_placement"] = placement_report
         if detected:
