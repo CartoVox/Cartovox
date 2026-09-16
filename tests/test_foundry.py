@@ -20,9 +20,9 @@ from world.codex import build_codex_vault
 from world.config import CONFIG, config_schema
 from world.generation_quality import enforce_studio_quality
 from world.geologic_history import (
-    CONTINENTAL, CycleConfig, GeologicCycle, load_foundation,
-    ensure_saved_history_frame, load_initial_mask, render_snapshot,
-    save_history, select_saved_foundation)
+    CONTINENTAL, OCEANIC, CycleConfig, GeologicCycle, load_foundation,
+    ensure_saved_history_frame, load_initial_mask, most_distinct_era_myr,
+    render_snapshot, save_history, select_saved_foundation)
 from world.lore_override import (apply_lore_overrides, reapply_to_world,
                                  save_generated_lore, save_lore_overrides)
 from world.lore import culture_archetype, government_implied_by_name
@@ -719,9 +719,27 @@ class GeologicHistoryTests(unittest.TestCase):
             final = history.snapshots[-1]
             self.assertEqual(initial.metrics["continental_components"], 1.0)
             self.assertEqual(final.age_myr, cfg.duration_myr)
-            self.assertLess(abs(
-                final.metrics["continental_crust_fraction"]
-                - initial.metrics["continental_crust_fraction"]), 0.04)
+            # The continental inventory is allowed to move now, because two
+            # processes are entitled to move it: hyper-extension at a rift
+            # turns continental crust into ocean floor, and an arc that
+            # thickens to continental thickness turns ocean floor into
+            # continental crust. What must stay true is that a change in the
+            # inventory is always one of those and never the transport quietly
+            # eating or manufacturing crust, so the sign has to be explained by
+            # the ledger. Across ten seeds at this size the drift reaches 5.2%
+            # over a full breakup, all of it rifting; the bound is set just
+            # above that.
+            drift = (final.metrics["continental_crust_fraction"]
+                     - initial.metrics["continental_crust_fraction"])
+            self.assertLess(abs(drift), 0.07)
+            ledger = {
+                name: sum(int(row[name]) for row in history.event_ledger)
+                for name in history.event_ledger[0] if name != "age_myr"
+            }
+            if drift < -1e-6:
+                self.assertGreater(ledger["opened_rift"], 0)
+            elif drift > 1e-6:
+                self.assertGreater(ledger["juvenile_crust"], 0)
             self.assertGreaterEqual(int(final.state.plate_id.min()), 0)
             self.assertLess(int(final.state.plate_id.max()), cfg.n_plates)
             self.assertIn("obliquity_deg", final.metrics["orbital_state"])
@@ -739,6 +757,58 @@ class GeologicHistoryTests(unittest.TestCase):
                     "seafloor_spreading", "continental_rifting", "subduction",
                     "continental_collision"):
                 self.assertGreater(totals[process], 0)
+
+    def test_a_history_makes_a_world_of_several_landmasses_not_one(self):
+        """The tester's report: Deep Time only ever produced huge continents.
+
+        It did, and for two reasons that both had to go. The plate mosaic was
+        spread evenly over the sphere, so a supercontinent covering a third of
+        it sat on about four plates and could only break into about four
+        pieces; and nothing in the model could build land anywhere except
+        where land already was, so an ocean was necessarily empty. On the
+        twelve seeds this was measured over, the old model put a median 94.5%
+        of all land in one mass at the era Studio kept by default, and five of
+        them ended with a single landmass holding essentially all of it.
+
+        The thresholds below are deliberately far looser than what is measured
+        now (a median of 57% at Studio's own resolution). A Pangaea is a
+        legitimate world and the point is not to forbid one; it is to catch
+        the model going back to making nothing else.
+        """
+        shares = []
+        for seed in (7, 101, 60613, 314159):
+            cfg = CycleConfig(
+                seed=seed, width=120, height=60, n_plates=10,
+                duration_myr=240.0, step_myr=5.0, snapshot_interval_myr=20.0,
+                breakup_end_myr=86.0, convergence_start_myr=110.0)
+            history = GeologicCycle(cfg).run()
+
+            # The era a first foundation keeps is chosen for its continents,
+            # so it is not the reassembled one a cycle necessarily ends on.
+            era = history.nearest_snapshot(most_distinct_era_myr(history))
+            self.assertLess(era.age_myr, cfg.duration_myr)
+            self.assertGreater(era.age_myr, 0.0)
+
+            metrics = era.metrics
+            self.assertGreaterEqual(metrics["land_components"], 3.0)
+            shares.append(float(metrics["largest_land_component_share"]))
+
+            # The ocean builds land of its own: arcs stand over ocean-ocean
+            # trenches and volcanoes over fixed plumes, and some of that crust
+            # thickens until it is continental crust in its own right.
+            ledger = {
+                name: sum(int(row[name]) for row in history.event_ledger)
+                for name in history.event_ledger[0] if name != "age_myr"
+            }
+            self.assertGreater(ledger["island_arc"], 0)
+            self.assertGreater(ledger["hotspot_volcanism"], 0)
+            self.assertGreater(ledger["juvenile_crust"], 0)
+            oceanic_islands = ((era.state.crust_kind == OCEANIC)
+                               & (era.state.relative_elevation_m > 0.0))
+            self.assertGreater(int(oceanic_islands.sum()), 0)
+
+        self.assertLess(max(shares), 0.85)
+        self.assertLess(sum(shares) / len(shares), 0.65)
 
 
 class OrbitalAndTideTests(unittest.TestCase):

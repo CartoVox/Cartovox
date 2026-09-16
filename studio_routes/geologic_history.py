@@ -232,9 +232,14 @@ def post_history_run(worlds_root: str, _query: Query,
             initial_mask = load_initial_mask(mask_path, cfg.width, cfg.height)
 
         history = GeologicCycle(cfg, initial_mask).run()
-        selected_age = float(body.get("selected_age_myr", duration))
+        # Without an explicit choice, keep the era whose continents are most
+        # distinct rather than the last one. A cycle ends where it began, on an
+        # assembled supercontinent, so defaulting to the final era handed the
+        # world generator a planet with one landmass on it every time.
+        requested = body.get("selected_age_myr")
         manifest = save_history(
-            history, directory, selected_age_myr=selected_age,
+            history, directory,
+            selected_age_myr=None if requested is None else float(requested),
             render_frames=True)
         return JsonResponse(history_response(history_id, manifest), 201)
     except Exception as exc:  # the historical route reported every failure
