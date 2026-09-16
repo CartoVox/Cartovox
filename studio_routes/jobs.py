@@ -386,7 +386,11 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         supplied_name,
         operations,
         kind=str(interpretation.get("requested_kind", interpretation.get("kind")) or ""),
-        sea_level=float(interpretation.get("sea_level", 0.5)),
+        # The confirmed preview carries the water line it was read at,
+        # whether the author set it or the sheet's own tones did. Absent, the
+        # reader works it out again on the same field.
+        sea_level=(None if interpretation.get("sea_level") is None
+                   else float(interpretation["sea_level"])),
         ocean_sensitivity=float(interpretation.get(
             "ocean_sensitivity", 0.22)),
         max_source_bytes=source_limit,

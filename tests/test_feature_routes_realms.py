@@ -138,7 +138,7 @@ def _two_hearth_world():
     grid = Grid(shape[1], shape[0], 1000.0)
     config = replace(CONFIG, build_realms=True, road_coarsen=1,
                      n_minor_realms=0, wilderness_share=0.0,
-                     realm_max_cost=1.0e9)
+                     realm_reach_km=4000.0)
     civilization = SimpleNamespace(
         cradles=[{"row": 8, "col": 4, "coast_distance_km": 9999.0,
                   "suitability": 1.0, "nation_realm_name": "Vael"},
@@ -222,3 +222,79 @@ def test_realm_preview_and_replay_move_one_band_but_protect_places(tmp_path):
     assert settlement.realm[1, 1] == 0  # generated settlement is protected
     assert reports[0]["affected_cells"] == preview["summary"]["changed_cells"]
     assert settlement.pass_refreshes == 1
+
+
+def _crowded_world(**overrides):
+    """A featureless planet with far more candidate capitals than hearths."""
+    shape = (72, 144)
+    grid = Grid(shape[1], shape[0], 6100.0)
+    config = replace(CONFIG, build_realms=True, road_coarsen=2,
+                     wilderness_share=0.25, **overrides)
+    rng = np.random.default_rng(5)
+
+    def places(count, offset):
+        rows = rng.integers(8, shape[0] - 8, count)
+        columns = rng.integers(0, shape[1], count)
+        return [{"row": int(r), "col": int(c), "suitability": float(s),
+                 "coast_distance_km": 9999.0}
+                for r, c, s in zip(rows, columns,
+                                   np.linspace(0.9, 0.2, count) + offset)]
+
+    civilization = SimpleNamespace(
+        cradles=places(6, 0.05), secondary=places(12, 0.0),
+        towns=places(120, -0.05))
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    return Settlements(grid, config, np.zeros(shape),
+                       np.ones(shape, dtype=bool), hydrology,
+                       np.zeros(shape, dtype=np.int16), civilization)
+
+
+def _realm_shares(settlement):
+    realm = settlement.realm
+    rows = np.cos(np.deg2rad(
+        90.0 - (np.arange(realm.shape[0]) + 0.5) * 180.0 / realm.shape[0]))
+    area = np.repeat(rows[:, None], realm.shape[1], axis=1)
+    total = float(area.sum())
+    return {int(owner): float(area[realm == owner].sum()) / total
+            for owner in np.unique(realm) if int(owner) >= 0}
+
+
+def test_a_planet_is_not_divided_between_a_handful_of_empires():
+    """The reported fault: "massive continent spanning empires".
+
+    A world used to seat a fixed dozen capitals and give each an unbounded
+    reach, so the largest of them took a quarter to two fifths of all the
+    land. The seat count now follows the ground there is to rule and the reach
+    is a real distance, so the same world comes out as countries.
+    """
+    world = _crowded_world()
+    world.build_realms()
+    shares = _realm_shares(world)
+
+    assert len(shares) > 3 * len(world.civ.cradles)
+    assert max(shares.values()) < 0.12, sorted(shares.values())[-4:]
+    assert sum(sorted(shares.values())[-3:]) < 0.30
+    # Every capital rules the ground it stands on, so nothing downstream
+    # describes a realm that is nowhere on the map.
+    assert set(range(len(world.realm_seats))) <= set(shares)
+
+
+def test_the_reach_setting_trades_country_size_for_country_count():
+    """Lower the reach and a world gets more, smaller countries — until the
+    capitals run out, and then it says so instead of pretending."""
+    small = _crowded_world(realm_reach_km=900.0)
+    large = _crowded_world(realm_reach_km=3400.0)
+    small.build_realms()
+    large.build_realms()
+    smaller, larger = _realm_shares(small), _realm_shares(large)
+    assert max(smaller.values()) < max(larger.values())
+    assert len(smaller) > len(larger)
+    # At a reach this short the seat ceiling binds before the ruled share is
+    # met. The alternative — stretching one realm across the gap — is the
+    # empire this whole solve exists to prevent, so the shortfall is reported
+    # rather than filled.
+    assert small.realm_reach["ruled_share"] < small.realm_reach[
+        "requested_ruled_share"]
+    assert large.realm_reach["ruled_share"] >= large.realm_reach[
+        "requested_ruled_share"]

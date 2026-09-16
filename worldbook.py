@@ -802,10 +802,20 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                      f"{cfg.road_wall_elev_m:,.0f} m). "
                      f"{100*float(area[realm >= 0].sum())/max(float(area[land].sum()),1):.0f}% "
                      "of the land falls inside some realm's reach; the rest is beyond "
-                     "anyone's writ. That share is solved rather than declared — the "
-                     f"reach is cut at whatever travel cost leaves "
-                     f"{cfg.wilderness_share:.0%} of the land unclaimed, because a "
-                     "fixed cost ceiling means something different on every world.\n")
+                     "anyone's writ.\n")
+            reach = getattr(settle, "realm_reach", None) or {}
+            s.append(
+                f"\nNeither that share nor the size of a country is declared. "
+                f"A capital's writ runs about {cfg.realm_reach_km:,.0f} km across "
+                "ordinary ground, spent faster over broken highland and slower "
+                f"along a river plain, and {reach.get('seats', 0)} of them raised "
+                f"a flag — {reach.get('cradles', 0)} founding hearths and the "
+                "strongest cities and towns after them, as many as it took to "
+                f"rule the {1 - float(cfg.wilderness_share):.0%} of the land the "
+                "wilderness setting asked for. Counting a fixed number of "
+                "capitals instead, and giving each an unbounded reach, is what "
+                "used to divide a planet between seven empires.\n")
+            stats["realm_reach"] = dict(reach)
 
     # ---- the impossible layer ------------------------------------------
     if fantasy is not None and getattr(fantasy, "regions", None):

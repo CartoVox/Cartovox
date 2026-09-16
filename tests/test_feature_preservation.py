@@ -40,6 +40,12 @@ RENAMED = {
     # longer read, so pointing testers at it was pointing them at silence.
     "label:a:Report a bug or suggest a feature on GitHub":
         "label:a:the CartoVox Discord",
+    # v0.8.5: a realm's ceiling was a number of travel-cost units, which is a
+    # different distance on every grid and was about a hundred thousand
+    # kilometres on the default one -- so it never bound, and a dozen floods
+    # divided the planet into continent-sized empires. The same control now
+    # states how far a capital's writ runs, in kilometres.
+    "realm_max_cost": "realm_reach_km",
 }
 
 
@@ -114,10 +120,12 @@ def test_existing_exposed_settings_cannot_be_hidden():
         _identities(baseline["config"]["fields"], "name") - retired_solver_fields,
         current_fields,
     )
+    # A renamed control is the same control: look it up under the name it
+    # carries now, or the rename reads here as the field vanishing.
     hidden = sorted(
         row["name"] for row in baseline["config"]["fields"]
-        if row["name"] not in retired_solver_fields
-        and row["exposed"] and not current_fields[row["name"]]["exposed"]
+        if row["name"] not in retired_solver_fields and row["exposed"]
+        and not current_fields[RENAMED.get(row["name"], row["name"])]["exposed"]
     )
     assert not hidden, f"existing Studio settings became unreachable: {hidden}"
     _assert_preserved(

@@ -20,6 +20,29 @@ from .sphere import smoothstep
 from .biomes import BIOME_INDEX
 
 
+#: What share of a disc of its own reach a realm actually ends up holding.
+#: Realms are not discs: they meet each other along frontiers, stop at coasts
+#: and mountain walls, and leave the ground between them unruled. Measured
+#: against generated worlds rather than assumed — see `_realm_seats`.
+REALM_PACKING = 0.45
+
+#: The most polities a world will seat beyond its founding hearths. Every one
+#: of them is named, given a language, a government and a dossier, so past
+#: this a reader is holding a list rather than reading a map.
+REALM_SEAT_CEILING = 60
+
+#: How many times the seat count is allowed to correct itself before a world
+#: settles for the share it holds. Each pass is one flood over the coarse
+#: grid, and the shortfall closes geometrically, so a handful is plenty.
+REALM_SEAT_PASSES = 6
+
+#: What a provincial seat pays for ground a founding hearth would pay one for.
+#: It reaches about three quarters as far in every direction, so its realm is
+#: about half the area — a marked difference in rank that still leaves it a
+#: country rather than a dot.
+REALM_MINOR_COST = 1.35
+
+
 class Settlements:
     def __init__(self, grid, cfg, elev, land, hydro, biome_id, civ,
                  fantasy=None, surface=None, drawn_realms=None):
@@ -271,6 +294,97 @@ class Settlements:
         columns = np.minimum(np.arange(width) * coarsen, claims.shape[1] - 1)
         return claims[np.ix_(rows, columns)]
 
+    def _realm_candidates(self, walk_km):
+        """Every place that could raise a flag, strongest first, and how many
+        of them to start with.
+
+        A planet divided between a dozen capitals is a dozen empires whatever
+        else the solver does: on four measured worlds the largest realm held
+        between a quarter and two fifths of all the land, which is what a
+        tester meant by "a tendency to produce massive continent spanning
+        empires rather than regular sized countries". The old seat list was a
+        fixed count — seven hearths and eight more — so the bigger the world,
+        the bigger its countries.
+
+        They rise in the order they really would: founding hearths first, then
+        the secondary cities, then the largest towns. Every one of them is
+        already a named place on the map with a language and a position, so a
+        realm seated on one costs the world nothing it did not already have.
+
+        The opening count is a guess from geometry — a capital for about every
+        `REALM_PACKING` disc of its own reach — which `build_realms` then
+        corrects against the ruled share it actually achieves.
+        """
+        cfg, g = self.cfg, self.g
+        cradles = list(self.civ.cradles)
+        # A centre that is its continent's only city sorts first: it has to
+        # clear the cut, or that continent stays unruled however good the
+        # farmland is elsewhere.
+        pool = sorted(self.civ.secondary,
+                      key=lambda c: (not c.get("landmass_seat", False),
+                                     -c["suitability"]))
+        pool += sorted(getattr(self.civ, "towns", []) or [],
+                       key=lambda c: -c["suitability"])
+        land_km2 = float(g.cell_area_km2[self.land].sum())
+        ruled_km2 = land_km2 * (1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9)))
+        typical_km2 = np.pi * max(walk_km, 1.0) ** 2 * REALM_PACKING
+        # The author's floors: every landmass seat, and at least as many minor
+        # realms as they asked for.
+        floor = max(int(cfg.n_minor_realms),
+                    sum(1 for c in pool if c.get("landmass_seat", False)))
+        opening = int(np.clip(round(ruled_km2 / typical_km2) - len(cradles),
+                              floor, REALM_SEAT_CEILING))
+        return cradles, pool, opening
+
+    def _cost_per_km(self, owner, dist, seeds, k, land_c, walk_km):
+        """What a kilometre of ground costs each capital, on its own terrain.
+
+        Travel cost is a number without units until a world is under it: the
+        same cost buys a thousand kilometres of plain and a hundred of broken
+        highland. Comparing the cost each cell was reached at against its
+        great-circle distance from the capital that reached it converts the
+        two, so a reach stated in kilometres means those kilometres here.
+
+        Per capital rather than per planet, because a rate averaged over a
+        world is the wrong rate for the realm it matters most to: the one on
+        the flattest, emptiest ground spends below the average everywhere it
+        goes, so a ceiling set at the world rate let precisely the largest
+        realm run two or three times past it. Its own rate binds it where it
+        stands.
+        """
+        g = self.g
+        rates = np.ones(len(seeds))
+        held = owner >= 0
+        if not held.any():
+            return rates
+        seat_xyz = np.stack([
+            g.xyz[min(int(c["row"]), g.h - 1), min(int(c["col"]), g.w - 1)]
+            for c, _ in seeds])
+        coarse = g.xyz[:owner.shape[0] * k:k, :owner.shape[1] * k:k]
+        dots = np.einsum("ijc,pc->ijp", coarse, seat_xyz)
+        to_owner = np.take_along_axis(
+            dots, np.maximum(owner, 0)[..., None].astype(np.intp), axis=2)[..., 0]
+        km = np.arccos(np.clip(to_owner, -1.0, 1.0)) * g.radius_km
+        # Measured on the ground a realm will actually hold: land only, far
+        # enough out to be a rate rather than the rounding of one cell, and no
+        # further than the reach being calibrated. The unbounded flood hands
+        # every seat a tail of cells thousands of kilometres off across open
+        # water at 260 cost a cell; averaging those in tripled the rate, and a
+        # tripled rate is a tripled budget to spend back on cheap land.
+        near = (km > 2.0 * float(g.dlat_km) * k) & (km < 1.5 * walk_km)
+        useful = held & np.isfinite(dist) & near & land_c
+        if not useful.any():
+            return rates
+        ratio = np.where(useful, dist / np.maximum(km, 1e-9), np.nan)
+        rates[:] = max(float(np.nanmedian(ratio[useful])), 1e-9)
+        for index in range(len(seeds)):
+            mine = useful & (owner == index)
+            # A seat with almost nothing around it has no rate of its own to
+            # speak of; the world's is a better estimate than four cells.
+            if int(mine.sum()) >= 8:
+                rates[index] = max(float(np.median(ratio[mine])), 1e-9)
+        return rates
+
     def build_realms(self):
         """
         Grow a realm outward from each hearth by travel cost.
@@ -287,22 +401,42 @@ class Settlements:
         k = max(1, int(cfg.road_coarsen))
         cc = self._coarse(self._cost_field(), k)
         h, w = cc.shape
-        owner = np.full((h, w), -1, np.int16)
-        dist = np.full((h, w), np.inf)
+        land_c = self._coarse(self.land.astype(float), k) > 0.4
+        walk_km = float(cfg.realm_reach_km)
+        cradles, pool, opening = self._realm_candidates(walk_km)
 
-        # Seed from the cradles *and* the strongest secondary centres. Seven
-        # travel-cost blobs covering the planet is a Risk board; a medieval map
-        # has a dozen-plus polities and a great deal of land nobody rules.
-        seeds = [(c, True) for c in self.civ.cradles]
-        # A centre that is its continent's only city sorts first: it has to
-        # clear the cut, or that continent stays unruled however good the
-        # farmland is elsewhere.
-        extra = sorted(self.civ.secondary,
-                       key=lambda c: (not c.get("landmass_seat", False),
-                                      -c["suitability"]))
-        n_minor = max(0, cfg.n_minor_realms)
-        n_seats = sum(1 for c in extra if c.get("landmass_seat", False))
-        seeds += [(c, False) for c in extra[:max(n_minor, n_seats)]]
+        # The flood runs on the coarsened grid, so two capitals inside one
+        # coarse cell are one capital as far as it can tell: the second is
+        # overwritten and finishes with no ground at all, while the naming and
+        # the lore go on describing the realm it never had. A hearth is seated
+        # regardless — the world is built around those — but no lesser seat
+        # takes a cell that is already somebody's.
+        def cell_of(place):
+            return (min(int(place["row"]) // k, h - 1),
+                    min(int(place["col"]) // k, w - 1))
+
+        occupied = {cell_of(c) for c in cradles}
+        seeds = [(c, True) for c in cradles]
+        seated = set()
+
+        def seat(indices, limit):
+            """Raise a flag over the first `limit` of these, skipping doubles."""
+            for index in indices:
+                if len(seated) >= len(pool) or limit <= 0:
+                    break
+                cell = cell_of(pool[index])
+                seated.add(index)
+                if cell in occupied:
+                    continue
+                occupied.add(cell)
+                seeds.append((pool[index], False))
+                limit -= 1
+
+        seat(range(len(pool)), opening)
+        # The drawn-border reading below keys on the seat list, and the seat
+        # list grows as the flood learns how much ground it left unruled.
+        # Publishing it here keeps the claims and the indices they name in
+        # step; every later seat is appended, so no index ever moves.
         self.realm_seats = [c for c, _ in seeds]
 
         # A border drawn on the canvas, where the author has one. It does not
@@ -345,48 +479,128 @@ class Settlements:
         # whose border it stands in, which is the point, and sometimes nobody,
         # which is a city outside anyone's writ and a thing this world already
         # has plenty of.
-        absorbed = []
-        pq = []
-        for i, (c, is_cradle) in enumerate(seeds):
-            y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
-            if claims is not None:
-                claimed = int(claims[y, x])
-                if claimed >= 0 and claimed != i:
-                    absorbed.append({"seat": i, "into": claimed,
-                                     "row": int(c["row"]), "col": int(c["col"]),
-                                     "cradle": bool(is_cradle)})
-                    continue
-            # A minor seat starts with a handicap, so it ends up with a smaller
-            # territory than a cradle rather than an equal share.
-            start = 0.0 if is_cradle else cfg.realm_max_cost * 0.22
-            dist[y, x] = start
-            owner[y, x] = i
-            heapq.heappush(pq, (start, y, x, i))
-        self.absorbed_seats = absorbed
-
-        steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
-                 (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
-        while pq:
-            dcur, y, x, who = heapq.heappop(pq)
-            if dcur > dist[y, x]:
-                continue
-            for dy, dx, mul in steps:
-                ny = y + dy
-                nx = (x + dx) % w
-                if ny < 0 or ny >= h:
-                    continue
-                price = mul
+        # A founding hearth outreaches a provincial seat, and the way it does
+        # that is by holding ground more cheaply, not by starting its rival in
+        # debt. The handicap used to be additive -- a minor seat began a fifth
+        # of the ceiling behind -- which did not make its realm smaller, it
+        # deleted it: any seat a cradle's flood could reach for less than the
+        # debt was swallowed whole, capital and all. That is most of why a
+        # world with twenty-one candidate capitals came out with seven
+        # empires. Spending cost faster leaves a lesser seat with a lesser
+        # realm, which is the thing that was meant, and always leaves it the
+        # ground it stands on.
+        def flood(ceiling):
+            weight = np.array([1.0 if is_cradle else REALM_MINOR_COST
+                               for _, is_cradle in seeds])
+            owner = np.full((h, w), -1, np.int16)
+            dist = np.full((h, w), np.inf)
+            absorbed = []
+            pq = []
+            for i, (c, is_cradle) in enumerate(seeds):
+                y, x = min(c["row"] // k, h - 1), min(c["col"] // k, w - 1)
                 if claims is not None:
-                    claimed = int(claims[ny, nx])
-                    if claimed == who:
-                        price = mul * mine_cost
-                    elif claimed >= 0:
-                        price = mul * theirs_cost
-                nd = dcur + cc[ny, nx] * price
-                if nd < dist[ny, nx] and nd < cfg.realm_max_cost:
-                    dist[ny, nx] = nd
-                    owner[ny, nx] = who
-                    heapq.heappush(pq, (nd, ny, nx, who))
+                    claimed = int(claims[y, x])
+                    if claimed >= 0 and claimed != i:
+                        absorbed.append({"seat": i, "into": claimed,
+                                         "row": int(c["row"]), "col": int(c["col"]),
+                                         "cradle": bool(is_cradle)})
+                        continue
+                dist[y, x] = 0.0
+                owner[y, x] = i
+                heapq.heappush(pq, (0.0, y, x, i))
+
+            steps = ((-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0),
+                     (-1, -1, 1.414), (-1, 1, 1.414), (1, -1, 1.414), (1, 1, 1.414))
+            while pq:
+                dcur, y, x, who = heapq.heappop(pq)
+                if dcur > dist[y, x]:
+                    continue
+                for dy, dx, mul in steps:
+                    ny = y + dy
+                    nx = (x + dx) % w
+                    if ny < 0 or ny >= h:
+                        continue
+                    price = mul
+                    if claims is not None:
+                        claimed = int(claims[ny, nx])
+                        if claimed == who:
+                            price = mul * mine_cost
+                        elif claimed >= 0:
+                            price = mul * theirs_cost
+                    nd = dcur + cc[ny, nx] * price * weight[who]
+                    if nd < dist[ny, nx] and (ceiling is None
+                                              or nd < ceiling[who]):
+                        dist[ny, nx] = nd
+                        owner[ny, nx] = who
+                        heapq.heappush(pq, (nd, ny, nx, who))
+            return owner, dist, absorbed
+
+        # How far a capital's writ runs, in kilometres.
+        #
+        # The ceiling on a realm's reach used to be a bare number of cost
+        # units, and a cost unit is a coarse cell of the easiest possible
+        # ground: 1,250 of them was on the order of a hundred thousand
+        # kilometres of road, so it never bound anything, and it stood for a
+        # different distance on every grid size. What set a realm's size in
+        # practice was that there were only a dozen floods to divide a planet
+        # between, and the largest of them took two fifths of all its land.
+        #
+        # A cost cannot be converted to a distance in advance: how much cost a
+        # kilometre of this world charges depends on its relief, and a flood
+        # does not walk in straight lines through the average of it. So the
+        # first flood is unbounded and is used to measure exactly that -- the
+        # cost the solver actually paid per kilometre of ground covered -- and
+        # the second spends the author's kilometres at that rate. Frontiers
+        # between neighbours are identical either way, because a frontier is
+        # decided by which capital is cheaper and not by any ceiling; all the
+        # ceiling does is say where the far edge of the last one falls.
+        owner, dist, _absorbed = flood(None)
+        rates = self._cost_per_km(owner, dist, seeds, k, land_c, walk_km)
+        reach = walk_km * rates
+
+        # Then enough capitals to rule the share the author asked for.
+        #
+        # A reach that binds is a reach that leaves ground outside it, and the
+        # only honest way to rule more ground is to seat more capitals — the
+        # previous answer, one realm spreading five thousand kilometres, is
+        # the empire this is here to stop. So the seat count is solved the
+        # same way the wilderness is: flood, measure the share held, and if it
+        # falls short, raise a flag over the strongest towns standing on
+        # ground nobody reached, until the share is met, the candidates run
+        # out, or a world has as many polities as a reader can hold.
+        area_c = self._coarse(g.cell_area_km2, k)
+        ruled_target = 1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9))
+        land_area = float(area_c[land_c].sum())
+        for _ in range(REALM_SEAT_PASSES):
+            owner, dist, absorbed = flood(reach)
+            held = (owner >= 0) & land_c
+            ruled = float(area_c[held].sum()) / max(land_area, 1e-9)
+            room = REALM_SEAT_CEILING - (len(seeds) - len(cradles))
+            if ruled >= ruled_target or len(seated) >= len(pool) or room <= 0:
+                break
+            free = land_c & (owner < 0)
+            spare = [i for i in range(len(pool)) if i not in seated]
+            unruled = [i for i in spare if free[cell_of(pool[i])]]
+            # Proportional to the shortfall, so a world a long way short
+            # closes the gap in a pass or two rather than in twenty.
+            add = int(np.clip(round(len(seeds) * (ruled_target - ruled)
+                                    / max(ruled, 0.08)), 2, room))
+            before = len(seeds)
+            seat(unruled or spare, add)
+            if len(seeds) == before:
+                break
+            reach = np.concatenate([
+                reach, np.full(len(seeds) - before,
+                               walk_km * float(np.median(rates)))])
+        self.realm_seats = [c for c, _ in seeds]
+        self.absorbed_seats = absorbed
+        self.realm_reach = {
+            "reach_km": walk_km,
+            "seats": len(seeds),
+            "cradles": len(cradles),
+            "ruled_share": round(ruled, 4),
+            "requested_ruled_share": round(ruled_target, 4),
+        }
 
         # Wilderness.
         #
@@ -400,12 +614,42 @@ class Settlements:
         # distance the flood produced and cut it at whatever level leaves the
         # requested share of the land outside anyone's writ. That share is the
         # thing a worldbuilder actually has an opinion about.
-        land_c = self._coarse(self.land.astype(float), k) > 0.4
+        #
+        # Ground no capital could reach at all counts toward that share, or
+        # the two would fight: a world already half beyond anybody's writ
+        # would have another 28% of the rest cut off it for good measure.
+        #
+        # By area, not by cell: an equirectangular grid packs its polar rows
+        # with cells a fraction of the size of its equatorial ones, and the
+        # wilderness is mostly in the far north and south, so counting cells
+        # delivered 19% of a world's ground where 28% was asked for.
         share = float(np.clip(cfg.wilderness_share, 0.0, 0.9))
-        reach = dist[land_c & np.isfinite(dist)]
-        if share > 0 and reach.size:
-            cut = float(np.percentile(reach, 100.0 * (1.0 - share)))
+        if share > 0 and land_c.any():
+            area = self._coarse(self.g.cell_area_km2, k) * land_c
+            far = np.where(land_c, dist, np.inf)[land_c]
+            weight = area[land_c]
+            order = np.argsort(far)
+            covered = np.cumsum(weight[order]) / max(float(weight.sum()), 1e-9)
+            index = int(np.searchsorted(covered, 1.0 - share))
+            cut = float(far[order[min(index, far.size - 1)]])
             owner = np.where(dist > cut, np.int16(-1), owner)
+
+        # A capital rules the ground it stands on.
+        #
+        # Nothing above guarantees that: a seat out-competed by a stronger
+        # neighbour, or standing past the wilderness cut, could finish with no
+        # territory at all — while the naming, the lore and the codex all went
+        # on describing it, because they are keyed to the seat list rather
+        # than to the map. That is a country in the index of the book and
+        # nowhere on the plate. A seat the author's own drawn border folded
+        # into somebody else's realm is the one exception: it was never a
+        # rival, and it never raised a flag to begin with.
+        folded = {int(row["seat"]) for row in absorbed}
+        for index, (seat, _is_cradle) in enumerate(seeds):
+            if index in folded:
+                continue
+            owner[min(seat["row"] // k, h - 1),
+                  min(seat["col"] // k, w - 1)] = np.int16(index)
 
         full = np.repeat(np.repeat(owner, k, axis=0), k, axis=1)
         H, W = self.land.shape

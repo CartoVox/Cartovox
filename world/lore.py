@@ -358,14 +358,21 @@ class LoreForge:
         named_cities = self.names.get("cities") or {}
         adj = self._adjacent()
 
+        # A realm is seated on whatever place could hold one, and once there
+        # are more polities than second-tier cities that includes the larger
+        # towns. They are named in the same registry under their own key, so
+        # look there too rather than calling a named town a Frontier Seat.
+        towns = getattr(self.civ, "towns", []) or []
+
         def capital_for(index, seat):
             if index < len(cradles):
                 return named_cities.get(f"C{index + 1}", f"City {index + 1}")
-            for secondary_index, candidate in enumerate(secondary, 1):
-                if candidate.get("row") == seat.get("row") and \
-                        candidate.get("col") == seat.get("col"):
-                    return named_cities.get(f"s{secondary_index}",
-                                            f"Frontier Seat {secondary_index}")
+            for prefix, places in (("s", secondary), ("t", towns)):
+                for place_index, candidate in enumerate(places, 1):
+                    if candidate.get("row") == seat.get("row") and \
+                            candidate.get("col") == seat.get("col"):
+                        return named_cities.get(f"{prefix}{place_index}",
+                                                f"Frontier Seat {place_index}")
             return f"Frontier Seat {index + 1}"
 
         for i, cradle in enumerate(seats):

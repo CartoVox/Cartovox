@@ -93,6 +93,11 @@ def apply_overrides(cfg, assignments):
             print(f"    note: {key} was outside its allowed range and has been "
                   f"clamped to {val}.", flush=True)
         cfg = dataclasses.replace(cfg, **{key: val})
+        if key == "terrain_sea_level_fraction":
+            # Naming the water line is choosing it. Without this the reader
+            # would go on preferring the sheet's own histogram and the flag
+            # the author typed would change nothing.
+            cfg = dataclasses.replace(cfg, terrain_sea_level_auto=False)
     return cfg
 
 

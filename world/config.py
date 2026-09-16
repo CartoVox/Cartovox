@@ -78,8 +78,9 @@ class PlanetConfig:
     terrain_heightmap_path: str = ""
     terrain_image_mode: str = "auto"          # image interpretation vocabulary below
     terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
-    terrain_land_max_m: float = 6500.0        # brightest image pixel
-    terrain_ocean_depth_m: float = 8000.0     # darkest image pixel
+    terrain_sea_level_auto: bool = True       # read the water line from the sheet itself
+    terrain_land_max_m: float = 6500.0        # the world's highest summit
+    terrain_ocean_depth_m: float = 8000.0     # the world's deepest trench
     terrain_height_gamma: float = 1.0         # >1 concentrates relief near extremes
     terrain_complete_world: bool = False      # generated terrain outside placed import
     terrain_completion_fill: str = "generated"  # generated terrain or ocean around a region
@@ -535,9 +536,9 @@ class PlanetConfig:
     road_max_link_km: float = 2600.0           # longest single road drawn
     road_wall_elev_m: float = 4000.0           # above this a road detours to a pass
     build_realms: bool = True                  # political regions around hearths
-    realm_max_cost: float = 1250.0             # hard ceiling on a realm's reach
+    realm_reach_km: float = 2600.0             # how far a capital's writ runs
     wilderness_share: float = 0.28             # share of land left unclaimed
-    n_minor_realms: int = 8                    # extra polities from secondary seats
+    n_minor_realms: int = 8                    # fewest extra polities beyond the hearths
     # A keep goes where the road has to climb: the summit of a route that
     # crosses real relief is a pass, and a pass is worth holding.
     pass_min_elev_m: float = 900.0
@@ -867,6 +868,9 @@ LIMITS = {
     "n_minor_realms": (0, 200),
     "road_coarsen": (1, 32),
     "wilderness_share": (0.0, 0.9),
+    # A city state at the low end, an empire that takes months to cross at the
+    # high one. Beyond about 4,000 km no pre-modern capital governs anything.
+    "realm_reach_km": (120.0, 4000.0),
     "w_resources": (0.0, 0.5),
     "port_share": (0.0, 1.0),
     "name_max_syllables": (2, 8),

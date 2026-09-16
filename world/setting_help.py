@@ -550,7 +550,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "pass_min_elev_m", "pass_min_climb_m", "pass_min_separation_km",
     ),
     "build_realms": (
-        "realm_max_cost", "wilderness_share", "n_minor_realms",
+        "realm_reach_km", "wilderness_share", "n_minor_realms",
     ),
     # port_max_coast_km and port_share are deliberately not here. Turning sea
     # lanes off stops the lanes being routed; it does not stop civilization.py
@@ -785,6 +785,14 @@ DEFINITIONS: Dict[str, str] = {
                   "redraws the story on identical land; a reseed with the "
                   "story scope sets it for you.",
     # --- imported and drawn terrain ---
+    "terrain_sea_level_auto": "Whether the water line of an imported picture "
+                              "is read from its own tones -- a terrain "
+                              "export's flat clipped ocean, or the gap "
+                              "between the tones it draws water and land in "
+                              "-- rather than taken from the sea-level "
+                              "setting. Off pins it to that setting. Either "
+                              "way the import panel shows the level used and "
+                              "says where it came from.",
     "terrain_relief_placement": "Where the relief borrowed from the tectonic "
                                 "seed gathers inside a coastline mask that "
                                 "carries no heights of its own: wherever the "
@@ -801,6 +809,16 @@ DEFINITIONS: Dict[str, str] = {
                            "solved climate alone, 1.5 lets the colours "
                            "largely decide. Read only when a map carries "
                            "classes.",
+    # --- who rules what ---
+    "realm_reach_km": "How far a capital's writ reaches across ordinary "
+                      "ground before it stops being obeyed. It caps one "
+                      "realm; it does not set the size they come out, "
+                      "because most of them stop at a neighbour long before "
+                      "the cap. How many capitals there are is solved from "
+                      "the wilderness share, so lowering this gives a world "
+                      "more and smaller countries rather than more empty "
+                      "ground.",
+
     # --- the planet ---
     "gravity": "Surface gravitational acceleration. In the current model it "
                "sets equilibrium tide height; no other simulation stage reads "
@@ -1342,6 +1360,8 @@ LABEL_OVERRIDES = {
     "name_allowed_families": "Allowed language families",
     "name_forbidden_families": "Forbidden language families",
     "n_secondary": "Number of secondary hearths",
+    "realm_reach_km": "How far a capital rules",
+    "terrain_sea_level_auto": "Read the water line from the map",
     "global_mean_precip_mm": "Global mean precipitation",
     "plate_width_world": "World plate width",
     "plate_width_continent": "Continent plate width",

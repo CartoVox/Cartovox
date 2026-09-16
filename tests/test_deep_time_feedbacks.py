@@ -27,13 +27,20 @@ def _digest(array) -> str:
     return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()[:16]
 
 
-# Digests recorded from the Deep Time model before the feedback progression
-# existed.  The legacy model must keep reproducing them exactly.
+# Digests of the legacy Deep Time model. What they guard is that a feedback
+# model is opt-in: turning one on must be the only thing that moves them.
+#
+# Re-recorded 2026-09-15, when the nearest-plate test gained the same
+# boundary warp the finished-world tectonics has always used. Before it, every
+# plate boundary in a deep-time world was a great-circle arc — straight, with
+# sharp corners at the triple junctions — and the island arcs built along one
+# came out as a row of dots ruled across the ocean. The mosaic changes, so the
+# continents that collide along it change, and every number below with them.
 LEGACY_DIGESTS = {
-    "elevation": "1c89fc4186e5cc23",
-    "temperature": "41862ef6eff91ab3",
-    "precip": "44ded2324a2ed1b2",
-    "crust": "cbf5dd718bffb869",
+    "elevation": "4755691239b64d5c",
+    "temperature": "36c78ac81d0efc5e",
+    "precip": "c076488d8e00ba35",
+    "crust": "6ead86248f92c514",
 }
 
 
@@ -47,7 +54,7 @@ def test_legacy_model_is_the_default_and_bit_identical_to_before():
     assert _digest(last.precipitation_mm) == LEGACY_DIGESTS["precip"]
     assert _digest(last.crust_kind) == LEGACY_DIGESTS["crust"]
     assert history.snapshots[-1].metrics["dry_land_fraction"] == pytest.approx(
-        0.322206, abs=1e-6)
+        0.334798, abs=1e-6)
     assert last.ice_thickness_m is None and last.sea_level_m == 0.0
     assert "ice_area_fraction" not in history.snapshots[-1].metrics
 

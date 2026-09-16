@@ -319,6 +319,22 @@
         </div>`;
       }
 
+      /* The water line to read this sheet at, or null for "work it out".
+         A number here is a choice somebody made -- this panel's slider, a
+         recipe, or the sea-level setting moved away from its default -- and a
+         choice is never overruled by the reader. Left alone, the reader takes
+         the water line from the sheet's own tones, which is the only way a
+         terrain export with its sea clipped flat at black comes back as a
+         coastline rather than as its highest peaks. */
+      function chosenSeaLevel() {
+        if (cleanup.sea_level != null) return cleanup.sea_level;
+        const setting = state.settingsValues?.terrain_sea_level_fraction;
+        const baseline = state.settingsBaseline?.terrain_sea_level_fraction;
+        if (setting !== undefined && baseline !== undefined
+            && String(setting) !== String(baseline)) return Number(setting);
+        return null;
+      }
+
       async function inspectImportSource() {
         const panel = node('import-workshop');
         const upload = state.terrainImportUpload;
@@ -349,9 +365,7 @@
         syncImportGenerateAvailability();
         const requestId = ++cleanup.request_id;
         try {
-          const seaLevel = cleanup.sea_level != null
-            ? cleanup.sea_level
-            : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
+          const seaLevel = chosenSeaLevel();
           const response = await fetch('/api/import-workshop/inspect', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -422,7 +436,10 @@
             kind: data.using_kind,
             crop_frame: cleanup.crop_frame,
             requested_kind: cleanup.kind,
-            sea_level: seaLevel,
+            // What the preview was actually read at, which is what the world
+            // must be built at -- not the "work it out" the request carried.
+            sea_level: Number.isFinite(Number(data.sea_level))
+              ? Number(data.sea_level) : seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
             complete_world: cleanup.complete_world,
             completion_fill: cleanup.completion_fill,
@@ -480,9 +497,9 @@
           + `<strong>${escapeHtml(String(value))}</strong></div>`;
         const share = Number(after.land_share || 0);
         const extreme = share < 0.02 || share > 0.95;
-        const seaLevel = cleanup.sea_level != null
-          ? cleanup.sea_level
-          : Number(state.settingsValues?.terrain_sea_level_fraction ?? 0.5);
+        const seaLevel = Number.isFinite(Number(data.sea_level))
+          ? Number(data.sea_level) : (chosenSeaLevel() ?? 0.5);
+        const seaSource = data.sea_level_source || null;
         const usesOceanPalette = [
           'colour-map', 'hypsometric-map', 'contour-map',
         ].includes(data.using_kind);
@@ -695,15 +712,17 @@
                        data-import-ocean value="${cleanup.ocean_sensitivity}">
                 <small>Raise this if coastal water is missing; lower it if coloured land becomes sea.</small></label>`
             : `<label class="composer-field"><span>Sea level · ${
-              Math.round(seaLevel * 100)}%</span>
+              Math.round(seaLevel * 100)}%${
+                seaSource && seaSource.method !== 'author' ? ' · read from your map' : ''}</span>
                 <input type="range" min="0.05" max="0.95" step="0.01"
-                       data-import-sea value="${seaLevel}"></label>`}
+                       data-import-sea value="${seaLevel}">
+                ${seaSource ? `<small>${escapeHtml(String(seaSource.detail || ''))}.</small>` : ''}</label>`}
           </details>
           <details class="import-guidance"><summary>Which files work best?</summary>
             <ul>
               <li><strong>Finished colour maps:</strong> CartoVox follows the dominant ocean around the edges and ignores most labels, borders and decorative relief.</li>
               <li><strong>Land/water masks:</strong> use one clear land colour and one clear water colour.</li>
-              <li><strong>Heightmaps:</strong> grayscale only, with dark low ground and bright high ground.</li>
+              <li><strong>Heightmaps:</strong> grayscale, with dark low ground and bright high ground. A terrain export with its sea clipped flat is fine — CartoVox finds the water line in the tones and calibrates the heights so most of the land stays low.</li>
               <li><strong>GeoJSON:</strong> longitude/latitude land polygons; holes become lakes. Points and lines do not define terrain.</li>
               <li><strong>STL / OBJ:</strong> terrain with Z up in metres and sea level at zero. Rotate or rescale other meshes first; materials are not imported.</li>
               <li>Use an edge-to-edge world map near a 2:1 ratio. Crop legends, frames and blank margins first.</li>

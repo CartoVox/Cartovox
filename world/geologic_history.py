@@ -323,6 +323,51 @@ def _rodrigues(points: np.ndarray, axes: np.ndarray,
     return points * cosine + np.cross(axes, points) * sine + axes * dot * (1.0 - cosine)
 
 
+#: How far a point is displaced before it is asked which plate it belongs to,
+#: as a fraction of the planet's radius. The same number the finished-world
+#: tectonics uses (`plate_boundary_warp`), for the same reason.
+PLATE_BOUNDARY_WARP = 0.30
+
+#: Seed offset for that displacement, so the warp is reproducible from a saved
+#: foundation's seed alone and the promoted world's boundaries land exactly
+#: where the history put them.
+WARP_NOISE_OFFSET = 7001
+
+
+def warp_field(noise, xyz: np.ndarray,
+               strength: float = PLATE_BOUNDARY_WARP) -> np.ndarray:
+    """Displace query points before the nearest-plate test.
+
+    A plain nearest-seed test on a sphere draws its boundaries as great-circle
+    arcs: every suture is a straight line and every triple junction a sharp
+    corner. That is visible in the finished world and unmistakable in what it
+    builds along those lines — an island arc came out as a row of dots ruled
+    across the ocean and folded at a hard angle, which a tester described as
+    "quite out there ... you can attribute it to the straightness of the
+    boundaries".
+
+    Warping the *query point* rather than the boundary keeps the mosaic a
+    partition — every point still belongs to exactly one plate, with no gaps
+    and no overlaps — while the line between two plates wanders like a real
+    suture. The displacement is smooth and large-scale on purpose: a
+    high-frequency warp would speckle plate ownership from one cell to the
+    next, and a cell whose plate changes without its neighbours' is a cell
+    the transport step treats as newly opened ocean floor.
+    """
+    displaced = xyz + strength * np.stack(
+        [noise.fbm(xyz, 4, 1.7, 2.0, 0.55, offset=index * 31.7)
+         for index in range(3)], axis=-1)
+    return displaced / np.linalg.norm(displaced, axis=-1, keepdims=True)
+
+
+def plate_domain(noise, xyz: np.ndarray, seeds: np.ndarray,
+                 strength: float = PLATE_BOUNDARY_WARP) -> np.ndarray:
+    """Which plate owns each point, with a ragged suture between them."""
+    query = warp_field(noise, np.asarray(xyz, dtype=np.float64), strength)
+    dots = np.einsum("...k,pk->...p", query, np.asarray(seeds, dtype=np.float64))
+    return np.argmax(dots, axis=-1).astype(np.int16)
+
+
 class GeologicCycle:
     """Evolve an assembled continent through a breakup/reassembly cycle."""
 
@@ -457,8 +502,7 @@ class GeologicCycle:
         return np.asarray(poles), speeds.astype(np.float64)
 
     def _nearest_plate(self, xyz: np.ndarray) -> np.ndarray:
-        dots = np.einsum("...k,pk->...p", xyz, self.plate_seed_xyz)
-        return np.argmax(dots, axis=-1).astype(np.int16)
+        return plate_domain(self.noise, xyz, self.plate_seed_xyz)
 
     def _terrane_labels(self, continental: np.ndarray) -> np.ndarray:
         candidates = self.grid.xyz[continental]
