@@ -11,7 +11,7 @@ from PIL import Image
 
 from studio_routes.world_read import dispatch_world_read_route
 from tests.professionalization_world import build_professionalization_world
-from world import city_plans
+from world import city_fabric, city_plans
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -68,7 +68,11 @@ def test_a_plan_keeps_its_walls_on_land_and_its_quays_on_the_water():
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
     assert plan["port"] is True and plan["shore_kind"] == "sea"
     assert plan["style"] == "grid", "a Merchant League lays its streets out"
-    assert len(plan["walls"]) == 18 and len(plan["gates"]) >= 3
+    assert plan["archetype"] == "grid"
+    # The circuit is a closed run of straight lengths, not a fixed polygon:
+    # every town used to be an eighteen-gon, which is a circle, which is why
+    # a realm's plans all read as the same town drawn again.
+    assert 8 <= len(plan["walls"]) <= 24 and len(plan["gates"]) >= 3
     for x, y in plan["walls"]:
         assert 0.0 < x < 1.0 and 0.0 < y < 1.0
         assert not city_plans._side_of_shore(x, y, plan), "walls never stand in the sea"
@@ -83,11 +87,14 @@ def test_a_crown_city_grows_in_rings_and_bridges_its_river():
     fields, at = _fields(coast=False, river=True)
     site = _site(port=False, government="High Kingdom", **at)
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
-    assert plan["style"] == "rings" and len(plan["rings"]) == 2
+    assert plan["style"] == "rings" and plan["archetype"] == "rings"
     assert plan["shore_kind"] is None and plan["port"] is False
     assert plan["river"] and len(plan["river"]) > 10
     assert any(mark["kind"] == "riverside" for mark in plan["landmarks"])
     assert any(city_plans._crossing(avenue, plan["river"]) for avenue in plan["avenues"])
+    # A ring town is built of blocks between its ring and radial streets, and
+    # every building stands in one of them.
+    assert len(plan["blocks"]) > 20 and len(plan["buildings"]) > 200
 
 
 def test_the_same_world_draws_the_same_city(tmp_path):
@@ -106,6 +113,91 @@ def test_the_same_world_draws_the_same_city(tmp_path):
     assert hashlib.sha256(a.read_bytes()).hexdigest() == hashlib.sha256(b.read_bytes()).hexdigest()
     image = Image.open(a)
     assert image.size == (420, int(420 * 0.78))
+
+
+def _polygon_area(poly):
+    total = 0.0
+    for index in range(len(poly)):
+        x0, y0 = poly[index]
+        x1, y1 = poly[(index + 1) % len(poly)]
+        total += x0 * y1 - x1 * y0
+    return abs(total) * 0.5
+
+
+def test_no_building_stands_on_another_and_no_two_towns_are_the_same():
+    """The tester's report: every city looked alike and the houses overlapped.
+
+    Both were true and both were measured. On the old drawer, house rectangles
+    were scattered along street curves with no test against the houses already
+    there, and between 56% and 66% of all built area on a sheet was drawn over
+    another building. Every town was also a disc of the same size at the exact
+    middle of its sheet: across one world's seven capitals the radius ran from
+    0.288 to 0.300 and the centre was (0.5, 0.5) every time.
+
+    Buildings now sit in lots that partition their block, so overlap is not
+    rejected -- it cannot be constructed. The rest of this asks that a realm's
+    towns still differ from each other once that is true.
+    """
+    fields, at = _fields(coast=False, river=True)
+    plans = []
+    for index in range(12):
+        site = _site(key=f"s{index}", role="seat" if index % 3 else "capital",
+                     government="High Kingdom" if index % 2 else "Merchant League",
+                     suitability=0.35 + 0.05 * index, port=False, **at)
+        plans.append(city_plans.plan_city(
+            site, city_plans.terrain_context(site, fields), seed=100 + index))
+
+    for plan in plans:
+        assert plan["buildings"], "a town is drawn as buildings, not as ink"
+        # Exact pairwise overlap. Both footprints are convex, so clipping one
+        # to the other is their intersection and its area is the answer --
+        # bounding boxes would not do, because two lots meeting at a corner
+        # have boxes that overlap and ground that does not.
+        shapes = []
+        for building in plan["buildings"]:
+            poly = building["polygon"]
+            xs = [p[0] for p in poly]
+            ys = [p[1] for p in poly]
+            shapes.append((min(xs), max(xs), min(ys), max(ys), poly))
+        shapes.sort()
+        worst = 0.0
+        for i, a in enumerate(shapes):
+            for b in shapes[i + 1:]:
+                if b[0] >= a[1]:
+                    break                   # sorted by x: nothing further can touch
+                if b[2] >= a[3] or a[2] >= b[3]:
+                    continue
+                shared = city_fabric.clip_to_convex(a[4], b[4])
+                if len(shared) >= 3:
+                    worst = max(worst, _polygon_area(shared)
+                                / min(_polygon_area(a[4]), _polygon_area(b[4])))
+        assert worst < 0.02, f"buildings must not pile up (worst {worst:.3f})"
+
+    radii = sorted(plan["radius"] for plan in plans)
+    assert radii[-1] / radii[0] > 1.5, "towns are not all the same size"
+    offsets = [math.hypot(plan["centre"][0] - 0.5, plan["centre"][1] - 0.5)
+               for plan in plans]
+    assert min(offsets) > 0.0 and max(offsets) > 0.03, "towns are not all centred"
+    assert len({plan["archetype"] for plan in plans}) >= 3, "towns are laid out differently"
+    assert len({plan["walled"] for plan in plans}) == 2, "not every town has a wall"
+
+
+def test_a_grid_town_and_a_ring_town_are_built_of_different_blocks():
+    """The cartouche has to describe the plan the reader is holding."""
+    fields, at = _fields(coast=False, river=False)
+    grid = city_plans.plan_city(
+        _site(port=False, government="Merchant League", **at),
+        city_plans.terrain_context(_site(port=False, **at), fields), seed=5)
+    rings = city_plans.plan_city(
+        _site(port=False, government="High Kingdom", key="C2", **at),
+        city_plans.terrain_context(_site(port=False, **at), fields), seed=5)
+    assert grid["archetype"] == "grid" and rings["archetype"] == "rings"
+    # A grid's streets are straight runs and a ring town's close on themselves
+    # around the square. Blocks at the wall are cut by it and may be any shape,
+    # so it is the streets that carry the difference.
+    assert max(len(line) for line in rings["streets"]) > 4, "ring streets are arcs"
+    assert max(len(line) for line in grid["streets"]) == 2, "grid streets are straight"
+    assert city_plans.STREET_DESCRIPTIONS["grid"] != city_plans.STREET_DESCRIPTIONS["rings"]
 
 
 def test_sites_take_every_capital_then_the_best_seats_within_the_cap():
@@ -221,9 +313,13 @@ def test_visible_shore_uses_measured_distance_and_planet_size():
     site = _site(**at, coast_distance_km=4.5)
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
     assert plan["shore_distance_km"] == 4.5
-    # Both endpoints are on the measured shore normal; no random displacement there.
+    # Both endpoints are on the measured shore normal; no random displacement
+    # there. Measured from the town's own centre, which is no longer the
+    # middle of the sheet -- a port is pushed back from its water so the plan
+    # shows the harbour and the sea it opens onto.
+    cx, cy = plan["centre"]
     for x, y in (plan["shore"][0], plan["shore"][-1]):
-        distance = (x - .5) * math.cos(plan["shore_angle"]) + (y - .5) * math.sin(plan["shore_angle"])
+        distance = (x - cx) * math.cos(plan["shore_angle"]) + (y - cy) * math.sin(plan["shore_angle"])
         assert abs(distance * plan["radius_km"] / plan["radius"] - 4.5) < 1e-9
     fields["radius_km"] = 1000.0
     small = city_plans.terrain_context(site, fields)
@@ -237,7 +333,7 @@ def test_city_foundation_does_not_paint_over_its_river(tmp_path):
     site = _site(port=False, **at)
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
     plan['river'] = [(0.38, 0.1), (0.38, 0.9)]
-    for key in ('avenues','roads','rings','lanes','grid_lines','landmarks','gates'):
+    for key in ('avenues', 'roads', 'landmarks', 'gates', 'buildings'):
         plan[key] = []
     image = city_plans.render_city_plan(plan, str(tmp_path/'river.png'), width_px=600)
     x = int(image.height * (.03 + .94 * .38))
