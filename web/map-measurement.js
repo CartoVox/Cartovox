@@ -8,8 +8,9 @@
   function mapMeasurementModule() {
     'use strict';
 
-    /* The map HUD's resting line, with the turn gesture named on it: a
-       gesture nobody is told about is a gesture nobody uses. */
+    /* The map HUD's resting line, saying where the world is centred when it
+       has been turned away from its own meridian. It does not advertise a
+       gesture: turning is a tool now, and a drag pans unless it is on. */
     function turnHint(text) {
       const projection = typeof globalThis !== 'undefined'
         ? globalThis.AtlasMapProjection : null;

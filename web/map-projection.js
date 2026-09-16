@@ -212,14 +212,12 @@
      and right edges are the same meridian, so it tiles. Robinson, Mollweide
      and the double disk have shaped edges and a turned one would tear. */
   function canTurn() { return active === 'equirectangular'; }
-  /* The idle map HUD says the sheet turns, because nothing else does: a
-     gesture nobody knows about is a gesture nobody uses. */
+  /* The idle map HUD, with the turn named only when there is one. Turning
+     is a tool, so the resting map must not promise a gesture that is off. */
   function turnHint(text) {
-    if (centre) {
-      const degrees = Math.round(Math.abs(centre));
-      return `${degrees}°${centre > 0 ? 'E' : 'W'} at the centre · ${text}`;
-    }
-    return `${text} · drag or scroll sideways to turn the world`;
+    if (!centre) return text;
+    const degrees = Math.round(Math.abs(centre));
+    return `${degrees}°${centre > 0 ? 'E' : 'W'} at the centre · ${text}`;
   }
   function isActive() { return active !== 'equirectangular' || centre !== 0; }
   function activeToFraction(lon, lat) {

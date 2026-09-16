@@ -136,6 +136,9 @@ const state = {
   // Pan & Zoom Map State
   mapZoom: 1.0,
   mapPan: { x: 0, y: 0 },
+  // Turning the world is a tool, off until it is asked for: a map opens
+  // panning and zooming, and a drag must not quietly reproject it.
+  mapTurnArmed: false,
   isPanning: false,
   panStart: { x: 0, y: 0 },
   panPointerStart: { x: 0, y: 0 },
@@ -1375,6 +1378,7 @@ const mapInteractionsDomain = window.AtlasMapInteractions.create({
   ResizeObserver: window.ResizeObserver,
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),
   currentMapCanMeasure,
+  defaultMapMouseHint,
   setMapMeasureHover,
   addMapMeasurePoint,
   setRegionLensArmed,

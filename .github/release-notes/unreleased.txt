@@ -49,23 +49,33 @@ further fixes are still going in, and this file is the running record of what
   3.85 km on a measured world. Both are bounded now, at 400 m, with no loss of
   follow-through.
 
-## A world map you can turn
+## Turn world: a map tool for moving the meridian
 
-- **Scroll or drag the world map sideways and the sheet turns**, on and on in
-  both directions, so any continent can be brought to the middle. A world map
-  is a cylinder cut open at one meridian, and until now where it was cut was
-  final: a continent straddling the cut was drawn as two halves pinned to
-  opposite edges, and no amount of panning brought it together.
-- **An equirectangular sheet turns instantly and without asking the server**:
-  its left and right edges are the same meridian, so the picture is simply
-  tiled. Fifteen full turns of the cylinder land exactly back where they
-  started. Shaped sheets — Equal Earth, Robinson, Mollweide — are redrawn once
-  the gesture settles, because an ellipse cannot be tiled.
+- **A new tool under Tools on the map: Turn world.** With it on, dragging
+  sideways moves the meridian the sheet is cut at, on and on in both
+  directions, so a continent split across the left and right edges can be
+  brought to the middle. A world map is a cylinder cut open somewhere, and
+  until now where it was cut was final.
+- **It is off until you ask for it, and a map still opens panning and
+  zooming.** A drag pans; a scroll zooms; nothing is reprojected. Turning is a
+  mode you enter, because a drag that quietly reprojected every marker, route
+  and graticule on the map made ordinary panning feel like the map was
+  fighting back.
+- **An equirectangular sheet turns without asking the server at all**: its
+  left and right edges are the same meridian, so the picture is tiled, and
+  fifteen full turns of the cylinder land exactly back where they started.
+  Shaped sheets — Equal Earth, Robinson, Mollweide — cannot be tiled, so they
+  are redrawn once, when you let go, rather than on a timer while you are
+  still dragging.
 - **Everything on the map turns with it.** Markers, routes, the graticule, the
   hover reading and cell inspection all ask one module where a degree lands on
   the sheet, and that module now knows the turn, so none of them had to learn
-  about it separately.
-- Vertical scroll still zooms. **1:1** turns the world back to its own centre.
+  about it separately. The overlays are re-projected at most once a frame, and
+  a turn no longer asks for a denser sheet it has no use for — it changes
+  neither the zoom nor the size of the viewport, which are the only two things
+  map detail is chosen from.
+- Switching the tool off keeps whatever orientation you chose; snapping back
+  would make the tool pointless. **1:1** is the way home.
 
 ## Deciding how much of a planet your map is
 
