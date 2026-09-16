@@ -164,10 +164,15 @@ def test_the_lens_counts_as_active_once_it_is_turned():
     result = _run("""
       projection.setActive('equirectangular');
       const plain = projection.isActive();
+      const resting = projection.turnHint('Hover');
       projection.setCentre(45);
       const turned = projection.isActive();
+      const hint = projection.turnHint('Hover');
       projection.setCentre(0);
-      return { plain, turned, hint: projection.turnHint('Hover') };
+      return { plain, turned, resting, hint };
     """)
     assert result["plain"] is False and result["turned"] is True
-    assert "turn the world" in result["hint"]
+    # A map at its own meridian says nothing about turning: turning is a
+    # tool, and the resting HUD must not advertise a gesture that is off.
+    assert result["resting"] == "Hover"
+    assert result["hint"] == "45\u00b0E at the centre \u00b7 Hover"

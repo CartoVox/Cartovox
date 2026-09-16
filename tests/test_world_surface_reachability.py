@@ -121,6 +121,8 @@ HOME = {
     "btn-close-erosion-lab": "NESTED:btn-erosion-lab",
     "btn-planet-advisor": "MODE:tools",
     "btn-close-planet-advisor": "NESTED:btn-planet-advisor",
+    # Turning the world lives with the other map tools, off until asked for.
+    "btn-turn-world": "MODE:tools",
     "btn-erosion-run": "NESTED:btn-erosion-lab",
     "btn-erosion-accept": "NESTED:btn-erosion-lab",
     "erosion-divisor": "NESTED:btn-erosion-lab",

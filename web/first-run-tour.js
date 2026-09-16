@@ -16,9 +16,24 @@
    `example-world.js` owns the label, the cost and the click, and this module
    never learns what state that world is in.
 
-   The illustrations are inline SVG using the app's own tokens rather than
-   images: they follow the theme, cost nothing to download, and cannot go stale
-   against a redesigned screenshot. */
+   The six drawings that replaced it were inline SVG, on the reasoning that a
+   drawing follows the theme, downloads free and cannot go stale against a
+   redesigned screenshot. A tester read the result as machine generated, and
+   they were right about the worst of it: the panel promising an atlas that
+   "looks like a published fantasy map" was illustrating that promise with a
+   zigzag inside a rectangle, on a first run whose whole job is to show what
+   the product makes.
+
+   Four panels now carry real renders instead. The staleness argument only
+   ever applied to pictures of the interface — a redesigned dashboard does not
+   age a world plate — so these are maps, and there is still not one
+   screenshot of the app in here. 208 KB for the four.
+
+   Two panels keep their drawings on purpose. The brief panel is about writing
+   a sentence, and the tier panel claims that Sketch, Quick and Full differ in
+   grid resolution: two real reliefs of the same ground, shrunk to 380px, look
+   identical, so a photograph there would quietly contradict the sentence
+   beside it. The drawn grids say it honestly. */
 (function attachCartoVoxFirstRunTour(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -34,6 +49,14 @@
        resize as the reader moves through it. */
     const FRAME = 'viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg"';
 
+    /* A real render, at twice the width the panel shows, in the same 2:1 box
+       as the drawings. Built by tools/build_tour_art.py from the plates in
+       docs/screenshots, so the art is regenerated rather than retouched. */
+    function plate(name, alt) {
+      return `<img class="tour-art tour-plate" src="tour/${name}.webp"
+                   width="760" height="380" decoding="async" alt="${alt}">`;
+    }
+
     const PANELS = Object.freeze([
       {
         id: 'simulated',
@@ -42,18 +65,8 @@
           + 'lets the rain fall and the rivers find the sea. Everything you '
           + 'see downstream — coastlines, deserts, forests, where people '
           + 'settled — is a consequence of that, not a texture painted on.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="Plates raising mountains, clouds crossing them, a river running to the sea">
-          <rect x="8" y="76" width="224" height="34" rx="4" class="art-sea"/>
-          <path d="M8 76 L58 44 L96 62 L134 30 L178 60 L232 46 L232 76 Z" class="art-land"/>
-          <path d="M120 30 L134 30 L148 44" class="art-line"/>
-          <circle cx="52" cy="28" r="9" class="art-cloud"/>
-          <circle cx="66" cy="26" r="12" class="art-cloud"/>
-          <circle cx="80" cy="29" r="8" class="art-cloud"/>
-          <path d="M92 26 L114 26" class="art-arrow"/>
-          <path d="M108 22 L114 26 L108 30" class="art-arrow"/>
-          <path d="M134 34 Q128 56 140 70 Q150 82 138 96" class="art-river"/>
-        </svg>`,
+        art: plate('simulated',
+          'A simulated world: relief, rivers and lakes across three continents'),
       },
       {
         id: 'brief',
@@ -76,17 +89,8 @@
         text: 'Preview a seed in seconds, or search several at once and keep a '
           + 'shortlist. Only the one you actually like has to be simulated in '
           + 'full.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="Three candidate worlds, one chosen">
-          <circle cx="54" cy="60" r="26" class="art-globe"/>
-          <path d="M34 50 Q54 60 74 48 M32 68 Q56 74 76 64" class="art-rule"/>
-          <circle cx="186" cy="60" r="26" class="art-globe"/>
-          <path d="M166 52 Q188 62 206 50 M164 70 Q188 76 208 66" class="art-rule"/>
-          <circle cx="120" cy="60" r="32" class="art-globe art-chosen"/>
-          <path d="M96 48 Q120 60 144 44 M94 70 Q120 80 146 66" class="art-line"/>
-          <path d="M120 20 L124 30 L134 30 L126 37 L129 47 L120 41 L111 47 L114 37 L106 30 L116 30 Z"
-                class="art-star"/>
-        </svg>`,
+        art: plate('seeds',
+          'Two candidate worlds shown side by side as globes'),
       },
       {
         id: 'build',
@@ -113,16 +117,8 @@
         text: 'The illustrated atlas turns the simulation into plates that look '
           + 'like a published fantasy map — relief, labels, borders, a compass '
           + 'and a scale. You choose the style and what gets named.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="An illustrated map plate with a compass rose">
-          <rect x="24" y="14" width="192" height="92" rx="4" class="art-page"/>
-          <rect x="32" y="22" width="176" height="76" rx="2" class="art-sea"/>
-          <path d="M44 84 L74 52 L104 66 L132 40 L164 62 L196 50 L196 84 Z" class="art-land"/>
-          <path d="M132 44 Q126 62 138 74" class="art-river"/>
-          <circle cx="186" cy="34" r="11" class="art-globe"/>
-          <path d="M186 25 L189 34 L186 43 L183 34 Z" class="art-star"/>
-          <path d="M44 92 H92" class="art-line"/>
-        </svg>`,
+        art: plate('draw',
+          'An illustrated atlas plate drawn in ink on parchment, its coasts named'),
       },
       {
         id: 'example',
@@ -131,16 +127,8 @@
           + 'plates, its dossier, its codex and its gazetteer. It goes into '
           + 'your library like any other project, so you can open it, change '
           + 'it, or throw it away.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="An open book beside a map">
-          <path d="M120 30 Q92 18 40 24 V94 Q92 88 120 100 Q148 88 200 94 V24 Q148 18 120 30 Z"
-                class="art-page"/>
-          <path d="M120 30 V100" class="art-line"/>
-          <path d="M54 42 H104 M54 54 H104 M54 66 H96 M136 42 H186 M136 54 H186 M136 66 H178"
-                class="art-rule"/>
-          <circle cx="160" cy="82" r="8" class="art-chosen"/>
-          <path d="M160 74 V90 M152 82 H168" class="art-line"/>
-        </svg>`,
+        art: plate('example',
+          'A finished atlas plate with named seas, a compass rose and a legend'),
         final: true,
       },
     ]);

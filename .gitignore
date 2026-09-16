@@ -119,6 +119,10 @@ node_modules/
 !web/brand-logo.png
 !web/brand-logo-light.png
 !web/app.webmanifest
+# The first-run tour's plates. These are shipped artwork the app renders, not
+# generated map output, and the blanket *.webp rule above would drop them from
+# the build. Regenerate with tools/build_tour_art.py.
+!web/tour/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

@@ -41,6 +41,7 @@
       let focusVersion = 0;
       let pendingFocus = null;
       let lastPlateWidth = 0;
+      let turnSyncPending = false;
 
       function node(id) {
         return doc.getElementById?.(id) || null;
@@ -77,6 +78,7 @@
         listen(elements.btnZoomIn, 'click', zoomIn);
         listen(elements.btnZoomOut, 'click', zoomOut);
         listen(elements.btnZoomReset, 'click', resetZoom);
+        listen(node('btn-turn-world'), 'click', toggleTurnArmed);
         listen(image, 'mousemove', handleImageMouseMove);
         listen(image, 'mouseleave', handleImageMouseLeave);
         listen(image, 'click', handleImageClick);
@@ -168,6 +170,7 @@
         // be re-laid whenever the plate moves -- a new map, a resize, a
         // return from a hidden tab.
         wrap?.adopt?.();
+        setTurnArmed(state.mapTurnArmed);
         context.syncMapOverlays?.();
         syncMapPointOverlay();
       }
@@ -256,8 +259,11 @@
       }
 
       function handleMouseUp() {
+        const wasTurning = state.isPanning && turnArmed();
         state.isPanning = false;
         viewport()?.classList?.remove('is-panning');
+        // The sheet only asks the server to redraw it once the hand is off.
+        if (wasTurning) turnSheet(0, { settled: true });
       }
 
       function handleWindowMouseMove(event) {
@@ -268,31 +274,86 @@
         ) > 5) {
           state.mapWasDragged = true;
         }
-        // Sideways on a whole-world sheet turns the cylinder rather than
-        // shoving the picture off the side of the viewport: the map runs on
-        // for ever in both directions and every continent can be centred.
-        if (wrap?.available?.() && state.mapZoom <= 1.001) {
+        // Turning the world is a tool, not what a drag does. Off -- which is
+        // how the map opens -- a drag pans and nothing else, because a drag
+        // that quietly reprojected every overlay on the map made panning
+        // feel like the map was fighting back.
+        const turning = turnArmed();
+        if (turning) {
           const moved = event.clientX - state.panPointerStart.x;
           state.panPointerStart.x = event.clientX;
-          turnSheet(moved);
+          turnSheet(moved, { settled: false });
         } else {
           state.mapPan.x = event.clientX - state.panStart.x;
         }
         state.mapPan.y = event.clientY - state.panStart.y;
         clampPan();
-        updateTransform();
+        updateTransform({ detail: !turning });
+      }
+
+      function turnArmed() {
+        return Boolean(state.mapTurnArmed && wrap?.available?.());
       }
 
       /* Turn the sheet by a drag in screen pixels, then keep every overlay
-         registered with where the degrees now are. */
-      function turnSheet(pixels) {
+         registered with where the degrees now are.
+
+         `settled` says the gesture has ended. Mid-gesture the sheet moves and
+         the overlays are re-projected at most once a frame; a sheet the
+         browser cannot tile is left alone until the drag stops, because
+         asking the server to redraw a warped projection costs about half a
+         second and doing that on a timer while somebody is still dragging is
+         what made this feel stuck. */
+      function turnSheet(pixels, { settled = true } = {}) {
         if (!wrap?.available?.()) return;
         const width = turnScaleWidth();
         if (!width) return;
-        wrap.turnByPixels(pixels, width, state.mapZoom);
+        wrap.turnByPixels(pixels, width, state.mapZoom, { settled });
+        scheduleTurnSync(settled);
+      }
+
+      /* One overlay re-projection per frame at most. Each one re-renders
+         every marker, route and graticule on the map; running that per
+         pointer event, as this first did, is several times the work a frame
+         has room for. */
+      function scheduleTurnSync(settled) {
+        announceTurn();
+        if (settled) {
+          turnSyncPending = false;
+          syncTurnedOverlays();
+          return;
+        }
+        if (turnSyncPending) return;
+        turnSyncPending = true;
+        requestFrame(() => {
+          turnSyncPending = false;
+          syncTurnedOverlays();
+        });
+      }
+
+      function syncTurnedOverlays() {
         context.syncMapOverlays?.();
         context.renderMapInteractionPoints?.(currentMapView());
+      }
+
+      /* The tool itself: armed, the map turns under a drag; disarmed, it
+         pans. Disarming keeps whatever orientation was chosen -- putting a
+         continent in the middle and then having it snap back would make the
+         tool pointless. `1:1` is the way home. */
+      function setTurnArmed(armed) {
+        const next = Boolean(armed) && Boolean(wrap?.available?.());
+        state.mapTurnArmed = next;
+        const button = node('btn-turn-world');
+        button?.setAttribute?.('aria-pressed', String(next));
+        button?.classList?.toggle('active', next);
+        viewport()?.classList?.toggle('is-turning', next);
+        if (next) wrap?.render?.();
         announceTurn();
+        return next;
+      }
+
+      function toggleTurnArmed() {
+        return setTurnArmed(!state.mapTurnArmed);
       }
 
       function plateRect() {
@@ -317,25 +378,37 @@
 
       function announceTurn() {
         const readout = elements.mapMouseCoords;
-        if (!readout || !wrap?.turned?.()) return;
-        const centre = Math.round(wrap.centre());
-        readout.textContent = centre
-          ? `${Math.abs(centre)}°${centre > 0 ? 'E' : 'W'} at the centre · drag or scroll sideways to turn`
-          : 'drag or scroll sideways to turn the world';
+        if (!readout) return;
+        const centre = Math.round(wrap?.centre?.() || 0);
+        const at = centre
+          ? `${Math.abs(centre)}°${centre > 0 ? 'E' : 'W'} at the centre`
+          : '';
+        if (state.mapTurnArmed) {
+          readout.textContent = at
+            ? `${at} · drag sideways to turn the world`
+            : 'Drag sideways to turn the world';
+        } else if (at) {
+          readout.textContent = `${at} · 1:1 puts it back`;
+        } else {
+          // Back at its own meridian with the tool off: the map's resting
+          // line, not the last thing the turn had to say about itself.
+          readout.textContent = context.defaultMapMouseHint?.()
+            || 'Hover for coordinates · click to inspect';
+        }
       }
 
       function handleWheel(event) {
         if (mapEventTargetsInterface(event)) return;
         event.preventDefault();
-        // A sideways scroll -- two fingers on a trackpad, or shift and a
-        // wheel -- turns the world. Plain vertical scroll still zooms, which
-        // is the gesture this map has always had.
-        const sideways = event.shiftKey
-          ? event.deltaY : (event.deltaX || 0);
-        if (wrap?.available?.() && Math.abs(sideways)
-            > Math.abs(event.shiftKey ? 0 : event.deltaY)) {
-          turnSheet(-sideways);
-          return;
+        // Only while the Turn world tool is on. Otherwise every scroll
+        // zooms, as it always did -- a trackpad's sideways drift is not a
+        // request to reproject the world.
+        if (turnArmed()) {
+          const sideways = event.shiftKey ? event.deltaY : (event.deltaX || 0);
+          if (Math.abs(sideways) > Math.abs(event.shiftKey ? 0 : event.deltaY)) {
+            turnSheet(-sideways);
+            return;
+          }
         }
         const rect = viewport()?.getBoundingClientRect?.();
         if (!rect) return;
@@ -505,7 +578,12 @@
         if (next) state.mapPan = next;
       }
 
-      function updateTransform() {
+      /* `detail` asks the auto-detail scheduler to reconsider. A turn is not
+         a reason to: it changes neither the zoom nor the size of the
+         viewport, which are the only two things map detail is chosen from,
+         so re-requesting a denser sheet on every move of a turn is a
+         download bought for nothing. */
+      function updateTransform({ detail = true } = {}) {
         const transform = `translate(${state.mapPan.x}px, ${
           state.mapPan.y}px) scale(${state.mapZoom})`;
         const stage = elements.mapContainer || node('map-container');
@@ -518,7 +596,7 @@
         if (elements.loreMapOverlay) {
           elements.loreMapOverlay.style.transform = '';
         }
-        context.scheduleAutoMapDetail?.();
+        if (detail) context.scheduleAutoMapDetail?.();
       }
 
       function cancelPendingFocus() {
@@ -595,6 +673,9 @@
         cancelPendingFocus,
         turnSheet,
         turnTo,
+        setTurnArmed,
+        toggleTurnArmed,
+        turnArmed,
         isInitialized: () => initialized,
       });
       return controller;

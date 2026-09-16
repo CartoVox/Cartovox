@@ -55,6 +55,10 @@
       const cancel = context.clearTimeout || clearTimeout;
       let sheet = null;
       let repaintTimer = null;
+      //: The plate rectangle the tiled sheet is laid out against, and the
+      //: layout it was last written for.
+      let plate = null;
+      let laid = '';
       //: The sheet URL this module last asked for, so its own load events
       //: are not mistaken for somebody else opening a different map.
       let applied = '';
@@ -99,18 +103,22 @@
         return Boolean(projection?.canTurn?.());
       }
 
-      /* Turn the sheet to put `centre` at the middle, and redraw. */
-      function turn(centre) {
+      /* Turn the sheet to put `centre` at the middle, and redraw.
+
+         `settled` means the hand is off. A sheet that tiles is redrawn either
+         way -- it is one style write. A shaped sheet has to be warped again
+         by the server, which costs about half a second, so mid-gesture it is
+         left showing the last one it was given and only asked for a new one
+         when the gesture ends. Asking on a timer while somebody was still
+         dragging is what made turning feel stuck and endlessly loading. */
+      function turn(centre, { settled = true } = {}) {
         if (!projection?.setCentre) return 0;
         const applied = projection.setCentre(centre);
         if (tiles()) {
           render();
-        } else {
-          // Instant for the overlays, which are all client-side; the picture
-          // catches up once the gesture settles rather than asking the
-          // server for a sheet on every frame of a drag.
+        } else if (settled) {
           if (repaintTimer) cancel(repaintTimer);
-          repaintTimer = schedule(repaint, 140);
+          repaintTimer = schedule(repaint, 0);
         }
         return applied;
       }
@@ -135,17 +143,33 @@
         return true;
       }
 
-      function turnBy(degrees) {
-        return turn((projection?.centreLongitude?.() || 0) + Number(degrees || 0));
+      function turnBy(degrees, options) {
+        return turn((projection?.centreLongitude?.() || 0)
+          + Number(degrees || 0), options);
       }
 
       /* Drag distance in pixels becomes a turn. Dragging right brings the
          ground to the west of the middle into the middle, which is what
          grabbing a globe and pulling it right does. */
-      function turnByPixels(pixels, plateWidth, zoom) {
+      function turnByPixels(pixels, plateWidth, zoom, options) {
         const perPixel = degreesPerPixel(plateWidth, zoom);
         if (!perPixel) return projection?.centreLongitude?.() || 0;
-        return turnBy(-Number(pixels || 0) * perPixel);
+        return turnBy(-Number(pixels || 0) * perPixel, options);
+      }
+
+      /* The plate, measured and remembered. Dropped whenever the map, the
+         window or the projection changes, which is when it can actually move. */
+      function measurePlate(picture) {
+        const rect = geometry.geoRectInLayout?.(
+          picture, context.frame?.() || null);
+        if (!rect || !(rect.width > 0)) return null;
+        plate = { ...rect, key: `${rect.left}:${rect.top}:${rect.width}:${rect.height}` };
+        return plate;
+      }
+
+      function forget() {
+        plate = null;
+        laid = '';
       }
 
       function centre() {
@@ -160,6 +184,7 @@
          next turn is built on the sheet now open. A sheet we asked for
          ourselves is not new, and re-adopting it would ask for it again. */
       function adopt() {
+        forget();
         const picture = image();
         const source = picture?.currentSrc || picture?.src || '';
         if (source && source === applied) return render();
@@ -181,7 +206,11 @@
           picture.style.opacity = '';
           return false;
         }
-        const rect = geometry.geoRectInLayout?.(picture, context.frame?.() || null);
+        // Measuring the plate reads layout, which forces the browser to
+        // settle one. Doing that on every pointer event of a drag is a
+        // layout per frame for a rectangle that has not moved, so the last
+        // one is kept and only the one number that changes is written.
+        const rect = plate || measurePlate(picture);
         const source = picture.currentSrc || picture.src || '';
         if (!rect || !source) {
           node.style.display = 'none';
@@ -189,14 +218,19 @@
           return false;
         }
         const style = node.style;
-        style.display = 'block';
-        style.left = `${rect.left}px`;
-        style.top = `${rect.top}px`;
-        style.width = `${rect.width}px`;
-        style.height = `${rect.height}px`;
-        style.backgroundImage = `url("${source.replace(/"/g, '\\"')}")`;
-        style.backgroundSize = `${rect.width}px ${rect.height}px`;
-        style.backgroundPositionX = `${-backgroundOffset(centre()) * rect.width}px`;
+        const offset = `${-backgroundOffset(centre()) * rect.width}px`;
+        if (laid !== rect.key || node.dataset?.source !== source) {
+          style.display = 'block';
+          style.left = `${rect.left}px`;
+          style.top = `${rect.top}px`;
+          style.width = `${rect.width}px`;
+          style.height = `${rect.height}px`;
+          style.backgroundImage = `url("${source.replace(/"/g, '\\"')}")`;
+          style.backgroundSize = `${rect.width}px ${rect.height}px`;
+          if (node.dataset) node.dataset.source = source;
+          laid = rect.key;
+        }
+        style.backgroundPositionX = offset;
         // The picture keeps its box -- every overlay is measured against it --
         // and stops being the thing on screen.
         picture.style.opacity = '0';
@@ -216,7 +250,7 @@
 
       return Object.freeze({
         available, tiles, turn, turnBy, turnByPixels, centre, turned,
-        render, adopt, repaint, reset, dispose,
+        render, adopt, forget, repaint, reset, dispose,
       });
     }
 

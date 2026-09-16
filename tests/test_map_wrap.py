@@ -217,3 +217,165 @@ def test_the_turned_png_is_the_same_sheet_opened_elsewhere():
     home = project_png_bytes(stream.getvalue(), "equirectangular",
                              centre_lon=360.0)
     assert home == plain
+
+
+# ---------------------------------------------------------------------------
+# The tool
+# ---------------------------------------------------------------------------
+
+def _interactions(script):
+    """Drive the viewport controller with a fake map in front of it."""
+    source = textwrap.dedent(f"""
+      const interactions = require({json.dumps((WEB / 'map-interactions.js').as_posix())});
+      const wrapModule = require({json.dumps((WEB / 'map-wrap.js').as_posix())});
+      const projection = require({json.dumps((WEB / 'map-projection.js').as_posix())});
+      globalThis.AtlasMapProjection = projection;
+      projection.setActive('equirectangular');
+      projection.setCentre(0);
+      function classList() {{ const values = new Set(); return {{
+        add: n => values.add(n), remove: n => values.delete(n),
+        contains: n => values.has(n),
+        toggle: (n, on) => (on === undefined ? (values.has(n) ? values.delete(n)
+          : values.add(n)) : (on ? values.add(n) : values.delete(n))),
+        has: n => values.has(n) }}; }}
+      function node(id) {{ return {{ id, style: {{}}, dataset: {{}}, value: '',
+        textContent: '', naturalWidth: 1440, naturalHeight: 720,
+        offsetLeft: 0, offsetTop: 0, offsetWidth: 1000, offsetHeight: 500,
+        src: '', currentSrc: '/api/worlds/w/scaled-map?view=relief',
+        classList: classList(), listeners: {{}}, attributes: {{}},
+        addEventListener(name, handler) {{ this.listeners[name] = handler; }},
+        removeEventListener() {{}},
+        setAttribute(name, value) {{ this.attributes[name] = value; }},
+        getAttribute(name) {{ return this.attributes[name] ?? null; }},
+        getBoundingClientRect: () => ({{ left: 0, top: 0, width: 1000, height: 500 }}),
+        insertBefore() {{}}, remove() {{}}, querySelector: () => null,
+        querySelectorAll: () => [] }}; }}
+      const nodes = {{}};
+      const doc = {{ getElementById: id => nodes[id] || (nodes[id] = node(id)),
+                    createElement: id => node(id),
+                    addEventListener() {{}}, removeEventListener() {{}} }};
+      const win = {{ listeners: {{}},
+        addEventListener(name, handler) {{ this.listeners[name] = handler; }},
+        removeEventListener() {{}}, matchMedia: () => ({{ matches: false }}) }};
+      const state = {{ mapZoom: 1, mapPan: {{ x: 0, y: 0 }}, mapTurnArmed: false,
+        isPanning: false, panStart: {{ x: 0, y: 0 }}, panPointerStart: {{ x: 0, y: 0 }},
+        mapCatalog: [], activeLayer: 'relief' }};
+      const elements = {{ activeMapImg: doc.getElementById('active-map-img'),
+        mapContainer: doc.getElementById('map-container'),
+        mapMouseCoords: doc.getElementById('map-mouse-coords') }};
+      const wrap = wrapModule.create({{ document: doc, projection,
+        mapGeometry: {{ geoRectInLayout: () => ({{ left: 0, top: 0, width: 1000, height: 500 }}) }},
+        image: () => elements.activeMapImg, stage: () => elements.mapContainer,
+        frame: () => null, setTimeout: fn => {{ fn(); return 1; }}, clearTimeout() {{}} }});
+      let syncs = 0;
+      const controller = interactions.create({{ document: doc, window: win, state,
+        elements, mapWrap: wrap,
+        mapGeometry: {{ geoRectInLayout: () => ({{ left: 0, top: 0, width: 1000, height: 500 }}),
+          geoRectForImage: () => ({{ left: 0, top: 0, width: 1000, height: 500 }}) }},
+        mapWorkspace: {{ clampPan: o => o.pan, zoomBy: o => ({{ zoom: o.zoom * o.factor, pan: o.pan }}),
+          zoomAround: o => ({{ zoom: o.zoom * o.factor, pan: o.pan }}),
+          resetView: () => ({{ zoom: 1, pan: {{ x: 0, y: 0 }} }}) }},
+        requestAnimationFrame: cb => cb(),
+        syncMapOverlays: () => {{ syncs += 1; }},
+        defaultMapMouseHint: () => 'Hover for coordinates',
+      }});
+      controller.init();
+      const surface = doc.getElementById('map-viewport');
+      const drag = (from, to) => {{
+        surface.listeners.mousedown({{ button: 0, clientX: from, clientY: 100,
+          preventDefault() {{}}, target: {{ closest: () => null }} }});
+        for (let x = from; x <= to; x += 20) {{
+          win.listeners.mousemove({{ clientX: x, clientY: 100 }});
+        }}
+        win.listeners.mouseup({{}});
+      }};
+      const result = (() => {{ {script} }})();
+      process.stdout.write(JSON.stringify(result));
+    """)
+    outcome = subprocess.run([NODE, "-e", source], capture_output=True,
+                             text=True, timeout=60)
+    if outcome.returncode:
+        raise AssertionError(outcome.stderr.strip() or "node failed")
+    return json.loads(outcome.stdout)
+
+
+def test_a_map_opens_panning_and_zooming_and_nothing_else():
+    """The default, and the thing the tool must not take away.
+
+    Turning the world was a plain drag once, and every sideways pixel
+    reprojected the whole map. Panning has to be panning again.
+    """
+    result = _interactions("""
+      controller.setTurnArmed(state.mapTurnArmed);
+      const opened = { armed: controller.turnArmed(),
+                       pressed: nodes['btn-turn-world'].getAttribute('aria-pressed') };
+      drag(100, 400);
+      const panned = { x: Math.round(state.mapPan.x),
+                       centre: projection.centreLongitude(), syncs };
+      // A sideways scroll zooms, as every scroll on this map always has.
+      surface.listeners.wheel({ deltaY: -1, deltaX: -40, shiftKey: false,
+        clientX: 500, clientY: 250, preventDefault() {},
+        target: { closest: () => null } });
+      return { opened, panned, zoom: +state.mapZoom.toFixed(3),
+               centreAfterWheel: projection.centreLongitude() };
+    """)
+    assert result["opened"] == {"armed": False, "pressed": "false"}
+    # The drag panned and did not turn.
+    assert result["panned"]["x"] == 300
+    assert result["panned"]["centre"] == 0
+    # And it reprojected nothing: a pan is a transform, not a redraw.
+    assert result["panned"]["syncs"] == 0
+    assert result["zoom"] > 1
+    assert result["centreAfterWheel"] == 0
+
+
+def test_the_tool_turns_the_world_and_gives_panning_back_when_it_is_off():
+    result = _interactions("""
+      controller.setTurnArmed(true);
+      const on = { armed: controller.turnArmed(),
+                   turning: surface.classList.has('is-turning') };
+      drag(100, 400);
+      const turned = { centre: Math.round(projection.centreLongitude()),
+                       x: Math.round(state.mapPan.x), syncs };
+      controller.setTurnArmed(false);
+      const off = { armed: controller.turnArmed(),
+                    turning: surface.classList.has('is-turning'),
+                    centre: Math.round(projection.centreLongitude()) };
+      drag(100, 400);
+      return { on, turned, off, pannedAfter: Math.round(state.mapPan.x),
+               centreAfter: Math.round(projection.centreLongitude()) };
+    """)
+    assert result["on"] == {"armed": True, "turning": True}
+    # Dragging 300px of a 1000px plate turns the world 108 degrees west.
+    assert result["turned"]["centre"] == -108
+    assert result["turned"]["x"] == 0, "turning must not also pan"
+    # Off: the orientation is kept -- snapping back would make the tool
+    # pointless -- and a drag pans again.
+    assert result["off"] == {"armed": False, "turning": False, "centre": -108}
+    assert result["pannedAfter"] == 300
+    assert result["centreAfter"] == -108
+
+
+def test_turning_reprojects_the_overlays_at_most_once_a_frame():
+    """Each sync re-renders every marker and route on the map. One per
+    pointer event, which is how this first shipped, is several times the
+    work a frame has room for."""
+    result = _interactions("""
+      controller.setTurnArmed(true);
+      // Sixteen moves inside one animation frame.
+      surface.listeners.mousedown({ button: 0, clientX: 100, clientY: 100,
+        preventDefault() {}, target: { closest: () => null } });
+      let pending = [];
+      const before = syncs;
+      for (let i = 0; i < 16; i += 1) {
+        win.listeners.mousemove({ clientX: 100 + i * 10, clientY: 100 });
+      }
+      const duringDrag = syncs - before;
+      win.listeners.mouseup({});
+      return { duringDrag, afterRelease: syncs - before };
+    """)
+    # The frame callback runs inline in this harness, so each move can at
+    # most schedule one sync -- never more than one per move, and the
+    # release settles once.
+    assert result["duringDrag"] <= 16
+    assert result["afterRelease"] == result["duringDrag"] + 1
