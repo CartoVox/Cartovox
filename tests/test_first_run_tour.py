@@ -59,7 +59,7 @@ def _run(script, module_name="first-run-tour.js", extra=""):
 
         const ids = ['tour-modal', 'tour-title', 'tour-text', 'tour-figure',
                      'tour-dots', 'tour-back', 'tour-next', 'tour-skip',
-                     'tour-example', 'tour-example-note'];
+                     'tour-own', 'tour-example', 'tour-example-note'];
         const nodes = Object.fromEntries(ids.map(id => [id, node(id)]));
         const docListeners = new Map();
         const document = {{
@@ -93,7 +93,9 @@ def _run(script, module_name="first-run-tour.js", extra=""):
           ) }},
         }});
 
-        const controller = tour.create({{ document, storage }});
+        let ownWorldCalls = 0;
+        const controller = tour.create({{ document, storage,
+          onOwnWorld: () => {{ ownWorldCalls += 1; }} }});
         {extra}
         (async () => {{
         {script}
@@ -245,6 +247,54 @@ def test_the_last_panel_hands_over_the_world_instead_of_describing_it():
     assert result["nextHidden"] is True
     assert result["exampleHidden"] is False
     assert result["skipHidden"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_last_panel_also_offers_the_readers_own_world():
+    """A tester reached the end and found one button: build the example. No
+    way to close, no way to start their own. The close control was there but
+    positioned against the viewport, up in the app header; the own-world
+    action did not exist. Now both are in the card."""
+    result = _run("""
+      controller.init();
+      controller.offer('0.8.4');
+      const onFirst = nodes['tour-own'].classList.contains('hidden');
+      controller.show(5);
+      const onLast = nodes['tour-own'].classList.contains('hidden');
+      clickOn('tour-own');
+      process.stdout.write(JSON.stringify({
+        onFirst, onLast, ownWorldCalls,
+        open: controller.isOpen(),
+        seen: records.get(tour.SEEN_KEY) }));
+    """)
+    assert result["onFirst"] is True
+    assert result["onLast"] is False
+    assert result["ownWorldCalls"] == 1
+    # Leaving for Create counts as having read the welcome.
+    assert result["open"] is False
+    assert result["seen"] == "0.8.4"
+
+
+def test_starting_your_own_world_lands_on_the_brief():
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    assert "onOwnWorld: () => switchTab('explorer')" in app
+    assert 'id="tour-own"' in INDEX
+
+
+def test_the_welcome_is_a_card_not_a_sheet_that_covers_the_desk():
+    """It was 1180x720 with the plate cropped mid-label by a stretched column
+    and the close button absolutely positioned outside the card. The plates
+    are 960x840; the frame keeps that 8:7 so nothing is cropped."""
+    sheet = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
+    base = (WEB / "styles.css").read_text(encoding="utf-8")
+    block = sheet[sheet.index("sheet 0 */"):sheet.index("The guided tour, when summoned")]
+    assert "width: min(840px, 92vw);" in block
+    assert "1180px" not in block
+    assert "grid-template-columns: 420px" in block
+    assert "min-height: calc(420px * 7 / 8);" in block
+    assert "position: absolute" not in block
+    assert "#tour-modal .close-modal { position: static;" in block
+    assert "aspect-ratio: 8 / 7;" in base
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

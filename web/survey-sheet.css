@@ -954,66 +954,57 @@ body { --graticule: none; }
 #app .pack-view-list button:hover { border-color: var(--pack-accent); color: var(--ink); }
 
 /* ================================================================= sheet 0 */
-/* The welcome is a sheet on the desk: the plate at left, a margin column at
-   right with the six panels as an index. Same ids, same controller. */
+/* The welcome is a card on the desk, not a sheet that covers it: the plate at
+   left in its own 8:7 (960x840, so never cropped), a margin column at right
+   with the title, two sentences, the panel numerals and the actions. Same
+   ids, same controller. It used to be 1180x720 and swallowed a laptop screen. */
 @media (min-width: 900px) {
   #tour-modal .tour-content {
     display: grid;
-    grid-template-columns: minmax(0, 1.25fr) 400px;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-    width: min(1180px, 96vw);
+    grid-template-columns: 420px minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+    width: min(840px, 92vw);
     max-width: none;
-    height: min(720px, 90vh);
+    height: auto;
     max-height: 90vh;
     padding: 0;
     overflow: hidden;
   }
-  #tour-modal .modal-head, #tour-modal .tour-body, #tour-modal .tour-foot { display: contents; }
+  #tour-modal .tour-body, #tour-modal .tour-foot { display: contents; }
   #tour-modal .tour-figure {
     grid-column: 1; grid-row: 1 / -1;
     align-self: stretch;
-    margin: 24px 0 24px 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
+    min-height: calc(420px * 7 / 8);
+    margin: 0; padding: 0;
+    border: 0; border-right: 1px solid var(--rule-2); border-radius: 0;
     background: var(--well);
-    outline: 1px solid var(--neat);
-    outline-offset: -10px;
     display: flex; align-items: center; justify-content: center;
     overflow: hidden;
   }
-  #tour-modal .tour-art { max-width: none; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
-  #tour-modal svg.tour-art { width: 70%; height: auto; }
-  #tour-modal .modal-head > div { grid-column: 2; grid-row: 1; padding: 36px 36px 0 32px; }
-  #tour-modal .modal-head > div .eyebrow { display: block; margin-bottom: 12px; }
-  #tour-modal .modal-head > div .eyebrow::before {
+  #tour-modal .tour-art { width: 100%; height: 100%; object-fit: cover; }
+  #tour-modal .modal-head {
+    grid-column: 2; grid-row: 1;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 22px 20px 0 26px;
+    border: 0;
+  }
+  #tour-modal .modal-head > div { min-width: 0; }
+  #tour-modal .modal-head .eyebrow { display: block; margin-bottom: 8px; }
+  #tour-modal .modal-head .eyebrow::before {
     content: '';
     display: inline-block; vertical-align: middle;
-    width: 22px; height: 22px; margin-right: 8px;
+    width: 16px; height: 16px; margin-right: 7px;
     background: url("app-icon-192.png") center / contain no-repeat;
   }
-  #tour-modal .modal-head h2.tour-title { font-family: var(--serif); font-weight: 500; font-size: 1.875rem; line-height: 1.12; letter-spacing: -.01em; }
-  #tour-modal .close-modal { position: absolute; right: 14px; top: 10px; }
-  #tour-modal .tour-text { grid-column: 2; grid-row: 2; margin: 14px 36px 0 32px; font-family: var(--serif); font-style: italic; font-size: 0.9375rem; line-height: 1.45; color: var(--ink-2); }
-  #tour-modal .tour-note { grid-column: 2; grid-row: 3; margin: 10px 36px 0 32px; }
-  #tour-modal .tour-dots { grid-column: 2; grid-row: 4; align-self: start; flex-direction: column; align-items: stretch; gap: 0; margin: 18px 36px 0 32px; }
-  #tour-modal .tour-dot {
-    display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 10px;
-    width: auto; height: auto;
-    padding: 8px 2px;
-    border: 0; border-top: 1px solid var(--rule); border-radius: 0;
-    background: transparent;
-    color: var(--ink);
-    text-align: left;
-    font-family: var(--serif); font-size: 0.9375rem; font-weight: 500;
-  }
-  #tour-modal .tour-dot:last-child { border-bottom: 1px solid var(--rule); }
-  #tour-modal .tour-dot:hover { background: var(--sheet-2); }
-  #tour-modal .tour-dot.is-current { background: transparent; color: var(--brass); }
-  #tour-modal .tour-dot-n { font: 400 0.6875rem/1 var(--mono); color: var(--ink-4); }
-  #tour-modal .tour-actions { grid-column: 2; grid-row: 5; margin: 0 36px 28px 32px; padding: 0; border: 0; }
-  #tour-modal .tour-actions .btn { height: var(--control-h); }
-  #tour-modal .tour-actions #tour-skip { order: 3; margin-left: auto; }
+  #tour-modal .modal-head h2.tour-title { font-family: var(--serif); font-weight: 500; font-size: 1.375rem; line-height: 1.15; letter-spacing: -.01em; }
+  /* Inside the card, where a reader looks for it; it used to be positioned
+     against the viewport and landed in the app header. */
+  #tour-modal .close-modal { position: static; margin: -6px -6px 0 0; }
+  #tour-modal .tour-text { grid-column: 2; grid-row: 2; margin: 10px 24px 0 26px; font-family: var(--serif); font-style: italic; font-size: 0.875rem; line-height: 1.45; color: var(--ink-2); }
+  #tour-modal .tour-note { grid-column: 2; grid-row: 3; margin: 8px 24px 0 26px; }
+  #tour-modal .tour-dots { grid-column: 2; grid-row: 5; align-self: end; margin: 16px 24px 0 26px; }
+  #tour-modal .tour-actions { grid-column: 2; grid-row: 6; margin: 10px 24px 20px 26px; padding: 0; border: 0; }
+  #tour-modal .tour-actions .btn { height: var(--control-h-sm); }
 }
 
 /* The guided tour, when summoned from Help: an instrument, not a toast. */
@@ -1304,7 +1295,6 @@ html[data-ui-motion="reduced"] #app .tab-view.active { animation: none; }
 #app .theme-swatch { border: 0; }
 #app .theme-swatch::before { outline: 0; }
 #app .settings-group-count { border: 0; padding: 0; }
-#app .tour-dot-n { border: 0; }
 #tour-modal .modal-head > div .eyebrow::before { border: 0; }
 .cmdk-box { border: 0; }
 .cmdk-kbd, .cmdk-cheat-grid kbd { border: 0; background: var(--sheet-3); }

@@ -33,7 +33,14 @@
    a sentence, and the tier panel claims that Sketch, Quick and Full differ in
    grid resolution: two real reliefs of the same ground, shrunk to 380px, look
    identical, so a photograph there would quietly contradict the sentence
-   beside it. The drawn grids say it honestly. */
+   beside it. The drawn grids say it honestly.
+
+   The last panel used to offer exactly one way forward: build the example
+   world. A tester who wanted to close the tour, or to start their own world,
+   had nothing to press -- the close control was positioned against the
+   viewport, outside the sheet. Now `tour-own` closes the tour and hands the
+   reader to Create through `onOwnWorld`, and the sheet itself is a card of
+   840px, not a 1180px spread that swallowed a laptop screen. */
 (function attachCartoVoxFirstRunTour(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -118,6 +125,9 @@
       const win = context.window || context;
       const storage = context.storage;
       const onClose = context.onClose || (() => {});
+      /* Where "Start my own world" leads. The tour does not know the tabs;
+         app.js does, and hands over a function that opens Create. */
+      const onOwnWorld = context.onOwnWorld || (() => {});
 
       let index = 0;
       let open = false;
@@ -144,11 +154,14 @@
         const back = node('tour-back');
         const next = node('tour-next');
         const example = node('tour-example');
+        const own = node('tour-own');
         if (back) back.disabled = index === 0;
-        /* On the last panel the only forward action is the world itself; a
-           "Next" that closes the modal would be a button that lies. */
+        /* On the last panel the forward actions are the two worlds the reader
+           could have next: the example, or their own. A "Next" that closes
+           the modal would be a button that lies. */
         next?.classList.toggle('hidden', Boolean(current.final));
         example?.classList.toggle('hidden', !current.final);
+        own?.classList.toggle('hidden', !current.final);
         node('tour-example-note')?.classList.toggle(
           'hidden', !current.final);
         node('tour-skip')?.classList.toggle('hidden', Boolean(current.final));
@@ -161,9 +174,7 @@
               data-tour-go="${position}"
               aria-selected="${position === index}"
               aria-label="Panel ${position + 1} of ${PANELS.length}: ${
-                entry.title}"><span class="tour-dot-n">${
-                String(position + 1).padStart(2, '0')}</span><span class="tour-dot-t">${
-                entry.title}</span></button>`
+                entry.title}">${String(position + 1).padStart(2, '0')}</button>`
           )).join('');
         }
       }
@@ -237,6 +248,11 @@
           }
           if (event.target?.closest?.('#tour-back')) { show(index - 1); return; }
           if (event.target?.closest?.('#tour-next')) { show(index + 1); return; }
+          if (event.target?.closest?.('#tour-own')) {
+            setOpen(false);
+            onOwnWorld();
+            return;
+          }
           /* The example button belongs to `example-world.js`; closing here
              lets the reader watch it build or land in the world it opened. */
           if (event.target?.closest?.('[data-example-world-action]')) {
