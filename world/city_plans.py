@@ -8,12 +8,25 @@ against -- drawn at a few kilometres across rather than a few thousand.
 
 Regional terrain comes from the simulated fields. A shore appears only
 within the measured extent of the plan; rivers require the city's own cell.
-Sub-cell placement is schematic, not surveyed geography. The government decides
-whether its streets grew as rings around a square or were laid out on a
-grid; its size follows its rank and the suitability of its ground. The
-street-level detail below the cell is procedural and seeded from the world,
-so the same world always draws the same city and a re-simulation that keeps
-the city keeps its plan.
+Sub-cell placement is schematic, not surveyed geography. The street-level
+detail below the cell is procedural and seeded from the world, so the same
+world always draws the same city and a re-simulation that keeps the city keeps
+its plan.
+
+What a town is made of lives in :mod:`world.city_fabric`: streets first, then
+the blocks between them, then lots, then one building per lot. This file
+decides the town's *form* -- where it sits on its sheet, how big it is, what
+shape its edge takes, whether it has a wall at all, and which of the four
+street patterns its ground and its rule imply -- and hands that to the fabric
+planner to fill in.
+
+That division is the answer to a tester who could not tell one capital from
+another and was right not to. Before it, every sheet was a disc of near enough
+the same size at the exact centre of the paper, the street pattern was a label
+rather than a layout, and house rectangles were scattered along street curves
+with no test against the houses already there: measured over one world's seven
+capitals, between 56% and 66% of all built area was drawn on top of another
+building.
 """
 
 from __future__ import annotations
@@ -25,10 +38,11 @@ from typing import Any, Callable, Dict, List, Optional
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import city_fabric
 from .manifest import atomic_write_json, read_json
 
 CITY_PLANS_DIR = "city_plans"
-CITY_PLANS_SCHEMA_VERSION = 2
+CITY_PLANS_SCHEMA_VERSION = 3
 DEFAULT_WIDTH_PX = 1400
 MAX_PLANS = 24
 
@@ -48,6 +62,26 @@ WALL = (92, 78, 60)
 PLAZA = (222, 208, 172)
 KEEP = (118, 104, 86)
 TEMPLE = (156, 132, 110)
+PAVING = (219, 205, 172)
+
+# A roof by what is under it, and the ground by whose quarter it is. The
+# tints are close together on purpose: a quarter should be legible without
+# the plan turning into a political map of itself.
+ROOF_BY_KIND = {
+    "tile": ROOF,
+    "slate": (150, 128, 110),
+    "thatch": (186, 156, 106),
+}
+WARD_GROUND = {
+    "market": (225, 212, 180),
+    "townhouse": (219, 205, 172),
+    "craft": (214, 200, 166),
+    "docks": (212, 201, 177),
+    "temple": (224, 213, 186),
+    "gentry": (221, 210, 180),
+    "toft": (215, 206, 166),
+    "slum": (208, 192, 159),
+}
 
 # Street pattern by government: a chartered or administered city was laid
 # out; a crown or a march grew around its square.
@@ -55,6 +89,18 @@ GRIDDED_GOVERNMENTS = (
     "empire", "provincial administration", "admiralty republic",
     "merchant league", "republic", "league", "administration",
 )
+
+# What the cartouche says a town's streets are. This has to name the plan the
+# reader is holding: the sheet used to claim "laid out on a grid" over a town
+# drawn with the same radial rows of houses as the crown city beside it, which
+# is the sort of thing a reader notices once and then stops believing the
+# cartouche at all.
+STREET_DESCRIPTIONS = {
+    "grid": "laid out on a grid, in insulae between straight streets",
+    "rings": "grown in rings about the square, cut by radial ways",
+    "strip": "a single street, with the town's plots either side of it",
+    "organic": "grown without a plan: lanes that meet where they happened to",
+}
 
 DISTRICT_NAMES = {
     "old": "Old Town",
@@ -287,13 +333,118 @@ def _street_style(site: dict) -> str:
     return "grid" if any(word in government for word in GRIDDED_GOVERNMENTS) else "rings"
 
 
+def _archetype(site: dict, context: dict, style: str,
+               rng: np.random.Generator) -> str:
+    """How this town is put together, read from the ground it stands on.
+
+    A tester looked at six capitals of one world and could not tell them
+    apart, and was right: every plan was a centred disc of the same size with
+    the same radial rows of houses in it, and the one city whose cartouche
+    said "laid out on a grid" was indistinguishable from the five that said
+    "grown in rings about the square". The pattern was drawn as street *lines*
+    and then the same rows of houses were hung off the avenues regardless, so
+    the label was the only thing that ever changed.
+
+    The evidence to choose a real form was already being measured and thrown
+    away. Relief, a river through the cell, the bearing of the water, whether
+    the place is a seat or a capital: those are what decide whether a town is
+    a grid, a wheel, a street, or something nobody planned.
+    """
+    if style == "grid":
+        return "grid"
+    relief = float(context.get("relief_m") or 0.0)
+    capital = site.get("role") == "capital"
+    # A town on a river or a valley floor with little room to spread grows
+    # along its one axis. This is most real small settlements and the old
+    # drawer could not make one at all -- everything it made was a disc.
+    if not capital and (context.get("river") or relief > 420.0):
+        if rng.random() < (0.72 if context.get("river") else 0.55):
+            return "strip"
+    # A seat of power gathered about its square; the rings are the record of
+    # each time the wall was pushed out.
+    if capital and rng.random() < 0.62:
+        return "rings"
+    return "organic"
+
+
+def _town_outline(archetype: str, rng: np.random.Generator, cx: float, cy: float,
+                  radius: float, *, orient: float, stretch: float,
+                  limit: Optional[Callable[[float], float]]) -> List[tuple]:
+    """The town's edge -- a different silhouette for a different kind of town.
+
+    Every outline used to be an eighteen-sided polygon with a tenth of wobble
+    on it, which is a circle. Measured across one world's capitals the radius
+    ran from 0.288 to 0.300 of the sheet: seven towns the same size and the
+    same shape, which is most of why they read as one town drawn seven times.
+    """
+    ux, uy = math.cos(orient), math.sin(orient)
+    nx, ny = -uy, ux
+    if archetype == "grid":
+        # A laid-out town is bounded by a surveyed circuit: four long runs
+        # with the corners cut, not a hand-drawn ring.
+        sides = 12
+        points = []
+        for index in range(sides):
+            angle = index * math.tau / sides + math.tau / (sides * 2)
+            dx, dy = math.cos(angle), math.sin(angle)
+            # Square the radius profile off, then relax the corners.
+            square = 1.0 / max(abs(math.cos(angle)), abs(math.sin(angle)), 1e-6)
+            blend = 0.62 + 0.24 * float(rng.random())
+            r = radius * (1.0 + blend * (min(square, 1.42) - 1.0))
+            r *= 1.0 + 0.035 * float(rng.normal(0, 1))
+            wx = dx * r * stretch
+            wy = dy * r / stretch
+            px = cx + ux * wx + nx * wy
+            py = cy + uy * wx + ny * wy
+            if limit is not None:
+                bearing = math.atan2(py - cy, px - cx)
+                cap = limit(bearing)
+                reach = math.hypot(px - cx, py - cy)
+                if reach > cap:
+                    px = cx + (px - cx) * cap / reach
+                    py = cy + (py - cy) * cap / reach
+            points.append((px, py))
+        return points
+    sides = {"rings": 17, "strip": 20}.get(archetype, 13)
+    wobble = {"rings": 0.055, "strip": 0.07}.get(archetype, 0.16)
+    base = _wobble_polygon(rng, 0.0, 0.0, radius, n=sides, wobble=wobble)
+    points = []
+    for px, py in base:
+        wx, wy = px * stretch, py / stretch
+        x = cx + ux * wx + nx * wy
+        y = cy + uy * wx + ny * wy
+        if limit is not None:
+            bearing = math.atan2(y - cy, x - cx)
+            cap = limit(bearing)
+            reach = math.hypot(x - cx, y - cy)
+            if reach > cap:
+                x = cx + (x - cx) * cap / reach
+                y = cy + (y - cy) * cap / reach
+        points.append((x, y))
+    return points
+
+
 def plan_city(site: dict, context: dict, seed: int) -> dict:
     """Lay the city out: walls, gates, streets, quarters, landmarks, water."""
     rng = np.random.default_rng(_seed_for(seed, site["key"]))
-    cx, cy = 0.5, 0.5
+    style = _street_style(site)
+    archetype = _archetype(site, context, style, rng)
     rank = 1.0 if site.get("role") == "capital" else 0.72
-    radius = (0.24 + 0.06 * float(np.clip(site.get("suitability", 0.5), 0, 1))) * rank
-    radius_km = 3.4 * radius / 0.30
+    suitability = float(np.clip(site.get("suitability", 0.5), 0, 1))
+    # Size spreads properly now. Rank and ground still set the scale, but a
+    # town is also just bigger or smaller than its neighbour, and without that
+    # draw every capital in a world came out within four per cent of the same
+    # radius -- which a reader sees as the same town.
+    radius = ((0.175 + 0.075 * suitability) * rank
+              * (0.82 + 0.46 * float(rng.random())))
+    # A street town is long and narrow; a laid-out one is squarer than a
+    # grown one. The stretch is applied along the town's own axis.
+    # A street town has to be visibly longer than it is wide, or its outline
+    # comes out a disc with two rows of houses down the middle of it and the
+    # cartouche claims a street the plan does not show.
+    stretch = {"strip": 1.42 + 0.55 * float(rng.random()),
+               "organic": 1.0 + 0.24 * float(rng.random())}.get(archetype, 1.0)
+    radius_km = 3.4 * radius / 0.24
     km_per_unit = radius_km / radius
     coast = context.get("coast")
     lakeside = context.get("lakeside")
@@ -311,6 +462,36 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     shore_kind = "sea" if coast is not None else ("lake" if lakeside is not None else None)
     port = bool(site.get("port")) and shore_angle is not None
     shore_distance = coast_distance if coast is not None else lake_distance
+
+    # Where the town sits on its sheet.
+    #
+    # It used to sit at exactly (0.5, 0.5) on every plan ever drawn, so a
+    # reader flipping through a realm's cities saw the same disc in the same
+    # place twenty times over. A town is not the centre of its own map: it is
+    # pushed back from its water, it hangs below the high ground it shelters
+    # under, and the ground it was founded on leans one way. The offset is
+    # bounded so the whole plan, fields included, stays on the sheet.
+    drift_x = drift_y = 0.0
+    if shore_angle is not None:
+        # Back from the water, so the sheet shows the harbour and the sea it
+        # opens onto rather than cropping one of them.
+        drift_x -= math.cos(shore_angle) * 0.085
+        drift_y -= math.sin(shore_angle) * 0.085
+    uphill_angle = context.get("uphill")
+    if uphill_angle is not None and float(context.get("relief_m") or 0.0) > 160.0:
+        # A town under a ridge sits downhill of it.
+        drift_x -= math.cos(uphill_angle) * 0.05
+        drift_y -= math.sin(uphill_angle) * 0.05
+    wander = float(rng.random()) * math.tau
+    reach = 0.045 * float(rng.random())
+    drift_x += math.cos(wander) * reach
+    drift_y += math.sin(wander) * reach
+    room = max(0.0, 0.44 - radius * max(stretch, 1.0 / stretch))
+    span = math.hypot(drift_x, drift_y)
+    if span > room and span > 1e-9:
+        drift_x *= room / span
+        drift_y *= room / span
+    cx, cy = 0.5 + drift_x, 0.5 + drift_y
 
     # Place the schematic shore at the measured distance; the town and its
     # quays adapt to the water instead of moving it toward the settlement.
@@ -333,7 +514,26 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         distance = shore_distance / km_per_unit
         return max(0.002, distance / delta - 0.04)
 
-    walls = _wobble_polygon(rng, cx, cy, radius, n=18, wobble=0.10, limit=shore_limit)
+    # The town's own axis: along the water, along the river, or along the
+    # ridge -- whichever the ground offers. A street town needs one, and a
+    # grid needs a direction to be laid out on.
+    if context.get("river"):
+        orient = float(context.get("river_angle") or 0.0)
+    elif shore_angle is not None:
+        orient = shore_angle + math.pi / 2
+    elif uphill_angle is not None:
+        orient = uphill_angle + math.pi / 2
+    else:
+        orient = float(rng.random()) * math.tau
+    orient += float(rng.normal(0.0, 0.18))
+
+    walls = _town_outline(archetype, rng, cx, cy, radius, orient=orient,
+                          stretch=stretch, limit=shore_limit)
+    # A capital keeps a circuit. A seat has one only where there is something
+    # to defend or the money to pay for it -- a harbour, a height, or a lord
+    # who chose to. The rest are open towns, and an open town on the sheet
+    # beside a walled one is half of what stops a realm's plans reading alike.
+    walled = bool(site.get("role") == "capital" or port or rng.random() < 0.45)
 
     # River: a band through the city, bridged where the main streets cross.
     river = None
@@ -360,42 +560,13 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     gates.sort()
     gate_points = [(_point_on_polygon(walls, cx, cy, g)) for g in gates]
 
-    plaza_r = radius * 0.11
-    style = _street_style(site)
+    plaza_r = radius * (0.10 if archetype != "strip" else 0.07)
     avenues = [_meander(rng, gate, (cx, cy), amplitude=radius * 0.03, steps=12)
                for gate in gate_points]
     roads = []
     for angle, gate in zip(gates, gate_points):
         far = (cx + math.cos(angle) * 0.85, cy + math.sin(angle) * 0.85)
         roads.append(_meander(rng, gate, far, amplitude=0.04, steps=20))
-    rings = []
-    if style == "rings":
-        for factor in (0.42, 0.72):
-            rings.append(_wobble_polygon(rng, cx, cy, radius * factor, n=22, wobble=0.05,
-                                         limit=lambda a, f=factor: shore_limit(a) * f / 1.0))
-    grid_lines = []
-    if style == "grid":
-        orient = gates[0] if gates else 0.0
-        pitch = radius * 0.19
-        for direction in (orient, orient + math.pi / 2):
-            ux, uy = math.cos(direction), math.sin(direction)
-            nx, ny = -uy, ux
-            for k in range(-6, 7):
-                if k == 0:
-                    continue
-                offset = k * pitch
-                grid_lines.append([(cx + nx * offset - ux * 1.0, cy + ny * offset - uy * 1.0),
-                                   (cx + nx * offset + ux * 1.0, cy + ny * offset + uy * 1.0)])
-    lanes = []
-    lane_count = int(28 * rank) + 8
-    for _ in range(lane_count):
-        angle = rng.random() * math.tau
-        r0 = radius * (0.16 + rng.random() * 0.55)
-        length = radius * (0.12 + rng.random() * 0.25)
-        turn = angle + (rng.random() - 0.5) * 1.4
-        start = (cx + r0 * math.cos(angle), cy + r0 * math.sin(angle))
-        end = (start[0] + length * math.cos(turn), start[1] + length * math.sin(turn))
-        lanes.append([start, end])
 
     # Quarters: the keep on the high side, the temple across the square from
     # it, the harbour on the water, artisans by the river or the busiest gate.
@@ -425,6 +596,43 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     if context.get("forest", 0.0) > 0.45 or not context.get("arid"):
         landmarks.append({"kind": "garden", "angle": temple_angle + math.pi * 0.5,
                           "distance": radius * 0.70, "label": DISTRICT_NAMES["garden"]})
+
+    # ---- the fabric: streets, blocks, lots, buildings -------------------
+    #
+    # Everything above decides the town's form; this fills it in. Buildings
+    # come back as data rather than as ink, so the plan can be measured --
+    # which is how the overlap that started this was found in the first place.
+    landmark_yards = [
+        (cx + math.cos(mark["angle"]) * mark["distance"],
+         cy + math.sin(mark["angle"]) * mark["distance"],
+         radius * (0.16 if mark["kind"] == "keep" else 0.11))
+        for mark in landmarks if mark["kind"] in ("keep", "temple")]
+
+    def keep_out(x: float, y: float) -> bool:
+        if math.hypot(x - cx, y - cy) < plaza_r * 1.25:
+            return True
+        if shore_angle is not None and _side_of_shore(x, y, {
+                "shore": shore, "shore_angle": shore_angle,
+                "centre": (cx, cy)}):
+            return True
+        if river is not None and _near_line(x, y, river, radius * 0.085):
+            return True
+        for yx, yy, yr in landmark_yards:
+            if math.hypot(x - yx, y - yy) < yr:
+                return True
+        return False
+
+    fabric = city_fabric.build_fabric(
+        outline=walls, centre=(cx, cy), radius=radius, archetype=archetype,
+        rng=rng,
+        block_scale=0.85 + 0.5 * float(rng.random()),
+        lot_scale=(0.75 if site.get("role") == "capital" else 1.15),
+        irregularity={"grid": 0.22, "rings": 0.45,
+                      "strip": 0.5}.get(archetype, 0.85),
+        slum_share=(0.18 if site.get("role") == "capital" else 0.10),
+        orient=orient, axis=orient, stretch=stretch, keep_out=keep_out,
+        water=shore if shore_angle is not None else river,
+        has_docks=port, has_temple=True)
 
     # Outside the walls: fields along the roads, woods where the canopy is.
     fields = []
@@ -456,6 +664,9 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "government": site.get("government"),
         "culture": site.get("culture"),
         "style": style,
+        "archetype": archetype,
+        "walled": walled,
+        "orient": orient,
         "centre": (cx, cy),
         "radius": radius,
         "radius_km": radius_km,
@@ -464,9 +675,17 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         "gate_angles": gates,
         "avenues": avenues,
         "roads": roads,
-        "rings": rings,
-        "grid_lines": grid_lines,
-        "lanes": lanes,
+        "streets": [[tuple(p) for p in line] for line in fabric.streets],
+        "blocks": [{"polygon": [tuple(p) for p in block.polygon],
+                    "ward": block.ward} for block in fabric.blocks],
+        "buildings": [{"polygon": [tuple(p) for p in b.polygon],
+                       "ward": b.ward, "roof": b.roof, "storeys": b.storeys}
+                      for b in fabric.buildings],
+        # Named in the order a reader meets them, from the square outward.
+        "wards": [city_fabric.WARDS[key].label
+                  for key in ("market", "townhouse", "craft", "docks",
+                              "gentry", "slum", "toft")
+                  if key in fabric.ward_centres],
         "plaza_radius": plaza_r,
         "shore": shore,
         "shore_angle": shore_angle,
@@ -636,72 +855,58 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     # ---- the walled town ----------------------------------------------
     walls = plan["walls"]
     d.polygon([P(p) for p in walls], fill=PAPER_DARK)
-    # The town foundation must not cover the river through its streets.
+    street_w = max(2, int(unit(0.010)))
+
+    # The blocks are the ground between the streets, so drawing them is what
+    # draws the streets: the paper shows through in the gaps. Each ward is
+    # tinted, which is what makes a quarter read as a quarter without a line
+    # around it and without a label on every one.
+    for block in plan.get("blocks", []):
+        polygon = block.get("polygon") or []
+        if len(polygon) < 3:
+            continue
+        tint = WARD_GROUND.get(block.get("ward"), PAVING)
+        d.polygon([P(p) for p in polygon], fill=tint)
+    for avenue in plan.get("avenues", []):
+        d.line([P(p) for p in avenue], fill=STREET, width=int(street_w * 1.4), joint="curve")
+
+    # The river goes on after the ground and the streets, never under them. A
+    # block whose middle is clear of the water can still reach across it, and
+    # a town foundation painted over its own river is the one thing a reader
+    # is guaranteed to notice.
     if plan.get("river"):
         river = plan["river"]
         width = unit(0.028 if plan.get("role") == "capital" else 0.022)
         d.line([P(p) for p in river], fill=WATER_DEEP, width=int(width + 3 * SS), joint="curve")
         d.line([P(p) for p in river], fill=WATER, width=int(width), joint="curve")
-    street_w = max(2, int(unit(0.010)))
-    lane_w = max(1, int(unit(0.006)))
-    for ring in plan.get("rings", []):
-        d.line([P(p) for p in ring + ring[:1]], fill=STREET, width=street_w, joint="curve")
-    for line in plan.get("grid_lines", []):
-        clipped = _clip_to_polygon(line, walls)
-        if clipped:
-            d.line([P(p) for p in clipped], fill=STREET, width=lane_w)
-    for lane in plan.get("lanes", []):
-        clipped = _clip_to_polygon(lane, walls)
-        if clipped:
-            d.line([P(p) for p in clipped], fill=STREET, width=lane_w)
-    for avenue in plan.get("avenues", []):
-        d.line([P(p) for p in avenue], fill=STREET, width=int(street_w * 1.4), joint="curve")
 
-    # Houses line the streets: small roofs set back from every avenue,
-    # ring and lane, inside the walls and off the water and the square.
-    def houses_along(line: List[tuple], setback: float, density: float, depth: float) -> None:
-        for (x0, y0), (x1, y1) in zip(line[:-1], line[1:]):
-            seg = math.hypot(x1 - x0, y1 - y0)
-            if seg <= 0:
-                continue
-            ux, uy = (x1 - x0) / seg, (y1 - y0) / seg
-            nx, ny = -uy, ux
-            count = max(1, int(seg / (depth * 1.25 * density)))
-            for k in range(count):
-                t = (k + 0.5) / count
-                bx, by = x0 + ux * seg * t, y0 + uy * seg * t
-                for side in (-1.0, 1.0):
-                    if rng.random() < 0.22:
-                        continue
-                    hx = bx + nx * side * (setback + depth * 0.5)
-                    hy = by + ny * side * (setback + depth * 0.5)
-                    if not _point_in_polygon(hx, hy, walls) or _side_of_shore(hx, hy, plan):
-                        continue
-                    if math.hypot(hx - cx, hy - cy) < plan["plaza_radius"] * 1.15:
-                        continue
-                    if plan.get("river") and _near_line(hx, hy, plan["river"], 0.024):
-                        continue
-                    w = depth * (0.7 + rng.random() * 0.8)
-                    h = depth * (0.6 + rng.random() * 0.5)
-                    corners = [(hx + ux * w / 2 + nx * side * h / 2, hy + uy * w / 2 + ny * side * h / 2),
-                               (hx - ux * w / 2 + nx * side * h / 2, hy - uy * w / 2 + ny * side * h / 2),
-                               (hx - ux * w / 2 - nx * side * h / 2, hy - uy * w / 2 - ny * side * h / 2),
-                               (hx + ux * w / 2 - nx * side * h / 2, hy + uy * w / 2 - ny * side * h / 2)]
-                    roof = ROOF if rng.random() > 0.3 else ROOF_DARK
-                    d.polygon([P(c) for c in corners], fill=roof, outline=INK)
-
-    for avenue in plan.get("avenues", []):
-        houses_along(avenue, setback=0.007, density=1.0, depth=0.016)
-    for ring in plan.get("rings", []):
-        houses_along(ring + ring[:1], setback=0.006, density=1.1, depth=0.014)
-    for line in plan.get("grid_lines", []):
-        clipped = _clip_to_polygon(line, walls)
-        if clipped:
-            houses_along(clipped, setback=0.005, density=1.0, depth=0.014)
-    for lane in plan.get("lanes", []):
-        clipped = _clip_to_polygon(lane, walls)
-        if clipped:
-            houses_along(clipped, setback=0.004, density=1.3, depth=0.011)
+    # Buildings are placed, not scattered. Each one sits inside its own lot,
+    # so nothing here can overlap anything else here -- which is the whole
+    # reason the plan carries them as geometry instead of drawing them the
+    # moment it thinks of them.
+    #
+    # A house at this scale is a few pixels across, so an ink outline on every
+    # one is most of its area and a dense quarter reads as a black smear. The
+    # outline is drawn only where there is a roof big enough to carry it.
+    for building in plan.get("buildings", []):
+        polygon = building.get("polygon") or []
+        if len(polygon) < 3:
+            continue
+        roof = ROOF_BY_KIND.get(building.get("roof"), ROOF)
+        if building.get("storeys", 1) > 1:
+            roof = tuple(max(0, channel - 22) for channel in roof)
+        # No two roofs on a street are the same colour, and a quarter drawn
+        # in one flat tone reads as a hatched area rather than as houses.
+        shade = int(rng.normal(0.0, 11.0))
+        roof = tuple(int(min(255, max(0, channel + shade))) for channel in roof)
+        pixels = [P(p) for p in polygon]
+        xs = [p[0] for p in pixels]
+        ys = [p[1] for p in pixels]
+        span = min(max(xs) - min(xs), max(ys) - min(ys))
+        if span >= 5 * SS:
+            d.polygon(pixels, fill=roof, outline=INK_SOFT)
+        else:
+            d.polygon(pixels, fill=roof)
 
     # The square, and the landmarks in their quarters.
     pr = unit(plan["plaza_radius"])
@@ -734,13 +939,16 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
             colour = (150, 168, 112) if mark["kind"] == "garden" else (176, 150, 120)
             d.ellipse([x - s * 0.9, y - s * 0.9, x + s * 0.9, y + s * 0.9], fill=(*colour, 110))
 
-    # Walls last, so every gate tower sits on top of the streets.
-    wall_w = max(3, int(unit(0.011)))
-    d.line([P(p) for p in walls + walls[:1]], fill=WALL, width=wall_w, joint="curve")
-    for gate in plan.get("gates", []):
-        x, y = P(gate)
-        g = unit(0.012)
-        d.rectangle([x - g, y - g, x + g, y + g], fill=WALL, outline=INK, width=SS)
+    # Walls last, so every gate tower sits on top of the streets. An open
+    # town has none: the built edge is its edge, and a sheet of open towns
+    # beside walled ones is half of what stops a realm's plans reading alike.
+    if plan.get("walled", True):
+        wall_w = max(3, int(unit(0.011)))
+        d.line([P(p) for p in walls + walls[:1]], fill=WALL, width=wall_w, joint="curve")
+        for gate in plan.get("gates", []):
+            x, y = P(gate)
+            g = unit(0.012)
+            d.rectangle([x - g, y - g, x + g, y + g], fill=WALL, outline=INK, width=SS)
     if plan.get("river"):
         for way in [*plan.get("avenues", []), *plan.get("roads", [])]:
             crossing = _crossing(way, plan["river"])
@@ -800,7 +1008,9 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
         d.text((col_x, y), line, font=sub_font, fill=INK_SOFT, anchor="la")
         y += int(Wp * 0.018)
     y += int(Wp * 0.012)
-    facts = [f"Streets: {'laid out on a grid' if plan['style'] == 'grid' else 'grown in rings about the square'}"]
+    facts = [f"Streets: {STREET_DESCRIPTIONS.get(plan.get('archetype'), STREET_DESCRIPTIONS['organic'])}"]
+    facts.append("Walled circuit with gates" if plan.get("walled", True)
+                 else "An open town: no wall, and it spreads along its roads")
     if plan.get("government"):
         facts.append(f"Rule: {plan['government']}")
     if plan.get("culture"):
@@ -828,8 +1038,16 @@ def render_city_plan(plan: dict, out_path: str, width_px: int = DEFAULT_WIDTH_PX
     y += int(Wp * 0.012)
     d.text((col_x, y), "QUARTERS", font=sub_font, fill=INK_SOFT, anchor="la")
     y += int(Wp * 0.022)
-    for mark in plan.get("landmarks", []):
-        d.text((col_x, y), "· " + mark["label"], font=body_font, fill=INK, anchor="la")
+    # The landmarks, then the wards the fabric actually laid out. The key used
+    # to list the same five names on every sheet in a realm, because it only
+    # ever read the landmarks -- which are the same five. A town that grew a
+    # warren or a row of gentry houses says so.
+    quarters = [mark["label"] for mark in plan.get("landmarks", [])]
+    for label in plan.get("wards", []):
+        if label not in quarters:
+            quarters.append(label)
+    for label in quarters:
+        d.text((col_x, y), "· " + label, font=body_font, fill=INK, anchor="la")
         y += int(Wp * 0.018)
     # Scale bar: the walled radius is a known number of kilometres.
     px_per_km = field * radius / plan["radius_km"]
@@ -974,10 +1192,16 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
             "river": bool(plan.get("river")),
             "shore": plan.get("shore_kind"),
             "style": plan["style"],
+            "archetype": plan["archetype"],
+            "walled": bool(plan.get("walled", True)),
+            "buildings": len(plan.get("buildings") or []),
             "radius_km": round(float(plan["radius_km"]), 2),
             "shore_distance_km": plan.get("shore_distance_km"),
             "world_cell_ns_km": context.get("cell_ns_km"),
-            "quarters": [mark["label"] for mark in plan["landmarks"]],
+            "quarters": ([mark["label"] for mark in plan["landmarks"]]
+                         + [label for label in plan.get("wards", [])
+                            if label not in {mark["label"]
+                                             for mark in plan["landmarks"]}]),
             "why": _why(site, plan),
         })
     atomic_write_json(os.path.join(out_dir, "city_plans.json"), {
@@ -993,7 +1217,12 @@ def _why(site: dict, plan: dict) -> str:
         parts.append("above the shore")
     if plan.get("river"):
         parts.append("on a river")
-    parts.append("streets " + ("on a grid" if plan["style"] == "grid" else "in rings"))
+    parts.append({
+        "grid": "streets on a grid", "rings": "streets in rings",
+        "strip": "strung along one street",
+    }.get(plan.get("archetype"), "streets grown without a plan"))
+    if not plan.get("walled", True):
+        parts.append("open, unwalled")
     return ", ".join(parts)
 
 
