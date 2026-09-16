@@ -2201,7 +2201,7 @@
               <div class="sculptor-body">
                 <ol class="sculpt-workflow" aria-label="Terrain sculpting workflow">
                   <li class="is-current"><span>1</span><strong>Choose a change</strong></li>
-                  <li><span>2</span><strong>Hover, then click</strong></li>
+                  <li><span>2</span><strong>Place it on the map</strong></li>
                   <li><span>3</span><strong>Inspect terrain result</strong></li>
                   <li><span>4</span><strong>Apply &amp; re-simulate</strong></li>
                 </ol>
@@ -2257,6 +2257,8 @@
                       <strong id="sculpt-tool-name">Explore map</strong>
                       <p id="sculpt-tool-description">Pan and inspect without adding terrain edits.</p>
                       <small id="sculpt-tool-instruction">Choose a build, carve, or refine tool to begin.</small>
+                      <small id="sculpt-gesture-hint" class="sculpt-gesture-hint"
+                             hidden></small>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
                       <label class="slider" data-sculpt-control="radius" hidden>
@@ -2283,6 +2285,11 @@
                         <span title="Adds broad bays and headlands without noisy one-cell edges">Coast detail</span>
                         <input type="range" id="editor-irregularity-slider" min="0" max="1" step="0.05" value="0.35">
                         <output id="editor-irregularity-val">35%</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="roughness" hidden>
+                        <span title="How much the drawn crest rises and falls between the peaks you click">Crest variation</span>
+                        <input type="range" id="editor-roughness-slider" min="0" max="1" step="0.05" value="0.45">
+                        <output id="editor-roughness-val">45%</output>
                       </label>
                       <label class="slider" data-sculpt-control="strength" hidden>
                         <span title="How strongly reshape brushes blend into the saved terrain">Blend</span>

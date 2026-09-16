@@ -983,11 +983,15 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             "expected_revision": str(expected_revision),
             "active_revision": current_revision,
         }, 409)
-    from world.override import validate_sculpt_protection
+    from world.override import validate_sculpt_protection, validate_range_path
     try:
         for operation in overrides.get("elevation_nudges", []):
-            if isinstance(operation, dict) and operation.get("mode") == "protect":
+            if not isinstance(operation, dict):
+                continue
+            if operation.get("mode") == "protect":
                 validate_sculpt_protection(operation)
+            elif operation.get("mode") == "range":
+                validate_range_path(operation)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, status=400)
 

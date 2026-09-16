@@ -12,6 +12,15 @@ function editorDisplayUnit(kind, value, digits = 0, options = {}) {
   return window.AtlasUnits?.format(kind, value, { ...options, digits }) || '—';
 }
 
+/* Direct placement on the map. A click still places the brush exactly as the
+   panel describes it; pressing and holding hands the same numbers to the
+   pointer, because "how wide is 250 km here" is a question the map answers
+   and a slider cannot. */
+const GESTURE_MOVE_PX = 4;      // a click is not a drag until it travels
+const GESTURE_HOLD_MS = 180;    // ...or is held still for this long
+const GESTURE_METRES_PER_PX = 10;
+const GESTURE_FINISH_PX = 13;   // clicking the last peak again ends the trail
+
 class MapEditor {
   constructor() {
     this.activeTool = 'view';
@@ -21,6 +30,11 @@ class MapEditor {
     this.brushStrength = 0.8;
     this.brushAspect = 1;
     this.brushIrregularity = 0.35;
+    this.brushRoughness = 0.45;
+    this.gesture = null;
+    this._gestureHoldTimer = null;
+    this._suppressMapClick = 0;
+    this._pointerClient = null;
     this.pendingEdits = {
       elevation_nudges: [],
       feature_removals: [],
@@ -87,6 +101,8 @@ class MapEditor {
         // stroke. Choosing a tool manually cancels that association; the
         // recipe itself selects its tool before guidedRepair is populated.
         this.guidedRepair = null;
+        // A half-drawn trail belongs to the tool that was drawing it.
+        if (this.gesture) this.endGesture();
         document.getElementById('editor-impact-preview')?.classList.remove(
           'guided-repair');
         toolButtons.forEach(b => b.classList.remove('active'));
@@ -105,41 +121,19 @@ class MapEditor {
       });
     });
 
-    // Brush Sliders
-    const radiusSlider = document.getElementById('editor-radius-slider');
-    const radiusVal = document.getElementById('editor-radius-val');
-    if (radiusSlider) {
-      radiusSlider.addEventListener('input', (e) => {
-        this.brushRadiusKm = parseInt(e.target.value);
-        if (radiusVal) radiusVal.textContent = editorDisplayUnit(
-          'distance-km', this.brushRadiusKm, 0);
-        this.refreshImmediatePreview();
-        this.scheduleCumulativePreview();
-      });
-    }
+    // Brush Sliders. Each one is a view of the same brush the map gesture
+    // drives, so a dragged footprint and a dragged slider cannot disagree.
+    document.getElementById('editor-radius-slider')?.addEventListener(
+      'input', event => this.setBrushRadiusKm(event.target.value));
 
-    const intensitySlider = document.getElementById('editor-intensity-slider');
-    const intensityVal = document.getElementById('editor-intensity-val');
-    if (intensitySlider) {
-      intensitySlider.addEventListener('input', (e) => {
-        this.brushIntensityM = parseInt(e.target.value);
-        if (intensityVal) intensityVal.textContent = editorDisplayUnit(
-          'length-m', this.brushIntensityM, 0);
-        this.refreshImmediatePreview();
-        this.scheduleCumulativePreview();
-      });
-    }
+    document.getElementById('editor-intensity-slider')?.addEventListener(
+      'input', event => this.setBrushIntensityM(event.target.value));
 
-    const bearingSlider = document.getElementById('editor-bearing-slider');
-    const bearingVal = document.getElementById('editor-bearing-val');
-    if (bearingSlider) {
-      bearingSlider.addEventListener('input', (e) => {
-        this.brushBearingDeg = parseInt(e.target.value);
-        if (bearingVal) bearingVal.textContent = `${this.brushBearingDeg}°`;
-        this.refreshImmediatePreview();
-        this.scheduleCumulativePreview();
-      });
-    }
+    document.getElementById('editor-bearing-slider')?.addEventListener(
+      'input', event => this.setBrushBearingDeg(event.target.value));
+
+    document.getElementById('editor-roughness-slider')?.addEventListener(
+      'input', event => this.setBrushRoughness(event.target.value));
 
     const aspectSlider = document.getElementById('editor-aspect-slider');
     const aspectVal = document.getElementById('editor-aspect-val');
@@ -186,17 +180,30 @@ class MapEditor {
     const img = document.getElementById('active-map-img');
     if (img) {
       img.addEventListener('mousemove', (e) => {
+        if (this.gesture) return;  // the window handler owns a live gesture
         const point = this.mapCoordinate(e, false);
         this.pointerCoordinate = point;
         this.hoverOperationIndex = this.operationIndexNearPointer(e, point);
         this.refreshImmediatePreview();
       });
       img.addEventListener('mouseleave', () => {
+        if (this.gesture) return;
         this.pointerCoordinate = null;
         this.hoverOperationIndex = null;
         this.refreshImmediatePreview();
       });
+      // A press on the map belongs to the brush, not to the panning surface.
+      img.addEventListener('mousedown', e => this.handleMapPointerDown(e));
+      window.addEventListener('mousemove', e => this.handleGestureMove(e));
+      window.addEventListener('mouseup', e => this.handleGestureRelease(e));
+      window.addEventListener('keydown', e => this.handleGestureKey(e));
       img.addEventListener('click', (e) => {
+        if (this._suppressMapClick && Date.now() < this._suppressMapClick) {
+          this._suppressMapClick = 0;
+          e.stopImmediatePropagation();
+          return;
+        }
+        this._suppressMapClick = 0;
         if (this.activeTool === 'view') return;
         if (editorAppBridge().state?.mapWasDragged) return;
 
@@ -388,6 +395,11 @@ class MapEditor {
       };
     }
     const controls = new Set(profile.controls || []);
+    // A trail states its own direction. The direction control only shapes the
+    // single-peak case, so it stops asking once a second peak is down.
+    if (profile.path && (this.gesture?.nodes?.length || 0) >= 2) {
+      controls.delete('bearing');
+    }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
@@ -400,6 +412,16 @@ class MapEditor {
     if (description) description.textContent = profile.description;
     if (instruction) instruction.textContent = profile.instruction;
     if (intensityLabel) intensityLabel.textContent = profile.intensityLabel || 'Height';
+    // One line that is either the tool's pointer grammar or, mid-gesture,
+    // the numbers the pointer is currently stating.
+    const hint = document.getElementById('sculpt-gesture-hint');
+    if (hint) {
+      const narration = this.gestureNarration();
+      hint.textContent = narration
+        || window.AtlasSculptPreview?.gestureHint(this.activeTool) || '';
+      hint.classList.toggle('is-live', Boolean(narration));
+      hint.hidden = !hint.textContent;
+    }
     this.updateWorkflow();
   }
 
@@ -435,6 +457,437 @@ class MapEditor {
       this.activeTool, this.brushRadiusKm, this.brushIntensityM,
       this.brushBearingDeg, this.brushStrength, this.brushAspect,
       this.brushIrregularity) || null;
+  }
+
+  /* ----- one brush, two ways to set it --------------------------------- */
+
+  /** Clamp and snap to a slider's own range, then show it there. */
+  syncSlider(id, value, fallback) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return fallback;
+    const input = document.getElementById(id);
+    if (!input) return number;
+    const minimum = Number(input.min);
+    const maximum = Number(input.max);
+    const step = Number(input.step) || 0;
+    let next = Math.min(maximum, Math.max(minimum, number));
+    if (step > 0) next = minimum + Math.round((next - minimum) / step) * step;
+    next = Number(Math.min(maximum, Math.max(minimum, next)).toFixed(6));
+    input.value = String(next);
+    return next;
+  }
+
+  brushChanged() {
+    this.refreshImmediatePreview();
+    // A brush setting does not change the pending batch, so a gesture that is
+    // still being drawn has nothing new for the server to measure.
+    if (!this.gesture) this.scheduleCumulativePreview();
+  }
+
+  setBrushRadiusKm(value) {
+    this.brushRadiusKm = this.syncSlider('editor-radius-slider', value, this.brushRadiusKm);
+    const readout = document.getElementById('editor-radius-val');
+    if (readout) readout.textContent = editorDisplayUnit(
+      'distance-km', this.brushRadiusKm, 0);
+    this.brushChanged();
+    return this.brushRadiusKm;
+  }
+
+  setBrushIntensityM(value) {
+    this.brushIntensityM = this.syncSlider('editor-intensity-slider', value, this.brushIntensityM);
+    const readout = document.getElementById('editor-intensity-val');
+    if (readout) readout.textContent = editorDisplayUnit(
+      'length-m', this.brushIntensityM, 0);
+    this.brushChanged();
+    return this.brushIntensityM;
+  }
+
+  setBrushBearingDeg(value) {
+    this.brushBearingDeg = this.syncSlider('editor-bearing-slider', value, this.brushBearingDeg);
+    const readout = document.getElementById('editor-bearing-val');
+    if (readout) readout.textContent = `${Math.round(this.brushBearingDeg)}°`;
+    this.brushChanged();
+    return this.brushBearingDeg;
+  }
+
+  setBrushRoughness(value) {
+    this.brushRoughness = this.syncSlider('editor-roughness-slider', value, this.brushRoughness);
+    const readout = document.getElementById('editor-roughness-val');
+    if (readout) {
+      readout.textContent = `${Math.round(this.brushRoughness * 100)}%`;
+    }
+    this.brushChanged();
+    return this.brushRoughness;
+  }
+
+  /* ----- placing a feature on the map ---------------------------------- */
+
+  activeGesture() {
+    return window.AtlasSculptPreview?.toolGesture(this.activeTool)
+      || { size: false, height: false, direction: false, path: false };
+  }
+
+  /** Metres the brush should change, in the direction this tool works. */
+  gestureChangeSign() {
+    return Number(this.operationForActiveTool()?.delta_m || 0) < 0 ? -1 : 1;
+  }
+
+  /** Author coordinates carry the same two decimals a click has always used. */
+  authoredNode(point) {
+    return {
+      lat: parseFloat(Number(point.lat).toFixed(2)),
+      lon: parseFloat(Number(point.lon).toFixed(2)),
+      height_m: null,
+    };
+  }
+
+  suppressNextMapClick() {
+    // A click always follows its own mousedown within a few milliseconds; a
+    // press that never produces one must not silence a later, unrelated click.
+    this._suppressMapClick = Date.now() + 700;
+  }
+
+  handleMapPointerDown(event) {
+    if (event.button !== 0) return;
+    const gesture = this.activeGesture();
+    if (!gesture.size && !gesture.height && !gesture.path) return;
+    if (!this.operationForActiveTool()) return;
+    if (editorAppBridge().state?.mapMeasureEnabled) return;
+    const point = this.mapCoordinate(event, true);
+    if (!point) return;
+    // Panning starts on mousedown over the whole viewport; a brush press has
+    // to claim the pointer before the map decides it is being dragged.
+    event.preventDefault();
+    event.stopPropagation();
+    this.pointerCoordinate = point;
+    this._pointerClient = { x: event.clientX, y: event.clientY };
+    this.hoverOperationIndex = null;
+
+    if (this.gesture?.phase === 'height') {
+      this.commitGesture();
+      this.suppressNextMapClick();
+      return;
+    }
+    if (this.gesture?.phase === 'path') {
+      this.suppressNextMapClick();
+      const nodes = this.gesture.nodes;
+      const last = nodes[nodes.length - 1];
+      const preview = window.AtlasSculptPreview;
+      if (this.pointerNearCoordinate(event, last, GESTURE_FINISH_PX)
+          || nodes.length >= (preview?.RANGE_MAX_NODES || 24)) {
+        this.finishGesturePath();
+        return;
+      }
+      nodes.push(this.authoredNode(point));
+      this.beginNodeHold(event, nodes.length - 1);
+      return;
+    }
+
+    if (gesture.path) this.suppressNextMapClick();
+    this.gesture = {
+      tool: this.activeTool,
+      phase: 'press',
+      anchor: { lat: point.lat, lon: point.lon },
+      anchorClient: { x: event.clientX, y: event.clientY },
+      baseRadiusKm: this.brushRadiusKm,
+      baseIntensityM: this.brushIntensityM,
+      nodes: gesture.path ? [this.authoredNode(point)] : [],
+      nodeIndex: gesture.path ? 0 : null,
+      promoted: false,
+    };
+    if (gesture.path) {
+      // A trail starts the moment the first peak is clicked; holding that
+      // peak gives it a height of its own.
+      this.gesture.phase = 'node';
+    } else {
+      this._gestureHoldTimer = window.setTimeout(() => {
+        this._gestureHoldTimer = null;
+        if (this.gesture?.phase === 'press') this.promoteGestureToSizing();
+      }, GESTURE_HOLD_MS);
+    }
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  beginNodeHold(event, index) {
+    this.gesture.phase = 'node';
+    this.gesture.nodeIndex = index;
+    this.gesture.anchorClient = { x: event.clientX, y: event.clientY };
+    this.gesture.baseIntensityM = this.brushIntensityM;
+    this.gesture.promoted = false;
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  pointerNearCoordinate(event, coordinate, pixels) {
+    const img = document.getElementById('active-map-img');
+    if (!img || !coordinate || !window.AtlasMapGeometry) return false;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
+    const rect = window.AtlasMapGeometry.geoRectForImage(img, frame);
+    if (!rect) return false;
+    const point = window.AtlasMapGeometry.latLonToPoint(
+      rect, Number(coordinate.lat), Number(coordinate.lon));
+    const rawX = Math.abs(event.clientX - point.x);
+    const dx = Math.min(rawX, Math.abs(rawX - rect.width));
+    return Math.hypot(dx, event.clientY - point.y) <= pixels;
+  }
+
+  promoteGestureToSizing() {
+    if (!this.gesture) return;
+    this.gesture.phase = 'sizing';
+    this.gesture.promoted = true;
+    this.suppressNextMapClick();
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** True while the pointer is still over the drawn sheet. */
+  pointerOverPlate(event) {
+    const img = document.getElementById('active-map-img');
+    if (!img || !window.AtlasMapGeometry) return false;
+    const frame = editorAppBridge().currentGeoFrame?.() || null;
+    const rect = window.AtlasMapGeometry.geoRectForImage(img, frame);
+    if (!rect) return false;
+    return event.clientX >= rect.left && event.clientX <= rect.left + rect.width
+      && event.clientY >= rect.top && event.clientY <= rect.top + rect.height;
+  }
+
+  handleGestureMove(event) {
+    const gesture = this.gesture;
+    if (!gesture) return;
+    this._pointerClient = { x: event.clientX, y: event.clientY };
+    const travelled = Math.hypot(event.clientX - gesture.anchorClient.x,
+      event.clientY - gesture.anchorClient.y);
+    if (gesture.phase === 'press' && travelled > GESTURE_MOVE_PX) {
+      this.promoteGestureToSizing();
+    }
+    // A height is stated in pixels and stays readable anywhere on screen; a
+    // place is stated in degrees, so it only follows the pointer over the map.
+    const point = gesture.phase === 'path' && !this.pointerOverPlate(event)
+      ? null : this.mapCoordinate(event, true);
+    if (point) this.pointerCoordinate = point;
+
+    if (this.gesture.phase === 'sizing' && point) {
+      const geometry = window.AtlasMapGeometry;
+      const planet = this.currentPlanetRadiusKm();
+      const preview = window.AtlasSculptPreview;
+      if (geometry && planet && preview) {
+        const reach = geometry.greatCircleDistanceKm(
+          gesture.anchor, point, planet);
+        if (reach != null) {
+          this.setBrushRadiusKm(preview.brushRadiusForFootprint(
+            this.activeTool, reach));
+        }
+        if (this.activeGesture().direction && travelled > GESTURE_MOVE_PX) {
+          const bearing = geometry.initialBearingDegrees(gesture.anchor, point);
+          // The brushes describe an axis, so a drag south-west and a drag
+          // north-east mean the same range.
+          if (bearing != null) this.setBrushBearingDeg(((bearing % 180) + 180) % 180);
+        }
+      }
+    } else if (this.gesture.phase === 'node' || this.gesture.phase === 'height') {
+      if (travelled > GESTURE_MOVE_PX) this.gesture.promoted = true;
+      const lifted = (gesture.anchorClient.y - event.clientY)
+        * GESTURE_METRES_PER_PX;
+      const metres = this.setBrushIntensityM(gesture.baseIntensityM + lifted);
+      if (this.gesture.phase === 'node' && this.gesture.promoted) {
+        const node = gesture.nodes[gesture.nodeIndex];
+        if (node) node.height_m = this.gestureChangeSign() * metres;
+      }
+    }
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  handleGestureRelease(event) {
+    const gesture = this.gesture;
+    if (!gesture || (event && event.button !== 0)) return;
+    if (this._gestureHoldTimer) {
+      window.clearTimeout(this._gestureHoldTimer);
+      this._gestureHoldTimer = null;
+    }
+    if (gesture.phase === 'press') {
+      // A plain click: the panel's numbers, placed where it was clicked.
+      this.gesture = null;
+      this.updateToolControls();
+      return;
+    }
+    if (gesture.phase === 'node') {
+      gesture.phase = 'path';
+      gesture.nodeIndex = null;
+      // A peak given no height of its own follows the range's height.
+      if (!gesture.promoted) {
+        const node = gesture.nodes[gesture.nodes.length - 1];
+        if (node) node.height_m = null;
+        this.setBrushIntensityM(gesture.baseIntensityM);
+      }
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+      return;
+    }
+    if (gesture.phase === 'sizing') {
+      if (this.activeGesture().height) {
+        this.enterHeightPhase();
+      } else {
+        this.commitGesture();
+      }
+    }
+  }
+
+  enterHeightPhase() {
+    const gesture = this.gesture;
+    if (!gesture) return;
+    gesture.phase = 'height';
+    gesture.promoted = false;
+    gesture.baseIntensityM = this.brushIntensityM;
+    // Height is measured from wherever the pointer is now, so entering this
+    // step never jumps the number the author was just looking at.
+    gesture.anchorClient = this._pointerClient
+      ? { ...this._pointerClient } : { ...gesture.anchorClient };
+    const container = document.getElementById('map-container');
+    if (container) container.style.cursor = 'ns-resize';
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  /** End the trail: two peaks or more make a range, one makes a single brush. */
+  finishGesturePath() {
+    const gesture = this.gesture;
+    if (!gesture?.nodes?.length) return;
+    gesture.phase = 'path-done';
+    if (this.activeGesture().height) this.enterHeightPhase();
+    else this.commitGesture();
+  }
+
+  handleGestureKey(event) {
+    if (!this.gesture) return;
+    const target = event.target;
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.cancelGesture('Cancelled the placement');
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (this.gesture.phase === 'path') this.finishGesturePath();
+      else if (this.gesture.phase === 'height') this.commitGesture();
+    } else if (event.key === 'Backspace' && this.gesture.phase === 'path') {
+      event.preventDefault();
+      this.gesture.nodes.pop();
+      if (!this.gesture.nodes.length) this.cancelGesture('Cancelled the range');
+      else this.refreshImmediatePreview();
+    }
+  }
+
+  cancelGesture(message) {
+    const had = Boolean(this.gesture);
+    this.endGesture();
+    if (had && message) this.flashFeedback(message);
+  }
+
+  endGesture() {
+    if (this._gestureHoldTimer) {
+      window.clearTimeout(this._gestureHoldTimer);
+      this._gestureHoldTimer = null;
+    }
+    this.gesture = null;
+    const container = document.getElementById('map-container');
+    if (container && this.activeTool !== 'view') {
+      container.style.cursor = 'crosshair';
+    }
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
+  commitGesture() {
+    const gesture = this.gesture;
+    const operation = this.prospectiveOperation({ provisional: false });
+    this.endGesture();
+    if (!gesture || !operation) return;
+    const { lat, lon, ...rest } = operation;
+    this.addTerrainOperation(
+      parseFloat(Number(lat).toFixed(2)),
+      parseFloat(Number(lon).toFixed(2)), rest);
+  }
+
+  /** The operation the map is currently describing, gesture or hover. */
+  prospectiveOperation(options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const template = this.operationForActiveTool();
+    if (!preview || !template) return null;
+    const gesture = this.gesture;
+    const nodes = gesture?.nodes || [];
+    if (nodes.length) {
+      const provisional = options.provisional !== false
+        && gesture.phase === 'path' && this.pointerCoordinate;
+      const trail = provisional
+        ? [...nodes, {
+          lat: this.pointerCoordinate.lat, lon: this.pointerCoordinate.lon,
+          height_m: null,
+        }] : nodes;
+      if (trail.length >= (preview.RANGE_MIN_NODES || 2)) {
+        return preview.rangeOperationFromPath(template, trail,
+          { roughness: this.brushRoughness });
+      }
+      return { ...template, lat: trail[0].lat, lon: trail[0].lon };
+    }
+    const centre = gesture?.anchor || this.pointerCoordinate;
+    if (!centre) return null;
+    return { ...template, lat: centre.lat, lon: centre.lon };
+  }
+
+  /** A raised trail is a run of peaks; a carved one is a run of points. */
+  trailNodeWord(deltaM = null) {
+    const sign = deltaM === null ? this.gestureChangeSign()
+      : (Number(deltaM) < 0 ? -1 : 1);
+    return sign < 0 ? 'point' : 'peak';
+  }
+
+  /** What the pointer is doing right now, in words. */
+  gestureNarration() {
+    const gesture = this.gesture;
+    const preview = window.AtlasSculptPreview;
+    if (!gesture || !preview) return '';
+    // Read the numbers off the record that is about to be made. Two tools
+    // derive a narrower or shallower edit from the shared brush, and the
+    // figure beside the pointer has to be the one the terrain will get.
+    const operation = this.prospectiveOperation();
+    const radius = editorDisplayUnit('distance-km',
+      Number(operation?.radius_km ?? this.brushRadiusKm), 0);
+    const change = editorDisplayUnit('length-m', Math.abs(
+      Number(operation?.delta_m ?? this.brushIntensityM)), 0);
+    const carving = this.gestureChangeSign() < 0;
+    const word = this.trailNodeWord();
+    if (gesture.phase === 'sizing') {
+      return `${radius} across${this.activeGesture().direction
+        ? ` · ${Math.round(this.brushBearingDeg)}°` : ''} — release to `
+        + (this.activeGesture().height
+          ? `set the ${carving ? 'depth' : 'height'}` : 'place it');
+    }
+    if (gesture.phase === 'node') {
+      const index = (gesture.nodeIndex ?? 0) + 1;
+      const named = `${word[0].toUpperCase()}${word.slice(1)} ${index}`;
+      return gesture.promoted
+        ? `${named} · ${change} — release to keep it`
+        : `${named} placed — hold and drag to give it its own `
+          + `${carving ? 'depth' : 'height'}`;
+    }
+    if (gesture.phase === 'path') {
+      const planet = this.currentPlanetRadiusKm();
+      const length = operation && planet
+        ? preview.rangeLengthKm(operation, planet) : 0;
+      const count = gesture.nodes.length;
+      return `${count} ${word}${count === 1 ? '' : 's'}`
+        + `${length >= 1 ? ` · ${editorDisplayUnit(
+          'distance-km', length, 0)}` : ''}`
+        + ` — click the next ${word}, or click the last one again to finish`;
+    }
+    if (gesture.phase === 'height') {
+      return `${carving ? 'Depth' : 'Height'} ${change}`
+        + ' — move to adjust, click to place';
+    }
+    return '';
   }
 
   recordOperation(bucket, value) {
@@ -1574,6 +2027,25 @@ class MapEditor {
       }
       const kind = operation.protection_scope === 'terrain' ? 'preserve saved terrain'
         : window.AtlasSculptPreview.operationKind(operation);
+      if (window.AtlasSculptPreview.isRange(operation)) {
+        const nodes = window.AtlasSculptPreview.rangeNodes(operation);
+        const planet = this.currentPlanetRadiusKm();
+        const run = planet
+          ? window.AtlasSculptPreview.rangeLengthKm(operation, planet) : 0;
+        const word = this.trailNodeWord(operation.delta_m);
+        button.textContent = `${index + 1} · ${kind} · `
+          + `${nodes.length} ${word}s`
+          + `${run ? ` · ${editorDisplayUnit('distance-km', run, 0)} long` : ''}`
+          + ` · ${editorDisplayUnit('distance-km', operation.radius_km || 0, 0)} wide`
+          + ` · ${editorDisplayUnit('length-m', Number(operation.delta_m || 0), 0,
+            { sign: true })}`;
+        button.title = `Highlight drawn range ${index + 1}`;
+        button.setAttribute(
+          'aria-pressed', String(this.selectedOperationIndex === index));
+        item.appendChild(button);
+        list.appendChild(item);
+        return;
+      }
       const aspect = Number(operation.aspect || 1);
       const delta = Number(operation.delta_m || 0);
       const bearing = Number(operation.bearing_deg || 0);
@@ -1628,10 +2100,46 @@ class MapEditor {
     }).join('');
   }
 
+  /** Markers on every clicked peak; the crest line between them. */
+  rangeMarkup(operation, index, plate, options = {}) {
+    const preview = window.AtlasSculptPreview;
+    const planet = this.currentPlanetRadiusKm();
+    const local = { left: 0, top: 0, width: plate.width, height: plate.height };
+    const nodes = preview.rangeNodes(operation);
+    const kind = preview.operationKind(operation);
+    const classes = ['sculpt-operation', 'is-range', `is-${kind}`];
+    if (options.prospective) classes.push('is-prospective');
+    if (options.applied) classes.push('is-applied', 'is-selected');
+    if (operation.enabled === false) classes.push('is-disabled');
+    if (!options.prospective && (this.selectedOperationIndex === index
+        || this.hoverOperationIndex === index)) classes.push('is-selected');
+    const markers = nodes.map((node, order) => {
+      const point = window.AtlasMapGeometry.latLonToPoint(
+        local, Number(node.lat), Number(node.lon));
+      const authored = preview.nodeHeight(node.height_m) !== null;
+      const label = order === 0 && !options.prospective && index >= 0
+        ? String(index + 1) : String(order + 1);
+      return `<circle class="sculpt-node${authored ? ' is-authored' : ''}" `
+        + `cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="6"></circle>`
+        + `<text class="sculpt-marker-label" x="${point.x.toFixed(2)}" `
+        + `y="${point.y.toFixed(2)}">${label}</text>`;
+    }).join('');
+    return `<g class="${classes.join(' ')}">`
+      + this.pathMarkup(preview.rangeSegments(operation, planet, 2), plate,
+        'sculpt-footprint is-affected')
+      + this.pathMarkup(preview.rangeSegments(operation, planet, 1), plate,
+        'sculpt-footprint is-nominal')
+      + this.pathMarkup(preview.crestSegments(operation), plate, 'sculpt-crest')
+      + `${markers}</g>`;
+  }
+
   operationMarkup(operation, index, plate, options = {}) {
     const preview = window.AtlasSculptPreview;
     const radius = this.currentPlanetRadiusKm();
     if (!preview || !radius) return '';
+    if (preview.isRange(operation)) {
+      return this.rangeMarkup(operation, index, plate, options);
+    }
     const kind = preview.operationKind(operation);
     const isExactFeature = String(operation.mode || '').startsWith('footprint_');
     const nominal = isExactFeature ? '' : this.pathMarkup(
@@ -1663,6 +2171,21 @@ class MapEditor {
       + `cy="${centre.y.toFixed(2)}" r="7"></circle>`
       + `<text class="sculpt-marker-label" x="${centre.x.toFixed(2)}" `
       + `y="${centre.y.toFixed(2)}">${label}</text></g>`;
+  }
+
+  /** The numbers the gesture is stating, written next to the pointer. */
+  gestureReadoutMarkup(plate) {
+    if (!this.gesture || !this.pointerCoordinate) return '';
+    const text = this.gestureNarration().split(' — ')[0];
+    if (!text) return '';
+    const point = window.AtlasMapGeometry.latLonToPoint(
+      { left: 0, top: 0, width: plate.width, height: plate.height },
+      this.pointerCoordinate.lat, this.pointerCoordinate.lon);
+    const x = Math.min(Math.max(14, point.x + 14), plate.width - 14);
+    const y = Math.min(Math.max(16, point.y - 14), plate.height - 8);
+    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return `<text class="sculpt-gesture-readout" x="${x.toFixed(2)}" `
+      + `y="${y.toFixed(2)}">${escaped}</text>`;
   }
 
   featureSelectionMarkup(plate) {
@@ -1704,11 +2227,10 @@ class MapEditor {
     const placed = this.previewVisible
       ? (this.pendingEdits.elevation_nudges || []).map((operation, index) =>
         this.operationMarkup(operation, index, plate)).join('') : '';
-    const template = this.operationForActiveTool();
-    const prospective = template && this.pointerCoordinate
-      ? this.operationMarkup({ ...template,
-          lat: this.pointerCoordinate.lat, lon: this.pointerCoordinate.lon },
-        -1, plate, { prospective: true }) : '';
+    const proposed = this.prospectiveOperation();
+    const prospective = proposed
+      ? this.operationMarkup(proposed, -1, plate, { prospective: true })
+        + this.gestureReadoutMarkup(plate) : '';
     const selectedFeature = this.featureSelectionMarkup(plate);
     const featureRaster = this.featureActionOverlay || this.selectedFeatureOverlay;
     if (featureRaster) {

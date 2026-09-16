@@ -691,8 +691,9 @@ def _hydrology_checks(report: _Report, grid: Grid,
                 "bearing_deg": 45,
                 "title": "Subtle drainage divide",
                 "guidance": (
-                    "Place a low ridge across a plausible saddle near the marked "
-                    "catchment, not directly over its river mouth."),
+                    "Draw a low ridge across a plausible saddle near the marked "
+                    "catchment, not directly over its river mouth: click each "
+                    "point along the divide, then finish on the last one."),
             } if status == "warning" else None,
         )
 

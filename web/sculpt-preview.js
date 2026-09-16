@@ -112,66 +112,70 @@
     mountain: {
       name: 'Raise peak', controls: ['radius', 'intensity'],
       description: 'Raises one rounded summit with a soft outer falloff.',
-      instruction: 'Hover to place the footprint, then click once to add it as a pending edit.',
+      instruction: 'Click to place the summit, or hold and drag out its footprint and then move to set its height.',
       intensityLabel: 'Height',
     },
     ridge: {
-      name: 'Raise ridge', controls: ['radius', 'intensity', 'bearing'],
-      description: 'Raises an elongated mountain range along the chosen direction.',
-      instruction: 'Hover to orient the ridge, then click once. The dotted line is the outer falloff.',
+      name: 'Draw a range',
+      controls: ['radius', 'intensity', 'bearing', 'roughness'],
+      path: true,
+      description: 'Draws a range through the peaks you click: summits on your points, saddles between them, one edit for the whole crest.',
+      instruction: 'Click each peak along the range. Hold a peak and drag up or down to give it its own height. Finish on the last peak (or press Enter), then move to set the height and click.',
       intensityLabel: 'Height',
     },
     plateau: {
       name: 'Raise plateau', controls: ['radius', 'intensity', 'bearing', 'strength'],
       description: 'Lifts a broad highland and blends it into the saved terrain.',
-      instruction: 'Set its direction and blend, hover to inspect the footprint, then click once.',
+      instruction: 'Set the blend, then click to place — or hold and drag to lay out the highland and its direction on the map.',
       intensityLabel: 'Height',
     },
     valley: {
       name: 'Carve strait', controls: ['radius', 'intensity'],
       description: 'Lowers a broad corridor; crossing sea level can open a strait.',
-      instruction: 'Hover over the intended crossing, then click once to add the cut.',
+      instruction: 'Click the intended crossing, or hold and drag to size the cut before setting its depth.',
       intensityLabel: 'Depth',
     },
     river: {
-      name: 'Carve river valley', controls: ['radius', 'intensity', 'bearing'],
-      description: 'Carves a long low corridor. Flowing rivers are recalculated after Apply.',
-      instruction: 'Point the corridor downhill, hover to check its reach, then click once.',
+      name: 'Carve a valley course',
+      controls: ['radius', 'intensity', 'bearing', 'roughness'],
+      path: true,
+      description: 'Carves a valley along the course you click, corner by corner. Flowing rivers are recalculated after Apply.',
+      instruction: 'Click the course downhill, bend by bend. Hold a point and drag to deepen it. Finish on the last point (or press Enter), then move to set the depth and click.',
       intensityLabel: 'Depth',
     },
     basin: {
       name: 'Carve basin', controls: ['radius', 'intensity', 'bearing', 'strength'],
       description: 'Lowers and blends a broad structural depression.',
-      instruction: 'Set its shape and blend, hover to inspect the footprint, then click once.',
+      instruction: 'Set the blend, then click to place — or hold and drag to lay out the depression and its direction.',
       intensityLabel: 'Depth',
     },
     land: {
       name: 'Add island',
       controls: ['radius', 'intensity', 'aspect', 'bearing', 'irregularity'],
       description: 'Builds a shaped landmass to the chosen summit, even over deep seabed.',
-      instruction: 'Set its elongation, direction, and coast detail; hover to inspect the outline, then click once.',
+      instruction: 'Set the coast detail, then click to place — or hold and drag to lay out the island along the direction you drag.',
       intensityLabel: 'Summit',
     },
     ocean: {
       name: 'Deepen water', controls: ['radius', 'intensity'],
       description: 'Lowers seabed or land; crossing sea level creates provisional water.',
-      instruction: 'Hover over the target and click once. Check coast crossings in the preview.',
+      instruction: 'Click the target, or hold and drag to size it before setting the depth. Check coast crossings in the preview.',
       intensityLabel: 'Depth',
     },
     coast: {
       name: 'Shape coast', controls: ['radius', 'strength'],
       description: 'Pulls nearby elevations toward sea level to soften or reshape a coast.',
-      instruction: 'Use a lower blend for a subtle shoreline adjustment, then click once.',
+      instruction: 'Use a lower blend for a subtle shoreline adjustment. Click to place, or hold and drag to size it on the coast.',
     },
     flatten: {
       name: 'Flatten terrain', controls: ['radius', 'strength'],
       description: 'Blends relief inside the brush toward its local average elevation.',
-      instruction: 'Hover over uneven terrain, choose the blend, then click once.',
+      instruction: 'Choose the blend, then click uneven terrain — or hold and drag to size the area first.',
     },
     smooth: {
       name: 'Smooth terrain', controls: ['radius', 'strength'],
       description: 'Softens abrupt local relief while retaining the larger landform.',
-      instruction: 'Hover over rough terrain, choose the blend, then click once.',
+      instruction: 'Choose the blend, then click rough terrain — or hold and drag to size the area first.',
     },
     preserve: {
       name: 'Preserve saved terrain', controls: ['radius'],
@@ -186,7 +190,7 @@
     roughen: {
       name: 'Add terrain detail', controls: ['radius', 'intensity', 'strength'],
       description: 'Adds deterministic small-scale relief without moving the whole landform.',
-      instruction: 'Set the detail amplitude and blend, hover to inspect its reach, then click once.',
+      instruction: 'Set the amplitude and blend, then click — or hold and drag to size its reach on the map.',
       intensityLabel: 'Detail',
     },
     pin: {
@@ -203,6 +207,49 @@
 
   function toolProfile(tool) {
     return TOOL_PROFILES[tool] || TOOL_PROFILES.view;
+  }
+
+  /* What the pointer does for this tool, in the order it does it. A brush is
+     driven on the map -- press, drag out the footprint, move for the height --
+     and the sliders are the same numbers seen from the panel. */
+  function toolGesture(tool) {
+    const profile = toolProfile(tool);
+    const controls = profile.controls || [];
+    return {
+      size: controls.includes('radius'),
+      height: controls.includes('intensity'),
+      direction: controls.includes('bearing') && !profile.path,
+      path: Boolean(profile.path),
+    };
+  }
+
+  function gestureHint(tool) {
+    const gesture = toolGesture(tool);
+    if (!gesture.size && !gesture.height && !gesture.path) return '';
+    if (gesture.path) {
+      return 'Click each point · hold a point to set its height · Enter finishes · Esc cancels';
+    }
+    const shape = gesture.direction ? 'size and direction' : 'size';
+    return `Click to place · hold and drag for ${shape}`
+      + `${gesture.height ? ' · then move for height and click' : ''} · Esc cancels`;
+  }
+
+  /* A drag on the map states the footprint it wants. Two tools derive a
+     narrower or shallower record from the shared brush, so the slider has to
+     be set to whatever produces the footprint that was actually dragged. */
+  const TOOL_FOOTPRINT_SCALE = Object.freeze({ river: 0.55 });
+  const TOOL_CHANGE_SCALE = Object.freeze({ river: 0.45, roughen: 0.32 });
+
+  function brushRadiusForFootprint(tool, footprintKm) {
+    const value = Number(footprintKm);
+    if (!Number.isFinite(value)) return null;
+    return value / (TOOL_FOOTPRINT_SCALE[tool] || 1);
+  }
+
+  function brushIntensityForChange(tool, changeM) {
+    const value = Number(changeM);
+    if (!Number.isFinite(value)) return null;
+    return Math.abs(value) / (TOOL_CHANGE_SCALE[tool] || 1);
   }
 
   function operationForTool(tool, radiusKm, intensityM, bearingDeg, strengthValue,
@@ -279,8 +326,9 @@
     if (mode === 'protect') return 'protect';
     if (mode === 'plateau') return 'raise';
     if (mode === 'basin') return 'lower';
-    if (mode === 'delta') return Number(operation?.delta_m || 0) >= 0
-      ? 'raise' : 'lower';
+    if (mode === 'delta' || mode === 'range') {
+      return Number(operation?.delta_m || 0) >= 0 ? 'raise' : 'lower';
+    }
     return ['coast', 'flatten', 'smooth', 'roughen'].includes(mode)
       ? mode : 'raise';
   }
@@ -346,6 +394,186 @@
       .filter(segment => segment.length > 1);
   }
 
+  /* ----- drawn ranges -------------------------------------------------
+     A range is a crest the author clicked, not a centre and a bearing. The
+     outline below mirrors `world/range_brush.py` exactly: the same seed, the
+     same breathing half-width, so the dotted belt on the map is the belt the
+     terrain engine will raise. */
+
+  const RANGE_MIN_NODES = 2;
+  const RANGE_MAX_NODES = 24;
+  const RANGE_REACH = 2;
+  const WIDTH_VARIATION = 0.22;
+
+  /* A peak with no height of its own follows the range. `Number(null)` is 0,
+     which would silently turn every such peak into a sea-level one. */
+  function nodeHeight(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function rangeNodes(operation) {
+    const raw = operation?.path;
+    if (!Array.isArray(raw)) return [];
+    const nodes = [];
+    for (const item of raw) {
+      const lat = Number(item?.lat);
+      const lon = Number(item?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+      nodes.push({ lat, lon, height_m: nodeHeight(item?.height_m) });
+    }
+    return nodes.length > RANGE_MAX_NODES ? nodes.slice(0, RANGE_MAX_NODES) : nodes;
+  }
+
+  function isRange(operation) {
+    return String(operation?.mode || '') === 'range'
+      && rangeNodes(operation).length >= RANGE_MIN_NODES;
+  }
+
+  function rangeSeed(nodes, supplied) {
+    if (Number.isFinite(Number(supplied))) {
+      return Math.trunc(Number(supplied)) & 0x7fffffff;
+    }
+    const lat = Math.round((Number(nodes[0]?.lat || 0) + 90) * 1000);
+    const lon = Math.round((Number(nodes[0]?.lon || 0) + 180) * 1000);
+    return Math.trunc(
+      (lat * 1000003 + lon * 97 + nodes.length * 131) % 2147483648);
+  }
+
+  function seedPhases(seed) {
+    return [
+      (seed % 360) * Math.PI / 180,
+      (Math.floor(seed / 7) % 360) * Math.PI / 180,
+      (Math.floor(seed / 31) % 360) * Math.PI / 180,
+    ];
+  }
+
+  function crestHeightFactor(arcKm, radiusKm, roughness, seed) {
+    const [first, second, third] = seedPhases(seed);
+    const turn = 2 * Math.PI * arcKm;
+    const wave = 0.55 * Math.sin(turn / (2.6 * radiusKm) + first)
+      + 0.30 * Math.sin(turn / (1.3 * radiusKm) + second)
+      + 0.15 * Math.sin(turn / (0.65 * radiusKm) + third);
+    return Math.max(0.42, Math.min(1.45, 1 + roughness * 0.42 * wave));
+  }
+
+  function crestWidthFactor(arcKm, radiusKm, roughness, seed) {
+    const [first, second] = seedPhases(Math.floor(seed / 3) + 17);
+    const turn = 2 * Math.PI * arcKm;
+    const wave = 0.62 * Math.sin(turn / (3.4 * radiusKm) + first)
+      + 0.38 * Math.sin(turn / (1.7 * radiusKm) + second);
+    return Math.max(0.7, Math.min(1.3,
+      1 + roughness * WIDTH_VARIATION * wave));
+  }
+
+  function rangeLengthKm(operation, planetRadiusKm) {
+    const nodes = rangeNodes(operation);
+    if (nodes.length < 2 || !geometry) return 0;
+    return Number(geometry.pathDistanceKm(nodes, planetRadiusKm) || 0);
+  }
+
+  /** The crest itself, as great-circle display segments. */
+  function crestSegments(operation) {
+    const nodes = rangeNodes(operation);
+    if (nodes.length < 2 || !geometry) return [];
+    return geometry.greatCircleSegments(nodes, 1.5);
+  }
+
+  /** Points along the crest with the local forward bearing at each one. */
+  function crestSamples(operation, planetRadiusKm) {
+    const nodes = rangeNodes(operation);
+    const planet = Number(planetRadiusKm);
+    if (nodes.length < 2 || !(planet > 0) || !geometry) return [];
+    const samples = [];
+    let travelled = 0;
+    for (let index = 1; index < nodes.length; index += 1) {
+      const from = nodes[index - 1];
+      const to = nodes[index];
+      const legKm = Number(geometry.greatCircleDistanceKm(from, to, planet) || 0);
+      if (!(legKm > 0)) continue;
+      const leg = geometry.sampleGreatCircle(from, to, 2);
+      for (let step = 0; step < leg.length; step += 1) {
+        if (index > 1 && step === 0) continue;
+        const forward = step + 1 < leg.length
+          ? geometry.initialBearingDegrees(leg[step], leg[step + 1])
+          : geometry.initialBearingDegrees(leg[step - 1], leg[step]);
+        samples.push({
+          point: leg[step],
+          bearing: Number(forward) || 0,
+          arcKm: travelled + legKm * step / (leg.length - 1 || 1),
+        });
+      }
+      travelled += legKm;
+    }
+    return samples;
+  }
+
+  /** The belt a drawn range occupies, as one closed outline. */
+  function rangeSegments(operation, planetRadiusKm, multiplier) {
+    const samples = crestSamples(operation, planetRadiusKm);
+    const radius = Number(operation?.radius_km);
+    const planet = Number(planetRadiusKm);
+    if (!samples.length || !(radius > 0) || !(planet > 0)) return [];
+    const roughness = Math.max(0, Math.min(1,
+      Number(operation?.roughness ?? 0.45) || 0));
+    const seed = rangeSeed(rangeNodes(operation), operation?.detail_seed);
+    const factor = Number(multiplier || 1);
+    const offsetDegrees = sample => radius
+      * crestWidthFactor(sample.arcKm, radius, roughness, seed)
+      * factor / planet * 180 / Math.PI;
+    const left = samples.map(sample => geometry.destinationPoint(
+      sample.point, sample.bearing - 90, offsetDegrees(sample)));
+    const right = samples.map(sample => geometry.destinationPoint(
+      sample.point, sample.bearing + 90, offsetDegrees(sample)));
+    const cap = (sample, from) => {
+      const degrees = offsetDegrees(sample);
+      const points = [];
+      for (let step = 1; step < 8; step += 1) {
+        points.push(geometry.destinationPoint(
+          sample.point, from + 180 * step / 8, degrees));
+      }
+      return points;
+    };
+    const last = samples[samples.length - 1];
+    const first = samples[0];
+    const ring = [
+      ...left,
+      ...cap(last, last.bearing - 90),
+      ...right.reverse(),
+      ...cap(first, first.bearing + 90),
+      left[0],
+    ].filter(Boolean);
+    return geometry.splitAtAntimeridian(ring).filter(segment => segment.length > 1);
+  }
+
+  /** One record for the whole crest, built from a template and the clicks. */
+  function rangeOperationFromPath(template, nodes, options) {
+    const path = (nodes || []).map(node => {
+      const record = { lat: Number(node.lat), lon: Number(node.lon) };
+      const height = nodeHeight(node.height_m);
+      if (height !== null) record.height_m = height;
+      return record;
+    });
+    if (path.length < RANGE_MIN_NODES) return null;
+    const source = template || {};
+    const operation = {
+      mode: 'range',
+      lat: path[0].lat,
+      lon: path[0].lon,
+      radius_km: Number(source.radius_km),
+      delta_m: Number(source.delta_m),
+      roughness: Math.max(0, Math.min(1,
+        Number(options?.roughness ?? source.roughness ?? 0.45) || 0)),
+      path,
+      label: Number(source.delta_m) >= 0 ? 'mountain range' : 'valley course',
+    };
+    if (Number.isFinite(Number(source.detail_seed))) {
+      operation.detail_seed = Number(source.detail_seed);
+    }
+    return operation;
+  }
+
   function axisSegments(operation, planetRadiusKm) {
     const radius = Number(operation?.radius_km);
     const aspect = Math.max(1, Math.min(8, Number(operation?.aspect || 1)));
@@ -372,6 +600,10 @@
     appliedEditsChanged,
     replacementOverrides,
     toolProfile,
+    toolGesture,
+    gestureHint,
+    brushRadiusForFootprint,
+    brushIntensityForChange,
     operationForTool,
     operationKind,
     operationGlyph,
@@ -380,5 +612,18 @@
     ellipsePoints,
     footprintSegments,
     axisSegments,
+    RANGE_MIN_NODES,
+    RANGE_MAX_NODES,
+    isRange,
+    nodeHeight,
+    rangeNodes,
+    rangeSeed,
+    crestHeightFactor,
+    crestWidthFactor,
+    crestSegments,
+    crestSamples,
+    rangeSegments,
+    rangeLengthKm,
+    rangeOperationFromPath,
   };
 }));

@@ -25,6 +25,7 @@ from PIL import Image
 from .manifest import load_manifest, read_json
 from .override import apply_elevation_nudges
 from .preview import render_fast_relief
+from .range_brush import validate_range_path
 from .sphere import Grid
 
 
@@ -59,7 +60,7 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
     operations: List[Dict[str, Any]] = []
     numeric_fields = {
         "lat", "lon", "radius_km", "delta_m", "aspect", "bearing_deg",
-        "strength", "target_m", "detail_seed", "irregularity",
+        "strength", "target_m", "detail_seed", "irregularity", "roughness",
     }
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
@@ -74,6 +75,11 @@ def _validated_operations(raw: Any) -> List[Dict[str, Any]]:
             if not math.isfinite(value):
                 raise ValueError(
                     f"Terrain edit {index + 1} has a non-finite {name}")
+        if operation.get("mode") == "range":
+            try:
+                validate_range_path(operation)
+            except ValueError as exc:
+                raise ValueError(f"Terrain edit {index + 1}: {exc}") from exc
         operations.append(operation)
     # Prove the response can be keyed deterministically before doing the
     # expensive terrain pass. This also rejects values JSON cannot represent.
