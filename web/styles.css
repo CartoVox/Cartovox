@@ -9471,6 +9471,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   background: var(--bg-sunken);
 }
 .tour-art { width: 100%; max-width: 380px; height: auto; }
+/* A real plate sits in the frame the drawings share, so the modal keeps its
+   height as the reader moves between a photograph and a diagram. */
+.tour-plate {
+  display: block;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+}
 .tour-text { margin: 0; color: var(--ink-2); font-size: 0.875rem; line-height: 1.6; }
 .tour-note { margin: 0; }
 

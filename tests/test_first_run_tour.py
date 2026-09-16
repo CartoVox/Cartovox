@@ -112,18 +112,48 @@ def test_the_tour_is_six_illustrated_panels_not_a_wall_of_text():
     """The guide it replaced was 1,587 words, 20 paragraphs and zero images."""
     panels = re.findall(r"id: '([a-z]+)',", TOUR)
     assert len(panels) == 6, panels
-    # Every panel carries a drawing, and the drawings are inline SVG rather
-    # than screenshots that go stale against a redesign.
-    assert TOUR.count("<svg ") == 6
-    assert TOUR.count('class="tour-art"') == 6
-    assert "<img" not in TOUR
+    # Every panel carries art. Four are real plates and two are drawings; the
+    # count is what matters, not which medium a panel happens to use.
+    drawings = TOUR.count("<svg ")
+    plates = TOUR.count('class="tour-plate"') * len(re.findall(r"art: plate\(", TOUR))
+    assert drawings == 2, "the brief and the tier panel keep their diagrams"
+    assert len(re.findall(r"art: plate\(", TOUR)) == 4, "four panels show real plates"
+    assert drawings + len(re.findall(r"art: plate\(", TOUR)) == len(panels)
+
+
+def _panel_art():
+    """The art each panel actually renders, with the helper already applied."""
+    return _run("console.log(JSON.stringify("
+                "tour.PANELS.map(p => ({ id: p.id, art: p.art }))));")
+
+
+def test_every_plate_is_a_map_and_is_on_disk():
+    """A world plate does not age when the dashboard is redesigned; a
+    screenshot of the dashboard does. That is why the drawings existed, and
+    it is the half of that argument which survives real artwork."""
+    sources = []
+    for panel in _panel_art():
+        sources += re.findall(r'src="tour/([a-z-]+)\.webp"', panel["art"])
+    assert len(sources) == 4, sources
+    banned = ("dashboard", "screen", "panel", "window", "settings")
+    assert not [name for name in sources
+                if any(word in name for word in banned)], sources
+    for name in sources:
+        plate = ROOT / "web" / "tour" / f"{name}.webp"
+        assert plate.exists(), f"{plate} is referenced but not shipped"
+        assert plate.stat().st_size < 120_000, f"{plate} is heavy for a modal"
 
 
 def test_every_illustration_is_described_for_a_reader_who_cannot_see_it():
-    labels = re.findall(r'aria-label="([^"]+)"', TOUR)
-    drawings = [label for label in labels if len(label.split()) >= 4]
-    assert len(drawings) >= 6, labels
-    assert all(TOUR.count(f'aria-label="{label}"') >= 1 for label in drawings)
+    """Whether it is a drawing or a photograph, it needs a sentence."""
+    described = []
+    for panel in _panel_art():
+        for text in (re.findall(r'aria-label="([^"]+)"', panel["art"])
+                     + re.findall(r'alt="([^"]+)"', panel["art"])):
+            if len(text.split()) >= 4:
+                described.append((panel["id"], text))
+    ids = {panel_id for panel_id, _ in described}
+    assert len(ids) == 6, f"every panel needs a description, got {sorted(ids)}"
 
 
 def test_no_panel_outstays_a_first_reading():
