@@ -36,11 +36,21 @@ def _digest(array) -> str:
 # sharp corners at the triple junctions — and the island arcs built along one
 # came out as a row of dots ruled across the ocean. The mosaic changes, so the
 # continents that collide along it change, and every number below with them.
+#
+# Re-recorded again 2026-09-16, when a tester reported that Deep Time made
+# nothing but enormous continents. It did: on three seeds in five, one
+# landmass held over 90% of all the land, because the mosaic gave a
+# supercontinent four plates to break along and the ocean had no process that
+# could build anything. The plates are now laid densely over the assembled
+# mass and sparsely over the sea, island arcs and mantle plumes make crust,
+# and the area trim judges a cell against its own neighbourhood instead of
+# against the planet, which is what used to eat every island. Those are
+# changes to the geology itself, so every array below moves.
 LEGACY_DIGESTS = {
-    "elevation": "4755691239b64d5c",
-    "temperature": "36c78ac81d0efc5e",
-    "precip": "c076488d8e00ba35",
-    "crust": "6ead86248f92c514",
+    "elevation": "898b7e3e0b124b01",
+    "temperature": "e3e11570a31036d2",
+    "precip": "5b7096d9a6588750",
+    "crust": "cde58f12f7a35ae4",
 }
 
 
@@ -54,7 +64,7 @@ def test_legacy_model_is_the_default_and_bit_identical_to_before():
     assert _digest(last.precipitation_mm) == LEGACY_DIGESTS["precip"]
     assert _digest(last.crust_kind) == LEGACY_DIGESTS["crust"]
     assert history.snapshots[-1].metrics["dry_land_fraction"] == pytest.approx(
-        0.334798, abs=1e-6)
+        0.263066, abs=1e-6)
     assert last.ice_thickness_m is None and last.sea_level_m == 0.0
     assert "ice_area_fraction" not in history.snapshots[-1].metrics
 

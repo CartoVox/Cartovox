@@ -42,6 +42,8 @@ EVENT_RIFTING = 2
 EVENT_SUBDUCTION = 3
 EVENT_COLLISION = 4
 EVENT_SUTURE = 5
+EVENT_ARC = 6
+EVENT_HOTSPOT = 7
 
 EVENT_NAMES = {
     EVENT_STABLE: "stable crust",
@@ -50,6 +52,8 @@ EVENT_NAMES = {
     EVENT_SUBDUCTION: "subduction",
     EVENT_COLLISION: "continental collision",
     EVENT_SUTURE: "terrane suture",
+    EVENT_ARC: "island-arc volcanism",
+    EVENT_HOTSPOT: "hotspot volcanism",
 }
 
 HISTORY_FRAME_RENDER_SCALE = 5
@@ -92,6 +96,63 @@ class CycleConfig:
     motion_reorientation: float = 0.18
     erosion_fraction_per_10myr: float = 0.075
     crust_diffusion: float = 0.08
+    # How the mosaic is laid over the assembled continent.
+    #
+    # A Fibonacci spiral spreads plates evenly over the sphere, so a
+    # supercontinent covering a third of it sat on about four of them and could
+    # therefore only ever break into about four pieces -- each one enormous.
+    # Earth does the opposite: the Pacific is one plate the size of a
+    # hemisphere while the continents are diced into Africa, Arabia, India,
+    # Eurasia, the Americas, Australia, Antarctica and a dozen slivers between
+    # them. Breakup is what makes plates, so the plates are small where the
+    # breakup happened. Seeding this share of them inside the assembled mass is
+    # what lets a history produce continents of different sizes instead of
+    # three copies of the same one.
+    continental_plate_share: float = 0.62
+    # How long a stretch of continent has to keep pulling apart before the
+    # crust gives and an ocean opens in the gap. Thirty-two million years was
+    # a reasonable figure for the old mosaic, where a rift boundary stayed
+    # continent-against-continent for a long time because there were so few of
+    # them. With the continent diced finely the two sides part sooner, the
+    # boundary becomes ocean-against-ocean, and every rift on the planet
+    # stalled part-grown -- so the model could describe rifting and could no
+    # longer describe it finishing. Earth's fastest complete this in about
+    # that long: the Gulf of Aden went from rift to spreading ridge in under
+    # twenty million years, the southern Red Sea in about twenty-five.
+    rift_opening_myr: float = 22.0
+    rift_thinning_km_per_myr: float = 0.85
+    rift_breakup_thickness_km: float = 18.0
+    # The share of continental blocks that answer the summons back into one
+    # continent. A reassembly that collects every last fragment is tidier than
+    # any that has happened: while Pangaea was closing, Cimmeria was rifting
+    # off Gondwana and travelling the other way, and the North and South China
+    # blocks stayed out of it entirely -- which is exactly why the Tethys had
+    # islands in it. Steering every group at one point ended most runs with a
+    # single landmass, and the end of the run is the era Studio offers first.
+    assembly_participation: float = 0.7
+    # Ocean-floor volcanism. Without it the only land a history can ever show
+    # is the continent it started with, cut into however many pieces the
+    # mosaic allows: an archipelago has no way to exist, because nothing in the
+    # model builds land anywhere except where land already was.
+    arc_growth_m_per_myr: float = 95.0        # volcanic pile at the vents
+    arc_thickening_km_per_myr: float = 0.34   # the crust the arc is building
+    arc_mature_thickness_km: float = 34.0     # where arc thickening stops
+    # Below this an arc is still oceanic crust with volcanoes standing on it --
+    # the Marianas, Tonga, the Aleutians. Above it the arc has built crust of
+    # continental thickness and behaves like a small continent, which is what
+    # Japan and New Zealand are.
+    arc_maturity_km: float = 30.0
+    arc_segment_scale: float = 15.0           # spacing of vents along an arc
+    n_hotspots: int = 8
+    hotspot_radius_km: float = 270.0
+    hotspot_growth_m_per_myr: float = 260.0
+    hotspot_thickening_km_per_myr: float = 0.42
+    hotspot_plateau_share: float = 0.3        # plumes that erupt a plateau
+    # No island in an ocean stands much higher than this: Mauna Kea reaches
+    # 4,200 m and Teide 3,700, and a cell here is 150 km across. Without the
+    # ceiling a long-lived vent grew until volcanism balanced erosion, which
+    # put 11,000 m spires in the middle of the sea.
+    oceanic_summit_m: float = 3600.0
     co2_start_ppm: float = 1100.0
     co2_end_ppm: float = 420.0
     solar_constant_wm2: float = 1395.0
@@ -129,6 +190,14 @@ class CycleConfig:
             raise ValueError("n_terranes must be between 1 and 200")
         if not 0.08 <= self.continental_fraction <= 0.65:
             raise ValueError("continental_fraction must be between 0.08 and 0.65")
+        if not 0.0 <= self.continental_plate_share <= 0.95:
+            raise ValueError("continental_plate_share must be between 0 and 0.95")
+        if self.n_hotspots < 0:
+            raise ValueError("n_hotspots cannot be negative")
+        if self.arc_maturity_km <= 7.0:
+            raise ValueError("an arc must mature above ordinary ocean crust")
+        if self.rift_opening_myr <= 0:
+            raise ValueError("rift_opening_myr must be positive")
         if self.step_myr <= 0 or self.duration_myr <= 0:
             raise ValueError("duration and step must be positive")
         if self.snapshot_interval_myr < self.step_myr:
@@ -383,6 +452,8 @@ class GeologicCycle:
         self.plate_seed_xyz = self._plate_seeds()
         self.plate_euler_xyz, self.plate_speed_deg_myr = self._plate_motions()
         self.plate_group_id = np.arange(config.n_plates, dtype=np.int16)
+        self.aloof_plates = self._aloof_plates()
+        self.plumes = self._plumes()
         self._suture_pairs = set()
         self.state = self._initial_state()
 
@@ -459,7 +530,26 @@ class GeologicCycle:
         return _unit(centre)
 
     def _plate_seeds(self) -> np.ndarray:
-        count = self.cfg.n_plates
+        """Lay the mosaic densely over the continent and coarsely over the sea.
+
+        An evenly spread spiral is the wrong prior for a world that is about to
+        break up. It gave a supercontinent covering a third of the sphere about
+        four plates to sit on, and a continent can only break along the
+        boundaries it has: four plates, four fragments, each the size of
+        Eurasia. That is the whole of the "every history makes the same three
+        huge blobs" complaint, and no amount of coastline detail downstream can
+        answer it, because the pieces genuinely are that big.
+
+        Rifting is what makes plates, so the plates are small where the rifting
+        was. Earth carries a single plate under most of the Pacific and a dozen
+        under the ground Pangaea used to occupy -- Arabia, India, Anatolia,
+        Iberia and the Caribbean are all breakup debris. Seeding the same way
+        gives the continent a mosaic fine enough to shed a Madagascar, while
+        the ocean keeps the few broad plates that carry a spreading ridge for
+        thousands of kilometres.
+        """
+        cfg, g = self.cfg, self.grid
+        count = cfg.n_plates
         index = np.arange(count) + 0.5
         phi = np.arccos(1.0 - 2.0 * index / count)
         theta = np.pi * (1.0 + 5.0 ** 0.5) * index
@@ -468,6 +558,41 @@ class GeologicCycle:
             axis=-1)
         seeds += self.rng.normal(0.0, 0.18, seeds.shape)
         seeds /= np.linalg.norm(seeds, axis=1, keepdims=True)
+
+        continental = int(round(count * float(cfg.continental_plate_share)))
+        # Leave the ocean at least two plates so it still carries a ridge and a
+        # trench rather than drifting as one rigid shell.
+        continental = int(np.clip(continental, 0, count - 2))
+        self.continental_plate_count = continental
+        candidates = g.xyz[self.initial_mask]
+        weights = g.cell_area_km2[self.initial_mask]
+        if continental <= 0 or not len(candidates):
+            self.continental_plate_count = 0
+            return seeds
+        weights = weights / float(weights.sum())
+
+        # Farthest-point sampling among area-weighted draws: the seeds land
+        # across the whole assembled mass, including its limbs, instead of
+        # clustering on its centroid and dicing only the middle.
+        pool = candidates[self.rng.choice(
+            len(candidates), size=min(len(candidates), 12 * continental),
+            replace=True, p=weights)]
+        chosen = [int(self.rng.integers(len(pool)))]
+        while len(chosen) < continental:
+            spread = 1.0 - (pool @ pool[chosen].T).max(axis=1)
+            chosen.append(int(np.argmax(spread)))
+        placed = pool[chosen]
+        # Jitter off the cell centre so a seed does not sit exactly on a grid
+        # point, which would put a plate boundary through a cell corner.
+        placed = placed + self.rng.normal(0.0, 0.035, placed.shape)
+        placed /= np.linalg.norm(placed, axis=1, keepdims=True)
+
+        # Keep the oceanic seeds that are furthest from the new continental
+        # ones, so the open ocean is not left with two plates on top of each
+        # other while half a hemisphere has none.
+        ocean_room = 1.0 - (seeds @ placed.T).max(axis=1)
+        keep = np.argsort(ocean_room)[::-1][:count - continental]
+        seeds = np.concatenate([placed, seeds[np.sort(keep)]], axis=0)
         return seeds
 
     def _away_from(self, point: np.ndarray, source: np.ndarray) -> np.ndarray:
@@ -486,20 +611,158 @@ class GeologicCycle:
 
     def _plate_motions(self):
         poles = []
+        seeds = self.plate_seed_xyz
+        carried = int(getattr(self, "continental_plate_count", 0))
         speeds = self.rng.uniform(
             self.cfg.plate_speed_min_deg_myr,
             self.cfg.plate_speed_max_deg_myr,
             self.cfg.n_plates)
-        for seed in self.plate_seed_xyz:
+        # A breakup is an expansion, and an expansion is not everything moving
+        # outward at the same rate. Give every block the same speed and two of
+        # them strung out along the same radius never separate at all: the
+        # inner one chases the outer one for four hundred million years and the
+        # ground between them is stretched rather than parted. Measured as the
+        # angle between neighbouring continental plates over the first forty
+        # million years, equal speeds opened some arrangements by 14 degrees
+        # and others by 3, which is the difference between a world with five
+        # continents and a world with one. Scaling speed by how far out a block
+        # already sits makes the assembly expand about its own core, so every
+        # pair of blocks in it separates -- and it leaves a slow interior
+        # craton behind, which is what Africa is.
+        if carried:
+            radius = max(float(np.max(np.arccos(np.clip(
+                self.grid.xyz[self.initial_mask] @ self.supercontinent_centre,
+                -1.0, 1.0)))), 1e-6)
+            for index in range(carried):
+                offset = float(np.arccos(np.clip(
+                    seeds[index].dot(self.supercontinent_centre), -1.0, 1.0)))
+                speeds[index] *= 0.22 + 0.78 * min(offset / radius, 1.0)
+        for index, seed in enumerate(seeds):
             # The early mantle plan is a breakup plan: plates beneath the
             # assembled continent initially move away from its centre.
             desired = self._away_from(seed, self.supercontinent_centre)
+            if index < carried:
+                # Away from the centre is not enough once the continent is
+                # finely diced. Two neighbouring blocks on the same flank of
+                # the assembly both point outward, which is very nearly the
+                # same direction, so their shared boundary shears instead of
+                # opening and the supercontinent stretches without ever coming
+                # apart -- at the resolution Studio actually runs, one seed in
+                # three then held 99% of the land four hundred million years
+                # later. A breakup is a rift network, and every block moves off
+                # the rift beside it, so each one is also pushed away from its
+                # nearest neighbours. Nearby seeds dominate the sum, which is
+                # what makes adjacent boundaries open rather than the far side
+                # of the world decide the answer.
+                spread = np.zeros(3)
+                for other_index, other in enumerate(seeds[:carried]):
+                    if other_index == index:
+                        continue
+                    separation = float(np.arccos(
+                        np.clip(seed.dot(other), -1.0, 1.0)))
+                    if separation < 1e-6:
+                        continue
+                    spread = spread + self._away_from(seed, other) * float(
+                        np.exp(-((separation / 0.85) ** 2)))
+                if np.linalg.norm(spread) > 1e-8:
+                    desired = _unit(0.45 * desired + 0.55 * _unit(spread))
             pole = _unit(np.cross(seed, desired))
             random_pole = _unit(self.rng.normal(size=3))
             if seed.dot(self.supercontinent_centre) < -0.15:
                 pole = _unit(0.35 * pole + 0.65 * random_pole)
             poles.append(pole)
         return np.asarray(poles), speeds.astype(np.float64)
+
+    def _aloof_plates(self) -> np.ndarray:
+        """The blocks that never answer the summons back into one continent.
+
+        Chosen from the plates that carry the assembled mass, and chosen
+        outward-first: the block furthest from the assembly's core is the one
+        most likely to be somewhere else when everything else arrives, and the
+        craton in the middle is the one least likely to escape. They keep the
+        motion the breakup gave them, so they are still going the other way
+        while the rest closes -- which leaves the reassembled world an ocean
+        with something in it rather than a planet with one landmass on it.
+        """
+        cfg = self.cfg
+        carried = int(getattr(self, "continental_plate_count", 0))
+        if carried < 3:
+            return np.zeros(0, dtype=np.int16)
+        share = float(np.clip(1.0 - cfg.assembly_participation, 0.0, 1.0))
+        count = int(np.clip(round(carried * share), 0, carried - 2))
+        if count <= 0:
+            return np.zeros(0, dtype=np.int16)
+        offsets = np.arccos(np.clip(
+            self.plate_seed_xyz[:carried] @ self.supercontinent_centre,
+            -1.0, 1.0))
+        return np.sort(np.argsort(offsets)[::-1][:count]).astype(np.int16)
+
+    def _plume_rng(self) -> np.random.Generator:
+        """Own stream, so adding plumes does not renumber every later draw."""
+        return np.random.default_rng(self.cfg.seed * 2654435761 + 40503)
+
+    def _plumes(self) -> List[Dict[str, object]]:
+        """Fixed mantle plumes the plates then slide over.
+
+        Nothing else in the history can put land in the middle of an ocean. A
+        plume can, and it does it the way the real ones do: the plate moves and
+        the plume does not, so one volcano after another is built at the same
+        place and carried off, and what the map ends up showing is a chain
+        trailing away from a live island -- Hawaii, the Galapagos, Reunion's
+        track up to the Deccan. The chain is not drawn anywhere; it is the
+        transport model already in this file, applied to a source that stays
+        put while the crust under it does not.
+        """
+        rng = self._plume_rng()
+        plumes: List[Dict[str, object]] = []
+        for index in range(max(0, int(self.cfg.n_hotspots))):
+            root = _unit(rng.normal(size=3))
+            plumes.append({
+                "xyz": root,
+                "strength": float(rng.uniform(0.62, 1.45)),
+                # A plume head arrives far larger than its tail and floors an
+                # oceanic plateau rather than raising an island: Ontong Java,
+                # Kerguelen. Broad, low, and a plausible future terrane.
+                "plateau": bool(rng.random() < self.cfg.hotspot_plateau_share),
+                "radius_km": float(
+                    self.cfg.hotspot_radius_km * rng.uniform(0.72, 1.35)),
+            })
+        return plumes
+
+    def _plume_volcanism(self, dt_myr: float, kind: np.ndarray,
+                         elevation: np.ndarray, thickness: np.ndarray):
+        """Build this step's edifice over every plume; transport carries it."""
+        cfg, g = self.cfg, self.grid
+        built = np.zeros(elevation.shape, dtype=bool)
+        if not self.plumes:
+            return built
+        for plume in self.plumes:
+            root = np.asarray(plume["xyz"], dtype=np.float64)
+            radius = float(plume["radius_km"])
+            if plume["plateau"]:
+                radius *= 1.9
+            distance = np.arccos(np.clip(
+                np.einsum("ijk,k->ij", g.xyz, root), -1.0, 1.0)) * g.radius_km
+            profile = np.exp(-((distance / radius) ** 2))
+            reach = profile > 0.05
+            if not reach.any():
+                continue
+            rise = cfg.hotspot_growth_m_per_myr * float(plume["strength"])
+            thicken = cfg.hotspot_thickening_km_per_myr * float(plume["strength"])
+            if plume["plateau"]:
+                # A head builds crust rather than an edifice: what stands proud
+                # afterwards is buoyancy, which is why a plateau is flat.
+                rise, thicken = rise * 0.3, thicken * 2.4
+            # A plume under a continent lifts a dome and floods basalt; it does
+            # not pile an island on top of crust that is already buoyant.
+            over_continent = kind == CONTINENTAL
+            gain = profile * rise * dt_myr
+            elevation += np.where(over_continent, gain * 0.35, gain)
+            thickness += np.where(
+                over_continent, 0.0,
+                profile * thicken * dt_myr).astype(np.float32)
+            built |= reach & ~over_continent
+        return built
 
     def _nearest_plate(self, xyz: np.ndarray) -> np.ndarray:
         return plate_domain(self.noise, xyz, self.plate_seed_xyz)
@@ -557,6 +820,12 @@ class GeologicCycle:
             members = np.flatnonzero(self.plate_group_id == group_id)
             carried = continental & np.isin(self.state.plate_id, members)
             if not carried.any():
+                continue
+            # A group made only of blocks that never joined keeps travelling on
+            # the course the breakup set. Once one of them welds to a group that
+            # is closing, the group is closing and it has been captured.
+            if len(self.aloof_plates) and np.all(
+                    np.isin(members, self.aloof_plates)):
                 continue
             centre = np.sum(
                 self.grid.xyz[carried] * area[carried][:, None], axis=0)
@@ -701,11 +970,13 @@ class GeologicCycle:
 
     def _boundary_kinematics(self, plate_id: np.ndarray,
                              crust_kind: np.ndarray,
-                             terrane_id: np.ndarray):
+                             terrane_id: np.ndarray,
+                             crust_age_myr: np.ndarray):
         g = self.grid
         neighbours = g.neighbors8(plate_id)
         kind_neighbours = g.neighbors8(crust_kind)
         terrane_neighbours = g.neighbors8(terrane_id)
+        age_neighbours = g.neighbors8(crust_age_myr)
         differs = neighbours != plate_id[None, :, :]
         boundary = differs.any(axis=0)
         off_e = np.array([0, 1, 1, 1, 0, -1, -1, -1], dtype=np.float64)
@@ -726,12 +997,14 @@ class GeologicCycle:
         other = np.where(boundary, neighbours[0], plate_id)
         other_kind = np.where(boundary, kind_neighbours[0], crust_kind)
         other_terrane = np.where(boundary, terrane_neighbours[0], terrane_id)
+        other_age = np.where(boundary, age_neighbours[0], crust_age_myr)
         for index in range(8):
             choose = boundary & (neighbours[index] != plate_id)
             other = np.where(choose, neighbours[index], other)
             other_kind = np.where(choose, kind_neighbours[index], other_kind)
             other_terrane = np.where(
                 choose, terrane_neighbours[index], other_terrane)
+            other_age = np.where(choose, age_neighbours[index], other_age)
 
         east = np.stack(
             [-np.sin(g.lon2d), np.cos(g.lon2d), np.zeros_like(g.lon2d)], axis=-1)
@@ -757,6 +1030,14 @@ class GeologicCycle:
         collision = convergent & own_cont & other_cont
         suture = collision & (terrane_id >= 0) & (other_terrane >= 0) \
             & (terrane_id != other_terrane)
+        # Where two oceanic plates converge the older, colder, denser slab goes
+        # down and the younger side carries the volcanic front. That front is
+        # the Aleutians, the Marianas, the Lesser Antilles, the whole of
+        # Indonesia -- the archipelagos a reader misses when an ocean has
+        # nothing in it. The model had the convergence already and spent it all
+        # on a trench.
+        ocean_ocean = convergent & ~own_cont & ~other_cont
+        arc = ocean_ocean & (crust_age_myr <= other_age)
         return {
             # The oceanic side accretes new seafloor; the continental side
             # stretches as a rifted margin and opens only after sustained
@@ -765,6 +1046,7 @@ class GeologicCycle:
             "spreading": divergent & ~own_cont,
             "rifting": divergent & own_cont & other_cont,
             "subduction": convergent & ~(own_cont & other_cont),
+            "arc": arc,
             "collision": collision,
             "suture": suture,
             "other_plate": other,
@@ -788,16 +1070,32 @@ class GeologicCycle:
         event = sample(state.last_event).astype(np.uint8)
         event_age = sample(state.last_event_myr).astype(np.float32)
 
-        # A destination plate may backtrace across an old plate boundary. That
-        # uncovered area is nascent ocean floor, not permission to duplicate
-        # the neighbouring plate's continent into the new domain.
+        # A destination plate may backtrace across an old plate boundary. What
+        # that must not do is duplicate the neighbouring plate's *continent*
+        # into the new domain, so continental crust caught this way is dropped
+        # and the per-plate pass below re-establishes it where it truly went.
+        #
+        # Seafloor caught the same way used to be dropped too, and that quietly
+        # made island arcs impossible. A plate boundary is a Voronoi edge
+        # between seeds that rotate, so it sweeps across one plate's material
+        # at a couple of cells per step -- and every arc lives inside that
+        # band. Anything the ocean built was therefore reset to seven-kilometre
+        # crust at minus 1,750 m within a step or two of being built, which is
+        # why raising arc growth rates alone changed nothing measurable. When
+        # the boundary moves over seafloor, what changed is the label, not the
+        # rock: the crust keeps the age and thickness it has. Fresh crust is
+        # still made only at a spreading centre, which the explicit branch
+        # below writes.
         carried_by_plate = sample(state.plate_id) == plate
+        # Seafloor the boundary merely swept over keeps its own crust; only the
+        # plate it answers to has changed.
+        dropped = ~carried_by_plate & (sample(state.crust_kind) == CONTINENTAL)
         kind[~carried_by_plate] = OCEANIC
         terrane[~carried_by_plate] = -1
-        age[~carried_by_plate] = 0.0
-        thick[~carried_by_plate] = 7.0
         rift_progress[~carried_by_plate] = 0.0
-        elevation[~carried_by_plate] = -1750.0
+        age[dropped] = 0.0
+        thick[dropped] = 7.0
+        elevation[dropped] = -1750.0
 
         # Transport continental crust with the plate that actually carried it,
         # not with whichever Voronoi cell happens to claim the destination
@@ -859,10 +1157,11 @@ class GeologicCycle:
                 carrier_source].reshape(shape)[wins]
             best_thickness[wins] = candidate_thickness[wins]
 
-        motion = self._boundary_kinematics(plate, kind, terrane)
+        motion = self._boundary_kinematics(plate, kind, terrane, age)
         spreading = motion["spreading"]
         rifting = motion["rifting"]
         subduction = motion["subduction"]
+        arc = motion["arc"]
         collision = motion["collision"] | (continental_arrivals >= 2)
         suture = motion["suture"] | (
             (continental_arrivals >= 2) & (terrane_min != terrane_max))
@@ -884,9 +1183,27 @@ class GeologicCycle:
 
         rift_progress = np.where(
             rifting,
-            np.clip(rift_progress + dt_myr / 32.0, 0.0, 1.5),
+            np.clip(rift_progress + dt_myr / self.cfg.rift_opening_myr,
+                    0.0, 1.5),
             np.maximum(0.0, rift_progress - dt_myr / 180.0))
-        opened_rift = rifting & (rift_progress >= 1.0)
+        # Extension thins crust, and until now the model had no way to say so.
+        # Each plate's continental area is conserved exactly, so two plates
+        # pulling apart stretched the ground between them for ever instead of
+        # thinning it until it broke. At the resolution Studio actually runs,
+        # that left a supercontinent's blocks joined by threads one cell wide
+        # for four hundred million years: fingers of land with open sea on both
+        # sides, still counted and still rendered as a single landmass, because
+        # the raster never let go of them. Real crust thins -- the Iberian
+        # margin is hyper-extended below ten kilometres before the first
+        # seafloor appears beside it. Thickness rides with the plate, so unlike
+        # the progress counter this accumulates across every sweep of the
+        # boundary rather than starting again each time.
+        thick[rifting] = np.maximum(
+            7.0, thick[rifting]
+            - dt_myr * self.cfg.rift_thinning_km_per_myr).astype(np.float32)
+        hyper_extended = (kind == CONTINENTAL) & (
+            thick <= self.cfg.rift_breakup_thickness_km)
+        opened_rift = (rifting & (rift_progress >= 1.0)) | hyper_extended
         new_ocean = spreading | opened_rift
         kind[new_ocean] = OCEANIC
         terrane[new_ocean] = -1
@@ -894,26 +1211,95 @@ class GeologicCycle:
         thick[new_ocean] = 7.0
         rift_progress[new_ocean] = 0.0
 
+        # --- crust the ocean builds for itself ---------------------------
+        #
+        # Everything above only moves the crust the history started with, so
+        # the only land a world could ever show was the supercontinent, cut
+        # into however many pieces the mosaic allowed. An ocean had no way to
+        # contain anything. The two processes that fill a real one are both
+        # already implied by the state this model carries.
+        #
+        # An arc is a line of volcanoes standing on the plate that overrides,
+        # and it is a *line of volcanoes*: the vents are a couple of hundred
+        # kilometres apart, and the ground between them stays under water.
+        # Growing the whole front evenly builds a wall and reads as a wall, so
+        # the pile follows a ridged field along the arc and the crust beneath
+        # thickens more evenly, which is also what arcs do -- the Aleutians are
+        # islands on a continuous bank.
+        arc = arc & (kind == OCEANIC) & ~new_ocean
+        vents = 0.5 + 0.5 * self.noise.ridged(
+            g.xyz, 4, self.cfg.arc_segment_scale, 2.0, 0.5, offset=331.0)
+        thick[arc] = np.minimum(
+            self.cfg.arc_mature_thickness_km,
+            thick[arc] + dt_myr * self.cfg.arc_thickening_km_per_myr
+            * (0.5 + 0.5 * vents[arc])).astype(np.float32)
+        arc_rise = np.zeros(shape, dtype=np.float32)
+        arc_rise[arc] = (dt_myr * self.cfg.arc_growth_m_per_myr
+                         * vents[arc] ** 2)
+
+        # A plume is fixed while the plate above it is not, so the edifice this
+        # step builds is carried off before the next one is built beside it.
+        # The chain is the transport model, not a drawing of a chain.
+        plume_built = self._plume_volcanism(dt_myr, kind, elevation, thick)
+
+        # Arc and plume crust that reaches the thickness of continental crust
+        # *is* continental crust -- this is where most of Earth's was made, and
+        # it is why a continent grows by collecting arcs and plateaus along its
+        # edge. Giving it its own terrane is what lets it suture rather than
+        # vanish into whatever it runs into.
+        juvenile = (kind == OCEANIC) & (thick >= self.cfg.arc_maturity_km)
+        kind[juvenile] = CONTINENTAL
+        terrane[juvenile] = np.int16(self.cfg.n_terranes)
+
         # Remove only the low-confidence fringe introduced by raster
         # resampling. The physical continental inventory may shrink where a
-        # rift actually opens or two continents overlap, but it must not grow
-        # by a fraction of a grid cell on every plate at every time step.
+        # rift actually opens or two continents overlap, and it grows where an
+        # arc matures, but it must not grow by a fraction of a grid cell on
+        # every plate at every time step.
         previous_area = float(
             g.cell_area_km2[state.crust_kind == CONTINENTAL].sum())
         target_area = max(
-            0.0, previous_area - float(g.cell_area_km2[opened_rift].sum()))
+            0.0, previous_area - float(g.cell_area_km2[opened_rift].sum())
+            + float(g.cell_area_km2[juvenile].sum()))
         continental_now = kind == CONTINENTAL
         current_area = float(g.cell_area_km2[continental_now].sum())
         if current_area > target_area:
-            removable = continental_now & ~collision & ~suture
+            # Judge a cell's confidence against its own neighbourhood rather
+            # than against the planet.
+            #
+            # Bilinear advection spreads a body's coverage across the cells it
+            # lands between, so *every* cell of a small island scores low while
+            # only the fringe of a continent does. Sorting the whole world by
+            # raw confidence therefore ate islands first and continents never,
+            # and an island that survived one step had eighty more to survive:
+            # this is why a deep-time ocean came out empty no matter how the
+            # history was set up. Dividing by the strongest score within a few
+            # hundred kilometres asks the question that was meant -- is this
+            # cell the ragged edge of something, or is it the thing itself?
+            local = continental_confidence.copy()
+            for _ in range(3):
+                local = np.maximum(local, g.neighbors8(local).max(axis=0))
+            relative = continental_confidence / np.maximum(local, 1e-6)
+            removable = continental_now & ~collision & ~suture & ~juvenile
             indices = np.flatnonzero(removable.reshape(-1))
-            confidence = continental_confidence.reshape(-1)[indices]
-            order = indices[np.argsort(confidence, kind="stable")]
+            order = indices[np.argsort(
+                relative.reshape(-1)[indices], kind="stable")]
             area = g.cell_area_km2.reshape(-1)
             excess = current_area - target_area
             cumulative = np.cumsum(area[order])
-            count = int(np.searchsorted(cumulative, excess))
-            count = min(count, len(order))
+            count = min(int(np.searchsorted(cumulative, excess)), len(order))
+            # Stop one cell short of the target every step and the shortfall is
+            # always in the same direction, so a hundred steps of it add a
+            # continent's worth of crust nobody asked for. Take whichever of
+            # the two neighbouring counts lands closer, the way the per-plate
+            # area match already does, so the error alternates instead of
+            # accumulating.
+            if count < len(order):
+                over = abs(float(cumulative[count]) - excess)
+                under = abs(float(cumulative[count - 1]) - excess) \
+                    if count else excess
+                if over < under:
+                    count += 1
             if count > 0:
                 remove = order[:count]
                 kind.reshape(-1)[remove] = OCEANIC
@@ -926,29 +1312,44 @@ class GeologicCycle:
         event[spreading] = EVENT_SPREADING
         event[rifting] = EVENT_RIFTING
         event[subduction] = EVENT_SUBDUCTION
+        event[plume_built] = EVENT_HOTSPOT
+        event[arc] = EVENT_ARC
         event[collision] = EVENT_COLLISION
         event[suture] = EVENT_SUTURE
-        active = spreading | rifting | subduction | collision
+        active = (spreading | rifting | subduction | collision
+                  | arc | plume_built)
         event_age[active] = float(state.time_myr + dt_myr)
 
         # Continental shortening thickens but does not delete buoyant crust.
         thick[collision] = np.minimum(78.0, thick[collision] + dt_myr * 0.42)
-        ocean_base = -2500.0 - 155.0 * np.sqrt(np.clip(age, 0.0, 220.0))
+        # Thick oceanic crust floats, and that is the only reason an island arc
+        # or an oceanic plateau is still there thirty million years after the
+        # volcano stopped. Erosion in this model pulls every cell towards the
+        # height its crust can support, so without the buoyancy term a new
+        # island sank back into the abyssal plain within three time steps and
+        # nothing volcanic ever reached a saved era. Airy again: crust above
+        # the 7 km norm stands about 190 m higher per kilometre of it.
+        ocean_base = (-2500.0 - 155.0 * np.sqrt(np.clip(age, 0.0, 220.0))
+                      + np.maximum(thick - 7.0, 0.0) * 185.0)
         continent_base = 240.0 + (thick - 34.0) * 62.0
         base = np.where(kind == CONTINENTAL, continent_base, ocean_base)
         elevation[spreading] = -1750.0
         elevation[rifting] -= dt_myr * (20.0 + 120.0 * rift_progress[rifting])
         elevation[opened_rift] = -1100.0
-        ocean_subduction = subduction & (kind == OCEANIC)
+        ocean_subduction = subduction & (kind == OCEANIC) & ~arc
         continent_subduction = subduction & (kind == CONTINENTAL)
         elevation[ocean_subduction] -= 700.0
         elevation[continent_subduction] += 460.0
+        elevation += arc_rise
         elevation[collision] += 580.0 + dt_myr * 35.0
         elevation[suture] += 320.0
 
         erosion = np.clip(
             self.cfg.erosion_fraction_per_10myr * dt_myr / 10.0, 0.0, 0.45)
         elevation += (base - elevation) * erosion
+        oceanic = kind == OCEANIC
+        elevation[oceanic] = np.minimum(
+            elevation[oceanic], self.cfg.oceanic_summit_m)
         smoothed = g.smooth(elevation, passes=1, weight=0.5)
         stable = ~active
         elevation = np.where(
@@ -972,6 +1373,9 @@ class GeologicCycle:
             "continental_rifting": int(rifting.sum()),
             "opened_rift": int(opened_rift.sum()),
             "subduction": int(subduction.sum()),
+            "island_arc": int(arc.sum()),
+            "hotspot_volcanism": int(plume_built.sum()),
+            "juvenile_crust": int(juvenile.sum()),
             "continental_collision": int(collision.sum()),
             "terrane_suture": int(suture.sum()),
         }
@@ -1136,12 +1540,24 @@ class GeologicCycle:
         _, components = label_components(
             g, continental, min_area_km2=min_component)
         largest = float(components[0]["area_km2"]) if components else 0.0
+        # Crust and land are not the same count, and land is the one anybody
+        # reads off a map: an era can carry its crust in four plates and still
+        # show two continents because a drowned shelf joins them, or the other
+        # way round where an arc has surfaced. Both are recorded, because the
+        # era is chosen for how it looks and audited for what it is.
+        land_area = float(g.cell_area_km2[land].sum())
+        _, land_bodies = label_components(
+            g, land, min_area_km2=max(g.total_area_km2 * 0.001,
+                                      land_area * 0.004))
+        largest_land = float(land_bodies[0]["area_km2"]) if land_bodies else 0.0
         active = state.last_event_myr == state.time_myr
         return {
             "continental_crust_fraction": continental_area / g.total_area_km2,
-            "dry_land_fraction": float(g.cell_area_km2[land].sum() / g.total_area_km2),
+            "dry_land_fraction": land_area / g.total_area_km2,
             "continental_components": float(len(components)),
             "largest_continental_component_share": largest / max(continental_area, 1e-9),
+            "land_components": float(len(land_bodies)),
+            "largest_land_component_share": largest_land / max(land_area, 1e-9),
             "mean_continental_thickness_km": float(
                 np.mean(state.crust_thickness_km[continental])) if continental.any() else 0.0,
             "mean_oceanic_age_myr": float(
@@ -1195,6 +1611,7 @@ class GeologicCycle:
         next_snapshot = float(self.cfg.snapshot_interval_myr)
         cumulative = {name: 0 for name in (
             "seafloor_spreading", "continental_rifting", "opened_rift", "subduction",
+            "island_arc", "hotspot_volcanism", "juvenile_crust",
             "continental_collision", "terrane_suture")}
 
         while self.state.time_myr < self.cfg.duration_myr - 1e-9:
@@ -1495,6 +1912,8 @@ def _snapshot_colours(snapshot: GeologicSnapshot) -> np.ndarray:
         EVENT_SPREADING: (75, 230, 255),
         EVENT_RIFTING: (255, 195, 74),
         EVENT_SUBDUCTION: (112, 71, 170),
+        EVENT_ARC: (255, 128, 46),
+        EVENT_HOTSPOT: (255, 92, 138),
         EVENT_COLLISION: (238, 75, 62),
         EVENT_SUTURE: (255, 236, 168),
     }
@@ -1528,10 +1947,18 @@ def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
     canvas.paste(raster, (0, banner))
     draw = ImageDraw.Draw(canvas)
     metrics = snapshot.metrics
+    # The banner counts what the frame draws. Crust fragments and landmasses
+    # are different numbers -- a drowned shelf joins two of the first into one
+    # of the second -- and a caption that disagrees with the picture above it
+    # is worse than no caption.
+    bodies = int(metrics.get("land_components",
+                             metrics["continental_components"]))
+    largest = float(metrics.get("largest_land_component_share",
+                                metrics["largest_continental_component_share"]))
     draw.text((18, 18),
               f"{snapshot.age_myr:.0f} Myr  |  "
-              f"{int(metrics['continental_components'])} continental fragments  |  "
-              f"largest {metrics['largest_continental_component_share']:.0%}",
+              f"{bodies} landmass{'' if bodies == 1 else 'es'}  |  "
+              f"largest {largest:.0%}",
               fill="#e8edf3", font=_history_frame_font())
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     canvas.save(output_path, format="PNG", compress_level=4)
@@ -1649,6 +2076,40 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
     return manifest
 
 
+def most_distinct_era_myr(history: GeologicHistory) -> float:
+    """The age a first foundation should keep, when the author has not said.
+
+    The last era was the obvious answer and it is the wrong one. A cycle runs
+    from one supercontinent to the next, so its final frame is a planet with a
+    single landmass on it *by construction* -- and that frame is what Studio
+    handed straight to the world generator unless the author thought to scrub
+    back. Over twelve seeds the last era put a median of 71% of all land in one
+    mass; the era this picks instead puts 57% there and carries about half a
+    continent more. Every other era is still one click away on the timeline,
+    and the reassembled one is still the one the timeline ends on.
+    """
+    if len(history.snapshots) < 3:
+        return float(history.snapshots[-1].age_myr)
+
+    def distinctness(snapshot: GeologicSnapshot) -> float:
+        metrics = snapshot.metrics
+        largest = float(metrics.get("largest_land_component_share", 1.0))
+        bodies = float(metrics.get("land_components", 1.0))
+        # How much of the land is *not* in the biggest mass, plus a little
+        # credit for how many masses there are, so a world of three continents
+        # beats one of two with the same split. Land, not crust: an era is
+        # chosen for the map it draws.
+        return (1.0 - largest) + 0.05 * min(bodies, 8.0)
+
+    # The assembled start is not a candidate: it is one continent by
+    # definition, and neither is anything before the breakup has run.
+    candidates = [snapshot for snapshot in history.snapshots[1:]
+                  if snapshot.age_myr > history.config.breakup_end_myr * 0.5]
+    if not candidates:
+        candidates = history.snapshots[1:]
+    return float(max(candidates, key=distinctness).age_myr)
+
+
 def save_history(history: GeologicHistory, output_dir: str,
                  selected_age_myr: Optional[float] = None,
                  render_frames: bool = True) -> Dict[str, object]:
@@ -1688,7 +2149,7 @@ def save_history(history: GeologicHistory, output_dir: str,
     np.savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)
 
     selected = history.nearest_snapshot(
-        history.snapshots[-1].age_myr if selected_age_myr is None
+        most_distinct_era_myr(history) if selected_age_myr is None
         else selected_age_myr)
     foundation = save_foundation(selected, history.config, output_dir)
     manifest = {

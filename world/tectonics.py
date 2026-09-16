@@ -1184,10 +1184,30 @@ class Tectonics:
 
         # Ragged margins: warp the signed distance across three scales so the
         # coastline gains gulfs, then peninsulas, then a fringe of islands.
-        coast_detail = (0.38 if self.foundation is not None else 1.0) \
-            * (1.18 - 0.68 * straight)
+        #
+        # A promoted deep-time era used to have all three damped to a third of
+        # their strength, which was the right instinct aimed at the wrong
+        # target. The worry was that the warp would invent continents the
+        # history never produced, and only the first term is big enough to do
+        # that: a 360 km excursion is a quarter of a continent. The other two
+        # are a peninsula and an island, and damping them is what made every
+        # deep-time world read as a set of smooth blobs while an ordinary one
+        # beside it had a coastline. So the split is by scale, and it says what
+        # each stage is actually for: the history owns where the continents
+        # are, and the finished grid -- which resolves ten times finer than the
+        # history ever did -- owns the shape of their shores.
+        #
+        # 0.55 rather than 1.0 is measured, not taste. Scored as the overlap
+        # between the finished land and the era's own continental crust, the
+        # first term costs about a point of agreement between here and full
+        # strength on every seed tried -- but at 0.8 and above one seed in
+        # three lost a continent outright, two of the era's masses merging
+        # into one across a bay the warp dug. Half strength keeps every
+        # continent the history made on all of them and still buys the bays.
+        coast_detail = 1.18 - 0.68 * straight
+        continent_scale = (0.55 if self.foundation is not None else 1.0)
         signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) \
-            * 360.0 * coast_detail
+            * 360.0 * coast_detail * continent_scale
         signed += n.fbm(g.xyz, 4, 9.5, 2.0, 0.5, offset=51.3) \
             * 165.0 * coast_detail
         signed += n.fbm(g.xyz, 4, 26.0, 2.0, 0.5, offset=88.9) \
@@ -1196,6 +1216,13 @@ class Tectonics:
         # Rifted-off continental fragments: microcontinents and large offshore
         # islands stranded in ocean crust. These give island realms somewhere
         # to exist that is not a volcanic arc.
+        #
+        # A promoted era gets none of these, and that is now a statement rather
+        # than a restriction: the history makes its own offshore land, out of
+        # arcs that matured into continental crust and plateaus stacked over
+        # plumes, and every one of those can be traced to the era and the
+        # process that built it. Scattering unexplained blobs beside them would
+        # only make the map harder to read back.
         microcontinents = 0 if self.foundation is not None else cfg.n_microcontinents
         for _ in range(microcontinents):
             p = rng.normal(size=3)
@@ -1231,18 +1258,35 @@ class Tectonics:
         d_ridge, ridge_int, _ = self._field(RIDGE)
         ocean = signed < -160.0
         if self.foundation is not None:
+            # Ocean floor the history thickened -- an island arc riding on its
+            # own bank, an oceanic plateau stacked over a plume -- floats, and
+            # it has to float here too. Without this the crust arrived carrying
+            # the right thickness and was then laid on an abyssal plain that
+            # ignored it, so every island four hundred million years of
+            # volcanism had built drowned the moment the era was promoted.
+            # Same Airy ratio the history used: 185 m of relief per kilometre
+            # of crust above the seven-kilometre oceanic norm.
+            self.foundation_ocean_buoyancy_m = np.where(
+                self.foundation_fields["crust_kind"] > 0, 0.0,
+                np.maximum(self.foundation_crust_thickness_km - 7.0, 0.0)
+                * 185.0)
             subsid = -330.0 * np.sqrt(
-                np.clip(self.foundation_crust_age_myr, 0.0, 220.0) / 10.0)
+                np.clip(self.foundation_crust_age_myr, 0.0, 220.0) / 10.0) \
+                + self.foundation_ocean_buoyancy_m
         else:
             subsid = -300.0 * np.sqrt(np.clip(d_ridge, 0, 9000) / 55.0)
         elev = np.where(ocean, np.maximum(cfg.abyssal_floor_m, -2650.0 + subsid), elev)
 
         if self.foundation is not None:
+            # What is inherited is the *anomaly*: how far the era's surface
+            # stood from the height its own crust supports. Buoyancy is already
+            # in the floor above, so counting it again here would double it.
             history_base = np.where(
                 self.foundation_fields["crust_kind"] > 0,
                 340.0 + (self.foundation_crust_thickness_km - 36.0) * 55.0,
                 -2500.0 - 155.0 * np.sqrt(
-                    np.clip(self.foundation_crust_age_myr, 0.0, 220.0)))
+                    np.clip(self.foundation_crust_age_myr, 0.0, 220.0))
+                + self.foundation_ocean_buoyancy_m)
             inherited = g.smooth_km(
                 self.foundation_elevation_m - history_base, 260.0)
             elev += np.clip(inherited, -2600.0, 4200.0) * 0.58

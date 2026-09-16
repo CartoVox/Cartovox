@@ -113,10 +113,17 @@
         doc.getElementById('history-timeline-age').textContent =
           `${Math.round(snapshot.age_myr)} Myr`;
         doc.getElementById('history-metrics').innerHTML = [
+          // Landmasses, not crust fragments. The two differ — a drowned shelf
+          // joins two masses of crust into one continent on the map, and a
+          // surfaced arc splits one — and the frame beside these numbers is
+          // drawing land, so these have to be counting the same thing.
+          ['Landmasses', formatHistoryMetric(
+            metrics.land_components ?? metrics.continental_components)],
+          ['Largest landmass', formatHistoryMetric(
+            metrics.largest_land_component_share
+            ?? metrics.largest_continental_component_share, 'percent')],
           ['Continental fragments',
             formatHistoryMetric(metrics.continental_components)],
-          ['Largest landmass', formatHistoryMetric(
-            metrics.largest_continental_component_share, 'percent')],
           ['Dry land', formatHistoryMetric(
             metrics.dry_land_fraction, 'percent')],
           ['Mean land climate', formatHistoryMetric(
@@ -139,6 +146,9 @@
           continental_rifting: 'Continental rifting',
           opened_rift: 'Opened rifts',
           subduction: 'Subduction',
+          island_arc: 'Island-arc volcanism',
+          hotspot_volcanism: 'Hotspot volcanism',
+          juvenile_crust: 'New continental crust',
           continental_collision: 'Continental collision',
           terrane_suture: 'Terrane sutures',
         };
@@ -683,8 +693,17 @@
                 history.error || 'deep-time simulation failed');
             }
             showGeologicHistory(history);
+            // Say which era was kept and why. A cycle ends where it began, on
+            // one assembled supercontinent, so the last frame is the worst
+            // possible default and an author who did not know to scrub back
+            // got a world with a single landmass on it.
+            const kept = Number(
+              history.selected_foundation?.selected_age_myr);
+            const keptNote = Number.isFinite(kept)
+              ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.`
+              : '';
             elements.historyRunStatus.textContent =
-              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.`;
+              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${keptNote}`;
           } catch (error) {
             elements.historyRunStatus.textContent =
               `Could not run the cycle: ${error.message}`;
