@@ -9559,30 +9559,26 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .map-browser-choices button { min-height:40px; }
 
 /* ========================================================= first-run tour == */
-/* Six panels, each one drawing and two sentences. The box is a fixed height so
-   the modal does not jump as the reader moves through it, and the artwork is
-   inline SVG on the app's own tokens so it follows the theme instead of being
-   a screenshot that goes stale. */
-.tour-content { max-width: 560px; }
+/* Six panels, each one plate and two sentences. Every plate is 960x840, and
+   the frame is that same 8:7, so nothing is cropped mid-label whatever the
+   width; the card keeps its height as the reader moves through it. */
+.tour-content { max-width: 480px; }
 .tour-title { font-size: 1.25rem; line-height: 1.25; }
 .tour-body { display: flex; flex-direction: column; gap: 14px; }
 .tour-figure {
   display: flex; align-items: center; justify-content: center;
-  min-height: 190px;
-  padding: 10px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--bg-sunken);
+  overflow: hidden;
 }
-.tour-art { width: 100%; max-width: 380px; height: auto; }
-/* A real plate sits in the frame the drawings share, so the modal keeps its
-   height as the reader moves between a photograph and a diagram. */
+.tour-art { width: 100%; max-width: none; height: auto; }
 .tour-plate {
   display: block;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 8 / 7;
   object-fit: cover;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+  border: 0;
 }
 .tour-text { margin: 0; color: var(--ink-2); font-size: 0.875rem; line-height: 1.6; }
 .tour-note { margin: 0; }
@@ -9591,17 +9587,24 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   display: flex; flex-wrap: wrap; align-items: center;
   justify-content: space-between; gap: 12px;
 }
-.tour-dots { display: flex; align-items: center; gap: 7px; }
+/* The panel index: six numerals, the current one in brass. The title of each
+   is in its accessible name, not in the button, so a narrow screen never
+   shows six titles fighting for one line. */
+.tour-dots { display: flex; align-items: center; gap: 12px; }
 .tour-dot {
-  width: 8px; height: 8px; padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
+  padding: 3px 0;
+  border: 0; border-bottom: 1px solid transparent;
   background: transparent;
+  color: var(--ink-4);
+  font: 400 0.6875rem/1 var(--mono);
+  letter-spacing: .04em;
   cursor: pointer;
 }
-.tour-dot.is-current { background: var(--accent); border-color: var(--accent); }
+.tour-dot:hover { color: var(--ink-2); }
+.tour-dot.is-current { color: var(--accent); border-bottom-color: var(--accent); }
 .tour-dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tour-actions #tour-back { margin-right: auto; }
 
 /* --- tour artwork ------------------------------------------------------- */
 /* Named by what the shape means, not by its colour, so a theme can move
@@ -9620,7 +9623,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .art-chosen { stroke: var(--accent); stroke-width: 2.5; fill: var(--accent-dim); }
 
 @media (max-width: 560px) {
-  .tour-figure { min-height: 150px; }
   .tour-foot { justify-content: center; }
 }
 
