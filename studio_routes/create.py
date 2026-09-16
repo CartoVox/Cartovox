@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from world.brief import list_starter_briefs, read_thesis
+from world.brief import list_starter_briefs, read_thesis, vocabulary
 from world.celestial import describe as describe_celestial
 from world.config import CONFIG, apply_dict_overrides
 from world.planet_classes import (
@@ -98,6 +98,18 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
     profile = str(profile) if isinstance(profile, str) else None
     return JsonResponse(read_thesis(thesis or "", brief, settings=settings,
                                     planet_profile=profile))
+
+
+def get_brief_vocabulary() -> JsonResponse:
+    """Every phrase the thesis reading knows, and what each one sets.
+
+    A tester mapped this table by feeding the reading isolated sentences,
+    because nothing in CartoVox said which words it understands. Guessing at
+    a vocabulary is a reasonable thing to do and an unreasonable thing to
+    require, so the table describes itself.
+    """
+
+    return JsonResponse(vocabulary())
 
 
 def post_planet_class_resolution(body: Mapping[str, Any]) -> JsonResponse:

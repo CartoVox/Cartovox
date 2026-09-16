@@ -186,6 +186,9 @@ BRIEF = {
     # --- the brief itself --------------------------------------------------
     "brief-thesis": "MODE:brief",
     "btn-brief-example": "MODE:brief",
+    # Prints the phrase tables the thesis reading is built from. It sits
+    # beside the example because both answer "what do I type here".
+    "btn-brief-vocabulary": "MODE:brief",
     "brief-story-frame": "MODE:brief",
     "brief-must-have": "MODE:brief",
     "brief-avoid": "MODE:brief",
@@ -414,9 +417,10 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 131, (
+    assert controls <= 132, (
         f"Create now identifies {controls} controls; the plan was written "
-        "against 96, plus two contract disclosures, the two deliberate "
+        "against 96, plus two contract disclosures, the vocabulary "
+        "disclosure beside the thesis, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
         "feedback model, the thesis example button, the draw-your-own "
         "door and the resume-tracing door beside the import door on the "
@@ -432,9 +436,12 @@ def test_brief_is_still_the_biggest_surface_in_create():
         "attached. The tier pair before them is the same single choice made "
         "legible: a checkbox could "
         "only say Quick or not-Quick, and a third tier does not fit in a "
-        "boolean. The four panels are the only entries here that are not "
-        "options: no author choice arrived with them, and the column they "
-        "group got shorter. Re-measure before continuing.")
+        "boolean. The four panels and the vocabulary disclosure are the only "
+        "entries here that are not options: no author choice arrived with "
+        "them. The vocabulary button prints the phrase tables the thesis "
+        "reading is built from, because testers were mapping them by feeding "
+        "the reading isolated sentences; it adds nothing to decide and "
+        "removes a reason to guess. Re-measure before continuing.")
 
 
 def test_a_signpost_is_not_shaped_like_the_action_it_points_at():
