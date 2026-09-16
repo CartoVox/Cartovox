@@ -86,8 +86,11 @@
     if (!element.matches(HINT_SELECTOR)) return false;
     if (element.matches(KEEP_SELECTOR)) return false;
     if (element.closest('summary, .ui-tip, [data-no-hints]')) return false;
-    // A note that carries controls is content, not explanation.
-    if (element.querySelector('button, a, input, select, textarea')) return false;
+    // A note that carries controls is content, not explanation. Its own
+    // mark is not a control it carries: the mark is what folding made, and
+    // counting it would fold the note, find a button inside, unfold it, and
+    // fold it again on the next scan -- a note flickering at the scan rate.
+    if (element.querySelector('button:not(.hint-mark), a, input, select, textarea')) return false;
     return true;
   }
 
@@ -405,7 +408,8 @@
       /* A label usually wraps its caption in a span before the control; the
          mark belongs beside the caption, not after the input. */
       const caption = anchor.matches('label, .switch-text')
-        ? Array.from(anchor.children).find(child => child.matches('span:not(.switch-track), strong'))
+        ? Array.from(anchor.children).find(child =>
+          child !== note && child.matches('span:not(.switch-track), strong'))
         : null;
       const host = caption || anchor;
       /* Several notes under one caption share one mark; the tip reads them

@@ -1769,6 +1769,7 @@
               <p>Assemble one continent, let persistent plates break it apart
                  and collide again, then keep the era whose scars tell the
                  right story.</p>
+              <p class="side-note">Deep Time decides the continents. The Brief on the Create sheet still describes the climate, peoples and names the finished world gets when you generate one from a kept era, and the World tab keeps a door back to this history.</p>
             </div>
 
             <div class="history-fields">
@@ -1781,6 +1782,15 @@
                   <option value="420" selected>420 million years</option>
                   <option value="600">600 million years</option>
                 </select>
+              </label>
+              <label class="brief-field"><span>Look ahead</span>
+                <select id="history-lookahead">
+                  <option value="0" selected>Stop at the present</option>
+                  <option value="100">100 million years ahead</option>
+                  <option value="200">200 million years ahead</option>
+                  <option value="400">400 million years ahead</option>
+                </select>
+                <small>Keeps the run going past the era the world is built from, so the timeline shows where its plates go next. Keep a future era instead and the world is built there.</small>
               </label>
               <label class="brief-field"><span>Timeline detail</span>
                 <select id="history-resolution">
@@ -1839,7 +1849,7 @@
             <button id="btn-run-history" class="btn btn-primary history-run" type="button">
               Simulate the cycle
             </button>
-            <p id="history-run-status" class="side-note">A default run records 22 inspectable eras. Detailed mode uses a finer tectonic grid and takes longer.</p>
+            <p id="history-run-status" class="side-note" role="status" aria-live="polite">A default run records 22 inspectable eras. Detailed mode uses a finer tectonic grid and takes longer.</p>
           </aside>
 
           <div class="history-stage">
@@ -1850,6 +1860,9 @@
                 <p id="history-stage-copy">Begin from the exact generated outline or draw your own crust, then check its land share before committing to a long simulation.</p>
               </div>
               <span id="history-selected-badge" class="badge hidden">Foundation selected</span>
+              <label class="history-saved-field hidden"><span>Saved histories</span>
+                <select id="history-saved" aria-label="Reopen a saved geological history" disabled></select>
+              </label>
             </header>
 
             <div id="history-editor-closed" class="empty-state history-editor-closed">
@@ -1931,6 +1944,7 @@
                 <div class="history-frame-caption">
                   <strong id="history-age">0 Myr</strong>
                   <span id="history-phase">assembled supercontinent</span>
+                  <span id="history-relative" class="history-relative"></span>
                 </div>
               </div>
               <div class="history-playback" aria-label="Deep Time playback controls">
@@ -6048,5 +6062,6 @@
   <script src="map-extras.js" defer></script>
   <script src="map-hover-reading.js" defer></script>
   <script src="map-dock.js" defer></script>
+  <script src="map-instruments.js" defer></script>
 </body>
 </html>

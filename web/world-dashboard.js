@@ -382,6 +382,8 @@
             : ''}`
           : 'not recorded';
         const changed = (data.changed || []).filter(row => row.field !== 'seed');
+        const historyDoor = renderHistoryDoor(
+          data.geologic_history_id, data.geologic_foundation_age_myr);
         const sources = Object.entries(data.sources || {})
           .filter(([, used]) => used)
           .map(([name]) => ({
@@ -398,6 +400,7 @@
           </dl>
           ${sources.length ? `<ul class="build-record-sources">${sources.map(source =>
             `<li>${escapeHtml(source)}</li>`).join('')}</ul>` : ''}
+          ${historyDoor}
           ${changed.length ? `
             <p class="side-note">${changed.length} setting${changed.length === 1
               ? '' : 's'} differ${changed.length === 1 ? 's' : ''} from the
@@ -435,6 +438,23 @@
 
       function randomSeed() {
         return Math.floor(Math.random() * 2147483646) + 1;
+      }
+
+      /* The way back to the plates. A world promoted from Deep Time keeps
+         the id of its history; without this the timeline was one run away
+         from being overwritten by the next, and nothing on the World tab
+         said the history existed at all. */
+      function renderHistoryDoor(historyId, ageMyr) {
+        if (!historyId) return '';
+        const age = Number(ageMyr);
+        return `<p class="build-record-history">
+            ${Number.isFinite(age)
+              ? `Built from the era ${escapeHtml(String(Math.round(age)))} million years into its Deep Time history. `
+              : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-ui-action="open-geologic-history"
+              data-history-id="${escapeHtml(String(historyId))}">Open its Deep Time history</button>
+            <span class="build-record-history-note">Replays the plates that made this world, era by era; the Time strip on the map scrubs the same frames over it.</span>
+          </p>`;
       }
 
       function renderLineage(lineage) {
@@ -750,6 +770,37 @@
         </div>`;
       }
 
+      /* A finding used to be a title and a sentence, and a score of 94 with
+         no way to learn what the six points were for. The report already
+         carries the expectation, the cost, the suggested action and the
+         caveat for every check; this puts them where the finding is read.
+         Nothing here is invented: an empty field is left out, not filled. */
+      function renderCheckExplanation(check) {
+        if (!['error', 'warning'].includes(check.status)) return '';
+        const rows = [];
+        if (check.expectation) rows.push(['What it checks', check.expectation]);
+        const cost = Number(check.score_effect);
+        const system = check.system ? `${check.system}. ` : '';
+        if (Number.isFinite(cost) && cost !== 0) {
+          rows.push(['What it costs', `${system}${Math.abs(cost)} point${Math.abs(cost) === 1 ? '' : 's'} off the score while it stands.`]);
+        } else if (system) {
+          rows.push(['Where it sits', system.trim()]);
+        }
+        const fix = check.suggested_action || check.recommended_action;
+        if (fix) rows.push(['How to fix it', fix]);
+        if (check.caveat) rows.push(['Why this may be legitimate', check.caveat]);
+        const evidence = Object.entries(check.evidence || {})
+          .filter(([, item]) => ['number', 'string', 'boolean'].includes(typeof item))
+          .map(([key, item]) => `${key.replace(/_/g, ' ')}: ${typeof item === 'number' ? value(Number(item.toFixed ? Number(item.toFixed(3)) : item)) : String(item)}`);
+        if (evidence.length) rows.push(['Measured', evidence.join(' · ')]);
+        if (!rows.length) return '';
+        return `<details class="health-check-why">
+            <summary>What this means and how to fix it</summary>
+            <dl>${rows.map(([label, text]) =>
+              `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(String(text))}</dd>`).join('')}</dl>
+          </details>`;
+      }
+
       function renderHealth(report, canLoad, reviewFindings = []) {
         if (!report) {
           return canLoad
@@ -782,10 +833,13 @@
           }
           return `<div class="health-check health-${escapeHtml(check.status)}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
-            <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small></span>
+            <span><strong>${escapeHtml(check.title || check.id)}</strong><small>${escapeHtml(check.message || '')}</small>${renderCheckExplanation(check)}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
           </div>`;
         };
+        const raise = findings.length
+          ? `<p class="health-raise">Each finding below opens to say what it checked, what it costs and what to do about it. <strong>Prepare repair</strong> stages a fix in the Sculptor where one exists; the rest are settings to change before regenerating, or model limits to accept.</p>`
+          : '';
 
         return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
           <summary>
@@ -812,6 +866,7 @@
             ${comparison.introduced?.length ? `<small class="health-comparison-detail is-negative">New: ${comparison.introduced.map(item => escapeHtml(item.title || item.id)).join(', ')}</small>` : ''}
             ${comparison.attempted_repairs?.length ? `<div class="health-repair-outcomes">${comparison.attempted_repairs.map(item => `<span class="is-${escapeHtml(item.outcome || 'unchanged')}"><strong>${escapeHtml(item.title || item.check_id)}</strong> ${escapeHtml(item.outcome || 'unchanged')}</span>`).join('')}</div>` : ''}
           </div>` : ''}
+          ${raise}
           ${findings.length ? `<div class="health-checks">${findings.map(checkButton).join('')}</div>`
             : `<p class="health-clear">No blocking or review-level anomalies detected.${independentQuestions
               ? ` ${independentQuestions} independent plausibility question${independentQuestions === 1 ? '' : 's'} ${independentQuestions === 1 ? 'remains' : 'remain'}; ${independentQuestions === 1 ? 'it does' : 'they do'} not affect this score.`

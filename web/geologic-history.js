@@ -112,6 +112,8 @@
           snapshot.phase || 'geological era';
         doc.getElementById('history-timeline-age').textContent =
           `${Math.round(snapshot.age_myr)} Myr`;
+        const relative = doc.getElementById('history-relative');
+        if (relative) relative.textContent = relativeToPresent(history, snapshot);
         doc.getElementById('history-metrics').innerHTML = [
           // Landmasses, not crust fragments. The two differ — a drowned shelf
           // joins two masses of crust into one continent on the map, and a
@@ -150,6 +152,7 @@
           hotspot_volcanism: 'Hotspot volcanism',
           juvenile_crust: 'New continental crust',
           continental_collision: 'Continental collision',
+          continental_escape: 'Crust squeezed sideways',
           terrane_suture: 'Terrane sutures',
         };
         doc.getElementById('history-events').innerHTML = Object.entries(
@@ -182,6 +185,71 @@
         elements.btnSelectEra.textContent = isSelected
           ? 'This era is the foundation' : 'Keep this era as foundation';
         elements.btnPromoteEra.disabled = !isSelected;
+      }
+
+      /* The clock runs from the first assembly; the reader stands in the
+         kept era. Say where this frame is relative to that present, because
+         "the future" is only visible as such once something is the present. */
+      function relativeToPresent(history, snapshot) {
+        const present = Number(history?.selected_foundation?.selected_age_myr);
+        if (!Number.isFinite(present)) return '';
+        const offset = Math.round(Number(snapshot.age_myr) - present);
+        if (offset === 0) return 'the present · the era the world is built from';
+        if (offset < 0) return `${-offset} million years before the present`;
+        return `${offset} million years after the present`;
+      }
+
+      function historyLabel(row) {
+        const when = row.modified_at
+          ? new Date(Number(row.modified_at) * 1000).toLocaleDateString(undefined, {
+            year: 'numeric', month: 'short', day: 'numeric' })
+          : '';
+        const ahead = Number(row.lookahead_myr || 0);
+        return [
+          `Seed ${row.seed ?? '?'}`,
+          `${Math.round(Number(row.duration_myr || 0))} Myr${ahead ? ` (${Math.round(ahead)} ahead)` : ''}`,
+          `${row.snapshot_count ?? 0} eras`,
+          when,
+        ].filter(Boolean).join(' · ');
+      }
+
+      /* Every history the library holds, newest first, in one select, so a
+         history simulated last week is as easy to reopen as the last one.
+         Until now only the newest came back, and only on the next launch. */
+      async function refreshSavedHistories(activeId = state.activeGeologicHistory?.id) {
+        let rows = [];
+        try {
+          const response = await request('/api/geologic-histories');
+          const list = await response.json();
+          rows = Array.isArray(list.histories) ? list.histories : [];
+        } catch (error) {
+          warn('Could not list geological histories:', error);
+        }
+        const select = doc.getElementById?.('history-saved');
+        if (!select) return rows;
+        select.innerHTML = rows.map(row =>
+          `<option value="${row.id}"${row.id === activeId ? ' selected' : ''}>${historyLabel(row)}</option>`
+        ).join('');
+        select.disabled = !rows.length;
+        const field = select.closest?.('.history-saved-field');
+        if (field?.classList) field.classList.toggle('hidden', !rows.length);
+        return rows;
+      }
+
+      async function openSavedHistory(historyId) {
+        if (!historyId) return null;
+        const response = await request(
+          `/api/geologic-history/${encodeURIComponent(historyId)}`);
+        if (!response.ok) throw new Error('That geological history is missing.');
+        const history = await response.json();
+        showGeologicHistory(history);
+        if (elements.historyRunStatus) {
+          const config = history.config || {};
+          elements.historyRunStatus.textContent =
+            `Reopened the ${Math.round(Number(config.duration_myr || 0))} million-year history of seed ${config.seed ?? '?'}. Scrub it, keep another era, or generate a world from the kept one.`;
+        }
+        await refreshSavedHistories(history.id);
+        return history;
       }
 
       function setHistoryStageMode(authoring) {
@@ -218,13 +286,15 @@
       async function restoreLatestGeologicHistory() {
         if (!elements.historyResult) return;
         try {
-          const listResponse = await request('/api/geologic-histories');
-          const list = await listResponse.json();
-          const latest = (list.histories || [])[0];
+          const rows = await refreshSavedHistories();
+          const latest = rows[0];
           if (!latest) return;
           const response = await request(
             `/api/geologic-history/${encodeURIComponent(latest.id)}`);
-          if (response.ok) showGeologicHistory(await response.json());
+          if (response.ok) {
+            showGeologicHistory(await response.json());
+            await refreshSavedHistories(latest.id);
+          }
         } catch (error) {
           warn('Could not restore geological history:', error);
         }
@@ -313,9 +383,53 @@
             '--history-brush-cursor-size', `${Math.max(5, shown)}px`);
         };
 
+        /* Why the button cannot be pressed, said before it is disabled:
+           interaction-state reads the reason off the control when the
+           `disabled` attribute lands, and without one it falls back to a
+           default written for a different moment. */
+        const runBlockedReason = () => {
+          if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
+          if (maskSource === 'loading') return 'The starting crust is still being prepared.';
+          if (!maskValid) return 'The starting crust needs land on it before a cycle can run.';
+          return '';
+        };
         const updateRunAvailability = () => {
-          elements.btnRunHistory.disabled = historyRunning || !maskValid
-            || maskSource === 'loading';
+          const button = elements.btnRunHistory;
+          const reason = runBlockedReason();
+          if (button.dataset) {
+            if (reason) button.dataset.disabledReason = reason;
+            else delete button.dataset.disabledReason;
+          }
+          button.disabled = Boolean(reason);
+        };
+        /* The run is one synchronous request, so the only progress there is
+           to show is that it is still going and for how long. A greyed
+           button says neither. */
+        let runStartedAt = 0;
+        let runTicker = null;
+        const runLabel = elements.btnRunHistory.textContent;
+        const runningStatus = () => {
+          const seconds = Math.max(0, Math.round((Date.now() - runStartedAt) / 1000));
+          const detailed = String(doc.getElementById('history-resolution')?.value || '') === '180';
+          return `Evolving plates and persistent crust through deep time… ${seconds} s so far.`
+            + (detailed ? ' Detailed runs usually take a minute or two.' : '');
+        };
+        const setRunBusy = busy => {
+          const button = elements.btnRunHistory;
+          button.classList.toggle('is-busy', busy);
+          button.setAttribute('aria-busy', String(busy));
+          button.textContent = busy ? 'Simulating…' : runLabel;
+          if (runTicker && clearIntervalFn) clearIntervalFn(runTicker);
+          runTicker = null;
+          if (busy) {
+            runStartedAt = Date.now();
+            elements.historyRunStatus.textContent = runningStatus();
+            if (setIntervalFn) {
+              runTicker = setIntervalFn(() => {
+                elements.historyRunStatus.textContent = runningStatus();
+              }, 1000);
+            }
+          }
         };
 
         const analyseDrawing = (message = '') => {
@@ -638,6 +752,13 @@
           'click', openHistoryEditor);
         listen(closeEditorButton, 'click', closeHistoryEditor);
 
+        listen(doc.getElementById('history-saved'), 'change', async event => {
+          try {
+            await openSavedHistory(event.target.value);
+          } catch (error) {
+            elements.historyRunStatus.textContent = error.message;
+          }
+        });
         listen(elements.historyTimeline, 'input', event => {
           stopHistoryPlayback();
           renderGeologicSnapshot(event.target.value);
@@ -654,14 +775,15 @@
           if (elements.btnRunHistory.disabled) return;
           historyRunning = true;
           updateRunAvailability();
-          elements.historyRunStatus.textContent =
-            'Evolving plates and persistent crust through deep time…';
+          setRunBusy(true);
           const payload = {
             seed: Number(doc.getElementById('history-seed').value || 60613),
             height: Number(
               doc.getElementById('history-resolution').value || 180),
             duration_myr: Number(
               doc.getElementById('history-duration').value || 420),
+            lookahead_myr: Number(
+              doc.getElementById('history-lookahead')?.value || 0),
             step_myr: 5,
             snapshot_interval_myr: 20,
             n_plates: Number(
@@ -702,13 +824,18 @@
             const keptNote = Number.isFinite(kept)
               ? ` Holding ${Math.round(kept)} Myr, where the continents stand most apart — scrub to any other era and keep that one instead.`
               : '';
+            const aheadNote = payload.lookahead_myr > 0
+              ? ` The last ${Math.round(payload.lookahead_myr)} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.`
+              : '';
             elements.historyRunStatus.textContent =
-              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${keptNote}`;
+              `Recorded ${history.snapshots.length} eras across ${Math.round(payload.duration_myr + payload.lookahead_myr)} million years at ${payload.height * 2}×${payload.height} tectonic detail.${keptNote}${aheadNote}`;
+            refreshSavedHistories(history.id);
           } catch (error) {
             elements.historyRunStatus.textContent =
               `Could not run the cycle: ${error.message}`;
           } finally {
             historyRunning = false;
+            setRunBusy(false);
             updateRunAvailability();
           }
         });
@@ -795,6 +922,9 @@
         setStageMode: setHistoryStageMode,
         show: showGeologicHistory,
         restore: restoreLatestGeologicHistory,
+        open: openSavedHistory,
+        refreshSaved: refreshSavedHistories,
+        relativeToPresent,
         isInitialized: () => initialized,
       });
       return controller;

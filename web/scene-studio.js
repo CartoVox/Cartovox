@@ -344,6 +344,29 @@ let renderStudioDomain;
         node('scene-editor').hidden = true; node('scene-library').hidden = false; await refresh();
       } catch (e) { status(e.message); }
     });
+    /* Linked scenes is reached from a world, a regional map or a place, and
+       until now the only way back was the Library. The same parameters that
+       filtered the list name where the author came from, and the app already
+       knows how to reopen a world at a place: that is the door back. */
+    if (scope.get('world_id')) {
+      const back = new URLSearchParams({ scene_world: scope.get('world_id') });
+      if (scope.get('feature_id')) back.set('scene_feature', scope.get('feature_id'));
+      if (scope.get('region_id')) back.set('scene_region', scope.get('region_id'));
+      const href = '/?' + back;
+      for (const id of ['scene-back-world', 'scene-filter-back']) {
+        const link = node(id);
+        link.href = href;
+        link.hidden = false;
+        link.textContent = scope.get('feature_id') ? 'Back to the place'
+          : scope.get('region_id') ? 'Back to the regional map' : 'Back to the world';
+        link.addEventListener('click', async event => {
+          event.preventDefault();
+          if (transferBusy) { status('Wait for scene transfer to finish.'); return; }
+          if (await renderStudioDomain.flush()) location.href = href;
+          else status('Save or export your scene before leaving.');
+        });
+      }
+    }
     node('scene-world-library').addEventListener('click', async event => {
       event.preventDefault();
       if(transferBusy){status('Wait for scene transfer to finish.');return;}

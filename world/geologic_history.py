@@ -89,6 +89,17 @@ class CycleConfig:
     duration_myr: float = 420.0
     step_myr: float = 5.0
     snapshot_interval_myr: float = 20.0
+    # How much of the run lies *after* the present. A history is a past by
+    # default: the era an author keeps is the finished world's present, and
+    # the frames beyond it are already its future -- but a run tuned to end
+    # on the reassembled continent ends there, so by the time the default
+    # foundation is chosen there may be one or two frames of future left. A
+    # look-ahead extends the run past the phases the past is timed by
+    # (breakup and convergence are set from the past alone) and keeps the
+    # default foundation out of the extension, so an author who asked for
+    # 400 million years ahead gets 400 million years of frames beyond the
+    # present to scrub, and can keep any of them instead.
+    lookahead_myr: float = 0.0
     plate_speed_min_deg_myr: float = 0.25
     plate_speed_max_deg_myr: float = 0.85
     breakup_end_myr: float = 150.0
@@ -130,6 +141,31 @@ class CycleConfig:
     # islands in it. Steering every group at one point ended most runs with a
     # single landmass, and the end of the run is the era Studio offers first.
     assembly_participation: float = 0.7
+    # What happens to the crust where two continents overlap after a step.
+    # Until now the overlap simply shared its cells: crust twice as thick on
+    # half the footprint, so colliding continents passed into each other and
+    # the supercontinent at the end of a run was smaller than the pieces that
+    # made it. Real shortening is taken up two ways -- crust thickens (Tibet
+    # stands on crust nearly doubled) and crust escapes sideways (Indochina
+    # was pushed out of India's way) -- and continental crust is too buoyant
+    # to disappear. This is the share of the overlap's volume that escapes,
+    # squeezed into the sea beside the collision zone as ordinary continental
+    # crust; the rest thickens in place. `reach` is how far, in degrees of
+    # arc, the escaping crust may travel from the overlap to find a coast --
+    # in degrees and not cells, because a reach that spans a strait on a
+    # fine grid bridges an ocean on a coarse one.
+    collision_escape_share: float = 0.5
+    collision_escape_reach_deg: float = 4.0
+    # How long two continents push into each other before they weld into one
+    # plate. Welding was instant: the step that recorded a suture also gave
+    # the two plates one angular velocity, so continents met along their
+    # original outlines and stopped, like two jigsaw pieces. India has been
+    # driving into Asia for about fifty million years and is not welded yet;
+    # the shortening in between is what raised Tibet and pushed Indochina
+    # aside. Until this clock runs out the plates keep their own motions --
+    # which also lets a continent joined at one point swing about it -- and
+    # the overlap is what the escape share above turns into a bulge.
+    collision_weld_myr: float = 12.0
     # Ocean-floor volcanism. Without it the only land a history can ever show
     # is the continent it started with, cut into however many pieces the
     # mosaic allows: an archipelago has no way to exist, because nothing in the
@@ -194,12 +230,21 @@ class CycleConfig:
             raise ValueError("continental_plate_share must be between 0 and 0.95")
         if self.n_hotspots < 0:
             raise ValueError("n_hotspots cannot be negative")
+        if not 0.0 <= self.collision_escape_share <= 1.0:
+            raise ValueError("collision_escape_share must be between 0 and 1")
+        if self.collision_escape_reach_deg < 0:
+            raise ValueError("collision_escape_reach_deg cannot be negative")
+        if self.collision_weld_myr < 0:
+            raise ValueError("collision_weld_myr cannot be negative")
         if self.arc_maturity_km <= 7.0:
             raise ValueError("an arc must mature above ordinary ocean crust")
         if self.rift_opening_myr <= 0:
             raise ValueError("rift_opening_myr must be positive")
         if self.step_myr <= 0 or self.duration_myr <= 0:
             raise ValueError("duration and step must be positive")
+        if not 0.0 <= self.lookahead_myr < self.duration_myr:
+            raise ValueError(
+                "lookahead_myr must be non-negative and shorter than the run")
         if self.snapshot_interval_myr < self.step_myr:
             raise ValueError("snapshot interval cannot be shorter than one step")
         if self.convergence_start_myr <= self.breakup_end_myr:
@@ -455,6 +500,7 @@ class GeologicCycle:
         self.aloof_plates = self._aloof_plates()
         self.plumes = self._plumes()
         self._suture_pairs = set()
+        self._collision_clock: Dict[tuple, float] = {}
         self.state = self._initial_state()
 
     # -- initial state -------------------------------------------------
@@ -868,9 +914,24 @@ class GeologicCycle:
             self.plate_euler_xyz[members] = pole
             self.plate_speed_deg_myr[members] = speed
 
-    def _apply_sutures(self) -> None:
-        """Weld plates after a recorded continental suture."""
-        for first, second in sorted(self._suture_pairs):
+    def _apply_sutures(self, dt_myr: float = 0.0) -> None:
+        """Weld plates once a continental suture has held long enough.
+
+        A pair in contact runs a clock; a pair that parts loses it. Only a
+        pair whose clock has reached ``collision_weld_myr`` is welded, so the
+        shortening a real collision does happens before the two stop.
+        """
+        current = set(self._suture_pairs)
+        clock = self._collision_clock
+        for pair in list(clock):
+            if pair not in current:
+                del clock[pair]
+        welded = []
+        for pair in sorted(current):
+            clock[pair] = clock.get(pair, 0.0) + float(dt_myr)
+            if clock[pair] + 1e-9 >= self.cfg.collision_weld_myr:
+                welded.append(pair)
+        for first, second in welded:
             group_a = int(self.plate_group_id[first])
             group_b = int(self.plate_group_id[second])
             if group_a == group_b:
@@ -1251,6 +1312,83 @@ class GeologicCycle:
         kind[juvenile] = CONTINENTAL
         terrane[juvenile] = np.int16(self.cfg.n_terranes)
 
+        # --- collision: crust that will not go away ------------------------
+        #
+        # Everything a collision does above happens on the cells the two
+        # continents overlap on. Conserve the crust's volume instead of its
+        # cell count: the thickening keeps its share, and what it does not
+        # hold is squeezed out into the sea beside the collision zone, ring
+        # by ring outward from the overlap, so two continents that meet bulge
+        # where they meet instead of passing into each other. The fill is
+        # bounded twice -- by the volume that escaped, and by the footprint
+        # the overlap lost -- so it can restore what the collision took and
+        # never invent crust beyond it.
+        extruded = np.zeros(shape, dtype=bool)
+        escape = float(np.clip(self.cfg.collision_escape_share, 0.0, 1.0))
+        if escape > 0.0 and multiple_arrivals.any():
+            arrivals = continental_arrivals[multiple_arrivals].astype(np.float32)
+            stacked = continental_thickness[multiple_arrivals]
+            mean_arrival = stacked / arrivals
+            kept = np.clip(
+                mean_arrival + (1.0 - escape) * (stacked - mean_arrival),
+                30.0, 96.0).astype(np.float32)
+            thick[multiple_arrivals] = kept
+            cell_area = g.cell_area_km2
+            excess_volume = float(np.sum(
+                np.maximum(stacked - kept, 0.0) * cell_area[multiple_arrivals]))
+            lost_area = float(np.sum(
+                (arrivals - 1.0) * cell_area[multiple_arrivals]))
+            escape_thickness = float(np.clip(np.mean(mean_arrival), 24.0, 48.0))
+            budget_area = min(lost_area, excess_volume / escape_thickness)
+            reach = int(round(self.cfg.collision_escape_reach_deg
+                              / (180.0 / g.h)))
+            if budget_area > 0.0 and reach > 0:
+                ring = np.full(shape, reach + 1, dtype=np.int16)
+                ring[multiple_arrivals] = 0
+                front = multiple_arrivals.copy()
+                for distance in range(1, reach + 1):
+                    front = g.neighbors8(front).any(axis=0) & (ring > reach)
+                    if not front.any():
+                        break
+                    ring[front] = distance
+                continental_now = kind == CONTINENTAL
+                beside_land = g.neighbors8(continental_now).any(axis=0)
+                candidate = (~continental_now & beside_land & (ring <= reach)
+                             & ~new_ocean & ~arc)
+                if candidate.any():
+                    flat = np.flatnonzero(candidate.reshape(-1))
+                    order = flat[np.argsort(
+                        ring.reshape(-1)[flat], kind="stable")]
+                    cumulative = np.cumsum(cell_area.reshape(-1)[order])
+                    count = min(int(np.searchsorted(cumulative, budget_area)),
+                                len(order))
+                    if count < len(order):
+                        over = abs(float(cumulative[count]) - budget_area)
+                        under = abs(float(cumulative[count - 1]) - budget_area) \
+                            if count else budget_area
+                        if over < under:
+                            count += 1
+                    if count > 0:
+                        extruded.reshape(-1)[order[:count]] = True
+            if extruded.any():
+                # The new crust belongs to the continent it was squeezed out
+                # of: take plate, terrane and age from a continental neighbour.
+                n_kind = g.neighbors8(kind)
+                n_plate = g.neighbors8(plate)
+                pick = np.argmax(
+                    np.where(n_kind == CONTINENTAL, n_plate + 1, 0), axis=0)
+                take = lambda stack: np.take_along_axis(  # noqa: E731
+                    stack, pick[None], axis=0)[0]
+                kind[extruded] = CONTINENTAL
+                plate[extruded] = take(n_plate)[extruded]
+                terrane[extruded] = take(g.neighbors8(terrane))[extruded]
+                age[extruded] = take(g.neighbors8(age))[extruded]
+                thick[extruded] = escape_thickness
+                rift_progress[extruded] = 0.0
+                # A young belt standing a little proud of the crust it left.
+                elevation[extruded] = 240.0 + (escape_thickness - 34.0) * 62.0 + 220.0
+                collision = collision | extruded
+
         # Remove only the low-confidence fringe introduced by raster
         # resampling. The physical continental inventory may shrink where a
         # rift actually opens or two continents overlap, and it grows where an
@@ -1377,6 +1515,7 @@ class GeologicCycle:
             "hotspot_volcanism": int(plume_built.sum()),
             "juvenile_crust": int(juvenile.sum()),
             "continental_collision": int(collision.sum()),
+            "continental_escape": int(extruded.sum()),
             "terrane_suture": int(suture.sum()),
         }
 
@@ -1444,7 +1583,7 @@ class GeologicCycle:
         self._steer_motions(self.state.time_myr)
         self._advance_plate_seeds(dt)
         fields, events = self._transport(dt)
-        self._apply_sutures()
+        self._apply_sutures(dt)
         new_time = self.state.time_myr + dt
         if not FEEDBACK_MODELS[self.cfg.feedback_model]["steps"]:
             temperature, precipitation = self._climate(
@@ -1612,7 +1751,7 @@ class GeologicCycle:
         cumulative = {name: 0 for name in (
             "seafloor_spreading", "continental_rifting", "opened_rift", "subduction",
             "island_arc", "hotspot_volcanism", "juvenile_crust",
-            "continental_collision", "terrane_suture")}
+            "continental_collision", "continental_escape", "terrane_suture")}
 
         while self.state.time_myr < self.cfg.duration_myr - 1e-9:
             dt = min(self.cfg.step_myr,
@@ -2102,9 +2241,16 @@ def most_distinct_era_myr(history: GeologicHistory) -> float:
         return (1.0 - largest) + 0.05 * min(bodies, 8.0)
 
     # The assembled start is not a candidate: it is one continent by
-    # definition, and neither is anything before the breakup has run.
+    # definition, and neither is anything before the breakup has run. Nor is
+    # the look-ahead: those frames are the future the author asked to see
+    # beyond the present, so the present cannot default to one of them.
+    present_by = history.config.duration_myr - history.config.lookahead_myr
     candidates = [snapshot for snapshot in history.snapshots[1:]
-                  if snapshot.age_myr > history.config.breakup_end_myr * 0.5]
+                  if snapshot.age_myr > history.config.breakup_end_myr * 0.5
+                  and snapshot.age_myr <= present_by + 1e-6]
+    if not candidates:
+        candidates = [snapshot for snapshot in history.snapshots[1:]
+                      if snapshot.age_myr <= present_by + 1e-6]
     if not candidates:
         candidates = history.snapshots[1:]
     return float(max(candidates, key=distinctness).age_myr)
