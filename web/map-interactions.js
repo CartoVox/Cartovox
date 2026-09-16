@@ -292,7 +292,8 @@
       }
 
       function turnArmed() {
-        return Boolean(state.mapTurnArmed && wrap?.available?.());
+        return Boolean(
+          state.mapTurnArmed && turnableView() && wrap?.available?.());
       }
 
       /* Turn the sheet by a drag in screen pixels, then keep every overlay
@@ -336,16 +337,38 @@
         context.renderMapInteractionPoints?.(currentMapView());
       }
 
+      /* Which sheets may be turned. The catalogue decides, because it is
+         the thing that knows what a sheet is: an atlas plate carries a
+         frame, a border and lettering laid out for the meridian it was drawn
+         on, and re-drawing it about another tears all of that off. Only a
+         plain drawing of the simulated grid is offered the tool. */
+      function turnableView() {
+        return currentMapView()?.turnable === true;
+      }
+
+      const TURN_UNAVAILABLE = 'This sheet cannot be turned. Its frame, '
+        + 'borders and lettering were drawn for the meridian it opens at. '
+        + 'Terrain, climate, water and life maps can be turned.';
+
       /* The tool itself: armed, the map turns under a drag; disarmed, it
          pans. Disarming keeps whatever orientation was chosen -- putting a
          continent in the middle and then having it snap back would make the
          tool pointless. `1:1` is the way home. */
       function setTurnArmed(armed) {
-        const next = Boolean(armed) && Boolean(wrap?.available?.());
+        const allowed = turnableView() && Boolean(wrap?.available?.());
+        const next = Boolean(armed) && allowed;
         state.mapTurnArmed = next;
         const button = node('btn-turn-world');
-        button?.setAttribute?.('aria-pressed', String(next));
-        button?.classList?.toggle('active', next);
+        if (button) {
+          button.setAttribute?.('aria-pressed', String(next));
+          button.classList?.toggle('active', next);
+          const interaction = context.interactionState;
+          if (interaction?.setDisabled) {
+            interaction.setDisabled(button, !allowed, TURN_UNAVAILABLE);
+          } else if ('disabled' in button) {
+            button.disabled = !allowed;
+          }
+        }
         viewport()?.classList?.toggle('is-turning', next);
         if (next) wrap?.render?.();
         announceTurn();
@@ -356,6 +379,9 @@
          `turnTo` does: the caller here is a view render, which renders the
          overlays itself immediately afterwards. */
       function resetTurn() {
+        // A sheet that cannot be turned takes the tool away with it, rather
+        // than leaving an armed control over a map it must not touch.
+        setTurnArmed(state.mapTurnArmed && turnableView());
         if (!wrap?.available?.()) return 0;
         const applied = wrap.turn(0);
         announceTurn();
@@ -686,6 +712,7 @@
         setTurnArmed,
         toggleTurnArmed,
         turnArmed,
+        turnableView,
         resetTurn,
         isInitialized: () => initialized,
       });

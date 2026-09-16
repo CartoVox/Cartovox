@@ -1377,6 +1377,9 @@ const mapInteractionsDomain = window.AtlasMapInteractions.create({
   },
   mapGeometry: window.AtlasMapGeometry,
   mapWorkspace: window.AtlasMapWorkspace,
+  // A control that cannot act says why through the one channel that speaks
+  // for blocked controls, rather than a title ui-hints would swallow.
+  interactionState: window.AtlasInteractionState,
   escapeHtml,
   ResizeObserver: window.ResizeObserver,
   requestAnimationFrame: callback => window.requestAnimationFrame(callback),

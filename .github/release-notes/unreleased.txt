@@ -76,6 +76,22 @@ further fixes are still going in, and this file is the running record of what
   map detail is chosen from.
 - Switching the tool off keeps whatever orientation you chose; snapping back
   would make the tool pointless. **1:1** is the way home.
+- **Only the maps that can carry a turn are offered it**: terrain and
+  geology, climate and seasons, water and atmosphere, life and settlement.
+  An atlas plate, a cartography style and a finished projection product each
+  carry a frame, a border and lettering laid out for the meridian they open
+  at, and re-drawing one about another tears all of that off. Within the four
+  groups the same rule excludes the sheets that are several pictures on one
+  plate — the four globes, the seasonal panels, the legend key — and the
+  framed plates whose borders were the visible casualty. On anything else the
+  tool is greyed out and says why.
+- **Choosing a different projection no longer moves the map.** The meridian a
+  sheet is opened at is part of the view now, so it resets with the zoom and
+  the pan every time a sheet is shown. It used to survive, and only halfway:
+  on any projection the browser cannot tile, the new lens arrived at its own
+  meridian while the markers, routes and graticule stayed at the old one —
+  measured at seventy-nine degrees apart. A sheet already drawn at the right
+  meridian is also no longer fetched again for ever.
 
 ## Deciding how much of a planet your map is
 

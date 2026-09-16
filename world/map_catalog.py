@@ -54,8 +54,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # capability. Schema 6 added the capability shape, schema 5 split the
 # illustrated world into named/unlabelled durable products, and schema 4 added
 # `geo_frame`.
+# Schema 30 says of every view whether its central meridian can be moved.
 # Schema 29 adds the geological survey and its optional structural evidence.
-MAP_CATALOG_SCHEMA_VERSION = 29
+MAP_CATALOG_SCHEMA_VERSION = 30
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -103,6 +104,43 @@ MAP_GROUPS = (
         "description": "Additional projection products already rendered for this world.",
     },
 )
+
+#: The map groups whose sheets may have their central meridian moved.
+#:
+#: Turning a sheet re-draws it about a different meridian, so it means
+#: something only where the sheet is a plain drawing of the simulated grid.
+#: An atlas plate carries a frame, a border and lettering laid out for the
+#: sheet it was drawn on; a cartography sheet is a drawing language rather
+#: than a projection of the grid; a projections entry is already a finished
+#: product at its own meridian. Turning any of those tears the furniture off
+#: the map, so they are not offered it.
+TURNABLE_MAP_GROUPS = frozenset(
+    {"terrain", "climate", "water_air", "life_society"})
+
+
+def turnable_view(view: Mapping[str, Any]) -> bool:
+    """Can this sheet be re-drawn about a different central meridian?
+
+    The same test that decides whether the world's presentation projection
+    reaches a sheet at all -- a whole-world drawing, not framed to a window,
+    not already a projection product -- narrowed to the groups above. A sheet
+    no projection reaches cannot be re-projected about a new meridian either.
+    """
+    if view.get("group") not in TURNABLE_MAP_GROUPS:
+        return False
+    if str(view.get("layout") or "world-map") != "world-map":
+        return False
+    # Not `_projection_id`: by the time this runs the loop above has set it on
+    # every sheet the presentation projection reaches, which is the opposite
+    # of the set meant here. A pre-rendered projection product is excluded by
+    # its group and its layout already.
+    if view.get("id") == "vector_sheet":
+        return False
+    # A sheet framed to a window shows part of the world, so there is no
+    # meridian of its own to move.
+    framed = bool(view.get("_framed") or view.get("geo_frame"))
+    return not (framed and not view.get("dynamic"))
+
 
 MAP_EVIDENCE_CLASSES = (
     {
@@ -2002,6 +2040,9 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
             # dimensions already describe the 1x result that route will draw.
         view["resolution"] = capability
         view["projection"] = _projection_contract(view)
+        # Before the private keys below are dropped: the answer depends on
+        # them.
+        view["turnable"] = turnable_view(view)
         view["contract"] = _map_contract(view)
         view.pop("_source_file", None)
         view.pop("_source_is_dynamic", None)

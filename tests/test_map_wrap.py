@@ -269,7 +269,9 @@ def _interactions(script):
         removeEventListener() {{}}, matchMedia: () => ({{ matches: false }}) }};
       const state = {{ mapZoom: 1, mapPan: {{ x: 0, y: 0 }}, mapTurnArmed: false,
         isPanning: false, panStart: {{ x: 0, y: 0 }}, panPointerStart: {{ x: 0, y: 0 }},
-        mapCatalog: [], activeLayer: 'relief' }};
+        mapCatalog: [{{ id: 'relief', turnable: true, layout: 'world-map' }},
+                      {{ id: 'atlas_world', turnable: false, layout: 'atlas-plate' }}],
+        activeLayer: 'relief' }};
       const elements = {{ activeMapImg: doc.getElementById('active-map-img'),
         mapContainer: doc.getElementById('map-container'),
         mapMouseCoords: doc.getElementById('map-mouse-coords') }};
@@ -288,6 +290,11 @@ def _interactions(script):
         requestAnimationFrame: cb => cb(),
         syncMapOverlays: () => {{ syncs += 1; }},
         defaultMapMouseHint: () => 'Hover for coordinates',
+        interactionState: {{ setDisabled: (control, off, reason) => {{
+          control.disabled = Boolean(off);
+          if (off) control.attributes['data-disabled-reason'] = reason;
+          else delete control.attributes['data-disabled-reason'];
+        }} }},
       }});
       controller.init();
       const surface = doc.getElementById('map-viewport');
@@ -465,3 +472,47 @@ def test_changing_the_lens_puts_the_world_back_at_its_own_meridian():
     assert result["turned"] == -106
     assert result["afterLensChange"] == 0
     assert result["sameLensAgain"] == -30
+
+
+def test_the_tool_is_offered_only_for_sheets_that_can_carry_a_turn():
+    """Atlas plates, cartography styles and finished projection products all
+    carry a frame, a border or lettering laid out for the meridian they open
+    at. Turning one tears that off, so the tool is not offered for it -- and
+    it says why rather than simply refusing to work."""
+    result = _interactions("""
+      controller.setTurnArmed(true);
+      const onRelief = { armed: controller.turnArmed(),
+                         disabled: nodes['btn-turn-world'].disabled,
+                         explained: 'data-disabled-reason' in nodes['btn-turn-world'].attributes };
+      // Move to a sheet the catalogue says cannot be turned.
+      state.activeLayer = 'atlas_world';
+      controller.resetTurn();
+      const onAtlas = { armed: controller.turnArmed(),
+                        stateArmed: !!state.mapTurnArmed,
+                        disabled: nodes['btn-turn-world'].disabled,
+                        reason: (nodes['btn-turn-world'].attributes['data-disabled-reason'] || '').slice(0, 30) };
+      // Arming is refused there, and a drag pans instead of turning.
+      controller.setTurnArmed(true);
+      const refused = controller.turnArmed();
+      drag(100, 400);
+      const panned = { x: Math.round(state.mapPan.x),
+                       centre: Math.round(projection.centreLongitude()) };
+      // Back on a sheet that can, the tool is offered again.
+      state.activeLayer = 'relief';
+      controller.resetTurn();
+      const backOnRelief = { disabled: nodes['btn-turn-world'].disabled,
+                             canArm: controller.setTurnArmed(true) };
+      return { onRelief, onAtlas, refused, panned, backOnRelief };
+    """)
+    # A sheet that can be turned carries no reason it cannot.
+    assert result["onRelief"] == {"armed": True, "disabled": False,
+                                  "explained": False}
+    # Leaving a turnable sheet takes the tool away with it.
+    assert result["onAtlas"]["armed"] is False
+    assert result["onAtlas"]["stateArmed"] is False
+    assert result["onAtlas"]["disabled"] is True
+    assert result["onAtlas"]["reason"].startswith("This sheet cannot be turned")
+    # And it cannot be armed back on there.
+    assert result["refused"] is False
+    assert result["panned"] == {"x": 300, "centre": 0}
+    assert result["backOnRelief"] == {"disabled": False, "canArm": True}

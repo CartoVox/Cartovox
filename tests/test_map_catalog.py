@@ -198,7 +198,7 @@ class MapCatalogTests(unittest.TestCase):
                     handler.do_GET()
 
             self.assertEqual(captured["status"], 200)
-            self.assertEqual(captured["data"]["schema_version"], 29)
+            self.assertEqual(captured["data"]["schema_version"], 30)
             self.assertEqual(
                 captured["data"]["resolution_contract"]["supported_scales"],
                 [1, 2, 3, 4])
@@ -585,7 +585,7 @@ class MapCatalogTests(unittest.TestCase):
             relief = views["relief"]["resolution"]
             biomes = views["biomes"]["resolution"]
 
-            self.assertEqual(catalog["schema_version"], 29)
+            self.assertEqual(catalog["schema_version"], 30)
             self.assertEqual(relief["mode"], "saved_field_rerender")
             self.assertTrue(relief["selector"])
             self.assertEqual(relief["supported_scales"], [1, 2, 3, 4])
@@ -796,3 +796,60 @@ class ReliefScaleTests(unittest.TestCase):
             np.savez_compressed(os.path.join(world_dir, "world_data.npz"),
                                 land=np.ones((4, 4), bool))
             self.assertIsNone(_relief_scale(world_dir))
+
+
+class TurnableViewTests(unittest.TestCase):
+    """Which sheets may have their central meridian moved.
+
+    Turning a sheet re-draws it about a different meridian. That means
+    something only for a plain drawing of the simulated grid: an atlas plate,
+    a cartography style and a finished projection product all carry a frame,
+    a border or lettering laid out for the meridian they open at, and turning
+    one tears that furniture off the map.
+    """
+
+    def test_only_the_four_simulated_groups_may_be_turned(self):
+        from world.map_catalog import TURNABLE_MAP_GROUPS, turnable_view
+
+        self.assertEqual(TURNABLE_MAP_GROUPS,
+                         frozenset({"terrain", "climate", "water_air",
+                                    "life_society"}))
+        for group in TURNABLE_MAP_GROUPS:
+            self.assertTrue(turnable_view({"group": group, "id": "sheet"}),
+                            group)
+        for group in ("cartography", "atlas", "projections"):
+            self.assertFalse(turnable_view({"group": group, "id": "sheet"}),
+                             group)
+
+    def test_a_sheet_that_is_not_a_plain_whole_world_drawing_is_left_alone(self):
+        from world.map_catalog import turnable_view
+
+        base = {"group": "terrain", "id": "sheet"}
+        # A composite of four globes, a seasonal panel and a legend sheet are
+        # each several pictures on one plate, not one drawing of the world.
+        for layout in ("composite", "seasonal-panel", "legend-sheet",
+                       "atlas-plate", "projection"):
+            self.assertFalse(turnable_view({**base, "layout": layout}), layout)
+        # A framed plate carries the borders that break when it is turned.
+        self.assertFalse(turnable_view({**base, "_framed": True}))
+        self.assertFalse(turnable_view({**base, "geo_frame": [1, 2, 3, 4]}))
+        # A window on part of the world has no meridian of its own to move.
+        self.assertFalse(turnable_view({**base, "id": "vector_sheet"}))
+        self.assertTrue(turnable_view({**base, "layout": "world-map"}))
+
+    def test_every_built_catalogue_view_answers_the_question(self):
+        with tempfile.TemporaryDirectory() as world_dir:
+            _png(os.path.join(world_dir, "01_relief.png"))
+            catalog = build_map_catalog("world_turnable", world_dir)
+        views = catalog["views"]
+        self.assertTrue(views)
+        for view in views:
+            self.assertIn("turnable", view, view["id"])
+            self.assertIsInstance(view["turnable"], bool)
+        # No sheet outside the four groups is ever offered the tool.
+        for view in views:
+            if view.get("group") in ("cartography", "atlas", "projections"):
+                self.assertFalse(view["turnable"], view["id"])
+        # And the plainest sheet there is, is.
+        relief = next(v for v in views if v["id"] == "relief")
+        self.assertTrue(relief["turnable"])
