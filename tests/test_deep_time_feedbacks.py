@@ -46,11 +46,18 @@ def _digest(array) -> str:
 # and the area trim judges a cell against its own neighbourhood instead of
 # against the planet, which is what used to eat every island. Those are
 # changes to the geology itself, so every array below moves.
+#
+# Re-recorded a third time later on 2026-09-16, for the tester who saw
+# continents meet along their outlines and stop. Plates used to weld on the
+# step their suture was recorded; now a colliding pair keeps pushing for
+# `collision_weld_myr` first, and the crust the overlap's thickening does not
+# hold is squeezed out beside the collision instead of vanishing. Both change
+# where crust ends up, so every array below moves again.
 LEGACY_DIGESTS = {
-    "elevation": "898b7e3e0b124b01",
-    "temperature": "e3e11570a31036d2",
-    "precip": "5b7096d9a6588750",
-    "crust": "cde58f12f7a35ae4",
+    "elevation": "8e8eb65285656ea4",
+    "temperature": "9830c1fd787a9bca",
+    "precip": "8fe865c622069337",
+    "crust": "193e84546b03d834",
 }
 
 
@@ -64,7 +71,7 @@ def test_legacy_model_is_the_default_and_bit_identical_to_before():
     assert _digest(last.precipitation_mm) == LEGACY_DIGESTS["precip"]
     assert _digest(last.crust_kind) == LEGACY_DIGESTS["crust"]
     assert history.snapshots[-1].metrics["dry_land_fraction"] == pytest.approx(
-        0.263066, abs=1e-6)
+        0.262872, abs=1e-6)
     assert last.ice_thickness_m is None and last.sea_level_m == 0.0
     assert "ice_area_fraction" not in history.snapshots[-1].metrics
 

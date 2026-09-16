@@ -189,3 +189,35 @@ def test_a_blocked_control_reached_by_keyboard_is_told_why(page):
     page.focus("#btn-open-current-map")
     page.wait_for_timeout(SETTLE_MS)
     assert speaking(page) == {"hint": None, "reason": reason}
+
+
+def test_a_note_that_is_the_only_caption_in_its_label_folds_once_and_stays(page):
+    """`How did you get there? <span class="side-note">optional</span>`.
+
+    The tester report's labels carry their note as the label's only span. The
+    fold used to take that span for the label's caption and put the mark
+    inside the note itself -- and a note holding a button is content, so the
+    next scan unfolded it, the one after folded it again, and "optional"
+    flickered at the scan rate for as long as the dialog stood. Once folded,
+    nothing in the label may change again, and the mark sits beside the note,
+    not in it.
+    """
+    result = page.evaluate("""() => new Promise(resolve => {
+      const label = document.querySelector('label[for="report-steps"]');
+      const note = label.querySelector('.side-note');
+      let changes = 0;
+      const observer = new MutationObserver(records => { changes += records.length; });
+      observer.observe(label, {subtree: true, childList: true, attributes: true});
+      setTimeout(() => {
+        observer.disconnect();
+        resolve({
+          changes,
+          collapsed: note.classList.contains('hint-collapsed'),
+          markInsideNote: Boolean(note.querySelector('.hint-mark')),
+          markBesideNote: Boolean(label.querySelector(':scope > .hint-mark')),
+        });
+      }, 700);
+    })""")
+    assert result == {
+        "changes": 0, "collapsed": True,
+        "markInsideNote": False, "markBesideNote": True}

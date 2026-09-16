@@ -1493,6 +1493,8 @@ const firstRunTourDomain = window.CartoVoxFirstRunTour.create({
   document,
   window,
   storage: localStorage,
+  /* "Start my own world" on the last panel: the brief is where that begins. */
+  onOwnWorld: () => switchTab('explorer'),
 });
 
 const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
@@ -1922,6 +1924,11 @@ function setupDelegatedActions() {
         break;
       case 'restore-revision':
         restoreRevision(control.dataset.revisionId);
+        break;
+      case 'open-geologic-history':
+        switchTab('history');
+        geologicHistoryDomain.open(control.dataset.historyId).catch(error =>
+          announceInteraction?.('unavailable', error.message));
         break;
       case 'health-focus':
         focusHealthFinding(

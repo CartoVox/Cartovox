@@ -83,6 +83,9 @@ def list_geologic_histories(worlds_root: str) -> list[dict[str, Any]]:
             "id": history_id,
             "seed": config.get("seed"),
             "duration_myr": config.get("duration_myr"),
+            "lookahead_myr": config.get("lookahead_myr") or 0.0,
+            "height": config.get("height"),
+            "n_plates": config.get("n_plates"),
             "snapshot_count": len(manifest.get("snapshots") or []),
             "selected_age_myr": selected.get("selected_age_myr"),
             "modified_at": os.path.getmtime(
@@ -180,12 +183,17 @@ def post_history_run(worlds_root: str, _query: Query,
         seed = int(body.get("seed", 60613))
         height = max(48, min(180, int(body.get("height", 120))))
         duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
+        # Time past the present, on top of the past. The past keeps its own
+        # tempo -- breakup and convergence are timed from `duration` below --
+        # and the extension simply lets the cycle carry on closing.
+        lookahead = max(0.0, min(400.0, float(body.get("lookahead_myr", 0))))
+        total = duration + lookahead
         step = max(2.0, min(15.0, float(body.get("step_myr", 5))))
         snapshot_interval = max(
             step, min(100.0, float(body.get("snapshot_interval_myr", 20))))
-        if duration / step > 400:
+        if total / step > 400:
             raise ValueError("This run requests too many geological time steps")
-        if duration / snapshot_interval > 80:
+        if total / snapshot_interval > 80:
             raise ValueError("This run requests too many timeline snapshots")
         plates = max(3, min(36, int(body.get("n_plates", 12))))
         continent_fraction = max(
@@ -196,7 +204,7 @@ def post_history_run(worlds_root: str, _query: Query,
             0.05, min(50.0, float(body.get("orbital_distance_au", 1.0))))
         cfg = dataclasses.replace(
             CycleConfig(), seed=seed, width=height * 2, height=height,
-            duration_myr=duration, step_myr=step,
+            duration_myr=total, lookahead_myr=lookahead, step_myr=step,
             snapshot_interval_myr=snapshot_interval, n_plates=plates,
             continental_fraction=continent_fraction,
             star_luminosity_solar=star_luminosity,

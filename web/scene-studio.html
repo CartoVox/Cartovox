@@ -5,9 +5,9 @@
 <script src="render-lighting.js"></script>
 </head><body class="scene-page"><main>
 <header class="scene-header"><div><h1>Scenes and encounter maps</h1><p>Draw a room, settlement or encounter. No generated world needed.</p></div>
-<a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></header>
+<div class="btn-row"><a class="btn btn-primary" id="scene-back-world" hidden>Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note">Opening scene library…</p>
-<p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a></p>
+<p id="scene-filter" hidden><span></span> <a href="/scene-studio.html">Show all scenes</a> · <a id="scene-filter-back" href="/">Back to where you were</a></p>
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>

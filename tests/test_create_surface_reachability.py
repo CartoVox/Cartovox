@@ -266,6 +266,8 @@ BRIEF = {
 DEEP_TIME = {
     "history-seed": PERSISTENT,
     "history-duration": PERSISTENT,
+    "history-lookahead": PERSISTENT,
+    "history-saved": PERSISTENT,
     "history-resolution": PERSISTENT,
     "history-plates": PERSISTENT,
     "history-tectonic-tempo": PERSISTENT,
@@ -417,9 +419,12 @@ def test_brief_is_still_the_biggest_surface_in_create():
     and the numbers in docs/redesign/create-redesign-plan.md are stale.
     """
     controls = sum(len(_identified(_tab_markup(a, b))) for _n, a, b in TABS)
-    assert controls <= 132, (
+    assert controls <= 134, (
         f"Create now identifies {controls} controls; the plan was written "
         "against 96, plus two contract disclosures, the vocabulary "
+        "disclosure beside the thesis, the Deep Time look-ahead and the "
+        "saved-histories select (a tester could neither see past the "
+        "present nor reopen an earlier history), the vocabulary "
         "disclosure beside the thesis, the two deliberate "
         "celestial controls, the Create-wide reset, the Deep Time "
         "feedback model, the thesis example button, the draw-your-own "

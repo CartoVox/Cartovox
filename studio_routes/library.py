@@ -146,6 +146,19 @@ def get_build_record(world_id: str | None, world_dir: str | None,
     lineage = read_json(os.path.join(world_dir, "lineage.json"), None)
     import_report = read_json(
         os.path.join(world_dir, "terrain_import_recipe.json"), None)
+    # The history a world was promoted from, so the World tab can open it
+    # again and the time strip can scrub the right plates over this map
+    # rather than whichever history was run most recently.
+    history_id = next((
+        str(revision.get("metadata", {}).get("geologic_history_id"))
+        for revision in (manifest.get("revisions") or [])
+        if isinstance(revision, dict)
+        and isinstance(revision.get("metadata"), dict)
+        and revision["metadata"].get("geologic_history_id")), None)
+    foundation = read_json(
+        os.path.join(world_dir, "geologic_foundation.json"), None)
+    foundation_age = (foundation.get("selected_age_myr")
+                      if isinstance(foundation, dict) else None)
     interview = (import_report.get("interview")
                  if isinstance(import_report, dict) else None)
     return JsonResponse({
@@ -167,6 +180,10 @@ def get_build_record(world_id: str | None, world_dir: str | None,
             "geologic_foundation": bool(
                 saved_raw.get("geologic_foundation_path")),
         },
+        "geologic_history_id": history_id,
+        "geologic_foundation_age_myr": (
+            float(foundation_age)
+            if isinstance(foundation_age, (int, float)) else None),
         "atlas": {
             "plate_count": len(plate_files),
             "source_available": os.path.isfile(

@@ -359,7 +359,7 @@
     /* ========================================================= time strip */
     const time = {
       on: false, strip: null, overlay: null, frame: null, lanes: [], lane: 0, index: -1,
-      playing: false, timer: 0, loadedFor: null, nodes: {},
+      playing: false, timer: 0, loadedFor: null, nodes: {}, hasHistory: false,
     };
 
     async function loadTimeline() {
@@ -381,28 +381,61 @@
           });
         }
       } catch (_error) { /* no chronicle for this world */ }
+      /* The Deep Time lane is this world's own history -- the one it was
+         promoted from -- and nothing else. The newest history in the library
+         used to stand in for it, so a world that never went through Deep
+         Time showed whichever plates had been simulated last, over its own
+         map, and every world showed the same one. A world without a history
+         has no lane and says so. */
+      time.hasHistory = false;
       try {
-        const listResponse = await win.fetch('/api/geologic-histories');
-        const listData = await listResponse.json();
-        const histories = Array.isArray(listData.histories) ? listData.histories : [];
-        const latest = histories[0];
-        if (latest?.id) {
-          const response = await win.fetch(`/api/geologic-history/${encodeURIComponent(latest.id)}`);
-          const history = await response.json();
-          const snapshots = (history.snapshots || []).filter(row => row.frame_url);
-          if (snapshots.length) {
-            time.lanes.push({
-              id: 'deep-time', label: `Deep Time · ${history.name || history.label || latest.id}`, kind: 'frames',
-              steps: snapshots.map(row => ({
-                id: String(row.age_myr ?? row.index ?? ''),
-                title: row.label || row.title || `${Number(row.age_myr || 0).toFixed(0)} Myr ago`,
-                caption: row.age_myr != null ? `${Number(row.age_myr).toFixed(0)} million years before present` : '',
-                frameUrl: row.frame_url,
-              })),
-            });
+        const recordResponse = await win.fetch(`/api/worlds/${encodeURIComponent(id)}/build-record`);
+        const record = await recordResponse.json();
+        const historyId = record?.geologic_history_id;
+        if (historyId) {
+          const response = await win.fetch(`/api/geologic-history/${encodeURIComponent(historyId)}`);
+          if (response.ok) {
+            const history = await response.json();
+            const present = Number(history.selected_foundation?.selected_age_myr
+              ?? record.geologic_foundation_age_myr);
+            const snapshots = (history.snapshots || []).filter(row => row.frame_url);
+            if (snapshots.length) {
+              time.hasHistory = true;
+              time.lanes.push({
+                id: 'deep-time', label: 'Deep Time · this world’s plates', kind: 'frames',
+                steps: snapshots.map(row => deepTimeStep(row, present)),
+              });
+            }
           }
         }
       } catch (_error) { /* no saved deep-time history */ }
+    }
+
+    /* A history's clock runs from the first assembly, but the reader is
+       standing in the era the world was built from: everything is said
+       relative to that present, and the frames beyond it are the future. */
+    function deepTimeStep(row, presentAge) {
+      const age = Number(row.age_myr || 0);
+      const offset = Number.isFinite(presentAge) ? Math.round(age - presentAge) : null;
+      const phase = row.phase ? ` · ${row.phase}` : '';
+      let title, caption;
+      if (offset === null) {
+        title = `${Math.round(age)} Myr`;
+        caption = `${Math.round(age)} million years after the first assembly${phase}`;
+      } else if (offset === 0) {
+        title = 'The present';
+        caption = `The era this world was built from${phase}`;
+      } else if (offset < 0) {
+        title = `${-offset} Myr before`;
+        caption = `${-offset} million years before the present${phase}`;
+      } else {
+        title = `${offset} Myr ahead`;
+        caption = `${offset} million years after the present${phase}`;
+      }
+      return {
+        id: String(row.age_myr ?? row.index ?? ''), title, caption,
+        frameUrl: row.frame_url, present: offset === 0,
+      };
     }
 
     function ensureTimeline() {
@@ -478,7 +511,9 @@
       n.ticks.replaceChildren();
       if (!lane) {
         n.title.textContent = 'Nothing to scrub yet';
-        n.caption.textContent = 'Add eras in Write · Chronicle, or run a Deep Time history.';
+        n.caption.textContent = time.hasHistory
+          ? 'Add eras in Write · Chronicle to see events over the map.'
+          : 'Add eras in Write · Chronicle. This world was not built through Deep Time, so it has no plate history to scrub; a world promoted from an era shows its own plates here.';
         n.range.max = '0';
         n.range.disabled = true;
         n.legend.replaceChildren();
@@ -492,6 +527,7 @@
       n.range.value = String(time.index);
       lane.steps.forEach((step, index) => {
         const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': `${step.title}${step.caption ? ' · ' + step.caption : ''}` });
+        if (step.present) tick.classList.add('is-present');
         tick.style.left = `${lane.steps.length > 1 ? (index / (lane.steps.length - 1)) * 100 : 50}%`;
         const dot = make('i');
         const label = make('span', null, { text: step.title });
@@ -519,7 +555,11 @@
         time.frame.hidden = false;
         fitToPlate(time.frame);
         if (time.frame.getAttribute('src') !== step.frameUrl) time.frame.src = step.frameUrl;
-        n.legend.replaceChildren(make('span', 'map-timeline-note', { text: 'Geological frame drawn over the present-day map. Close the strip to return to the present.' }));
+        n.legend.replaceChildren(make('span', 'map-timeline-note', {
+          text: step.present
+            ? 'The plates this world was built from, drawn over its map. Frames to the right are its future.'
+            : 'Geological frame drawn over the present-day map. Close the strip to return to the present.',
+        }));
         return;
       }
       time.frame.hidden = true;

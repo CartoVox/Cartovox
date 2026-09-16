@@ -60,7 +60,7 @@
     'btn-export-ellipsus': 'Open a committed world before creating an Ellipsus transfer.',
     'btn-import-writing': 'Open a committed world before importing writing.',
     'btn-export-handbooks-zip': 'Open a committed world before exporting its atlas plates.',
-    'btn-run-history': 'Open a committed world before simulating Deep Time.',
+    'btn-run-history': 'The starting crust is still being prepared.',
     'btn-trash-empty': 'Move at least one world to Trash before emptying it.',
     'header-atlas-label-profile': 'Open a committed world before changing atlas lettering.',
     'le-apply-event': 'Open a committed world and complete the event fields first.',

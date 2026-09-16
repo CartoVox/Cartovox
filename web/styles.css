@@ -967,7 +967,21 @@ a { color: inherit; text-decoration: none; }
 .history-drawing-help { margin-top: 9px; color: var(--ink-3); font-size: 0.6875rem; }
 .history-drawing-help summary { width: fit-content; color: var(--ink-2); cursor: pointer; }
 .history-drawing-help p { margin-top: 7px; max-width: 85ch; line-height: 1.5; }
+.history-saved-field { display: flex; flex-direction: column; gap: 4px; min-width: 200px; font-size: 0.6875rem; color: var(--ink-3); }
+.history-saved-field.hidden { display: none; }
+.history-saved-field select { min-height: 32px; font-size: 0.75rem; }
+.history-relative { display: block; font-size: 0.6875rem; color: var(--ink-3); text-transform: none; letter-spacing: 0; }
+.build-record-history { margin: 8px 0 0; font-size: 0.75rem; line-height: 1.5; }
+.build-record-history .btn { margin: 4px 0; }
+.build-record-history-note { display: block; margin-top: 2px; font-size: 0.71875rem; line-height: 1.5; color: var(--ink-3); }
 .history-run { width: 100%; margin-top: 14px; }
+/* A run in progress is shown as one, not as a button that stopped working. */
+.history-run.is-busy { opacity: 1; cursor: progress; }
+.history-run.is-busy::before {
+  content: ''; width: 12px; height: 12px; flex: none; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: spin .8s linear infinite;
+}
 #history-run-status { display: block; margin-top: 8px; min-height: 18px; }
 .history-stage {
   min-width: 0;
@@ -6102,6 +6116,15 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   align-items: stretch;
   gap: 3px;
 }
+.health-raise { margin: 8px 0 0; font-size: 0.625rem; line-height: 1.5; color: var(--ink-3); }
+.health-check-why { margin-top: 4px; }
+.health-check-why > summary { cursor: pointer; font-size: 0.5625rem; color: var(--accent); list-style: none; }
+.health-check-why > summary::-webkit-details-marker { display: none; }
+.health-check-why > summary::before { content: '+ '; }
+.health-check-why[open] > summary::before { content: '− '; }
+.health-check-why dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 8px; margin: 5px 0 0; font-size: 0.5625rem; line-height: 1.4; }
+.health-check-why dt { color: var(--ink-3); white-space: nowrap; }
+.health-check-why dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .health-action {
   padding: 2px 5px;
   border: 0;
