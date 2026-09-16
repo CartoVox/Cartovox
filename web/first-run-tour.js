@@ -45,16 +45,12 @@
 
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
 
-    /* Every panel draws inside the same 240x120 box so the modal does not
-       resize as the reader moves through it. */
-    const FRAME = 'viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg"';
-
-    /* A real render, at twice the width the panel shows, in the same 2:1 box
-       as the drawings. Built by tools/build_tour_art.py from the plates in
-       docs/screenshots, so the art is regenerated rather than retouched. */
+    /* A real plate for every panel: four map renders and two captures of
+       the interface, built by tools/build_tour_art.py from docs/screenshots
+       so the art is regenerated rather than retouched. */
     function plate(name, alt) {
       return `<img class="tour-art tour-plate" src="tour/${name}.webp"
-                   width="760" height="380" decoding="async" alt="${alt}">`;
+                   width="960" height="840" decoding="async" alt="${alt}">`;
     }
 
     const PANELS = Object.freeze([
@@ -74,14 +70,8 @@
         text: 'Write a sentence or two about the story you want to tell, and '
           + 'name the peoples who live there. CartoVox reads it and steers the '
           + 'simulation toward worlds that could carry it.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="A written brief beside a quill">
-          <rect x="40" y="18" width="116" height="84" rx="5" class="art-page"/>
-          <path d="M54 38 H142 M54 50 H142 M54 62 H126 M54 74 H134 M54 86 H108"
-                class="art-rule"/>
-          <path d="M176 26 Q206 42 188 80 Q182 94 170 98" class="art-quill"/>
-          <path d="M170 98 L164 106" class="art-line"/>
-        </svg>`,
+        art: plate('brief',
+          'The brief: a world thesis and the cues CartoVox read from it'),
       },
       {
         id: 'seeds',
@@ -98,18 +88,8 @@
         text: 'A Sketch is a whole world in about half a minute; Quick is a '
           + 'minute and a half; Full is the production grid every published '
           + 'map is drawn from. A coarser world can be rebuilt finer later.',
-        art: `<svg ${FRAME} class="tour-art" role="img"
-                   aria-label="Three grids of increasing detail">
-          <rect x="16" y="34" width="56" height="52" rx="3" class="art-page"/>
-          <path d="M44 34 V86 M16 60 H72" class="art-rule"/>
-          <rect x="92" y="34" width="56" height="52" rx="3" class="art-page"/>
-          <path d="M106 34 V86 M120 34 V86 M134 34 V86 M92 47 H148 M92 60 H148 M92 73 H148"
-                class="art-rule"/>
-          <rect x="168" y="34" width="56" height="52" rx="3" class="art-page art-chosen"/>
-          <path d="M175 34 V86 M182 34 V86 M189 34 V86 M196 34 V86 M203 34 V86 M210 34 V86 M217 34 V86
-                   M168 41 H224 M168 48 H224 M168 55 H224 M168 62 H224 M168 69 H224 M168 76 H224"
-                class="art-line"/>
-        </svg>`,
+        art: plate('build',
+          'Simulation detail: Sketch, Quick and Full, each the same simulation'),
       },
       {
         id: 'draw',
@@ -181,7 +161,9 @@
               data-tour-go="${position}"
               aria-selected="${position === index}"
               aria-label="Panel ${position + 1} of ${PANELS.length}: ${
-                entry.title}"></button>`
+                entry.title}"><span class="tour-dot-n">${
+                String(position + 1).padStart(2, '0')}</span><span class="tour-dot-t">${
+                entry.title}</span></button>`
           )).join('');
         }
       }

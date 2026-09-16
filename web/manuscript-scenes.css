@@ -5,7 +5,7 @@
 .manuscript-scene-rule { color: var(--ink-3); letter-spacing: 0.4em; font-family: var(--serif); }
 .manuscript-scene-label { border: 1px solid transparent; border-radius: var(--r-pill); padding: 2px 10px; background: transparent; color: var(--ink-3); font: 600 0.7rem/1.4 var(--sans); letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer; }
 .manuscript-scene-label:hover { color: var(--accent); border-color: var(--line); }
-.manuscript-prose .ProseMirror-selectednode.manuscript-scene-break { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.manuscript-prose .ProseMirror-selectednode.manuscript-scene-break { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 0; }
 .manuscript-scene-ornament { margin: 1.4em 0; text-align: center; color: var(--ink-3); letter-spacing: 0.4em; }
 
 /* Chapter panel: scene list and the selected scene's details. */

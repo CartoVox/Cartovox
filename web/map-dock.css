@@ -41,7 +41,7 @@
 #app #tab-studio .map-dock {
   justify-self: end; min-width: 0; max-width: 100%; pointer-events: auto;
   background: var(--dock-surface); border: 1px solid var(--dock-line-strong);
-  position: relative; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.24); backdrop-filter: blur(16px);
+  position: relative; border-radius: 0; box-shadow: 0 8px 24px rgba(0,0,0,.24); backdrop-filter: blur(16px);
 }
 #app #tab-studio .map-dock-actions { display: flex; align-items: center; justify-content: space-between; padding: 4px; gap: 8px; }
 #app #tab-studio .map-dock .map-hud-view,
@@ -65,13 +65,13 @@
 #app #tab-studio .map-dock #map-resolution-explanation:not([hidden]) {
   position: absolute; inset: auto 0 calc(100% + 8px) auto; transform: none;
   width: min(380px, calc(100vw - 32px)); box-sizing: border-box; max-height: 55vh; overflow: auto;
-  padding: 12px; border: 1px solid var(--dock-line-strong); border-radius: 10px;
+  padding: 12px; border: 1px solid var(--dock-line-strong); border-radius: 0;
   background: var(--dock-surface); color: var(--dock-ink-2); font: .75rem/1.5 var(--sans);
 }
 #app #tab-studio .map-dock-menu { position: relative; }
 #app #tab-studio .map-dock-trigger {
   display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer;
-  min-height: 32px; padding: 0 10px; border-radius: 6px;
+  min-height: 32px; padding: 0 10px; border-radius: 0;
   font: 600 .75rem/1 var(--sans); color: var(--dock-ink-2);
 }
 #app #tab-studio .map-dock-trigger::-webkit-details-marker { display: none; }
@@ -83,7 +83,7 @@
   position: absolute; bottom: calc(100% + 14px); right: 0; z-index: 20;
   width: 300px; max-height: min(58vh, 460px); overflow: auto; box-sizing: border-box;
   display: grid; gap: 12px; padding: 16px; border: 1px solid var(--dock-line-strong);
-  border-radius: 12px; background: var(--dock-surface); color: var(--dock-ink);
+  border-radius: 0; background: var(--dock-surface); color: var(--dock-ink);
   box-shadow: 0 12px 32px rgba(0,0,0,.3); backdrop-filter: blur(16px);
 }
 #app #tab-studio #map-view-menu > .map-dock-popover { left: 0; right: auto; }
@@ -101,7 +101,7 @@
 #app #tab-studio .map-dock-popover .map-detail-control > #map-detail-select {
   min-width: 125px; max-width: 160px; min-height: 34px; width: auto;
   font-size: .75rem; padding: 0 23px 0 9px; border: 1px solid var(--dock-line-strong);
-  border-radius: 6px; color: var(--dock-ink); background-color: var(--dock-bg-hover);
+  border-radius: 0; color: var(--dock-ink); background-color: var(--dock-bg-hover);
 }
 #app #tab-studio .map-dock-popover .map-appearance-control { gap: 8px; max-width: none; }
 #app #tab-studio .map-dock-popover .map-style-swatches { display: none; }

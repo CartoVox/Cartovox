@@ -64,18 +64,18 @@
 /* Lenses: soft tints under the prose so the text stays readable. */
 .ms-lens-menu { position: relative; font: 12px/1.4 var(--sans); }
 .ms-lens-menu summary { cursor: pointer; padding: 7px; white-space: nowrap; }
-.ms-lens-menu > div { position: absolute; left: 0; top: 100%; z-index: 25; display: grid; min-width: 170px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg-raised); box-shadow: var(--shadow-2); }
+.ms-lens-menu > div { position: absolute; left: 0; top: 100%; z-index: 25; display: grid; min-width: 170px; padding: 8px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-raised); box-shadow: var(--shadow-2); }
 .ms-lens-menu input { margin-right: 6px; }
 .ms-lens-menu label { display: flex; align-items: center; padding: 6px 8px; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .ms-lens-menu.active summary { color: var(--accent); }
-.ms-lens-rhythm { border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ms-lens-rhythm { border-radius: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .ms-tier-0 { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .ms-tier-1 { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .ms-tier-2 { background: color-mix(in srgb, var(--accent) 26%, transparent); }
 .ms-tier-3 { background: color-mix(in srgb, var(--accent) 38%, transparent); }
 .ms-tier-4 { background: color-mix(in srgb, var(--accent) 52%, transparent); }
 .ms-tier-5 { background: color-mix(in srgb, var(--accent) 68%, transparent); }
-.ms-lens-dialogue { background: color-mix(in srgb, var(--info) 18%, transparent); border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ms-lens-dialogue { background: color-mix(in srgb, var(--info) 18%, transparent); border-radius: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .ms-lens-overused { text-decoration: underline wavy var(--danger); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.ms-lens-tag { background: color-mix(in srgb, var(--ok) 30%, transparent); border-radius: 3px; }
+.ms-lens-tag { background: color-mix(in srgb, var(--ok) 30%, transparent); border-radius: 0; }
 .ms-lens-tag-plain { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 60%, transparent); }

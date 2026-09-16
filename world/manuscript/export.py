@@ -114,7 +114,7 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
     style = manifest["style"]
     pages = list(pages)
     font = DOCX_FONTS[style["font"]]
-    heading_font = {"display": "Cinzel", "serif": font, "sans": "Inter"}[style["heading_font"]]
+    heading_font = {"display": "Cinzel", "serif": font, "sans": "Archivo"}[style["heading_font"]]
     # CSS pixels become Word half-points; Word line spacing uses 240ths.
     font_size = round(style["font_size"] * 1.5)
     line_spacing = round(float(style["line_height"]) * 240)

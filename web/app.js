@@ -4166,9 +4166,11 @@ function goToCapabilityTask(taskId) {
 }
 
 function setupCapabilityTour() {
-  try {
-    capabilityTour.requested = localStorage.getItem(CAPABILITY_TOUR_KEY) !== 'true';
-  } catch (_error) { capabilityTour.requested = true; }
+  // The guided tour is summoned from Help, never floated over a first
+  // session: the welcome sheet explains what CartoVox is, and a second card
+  // in the corner was the most generic thing on the screen. The dismissal
+  // key keeps its meaning (a tour the reader closed stays closed).
+  capabilityTour.requested = false;
 
   document.getElementById('capability-tour-dismiss')
     ?.addEventListener('click', dismissCapabilityTour);

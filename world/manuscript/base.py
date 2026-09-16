@@ -81,7 +81,7 @@ PAGE_MARGINS_TWIPS = {"narrow": 720, "normal": 1080, "wide": 1440}
 DOCX_FONTS = {
     "georgia": "Georgia", "palatino": "Palatino Linotype",
     "baskerville": "Baskerville", "times": "Times New Roman",
-    "charter": "Charter", "inter": "Inter", "mono": "Courier Prime",
+    "charter": "Charter", "inter": "Archivo", "mono": "Courier Prime",
 }
 EXPORT_FORMATS = ("docx", "markdown", "scrivener", "html", "epub")
 EXPORT_DIR = os.path.join("renders", "manuscript")

@@ -79,8 +79,21 @@
         return;
       }
 
+      // The newest generation wears a stamp, and every card says when it was
+      // generated in the device's own clock, so a shelf of worlds reads in order.
+      const newestCreated = Math.max(0, ...worlds
+        .filter(w => !['generating', 'editing', 'interrupted', 'failed', 'incomplete'].includes(w.project_status))
+        .map(w => Number(w.created_at) || 0));
+      const generatedAt = w => {
+        const stamp = Number(w.created_at) || 0;
+        if (!stamp) return '';
+        try {
+          return new Date(stamp * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+        } catch (_error) { return new Date(stamp * 1000).toLocaleString(); }
+      };
       elements.archiveGrid.innerHTML = worlds.map(w => {
         const stats = w.stats || {};
+        const isNewest = newestCreated > 0 && Number(w.created_at) === newestCreated;
         const encodedWorldId = encodeURIComponent(w.id);
         const worldId = escapeHtml(w.id);
         // The card shows the world as its own presentation shows it, without
@@ -125,7 +138,7 @@
             </div>
             <div class="card-body">
               <div class="card-title-row">
-                <h3 class="card-title">${escapeHtml(w.name)}</h3>
+                <h3 class="card-title">${escapeHtml(w.name)}${isNewest ? ' <span class="card-new" title="The most recently generated world">New</span>' : ''}</h3>
                 ${w.seed === null || w.seed === undefined ? ''
                   : `<span class="card-sub">#${escapeHtml(w.seed)}</span>`}
               </div>
@@ -135,6 +148,7 @@
                   'million-area-km2', stats.total_land_mkm2, 2))}
                 ${context.figure(revisionLabel, context.value(revisionValue))}
                 ${context.figure('Status', statusLabel)}
+                ${generatedAt(w) ? context.figure('Generated', generatedAt(w)) : ''}
               </div>
               <div class="card-actions">
                 ${pending ? '<button class="btn btn-primary" disabled>Unavailable until committed</button>'

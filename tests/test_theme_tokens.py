@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 STYLES = (WEB / "styles.css").read_text(encoding="utf-8")
 CHROME_SHEETS = ("styles.css", "dashboard-shell.css", "creation-checklist.css",
-                 "generation-dock.css", "settings-help.css")
+                 "generation-dock.css", "settings-help.css", "survey-sheet.css")
 
 #: Files that may declare a custom property. A token can be introduced by a
 #: stylesheet, by the inline theme bootstrap in index.html, or at runtime by

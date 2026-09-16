@@ -130,21 +130,22 @@ esbuild. `tools/atlas-editor/NOTICE.txt` records the same attribution.
 
 | Font | Role | Licence | Where |
 |---|---|---|---|
-| Inter (variable) | Interface type | SIL OFL 1.1 | `web/vendor/fonts/Inter-Variable.ttf` |
+| Archivo (variable, roman and italic) | Interface type | SIL OFL 1.1 | `web/vendor/fonts/Archivo-*.ttf` |
+| DM Mono (Regular and Medium) | Figures, coordinates and folios | SIL OFL 1.1 | `web/vendor/fonts/DMMono-*.ttf` |
 | Newsreader (variable, roman and italic) | Editorial serif | SIL OFL 1.1 | `web/vendor/fonts/Newsreader-*.ttf` |
 | Cinzel (variable) | Display and wordmark | SIL OFL 1.1 | `web/vendor/fonts/Cinzel-Variable.ttf` |
 
-All four TrueType files are the unmodified variable fonts distributed by the
+All seven TrueType files are the unmodified fonts distributed by the
 [Google Fonts repository](https://github.com/google/fonts). Beside each sits a
 WOFF2 conversion of the same file (identical outlines, axes and name table;
 a Modified Version under the OFL only in format), which the dashboard loads
 first. The complete, family-specific OFL 1.1 texts ship beside them as
-`OFL-Inter.txt`, `OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with
+`OFL-Archivo.txt`, `OFL-DMMono.txt`, `OFL-Newsreader.txt`, and `OFL-Cinzel.txt`, together with
 source URLs and SHA-256 hashes for both forms in `web/vendor/fonts/README.md`.
 
 ### 5.1 SIL Open Font License 1.1 — notice
 
-The OFL 1.1 requires that the following be preserved. The full text is in the three
+The OFL 1.1 requires that the following be preserved. The full text is in the four
 `OFL-*.txt` files named above.
 
 > **PREAMBLE.** The goals of the Open Font License (OFL) are to stimulate worldwide
@@ -256,7 +257,7 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | Apache-2.0 | OpenCV, ColorBrewer schemes | `_internal/cv2/LICENSE.txt` |
 | MPL-2.0 | certifi | `_internal/certifi/LICENSE` |
 | PSF-2.0 | CPython | `_internal/` Python licence |
-| SIL OFL 1.1 | Inter, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
+| SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
 | **GPL-3.0-only** | **PyQt6, PyQt6-WebEngine, Qt 6 (Linux builds only)** | `_internal/PyQt6/Qt6/` |

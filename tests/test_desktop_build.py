@@ -610,15 +610,22 @@ def test_release_workflow_builds_linux_and_uses_versioned_notes():
     assert "_internal\\web\\vendor\\three.min.js" in workflow
     assert "_internal\\web\\vendor\\marked.min.js" in workflow
     for name in (
-        "Inter-Variable.ttf",
+        "Archivo-Variable.ttf",
+        "Archivo-Italic-Variable.ttf",
+        "DMMono-Regular.ttf",
+        "DMMono-Medium.ttf",
         "Newsreader-Variable.ttf",
         "Newsreader-Italic-Variable.ttf",
         "Cinzel-Variable.ttf",
-        "Inter-Variable.woff2",
+        "Archivo-Variable.woff2",
+        "Archivo-Italic-Variable.woff2",
+        "DMMono-Regular.woff2",
+        "DMMono-Medium.woff2",
         "Newsreader-Variable.woff2",
         "Newsreader-Italic-Variable.woff2",
         "Cinzel-Variable.woff2",
-        "OFL-Inter.txt",
+        "OFL-Archivo.txt",
+        "OFL-DMMono.txt",
         "OFL-Newsreader.txt",
         "OFL-Cinzel.txt",
     ):

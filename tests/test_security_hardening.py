@@ -439,10 +439,14 @@ class OfflineAssetTests(unittest.TestCase):
         styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
         self.assertIn("--display: 'Cinzel'", styles)
         self.assertIn("Georgia, serif", styles)
-        self.assertIn("--sans: 'Inter'", styles)
+        self.assertIn("--sans: 'Archivo'", styles)
+        self.assertIn("--mono: 'DM Mono'", styles)
         self.assertIn("sans-serif", styles)
         expected_fonts = {
-            "Inter-Variable.ttf": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031",
+            "Archivo-Variable.ttf": "0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053",
+            "Archivo-Italic-Variable.ttf": "305d13b4eb80e62f7d517f78d7c045250d977552a420f2dbed906f314e761305",
+            "DMMono-Regular.ttf": "55b4c98f123daebb3ed27947ba47b2af00554fc6284d639a540bcef5e6258ad2",
+            "DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
             "Newsreader-Variable.ttf": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1",
             "Newsreader-Italic-Variable.ttf": "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792",
             "Cinzel-Variable.ttf": "f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34",
@@ -450,7 +454,10 @@ class OfflineAssetTests(unittest.TestCase):
         # WOFF2 conversions of the same files: every glyph and axis, less
         # than half the bytes. They are what the browser actually loads.
         expected_woff2 = {
-            "Inter-Variable.woff2": "35e2ad0a8572099e74b390e1f7ba31ee5d1d8393e88418dc2ca8dae3b12abf39",
+            "Archivo-Variable.woff2": "10c694254a982f70386c6d61b9a920722fd84dd360ac7901bb9ebef5fc3ae22e",
+            "Archivo-Italic-Variable.woff2": "9f986e0815275e2f17d092d4fec8090e6fd291bec4e49a1f6c3d30f64ebde906",
+            "DMMono-Regular.woff2": "4d52272fd942b5230dfe349211200a619b4efa2e57cc099c22f6e66ec033a38c",
+            "DMMono-Medium.woff2": "238a4100d55a9e02e56c8e349db5a9b38cd1a25f681bf9e9e114a2c771a30400",
             "Newsreader-Variable.woff2": "8fd11a940a645467c2adc6504eaa693de9fbfe744cb9db1577edfe1f52db2144",
             "Newsreader-Italic-Variable.woff2": "bd937fed3e78cf14a0d583e4c5dfb22e0a9954e752628ffee36b178dd36583f5",
             "Cinzel-Variable.woff2": "e89c74f119ede3ebc752d35d77b8551f558cf9c88755c9a11a7a49d8f3714d73",
@@ -467,7 +474,7 @@ class OfflineAssetTests(unittest.TestCase):
             stem = name.removesuffix(".woff2")
             # WOFF2 is offered first; the TrueType original is the fallback.
             self.assertLess(styles.index(f"{stem}.woff2"), styles.index(f"{stem}.ttf"))
-        for family in ("Inter", "Newsreader", "Cinzel"):
+        for family in ("Archivo", "DMMono", "Newsreader", "Cinzel"):
             license_text = (font_dir / f"OFL-{family}.txt").read_text(encoding="utf-8")
             self.assertIn("SIL OPEN FONT LICENSE Version 1.1", license_text)
         font_sources = re.findall(r"@font-face\s*\{.*?url\(['\"]?([^)'\"]+)", styles, re.S)
