@@ -1,4 +1,8 @@
-Upcoming — in development
+CartoVox 0.8.4 — in development
+
+Everything implemented after 0.8.3, kept current as work lands. Not released:
+further fixes are still going in, and this file is the running record of what
+0.8.4 will contain.
 
 ## Your map's own rivers, in the world built on it
 
@@ -321,6 +325,14 @@ Upcoming — in development
 - **Settings › Appearance › Explanations** overrides it in either direction:
   always show them, always fold them, or let CartoVox decide. Changing it moves
   the page you are looking at, not the next launch.
+- **A button you cannot press now tells you why, not what it does.** Once an
+  explanation had folded onto a control it covered the reason the control was
+  unavailable, so hovering a blocked button said "Scored previews · no world is
+  saved" rather than "Describe a world first." The explanation now stands down
+  while there is a reason to give, and comes back when the button does.
+- That answer arrives even when the pointer is already resting on the button as
+  it becomes unavailable — a run starting, a selection emptying — and it can be
+  reached by keyboard, not only by hover.
 
 ## A finished world to look at, before you build one
 
@@ -429,3 +441,30 @@ Upcoming — in development
 - **Tooltips that change as you work now say what is true.** A hint was read
   once and then kept for the rest of the session, so a control whose meaning
   had moved on went on explaining what it meant when the page first loaded.
+
+
+## Fixes along the way
+
+- **The action row at the foot of a scene no longer covers the drawing.** It
+  was pinned to the bottom of its column, so whenever the column grew taller
+  than the window it floated up over the last inches of the canvas. Anything
+  under it could not be clicked — a resize handle there simply did nothing,
+  with no message to say why. The column now lays its rows out so each owns its
+  own band, checked at three widths and four window heights.
+- **A finished map no longer reads as unsaved the moment you open it.** Render
+  Studio compared the composition on screen against the one on disk using a
+  setting that was written in two different shapes, so they could never match:
+  every sheet was marked unsaved on opening, wrote a fresh revision, and then
+  warned about unsaved work when the page was reloaded.
+- **Large renders take about a fifth of the memory to view.** Compositing an 8K
+  bundle peaked near 5 GB because every layer was expanded whole; it now works
+  down the sheet a band of rows at a time and peaks under 1 GB. The picture is
+  unchanged, to the byte.
+- **The Atlas is called the Atlas again.** The rename to CartoVox reached the
+  tab that holds illustrated plates, which names the publication the app draws
+  rather than the app. Its own name is back, in the tab, the gallery and the
+  messages that point at it.
+- **Two manuscript saves in the same second keep their order.** A history stamp
+  read the clock twice and built its seconds and its milliseconds from
+  different readings, so a save landing on the boundary was stamped as the
+  start of a second rather than its end, and sorted before its own past.
