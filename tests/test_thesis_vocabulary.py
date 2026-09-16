@@ -339,3 +339,155 @@ def test_every_option_of_these_controls_builds_a_different_world(field, values):
                    for value in compiled}.values() if len(values) > 1]
     assert duplicates == [], (
         f"{field}: these options compile to the same world: {duplicates}")
+
+
+# --- a recognised phrase that loses its control still says so ---------------
+#
+# A tester wrote "permafrost and tundra cover the north continent", saw only
+# permafrost quoted back, and reasonably concluded tundra was not in the
+# vocabulary. It is. Both words sit in the same phrase family and ask the
+# same control for the same value, so the second one is dropped. Dropping it
+# in silence is indistinguishable from not knowing the word, which teaches
+# authors to stop using words that work.
+
+
+def test_a_synonym_that_agrees_is_reported_rather_than_dropped():
+    reading = B.read_thesis("permafrost and tundra cover the north continent")
+    cue = [row for row in reading["cues"] if row["field"] == "climate.temperature"]
+    assert len(cue) == 1 and cue[0]["evidence"] == "permafrost"
+    echoes = {row["evidence"]: row for row in reading["echoes"]}
+    assert "tundra" in echoes, "tundra was understood and must be reported"
+    assert echoes["tundra"]["same"] is True
+    assert "permafrost" in echoes["tundra"]["note"]
+
+
+def test_a_second_phrase_that_disagrees_is_reported_as_a_clash():
+    reading = B.read_thesis("a cold world of warm southern shores")
+    echoes = {row["evidence"]: row for row in reading["echoes"]}
+    assert "warm" in echoes and echoes["warm"]["same"] is False
+    assert "cold" in echoes["warm"]["note"]
+
+
+def test_repeating_the_same_word_is_not_reported_back():
+    """An echo names a different word. Quoting "cold" against "cold" is noise."""
+    assert B.read_thesis("a cold world. a cold world.")["echoes"] == []
+
+
+def test_the_earliest_phrase_still_wins_its_control():
+    """Reporting the losers must not change which phrase won."""
+    for thesis, expected in [
+        ("a cold world of warm southern shores", "cold"),
+        ("warm shores below a cold interior", "warm"),
+    ]:
+        cue = [row for row in B.read_thesis(thesis)["cues"]
+               if row["field"] == "climate.temperature"]
+        assert cue and cue[0]["evidence"] == expected, thesis
+
+
+def test_every_echo_carries_the_text_the_reader_needs():
+    reading = B.read_thesis(
+        "ice ages and glaciers grip a frozen tundra of permafrost")
+    assert reading["echoes"], "expected the synonyms to be reported"
+    for echo in reading["echoes"]:
+        assert echo["evidence"] and echo["agrees_with"]
+        assert echo["evidence"] != echo["agrees_with"]
+        assert echo["note"].strip()
+        assert echo["kind"] == "echo"
+
+
+# --- the vocabulary describes itself ---------------------------------------
+#
+# The phrases were undiscoverable: no doc listed them and the app never
+# showed them, so authors mapped the table by feeding the reading isolated
+# sentences. `vocabulary()` prints the tables that implement the reading, so
+# a published list cannot drift from the behaviour.
+
+
+def test_vocabulary_covers_every_table_entry():
+    published = B.vocabulary()
+    assert published["counts"]["brief"] == len(B.THESIS_CUES)
+    assert published["counts"]["planet"] == len(B.THESIS_PLANET_CUES)
+    assert published["counts"]["settings"] == len(B.THESIS_SETTING_CUES)
+    assert published["counts"]["unsupported"] == len(B.THESIS_UNSUPPORTED)
+
+
+def test_published_phrases_carry_no_regex():
+    """An author reads these. A stray \\b or (?: is a broken promise."""
+    leaked = []
+    for channel in ("brief", "planet", "settings", "unsupported"):
+        for row in B.vocabulary()[channel]:
+            for phrase in row["phrases"]:
+                if any(token in phrase for token in ("\\", "?:", "|", "*", "+", "?")):
+                    leaked.append((channel, phrase))
+                if phrase.count("(") != phrase.count(")"):
+                    leaked.append((channel, phrase))
+    assert leaked == [], f"raw regex reached the published list: {leaked}"
+
+
+def test_every_published_phrase_is_actually_recognised():
+    """The list must be true: a phrase it advertises has to fire the reading.
+
+    Phrases carrying a placeholder are skipped — "glaciat…" stands for a
+    family of endings and "(s)" for an optional letter, so neither is a
+    literal an author types verbatim.
+    """
+    misses = []
+    for row in B.vocabulary()["brief"]:
+        for phrase in row["phrases"]:
+            if any(token in phrase for token in ("…", "(", ")", "[", "]")):
+                continue
+            reading = B.read_thesis(phrase)
+            fields = {cue["field"] for cue in reading["cues"]}
+            if row["sets"] not in fields:
+                misses.append((phrase, row["sets"]))
+    assert misses == [], f"advertised but not recognised: {misses}"
+
+
+def test_vocabulary_explains_the_one_control_one_request_rule():
+    notes = " ".join(B.vocabulary()["notes"]).lower()
+    assert "written first" in notes, "the rule that confused a tester must be stated"
+
+
+# --- an exact realm count gets an answer, not silence -----------------------
+#
+# A tester tried "divided into 6 warring realms", "6 territories" and "Six
+# regions" and got nothing back from any of them. Nothing back is the worst
+# answer: it cannot be told apart from a typo, so they kept rewording. The
+# count genuinely is not targetable — realms grow from finished geography,
+# after the seed search that counts continents — and saying that points them
+# at Peoples density, which is the control that does move it.
+
+
+@pytest.mark.parametrize("thesis", [
+    "the world is divided into 6 warring realms",
+    "6 territories",
+    "Six regions",
+    "four rival nations share the coast",
+    "twelve kingdoms",
+])
+def test_an_exact_realm_count_is_answered(thesis):
+    notes = " ".join(B.read_thesis(thesis)["unsupported"])
+    assert "exact number of realms" in notes, thesis
+    assert "density" in notes, "the answer must name the control that does work"
+
+
+@pytest.mark.parametrize("thesis", [
+    "one great continent",
+    "a world of three continents",
+    "three great rivers run to the sea",
+    "two moons hang over the world",
+    "five cities on the coast",
+])
+def test_counting_other_things_is_not_mistaken_for_realms(thesis):
+    notes = " ".join(B.read_thesis(thesis)["unsupported"])
+    assert "exact number of realms" not in notes, thesis
+
+
+def test_a_continent_count_still_reads_beside_a_realm_count():
+    """Two counts in one sentence: one is a check, the other is a limit."""
+    reading = B.read_thesis(
+        "a world of six continents divided into 6 warring realms")
+    assert any(cue["field"] == "must_have.continent_count"
+               for cue in reading["cues"])
+    assert any("exact number of realms" in note
+               for note in reading["unsupported"])

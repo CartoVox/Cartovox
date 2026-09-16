@@ -183,8 +183,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # bound PDF atlas gained its download link, 162 before the settlement
     # studio gained its virtual-tabletop export, 163 before the oblique camera.
     # The camera's GET is not here: it arrives as an image source on a map
-    # catalog entry rather than as a literal fetch.
-    assert len(actions) == 164
+    # catalog entry rather than as a literal fetch. 164 before the thesis
+    # vocabulary gained its GET, which prints the phrase tables the reading
+    # is built from so authors stop reverse engineering them.
+    assert len(actions) == 165
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {

@@ -1357,7 +1357,14 @@
                  story and unsupported conditions remain author review. -->
             <div class="brief-thesis-tools">
               <button type="button" id="btn-brief-example" class="text-btn">Use an example thesis</button>
+              <button type="button" id="btn-brief-vocabulary" class="text-btn"
+                      aria-expanded="false" aria-controls="brief-vocabulary">Which words does it know?</button>
             </div>
+            <!-- The vocabulary is a table in the source, so it can print
+                 itself. Authors were reverse engineering it by feeding the
+                 reading isolated sentences, which is a reasonable thing to
+                 do and an unreasonable thing to require. -->
+            <div id="brief-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
             <div id="brief-thesis-reading" class="thesis-reading" aria-live="polite"></div>
             <label class="brief-field">
               <span>Story frame</span>

@@ -233,6 +233,7 @@ offline.
 | Document | What is in it |
 | --- | --- |
 | [manual](docs/reference/manual.md) | Every feature, in the order the simulation produces it |
+| [thesis](docs/reference/thesis.md) | Writing a brief: what the reading understands, and where the numbers go |
 | [installing](docs/reference/installing.md) | Source installs, the desktop shell, build requirements |
 | [simulation](docs/reference/simulation.md) | Command line, import, planet and climate control, tuning, provenance |
 | [outputs](docs/reference/outputs.md) | Files, names, lore editing, Obsidian, the manuscript, version control |

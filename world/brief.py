@@ -171,6 +171,13 @@ THESIS_CUES = (
     (r"\b(warm|hot|sultry|sun-?scorched|balmy|tropic heat|sweltering|"
      r"baking|torrid)\b",
      "climate.temperature", "warm", "a warm world"),
+    # The default value had no phrase, so the most ordinary way to describe a
+    # climate — "one temperate world" — read as nothing at all. A cue that
+    # lands on a control already holding that value reports "set", which
+    # tells the author they were understood; silence does not.
+    (r"\b(temperate|mild climate|moderate climate|neither hot nor cold|"
+     r"earth-?like climate|seasons like our own)\b",
+     "climate.temperature", "temperate", "a temperate world"),
     (r"\b(tropic\w*|jungles?|rain ?forests?|monsoons?|humid|lush|verdant|"
      r"swamps?|mangroves?|rain-?soaked|drenched|green and wet)\b",
      "climate.wetness", "lush", "lush, wet lands"),
@@ -604,6 +611,22 @@ THESIS_UNSUPPORTED = (
      r"levitating (rock|stone|land))\b",
      "Floating land is not terrain CartoVox can build; it can only exist as "
      "a place of power in the impossible layer and in your own lore."),
+    # An exact count of polities is the one number authors most often ask
+    # for and the one the pipeline cannot promise. Continents are counted on
+    # the structural preview, before any people exist; realms are grown
+    # afterwards from travel cost over the finished geography, so there is
+    # nothing to score at the moment a seed is chosen. Saying so beats the
+    # silence a tester read as "the words are not in the vocabulary".
+    (r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+     r"[0-9]{1,3})\s+(?:\w+\s+)?"
+     r"(?:realms?|kingdoms?|territor(?:y|ies)|regions?|nations?|states?|"
+     r"polities|empires?|duch(?:y|ies)|principalit(?:y|ies)|factions?)\b",
+     "An exact number of realms is not something CartoVox can aim at. "
+     "Realms grow from the finished geography by travel cost, after the "
+     "seed search that counts continents has already run. What you can set "
+     "is how crowded the world is, with Peoples density — sparse gives few "
+     "cradles and few minor realms, dense gives many — and then rename or "
+     "merge what it grows. The count stays author canon."),
 )
 
 #: A negating word within a few words before a cue phrase: "few deserts",
@@ -696,10 +719,15 @@ def _matches(table, lowered: str):
     so a thesis whose first sentence said "ancient, worn down" and whose
     third said "volcanic" was read as young, because `young` was written
     higher up. What the author wrote first is the better answer.
+
+    Every occurrence is yielded, not just the first. One pattern holds a
+    family of synonyms, so "permafrost and tundra" fires the same row twice;
+    searching once saw permafrost and never knew tundra was there, which
+    left the reading unable to tell the author that their second word was
+    understood. Callers still take the earliest as the winner.
     """
     for row in table:
-        match = re.search(row[0], lowered)
-        if match:
+        for match in re.finditer(row[0], lowered):
             yield match, row
 
 
@@ -743,6 +771,26 @@ def _same_setting(current: Any, wanted: Any) -> bool:
         return str(current) == str(wanted)
 
 
+def _echo(field: str, control: str, start: int, evidence: str, label: str,
+          won: str, *, same: bool) -> Dict[str, Any]:
+    """Report a phrase that was recognised but did not get to set the control.
+
+    One control takes one request, so a second phrase aiming at the same
+    control is dropped. Dropping it silently is indistinguishable from not
+    knowing the word, which teaches authors to stop using words that work.
+    Two cases read differently: an echo agrees with the phrase that won and
+    needs nothing, a clash asks for something else and the author has to
+    choose.
+    """
+    note = (f"“{evidence}” agrees with “{won}” and is already applied"
+            if same else
+            f"“{evidence}” reads as {label}, which disagrees with “{won}”"
+            f" — the earlier phrase set the control")
+    return {"kind": "echo", "field": field, "control": control, "at": start,
+            "evidence": evidence, "label": label, "agrees_with": won,
+            "same": same, "note": note}
+
+
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 settings: Optional[Dict[str, Any]] = None,
                 planet_profile: Optional[str] = None) -> Dict[str, Any]:
@@ -767,7 +815,12 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     lowered = text.lower()
 
     # --- cues that land in the brief's own controls ------------------------
-    brief_hits: Dict[str, Any] = {}
+    # Every phrase that matched, per control, so the ones that lose the
+    # control can still be reported. A reader who writes "permafrost and
+    # tundra" and sees only permafrost quoted back concludes tundra is not
+    # in the vocabulary; it is, and it asked for the same thing.
+    echoes: List[Dict[str, Any]] = []
+    brief_claims: Dict[str, List[tuple]] = {}
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         evidence = match.group(0)
         # "Few deserts" asks for the opposite of "deserts". A negating word
@@ -777,10 +830,20 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         if negated and (field, value) in THESIS_INVERSE:
             value, label = THESIS_INVERSE[(field, value)]
             evidence = negated
+        brief_claims.setdefault(field, []).append(
+            (match.start(), value, label, evidence))
+    brief_hits: Dict[str, Any] = {}
+    for field, claims in brief_claims.items():
         # One control, one request: the phrase the author wrote first wins.
-        if field in brief_hits and brief_hits[field][0] <= match.start():
-            continue
-        brief_hits[field] = (match.start(), value, label, evidence)
+        claims.sort(key=lambda claim: claim[0])
+        brief_hits[field] = claims[0]
+        _, won_value, _, won_evidence = claims[0]
+        for start, value, label, evidence in claims[1:]:
+            if evidence == won_evidence:
+                continue
+            echoes.append(_echo(field, THESIS_FIELD_CONTROLS.get(field, ""),
+                                start, evidence, label, won_evidence,
+                                same=value == won_value))
     cues: List[Dict[str, Any]] = []
     for field, (start, value, label, evidence) in brief_hits.items():
         current = _brief_value(brief, field)
@@ -797,10 +860,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
 
     # --- cues that name a whole planet ------------------------------------
     planet_hit = None
+    planet_claims: List[tuple] = []
     for match, (_pattern, profile_id, label) in _matches(THESIS_PLANET_CUES,
                                                          lowered):
+        planet_claims.append((match.start(), profile_id, label, match.group(0)))
         if planet_hit is None or match.start() < planet_hit[0]:
             planet_hit = (match.start(), profile_id, label, match.group(0))
+    if planet_hit:
+        for start, profile_id, label, evidence in planet_claims:
+            if evidence == planet_hit[3]:
+                continue
+            echoes.append(_echo("planet.profile", "planet-pills", start,
+                                evidence, label, planet_hit[3],
+                                same=profile_id == planet_hit[1]))
     if planet_hit:
         start, profile_id, label, evidence = planet_hit
         cues.append({
@@ -817,13 +889,27 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # Earliest in the text wins a field here too: two phrases asking the
     # same setting for different values must not be resolved by which one
     # happens to sit higher in the table.
+    setting_won: Dict[str, tuple] = {}
     for match, (_pattern, values, label) in sorted(
             _matches(THESIS_SETTING_CUES, lowered),
             key=lambda hit: hit[0].start()):
         # Two phrases asking for the same field is one request, not two.
         if setting_seen & set(values):
+            # Say so rather than dropping it. The phrase is in the
+            # vocabulary; an earlier one simply reached these fields first.
+            clash = sorted(setting_seen & set(values))
+            won_evidence, won_values = setting_won[clash[0]]
+            if match.group(0) != won_evidence:
+                echoes.append(_echo(
+                    "settings." + "+".join(clash), "settings-body",
+                    match.start(), match.group(0), label, won_evidence,
+                    same=all(_same_setting(won_values.get(name), value)
+                             for name, value in values.items()
+                             if name in won_values)))
             continue
         setting_seen |= set(values)
+        for name in values:
+            setting_won[name] = (match.group(0), values)
         current = {name: _plain_value(getattr(cfg, name, None))
                    for name in values}
         cues.append({
@@ -878,10 +964,19 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         "conflict_count": len(conflicts),
         "advice": advice,
         "unsupported": unsupported,
+        "echoes": sorted(echoes, key=lambda echo: echo["at"]),
         "search_contract": describe_brief_contract(brief),
-        "note": ("The reading only suggests. Apply a cue to set that control; "
-                 "only supported, applied controls are scored against previews. "
-                 "The full thesis is kept with the world for author review."),
+        # Two channels, and an author who does not know there are two reads
+        # the fuzzy one as the whole product. A tester put it exactly right:
+        # the thesis feels like "a mass of connected feelings" rather than
+        # word-to-map. That is true of the thesis and false of the checks
+        # beneath it, so the panel has to say which is which.
+        "note": ("The thesis suggests, it never sets anything: apply a cue "
+                 "and it moves that control. For exact language use Must-have "
+                 "and Avoid instead — those are measured against every "
+                 "candidate, so “exactly 3 major continents” is counted and "
+                 "reported rather than approximated. The full thesis is kept "
+                 "with the world for author review."),
     }
 
 
@@ -1250,3 +1345,193 @@ def list_starter_briefs() -> List[Dict[str, Any]]:
              "description": value["description"], "brief": starter_brief(key),
              "example_thesis": EXAMPLE_THESES.get(key, EXAMPLE_THESES["balanced"])}
             for key, value in PRESETS.items()]
+
+
+# --- the vocabulary, said out loud -----------------------------------------
+#
+# A tester reverse engineered this table by feeding the reading isolated
+# sentences, because nothing in CartoVox or its documentation said which
+# words it knows. That is a reasonable thing to do and an unreasonable thing
+# to require. The phrases are data; they can describe themselves.
+
+def _spans(body: str):
+    """Walk a pattern once, reporting each character's bracket depth.
+
+    Alternation inside a group is not alternation between phrases. Splitting
+    the raw string on "|" tore "mostly (ocean|sea|water)" into three
+    fragments, one of which was the word "water)".
+    """
+    depth = 0
+    for index, char in enumerate(body):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        yield index, char, depth
+
+
+def _drop_lookaheads(body: str) -> str:
+    """Remove (?!...) groups, which may themselves contain groups."""
+    while True:
+        start = body.find("(?!")
+        if start < 0:
+            return body
+        depth = 0
+        for index, char, _ in _spans(body[start:]):
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    body = body[:start] + body[start + index + 1:]
+                    break
+        else:
+            return body[:start]
+
+
+def _split_alternatives(body: str) -> List[str]:
+    parts, last = [], 0
+    for index, char, depth in _spans(body):
+        if char == "|" and depth == 0:
+            parts.append(body[last:index])
+            last = index + 1
+    parts.append(body[last:])
+    return parts
+
+
+#: Most rows are a flat list of synonyms and print themselves. A few are a
+#: grammar rather than a phrase family — a number followed by any of several
+#: nouns — and flattening one into an alternation would publish a list no
+#: author would ever type. Those rows declare what to show instead.
+#: Keyed by a distinctive fragment of the pattern it belongs to.
+PHRASE_EXAMPLES = {
+    "polities|empires": ("six warring realms", "6 territories",
+                         "three kingdoms", "4 rival nations"),
+}
+
+
+def _readable(pattern: str) -> List[str]:
+    """Turn one phrase family's regex back into the phrases an author types.
+
+    Approximate on purpose: a trailing `\\w*` becomes an ellipsis because the
+    family really does accept any ending, and an optional hyphen is shown
+    hyphenated because that is the form people write. The goal is a list an
+    author can scan, not a second copy of the grammar.
+    """
+    body = pattern.strip()
+    # A row whose pattern is a grammar rather than a list says so, and its
+    # declared examples are published in place of a flattened alternation.
+    for marker, examples in PHRASE_EXAMPLES.items():
+        if marker in body:
+            return list(examples)
+    body = re.sub(r"^\\b\(", "", body)
+    body = re.sub(r"\)\\b$", "", body)
+    body = _drop_lookaheads(body)
+    out: List[str] = []
+    for alt in _split_alternatives(body):
+        alt = alt.strip()
+        if not alt:
+            continue
+        alt = alt.replace(r"\w*", "…").replace(r"\s+", " ").replace(r"\s", " ")
+        # An optional group reads as a choice the author may leave out.
+        alt = re.sub(r"\(\?:([^()]*)\)\?",
+                     lambda m: f"[{m.group(1).replace('|', ' or ')}]", alt)
+        alt = re.sub(r"\(\?:([^()]*)\)",
+                     lambda m: f"({m.group(1).replace('|', ' or ')})", alt)
+        alt = alt.replace("-?", "-").replace(" ?", " ")
+        # Plain capture groups carry choices too, and must be rewritten while
+        # their bodies are still free of brackets — the `ages?` rule below
+        # introduces brackets of its own and would hide the outer group.
+        while True:
+            rewritten = re.sub(
+                r"\(([^()|]*\|[^()]*)\)\??",
+                lambda m: "(" + m.group(1).replace("|", " or ") + ")", alt)
+            if rewritten == alt:
+                break
+            alt = rewritten
+        # An optional group keeps its brackets but not its padding, so
+        # "magic (is )?everywhere" reads as "magic (is) everywhere".
+        alt = re.sub(r"\(([^()]*?)\s*\)\?\s*", r"(\1) ", alt)
+        alt = alt.replace(",?", ",")
+        alt = re.sub(r"([a-z])\?", r"(\1)", alt)       # ages? -> age(s)
+        alt = alt.replace("\\", "").strip()
+        alt = re.sub(r"\s{2,}", " ", alt)
+        if alt:
+            out.append(alt)
+    return out
+
+
+def vocabulary() -> Dict[str, Any]:
+    """Every phrase the thesis reading knows, and what each one sets.
+
+    Four channels, because they behave differently and an author needs to
+    know which one they are talking to. Brief and planet cues propose a
+    control; setting cues propose Advanced fields; unsupported phrases are
+    recognised precisely so CartoVox can say it will not model them.
+    """
+    from .metrics import RULE_PHRASES
+
+    brief_rows = [{
+        "phrases": _readable(pattern),
+        "sets": field,
+        "control": THESIS_FIELD_CONTROLS.get(field, ""),
+        "value": value,
+        "reads_as": label,
+    } for pattern, field, value, label in THESIS_CUES]
+
+    planet_rows = [{
+        "phrases": _readable(pattern),
+        "sets": "planet.profile",
+        "control": "planet-pills",
+        "value": profile_id,
+        "reads_as": label,
+    } for pattern, profile_id, label in THESIS_PLANET_CUES]
+
+    setting_rows = [{
+        "phrases": _readable(pattern),
+        "sets": ", ".join(sorted(values)),
+        "control": "settings-body",
+        "value": {name: _plain_value(value) for name, value in values.items()},
+        "reads_as": label,
+    } for pattern, values, label in THESIS_SETTING_CUES]
+
+    unsupported_rows = [{
+        "phrases": _readable(pattern),
+        "sets": "",
+        "control": "",
+        "value": None,
+        "reads_as": note,
+    } for pattern, note in THESIS_UNSUPPORTED]
+
+    rule_rows = [{
+        "phrases": sorted(phrases),
+        "sets": spec[0],
+        "control": "brief-must-have",
+        "value": {"minimum": spec[1], "maximum": spec[2], "unit": spec[3]},
+        "reads_as": ("already a complaint, so Avoid leaves it alone"
+                     if is_remedy else "flips to its complement under Avoid"),
+    } for phrases, spec, is_remedy in RULE_PHRASES]
+
+    return {
+        "brief": brief_rows,
+        "planet": planet_rows,
+        "settings": setting_rows,
+        "unsupported": unsupported_rows,
+        "rules": rule_rows,
+        "counts": {
+            "brief": len(brief_rows), "planet": len(planet_rows),
+            "settings": len(setting_rows), "unsupported": len(unsupported_rows),
+            "rules": len(rule_rows),
+        },
+        "notes": [
+            "One control takes one request. Where two phrases reach the same "
+            "control, the one written first in the thesis wins; the other is "
+            "reported back rather than dropped.",
+            "A negating word just before a phrase flips it where an opposite "
+            "exists, so “few deserts” asks for the opposite of “deserts”.",
+            "Hyphens are optional wherever one is shown, and a trailing … "
+            "means the family accepts any ending of that word.",
+            "The thesis only ever proposes. Nothing here changes a control "
+            "until you apply it.",
+        ],
+    }

@@ -427,6 +427,15 @@
         const unsupported = (data.unsupported || []).length
           ? `<ul class="thesis-unsupported">${data.unsupported.map(note =>
             `<li>${escapeHtml(note)}</li>`).join('')}</ul>` : '';
+        /* A word that was understood but did not get to set a control must
+           say so. Quoting only the phrase that won teaches the author that
+           their other words are not in the vocabulary, so they stop using
+           words that work. An echo agrees and needs nothing; a clash asks
+           for something else and only the author can settle it. */
+        const echoes = (data.echoes || []).length
+          ? `<ul class="thesis-echoes">${data.echoes.map(echo =>
+            `<li class="${echo.same ? 'agrees' : 'differs'}">${
+              escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
         if (data.strength === 'empty') {
           host.innerHTML = '<p class="thesis-reading-empty">Two or three sentences: '
             + 'what the world is, what is scarce or contested, and what the map '
@@ -462,11 +471,80 @@
             ${conflicts > 1 ? '<button type="button" class="text-btn" data-thesis-apply-all>Apply all</button>' : ''}
           </div>
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : ''}
+          ${echoes}
           ${unsupported}
+          ${/* Which channel the author is talking to. The thesis proposes;
+                Must-have and Avoid are measured. Computed since the reading
+                was written and never shown until a tester reported the
+                whole feature as vague because of it. */
+            data.note ? `<p class="thesis-channel-note">${escapeHtml(data.note)}</p>` : ''}
           ${searchContract}
           ${(data.advice || []).length
             ? `<ul class="thesis-advice">${data.advice.map(line =>
               `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`;
+      }
+
+      /* The vocabulary, printed from the tables that implement it, so it
+         cannot drift from what the reading actually knows. Fetched once and
+         kept, because it only changes when the build does. */
+      let vocabularyCache = null;
+
+      const VOCABULARY_SECTIONS = [
+        ['brief', 'Sets a control on this page'],
+        ['planet', 'Names a whole planet type'],
+        ['settings', 'Reaches into Advanced settings'],
+        ['rules', 'Measured in Must-have and Avoid lines'],
+        ['unsupported', 'Recognised, and not modelled'],
+      ];
+
+      function renderVocabulary(host, data) {
+        const counts = data.counts || {};
+        const total = VOCABULARY_SECTIONS
+          .reduce((sum, [key]) => sum + (counts[key] || 0), 0);
+        const section = ([key, title]) => {
+          const rows = data[key] || [];
+          if (!rows.length) return '';
+          return `<details class="thesis-vocabulary-group">
+            <summary><strong>${escapeHtml(title)}</strong> · ${rows.length}</summary>
+            <ul>${rows.map(row => `<li>
+              <span class="thesis-vocabulary-phrases">${row.phrases
+                .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
+              <small>${escapeHtml(row.reads_as || '')}</small>
+            </li>`).join('')}</ul>
+          </details>`;
+        };
+        host.innerHTML = `
+          <p class="thesis-vocabulary-intro">${total} phrase families. Any one
+            of the words below is enough; you do not have to use them all.</p>
+          ${VOCABULARY_SECTIONS.map(section).join('')}
+          <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
+            `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;
+      }
+
+      async function toggleVocabulary() {
+        const host = doc.getElementById?.('brief-vocabulary');
+        const button = doc.getElementById?.('btn-brief-vocabulary');
+        if (!host || !request) return;
+        const showing = !host.classList.contains('hidden');
+        if (showing) {
+          host.classList.add('hidden');
+          button?.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        host.classList.remove('hidden');
+        button?.setAttribute('aria-expanded', 'true');
+        if (vocabularyCache) return renderVocabulary(host, vocabularyCache);
+        host.innerHTML = '<p class="thesis-vocabulary-intro">Reading the vocabulary…</p>';
+        try {
+          const response = await request('/api/brief/vocabulary');
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'could not read the vocabulary');
+          vocabularyCache = data;
+          renderVocabulary(host, data);
+        } catch (error) {
+          host.innerHTML = `<p class="brief-message error" role="alert">${
+            escapeHtml(error.message || 'could not read the vocabulary')}</p>`;
+        }
       }
 
       async function readThesis() {
@@ -637,6 +715,7 @@
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
+        listen(doc.getElementById?.('btn-brief-vocabulary'), 'click', toggleVocabulary);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
           onDomesticationChange);
         listen(doc.getElementById?.('btn-advanced-settings'), 'click',

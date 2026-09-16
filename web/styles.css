@@ -4930,6 +4930,43 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   border-left: 2px solid var(--line-strong); background: var(--bg-sunken);
   color: var(--ink-3);
 }
+/* Which of the two channels the author is talking to. */
+.thesis-channel-note {
+  margin: 8px 0 0; padding: 6px 8px; border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink-3); font-size: 0.95em;
+}
+
+/* The vocabulary, printed from the tables that implement it. Long enough
+   that each channel folds away until asked for. */
+.thesis-vocabulary { margin: 8px 0 0; }
+.thesis-vocabulary-intro { margin: 0 0 6px; color: var(--ink-3); }
+.thesis-vocabulary-group > summary {
+  padding: 4px 8px; cursor: pointer; color: var(--ink-2); border-radius: var(--r-sm);
+}
+.thesis-vocabulary-group > summary:hover { background: var(--bg-sunken); color: var(--ink); }
+.thesis-vocabulary-group ul { margin: 4px 0 8px; padding: 0 0 0 8px; list-style: none; }
+.thesis-vocabulary-group li {
+  padding: 4px 0; border-top: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline;
+}
+.thesis-vocabulary-phrases { display: flex; flex-wrap: wrap; gap: 4px; }
+.thesis-vocabulary-phrases code {
+  padding: 1px 5px; border-radius: var(--r-sm);
+  background: var(--bg-sunken); color: var(--ink-2);
+}
+.thesis-vocabulary-group li small { color: var(--ink-3); }
+.thesis-vocabulary-notes { margin: 8px 0 0; padding-left: 18px; color: var(--ink-3); }
+
+/* Phrases the reading understood but did not act on. An echo is quieter
+   than a cue because it asks nothing of the author; a clash borrows the
+   warning ink because only the author can settle it. */
+.thesis-echoes { margin: 8px 0 0; padding: 0; list-style: none; }
+.thesis-echoes li {
+  padding: 4px 8px; margin-top: 3px; border-radius: var(--r-sm);
+  border-left: 2px solid var(--line); background: var(--bg-sunken);
+  color: var(--ink-3); font-size: 0.95em;
+}
+.thesis-echoes li.differs { border-left-color: var(--warning); }
 .build-record-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .brief-field input:focus,
 .brief-field select:focus,
