@@ -54,7 +54,7 @@ body.manuscript-focus .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .manuscript-shortcuts h3 { margin: 0 0 10px; font: 600 1rem/1.3 var(--display); }
 .manuscript-shortcuts table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 .manuscript-shortcuts td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
-.manuscript-shortcuts kbd { font: 0.72rem/1.4 var(--mono); padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-sunken); white-space: nowrap; }
+.manuscript-shortcuts kbd { font: 0.72rem/1.4 var(--mono); padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--bg-sunken); white-space: nowrap; }
 .manuscript-shortcuts .btn { margin-top: 12px; }
 
 /* Paragraph styles in the editor and the Read view. */

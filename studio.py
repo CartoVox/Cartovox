@@ -759,6 +759,11 @@ class StudioHandler(BaseHTTPRequestHandler):
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
+    # The dashboard opens a burst of connections at load (fonts, sheets,
+    # scripts, the first plates); Chromium alone keeps six per host. Python's
+    # default backlog of five pending connections turned that burst into
+    # ERR_CONNECTION_RESET for whichever asset arrived last.
+    request_queue_size = 128
 
 
 def create_server(port=8080, host="127.0.0.1"):

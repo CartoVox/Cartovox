@@ -610,10 +610,24 @@
       const world = worlds().find(row => row.id === id);
       const title = doc.getElementById('active-world-title')?.textContent?.trim();
       const label = world?.name || (id && title && title !== 'World map' ? title : null) || (id ? id : 'No world open');
-      const key = `${id || ''}|${label}`;
+      const revision = id && world && !world.legacy && world.active_revision
+        ? String(world.active_revision) : '';
+      const key = `${id || ''}|${label}|${revision}`;
       if (key === lastWorldKey) return;
       lastWorldKey = key;
       chip.querySelector('.world-chip-name').textContent = label;
+      /* The revision is the sheet's stamp: it travels with the name. */
+      let stamp = chip.querySelector('.world-chip-rev');
+      if (revision) {
+        if (!stamp) {
+          stamp = doc.createElement('span');
+          stamp.className = 'world-chip-rev';
+          chip.querySelector('.world-chip-name').after(stamp);
+        }
+        stamp.textContent = revision;
+      } else if (stamp) {
+        stamp.remove();
+      }
       chip.classList.toggle('is-empty', !id);
     }
 
@@ -732,9 +746,61 @@
       if (nav) header.insertBefore(button, nav); else header.appendChild(button);
     }
 
+    /* --- the title block: one sliding underline, and a meta cell -------- */
+    /* The active section's brass rule is a single element that travels
+       between tabs, so a section change reads as one motion. The meta cell
+       carries the sheet's figures: the map's drawing size and cell scale,
+       or the library's count. */
+    let slider = null;
+    let metaCell = null;
+    let lastMetaText = null;
+    function syncUnderline() {
+      const tabs = doc.querySelector('.context-nav-row .nav-tabs');
+      if (!tabs) return;
+      if (!slider) {
+        slider = doc.createElement('span');
+        slider.className = 'nav-tabs-slider';
+        slider.setAttribute('aria-hidden', 'true');
+        tabs.appendChild(slider);
+        tabs.classList.add('has-slider');
+      }
+      const active = tabs.querySelector('.tab-btn.active');
+      if (!active || active.offsetParent === null || win.innerWidth < 821) {
+        slider.style.opacity = '0';
+        return;
+      }
+      const inset = 13;
+      slider.style.transform = `translateX(${active.offsetLeft + inset}px)`;
+      slider.style.width = `${Math.max(0, active.offsetWidth - inset * 2)}px`;
+      slider.style.opacity = '1';
+    }
+    function syncMeta() {
+      const slot = doc.querySelector('.context-nav-slot');
+      if (!slot) return;
+      if (!metaCell) {
+        metaCell = doc.createElement('span');
+        metaCell.className = 'sheet-meta';
+        slot.prepend(metaCell);
+      }
+      let text = '';
+      if (doc.getElementById('tab-studio')?.classList.contains('active')) {
+        const summary = doc.getElementById('map-resolution-summary')?.textContent?.trim() || '';
+        if (summary && !/unavailable/i.test(summary)) text = summary;
+      } else if (doc.getElementById('tab-archive')?.classList.contains('active')) {
+        const count = worlds().length;
+        text = count ? `${count} ${count === 1 ? 'world' : 'worlds'}` : '';
+      }
+      if (text === lastMetaText) return;
+      lastMetaText = text;
+      metaCell.textContent = text;
+      metaCell.hidden = !text;
+    }
+
     function tick() {
       syncChip();
       syncDesk();
+      syncUnderline();
+      syncMeta();
       decorateTooltips();
     }
 
@@ -746,6 +812,10 @@
       doc.addEventListener('keydown', onKeydown);
       tick();
       pollTimer = win.setInterval(tick, 1200);
+      doc.addEventListener('click', event => {
+        if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); });
+      });
+      win.addEventListener('resize', () => syncUnderline());
     }
     function dispose() {
       if (!active) return;

@@ -112,13 +112,12 @@ def test_the_tour_is_six_illustrated_panels_not_a_wall_of_text():
     """The guide it replaced was 1,587 words, 20 paragraphs and zero images."""
     panels = re.findall(r"id: '([a-z]+)',", TOUR)
     assert len(panels) == 6, panels
-    # Every panel carries art. Four are real plates and two are drawings; the
-    # count is what matters, not which medium a panel happens to use.
-    drawings = TOUR.count("<svg ")
-    plates = TOUR.count('class="tour-plate"') * len(re.findall(r"art: plate\(", TOUR))
-    assert drawings == 2, "the brief and the tier panel keep their diagrams"
-    assert len(re.findall(r"art: plate\(", TOUR)) == 4, "four panels show real plates"
-    assert drawings + len(re.findall(r"art: plate\(", TOUR)) == len(panels)
+    # Every panel carries a real plate: four map renders and, since the
+    # Survey Sheet, two captures of the interface for the panels that are
+    # about controls. The drawings they replaced read as placeholders.
+    assert TOUR.count("<svg ") == 0, "no panel is a diagram any more"
+    assert len(re.findall(r"art: plate\(", TOUR)) == 6, "six panels show real plates"
+    assert len(re.findall(r"art: plate\(", TOUR)) == len(panels)
 
 
 def _panel_art():
@@ -128,13 +127,14 @@ def _panel_art():
 
 
 def test_every_plate_is_a_map_and_is_on_disk():
-    """A world plate does not age when the dashboard is redesigned; a
-    screenshot of the dashboard does. That is why the drawings existed, and
-    it is the half of that argument which survives real artwork."""
+    """Four plates are world renders, which do not age when the dashboard is
+    redesigned. Two are captures of the brief and the tier control, framed on
+    the well by tools/build_tour_art.py; they are the panels about controls,
+    and they are recaptured whenever the chrome changes."""
     sources = []
     for panel in _panel_art():
         sources += re.findall(r'src="tour/([a-z-]+)\.webp"', panel["art"])
-    assert len(sources) == 4, sources
+    assert len(sources) == 6, sources
     banned = ("dashboard", "screen", "panel", "window", "settings")
     assert not [name for name in sources
                 if any(word in name for word in banned)], sources

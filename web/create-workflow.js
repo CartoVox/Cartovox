@@ -84,7 +84,12 @@
 
   function surfaceModel(mode, resolved = null) {
     const resolvedSurface = resolved?.create_surface || {};
-    const flags = mode === 'manual' ? {
+    // Asking is no longer a screen of its own: the two questions sit as a
+    // band above the brief, which stays live beneath them with its manual
+    // defaults, so the first screen is the whole desk rather than an empty
+    // sheet with four plates on it. Choosing an answer still resolves the
+    // route and re-lays the surface.
+    const flags = mode === 'manual' || mode === 'asking' ? {
       show_generation_toolbar: true,
       show_candidate_search: true,
       show_checklist: true,
@@ -116,8 +121,8 @@
         start: !asking,
         route: asking || loading,
         checklist: asking || loading || !flags.show_checklist,
-        workspace: asking || loading || !flags.show_generation_toolbar,
-        foundry: asking || loading || !flags.show_candidate_search,
+        workspace: loading || !flags.show_generation_toolbar,
+        foundry: loading || !flags.show_candidate_search,
       },
       nationBrief: {
         visible: nationBriefVisible,
