@@ -1253,6 +1253,9 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   mapDetailTarget,
   updateGlobeTextureFrom,
   updateMapTransform,
+  // Showing a sheet puts the world back at its own meridian, alongside the
+  // zoom and the pan the catalogue already resets.
+  resetMapTurn: () => mapInteractionsDomain.resetTurn(),
   refreshLoreOverlayVisibility,
   refreshMapMeasurementVisibility,
   setGenerationCancellationAvailable,

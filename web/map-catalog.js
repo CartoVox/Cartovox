@@ -796,6 +796,12 @@
         };
         state.mapZoom = reset.zoom;
         state.mapPan = reset.pan;
+        // Which meridian the sheet is opened at is part of the view, so it
+        // resets with the rest of it. Without this, showing a sheet left the
+        // zoom and the pan at home and the world still turned, and on any
+        // projection the browser cannot tile that meant a picture at one
+        // meridian under overlays drawn at another.
+        context.resetMapTurn?.();
         context.updateMapTransform?.();
         context.refreshLoreOverlayVisibility?.();
         context.refreshMapMeasurementVisibility?.();

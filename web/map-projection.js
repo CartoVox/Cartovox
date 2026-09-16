@@ -204,7 +204,18 @@
     return ((lon + 180) % 360 + 360) % 360 - 180;
   }
 
-  function setActive(id) { active = normalise(id); return active; }
+  function setActive(id) {
+    const next = normalise(id);
+    if (next !== active) {
+      // A different lens is a different view of the world, and it opens the
+      // way the world was made. A turn made on one projection is not a turn
+      // anybody asked for on another -- and carrying it across left the
+      // picture at one meridian and every marker on it at another.
+      active = next;
+      centre = 0;
+    }
+    return active;
+  }
   function activeId() { return active; }
   function setCentre(lon) { centre = wrapLongitude(lon); return centre; }
   function centreLongitude() { return centre; }

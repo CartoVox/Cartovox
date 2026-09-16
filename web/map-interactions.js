@@ -352,6 +352,16 @@
         return next;
       }
 
+      /* Put the world back at its own meridian, without the overlay churn
+         `turnTo` does: the caller here is a view render, which renders the
+         overlays itself immediately afterwards. */
+      function resetTurn() {
+        if (!wrap?.available?.()) return 0;
+        const applied = wrap.turn(0);
+        announceTurn();
+        return applied;
+      }
+
       function toggleTurnArmed() {
         return setTurnArmed(!state.mapTurnArmed);
       }
@@ -676,6 +686,7 @@
         setTurnArmed,
         toggleTurnArmed,
         turnArmed,
+        resetTurn,
         isInitialized: () => initialized,
       });
       return controller;

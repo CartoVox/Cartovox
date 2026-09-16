@@ -116,7 +116,11 @@
         const applied = projection.setCentre(centre);
         if (tiles()) {
           render();
-        } else if (settled) {
+        } else if (settled && shownCentre(image()) !== quantised(applied)) {
+          // Only when the picture is drawn at a different meridian than the
+          // one wanted. Asking unconditionally meant putting the world back
+          // at zero re-assigned the sheet's own URL from a stale reading of
+          // it, which undid whatever the catalogue had just opened.
           if (repaintTimer) cancel(repaintTimer);
           repaintTimer = schedule(repaint, 0);
         }
@@ -134,7 +138,7 @@
         const base = source.replace(/([?&])centre_lon=[^&]*&?/, '$1')
           .replace(/[?&]$/, '');
         if (picture.dataset) picture.dataset.turnSource = base;
-        const centred = Math.round(centre() * 100) / 100;
+        const centred = quantised(centre());
         const next = centred
           ? `${base}${base.includes('?') ? '&' : '?'}centre_lon=${centred}`
           : base;
@@ -180,18 +184,37 @@
         return available() && Math.abs(centre()) > 1e-9;
       }
 
-      /* A new map, or a new projection: drop the remembered base URL so the
-         next turn is built on the sheet now open. A sheet we asked for
-         ourselves is not new, and re-adopting it would ask for it again. */
+      /* A sheet has just loaded. Decide whether it is the one we want.
+
+         Judged on the meridian the picture is actually drawn at, not on
+         whether its URL matches a string we remember. It cannot be: we
+         assign a relative URL and the browser reports back an absolute one,
+         so a string comparison never matched, every load looked like a new
+         sheet, and asking for the right one started a reload that asked for
+         it again -- for ever. Comparing the two centres terminates because
+         the sheet we ask for comes back carrying the centre we asked for. */
       function adopt() {
         forget();
         const picture = image();
-        const source = picture?.currentSrc || picture?.src || '';
-        if (source && source === applied) return render();
         if (picture?.dataset) delete picture.dataset.turnSource;
         applied = '';
-        if (!tiles() && turned()) return repaint();
+        if (!tiles() && turned() && shownCentre(picture) !== quantised(centre())) {
+          return repaint();
+        }
         return render();
+      }
+
+      /* The meridian a sheet's URL says it was drawn at. */
+      function shownCentre(picture) {
+        const source = picture?.currentSrc || picture?.src || '';
+        const match = /[?&]centre_lon=([^&]*)/.exec(source);
+        return match ? quantised(Number(match[1])) : 0;
+      }
+
+      /* One hundredth of a degree: the precision a turn is requested at, so
+         asking and reading back agree exactly. */
+      function quantised(degrees) {
+        return Math.round((Number(degrees) || 0) * 100) / 100;
       }
 
       /* Put the plate's own rectangle, in the stage's untransformed layout

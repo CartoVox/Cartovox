@@ -29,12 +29,22 @@ def _run(script):
       const projection = require({json.dumps((WEB / 'map-projection.js').as_posix())});
       globalThis.AtlasMapProjection = projection;
       function node(tag) {{
-        return {{
+        // `src` and `currentSrc` behave as a browser's do: assigning a src
+        // loads it, and the loaded sheet is what `currentSrc` reports back.
+        // Without that the fake could never show the mismatch the wrap
+        // module decides on.
+        const element = {{
           tagName: tag, style: {{}}, dataset: {{}}, className: '',
-          naturalWidth: 1440, naturalHeight: 720, src: '', currentSrc: '',
+          naturalWidth: 1440, naturalHeight: 720, currentSrc: '',
           setAttribute() {{}}, insertBefore(child) {{ this.child = child; }},
           remove() {{}},
         }};
+        let source = '';
+        Object.defineProperty(element, 'src', {{
+          get() {{ return source; }},
+          set(value) {{ source = value; element.currentSrc = value; }},
+        }});
+        return element;
       }}
       const picture = node('img');
       const stage = node('div');
@@ -379,3 +389,79 @@ def test_turning_reprojects_the_overlays_at_most_once_a_frame():
     # release settles once.
     assert result["duringDrag"] <= 16
     assert result["afterRelease"] == result["duringDrag"] + 1
+
+
+def test_a_sheet_already_drawn_at_the_right_meridian_is_not_asked_for_again():
+    """The loop this closes: the browser reports an absolute URL for the
+    relative one we assign, so a string comparison never matched. Every load
+    looked like a new sheet, asking for the right one triggered another load,
+    and a single turn on a shaped projection reloaded the map for ever."""
+    result = _run("""
+      projection.setActive('equal-earth');
+      picture.currentSrc = '/api/worlds/w/map?view=relief';
+      projection.setCentre(0);
+      controller.turn(40);
+      flush();
+      const asked = picture.src;
+      // The browser reports the loaded sheet back absolutely, as it does.
+      picture.currentSrc = 'http://localhost:8000' + asked;
+      picture.src = picture.currentSrc;
+      const again = controller.adopt();
+      flush();
+      const settled = picture.src;
+      // A sheet at the wrong meridian is asked for; one at the right one is not.
+      projection.setCentre(-20);
+      const wanted = controller.adopt();
+      flush();
+      const corrected = picture.src;
+      projection.setActive('equirectangular');
+      projection.setCentre(0);
+      return { asked, again, settled, wanted, corrected, pending: timers.length };
+    """)
+    assert result["asked"].endswith("centre_lon=40")
+    # Re-adopting the sheet we already have asks for nothing.
+    assert result["settled"] == "http://localhost:8000/api/worlds/w/map?view=relief&centre_lon=40"
+    assert result["pending"] == 0
+    # A sheet drawn at the wrong meridian is corrected, once.
+    assert result["corrected"].endswith("centre_lon=-20")
+
+
+def test_putting_the_world_back_does_not_reassign_an_untouched_sheet():
+    """Resetting the turn re-assigned the image's own URL from a stale
+    reading of it, which undid whatever the catalogue had just opened --
+    changing the projection appeared not to take."""
+    result = _run("""
+      projection.setActive('equal-earth');
+      picture.currentSrc = '/api/worlds/w/map?view=relief&projection=equal-earth';
+      picture.src = '';
+      projection.setCentre(0);
+      controller.turn(0);
+      flush();
+      return { src: picture.src, pending: timers.length };
+    """)
+    assert result["src"] == "", "an untouched sheet was re-assigned"
+    assert result["pending"] == 0
+
+
+def test_changing_the_lens_puts_the_world_back_at_its_own_meridian():
+    """A turn made on one projection is not a turn anybody asked for on
+    another, and carrying it across left the picture at one meridian with
+    every marker on it drawn at a different one."""
+    result = _run("""
+      const rows = {};
+      projection.setActive('equirectangular');
+      projection.setCentre(-106);
+      rows.turned = projection.centreLongitude();
+      projection.setActive('equal-earth');
+      rows.afterLensChange = projection.centreLongitude();
+      // Re-stating the same lens is not a change, and leaves a turn alone.
+      projection.setCentre(-30);
+      projection.setActive('equal-earth');
+      rows.sameLensAgain = projection.centreLongitude();
+      projection.setActive('equirectangular');
+      projection.setCentre(0);
+      return rows;
+    """)
+    assert result["turned"] == -106
+    assert result["afterLensChange"] == 0
+    assert result["sameLensAgain"] == -30
