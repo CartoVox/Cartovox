@@ -149,6 +149,7 @@ HOME = {
     "editor-intensity-slider": "MODE:sculpt",
     "editor-aspect-slider": "MODE:sculpt",
     "editor-irregularity-slider": "MODE:sculpt",
+    "editor-roughness-slider": "MODE:sculpt",
     "editor-settlement-tier": "MODE:sculpt",
     "editor-settlement-name": "MODE:sculpt",
     "btn-undo-edit": "MODE:sculpt",

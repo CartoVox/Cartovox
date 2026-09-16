@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from world.override import _brush_detail_seed, _irregular_boundary_factor
+from world.range_brush import _crest_profile, _range_seed, _width_profile
 from world.sculpt_preview import pending_digest
 
 
@@ -189,6 +190,161 @@ def test_high_latitude_and_antimeridian_footprints_split_cleanly():
     assert result["maxJump"] <= 180
     assert result["latSpan"] > 0
     assert result["lonSpan"] > 300
+
+
+def test_the_pointer_grammar_matches_what_each_tool_can_be_told():
+    result = _run("""
+      const tools = ['view','select','mountain','ridge','river','plateau',
+        'coast','protect','pin','settlement'];
+      process.stdout.write(JSON.stringify(Object.fromEntries(tools.map(tool =>
+        [tool, {gesture: preview.toolGesture(tool),
+                hint: preview.gestureHint(tool)}]))));
+    """)
+    # Nothing to place means nothing to drag.
+    for quiet in ("view", "select", "pin", "settlement"):
+        assert result[quiet]["gesture"] == {
+            "size": False, "height": False, "direction": False, "path": False}
+        assert result[quiet]["hint"] == ""
+    assert result["mountain"]["gesture"] == {
+        "size": True, "height": True, "direction": False, "path": False}
+    assert "hold and drag for size" in result["mountain"]["hint"]
+    assert "then move for height" in result["mountain"]["hint"]
+    assert result["plateau"]["gesture"]["direction"] is True
+    assert "size and direction" in result["plateau"]["hint"]
+    # A protected boundary has a size and no height, so the drag ends it.
+    assert result["protect"]["gesture"]["height"] is False
+    assert "then move for height" not in result["protect"]["hint"]
+    for trail in ("ridge", "river"):
+        assert result[trail]["gesture"]["path"] is True
+        # A trail states its own direction; a bearing slider cannot add one.
+        assert result[trail]["gesture"]["direction"] is False
+        assert "Click each point" in result[trail]["hint"]
+        assert "Enter finishes" in result[trail]["hint"]
+
+
+def test_a_dragged_footprint_sets_the_slider_that_produces_it():
+    result = _run("""
+      const river = preview.operationForTool('river', 400, 2000, 45);
+      const narrower = preview.brushRadiusForFootprint('river', 220);
+      const deeper = preview.brushIntensityForChange('river', 900);
+      process.stdout.write(JSON.stringify({
+        river, narrower, deeper,
+        plain: preview.brushRadiusForFootprint('mountain', 220),
+        rebuilt: preview.operationForTool('river', narrower, deeper, 45),
+      }));
+    """)
+    # Dragging 220 km on a tool that derives a narrower record has to set the
+    # brush to whatever produces a 220 km corridor, not to 220 itself.
+    assert result["river"]["radius_km"] == 220
+    assert result["plain"] == 220
+    assert result["rebuilt"]["radius_km"] == pytest.approx(220, abs=1)
+    assert result["rebuilt"]["delta_m"] == pytest.approx(-900, abs=1)
+
+
+def test_a_drawn_range_record_carries_the_whole_crest():
+    result = _run("""
+      const template = preview.operationForTool('ridge', 250, 1800, 45);
+      const nodes = [{lat:10,lon:-20},{lat:18,lon:-8},
+                     {lat:26,lon:2,height_m:3600}];
+      const range = preview.rangeOperationFromPath(template, nodes,
+        {roughness: 0.45});
+      process.stdout.write(JSON.stringify({
+        range,
+        solo: preview.rangeOperationFromPath(template, nodes.slice(0, 1)),
+        kind: preview.operationKind(range),
+        glyph: preview.operationGlyph(range),
+        isRange: preview.isRange(range),
+        notRange: preview.isRange(template),
+        valley: preview.rangeOperationFromPath(
+          preview.operationForTool('river', 250, 1800, 45), nodes).label,
+        // The editor carries an unset height as null, and Number(null) is 0:
+        // a peak that followed the range would have become a sea-level one.
+        unset: preview.rangeOperationFromPath(template, [
+          {lat:1,lon:2,height_m:null},{lat:3,lon:4,height_m:undefined},
+          {lat:5,lon:6,height_m:0}]).path,
+        heights: [null, undefined, '', 0, 2100, 'x'].map(preview.nodeHeight),
+      }));
+    """)
+    range_record = result["range"]
+    assert range_record["mode"] == "range"
+    assert range_record["radius_km"] == 250
+    assert range_record["delta_m"] == 1800
+    assert range_record["label"] == "mountain range"
+    assert result["valley"] == "valley course"
+    # The record keeps a point so every consumer that reads one still works.
+    assert (range_record["lat"], range_record["lon"]) == (10, -20)
+    assert [node.get("height_m") for node in range_record["path"]] == [
+        None, None, 3600]
+    assert result["kind"] == "raise" and result["glyph"] == "+"
+    assert result["isRange"] is True and result["notRange"] is False
+    assert result["solo"] is None, "one peak is not a range"
+    assert [node.get("height_m") for node in result["unset"]] == [None, None, 0]
+    assert result["heights"] == [None, None, None, 0, 2100, None]
+
+
+def test_the_drawn_belt_matches_the_engine_that_raises_it():
+    nodes = [{"lat": 10.0, "lon": -20.0}, {"lat": 18.0, "lon": -8.0},
+             {"lat": 26.0, "lon": 2.0}]
+    operation = {"mode": "range", "radius_km": 180, "delta_m": 2400,
+                 "roughness": 0.45, "lat": 10.0, "lon": -20.0, "path": nodes}
+    result = _run(f"""
+      const geometry = require('./web/map-geometry.js');
+      const operation = {json.dumps(operation)};
+      const seed = preview.rangeSeed(preview.rangeNodes(operation));
+      const belt = preview.rangeSegments(operation, 6371, 1);
+      const crest = preview.crestSegments(operation);
+      const along = preview.crestSamples(operation, 6371).map(s => s.point);
+      const distance = point => Math.min(...along.map(sample =>
+        geometry.greatCircleDistanceKm(sample, point, 6371)));
+      process.stdout.write(JSON.stringify({{
+        seed,
+        widths: [0, 400, 1200].map(km =>
+          preview.crestWidthFactor(km, 180, 0.45, seed)),
+        heights: [0, 400, 1200].map(km =>
+          preview.crestHeightFactor(km, 180, 0.45, seed)),
+        lengthKm: preview.rangeLengthKm(operation, 6371),
+        beltSegments: belt.length,
+        crestSegments: crest.length,
+        beltReach: Math.max(...belt.flat().map(distance)),
+      }}));
+    """)
+    nodes_for_seed = [(10.0, -20.0, None), (18.0, -8.0, None), (26.0, 2.0, None)]
+    seed = _range_seed(nodes_for_seed)
+    assert result["seed"] == seed
+    np.testing.assert_allclose(
+        result["widths"],
+        _width_profile(np.asarray([0.0, 400.0, 1200.0]), 180, 0.45, seed),
+        rtol=0, atol=1e-12)
+    np.testing.assert_allclose(
+        result["heights"],
+        _crest_profile(np.asarray([0.0, 400.0, 1200.0]), 180, 0.45, seed),
+        rtol=0, atol=1e-12)
+    assert result["lengthKm"] == pytest.approx(2930, abs=40)
+    assert result["crestSegments"] >= 1
+    # The outline is a belt around the crest, not a circle around one point.
+    assert result["beltSegments"] >= 1
+    assert 150 < result["beltReach"] < 260
+
+
+def test_a_drawn_belt_across_the_seam_splits_into_drawable_segments():
+    operation = {"mode": "range", "radius_km": 300, "delta_m": 2000,
+                 "roughness": 0.4, "lat": -5.0, "lon": 172.0,
+                 "path": [{"lat": -5.0, "lon": 172.0},
+                          {"lat": 4.0, "lon": -178.0},
+                          {"lat": 12.0, "lon": -170.0}]}
+    result = _run(f"""
+      const operation = {json.dumps(operation)};
+      const belt = preview.rangeSegments(operation, 6371, 2);
+      const crest = preview.crestSegments(operation);
+      const jumps = [...belt, ...crest].flatMap(segment =>
+        segment.slice(1).map((point, index) =>
+          Math.abs(point.lon - segment[index].lon)));
+      process.stdout.write(JSON.stringify({{
+        belt: belt.length, crest: crest.length, maxJump: Math.max(...jumps),
+      }}));
+    """)
+    assert result["belt"] >= 2 and result["crest"] >= 2
+    assert result["maxJump"] <= 180, "no segment may draw straight across the sheet"
 
 
 def test_request_identity_rejects_stale_world_revision_and_edit_stack():

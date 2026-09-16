@@ -21,6 +21,7 @@ from .climate import Climate, seasonal_frames as _seasonal_climate_frames
 from .glaciation import Glaciation
 from .terrain_protection import (TerrainProtection, validate_sculpt_protection,
                                  sculpt_protection_mask)
+from .range_brush import range_delta, validate_range_path
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
@@ -265,6 +266,17 @@ def apply_elevation_nudges(grid: Grid, elev: np.ndarray, nudges: List[Dict[str, 
                                   + softened[footprint] * strength)
             else:
                 raise ValueError(f"Unsupported footprint mode: {mode}")
+            if protected is not None:
+                out[protected] = protected_values[protected]
+            if terrain_protection is not None:
+                terrain_protection.restore(out)
+            continue
+
+        if mode == "range":
+            # A drawn crest: peaks where the author clicked, saddles between
+            # them, one record rather than a string of overlapping brushes.
+            mask, change = range_delta(grid, nudge)
+            out[mask] += change
             if protected is not None:
                 out[protected] = protected_values[protected]
             if terrain_protection is not None:

@@ -19,6 +19,7 @@ import numpy as np
 
 from .edit_plan import stage_order
 from .feature_selection import selection_mask
+from .range_brush import range_mask
 from .terrain_footprint import decode_mask
 
 
@@ -95,6 +96,10 @@ def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
             exact = str(operation.get("action") or "") not in {
                 "expand", "shrink", "reroute", "move"}
             return selected, f"saved {label} reference", exact
+
+    if str(operation.get("mode") or "") == "range":
+        # A drawn crest reaches along its whole run, not around one centre.
+        return (range_mask(grid, operation), "drawn range corridor", False)
 
     if operation.get("lat") is not None and operation.get("lon") is not None:
         radius = operation.get("avoid_radius_km")
