@@ -48,7 +48,7 @@
     const selectMapView = context.selectMapView || (() => {});
     const setMapMeasureEnabled = context.setMapMeasureEnabled || (() => {});
     const defaultMapMouseHint = context.defaultMapMouseHint
-      || (() => 'Hover for coordinates · click to inspect');
+      || (() => 'Hover for coordinates');
     const switchTab = context.switchTab || (() => {});
     const renderActiveCodexView = context.renderActiveCodexView || (() => {});
     const saveActiveRegionToCampaign =

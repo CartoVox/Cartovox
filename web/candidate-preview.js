@@ -127,6 +127,7 @@
             elements.activeWorldTitle.textContent = `World #${seed}`;
           }
           if (elements.activeWorldBadge) {
+            elements.activeWorldBadge.hidden = false;
             elements.activeWorldBadge.textContent = 'Approximate Preview';
             elements.activeWorldBadge.style.color = 'var(--text-gold)';
           }

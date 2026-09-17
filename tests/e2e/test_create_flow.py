@@ -161,6 +161,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "Candidate #60613 · not saved")
     assert page.locator("#active-world-badge").inner_text() == (
         "Approximate Preview")
+    # The old map header that carried this badge is gone from the map-first
+    # shell; the candidate context above already says the preview is unsaved.
     assert page.locator("#btn-open-sculptor").is_disabled()
     assert page.locator("#candidate-preview-generate").is_enabled()
 

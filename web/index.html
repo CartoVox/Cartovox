@@ -203,6 +203,10 @@
   </script>
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/map-dock.css">
+  <!-- The World map is a fixed creative workspace: a task rail, one bounded
+       workbench, and a stable canvas. Loaded after the legacy map chrome so
+       it can re-home those controls without changing their controllers. -->
+  <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
@@ -248,6 +252,7 @@
     <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="5.5"/><circle cx="17.5" cy="12" r="5.5"/><circle cx="6.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
+    <symbol id="i-voxels" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/></symbol>
     <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
     <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
@@ -331,6 +336,9 @@
         <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view">
           <svg class="icon"><use href="#i-target"/></svg><span>Campaign</span>
         </button>
+        <a id="world-scenes" class="tab-btn tab-link" data-workspace="world" href="/scene-studio.html" title="Scenes linked to places in this world">
+          <svg class="icon"><use href="#i-lore"/></svg><span>Scenes</span>
+        </a>
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations">
           <svg class="icon"><use href="#i-chronicle"/></svg><span>Chronicle</span>
         </button>
@@ -2030,8 +2038,7 @@
                   <span class="world-panel-toggle-label">Hide panel</span>
                 </button>
                 <h2 id="active-world-title">World map</h2>
-                <a id="world-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html">Linked scenes</a>
-                <span id="active-world-badge" class="badge">No world</span>
+                <span id="active-world-badge" class="badge" hidden></span>
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
@@ -2043,7 +2050,10 @@
               <div class="btn-row">
                 <button id="btn-open-voxels" class="btn btn-ghost btn-sm" type="button"
                         aria-haspopup="dialog" aria-controls="voxel-dialog" disabled
-                        title="Explore saved terrain as a landscape, voxel model or planet">3D terrain</button>
+                        title="Explore saved terrain as a landscape, voxel model or planet">
+                  <svg class="icon" aria-hidden="true"><use href="#i-voxels"/></svg>
+                  3D terrain
+                </button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"
                         type="button" aria-expanded="false"
@@ -3555,7 +3565,7 @@
                 </div>
               </section>
               <div class="map-hud">
-                <span id="map-mouse-coords" class="hud-chip">Hover for coordinates · click to inspect</span>
+                <span id="map-mouse-coords" class="hud-chip">Hover for coordinates</span>
                 <!-- Which drawing, and how densely it is drawn. Both are
                      map-viewing controls, so they sit with the map's own
                      tools rather than beside the world's name, and they
@@ -6068,6 +6078,7 @@
   <script src="map-extras.js" defer></script>
   <script src="map-hover-reading.js" defer></script>
   <script src="map-dock.js" defer></script>
+  <script src="world-workspace.js" defer></script>
   <script src="map-instruments.js" defer></script>
 </body>
 </html>

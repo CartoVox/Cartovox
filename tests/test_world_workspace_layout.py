@@ -1,0 +1,388 @@
+"""Browser contracts for the fixed, map-first World workspace."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+
+
+@pytest.fixture(scope="module")
+def browser(playwright_browser):
+    return playwright_browser
+
+
+@pytest.fixture
+def page(browser):
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    script_errors = []
+    page.on("pageerror", lambda error: script_errors.append(str(error)))
+    page.set_default_timeout(5000)
+    markup = (WEB / "index.html").read_text(encoding="utf-8")
+    styles = re.findall(r'<link rel="stylesheet" href="([^"]+)"', markup)
+    markup = re.sub(r"<script\b[^>]*>.*?</script>", "", markup, flags=re.S)
+    markup = re.sub(r"<link\b[^>]*>", "", markup)
+    page.route("**/*", lambda route: route.abort())
+    page.set_content(markup)
+    for path in styles:
+        page.add_style_tag(content=(WEB / path.lstrip("/")).read_text())
+    page.add_style_tag(content="""
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    """)
+
+    page.evaluate("""() => {
+      document.body.dataset.worldState = 'ready';
+      document.body.dataset.activeWorkspace = 'world';
+      document.querySelectorAll('.tab-view').forEach(view =>
+        view.classList.toggle('active', view.id === 'tab-studio'));
+      document.getElementById('world-empty-state').classList.add('hidden');
+      document.getElementById('candidate-preview-context').classList.add('hidden');
+      const image = document.getElementById('active-map-img');
+      image.removeAttribute('src');
+      image.style.background = 'linear-gradient(135deg,#163e55,#5d7758 48%,#c1ad77 49%,#315f73)';
+      const viewport = document.getElementById('map-viewport');
+      const hover = document.createElement('div');
+      hover.id = 'map-hover-reading';
+      hover.textContent = 'Open ocean · sea floor −3529 m';
+      viewport.appendChild(hover);
+      // The map aids are created by map-extras.js before the dock composes
+      // its menus; the fixture stands them up the same way.
+      const tools = viewport.querySelector('.map-hud-tools');
+      for (const [id, label] of [
+        ['btn-map-minimap', 'Minimap'], ['btn-map-split', 'Split view'],
+        ['btn-map-timeline', 'Time strip'], ['btn-map-hd', 'HD region'],
+        ['btn-map-grid', 'Grid'],
+      ]) {
+        const button = document.createElement('button');
+        button.id = id; button.type = 'button'; button.className = 'hud-action';
+        button.setAttribute('aria-pressed', 'false'); button.textContent = label;
+        tools.insertBefore(button, tools.querySelector('.zoom-controls'));
+      }
+      const fullscreen = document.createElement('button');
+      fullscreen.type = 'button'; fullscreen.className = 'map-fullscreen-toggle hud-action';
+      fullscreen.textContent = 'Fullscreen';
+      tools.appendChild(fullscreen);
+
+      const layout = document.querySelector('#tab-studio .studio-layout');
+      window.setWorldPanelCollapsed = collapsed =>
+        layout.classList.toggle('world-panel-collapsed', Boolean(collapsed));
+      document.getElementById('btn-toggle-world-panel').addEventListener('click', () =>
+        window.setWorldPanelCollapsed(!layout.classList.contains('world-panel-collapsed')));
+      const rightPanels = [
+        'generated-map-library', 'editor-toolbar', 'render-studio',
+        'cell-inspector', 'lore-feature-card', 'region-explorer',
+        'climate-lab-panel', 'weather-year-panel', 'director-audit-panel',
+        'erosion-lab-panel', 'planet-advisor-panel'
+      ];
+      window.clearRightEdge = () => rightPanels.forEach(id => {
+        const panel = document.getElementById(id);
+        if (!panel) return;
+        if (id === 'generated-map-library') panel.classList.add('is-panel-collapsed');
+        else if (panel.matches('details')) panel.open = false;
+        else panel.classList.add('hidden');
+      });
+      window.openMapLibrary = () => {
+        window.clearRightEdge();
+        document.getElementById('generated-map-library').classList.remove('is-panel-collapsed');
+      };
+      document.getElementById('btn-toggle-map-library').addEventListener('click', () =>
+        window.openMapLibrary());
+      for (const [buttonId, panelId] of [
+        ['btn-open-sculptor', 'editor-toolbar'],
+        ['btn-open-render', 'render-studio'],
+      ]) document.getElementById(buttonId).addEventListener('click', () => {
+        window.clearRightEdge();
+        document.getElementById(panelId).open = true;
+      });
+      for (const [buttonId, panelId] of [
+        ['btn-lore-overlay', 'lore-overlay-panel'],
+        ['btn-region-lens', 'region-explorer'],
+        ['btn-climate-lab', 'climate-lab-panel'],
+        ['btn-weather-year', 'weather-year-panel'],
+        ['btn-director-audit', 'director-audit-panel'],
+        ['btn-erosion-lab', 'erosion-lab-panel'],
+        ['btn-planet-advisor', 'planet-advisor-panel'],
+      ]) document.getElementById(buttonId).addEventListener('click', () => {
+        window.clearRightEdge();
+        document.getElementById(panelId).classList.remove('hidden');
+      });
+      for (const [buttonId, panelId] of [
+        ['btn-close-lore-overlay', 'lore-overlay-panel'],
+        ['btn-close-region', 'region-explorer'],
+        ['btn-close-climate-lab', 'climate-lab-panel'],
+        ['btn-close-weather-year', 'weather-year-panel'],
+        ['btn-close-director-audit', 'director-audit-panel'],
+        ['btn-close-erosion-lab', 'erosion-lab-panel'],
+        ['btn-close-planet-advisor', 'planet-advisor-panel'],
+      ]) document.getElementById(buttonId).addEventListener('click', () =>
+        document.getElementById(panelId).classList.add('hidden'));
+    }""")
+    page.add_script_tag(path=str(WEB / "map-dock.js"))
+    page.add_script_tag(path=str(WEB / "world-workspace.js"))
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert page.locator("#world-task-rail").count() == 1, {
+        "errors": script_errors,
+        "module": page.evaluate("typeof AtlasWorldWorkspace"),
+        "body": page.evaluate("document.body.className"),
+    }
+    yield page
+    page.close()
+
+
+def _rect(page, selector):
+    return page.locator(selector).evaluate("el => { const r=el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; }")
+
+
+def _approximately_equal(first, second, tolerance=1):
+    return all(abs(first[key] - second[key]) <= tolerance for key in first)
+
+
+def test_task_rail_uses_one_drawer_without_resizing_the_map(page):
+    viewport = _rect(page, "#map-viewport")
+    page.locator('button[data-world-task="world"]').click()
+    world = _rect(page, "#world-context-panel")
+    assert page.locator("#world-context-panel").is_visible()
+    assert _approximately_equal(_rect(page, "#map-viewport"), viewport)
+
+    page.locator('button[data-world-task="maps"]').click()
+    library = _rect(page, "#generated-map-library")
+    assert not page.locator("#world-context-panel").is_visible()
+    assert page.locator("#generated-map-library").is_visible()
+    assert _approximately_equal(library, world)
+    assert _approximately_equal(_rect(page, "#map-viewport"), viewport)
+
+
+def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page):
+    assert page.locator('button[data-world-task="tools"]').count() == 0
+    menu = page.locator("#map-tools-menu")
+    popover = page.locator("#map-tools-menu > .map-dock-popover")
+    assert not popover.is_visible()
+    page.locator("#map-tools-menu > summary").click()
+    assert popover.is_visible()
+    for control in ("btn-weather-year", "btn-map-measure", "btn-open-sculptor",
+                    "btn-open-voxels", "btn-planet-advisor"):
+        assert page.locator(f"#map-tools-menu > .map-dock-popover > #{control}").count() == 1
+    # Sized to its grid, not to the viewport.
+    box = _rect(page, "#map-tools-menu > .map-dock-popover")
+    assert box["height"] < 560
+    assert box["x"] + box["width"] <= 1440 and box["y"] >= 0
+    assert box["y"] + box["height"] <= _rect(page, ".map-dock")["y"]
+    page.locator("#btn-weather-year").click()
+    assert not popover.is_visible()
+    assert page.locator("#weather-year-panel").is_visible()
+    assert menu.evaluate("el => el.classList.contains('is-active')")
+    page.locator("#btn-close-weather-year").click()
+    assert not page.locator("#weather-year-panel").is_visible()
+    assert not menu.evaluate("el => el.classList.contains('is-active')")
+
+
+def test_every_dock_popover_opens_clear_of_the_dock(page):
+    dock = _rect(page, ".map-dock")
+    for menu in ("map-view-menu", "map-tools-menu"):
+        page.locator(f"#{menu} > summary").click()
+        box = _rect(page, f"#{menu} > .map-dock-popover")
+        assert box["y"] + box["height"] <= dock["y"], menu
+        page.keyboard.press("Escape")
+    page.evaluate("document.getElementById('export-dropdown-menu').classList.remove('hidden')")
+    box = _rect(page, "#export-dropdown-menu")
+    assert box["y"] + box["height"] <= dock["y"]
+    page.evaluate("document.getElementById('export-dropdown-menu').classList.add('hidden')")
+
+
+def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
+    for aid in ("btn-map-minimap", "btn-map-split", "btn-map-timeline",
+                "btn-map-hd", "btn-map-grid"):
+        assert page.locator(f"#map-view-menu > .map-dock-popover #world-view-aids #{aid}").count() == 1
+        assert page.locator(f"#map-tools-menu #{aid}").count() == 0
+    page.locator("#map-view-menu > summary").click()
+    assert page.locator("#btn-map-grid").is_visible()
+    aids = _rect(page, "#world-view-aids")
+    assert aids["x"] >= 0 and aids["y"] >= 0
+    page.keyboard.press("Escape")
+
+
+def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
+    rail = _rect(page, "#world-task-rail")
+    layout = _rect(page, "#tab-studio .studio-layout")
+    assert not page.locator(".map-panel > .map-head").is_visible()
+    assert [b.get_attribute("data-world-task") for b in
+            page.locator("#world-task-rail > *").all()] == ["world", "maps"]
+    assert rail["y"] - layout["y"] <= 9
+    assert rail["height"] <= 44
+    assert rail["width"] < 260
+    page.locator('button[data-world-task="world"]').click()
+    drawer = _rect(page, "#world-context-panel")
+    assert drawer["y"] >= rail["y"] + rail["height"]
+    assert abs(drawer["x"] - rail["x"]) <= 1
+
+
+def test_focus_map_stands_beside_fullscreen_in_the_dock(page):
+    assert page.locator("#world-task-rail #btn-focus-map").count() == 0
+    focus = page.locator(".map-hud-tools > #btn-focus-map")
+    assert focus.count() == 1
+    assert focus.is_visible()
+    assert focus.inner_text().strip() == "Focus map"
+    assert focus.evaluate(
+        "el => el.nextElementSibling?.classList.contains('map-fullscreen-toggle')")
+    assert page.locator("#world-scenes").count() == 1
+    assert page.locator("#tab-studio #world-scenes").count() == 0
+    assert page.locator(".context-nav-row .nav-tabs > #world-scenes").count() == 1
+    page.evaluate("document.body.classList.add('world-map-focused')")
+    assert not page.locator("#world-task-rail").is_visible()
+    assert focus.is_visible()
+    page.evaluate("document.body.classList.remove('world-map-focused')")
+
+
+def test_hover_and_class_content_never_change_the_canvas_and_stay_clear_of_the_drawer(page):
+    page.locator('button[data-world-task="maps"]').click()
+    before_viewport = _rect(page, "#map-viewport")
+    page.evaluate("""() => {
+      const hover = document.getElementById('map-hover-reading');
+      hover.hidden = false;
+      hover.textContent = 'Wetland / marsh · Monsoon-influenced humid subtropical · '.repeat(12);
+      const legend = document.getElementById('map-layer-legend');
+      legend.hidden = false;
+      legend.classList.remove('hidden');
+      legend.classList.add('is-interactive');
+      legend.innerHTML = `<div class="map-filter-head"><strong>Visible classes</strong></div>
+        <div class="map-filter-options" style="height:720px">Many class controls</div>`;
+      AtlasMapDock.instance.resize();
+    }""")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    assert _approximately_equal(_rect(page, "#map-viewport"), before_viewport)
+    legend = _rect(page, ".map-dock-readout > #map-layer-legend")
+    line = _rect(page, "#world-readout-line")
+    library = _rect(page, "#generated-map-library")
+    # The key scrolls inside itself instead of growing without bound.
+    assert legend["height"] <= 230
+    assert page.locator("#map-layer-legend").evaluate("el => el.scrollHeight > el.clientHeight")
+    # Key above the coordinate line, both at the left; the drawer stops above them.
+    assert legend["y"] + legend["height"] <= line["y"]
+    assert abs(legend["x"] - line["x"]) <= 1
+    assert library["y"] + library["height"] <= legend["y"]
+    assert line["height"] <= 29
+
+
+def test_the_key_and_the_planet_keep_their_corners(page):
+    page.evaluate("""() => {
+      const legend = document.getElementById('map-layer-legend');
+      legend.hidden = false; legend.classList.remove('hidden');
+      legend.innerHTML = `<div class="map-property-head"><strong>Scale</strong>
+          <span>Elevation, sea floor to summit</span></div>
+        <div class="map-property-scale"><span>-7,953</span>
+          <i style="--map-property-gradient:linear-gradient(90deg,#152e42,#c5c7be)"></i>
+          <span>4,223 m</span></div>`;
+      AtlasMapDock.instance.resize();
+    }""")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    viewport = _rect(page, "#map-viewport")
+    legend = _rect(page, ".map-dock-readout > #map-layer-legend")
+    line = _rect(page, "#world-readout-line")
+    assert legend["x"] - viewport["x"] <= 9
+    assert legend["y"] + legend["height"] <= line["y"]
+    assert line["y"] + line["height"] >= viewport["y"] + viewport["height"] - 9
+    # A colour scale is one line, the same size as the coordinate line, and
+    # the sentence explaining it is gone.
+    assert abs(legend["height"] - line["height"]) <= 1
+    assert abs(legend["width"] - line["width"]) <= 1
+    assert not page.locator("#map-layer-legend .map-property-head > span").is_visible()
+    assert page.locator("#map-layer-legend .map-property-scale > i").is_visible()
+    assert page.locator("#generated-map-library #map-layer-legend").count() == 0
+
+    planet = page.locator("#world-planet")
+    assert page.locator("#world-context-panel #world-planet").count() == 0
+    assert planet.is_visible()
+    box = _rect(page, "#world-planet")
+    assert box["y"] - viewport["y"] <= 9
+    assert abs((box["x"] + box["width"]) - (viewport["x"] + viewport["width"])) <= 9
+    assert box["y"] + box["height"] <= legend["y"]
+    page.evaluate("document.getElementById('world-planet').classList.add('is-put-away')")
+    assert not planet.is_visible()
+    page.evaluate("document.getElementById('world-planet').classList.remove('is-put-away')")
+    assert planet.is_visible()
+    # Opening the World drawer leaves the planet where it is.
+    page.locator('button[data-world-task="world"]').click()
+    assert planet.is_visible()
+    assert _approximately_equal(_rect(page, "#world-planet"), box)
+
+
+def test_clicking_the_selected_ambient_mode_returns_to_the_bare_map(page):
+    viewport = _rect(page, "#map-viewport")
+    maps = page.locator('button[data-world-task="maps"]')
+    maps.click()
+    assert page.locator("#generated-map-library").is_visible()
+    maps.click()
+    assert not page.locator("#generated-map-library").is_visible()
+    assert maps.get_attribute("aria-pressed") == "false"
+    assert _approximately_equal(_rect(page, "#map-viewport"), viewport)
+
+
+def test_a_new_inspector_replaces_an_open_overlay_filter(page):
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#btn-lore-overlay").click()
+    assert page.locator("#lore-overlay-panel").is_visible()
+    page.evaluate("document.getElementById('cell-inspector').classList.remove('hidden')")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert page.locator("#cell-inspector").is_visible()
+    assert not page.locator("#lore-overlay-panel").is_visible()
+
+
+def test_compact_workspace_stays_inside_the_application_viewport(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("AtlasMapDock.instance.resize()")
+    rail = _rect(page, "#world-task-rail")
+    dock = _rect(page, ".map-dock")
+    assert page.locator(".map-dock-layout").is_visible()
+    assert rail["x"] >= 0 and rail["y"] >= 0
+    assert rail["x"] + rail["width"] <= 390
+    assert dock["x"] >= 0 and dock["x"] + dock["width"] <= 390
+    assert dock["y"] + dock["height"] <= 844
+    page.locator("#map-tools-menu > summary").click()
+    popover = _rect(page, "#map-tools-menu > .map-dock-popover")
+    assert popover["x"] >= 0 and popover["y"] >= 0
+    assert popover["x"] + popover["width"] <= 390
+    assert popover["y"] + popover["height"] <= dock["y"]
+    page.keyboard.press("Escape")
+    page.locator('button[data-world-task="world"]').click()
+    page.evaluate("AtlasMapDock.instance.resize()")
+    sheet = _rect(page, "#world-context-panel")
+    # The sheet stops above the dock, so Tools stays reachable beside it.
+    assert page.locator(".map-dock-layout").is_visible()
+    assert sheet["y"] + sheet["height"] <= dock["y"]
+    assert sheet["y"] >= rail["y"] + rail["height"]
+    assert page.locator("#map-tools-menu > summary").is_visible()
+    assert page.evaluate("document.documentElement.scrollHeight <= document.documentElement.clientHeight")
+
+
+def test_escape_closes_only_the_transient_tools_menu_and_restores_focus(page):
+    trigger = page.locator("#map-tools-menu > summary")
+    trigger.click()
+    assert page.locator("#map-tools-menu > .map-dock-popover").is_visible()
+    page.keyboard.press("Escape")
+    assert not page.locator("#map-tools-menu > .map-dock-popover").is_visible()
+    assert trigger.evaluate("el => el === document.activeElement")
+
+
+def test_workspace_assets_load_after_the_legacy_map_dock():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert index.index('href="/map-dock.css"') < index.index(
+        'href="/world-workspace.css"')
+    assert index.index('src="map-dock.js"') < index.index(
+        'src="world-workspace.js"')
+    source = (WEB / "world-workspace.js").read_text(encoding="utf-8")
+    for control in (
+        "btn-open-sculptor", "btn-weather-year", "btn-map-measure",
+        "btn-planet-advisor",
+    ):
+        assert source.count(f"'{control}'") == 1
+
+
+def test_empty_world_keeps_the_decision_surface_clear(page):
+    page.evaluate("document.body.dataset.worldState = 'empty'")
+    assert not page.locator("#world-task-rail").is_visible()
+    assert not page.locator("#world-context-panel").is_visible()
+    assert not page.locator(".map-dock-layout").is_visible()

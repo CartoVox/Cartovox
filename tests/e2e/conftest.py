@@ -102,12 +102,13 @@ class AtlasBrowserPage:
         card.wait_for(state="visible")
         card.click()
         self.page.locator("#tab-studio.active").wait_for(state="visible")
-        self.page.locator("#active-world-title").filter(
-            has_text="Meridian Test World").wait_for(state="visible")
-        self.page.locator("#active-world-badge").filter(
-            has_text="Saved world").wait_for(state="visible")
+        self.page.wait_for_function("""() =>
+          document.getElementById('active-world-title')?.textContent
+            ?.includes('Meridian Test World')
+        """)
+        self.page.locator("#active-world-badge").wait_for(state="hidden")
         self.page.locator("#world-dashboard .eyebrow").filter(
-            has_text="Active r0001").wait_for(state="visible")
+            has_text="Active r0001").wait_for(state="attached")
 
     def open_workspace(self, name: str, tab_id: str) -> None:
         self.page.locator(

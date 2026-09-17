@@ -1604,8 +1604,8 @@ function setWorldUIState(mode) {
 
   if (next !== 'empty') return;
   elements.activeWorldTitle.textContent = 'World map';
-  elements.activeWorldBadge.textContent = 'No world';
-  elements.activeWorldBadge.style.color = 'var(--ink-3)';
+  elements.activeWorldBadge.textContent = '';
+  elements.activeWorldBadge.hidden = true;
   cancelCandidatePreview({ hide: true });
   if (elements.worldDashboard) {
     elements.worldDashboard.innerHTML = `
@@ -3396,7 +3396,8 @@ async function loadWorldIntoStudio(worldId, options = {}) {
 function updateActiveWorldBadge(world) {
   voxelViewer.syncWorld(world);
   if (!world || !elements.activeWorldBadge) return;
-  elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : 'Saved world';
+  elements.activeWorldBadge.hidden = !world.legacy;
+  elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : '';
   elements.activeWorldBadge.style.color = 'var(--text-gold)';
 }
 

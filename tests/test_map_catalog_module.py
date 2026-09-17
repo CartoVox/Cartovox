@@ -213,7 +213,7 @@ def test_numbered_markers_follow_their_dynamic_overlay_and_explain_the_action():
     assert result == {
         "rendered": [["cradle_00"], []],
         "before": "1 clickable pin",
-        "after": "Hover for coordinates · click to inspect",
+        "after": "Hover for coordinates",
     }
 
 

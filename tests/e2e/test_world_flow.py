@@ -18,12 +18,12 @@ def test_library_world_and_primary_workspace_routing(atlas_page):
 
     atlas_page.open_fixture_world()
     assert page.locator("#active-world-title").inner_text() == "Meridian Test World"
-    assert page.locator("#active-world-badge").inner_text() == "Saved world"
+    assert page.locator("#active-world-badge").is_hidden()
     assert page.locator("#world-dashboard .eyebrow").text_content().strip() == (
         "Active r0001")
     assert "r0001" not in page.locator(
         ".world-chip-button").inner_text().casefold()
-    assert page.locator("body").inner_text().casefold().count("r0001") == 1
+    assert page.locator("body").text_content().casefold().count("r0001") == 1
     page.locator("#active-map-img").wait_for(state="visible")
     page.wait_for_function(
         "document.querySelector('#active-map-img').naturalWidth > 0")
@@ -79,12 +79,14 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert "scale(1)" in map_stage.evaluate(
         "element => element.style.transform")
 
-    library_toggle = page.locator("#btn-toggle-map-library")
-    expanded = library_toggle.get_attribute("aria-expanded")
-    library_toggle.click()
-    assert library_toggle.get_attribute("aria-expanded") != expanded
-    library_toggle.click()
-    assert library_toggle.get_attribute("aria-expanded") == expanded
+    maps_task = page.locator(
+        '#world-task-rail button[data-world-task="maps"]')
+    maps_task.click()
+    assert page.locator("#generated-map-library").is_visible()
+    assert maps_task.get_attribute("aria-pressed") == "true"
+    maps_task.click()
+    assert not page.locator("#generated-map-library").is_visible()
+    assert maps_task.get_attribute("aria-pressed") == "false"
 
     fullscreen = page.locator(
         "#map-viewport > .map-hud .map-fullscreen-toggle")
@@ -153,24 +155,34 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     ):
         assert menu.get_by_text(label, exact=True).count() == 1
 
-    page.locator("#active-world-title").click()
+    page.locator("#world-task-rail").click(position={"x": 3, "y": 3})
     menu.wait_for(state="hidden")
     assert page.locator("#btn-export-dropdown").get_attribute(
         "aria-expanded") == "false"
 
 
 def _summon_tool(page, selector):
-    """Click a map tool, opening the dock's Tools menu when it lives there.
-
-    Focus Map lives beside the map title; measurement folds into the Tools
-    menu on narrow layouts, and the labs always live there (see HOME in
-    tests/test_world_surface_reachability.py).
-    """
+    """Click an original tool through the dock's Tools menu that owns it."""
     button = page.locator(selector)
     if not button.is_visible():
-        # Opening through the property fires the same toggle event as a click
-        # on the summary and cannot close a menu that is already open.
-        page.locator("#map-tools-menu").evaluate("details => { details.open = true; }")
+        task = {
+            "#btn-map-measure": "tools",
+            "#btn-lore-overlay": "tools",
+            "#btn-climate-explain": "tools",
+            "#btn-region-lens": "tools",
+            "#btn-report-map": "tools",
+            "#btn-turn-world": "tools",
+            "#btn-open-voxels": "tools",
+            "#btn-open-sculptor": "tools",
+            "#btn-open-render": "tools",
+            "#btn-climate-lab": "tools",
+            "#btn-weather-year": "tools",
+            "#btn-director-audit": "tools",
+            "#btn-erosion-lab": "tools",
+            "#btn-planet-advisor": "tools",
+        }.get(selector)
+        assert task == "tools", f"{selector} has no dock home"
+        page.locator("#map-tools-menu > summary").click()
         button.wait_for(state="visible")
     button.click()
     return button
@@ -184,12 +196,12 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page.get_by_role("button", name="Zoom in", exact=True).click()
     focused_transform = map_stage.evaluate("element => element.style.transform")
 
-    # The library and workbenches all own the same right-side dock. Opening a
-    # new one makes the previous panel leave without destroying either tool.
+    # The library and tools all own the same workbench slot. Opening a new
+    # task makes the previous surface leave without destroying either tool.
     library = page.locator("#generated-map-library")
-    library_toggle = page.locator("#btn-toggle-map-library")
-    if not library.is_visible():
-        library_toggle.click()
+    maps_task = page.locator(
+        '#world-task-rail button[data-world-task="maps"]')
+    maps_task.click()
     assert library.is_visible()
 
     # Labs are owned by app.js but discovered by the dashboard shell. Their
@@ -199,13 +211,13 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page.locator("#climate-lab-panel").wait_for(state="visible")
     assert not library.is_visible()
     page.locator("#btn-close-climate-lab").click()
-    library_toggle.click()
+    maps_task.click()
     assert library.is_visible()
 
-    page.locator("#btn-open-render").click()
+    _summon_tool(page, "#btn-open-render")
     assert not library.is_visible()
     assert page.locator("#render-studio").evaluate("element => element.open")
-    library_toggle.click()
+    maps_task.click()
     assert library.is_visible()
     assert not page.locator("#render-studio").evaluate("element => element.open")
 
@@ -214,6 +226,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     measure = _summon_tool(page, "#btn-map-measure")
     assert measure.get_attribute("aria-pressed") == "true"
     page.locator("#map-measure-panel").wait_for(state="visible")
+    assert not library.is_visible()
 
     focus = _summon_tool(page, "#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "true"
@@ -229,24 +242,22 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     _summon_tool(page, "#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
     assert focus.text_content().strip() == "Focus map"
-    assert page.locator("#world-context-panel").is_visible()
+    assert not page.locator("#world-context-panel").is_visible()
+    # The planet is its own card again once the workspace is restored.
     assert page.locator("#world-planet").is_visible()
-    assert library.is_visible()
+    assert not library.is_visible()
     assert page.locator("#map-measure-panel").is_visible()
     assert measure.get_attribute("aria-pressed") == "true"
     assert map_stage.evaluate(
         "element => element.style.transform") == focused_transform
 
-    # Tab navigation keeps map state. Compact mode puts advanced panels away
-    # because they consume the whole stack; desktop retains the safe dock.
+    # Tab navigation keeps map state without inventing a drawer that was not
+    # open before leaving the map.
     atlas_page.open_tab("travel")
     atlas_page.open_tab("studio")
     assert map_stage.evaluate(
         "element => element.style.transform") == focused_transform
-    if atlas_page.viewport["name"] == "compact":
-        assert not library.is_visible()
-    else:
-        assert library.is_visible()
+    assert not library.is_visible()
 
 
 def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
@@ -273,15 +284,14 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     focus.click()
     assert focus.get_attribute("aria-pressed") == "false"
     assert focus.text_content().strip() == "Focus map"
-    assert page.locator("#world-context-panel").is_visible()
+    assert not page.locator("#world-context-panel").is_visible()
     assert page.locator("#world-planet").is_visible()
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldMapFocused')") == "false"
 
     # A safe, user-chosen workbench arrangement survives a reload through the
     # same preferences record used by the existing collapse controls.
-    _summon_tool(page, "#btn-map-measure")
-    page.locator("#btn-open-render").click()
+    _summon_tool(page, "#btn-open-render")
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
@@ -322,8 +332,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
 
     # The remembered active project is restored without forcibly changing the
     # author's current lifecycle surface.
-    page.locator("#active-world-badge").filter(
-        has_text="Saved world").wait_for(state="attached")
+    page.locator("#active-world-badge").wait_for(state="hidden")
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_tab("campaign")
     summary.wait_for(state="visible")

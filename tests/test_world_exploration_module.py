@@ -167,7 +167,7 @@ def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
         document:{getElementById:id=>buttons.get(id)||null},state,
         elements:{mapMouseCoords:coords},
         currentMapView:()=>({layout:'world-map',inspectable:true}),
-        defaultMapMouseHint:()=> 'Hover for coordinates · click to inspect',
+        defaultMapMouseHint:()=> 'Hover for coordinates',
       });
       controller.setClimateArmed(true);const climate=coords.textContent;
       controller.setClimateArmed(false);const climateReset=coords.textContent;
@@ -177,9 +177,9 @@ def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
     """)
     assert result == {
         "climate": "Choose a map cell to explain its climate",
-        "climateReset": "Hover for coordinates · click to inspect",
+        "climateReset": "Hover for coordinates",
         "region": "Choose the centre of the regional lens",
-        "regionReset": "Hover for coordinates · click to inspect",
+        "regionReset": "Hover for coordinates",
     }
 
 

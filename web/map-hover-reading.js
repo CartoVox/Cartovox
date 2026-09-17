@@ -130,8 +130,9 @@
       cache.set(key, value);
     }
 
-    /* The reading has its own chip above the coordinates, so the
-       coordinate chip keeps its one line and the reading can wrap. */
+    /* The workspace presents this reading and the coordinates as one stable
+       readout. They remain separate nodes so the coordinate and saved-cell
+       controllers can update independently without rebuilding the HUD. */
     function readingChip() {
       let node = el('map-hover-reading');
       if (node) return node;
@@ -171,9 +172,22 @@
       const reading = readingChip();
       if (!reading) return;
       reading.textContent = text || '';
+      /* The dock keeps a stable two-line reading slot so moving between an
+         ellipsis and a long saved value cannot resize the World panel. Keep
+         the unclipped value available to pointer and assistive-tech users. */
+      reading.title = text || '';
       reading.hidden = !text;
       if (!text) return;
       reading.style.bottom = clearance();
+    }
+
+    function clearReading() {
+      current = null;
+      const reading = el('map-hover-reading');
+      if (!reading) return;
+      reading.hidden = true;
+      reading.textContent = '';
+      reading.removeAttribute('title');
     }
 
     async function fetchReading(worldId, key, lat, lon, season) {
@@ -193,10 +207,10 @@
       if (!active || busy()) return;
       const kind = layerKind();
       const st = appState();
-      if (!kind || !st.activeWorldId) { current = null; return; }
+      if (!kind || !st.activeWorldId) { clearReading(); return; }
       const point = pointFrom(event);
       const node = chip();
-      if (!point || !node) { current = null; return; }
+      if (!point || !node) { clearReading(); return; }
       const layer = st.activeLayer;
       const season = WIND_SEASON[layer] || '';
       /* Cells are a quarter degree on the finest saved grids; key at that. */
@@ -226,10 +240,22 @@
       });
     }
 
-    function onLeave() {
-      current = null;
-      const reading = el('map-hover-reading');
-      if (reading) { reading.hidden = true; reading.textContent = ''; }
+    function onLeave(event) {
+      // The legend now lives in the Maps workbench instead of the readout.
+      // Both remain part of the reading workflow: preserve the last cell
+      // while the author changes a class or overlay, then clear it on the
+      // first unrelated target.
+      if (event?.relatedTarget?.closest?.(
+          '#map-dock-readout, #generated-map-library')) return;
+      clearReading();
+    }
+
+    function onDocumentMouseOver(event) {
+      if (!current) return;
+      const target = event?.target;
+      if (target === image() || target?.closest?.(
+          '#map-dock-readout, #generated-map-library')) return;
+      clearReading();
     }
 
     function init() {
@@ -239,6 +265,7 @@
       active = true;
       img.addEventListener('mousemove', onMove);
       img.addEventListener('mouseleave', onLeave);
+      doc.addEventListener('mouseover', onDocumentMouseOver);
     }
 
     function dispose() {
@@ -246,6 +273,7 @@
       active = false;
       image()?.removeEventListener('mousemove', onMove);
       image()?.removeEventListener('mouseleave', onLeave);
+      doc.removeEventListener('mouseover', onDocumentMouseOver);
       cache.clear();
     }
 

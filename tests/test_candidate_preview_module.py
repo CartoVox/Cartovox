@@ -92,7 +92,8 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
         contextHidden:controls['candidate-preview-context'].classList.contains('hidden'),
         loadingHidden:elements.mapLoadingState.classList.contains('hidden'),
         busy:controls['map-viewport'].getAttribute('aria-busy'),
-        map:elements.activeMapImg.src,badge:elements.activeWorldBadge.textContent})));
+        map:elements.activeMapImg.src,badge:elements.activeWorldBadge.textContent,
+        badgeHidden:elements.activeWorldBadge.hidden})));
     """)
     assert result["calls"]["requests"] == [["/api/preview", {
         "seed": 9,
@@ -107,6 +108,7 @@ def test_candidate_selection_builds_an_explicit_unsaved_preview():
     assert result["state"]["activeWorldData"]["thumbnail"].startswith(
         "data:image/")
     assert result["calls"]["worldStates"] == ["preview"]
+    assert result["badgeHidden"] is False
     assert result["calls"]["presets"] == ["archipelago"]
     assert result["calls"]["tabs"] == ["studio"]
     assert result["calls"]["catalog"] == ["Fast preview"]

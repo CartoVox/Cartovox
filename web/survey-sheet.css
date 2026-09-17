@@ -641,6 +641,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   font: 400 0.65625rem/1 var(--mono);
   letter-spacing: .04em;
 }
+#app #tab-studio #active-world-badge[hidden] { display: none; }
 #app #tab-studio #map-view-name { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--dock-ink); font: 500 0.75rem/1 var(--sans); border-left: 0; }
 #app #tab-studio #map-view-name::before { content: ''; width: 9px; height: 9px; background: linear-gradient(135deg, #7fb2a8, #a07a56); flex: none; }
 #app #tab-studio #map-view-name:empty { display: none; }
@@ -1408,7 +1409,7 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
     .region-explorer, .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel),
   #app #tab-studio #generated-map-library { bottom: var(--world-bar-clearance); max-height: none; overflow: auto; overscroll-behavior: contain; }
   #app #tab-studio #world-context-panel,
-  #app #tab-studio #world-planet { max-height: calc(100% - 124px - var(--world-bar-clearance)); overflow: auto; overscroll-behavior: contain; }
+  #app #tab-studio #world-planet { max-height: calc(100% - 124px - var(--world-readout-clearance, var(--world-bar-clearance))); overflow: auto; overscroll-behavior: contain; }
   #app #tab-studio > .studio-layout .sculptor,
   #app #tab-studio > .studio-layout #render-studio { max-height: calc(100% - 62px - var(--world-bar-clearance)); overflow: auto; }
 }

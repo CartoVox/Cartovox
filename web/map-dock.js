@@ -58,20 +58,42 @@
       if (strip && strip !== timeline) { timeline = strip; observer?.observe(strip); }
       host.style.setProperty('--map-timeline-clearance', `${Math.ceil(timeline?.getBoundingClientRect().height || 0) + 24}px`);
       const compact = host.clientWidth < 800;
-      for (const button of [measure]) {
+      // The map-first World shell owns task placement after initialization.
+      // Do not pull Measure back into the legacy Tools menu on every resize;
+      // that made a visible control jump between surfaces as the drawer or
+      // viewport changed size.
+      for (const button of doc.body?.classList?.contains('world-workspace-ready')
+        ? [] : [measure]) {
         if (!button) continue;
         if (compact && button.parentElement !== toolList) toolList.prepend(button);
         if (!compact && button.parentElement !== tools) tools.insertBefore(button, toolMenu);
       }
-      // The world card and active measurement panel clear the whole bottom
-      // band. The readout can be taller than the button dock when a legend or
-      // wrapped hover value is visible, and a timeline lifts both upward.
+      // Right-edge tools clear only the stable command dock. The World card
+      // also clears the variable reading stack. Keeping those measurements
+      // separate prevents a class legend from resizing the map library.
       const layout = host.closest('.studio-layout');
       if (layout) {
         const hostBox = host.getBoundingClientRect();
-        const bandBox = hud.getBoundingClientRect();
-        const clearance = Math.max(0, Math.ceil(hostBox.bottom - bandBox.top) + 12);
-        layout.style.setProperty('--world-bar-clearance', `${clearance}px`);
+        const dockBox = dock.getBoundingClientRect();
+        const hudBox = hud.getBoundingClientRect();
+        // A compact inspection can take the whole map surface and hide the
+        // dock with it. A hidden dock has nothing to clear; measuring its
+        // empty box would push every sheet off the top of the screen.
+        const shown = dockBox.width > 0 && dockBox.height > 0;
+        // Popovers that must leave the dock's column (compact widths) are
+        // fixed to the window, so they need the dock's height in window
+        // terms, whatever the dock is holding at this width.
+        host.style.setProperty('--map-dock-clearance', shown
+          ? `${Math.max(0, Math.ceil((win.innerHeight || 0) - dockBox.top)) + 8}px`
+          : '8px');
+        const dockClearance = shown ? Math.max(
+          0, Math.ceil(hostBox.bottom - hudBox.bottom + dockBox.height) + 12) : 0;
+        const readoutClearance = shown ? Math.max(
+          dockClearance, Math.ceil(hostBox.bottom - hudBox.top) + 12) : 0;
+        layout.style.setProperty(
+          '--world-bar-clearance', `${dockClearance}px`);
+        layout.style.setProperty(
+          '--world-readout-clearance', `${readoutClearance}px`);
       }
     }
     function init() {

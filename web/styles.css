@@ -7945,7 +7945,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
        62px up from the bottom, so the column loses that gap twice.
        Counting it once put the card 38px into the key. */
     max-height: calc(100% - var(--world-dock-inset)
-                     - var(--world-bar-clearance)
+                     - var(--world-readout-clearance, var(--world-bar-clearance))
                      - var(--world-key-reserve)
                      - var(--world-reading-reserve, 40px) - 24px);
     overflow: auto;

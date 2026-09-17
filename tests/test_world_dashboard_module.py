@@ -190,11 +190,13 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "state.activeWorldId !== worldId" in source
 
 
-def test_map_header_badge_reports_saved_state_without_revision_metadata():
+def test_map_header_badge_only_reports_exceptional_world_state():
     app = (WEB / "app.js").read_text(encoding="utf-8")
     block = app[app.index("function updateActiveWorldBadge(world)"):
                 app.index("async function toggleFavorite", app.index(
                     "function updateActiveWorldBadge(world)"))]
-    assert "'Saved world'" in block
+    assert "hidden = !world.legacy" in block
+    assert "'Legacy world'" in block
+    assert "'Saved world'" not in block
     assert "active_revision" not in block
     assert "revision_count" not in block

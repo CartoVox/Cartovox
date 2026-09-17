@@ -142,7 +142,6 @@ HOME = {
     "btn-open-sculptor": PERSISTENT,
     "btn-open-voxels": PERSISTENT,
     "btn-open-render": PERSISTENT,
-    "world-scenes": PERSISTENT,
     "editor-toolbar": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
@@ -914,22 +913,20 @@ def test_every_hud_group_takes_back_its_own_pointer_events():
     assert "pointer-events: auto" in view_block
 
 
-def test_the_column_accounts_for_both_of_its_ends():
-    """The card is inset from the top and the key clears the bar at the
-    bottom, so the shared column gives room up at both ends. Counting one end
-    put the card 38px into the key on every class view.
-
-    They are two different numbers now: the top inset is a margin, the bottom
-    is whatever the map bar needs -- and the bar grew the moment it took
-    Export and Map detail.
+def test_the_world_card_and_right_edge_tools_use_independent_clearance():
+    """Variable class keys may shorten the World card, but must never resize
+    the right-edge library and tools that only need to clear the fixed dock.
     """
     assert "--world-dock-inset:" in STYLES
     assert "--world-bar-clearance:" in STYLES
     start = STYLES.index("#tab-studio #world-context-panel {")
     block = STYLES[start:STYLES.index("}", start)]
     assert "var(--world-dock-inset)" in block
-    assert "var(--world-bar-clearance)" in block
-    # And the two things sitting in that band read the same clearance.
+    assert "var(--world-readout-clearance" in block
+    dock = (ROOT / "web" / "map-dock.js").read_text(encoding="utf-8")
+    assert "--world-bar-clearance" in dock
+    assert "--world-readout-clearance" in dock
+    # The two ambient map instruments still sit above the stable dock.
     for selector in ("#tab-studio #map-layer-legend {",
                      "#tab-studio #map-resolution-badge {"):
         chunk = STYLES[STYLES.index(selector):]

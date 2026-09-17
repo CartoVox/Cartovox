@@ -28,9 +28,13 @@ def page(browser):
       const host = document.getElementById('map-viewport');
       window.mapTestTitleGroup = document.querySelector('.map-head .title-group');
       window.mapTestWorldPanel = document.getElementById('world-context-panel');
+      window.mapTestLibrary = document.getElementById('generated-map-library');
       host.append(document.getElementById('map-layer-legend'), document.getElementById('map-resolution-badge'));
       document.body.innerHTML = '<main id="app"><section id="tab-studio" class="tab-view active"><div class="studio-layout"><div class="map-panel"></div></div></section></main>';
       document.querySelector('.studio-layout').prepend(window.mapTestWorldPanel);
+      window.mapTestLibrary.classList.add('is-panel-collapsed');
+      window.mapTestLibrary.innerHTML = '<p>Stable map library</p>';
+      document.querySelector('.studio-layout').append(window.mapTestLibrary);
       document.querySelector('.map-panel').append(host);
       document.getElementById('world-dashboard').innerHTML = '<div style="height:1200px">Long world findings</div>';
       const tools = host.querySelector('.map-hud-tools');
@@ -95,6 +99,10 @@ def test_chrome_and_popovers_fit_without_collisions(page):
             panel = page.locator(f'#{menu} > .map-dock-popover').bounding_box()
             assert 0 <= panel['x'] and panel['x'] + panel['width'] <= width
             assert 0 <= panel['y'] and panel['y'] + panel['height'] <= height
+            # Wide layouts open clear of the whole dock, resolution line
+            # included; compact ones are fixed to the window instead.
+            if width >= 900:
+                assert panel['y'] + panel['height'] <= dock['y']
             page.keyboard.press('Escape')
             assert page.locator(f'#{menu} > summary').evaluate('e => e === document.activeElement')
 
@@ -111,27 +119,216 @@ def test_world_panel_clears_the_complete_readout_stack(page):
         assert _separate(panel, readout)
 
 
-def test_world_panel_reacts_when_a_hover_reading_wraps(page):
+def test_hover_updates_do_not_resize_the_world_panel(page):
     page.set_viewport_size({"width": 960, "height": 720})
     initial = page.evaluate("""() => {
       document.getElementById('map-layer-legend').hidden = true;
       document.getElementById('map-mouse-coords').hidden = true;
-      document.getElementById('map-hover-reading').hidden = true;
+      const reading = document.getElementById('map-hover-reading');
+      reading.textContent = '…';
+      reading.hidden = false;
       AtlasMapDock.instance.resize();
-      return parseFloat(document.querySelector('.studio-layout').style
-        .getPropertyValue('--world-bar-clearance'));
+      return {
+        clearance: parseFloat(document.querySelector('.studio-layout').style
+          .getPropertyValue('--world-bar-clearance')),
+        panelHeight: document.getElementById('world-context-panel')
+          .getBoundingClientRect().height,
+        readingHeight: reading.getBoundingClientRect().height,
+      };
     }""")
     page.evaluate("""() => {
       const reading = document.getElementById('map-hover-reading');
       reading.textContent = 'sea floor −3529 m · Open ocean · '.repeat(8);
-      reading.hidden = false;
     }""")
-    page.wait_for_function("""before => parseFloat(document.querySelector(
-      '.studio-layout').style.getPropertyValue('--world-bar-clearance')) > before
-    """, arg=initial)
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
+      () => requestAnimationFrame(resolve)))""")
+    after = page.evaluate("""() => ({
+      clearance: parseFloat(document.querySelector('.studio-layout').style
+        .getPropertyValue('--world-bar-clearance')),
+      panelHeight: document.getElementById('world-context-panel')
+        .getBoundingClientRect().height,
+      readingHeight: document.getElementById('map-hover-reading')
+        .getBoundingClientRect().height,
+    })""")
+    assert after == initial
     assert _separate(
         page.locator('#world-context-panel').bounding_box(),
         page.locator('#map-hover-reading').bounding_box())
+    page.evaluate("document.getElementById('map-hover-reading').hidden = true")
+    assert not page.locator('#map-hover-reading').is_visible()
+
+
+def test_coordinates_and_hover_share_one_stable_readout(page):
+    for width, height in [(960, 720), (390, 844)]:
+        page.set_viewport_size({"width": width, "height": height})
+        result = page.evaluate("""() => {
+          document.body.classList.add('world-workspace-ready');
+          const coordinates = document.getElementById('map-mouse-coords');
+          const reading = document.getElementById('map-hover-reading');
+          coordinates.textContent = '8.3°S 111.5°W';
+          coordinates.hidden = false;
+          reading.textContent = '844 m · Temperate broadleaf forest';
+          reading.hidden = false;
+          // The workspace shell wraps both in one line beneath the key.
+          let host = document.getElementById('world-readout-line');
+          if (!host) {
+            host = document.createElement('div');
+            host.id = 'world-readout-line'; host.className = 'world-readout-line';
+            host.append(coordinates, reading);
+            document.getElementById('map-dock-readout').appendChild(host);
+          }
+          const before = host.getBoundingClientRect();
+          const coordinateBox = coordinates.getBoundingClientRect();
+          const readingBox = reading.getBoundingClientRect();
+          const style = getComputedStyle(reading);
+          reading.textContent = 'A much longer saved-cell description '.repeat(12);
+          const after = host.getBoundingClientRect();
+          return {
+            sameParent: coordinates.parentElement === host && reading.parentElement === host,
+            sameLine: Math.abs(
+              coordinateBox.y + coordinateBox.height / 2
+              - readingBox.y - readingBox.height / 2
+            ) <= 1,
+            coordinateBox: {y: coordinateBox.y, height: coordinateBox.height},
+            readingBox: {y: readingBox.y, height: readingBox.height},
+            whiteSpace: style.whiteSpace,
+            before: {width: before.width, height: before.height},
+            after: {width: after.width, height: after.height},
+            coordinate: coordinates.textContent,
+          };
+        }""")
+        assert result["sameParent"]
+        assert result["sameLine"], result
+        assert result["whiteSpace"] == "nowrap"
+        assert result["before"] == result["after"]
+        assert result["before"]["height"] <= 30
+        assert "click to inspect" not in result["coordinate"].lower()
+
+
+def test_coordinate_updates_do_not_resize_the_world_panel(page):
+    page.set_viewport_size({"width": 960, "height": 720})
+    initial = page.evaluate("""() => {
+      document.getElementById('map-layer-legend').hidden = true;
+      document.getElementById('map-hover-reading').hidden = true;
+      const coordinates = document.getElementById('map-mouse-coords');
+      coordinates.textContent = '4.1°S 9.1°E';
+      coordinates.hidden = false;
+      AtlasMapDock.instance.resize();
+      return {
+        clearance: parseFloat(document.querySelector('.studio-layout').style
+          .getPropertyValue('--world-bar-clearance')),
+        panelHeight: document.getElementById('world-context-panel')
+          .getBoundingClientRect().height,
+        coordinateHeight: coordinates.getBoundingClientRect().height,
+      };
+    }""")
+    page.evaluate("""() => {
+      document.getElementById('map-mouse-coords').textContent =
+        '34.1°S 110.1°E';
+    }""")
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
+      () => requestAnimationFrame(resolve)))""")
+    after = page.evaluate("""() => ({
+      clearance: parseFloat(document.querySelector('.studio-layout').style
+        .getPropertyValue('--world-bar-clearance')),
+      panelHeight: document.getElementById('world-context-panel')
+        .getBoundingClientRect().height,
+      coordinateHeight: document.getElementById('map-mouse-coords')
+        .getBoundingClientRect().height,
+    })""")
+    assert after == initial
+    assert _separate(
+        page.locator('#world-context-panel').bounding_box(),
+        page.locator('#map-mouse-coords').bounding_box())
+
+
+def test_class_legend_does_not_resize_or_cover_the_map_library(page):
+    page.set_viewport_size({"width": 960, "height": 720})
+    before = page.evaluate("""() => {
+      const library = document.getElementById('generated-map-library');
+      library.classList.remove('is-panel-collapsed');
+      const legend = document.getElementById('map-layer-legend');
+      legend.classList.remove('hidden');
+      legend.classList.add('is-interactive');
+      legend.innerHTML = '<div class="map-filter-head">Visible classes</div>';
+      AtlasMapDock.instance.resize();
+      const box = library.getBoundingClientRect();
+      return {
+        top: box.top, bottom: box.bottom, width: box.width, height: box.height,
+        dock: document.querySelector('.studio-layout').style
+          .getPropertyValue('--world-bar-clearance'),
+      };
+    }""")
+    page.evaluate("""() => {
+      document.getElementById('map-layer-legend').insertAdjacentHTML(
+        'beforeend', '<div class="map-filter-options" style="height:300px">Expanded classes</div>');
+    }""")
+    page.evaluate("""() => new Promise(resolve => requestAnimationFrame(
+      () => requestAnimationFrame(resolve)))""")
+    after = page.evaluate("""() => {
+      const box = document.getElementById('generated-map-library')
+        .getBoundingClientRect();
+      return {
+        top: box.top, bottom: box.bottom, width: box.width, height: box.height,
+        dock: document.querySelector('.studio-layout').style
+          .getPropertyValue('--world-bar-clearance'),
+      };
+    }""")
+    assert after == before
+    assert _separate(
+        page.locator('#map-dock-readout').bounding_box(),
+        page.locator('#generated-map-library').bounding_box())
+
+
+def test_hiding_classes_only_collapses_the_class_list(page):
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    expanded = page.evaluate("""() => {
+      const legend = document.getElementById('map-layer-legend');
+      legend.hidden = false;
+      legend.classList.remove('hidden');
+      legend.classList.add('is-interactive');
+      legend.innerHTML = `
+        <div class="map-filter-head">
+          <div><strong>Visible classes</strong><span>23 of 23 selected</span></div>
+          <button type="button">Hide classes</button>
+        </div>
+        <div class="map-filter-options" style="height:180px">Class controls</div>`;
+      const reading = document.getElementById('map-hover-reading');
+      reading.hidden = false;
+      reading.textContent = 'Wetland / marsh · Cwa Monsoon-influenced humid subtropical · 23.8 °C · 2068 mm';
+      AtlasMapDock.instance.resize();
+      const readout = document.getElementById('map-dock-readout')
+        .getBoundingClientRect();
+      const hover = reading.getBoundingClientRect();
+      const classes = legend.getBoundingClientRect();
+      return {
+        readoutWidth: readout.width,
+        hoverWidth: hover.width,
+        hoverHeight: hover.height,
+        classesHeight: classes.height,
+      };
+    }""")
+    collapsed = page.evaluate("""() => {
+      document.querySelector('.map-filter-options').classList.add('is-collapsed');
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const readout = document.getElementById('map-dock-readout')
+          .getBoundingClientRect();
+        const hover = document.getElementById('map-hover-reading')
+          .getBoundingClientRect();
+        const classes = document.getElementById('map-layer-legend')
+          .getBoundingClientRect();
+        resolve({
+          readoutWidth: readout.width,
+          hoverWidth: hover.width,
+          hoverHeight: hover.height,
+          classesHeight: classes.height,
+        });
+      }));
+    }""")
+    assert collapsed['classesHeight'] < expanded['classesHeight']
+    assert collapsed['readoutWidth'] == expanded['readoutWidth']
+    assert collapsed['hoverWidth'] == expanded['hoverWidth']
+    assert collapsed['hoverHeight'] == expanded['hoverHeight']
 
 
 def test_resolution_readout_meets_the_functional_text_floor(page):

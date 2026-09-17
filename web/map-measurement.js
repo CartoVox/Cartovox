@@ -98,7 +98,7 @@
         if (view?.inspectable === false) {
           return 'Composite or illustrated sheet · cell inspection is unavailable';
         }
-        return turnHint('Hover for coordinates · click to inspect');
+        return turnHint('Hover for coordinates');
       }
 
       function measurementPointMarkup(point, plate, className) {

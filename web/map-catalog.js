@@ -736,7 +736,7 @@
             ? 'Composite or illustrated sheet · cell inspection is unavailable'
             : (points.length
               ? `${points.length} clickable pin${points.length === 1 ? '' : 's'}`
-              : turnHint('Hover for coordinates · click to inspect'));
+              : turnHint('Hover for coordinates'));
           elements.mapMouseCoords.title = points.length
             ? 'Select any numbered pin to open its saved farming details.'
             : '';

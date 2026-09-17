@@ -429,7 +429,7 @@
           // Back at its own meridian with the tool off: the map's resting
           // line, not the last thing the turn had to say about itself.
           readout.textContent = context.defaultMapMouseHint?.()
-            || 'Hover for coordinates · click to inspect';
+            || 'Hover for coordinates';
         }
       }
 
@@ -502,13 +502,14 @@
           currentGeoRect(), event.clientX, event.clientY, { slack: 1 }) || null;
       }
 
-      function coordinateText(point, action) {
+      function coordinateText(point, action = '') {
         const lon = Number(point.lon).toFixed(1);
         const lat = Number(point.lat).toFixed(1);
         const ns = Number(lat) >= 0 ? 'N' : 'S';
         const ew = Number(lon) >= 0 ? 'E' : 'W';
-        return `${Math.abs(Number(lat))}°${ns} ${
-          Math.abs(Number(lon))}°${ew} · ${action}`;
+        const coordinate = `${Math.abs(Number(lat))}°${ns} ${
+          Math.abs(Number(lon))}°${ew}`;
+        return action ? `${coordinate} · ${action}` : coordinate;
       }
 
       function handleImageMouseMove(event) {
@@ -546,8 +547,8 @@
         }
         const point = mapPoint(event);
         elements.mapMouseCoords.textContent = point
-          ? coordinateText(point, 'click to inspect')
-          : 'Move onto the map · click to inspect';
+          ? coordinateText(point)
+          : 'Move onto the map';
       }
 
       function handleImageMouseLeave() {

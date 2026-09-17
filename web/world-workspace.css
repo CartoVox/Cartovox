@@ -1,0 +1,804 @@
+/* Map-first World workspace
+   -------------------------
+   The rendered world is the stage. The two ambient modes sit in a short
+   horizontal rail at the top left, directly above the drawer they open;
+   everything that acts on the map lives in the command dock at the bottom. Nothing in this file changes map geometry in
+   response to hover text, class counts or tool content. */
+
+body.world-workspace-ready {
+  --world-task-rail-height: 40px;
+  --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + 8px);
+  --world-workbench-width: clamp(330px, 28vw, 390px);
+  --world-workspace-inset: 8px;
+  --world-workspace-top: 8px;
+  /* A single fixed readout line plus the command dock live at the bottom.
+     Hover copy may change, but it never adds another row. */
+  --world-workspace-bottom: 96px;
+}
+
+body.world-workspace-ready #app #tab-studio.active,
+body.world-workspace-ready #app #tab-studio > .studio-layout,
+body.world-workspace-ready #app #tab-studio .map-panel {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.world-workspace-ready #app #tab-studio > .studio-layout {
+  position: relative;
+  display: block;
+}
+
+body.world-workspace-ready #app #tab-studio .map-panel {
+  position: absolute;
+  inset: 0;
+  display: block;
+  scrollbar-gutter: auto;
+}
+
+body.world-workspace-ready #app #tab-studio #map-viewport {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+body.world-workspace-ready #app #tab-studio #map-container {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+}
+
+/* With no committed or previewed world, the empty-state decision is the
+   workspace. Showing a rail and a globe beside it implies tools that cannot
+   do anything and steals the space needed by the two useful next actions. */
+body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
+  .world-task-rail,
+  #world-context-panel,
+  #world-planet,
+  #generated-map-library,
+  #editor-toolbar,
+  #render-studio,
+  .map-dock-layout
+) { display: none; }
+
+/* The app shell already owns world identity. The duplicate map title strip is
+   removed; Scenes lives in the section tabs and Focus map in the dock. */
+body.world-workspace-ready #app #tab-studio .map-panel > .map-head {
+  display: none;
+}
+
+body.world-workspace-ready #app #tab-studio :is(
+  #btn-toggle-world-panel, #btn-toggle-map-library
+) { display: none; }
+
+body.world-workspace-ready #app #tab-studio #map-view-name {
+  max-width: min(24vw, 18rem);
+  padding: 0 8px;
+}
+
+/* Task rail: a two-segment pill that doubles as the drawer's tab strip --- */
+body.world-workspace-ready #app #tab-studio .world-task-rail {
+  position: absolute;
+  top: var(--world-workspace-top);
+  bottom: auto;
+  left: var(--world-workspace-inset);
+  z-index: 19;
+  width: auto;
+  height: var(--world-task-rail-height);
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px;
+  box-sizing: border-box;
+  border: 1px solid var(--dock-line-strong);
+  background: var(--dock-surface);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+  backdrop-filter: blur(15px);
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dock-ink-3);
+  font: 600 .6875rem/1 var(--sans);
+  letter-spacing: .01em;
+  cursor: pointer;
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-button .icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.6;
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-button:hover,
+body.world-workspace-ready #app #tab-studio .world-task-button:focus-visible {
+  color: var(--dock-ink);
+  background: var(--dock-bg-hover);
+  outline-offset: -2px;
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-button.is-active {
+  border-bottom-color: var(--dock-accent-hi);
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+}
+
+/* Tools: the dock's own popover, sized to its grid. Every button inside is
+   the original controller-owned element moved from the old header or HUD
+   row; the popover opens above the dock, where the trigger is. */
+body.world-workspace-ready #app #tab-studio #map-tools-menu > .map-dock-popover {
+  width: min(400px, calc(100vw - 32px));
+  max-height: min(72vh, 620px);
+  padding: 12px;
+  gap: 6px;
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-copy {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 2px 2px 6px;
+  color: var(--dock-ink-3);
+  font-size: .75rem;
+  line-height: 1.5;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-menu.is-active > summary {
+  color: var(--dock-accent-hi);
+  box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
+}
+
+/* The map aids -- minimap, split view, time strip, HD region, grid -- are
+   presentation choices, so they close the View popover as one row. */
+body.world-workspace-ready #app #tab-studio .world-view-aids {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dock-line);
+}
+
+body.world-workspace-ready #app #tab-studio .world-view-aids-title {
+  font: 600 .75rem/1.3 var(--sans);
+  color: var(--dock-ink);
+}
+
+body.world-workspace-ready #app #tab-studio .world-view-aids-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: .75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Focus map keeps its own name and icon and stands beside Fullscreen. */
+body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
+  order: 0;
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 7px;
+  font: 600 .75rem/1 var(--sans);
+  white-space: nowrap;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-tool-list > .world-task-action {
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  height: auto;
+  padding: 8px 9px;
+  border: 1px solid var(--dock-line);
+  background: var(--dock-bg-sunken);
+  color: var(--dock-ink-2);
+  font-size: .75rem;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+body.world-workspace-ready #app #tab-studio .world-task-action:hover,
+body.world-workspace-ready #app #tab-studio .world-task-action[aria-pressed="true"],
+body.world-workspace-ready #app #tab-studio .world-task-action[aria-expanded="true"] {
+  border-color: var(--dock-accent-line);
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
+}
+
+/* One workbench slot ---------------------------------------------------- */
+body.world-workspace-ready #app #tab-studio :is(
+  #world-context-panel,
+  #generated-map-library,
+  #editor-toolbar,
+  #render-studio
+) {
+  position: absolute;
+  z-index: 17;
+  top: var(--world-drawer-top);
+  bottom: var(--world-readout-clearance, var(--world-workspace-bottom));
+  left: var(--world-workspace-inset);
+  right: auto;
+  width: var(--world-workbench-width);
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--dock-line-strong);
+  border-radius: 0;
+  background: var(--dock-surface);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .34);
+  backdrop-filter: blur(16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+  #cell-inspector,
+  #lore-overlay-panel,
+  #lore-feature-card,
+  #region-explorer,
+  #climate-lab-panel,
+  #weather-year-panel,
+  #director-audit-panel,
+  #erosion-lab-panel,
+  #planet-advisor-panel
+) {
+  position: absolute;
+  z-index: 17;
+  top: var(--world-drawer-top);
+  bottom: var(--world-readout-clearance, var(--world-workspace-bottom));
+  left: var(--world-workspace-inset);
+  right: auto;
+  width: var(--world-workbench-width);
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--dock-line-strong);
+  border-radius: 0;
+  background: var(--dock-surface);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, .34);
+  backdrop-filter: blur(16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  transform: none;
+}
+
+body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+  #cell-inspector,
+  #lore-overlay-panel,
+  #lore-feature-card,
+  #region-explorer,
+  #climate-lab-panel,
+  #weather-year-panel,
+  #director-audit-panel,
+  #erosion-lab-panel,
+  #planet-advisor-panel
+).hidden { display: none; }
+
+body.world-workspace-ready #app #tab-studio #generated-map-library.is-panel-collapsed,
+body.world-workspace-ready #app #tab-studio :is(#editor-toolbar, #render-studio):not([open]) {
+  display: none;
+}
+
+/* Tool headers are the fixed ledge; only their bodies scroll underneath. */
+body.world-workspace-ready #app #tab-studio :is(
+  #editor-toolbar, #render-studio
+) > summary,
+body.world-workspace-ready #app #tab-studio #map-viewport :is(
+  .cell-inspector-head, .explorer-panel-head
+) {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--dock-bg);
+}
+
+/* World is identity and findings in the bounded drawer. */
+body.world-workspace-ready #app #tab-studio #world-context-panel {
+  display: block;
+}
+
+body.world-workspace-ready #app #tab-studio .studio-layout.world-panel-collapsed
+  #world-context-panel { display: none; }
+
+/* The planet is the one thing an author looks at rather than reads, so it
+   floats at the top right as its own card and stops above the readout
+   stack. Planet in the View menu puts it away and brings it back. */
+body.world-workspace-ready #app #tab-studio #world-planet {
+  position: absolute;
+  z-index: 15;
+  top: var(--world-workspace-top);
+  right: var(--world-workspace-inset);
+  left: auto;
+  bottom: auto;
+  display: block;
+  width: min(268px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - var(--world-workspace-top)
+    - var(--world-readout-clearance, var(--world-workspace-bottom)));
+  margin: 0;
+  padding: 4px 11px 9px;
+  box-sizing: border-box;
+  border: 1px solid var(--dock-line-strong);
+  border-radius: 0;
+  background: var(--dock-surface);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+  backdrop-filter: blur(13px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+body.world-workspace-ready #app #tab-studio #world-planet:has(.globe-viewport.two-disks) {
+  width: min(512px, calc(100% - 24px));
+}
+
+body.world-workspace-ready #app #tab-studio #world-planet.is-put-away { display: none; }
+body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport {
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 1 / 1;
+}
+body.world-workspace-ready #app #tab-studio #world-planet .globe-viewport.two-disks {
+  aspect-ratio: 2 / 1;
+}
+
+/* Maps keeps its filter chips readable in the narrow drawer. */
+body.world-workspace-ready #app #tab-studio #generated-map-library {
+  display: flex;
+  flex-direction: column;
+}
+
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
+
+body.world-workspace-ready #app #tab-studio #generated-map-library
+  :is(.map-filter-chip, .map-filter-overlays label) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Narrow, stable bottom instrumentation ------------------------------- */
+body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+  position: absolute;
+  z-index: 16;
+  right: var(--world-workspace-inset);
+  bottom: var(--world-workspace-inset);
+  left: var(--world-workspace-inset);
+  display: grid;
+  grid-template-columns: minmax(220px, 430px) auto;
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  pointer-events: none;
+}
+
+/* The readout stack: the map's key as its own card, then one fixed line
+   for coordinates and the hover reading. The key may grow with a class
+   list and scrolls inside itself; the line never adds a row. */
+body.world-workspace-ready #app #tab-studio .map-dock-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: min(430px, 100%);
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  min-width: 0;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+  position: static;
+  inset: auto;
+  display: grid;
+  order: 0;
+  width: fit-content;
+  min-width: 230px;
+  max-width: 100%;
+  max-height: min(26vh, 220px);
+  margin: 0;
+  padding: 9px 11px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--dock-line-strong);
+  background: var(--dock-surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .24);
+  pointer-events: auto;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend:is(.hidden, [hidden]) {
+  display: none;
+}
+
+/* A colour scale is one thin line, the same size as the coordinate line
+   beneath it: the caption, the low figure, the ramp, the high figure. The
+   sentence explaining the scale is dropped; the view's name says it. */
+body.world-workspace-ready #app #tab-studio #map-viewport
+  #map-dock-readout > #map-layer-legend:has(> .map-property-scale) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+  > .map-property-head {
+  display: block;
+  flex: 0 0 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+  > .map-property-head > span { display: none; }
+
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+  > .map-property-scale {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+body.world-workspace-ready #app #tab-studio #map-layer-legend:has(> .map-property-scale)
+  > .map-property-scale > i {
+  flex: 1 1 auto;
+  min-width: 60px;
+  height: 8px;
+}
+
+/* The legacy dock narrowed the readout beside a right-edge library. The
+   library is a left drawer here and the stack keeps its column. */
+body.world-workspace-ready #app #tab-studio #map-viewport #map-dock-readout:has(#map-layer-legend) {
+  width: min(430px, 100%);
+  max-width: 100%;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock-readout
+  :is(.map-filter-head, .map-filter-actions) { flex-wrap: wrap; }
+
+body.world-workspace-ready #app #tab-studio .world-readout-line {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  order: 1;
+  gap: 0;
+  width: 100%;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  min-width: 0;
+  padding: 0 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--dock-line-strong);
+  background: var(--dock-surface);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .24);
+  pointer-events: none;
+}
+
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading,
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+  position: static;
+  inset: auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+  order: 1;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .65625rem;
+  line-height: 1.35;
+}
+
+body.world-workspace-ready #app #tab-studio
+  .world-readout-line > #map-hover-reading:not([hidden])::before {
+  content: '·';
+  margin: 0 7px;
+  color: var(--dock-ink-3);
+}
+
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+  order: 0;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .65625rem;
+  line-height: 1.35;
+}
+
+body.world-workspace-ready #app #tab-studio .map-dock {
+  align-self: end;
+  justify-self: end;
+  pointer-events: auto;
+}
+
+/* A menu the author just opened is the thing they are looking at, so it
+   rises above any drawer or sheet it would otherwise slide beneath. */
+body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout:has(
+  .map-dock-menu[open], #export-dropdown-menu:not(.hidden)
+) { z-index: 18; }
+
+body.world-workspace-ready #app #tab-studio #map-measure-panel {
+  right: var(--world-workspace-inset);
+  bottom: calc(var(--world-readout-clearance, var(--world-workspace-bottom)) + 8px);
+  left: var(--world-workspace-inset);
+  width: auto;
+  max-width: min(720px, calc(100% - 100px));
+}
+
+body.world-workspace-ready #app #tab-studio #map-measure-panel.hidden { display: none; }
+
+/* Wide tools remain usable in the same drawer instead of asking the whole
+   viewport to grow around them. */
+body.world-workspace-ready #app #tab-studio :is(
+  #weather-year-panel, #director-audit-panel, #erosion-lab-panel,
+  #planet-advisor-panel, #editor-toolbar, #render-studio
+) * { max-width: 100%; box-sizing: border-box; }
+
+body.world-workspace-ready #app #tab-studio #weather-year-stage,
+body.world-workspace-ready #app #tab-studio #weather-year-stage canvas {
+  width: 100%;
+  height: auto;
+}
+
+/* Focus mode means the canvas alone. The dock stays, and Focus map in it
+   is the way back. */
+body.world-map-focused.world-workspace-ready #app #tab-studio .world-task-rail {
+  display: none;
+}
+
+body.world-map-focused.world-workspace-ready #app #tab-studio #map-tools-menu,
+body.world-map-focused.world-workspace-ready #app #tab-studio #world-planet,
+body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+  display: none;
+}
+
+/* Compact windows stay an application viewport. The rail keeps its corner,
+   the dock keeps the bottom, and the same workbench becomes a bounded
+   bottom sheet; nothing turns the World tab into a scrolling document. */
+@media (max-width: 899px) {
+  body.world-workspace-ready {
+    --world-workspace-top: 8px;
+    --world-workspace-bottom: 96px;
+  }
+
+  body.world-workspace-ready #app #tab-studio :is(
+    #world-context-panel,
+    #generated-map-library,
+    #editor-toolbar,
+    #render-studio
+  ),
+  body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+    #cell-inspector,
+    #lore-overlay-panel,
+    #lore-feature-card,
+    #region-explorer,
+    #climate-lab-panel,
+    #weather-year-panel,
+    #director-audit-panel,
+    #erosion-lab-panel,
+    #planet-advisor-panel
+  ) {
+    top: auto;
+    right: 8px;
+    bottom: var(--world-readout-clearance, var(--world-bar-clearance, 112px));
+    left: 8px;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: min(58dvh, 560px);
+  }
+
+  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  body.world-workspace-ready #app #tab-studio .map-dock-readout {
+    width: 100%;
+  }
+
+  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+    max-height: min(22vh, 160px);
+  }
+
+  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-hover-reading {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+
+  body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coords {
+    display: block;
+  }
+
+  /* A previewed candidate's strip floats above the dock here too; in the
+     document flow it sat beneath the absolute map and took no clicks. */
+  body.world-workspace-ready #app #tab-studio #candidate-preview-context {
+    position: absolute;
+    z-index: 14;
+    right: 8px;
+    bottom: var(--world-readout-clearance, var(--world-bar-clearance, 112px));
+    left: 8px;
+    max-height: min(180px, 40dvh);
+    overflow: auto;
+    border: 1px solid var(--accent-line);
+    background: var(--dock-surface);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+  }
+  body.world-workspace-ready #app #tab-studio #candidate-preview-context.hidden { display: none; }
+
+  /* A small planet, under the pill, so the map keeps its width. */
+  body.world-workspace-ready #app #tab-studio #world-planet {
+    top: var(--world-drawer-top);
+    width: min(180px, 46vw);
+    padding: 2px 7px 6px;
+  }
+  body.world-workspace-ready #app #tab-studio #world-planet .measurements { display: none; }
+
+  body.world-workspace-ready #app #tab-studio .map-dock-menu > .map-dock-popover,
+  body.world-workspace-ready #app #tab-studio #map-view-menu > .map-dock-popover,
+  body.world-workspace-ready #app #tab-studio .map-dock #export-dropdown-menu,
+  body.world-workspace-ready #app #tab-studio .map-dock
+    #map-resolution-explanation:not([hidden]) {
+    position: fixed;
+    inset: auto 8px var(--map-dock-clearance, 88px) 8px;
+    width: auto;
+    max-height: min(60dvh, 520px);
+  }
+
+  body.world-workspace-ready #app #tab-studio #map-measure-panel {
+    right: 8px;
+    bottom: 124px;
+    left: 8px;
+    max-width: none;
+  }
+
+}
+
+@media (max-width: 520px) {
+  body.world-workspace-ready #app #tab-studio .world-task-button span {
+    font-size: .625rem;
+  }
+  /* Focus map keeps its icon and accessible name; the label goes. */
+  body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
+    width: 32px;
+    min-width: 32px;
+    padding: 0;
+    justify-content: center;
+    font-size: 0;
+    gap: 0;
+  }
+  body.world-workspace-ready #app #tab-studio .world-task-action-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.world-workspace-ready #app #tab-studio #map-view-name { display: none; }
+  /* No hover on a phone, so no coordinate line; the key stays, because the
+     class filter lives in it. */
+  body.world-workspace-ready #app #tab-studio .world-readout-line { display: none; }
+  body.world-workspace-ready #app #tab-studio .map-dock-readout {
+    width: 100%;
+    justify-self: stretch;
+  }
+  body.world-workspace-ready #app #tab-studio .map-dock-readout > #map-layer-legend {
+    width: 100%;
+    min-width: 0;
+  }
+  body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: end;
+  }
+  /* One column: the key above the dock, in reading order, not the legacy
+     dock-first stack. */
+  body.world-workspace-ready #app #tab-studio .map-dock-readout { grid-row: 1; }
+  body.world-workspace-ready #app #tab-studio .map-dock { grid-row: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.world-workspace-ready #app #tab-studio .world-task-button {
+    transition: none;
+  }
+}
+
+/* Scenes is a link to another page, so it sits with the section tabs and
+   borrows their look without pretending to be one of them. */
+#app .context-nav-row .tab-link { text-decoration: none; }
+#app .context-nav-row .tab-link:focus-visible { outline-offset: -2px; }
+
+/* A previewed candidate still has panels to put away, so Focus map stays
+   while the rest of the row waits for a committed world. */
+body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
+  .map-hud-tools > #btn-focus-map { display: inline-flex; }
