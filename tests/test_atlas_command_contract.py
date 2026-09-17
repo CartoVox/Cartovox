@@ -29,3 +29,16 @@ def test_the_name_keeps_its_share_of_the_row_and_the_hint_is_the_one_shortened()
     hint = re.search(r"\.cmdk-hint \{([^}]*)\}", REDESIGN).group(1)
     assert "text-overflow: ellipsis" in hint and "max-width" not in hint
     assert ".cmdk-hint { max-width" not in REDESIGN
+
+
+def test_map_measurement_has_one_persistent_owner():
+    """Resolution belongs to the map dock, including in fullscreen.
+
+    The context row used to copy the same long sentence above the map, so the
+    author saw an identical measurement at both the top and bottom edge.
+    """
+    body = PALETTE[PALETTE.index("function syncMeta()"):
+                   PALETTE.index("function tick()")]
+    assert "map-resolution-summary" not in body
+    assert "tab-studio" not in body
+    assert "tab-archive" in body

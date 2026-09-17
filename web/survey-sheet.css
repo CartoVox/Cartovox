@@ -640,6 +640,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio #map-view-name { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--dock-ink); font: 500 0.75rem/1 var(--sans); border-left: 0; }
 #app #tab-studio #map-view-name::before { content: ''; width: 9px; height: 9px; background: linear-gradient(135deg, #7fb2a8, #a07a56); flex: none; }
 #app #tab-studio #map-view-name:empty { display: none; }
+/* The open library already names the active drawing in its own heading and
+   selected row. Keep this compact label only for the closed-library state. */
+#app #tab-studio .studio-layout:has(#generated-map-library:not(.is-panel-collapsed)) #map-view-name { display: none; }
 
 /* captions: every instrument's head is a condensed small-cap line on a rule */
 #app #tab-studio #world-planet .panel-head,

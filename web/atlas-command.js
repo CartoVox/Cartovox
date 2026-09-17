@@ -749,8 +749,9 @@
     /* --- the title block: one sliding underline, and a meta cell -------- */
     /* The active section's brass rule is a single element that travels
        between tabs, so a section change reads as one motion. The meta cell
-       carries the sheet's figures: the map's drawing size and cell scale,
-       or the library's count. */
+       carries section-level context such as the library count. Map scale
+       stays in the map dock, where it remains available in fullscreen; it
+       should not be repeated in the global navigation row. */
     let slider = null;
     let metaCell = null;
     let lastMetaText = null;
@@ -783,10 +784,7 @@
         slot.prepend(metaCell);
       }
       let text = '';
-      if (doc.getElementById('tab-studio')?.classList.contains('active')) {
-        const summary = doc.getElementById('map-resolution-summary')?.textContent?.trim() || '';
-        if (summary && !/unavailable/i.test(summary)) text = summary;
-      } else if (doc.getElementById('tab-archive')?.classList.contains('active')) {
+      if (doc.getElementById('tab-archive')?.classList.contains('active')) {
         const count = worlds().length;
         text = count ? `${count} ${count === 1 ? 'world' : 'worlds'}` : '';
       }

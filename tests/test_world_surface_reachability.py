@@ -1107,6 +1107,18 @@ def test_the_head_still_names_the_view_on_screen():
     assert "viewName.textContent = view.title" in body
 
 
+def test_the_head_does_not_repeat_the_open_librarys_view_name():
+    """The compact name is fallback context, not a duplicate heading."""
+    survey = (ROOT / "web" / "survey-sheet.css").read_text(encoding="utf-8")
+    selector = (
+        "#app #tab-studio .studio-layout:has("
+        "#generated-map-library:not(.is-panel-collapsed)) #map-view-name")
+    assert selector in survey
+    rule = survey[survey.index(selector):]
+    rule = rule[:rule.index("}")]
+    assert "display: none" in rule
+
+
 def test_the_inspector_close_button_sits_in_the_corner():
     """`.cell-inspector-head > div` was written for the title block, which
     stacks an eyebrow over a name. It caught the actions block too, so the
