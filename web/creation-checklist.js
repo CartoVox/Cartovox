@@ -12,6 +12,14 @@
     const TRANSIENT_PREFLIGHT_WARNINGS = new Set([
       'large-output', 'long-publication',
     ]);
+    const CHECKLIST_SHORT_LABELS = Object.freeze({
+      begin: 'Start',
+      goal: 'Brief',
+      peoples: 'Peoples',
+      physical: 'Physical world',
+      society: 'Society',
+      review: 'Review',
+    });
     const PREFLIGHT_NOTICE_MS = 5000;
 
     function create(context = {}) {
@@ -232,19 +240,21 @@
         renderGenerationPreflight(checklist.plan.preflight);
         const steps = checklist.plan.steps || [];
         const done = (checklist.plan.answered || []).length;
-        const blocking = (checklist.plan.blocking || []).length;
+        const blocking = checklist.plan.blocking || [];
+        const nextRequired = blocking[0] || '';
+        const matchingStep = steps.find(step => step.id === nextRequired);
+        const nextLabel = CHECKLIST_SHORT_LABELS[nextRequired]
+          || matchingStep?.name || 'Required step';
         const summary = checklist.plan.ready
-          ? `Ready to build — ${done} of ${steps.length} steps answered`
-          : blocking === 1
-          ? `${done} of ${steps.length} answered — one step still needed`
-          : `${done} of ${steps.length} answered — ${blocking} steps still needed`;
+          ? `${done} of ${steps.length} complete · Ready to build`
+          : `${done} of ${steps.length} complete · ${nextLabel} required next`;
         const progress = node('checklist-progress');
         if (progress) progress.textContent = summary;
         const chip = node('checklist-progress-chip');
         if (chip) {
           chip.textContent = checklist.plan.ready
-            ? `Setup guide · ${done} of ${steps.length}`
-            : `Setup guide · ${done} of ${steps.length}, ${blocking} needed`;
+            ? `Setup · ${done}/${steps.length} complete`
+            : `Setup · ${done}/${steps.length} · ${nextLabel} next`;
         }
         list.innerHTML = steps.map(step => renderChecklistStep(step)).join('');
         wireChecklistStep(list);

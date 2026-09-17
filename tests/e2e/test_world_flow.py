@@ -224,6 +224,36 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     else:
         assert library.is_visible()
 
+
+def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+
+    focus = _summon_tool(page, "#btn-focus-map")
+    assert focus.text_content().strip() == "Restore workspace"
+    assert page.evaluate(
+        "localStorage.getItem('cartovox.worldMapFocused')") == "true"
+
+    atlas_page.reload()
+    page.wait_for_function("""() =>
+      document.getElementById('active-world-title')?.textContent
+        ?.includes('Meridian Test World')
+    """, timeout=30_000)
+    atlas_page.open_workspace("world", "studio")
+    focus = page.locator("#btn-focus-map")
+    assert focus.get_attribute("aria-pressed") == "true"
+    assert focus.text_content().strip() == "Restore workspace"
+    assert not page.locator("#world-context-panel").is_visible()
+    assert not page.locator("#world-planet").is_visible()
+
+    focus.click()
+    assert focus.get_attribute("aria-pressed") == "false"
+    assert focus.text_content().strip() == "Focus map"
+    assert page.locator("#world-context-panel").is_visible()
+    assert page.locator("#world-planet").is_visible()
+    assert page.evaluate(
+        "localStorage.getItem('cartovox.worldMapFocused')") == "false"
+
     # A safe, user-chosen workbench arrangement survives a reload through the
     # same preferences record used by the existing collapse controls.
     _summon_tool(page, "#btn-map-measure")

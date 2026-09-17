@@ -970,8 +970,8 @@ def test_the_setup_guide_is_summoned_and_says_where_you_are():
     # Both branches, ready and not: the count is the point of the label, and
     # an assertion that only reads one of them passes while half the states
     # say nothing.
-    assert render.count("Setup guide") == 2
-    assert render.count("${done} of ${steps.length}") == 2
+    assert render.count("Setup ·") == 2
+    assert render.count("${done}/${steps.length}") == 2
 
 
 def test_retiring_the_band_did_not_retire_the_cost_strip():

@@ -151,12 +151,29 @@ def test_successful_load_renders_progress_preflight_and_all_steps():
     assert result["request"]["url"] == "/api/creation-checklist"
     assert result["request"]["method"] == "POST"
     assert result["request"]["body"]["visited"] == []
-    assert result["chip"] == "Setup guide · 1 of 2, 1 needed"
-    assert "one step still needed" in result["progress"]
+    assert result["chip"] == "Setup · 1/2 · Brief next"
+    assert result["progress"] == "1 of 2 complete · Brief required next"
     assert 'data-step="begin"' in result["list"]
     assert 'data-step="review"' in result["list"]
     assert result["cost"] == "1–2 min · 90–110 MiB"
     assert "Free disk" in result["preflight"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_ready_progress_is_short_and_does_not_keep_a_needed_count():
+    result = _run("""
+      const controller=checklistModule.create(base);
+      controller.checklist.plan={...plan,ready:true,blocking:[],
+        answered:['begin','review']};
+      controller.renderCreationChecklist();
+      process.stdout.write(JSON.stringify({
+        chip:nodes['checklist-progress-chip'].textContent,
+        progress:nodes['checklist-progress'].textContent}));
+    """)
+    assert result == {
+        "chip": "Setup · 2/2 complete",
+        "progress": "2 of 2 complete · Ready to build",
+    }
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

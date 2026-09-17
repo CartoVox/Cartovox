@@ -120,24 +120,60 @@ def test_focus_map_restores_the_exact_panel_snapshot_without_touching_map_state(
       const focused={collapsed:state.worldPanelCollapsed,
         left:controller.worldPanelIsOpen('lore-overlay-panel'),
         right:controller.worldPanelIsOpen('render-studio'),
-        label:nodes.get('btn-focus-map').textContent};
+        label:nodes.get('btn-focus-map').textContent,
+        stored:storage.get(panels.MAP_FOCUS_KEY)};
       controller.focusWorldMap();
       process.stdout.write(JSON.stringify({focused,restored:{
         collapsed:state.worldPanelCollapsed,
         left:controller.worldPanelIsOpen('lore-overlay-panel'),
         right:controller.worldPanelIsOpen('render-studio'),
         label:nodes.get('btn-focus-map').textContent,
+        stored:storage.get(panels.MAP_FOCUS_KEY),
         expanded:nodes.get('btn-open-render')['aria-expanded'],
         hasPressed:Object.hasOwn(nodes.get('btn-open-render'),'aria-pressed')}}));
     """)
     assert result == {
         "focused": {
             "collapsed": True, "left": False, "right": False,
-            "label": "Restore workspace",
+            "label": "Restore workspace", "stored": "true",
         },
         "restored": {
             "collapsed": False, "left": True, "right": True,
-            "label": "Focus map", "expanded": "true", "hasPressed": False,
+            "label": "Focus map", "stored": "false",
+            "expanded": "true", "hasPressed": False,
+        },
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saved_focus_returns_over_the_remembered_workspace_and_remains_reversible():
+    result = _run("""
+      storage.set(panels.MAP_FOCUS_KEY,'true');
+      nodes.get('lore-overlay-panel').classes.delete('hidden');
+      const controller=panels.create(context);
+      controller.restoreWorldPanelArrangement();
+      const focused={
+        collapsed:state.worldPanelCollapsed,
+        left:controller.worldPanelIsOpen('lore-overlay-panel'),
+        right:controller.worldPanelIsOpen('render-studio'),
+        label:nodes.get('btn-focus-map').textContent,
+        stored:storage.get(panels.MAP_FOCUS_KEY)};
+      controller.focusWorldMap();
+      process.stdout.write(JSON.stringify({focused,restored:{
+        collapsed:state.worldPanelCollapsed,
+        left:controller.worldPanelIsOpen('lore-overlay-panel'),
+        right:controller.worldPanelIsOpen('render-studio'),
+        label:nodes.get('btn-focus-map').textContent,
+        stored:storage.get(panels.MAP_FOCUS_KEY)}}));
+    """)
+    assert result == {
+        "focused": {
+            "collapsed": True, "left": False, "right": False,
+            "label": "Restore workspace", "stored": "true",
+        },
+        "restored": {
+            "collapsed": False, "left": True, "right": True,
+            "label": "Focus map", "stored": "false",
         },
     }
 

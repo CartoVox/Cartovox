@@ -9,6 +9,7 @@
     'use strict';
 
     const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
+    const MAP_FOCUS_KEY = 'cartovox.worldMapFocused';
     const MAP_LIBRARY_ID = 'generated-map-library';
     const WORKBENCHES = Object.freeze([
       Object.freeze(['btn-open-sculptor', 'editor-toolbar']),
@@ -83,6 +84,20 @@
         } catch (_error) {
           return true;
         }
+      }
+
+      function mapFocusIsPreferred() {
+        try {
+          return Boolean(storage && storage.getItem(MAP_FOCUS_KEY) === 'true');
+        } catch (_error) {
+          return false;
+        }
+      }
+
+      function persistMapFocus(focused) {
+        try {
+          if (storage) storage.setItem(MAP_FOCUS_KEY, String(Boolean(focused)));
+        } catch (_error) { /* private browsing: focus still works for the session */ }
       }
 
       function applyPlanetVisibility(visible) {
@@ -278,7 +293,7 @@
         doc.body?.classList?.toggle('world-map-focused', focused);
       }
 
-      function restoreFocusedWorldWorkspace() {
+      function restoreFocusedWorldWorkspace(options = {}) {
         if (!focusedWorldWorkspace) return false;
         const snapshot = focusedWorldWorkspace;
         focusedWorldWorkspace = null;
@@ -290,18 +305,18 @@
         if (snapshot.left) showWorldPanel(snapshot.left, { persist: false });
         if (snapshot.right) showWorldPanel(snapshot.right, { persist: false });
         updateMapFocusAction();
+        if (options.persist !== false) persistMapFocus(false);
         return true;
       }
 
       function discardWorldMapFocus() {
-        restoreFocusedWorldWorkspace();
+        restoreFocusedWorldWorkspace({ persist: false });
       }
 
-      function focusWorldMap() {
-        if (!state.activeWorldId) return;
+      function focusWorldMap(options = {}) {
+        if (!state.activeWorldId) return false;
         if (focusedWorldWorkspace) {
-          restoreFocusedWorldWorkspace();
-          return;
+          return restoreFocusedWorldWorkspace(options);
         }
         focusedWorldWorkspace = captureWorldWorkspacePanels();
         context.setWorldPanelCollapsed?.(true, { persist: false });
@@ -309,13 +324,17 @@
           id => hideWorldPanel(id, { persist: false }));
         clearRightEdge({ persist: false });
         updateMapFocusAction();
+        if (options.persist !== false) persistMapFocus(true);
+        return true;
       }
 
       function restoreWorldPanelArrangement() {
         if (focusedWorldWorkspace) return;
         const saved = win.atlasLayout?.panelArrangement?.('world');
-        if (!RESTORABLE_RIGHT_PANELS.has(saved?.right)) return;
-        showWorldPanel(saved.right, { persist: false });
+        if (RESTORABLE_RIGHT_PANELS.has(saved?.right)) {
+          showWorldPanel(saved.right, { persist: false });
+        }
+        if (mapFocusIsPreferred()) focusWorldMap({ persist: false });
       }
 
       function setupWorldPanelManager() {
@@ -334,7 +353,10 @@
       function closeCompactWorldPanelsAfterNavigation(nextTabId) {
         if (nextTabId === 'studio'
             || !win.matchMedia?.('(max-width: 899px)').matches) return;
-        restoreFocusedWorldWorkspace();
+        // Focus is a layout preference, not a tool panel. Leave its snapshot
+        // intact while visiting another World tab so returning to Map restores
+        // the same focused presentation and its Restore action still works.
+        if (focusedWorldWorkspace) return;
         WORLD_PANEL_ZONES.left.forEach(
           panelId => hideWorldPanel(panelId, { persist: false }));
         clearRightEdge({ persist: false });
@@ -389,6 +411,7 @@
     return {
       create,
       PLANET_VISIBLE_KEY,
+      MAP_FOCUS_KEY,
       MAP_LIBRARY_ID,
       WORKBENCHES,
       WORLD_PANEL_ZONES,

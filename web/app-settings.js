@@ -570,6 +570,7 @@
       'cartovox.collapsedPanels.v1',
       'cartovox.workspaceTabs.v1',
       'cartovox.worldPanelCollapsed',
+      'cartovox.worldMapFocused',
       'cartovox.mapClassesCollapsed',
       'cartovox.worldPlanetVisible',
       'cartovox.openSettingsGroups',

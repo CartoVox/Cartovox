@@ -50,6 +50,10 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         '#create-route-steps [aria-label="Go to Preview this seed"]').count() == 1
     assert page.locator(
         '#create-route-steps [aria-label="Go to Create Quick world"]').count() == 1
+    setup_progress = page.locator("#checklist-progress-chip").inner_text()
+    assert setup_progress.startswith("Setup · ")
+    assert "next" in setup_progress
+    assert "needed" not in setup_progress
 
     if atlas_page.viewport['width'] <= 820:
         # Wrapped inputs must take their full height before the action row.
