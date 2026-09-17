@@ -8,11 +8,11 @@
 
    So they are tabs. Every tool opened in this session gets a tab in a row
    at the top of whichever panel is showing: the current one marked, the
-   others one click away, each of those with a small × to forget it. The
-   current panel keeps its own × and the row does not repeat it. With only
-   one tool ever opened there is nothing to manage, and no row. Nothing here
-   owns a panel: switching goes through the tool's own control, so the tool's
-   state stays right, and the row is only ever a reading of what is open. */
+   others one click away, each with a remove-tab mark to take it off the row.
+   The current panel keeps its own ×, reserved for actually closing a panel.
+   With only one tool ever opened there is nothing to manage, and no row.
+   Nothing here owns a panel: switching goes through the tool's own control,
+   so the tool's state stays right, and the row only reads what is open. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -20,6 +20,8 @@
   if (root) root.AtlasMapInstruments = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   /* The panels that share the right edge of the map. `control` is the HUD
      button that opens the panel; the three without one open from a click on
@@ -52,6 +54,30 @@
 
     function toolFor(id) {
       return TOOLS.find(tool => tool.id === id) || null;
+    }
+
+    function icon(name) {
+      const svg = doc.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('class', 'icon');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      const use = doc.createElementNS(SVG_NS, 'use');
+      use.setAttribute('href', `#i-${name}`);
+      svg.appendChild(use);
+      return svg;
+    }
+
+    function removeRecent(toolId, restoreFocus = false) {
+      opened = opened.filter(id => id !== toolId);
+      render();
+      if (restoreFocus) {
+        const activeTab = row?.isConnected
+          ? row.querySelector('.map-tool-tab[aria-current="true"] .map-tool-tab-name')
+          : null;
+        const panel = current ? doc.getElementById(current) : null;
+        const panelClose = panel?.querySelector('button[aria-label^="Close"], button[id^="btn-close"]');
+        (activeTab || panelClose)?.focus();
+      }
     }
 
     function show(tool) {
@@ -107,16 +133,19 @@
         name.setAttribute('aria-selected', String(isCurrent));
         name.tabIndex = isCurrent ? 0 : -1;
         name.textContent = tool.label;
-        if (!isCurrent) name.setAttribute('data-tip', `Back to ${tool.label}`);
+        if (!isCurrent) {
+          name.setAttribute('aria-keyshortcuts', 'Delete Backspace');
+          name.setAttribute('data-tip', `Back to ${tool.label}. Delete removes it from recent tools.`);
+        }
         tab.appendChild(name);
         if (!isCurrent) {
           const forget = doc.createElement('button');
           forget.type = 'button';
           forget.className = 'map-tool-tab-forget';
           forget.tabIndex = -1;
-          forget.textContent = '×';
-          forget.setAttribute('aria-label', `Forget ${tool.label}`);
-          forget.setAttribute('data-tip', `Take ${tool.label} off this row. Its button in Tools still opens it.`);
+          forget.appendChild(icon('remove-tab'));
+          forget.setAttribute('aria-label', `Remove ${tool.label} from recent tools`);
+          forget.setAttribute('data-tip', `Remove ${tool.label} from recent tools. The Tools menu still opens it.`);
           tab.appendChild(forget);
         }
         node.appendChild(tab);
@@ -131,8 +160,7 @@
       const tool = tab && toolFor(tab.dataset.tool);
       if (!tool) return;
       if (event.target.closest('.map-tool-tab-forget')) {
-        opened = opened.filter(id => id !== tool.id);
-        render();
+        removeRecent(tool.id);
         return;
       }
       if (tool.id !== current) show(tool);
@@ -142,6 +170,13 @@
        does. The row is one stop in the tab order: only the current tab is
        focusable, and the arrows are how the rest are reached. */
     function onKey(event) {
+      const removable = event.target.closest('.map-tool-tab:not([aria-current="true"])');
+      if (removable && ['Delete', 'Backspace'].includes(event.key)) {
+        event.preventDefault();
+        const tool = toolFor(removable.dataset.tool);
+        if (tool) removeRecent(tool.id, true);
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const names = Array.from(row.querySelectorAll('.map-tool-tab-name'));
       const index = names.indexOf(doc.activeElement);
@@ -192,7 +227,7 @@
       init, dispose, render,
       opened: () => opened.slice(),
       current: () => current,
-      forget: id => { opened = opened.filter(item => item !== id); render(); },
+      forget: id => removeRecent(id),
     });
   }
 

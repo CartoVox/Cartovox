@@ -132,6 +132,40 @@ def test_menus_preserve_controls_events_and_timeline_clearance(page):
     assert _separate(page.locator('.map-timeline').bounding_box(), page.locator('.map-dock-layout').bounding_box())
 
 
+def test_recent_tool_removal_is_not_another_close_button(page):
+    """Inactive tools use a distinct mark and remain removable by keyboard."""
+    assert 'id="i-remove-tab"' in (ROOT / 'web/index.html').read_text()
+    page.add_script_tag(path=str(ROOT / 'web/map-instruments.js'))
+    page.evaluate("""() => {
+      for (const tool of AtlasMapInstruments.TOOLS) {
+        const panel = document.getElementById(tool.id);
+        if (panel) { panel.hidden = false; panel.classList.add('hidden'); }
+      }
+      const climate = document.getElementById('climate-lab-panel');
+      climate.classList.remove('hidden');
+      AtlasMapInstruments.instance.render();
+      climate.classList.add('hidden');
+      document.getElementById('weather-year-panel').classList.remove('hidden');
+      AtlasMapInstruments.instance.render();
+    }""")
+    current = page.locator('.map-tool-tab[aria-current="true"]')
+    recent = page.locator('.map-tool-tab[data-tool="climate-lab-panel"]')
+    remove = recent.locator('.map-tool-tab-forget')
+    assert current.get_attribute('data-tool') == 'weather-year-panel'
+    assert current.locator('.map-tool-tab-forget').count() == 0
+    assert remove.get_attribute('aria-label') == 'Remove Climate Lab from recent tools'
+    assert remove.locator('use').get_attribute('href') == '#i-remove-tab'
+    assert remove.text_content() == ''
+    name = recent.locator('.map-tool-tab-name')
+    assert name.get_attribute('aria-keyshortcuts') == 'Delete Backspace'
+    name.focus()
+    name.press('Delete')
+    assert page.locator('.map-tool-tabs').count() == 0
+    assert page.evaluate("AtlasMapInstruments.instance.opened()") == ['weather-year-panel']
+    assert page.locator('.map-tool-tab-forget').count() == 0
+    assert page.locator('#btn-close-weather-year').evaluate('node => node === document.activeElement')
+
+
 def test_every_tool_panel_stops_above_the_dock_and_timeline(page):
     """A tall tool scrolls internally without taking the tool switcher away."""
     panels = [

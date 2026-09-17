@@ -164,8 +164,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 
 /* Tool tabs: the row at the top of whichever tool panel is showing, one tab
    per tool opened this session. The current one is marked and keeps the
-   panel's own ×; the others are a click away and carry a small × to forget
-   them. Drawn in the panel's own dark instrument tokens. */
+   panel's own ×; the others are a click away and carry a remove-tab mark.
+   Drawn in the panel's own dark instrument tokens. */
 #app #tab-studio .map-tool-tabs {
   display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none;
   border-bottom: 1px solid var(--dock-line); background: var(--dock-bg-sunken);
@@ -181,5 +181,12 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio .map-tool-tab > button:hover,
 #app #tab-studio .map-tool-tab > button:focus-visible { color: var(--dock-ink); background: var(--dock-bg-hover); outline-offset: -2px; }
 #app #tab-studio .map-tool-tab[aria-current="true"] > .map-tool-tab-name { color: var(--dock-accent-hi); border-bottom-color: var(--dock-accent-hi); cursor: default; }
-#app #tab-studio .map-tool-tab-forget { padding: 9px 8px 9px 0; margin-left: -6px; font-size: .8125rem; opacity: .55; }
-#app #tab-studio .map-tool-tab-forget:hover { opacity: 1; color: var(--dock-accent-hi); }
+#app #tab-studio .map-tool-tab-forget { padding: 9px 8px 9px 0; margin-left: -6px; opacity: .7; }
+#app #tab-studio .map-tool-tab-forget .icon { width: 13px; height: 13px; display: block; }
+#app #tab-studio .map-tool-tab-forget:hover,
+#app #tab-studio .map-tool-tab-forget:focus-visible { opacity: 1; color: var(--dock-accent-hi); }
+@media (hover: hover) and (pointer: fine) {
+  #app #tab-studio .map-tool-tab-forget { opacity: .18; }
+  #app #tab-studio .map-tool-tab:hover > .map-tool-tab-forget,
+  #app #tab-studio .map-tool-tab:focus-within > .map-tool-tab-forget { opacity: .78; }
+}
