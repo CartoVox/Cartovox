@@ -41,6 +41,24 @@
   }
 
   /**
+   * The pixel rectangle of the world inside a rendered sheet, or null for a
+   * bare plate. A globe wraps only this rectangle: wrapping the whole page
+   * folds the title band and the colour bar around the sphere.
+   */
+  function frameCropRect(frame, naturalWidth, naturalHeight) {
+    if (!(naturalWidth > 0) || !(naturalHeight > 0)) return null;
+    const f = normaliseFrame(frame);
+    const x = Math.round(f.x0 * naturalWidth);
+    const y = Math.round(f.y0 * naturalHeight);
+    const width = Math.max(1, Math.round((f.x1 - f.x0) * naturalWidth));
+    const height = Math.max(1, Math.round((f.y1 - f.y0) * naturalHeight));
+    if (x === 0 && y === 0 && width === naturalWidth && height === naturalHeight) {
+      return null;
+    }
+    return { x, y, width, height };
+  }
+
+  /**
    * The pixels of an `object-fit: contain` image inside its element box.
    * `box` is {left, top, width, height}; the result is in the same units.
    */
@@ -396,6 +414,7 @@
     FULL_FRAME,
     normaliseFrame,
     containedRect,
+    frameCropRect,
     geoRect,
     geoRectForImage,
     geoRectInLayout,

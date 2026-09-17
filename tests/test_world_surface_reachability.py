@@ -142,6 +142,8 @@ HOME = {
     "btn-open-sculptor": PERSISTENT,
     "btn-open-voxels": PERSISTENT,
     "btn-open-render": PERSISTENT,
+    "btn-close-sculptor": "NESTED:btn-open-sculptor",
+    "btn-close-render-studio": "NESTED:btn-open-render",
     "editor-toolbar": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
@@ -191,7 +193,7 @@ HOME = {
     "render-detail": "MODE:render",
     "render-resolution": "MODE:render",
     "btn-render-map-detail": "MODE:render",
-    "capability-task:render_studio": "MODE:render",
+    "capability-task:render_studio": "MODE:view",
     # --- render studio: recipes, palette and appearance ---
     "btn-render-delete-recipe": "MODE:render",
     "btn-render-export-recipe": "MODE:render",

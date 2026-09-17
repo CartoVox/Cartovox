@@ -330,12 +330,26 @@
         const tools = new Set(ACTIONS.tools);
         const aids = [...toolList.querySelectorAll(':scope > button')]
           .filter(button => !tools.has(button.id));
-        if (viewPanel && aids.length) {
+        // Render Studio's way in was a sentence inside the Export menu. The
+        // same control becomes a map aid beside Split view; the sentence goes.
+        const renderJump = node('export-dropdown-menu')
+          ?.querySelector('[data-capability-task="render_studio"]') || null;
+        if (viewPanel && (aids.length || renderJump)) {
           const group = element('div', 'world-view-aids');
           group.id = 'world-view-aids';
           group.append(element('strong', 'world-view-aids-title', 'Map aids'));
           const row = element('div', 'world-view-aids-row');
           for (const button of aids) row.appendChild(button);
+          if (renderJump) {
+            const sentence = renderJump.closest('.capability-crosslink');
+            renderJump.className = 'hud-action world-view-aid';
+            renderJump.id = 'btn-view-render-studio';
+            renderJump.textContent = 'Render';
+            renderJump.title = 'Render Studio: editable paths or a large finished sheet';
+            renderJump.setAttribute('aria-label', 'Render Studio');
+            row.insertBefore(renderJump, row.children[2] || null);
+            sentence?.remove();
+          }
           group.appendChild(row);
           viewPanel.appendChild(group);
         }
@@ -384,6 +398,31 @@
         }
       }
 
+      /* The two workbenches are <details>; their summaries fold them, but a
+         fold arrow reads as "collapse", not "close". Each gets the same ×
+         every other panel has, closing through the panel manager. */
+      function closeWorkbench(panelId) {
+        if (typeof win.hideWorldPanel === 'function') {
+          win.hideWorldPanel(panelId);
+          return;
+        }
+        const panel = node(panelId);
+        if (panel) panel.open = false;
+      }
+
+      function wireWorkbenchCloses() {
+        for (const [buttonId, panelId] of [
+          ['btn-close-render-studio', 'render-studio'],
+          ['btn-close-sculptor', 'editor-toolbar'],
+        ]) {
+          listen(node(buttonId), 'click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            closeWorkbench(panelId);
+          });
+        }
+      }
+
       /* Focus map is a viewport action, so it sits with Fullscreen at the
          end of the dock's action row. Fullscreen is added by the dashboard
          shell; whichever arrives second still lands beside the other. */
@@ -409,6 +448,7 @@
 
         layout.prepend(rail);
         composeDockMenus();
+        wireWorkbenchCloses();
         rehomeFocusAction();
         rehomeReadout();
         listen(doc, 'pointerdown', () => { userActionRevision += 1; }, true);

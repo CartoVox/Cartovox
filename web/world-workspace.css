@@ -200,6 +200,38 @@ body.world-workspace-ready #app #tab-studio .world-view-aids-row > .hud-action {
   white-space: nowrap;
 }
 
+body.world-workspace-ready #app #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
+
+/* Workbench headers carry a × like every other panel. */
+body.world-workspace-ready #app #tab-studio :is(#editor-toolbar, #render-studio) > summary {
+  padding-right: 44px;
+}
+
+body.world-workspace-ready #app #tab-studio .workbench-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--dock-ink-3);
+  font: 400 1.125rem/1 var(--sans);
+  cursor: pointer;
+}
+
+body.world-workspace-ready #app #tab-studio .workbench-close:hover,
+body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
+  color: var(--dock-ink);
+  background: var(--dock-bg-hover);
+}
+
 /* Focus map keeps its own name and icon and stands beside Fullscreen. */
 body.world-workspace-ready #app #tab-studio .map-hud-tools > #btn-focus-map {
   order: 0;

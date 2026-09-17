@@ -29,7 +29,10 @@ from .manifest import atomic_write_json, read_json
 
 
 CACHE_FILE = "map_frames.json"
-CACHE_SCHEMA_VERSION = 1
+# 2: spines may be interrupted by a haloed label, and the bottom spine is the
+# lowest row that agrees with the top one, so sheets measured as "no frame"
+# under 1 are measured again.
+CACHE_SCHEMA_VERSION = 2
 
 # The plate has to be the dominant feature of the page and it has to be inset
 # from every edge. Anything else is not the axes box of one of our figures,
@@ -40,6 +43,13 @@ _MIN_INSET_PX = 2
 
 # Spines are drawn in near-black on a white page.
 _DARK = 128
+
+# A marker or label drawn at the plate's edge -- a landmark at the pole, with
+# the white halo every label wears -- interrupts a spine for a few pixels.
+# Dark runs separated by no more than this are one spine, provided the
+# bridged span is still nearly solid; a row of scattered dark data is not.
+_MAX_SPINE_GAP_PX = 32
+_MIN_SPINE_SOLIDITY = 0.85
 
 _memory_cache: dict[tuple, Optional[dict]] = {}
 
@@ -55,6 +65,28 @@ def _longest_run(flags) -> tuple[int, int]:
     starts, ends = edges[0::2], edges[1::2]
     widest = int(np.argmax(ends - starts))
     return int(starts[widest]), int(ends[widest])
+
+
+def _spine_span(flags) -> tuple[int, int]:
+    """Return ``(start, end_exclusive)`` of the widest dark span in a row.
+
+    Gaps of up to ``_MAX_SPINE_GAP_PX`` are bridged. When the bridged span is
+    not solid enough to be a drawn line, the plain longest run answers.
+    """
+    import numpy as np
+
+    flags = np.asarray(flags, dtype=bool)
+    dark = np.flatnonzero(flags)
+    if dark.size == 0:
+        return 0, 0
+    breaks = np.flatnonzero(np.diff(dark) > _MAX_SPINE_GAP_PX)
+    starts = np.concatenate(([dark[0]], dark[breaks + 1]))
+    ends = np.concatenate((dark[breaks], [dark[-1]])) + 1
+    widest = int(np.argmax(ends - starts))
+    start, end = int(starts[widest]), int(ends[widest])
+    if np.count_nonzero(flags[start:end]) < _MIN_SPINE_SOLIDITY * (end - start):
+        return _longest_run(flags)
+    return start, end
 
 
 def measure_plate_frame(path: str) -> Optional[dict]:
@@ -79,22 +111,32 @@ def measure_plate_frame(path: str) -> Optional[dict]:
     dark = grey < _DARK
 
     # A spine row spans the plate. Filtering on the cheap total first keeps the
-    # run scan to the handful of rows that could possibly qualify -- on a data
+    # span scan to the handful of rows that could possibly qualify -- on a data
     # fill that is itself dark, that is still only the rows inside the axes.
-    candidates = np.flatnonzero(dark.sum(axis=1) >= _MIN_COVERAGE * width)
-    spine_rows = [row for row in candidates
-                  if (lambda span: span[1] - span[0] >= _MIN_COVERAGE * width)(
-                      _longest_run(dark[row]))]
+    minimum = _MIN_SPINE_SOLIDITY * _MIN_COVERAGE * width
+    spans = {}
+    for row in np.flatnonzero(dark.sum(axis=1) >= minimum):
+        span = _spine_span(dark[row])
+        if span[1] - span[0] >= _MIN_COVERAGE * width:
+            spans[int(row)] = span
+    spine_rows = sorted(spans)
     if len(spine_rows) < 2:
         return None
 
-    top, bottom = spine_rows[0], spine_rows[-1]
-    left, right = _longest_run(dark[top])
-    far_left, far_right = _longest_run(dark[bottom])
+    top = spine_rows[0]
+    left, right = spans[top]
     # The two spines have to describe the same box. A colour bar sharing the
-    # axes' vertical extent adds its own runs; the longest one on each row is
-    # the plate, and the two must agree.
-    if abs(left - far_left) > 4 or abs(right - far_right) > 4:
+    # axes' vertical extent adds its own runs; the widest span on each row is
+    # the plate, and the two must agree. The bottom spine is the lowest row
+    # that agrees: a dark ocean band lying against the top spine qualifies as
+    # a row of its own and must not be mistaken for the bottom of the box.
+    bottom = None
+    for row in reversed(spine_rows):
+        far_left, far_right = spans[row]
+        if row > top and abs(left - far_left) <= 4 and abs(right - far_right) <= 4:
+            bottom = row
+            break
+    if bottom is None:
         return None
 
     # Refine the sides against the vertical spines. The horizontal run picked

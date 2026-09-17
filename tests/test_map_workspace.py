@@ -254,8 +254,12 @@ def test_the_globe_reuses_the_map_image_instead_of_fetching_it_again():
     where 1.1 MB was needed.
     """
     globe = _uncommented(GLOBE)
-    assert "updateTexture(imageUrl, source = null)" in globe
+    assert "updateTexture(imageUrl, source = null, frame = null)" in globe
     assert "new THREE.Texture(source)" in globe
+    # An analytical sheet's frame crops the handed-over pixels to the plate;
+    # the crop is a canvas texture, never a second fetch.
+    assert "_cropToFrame(loaded, frame)" in globe
+    assert "frameCropRect" in globe
     # Guarded: a half-loaded or stale element would wrap the previous map.
     assert "source.complete" in globe
     assert "source.naturalWidth > 0" in globe

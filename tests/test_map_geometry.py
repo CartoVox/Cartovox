@@ -89,6 +89,41 @@ class PlateFrameMeasurementTests(unittest.TestCase):
             self.assertAlmostEqual(frame["x1"] * width, x1, delta=1)
             self.assertAlmostEqual(frame["y1"] * height, y1, delta=1)
 
+    def test_a_haloed_label_on_the_bottom_spine_does_not_hide_the_plate(self):
+        # A landmark drawn at the south pole wears a white halo that cuts the
+        # bottom spine for a couple of dozen pixels; `20_landmarks_routes.png`
+        # of a real world measured as "no frame" because of one.
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "sheet.png")
+            _analytical_sheet(path)
+            page = np.asarray(Image.open(path).convert("L")).copy()
+            x0, y0, x1, y1 = SHEET_BOX
+            cut = (x0 + x1) // 2
+            page[y1 - 3:y1 + 4, cut:cut + 24] = 255
+            Image.fromarray(page, mode="L").save(path)
+            frame = measure_plate_frame(path)
+            self.assertIsNotNone(frame)
+            width, height = SHEET_SIZE
+            self.assertAlmostEqual(frame["y1"] * height, y1, delta=1)
+            self.assertAlmostEqual(frame["x1"] * width, x1, delta=1)
+
+    def test_dark_data_against_the_top_spine_is_not_the_bottom_spine(self):
+        # A deep-ocean band right under the top spine is a plate-wide dark
+        # row of its own; the bottom of the box is the spine that agrees
+        # with the top one, not the second dark row from the top.
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "sheet.png")
+            _analytical_sheet(path)
+            page = np.asarray(Image.open(path).convert("L")).copy()
+            x0, y0, x1, y1 = SHEET_BOX
+            page[y0 + 1:y0 + 40, x0 + 4:x0 + 1100] = 20
+            Image.fromarray(page, mode="L").save(path)
+            frame = measure_plate_frame(path)
+            self.assertIsNotNone(frame)
+            width, height = SHEET_SIZE
+            self.assertAlmostEqual(frame["y0"] * height, y0, delta=1)
+            self.assertAlmostEqual(frame["y1"] * height, y1, delta=1)
+
     def test_longitude_reads_the_same_as_the_rendered_tick_marks(self):
         """The whole point: degrees have to land where matplotlib put them."""
         with tempfile.TemporaryDirectory() as folder:
@@ -231,6 +266,29 @@ class BrowserMapGeometryTests(unittest.TestCase):
             }});
             process.stdout.write(JSON.stringify({{rect, points}}));
         """)
+
+    def test_a_globe_wraps_only_the_plate_of_an_analytical_sheet(self):
+        # The sheet is a page; its frame is the axes box. A bare plate, a
+        # missing frame, and a full-page frame all mean "wrap it whole".
+        width, height = SHEET_SIZE
+        frame = {"x0": 53 / width, "y0": 47 / height,
+                 "x1": 1622 / width, "y1": 906 / height}
+        result = _run_geometry(f"""
+            const frame = {json.dumps(frame)};
+            console.log(JSON.stringify({{
+              sheet: geometry.frameCropRect(frame, {width}, {height}),
+              plate: geometry.frameCropRect(null, 1440, 720),
+              full: geometry.frameCropRect({{x0: 0, y0: 0, x1: 1, y1: 1}}, 1440, 720),
+              broken: geometry.frameCropRect({{x0: 0.9, y0: 0, x1: 0.1, y1: 1}}, 1440, 720),
+              noImage: geometry.frameCropRect(frame, 0, 0),
+            }}));
+        """)
+        self.assertEqual(result["sheet"],
+                         {"x": 53, "y": 47, "width": 1569, "height": 859})
+        self.assertIsNone(result["plate"])
+        self.assertIsNone(result["full"])
+        self.assertIsNone(result["broken"])
+        self.assertIsNone(result["noImage"])
 
     def test_a_bare_plate_fills_its_letterboxed_pixels(self):
         for name, stage in (("wide", WIDE_STAGE), ("compact", COMPACT_STAGE)):

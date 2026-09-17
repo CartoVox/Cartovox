@@ -2848,20 +2848,20 @@ function displayMapView(...args) {
    Re-assigning the same `src` fires no load event, so an image that is
    already decoded has to be handed over immediately or the globe keeps the
    previous world's texture. */
-function updateGlobeTextureFrom(img, url) {
+function updateGlobeTextureFrom(img, url, frame = null) {
   if (!window.planetGlobe || !url) return;
   // Resolved, not raw: `currentSrc` is absolute and `url` is root-relative.
   const resolved = new URL(url, window.location.href).href;
   if (img && img.complete && img.naturalWidth > 0 && img.currentSrc === resolved) {
-    window.planetGlobe.updateTexture(url, img);
+    window.planetGlobe.updateTexture(url, img, frame);
     return;
   }
   if (!img) {
-    window.planetGlobe.updateTexture(url);
+    window.planetGlobe.updateTexture(url, null, frame);
     return;
   }
   img.addEventListener(
-    'load', () => window.planetGlobe.updateTexture(url, img), { once: true });
+    'load', () => window.planetGlobe.updateTexture(url, img, frame), { once: true });
 }
 
 function refreshActiveDynamicMap(...args) {

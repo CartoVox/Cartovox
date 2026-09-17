@@ -24,6 +24,7 @@ class PlanetGlobe {
     this.camera = null;
     this.ready = false;
     this.pendingTexture = null;
+    this.pendingTextureFrame = null;
 
     /* 'sphere' or 'disks'. */
     this.mode = 'sphere';
@@ -106,7 +107,8 @@ class PlanetGlobe {
     this._hideStatus();
 
     if (this.pendingTexture) {
-      this.updateTexture(this.pendingTexture, this.pendingTextureSource);
+      this.updateTexture(this.pendingTexture, this.pendingTextureSource,
+        this.pendingTextureFrame);
     }
   }
 
@@ -444,16 +446,18 @@ class PlanetGlobe {
    * cache or validator could collapse them -- the second was already in
    * flight before the first had finished. Handing over the element the map
    * has loaded costs one decode instead of a whole second round trip. */
-  updateTexture(imageUrl, source = null) {
+  updateTexture(imageUrl, source = null, frame = null) {
     if (!imageUrl) return;
     if (!this.ready || !this.textureLoader || !this.material) {
       this.pendingTexture = imageUrl;
       this.pendingTextureSource = source;
+      this.pendingTextureFrame = frame;
       return;
     }
     this._showStatus('Wrapping map onto the globe…');
 
-    const apply = (texture) => {
+    const apply = (loaded) => {
+      const texture = this._cropToFrame(loaded, frame);
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
@@ -486,6 +490,29 @@ class PlanetGlobe {
         this._showStatus('Could not load map texture');
       }
     );
+  }
+
+  /* An analytical sheet is a page: the world sits in an axes box beside a
+     title band and a colour bar. Its frame says where that box is, and the
+     globe wraps only those pixels. A bare plate has no frame and wraps as
+     it is. */
+  _cropToFrame(texture, frame) {
+    const image = texture?.image;
+    const rect = frame && image ? window.AtlasMapGeometry?.frameCropRect?.(
+      frame, image.naturalWidth || image.width, image.naturalHeight || image.height)
+      : null;
+    if (!rect || typeof document === 'undefined') return texture;
+    const canvas = document.createElement('canvas');
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+    const context = canvas.getContext('2d');
+    if (!context) return texture;
+    context.drawImage(image, rect.x, rect.y, rect.width, rect.height,
+      0, 0, rect.width, rect.height);
+    const cropped = new THREE.Texture(canvas);
+    cropped.needsUpdate = true;
+    if (texture !== this.material?.map) texture.dispose?.();
+    return cropped;
   }
 
   /* The disks read the same image through their own sampler: no mipmaps,

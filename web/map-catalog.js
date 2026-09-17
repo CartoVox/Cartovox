@@ -788,8 +788,11 @@
         const globeView = view.layout === 'world-map' ? view : relief;
         const globeUrl = globeView
           ? context.mapGlobeTextureUrl?.(globeView) : null;
+        // An analytical sheet's frame says where the world is on the page;
+        // the globe wraps that box, not the title band and colour bar.
         context.updateGlobeTextureFrom?.(
-          globeUrl === activeUrl ? image : null, globeUrl);
+          globeUrl === activeUrl ? image : null, globeUrl,
+          globeView?.geo_frame || null);
 
         const reset = workspace?.resetView?.() || {
           zoom: 1, pan: { x: 0, y: 0 },
@@ -827,7 +830,7 @@
           context.requestMapDetail?.(view, { force: true });
           if (view.layout === 'world-map') {
             context.updateGlobeTextureFrom?.(
-              null, context.mapGlobeTextureUrl?.(view));
+              null, context.mapGlobeTextureUrl?.(view), view.geo_frame || null);
           }
           return;
         }
@@ -844,7 +847,7 @@
         }, { once: true });
         image.src = activeUrl;
         if (view.layout === 'world-map') {
-          context.updateGlobeTextureFrom?.(image, activeUrl);
+          context.updateGlobeTextureFrom?.(image, activeUrl, view.geo_frame || null);
         }
       }
 

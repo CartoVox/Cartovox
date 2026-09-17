@@ -202,7 +202,33 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     assert page.locator("#btn-map-grid").is_visible()
     aids = _rect(page, "#world-view-aids")
     assert aids["x"] >= 0 and aids["y"] >= 0
+    # Render Studio's way in moved out of the Export menu into the aids row,
+    # third in line, and it is the same control.
+    render = page.locator('#world-view-aids [data-capability-task="render_studio"]')
+    assert render.count() == 1 and render.is_visible()
+    assert render.evaluate("el => [...el.parentElement.children].indexOf(el)") == 2
+    assert page.locator("#export-dropdown-menu .capability-crosslink").count() == 0
+    assert page.locator('#export-dropdown-menu [data-capability-task="render_studio"]').count() == 0
     page.keyboard.press("Escape")
+
+
+def test_workbenches_close_from_their_own_header(page):
+    for opener, panel, close in (
+        ("btn-open-render", "render-studio", "btn-close-render-studio"),
+        ("btn-open-sculptor", "editor-toolbar", "btn-close-sculptor"),
+    ):
+        page.locator("#map-tools-menu > summary").click()
+        page.locator(f"#{opener}").click()
+        assert page.locator(f"#{panel}").evaluate("el => el.open"), panel
+        button = page.locator(f"#{close}")
+        assert button.is_visible(), close
+        box = _rect(page, f"#{close}")
+        head = _rect(page, f"#{panel} > summary")
+        assert box["x"] + box["width"] <= head["x"] + head["width"]
+        assert box["y"] >= head["y"] and box["y"] + box["height"] <= head["y"] + head["height"] + 1
+        button.click()
+        assert not page.locator(f"#{panel}").evaluate("el => el.open"), panel
+        assert not page.locator(f"#{panel}").is_visible()
 
 
 def test_the_rail_is_a_short_horizontal_pill_above_its_drawer(page):
