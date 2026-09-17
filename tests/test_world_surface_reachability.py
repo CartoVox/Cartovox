@@ -77,6 +77,7 @@ HOME = {
     "btn-measure-undo": "NESTED:btn-map-measure",
     "btn-measure-finish": "NESTED:btn-map-measure",
     "btn-measure-clear": "NESTED:btn-map-measure",
+    "btn-measure-done": "NESTED:btn-map-measure",
     "btn-measure-close": "NESTED:btn-map-measure",
     "btn-lore-overlay": "MODE:tools",
     "btn-close-lore-overlay": "NESTED:btn-lore-overlay",

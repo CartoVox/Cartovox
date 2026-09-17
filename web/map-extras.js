@@ -150,7 +150,13 @@
       mini.img = make('img', 'map-minimap-img', { alt: '' });
       mini.frame = make('div', 'map-minimap-frame');
       const hint = make('span', 'map-minimap-hint', { text: 'Drag to move the view' });
-      mini.card.append(mini.img, mini.frame, hint);
+      /* Its own way off the map. Until now the minimap closed only from the
+         Tools menu that opened it, which is two clicks away and not obvious
+         to be the same button. */
+      const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': 'Close the minimap', 'data-tip': 'Close the minimap', text: '×' });
+      close.addEventListener('pointerdown', event => event.stopPropagation());
+      close.addEventListener('click', () => setMinimap(false));
+      mini.card.append(mini.img, mini.frame, hint, close);
       host.appendChild(mini.card);
       const jump = event => {
         const box = mini.img.getBoundingClientRect();
@@ -260,6 +266,9 @@
       const rightCaption = make('span', null, { text: 'Compare with' });
       split.pick = make('select', 'map-split-pick', { 'aria-label': 'Second map view' });
       rightWrap.append(rightCaption, split.pick);
+      const closeSplit = make('button', 'map-split-close', { type: 'button', 'aria-label': 'Close the split view', 'data-tip': 'Close the split view', text: '×' });
+      closeSplit.addEventListener('click', () => setSplit(false));
+      rightWrap.appendChild(closeSplit);
       split.labels.append(left, rightWrap);
       host.append(split.divider, split.labels);
       /* The map pans on pointerdown anywhere in the viewport and swallows
