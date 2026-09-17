@@ -153,6 +153,15 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    it drops back the moment the menu closes. */
 #app #tab-studio .map-hud:has(.map-dock-menu[open]) { z-index: 13; }
 
+/* Tool content scrolls beneath a sticky title. The instrument surface is
+   deliberately translucent over the map, but the title itself must be an
+   opaque layer or the first scrolled finding is painted through its text.
+   Keep this shared so Advisor, the labs, overlays, and cell/place inspectors
+   cannot drift into different scroll behavior. */
+#app #tab-studio #map-viewport :is(.cell-inspector-head, .explorer-panel-head) {
+  background: var(--dock-bg);
+}
+
 /* Tool tabs: the row at the top of whichever tool panel is showing, one tab
    per tool opened this session. The current one is marked and keeps the
    panel's own ×; the others are a click away and carry a small × to forget

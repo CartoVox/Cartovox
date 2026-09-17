@@ -169,10 +169,18 @@ def test_every_tool_panel_stops_above_the_dock_and_timeline(page):
               scrollHeight: node.scrollHeight,
               overflowY: getComputedStyle(node).overflowY,
             })""")
+            header = panel.locator(':scope > .cell-inspector-head, :scope > .explorer-panel-head')
+            header_start = header.bounding_box()
+            panel.evaluate('node => { node.scrollTop = 400; }')
+            header_box = header.bounding_box()
+            header_background = header.evaluate(
+                'node => getComputedStyle(node).backgroundColor')
             assert _separate(box, dock), panel_id
             assert box['y'] + box['height'] <= dock['y'], panel_id
             assert metrics['scrollHeight'] > metrics['clientHeight'], panel_id
             assert metrics['overflowY'] in ('auto', 'scroll'), panel_id
+            assert abs(header_box['y'] - header_start['y']) <= 1, panel_id
+            assert header_background.startswith('rgb('), panel_id
 
     page.set_viewport_size({"width": 1600, "height": 1000})
     page.evaluate("""() => {
