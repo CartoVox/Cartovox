@@ -26,6 +26,7 @@ def page(browser):
       document.body.dataset.worldState = 'ready';
       document.body.dataset.activeWorkspace = 'world';
       const host = document.getElementById('map-viewport');
+      window.mapTestTitleGroup = document.querySelector('.map-head .title-group');
       host.append(document.getElementById('map-layer-legend'), document.getElementById('map-resolution-badge'));
       document.body.innerHTML = '<main id="app"><section id="tab-studio" class="tab-view active"><div class="studio-layout"><div class="map-panel"></div></div></section></main>';
       document.querySelector('.map-panel').append(host);
@@ -93,6 +94,26 @@ def test_chrome_and_popovers_fit_without_collisions(page):
             assert 0 <= panel['y'] and panel['y'] + panel['height'] <= height
             page.keyboard.press('Escape')
             assert page.locator(f'#{menu} > summary').evaluate('e => e === document.activeElement')
+
+
+def test_focus_map_is_a_labeled_persistent_header_action(page):
+    page.evaluate("""() => {
+      const head = document.createElement('div');
+      head.className = 'panel-head map-head';
+      head.append(window.mapTestTitleGroup);
+      document.querySelector('.map-panel').prepend(head);
+    }""")
+    focus = page.locator('.map-head .title-group > #btn-focus-map')
+    assert focus.count() == 1
+    assert focus.inner_text().strip() == 'Focus map'
+    assert page.locator('#map-tools-menu #btn-focus-map').count() == 0
+    assert page.locator('.map-hud-tools > #btn-focus-map').count() == 0
+    for width, height in [(1600, 1000), (960, 720), (768, 900), (390, 844)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("AtlasMapDock.instance.resize()")
+        assert focus.is_visible()
+        box = focus.bounding_box()
+        assert 0 <= box['x'] and box['x'] + box['width'] <= width
 
 
 def test_menus_preserve_controls_events_and_timeline_clearance(page):

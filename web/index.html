@@ -2032,6 +2032,13 @@
                 <h2 id="active-world-title">World map</h2>
                 <a id="world-scenes" class="btn btn-ghost btn-sm" href="/scene-studio.html">Linked scenes</a>
                 <span id="active-world-badge" class="badge">No world</span>
+                <button id="btn-focus-map"
+                        class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
+                        type="button" aria-pressed="false"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
+                        title="Temporarily put panels away without losing their state">
+                  Focus map
+                </button>
               </div>
               <div class="btn-row">
                 <button id="btn-open-voxels" class="btn btn-ghost btn-sm" type="button"
@@ -3624,12 +3631,6 @@
                         role="status" aria-live="polite"></span>
                 </div>
                 <div class="map-hud-tools">
-                  <button id="btn-focus-map" class="hud-action map-focus-action"
-                          type="button" aria-pressed="false"
-                          aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel planet-advisor-panel map-measure-panel"
-                          title="Temporarily put panels away without losing their state">
-                    Focus map
-                  </button>
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"

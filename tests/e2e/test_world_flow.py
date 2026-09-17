@@ -138,9 +138,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
 def _summon_tool(page, selector):
     """Click a map tool, opening the dock's Tools menu when it lives there.
 
-    The dock keeps focus and measurement on the bar while there is room and
-    folds them into the Tools menu on narrow layouts; the labs always live in
-    the menu (see HOME in tests/test_world_surface_reachability.py).
+    Focus Map lives beside the map title; measurement folds into the Tools
+    menu on narrow layouts, and the labs always live there (see HOME in
+    tests/test_world_surface_reachability.py).
     """
     button = page.locator(selector)
     if not button.is_visible():

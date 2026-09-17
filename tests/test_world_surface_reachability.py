@@ -51,7 +51,7 @@ HOME = {
     # --- always on screen ------------------------------------------------
     "btn-toggle-world-panel": PERSISTENT,
     "btn-toggle-map-library": PERSISTENT,
-    "btn-focus-map": "MODE:tools",
+    "btn-focus-map": PERSISTENT,
     "btn-export-dropdown": PERSISTENT,
     "layer:relief": PERSISTENT,
     "map-resolution-toggle": PERSISTENT,

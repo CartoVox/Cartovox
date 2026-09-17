@@ -11,7 +11,7 @@
       return node;
     };
     let hud, host, dock, readout, view, tools, viewMenu, toolMenu, toolList;
-    let focus, measure, fullscreen;
+    let measure, fullscreen;
     function menu(label, id) {
       const details = make('details', 'map-dock-menu');
       details.id = id;
@@ -58,7 +58,7 @@
       if (strip && strip !== timeline) { timeline = strip; observer?.observe(strip); }
       host.style.setProperty('--map-timeline-clearance', `${Math.ceil(timeline?.getBoundingClientRect().height || 0) + 24}px`);
       const compact = host.clientWidth < 800;
-      for (const button of [focus, measure]) {
+      for (const button of [measure]) {
         if (!button) continue;
         if (compact && button.parentElement !== toolList) toolList.prepend(button);
         if (!compact && button.parentElement !== tools) tools.insertBefore(button, toolMenu);
@@ -99,11 +99,11 @@
       if (exportGroup) view.appendChild(exportGroup);
       [toolMenu, toolList] = menu('Tools', 'map-tools-menu');
       toolList.classList.add('map-dock-tool-list');
-      focus = el('btn-focus-map'); measure = el('btn-map-measure');
+      measure = el('btn-map-measure');
       fullscreen = tools.querySelector('.map-fullscreen-toggle');
       for (const button of [...tools.querySelectorAll(':scope > button')]) {
         if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', button.textContent.trim());
-        if (![focus, measure, fullscreen].includes(button)) toolList.appendChild(button);
+        if (![measure, fullscreen].includes(button)) toolList.appendChild(button);
       }
       tools.insertBefore(toolMenu, tools.querySelector('.zoom-controls'));
       row.append(view, tools);

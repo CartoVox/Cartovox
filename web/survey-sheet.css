@@ -615,6 +615,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio .hud-action[aria-expanded="true"],
 #app #tab-studio .map-head .btn-row .btn[aria-expanded="true"],
 #app #tab-studio .btn[aria-pressed="true"] { background: transparent; color: var(--dock-accent); border-color: var(--dock-line); box-shadow: inset 0 -2px 0 var(--dock-accent); }
+#app #tab-studio .map-head #btn-focus-map {
+  display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+}
+#app #tab-studio .map-head #btn-focus-map::before { width: 14px; height: 14px; }
 #app #tab-studio .map-hud-view .map-detail-control > span { color: var(--dock-ink-3); font: 600 0.625rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; font-stretch: 88%; }
 #app #tab-studio .map-hud-view .map-detail-control > select { color: var(--dock-ink); font: 500 0.75rem/1 var(--sans); }
 #app #tab-studio .zoom-controls { margin: 0; border-left: 0; }
