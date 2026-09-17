@@ -153,37 +153,24 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
    it drops back the moment the menu closes. */
 #app #tab-studio .map-hud:has(.map-dock-menu[open]) { z-index: 13; }
 
-/* Open instruments: one stamp per open tool, its own close on each. An
-   instrument of its own at the top of the map, centred, above the edge
-   panels it lists (z 12) and the dock with a menu open (z 13), because a
-   list of open panels that an open panel can cover is no list at all. */
-#app #tab-studio .map-open-instruments {
-  position: absolute; top: 66px; left: 50%; transform: translateX(-50%); z-index: 14;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px;
-  max-width: calc(100% - 24px); padding: 4px 6px; box-sizing: border-box;
-  border: 1px solid var(--dock-line-strong); border-top-color: var(--dock-accent-line);
-  background: var(--dock-surface); color: var(--dock-ink); backdrop-filter: blur(16px);
-  box-shadow: 0 8px 24px rgba(0,0,0,.24); pointer-events: auto;
+/* Tool tabs: the row at the top of whichever tool panel is showing, one tab
+   per tool opened this session. The current one is marked and keeps the
+   panel's own ×; the others are a click away and carry a small × to forget
+   them. Drawn in the panel's own dark instrument tokens. */
+#app #tab-studio .map-tool-tabs {
+  display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--dock-line); background: var(--dock-bg-sunken);
 }
-#app #tab-studio .map-open-instruments .map-instrument-close-all { margin-left: 4px; }
-@media (max-width: 899px) {
-  #app #tab-studio .map-open-instruments { position: static; transform: none; max-width: none; margin: 8px 8px 0; grid-row: 1; }
+#app #tab-studio .map-tool-tabs::-webkit-scrollbar { display: none; }
+#app #tab-studio .map-tool-tab { display: inline-flex; align-items: stretch; flex: none; }
+#app #tab-studio .map-tool-tab > button {
+  border: 0; border-radius: 0; background: transparent; color: var(--dock-ink-3); cursor: pointer;
+  min-height: 0; height: auto; padding: 9px 10px; font: 500 .6875rem/1 var(--sans);
+  letter-spacing: 0; text-transform: none; white-space: nowrap;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
 }
-#app #tab-studio .map-open-instruments[hidden] { display: none; }
-#app #tab-studio .map-open-instruments-caption { font: 600 .5625rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dock-ink-3); margin-right: 2px; }
-#app #tab-studio .map-instrument-chip {
-  display: inline-flex; align-items: stretch; border: 1px solid var(--dock-line-strong); border-radius: 1px;
-  background: var(--dock-bg-sunken); color: var(--dock-ink);
-}
-#app #tab-studio .map-instrument-chip > button {
-  border: 0; background: transparent; color: inherit; cursor: pointer; font: 500 .6875rem/1 var(--sans);
-  padding: 5px 7px; min-height: 0; height: auto; text-transform: none; letter-spacing: 0;
-}
-#app #tab-studio .map-instrument-close { border-left: 1px solid var(--dock-line) !important; padding: 5px 6px !important; font-size: .8125rem !important; line-height: .8 !important; color: var(--dock-ink-3); }
-#app #tab-studio .map-instrument-chip > button:hover,
-#app #tab-studio .map-instrument-chip > button:focus-visible { color: var(--dock-accent-hi); background: var(--dock-accent-dim); }
-#app #tab-studio .map-instrument-close-all {
-  margin-left: auto; border: 0; background: transparent; cursor: pointer; padding: 5px 7px; min-height: 0; height: auto;
-  font: 600 .625rem/1 var(--sans); letter-spacing: 0; text-transform: none; color: var(--dock-ink-3);
-}
-#app #tab-studio .map-instrument-close-all:hover { color: var(--dock-accent-hi); }
+#app #tab-studio .map-tool-tab > button:hover,
+#app #tab-studio .map-tool-tab > button:focus-visible { color: var(--dock-ink); background: var(--dock-bg-hover); outline-offset: -2px; }
+#app #tab-studio .map-tool-tab[aria-current="true"] > .map-tool-tab-name { color: var(--dock-accent-hi); border-bottom-color: var(--dock-accent-hi); cursor: default; }
+#app #tab-studio .map-tool-tab-forget { padding: 9px 8px 9px 0; margin-left: -6px; font-size: .8125rem; opacity: .55; }
+#app #tab-studio .map-tool-tab-forget:hover { opacity: 1; color: var(--dock-accent-hi); }

@@ -2396,6 +2396,10 @@ function refreshMapMeasurementVisibility(...args) {
   return mapMeasurementDomain.refreshVisibility(...args);
 }
 
+/* The measure panel's own way off the map; the Tools button that opened it
+   is the same switch, but nothing on the panel said so. */
+document.getElementById('btn-measure-done')?.addEventListener('click', () => setMapMeasureEnabled(false));
+
 function setMapMeasureEnabled(...args) {
   return mapMeasurementDomain.setEnabled(...args);
 }

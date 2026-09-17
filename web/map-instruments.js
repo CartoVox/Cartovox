@@ -1,14 +1,18 @@
-/* CartoVox open instruments: the strip that lists what is open on the map.
+/* CartoVox tool tabs: the way back to a tool the next one hid.
 
-   Every tool in the map's Tools menu opens something -- a panel on the right
-   edge, the landmarks panel on the left, the measure panel below, the time
-   strip, the minimap, a split view, an HD region -- and each closes in its
-   own way: a × in its corner, its menu button pressed again, the strip's own
-   close. Testers opened a tool, then another, and could neither see what was
-   still open nor find the way to shut it. This strip is that list: one stamp
-   per open instrument, its own × on each, and "Close all" when there are
-   several. Nothing here owns a panel; every close goes through the control
-   that already closes it, so the tool's own state stays right. */
+   The map's tool panels share one edge and show one at a time. Open the
+   Weather year with the Climate Lab up and the Lab is gone -- not closed,
+   just hidden behind the rule that keeps the edge to one panel -- and there
+   was nothing on screen to say it had been there or to bring it back.
+   Testers described it as tool tabs they could not manage.
+
+   So they are tabs. Every tool opened in this session gets a tab in a row
+   at the top of whichever panel is showing: the current one marked, the
+   others one click away, each of those with a small × to forget it. The
+   current panel keeps its own × and the row does not repeat it. With only
+   one tool ever opened there is nothing to manage, and no row. Nothing here
+   owns a panel: switching goes through the tool's own control, so the tool's
+   state stays right, and the row is only ever a reading of what is open. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -17,146 +21,139 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  /* id → how to tell it is open, what to call it, and how to close it. */
-  const INSTRUMENTS = Object.freeze([
-    { id: 'cell-inspector', label: 'Cell inspector', close: 'btn-close-cell-inspector' },
-    { id: 'lore-feature-card', label: 'Place card', close: 'btn-close-lore-feature' },
-    { id: 'region-explorer', label: 'Regional lens', close: 'btn-close-region' },
-    { id: 'climate-lab-panel', label: 'Climate Lab', close: 'btn-close-climate-lab' },
-    { id: 'weather-year-panel', label: 'Weather', close: 'btn-close-weather-year' },
-    { id: 'director-audit-panel', label: 'Tectonics', close: 'btn-close-director-audit' },
-    { id: 'erosion-lab-panel', label: 'Erosion Lab', close: 'btn-close-erosion-lab' },
-    { id: 'planet-advisor-panel', label: 'Advisor', close: 'btn-close-planet-advisor' },
-    { id: 'lore-overlay-panel', label: 'Landmarks', close: 'btn-close-lore-overlay' },
-    { id: 'map-measure-panel', label: 'Measure', toggle: 'btn-map-measure' },
-    { id: 'editor-toolbar', label: 'Sculptor', toggle: 'btn-open-sculptor' },
-    { id: 'render-studio', label: 'Render Studio', toggle: 'btn-open-render' },
-    { id: 'generated-map-library', label: 'Map library', toggle: 'btn-toggle-map-library', collapsedClass: 'is-panel-collapsed' },
-    { pressed: 'btn-map-timeline', label: 'Time strip' },
-    { pressed: 'btn-map-minimap', label: 'Minimap' },
-    { pressed: 'btn-map-split', label: 'Split view' },
-    { pressed: 'btn-map-hd', label: 'HD region' },
+  /* The panels that share the right edge of the map. `control` is the HUD
+     button that opens the panel; the three without one open from a click on
+     the map itself and are shown again directly. */
+  const TOOLS = Object.freeze([
+    { id: 'cell-inspector', label: 'Cell inspector' },
+    { id: 'lore-feature-card', label: 'Place card' },
+    { id: 'region-explorer', label: 'Regional lens' },
+    { id: 'climate-lab-panel', label: 'Climate Lab', control: 'btn-climate-lab' },
+    { id: 'weather-year-panel', label: 'Weather', control: 'btn-weather-year' },
+    { id: 'director-audit-panel', label: 'Tectonics', control: 'btn-director-audit' },
+    { id: 'erosion-lab-panel', label: 'Erosion Lab', control: 'btn-erosion-lab' },
+    { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },
   ]);
 
-  function isOpen(doc, spec) {
-    if (spec.pressed) {
-      return doc.getElementById(spec.pressed)?.getAttribute('aria-pressed') === 'true';
-    }
-    const panel = doc.getElementById(spec.id);
-    if (!panel) return false;
-    if (spec.collapsedClass) return !panel.classList.contains(spec.collapsedClass);
-    if (panel.tagName === 'DETAILS') return Boolean(panel.open);
-    return !panel.hidden && !panel.classList.contains('hidden');
-  }
-
-  function closeInstrument(doc, spec) {
-    const button = doc.getElementById(spec.close || spec.toggle || spec.pressed);
-    if (!button) return false;
-    if ((spec.toggle || spec.pressed) && !isOpen(doc, spec)) return false;
-    button.click();
-    return true;
+  function isOpen(doc, tool) {
+    const panel = doc.getElementById(tool.id);
+    return Boolean(panel) && !panel.hidden && !panel.classList.contains('hidden');
   }
 
   function createApi(doc, win) {
-    let strip = null;
+    let row = null;
     let observer = null;
     let frame = 0;
     let active = false;
-    let lastOpen = '';
+    /* Ids in the order they were first opened this session, so a tab keeps
+       its place as the author moves between tools. */
+    let opened = [];
+    let current = null;
 
-    /* The strip floats at the top of the map, not in the dock: the panels
-       it lists open over the dock's corner, so a list kept there would be
-       covered by the very thing it is there to close. */
-    function host() {
-      return doc.getElementById('map-viewport');
+    function toolFor(id) {
+      return TOOLS.find(tool => tool.id === id) || null;
     }
 
-    function ensureStrip() {
-      if (strip && strip.isConnected) return strip;
-      const viewport = host();
-      if (!viewport) return null;
-      strip = doc.createElement('div');
-      strip.className = 'map-open-instruments';
-      strip.setAttribute('role', 'toolbar');
-      strip.setAttribute('aria-label', 'Open instruments');
-      strip.hidden = true;
-      viewport.appendChild(strip);
-      strip.addEventListener('click', onClick);
-      return strip;
+    function show(tool) {
+      const control = tool.control ? doc.getElementById(tool.control) : null;
+      if (control) {
+        if (!isOpen(doc, tool)) control.click();
+        return;
+      }
+      const panel = doc.getElementById(tool.id);
+      if (!panel) return;
+      /* Claiming the edge hides the others through the same manager the
+         tools use, then the panel comes back with whatever it last showed. */
+      doc.dispatchEvent(new win.CustomEvent('atlas:claim-world-panel', {
+        detail: { panelId: tool.id }, cancelable: true,
+      }));
+      panel.classList.remove('hidden');
     }
 
-    function openSpecs() {
-      return INSTRUMENTS.filter(spec => isOpen(doc, spec));
+    function ensureRow() {
+      if (row) return row;
+      row = doc.createElement('div');
+      row.className = 'map-tool-tabs';
+      row.setAttribute('role', 'tablist');
+      row.setAttribute('aria-label', 'Tools opened on this map');
+      row.addEventListener('click', onClick);
+      row.addEventListener('keydown', onKey);
+      return row;
     }
 
     function render() {
-      const node = ensureStrip();
-      if (!node) return;
-      const open = openSpecs();
-      const key = open.map(spec => spec.id || spec.pressed).join('|');
-      if (key === lastOpen && !node.hidden === Boolean(open.length)) return;
-      lastOpen = key;
+      const visible = TOOLS.filter(tool => isOpen(doc, tool)).map(tool => tool.id);
+      visible.forEach(id => { if (!opened.includes(id)) opened.push(id); });
+      current = visible[0] || null;
+      const panel = current ? doc.getElementById(current) : null;
+      if (!panel || opened.length < 2) {
+        row?.remove();
+        return;
+      }
+      const node = ensureRow();
       node.replaceChildren();
-      node.hidden = !open.length;
-      if (!open.length) return;
-      const caption = doc.createElement('span');
-      caption.className = 'map-open-instruments-caption';
-      caption.textContent = open.length === 1 ? 'Open' : `Open · ${open.length}`;
-      node.appendChild(caption);
-      open.forEach(spec => {
-        const chip = doc.createElement('span');
-        chip.className = 'map-instrument-chip';
-        chip.dataset.instrument = spec.id || spec.pressed;
+      opened.forEach(id => {
+        const tool = toolFor(id);
+        if (!tool) return;
+        const tab = doc.createElement('span');
+        tab.className = 'map-tool-tab';
+        tab.dataset.tool = id;
+        const isCurrent = id === current;
+        if (isCurrent) tab.setAttribute('aria-current', 'true');
         const name = doc.createElement('button');
         name.type = 'button';
-        name.className = 'map-instrument-name';
-        name.textContent = spec.label;
-        name.setAttribute('data-tip', `${spec.label} is open. Click to bring it into view.`);
-        const close = doc.createElement('button');
-        close.type = 'button';
-        close.className = 'map-instrument-close';
-        close.textContent = '×';
-        close.setAttribute('aria-label', `Close ${spec.label}`);
-        close.setAttribute('data-tip', `Close ${spec.label}`);
-        chip.append(name, close);
-        node.appendChild(chip);
+        name.className = 'map-tool-tab-name';
+        name.setAttribute('role', 'tab');
+        name.setAttribute('aria-selected', String(isCurrent));
+        name.tabIndex = isCurrent ? 0 : -1;
+        name.textContent = tool.label;
+        if (!isCurrent) name.setAttribute('data-tip', `Back to ${tool.label}`);
+        tab.appendChild(name);
+        if (!isCurrent) {
+          const forget = doc.createElement('button');
+          forget.type = 'button';
+          forget.className = 'map-tool-tab-forget';
+          forget.tabIndex = -1;
+          forget.textContent = '×';
+          forget.setAttribute('aria-label', `Forget ${tool.label}`);
+          forget.setAttribute('data-tip', `Take ${tool.label} off this row. Its button in Tools still opens it.`);
+          tab.appendChild(forget);
+        }
+        node.appendChild(tab);
       });
-      if (open.length > 1) {
-        const all = doc.createElement('button');
-        all.type = 'button';
-        all.className = 'map-instrument-close-all';
-        all.textContent = 'Close all';
-        all.setAttribute('data-tip', 'Close every open instrument and leave the map alone on its sheet');
-        node.appendChild(all);
+      if (node.parentElement !== panel || panel.firstElementChild !== node) {
+        panel.prepend(node);
       }
-    }
-
-    function specFor(chip) {
-      const key = chip?.dataset.instrument;
-      return INSTRUMENTS.find(spec => (spec.id || spec.pressed) === key) || null;
-    }
-
-    function reveal(spec) {
-      const target = doc.getElementById(spec.id) || doc.querySelector('.map-timeline');
-      if (!target) return;
-      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      const focusable = target.querySelector?.('button, [href], input, select, textarea, [tabindex]');
-      focusable?.focus?.({ preventScroll: true });
     }
 
     function onClick(event) {
-      const chip = event.target.closest('.map-instrument-chip');
-      if (event.target.closest('.map-instrument-close-all')) {
-        openSpecs().forEach(spec => closeInstrument(doc, spec));
-        scheduleRender();
+      const tab = event.target.closest('.map-tool-tab');
+      const tool = tab && toolFor(tab.dataset.tool);
+      if (!tool) return;
+      if (event.target.closest('.map-tool-tab-forget')) {
+        opened = opened.filter(id => id !== tool.id);
+        render();
         return;
       }
-      const spec = specFor(chip);
-      if (!spec) return;
-      if (event.target.closest('.map-instrument-close')) closeInstrument(doc, spec);
-      else if (spec.pressed) reveal({ id: '' });
-      else reveal(spec);
-      scheduleRender();
+      if (tool.id !== current) show(tool);
+    }
+
+    /* Left and right move along the row; Enter or Space opens, as a tab
+       does. The row is one stop in the tab order: only the current tab is
+       focusable, and the arrows are how the rest are reached. */
+    function onKey(event) {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const names = Array.from(row.querySelectorAll('.map-tool-tab-name'));
+      const index = names.indexOf(doc.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      let next = index;
+      if (event.key === 'ArrowLeft') next = (index + names.length - 1) % names.length;
+      if (event.key === 'ArrowRight') next = (index + 1) % names.length;
+      if (event.key === 'Home') next = 0;
+      if (event.key === 'End') next = names.length - 1;
+      names.forEach((name, at) => { name.tabIndex = at === next ? 0 : -1; });
+      names[next].focus();
     }
 
     function scheduleRender() {
@@ -166,14 +163,13 @@
 
     function init() {
       if (active) return;
-      const scope = doc.getElementById('tab-studio');
+      const scope = doc.getElementById('map-viewport');
       if (!scope) return;
       active = true;
       if (typeof win.MutationObserver === 'function') {
         observer = new win.MutationObserver(scheduleRender);
         observer.observe(scope, {
-          subtree: true, childList: true, attributes: true,
-          attributeFilter: ['class', 'hidden', 'open', 'aria-pressed'],
+          subtree: true, attributes: true, attributeFilter: ['class', 'hidden'],
         });
       }
       render();
@@ -186,15 +182,21 @@
       observer = null;
       win.cancelAnimationFrame?.(frame);
       frame = 0;
-      strip?.remove();
-      strip = null;
-      lastOpen = '';
+      row?.remove();
+      row = null;
+      opened = [];
+      current = null;
     }
 
-    return Object.freeze({ init, dispose, render, open: openSpecs, closeAll: () => openSpecs().forEach(spec => closeInstrument(doc, spec)) });
+    return Object.freeze({
+      init, dispose, render,
+      opened: () => opened.slice(),
+      current: () => current,
+      forget: id => { opened = opened.filter(item => item !== id); render(); },
+    });
   }
 
-  const api = { INSTRUMENTS, isOpen, closeInstrument, create: createApi };
+  const api = { TOOLS, isOpen, create: createApi };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;
