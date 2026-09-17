@@ -153,6 +153,7 @@ def test_saved_brief_round_trips_and_a_new_shape_preserves_creative_work():
     assert result["calls"]["tabs"] == ["settings"]
     assert result["calls"]["adjust"] == 1
     assert result["calls"]["override"] == result["calls"]["checklist"] == 1
+    assert result["calls"]["contract"] >= 3
     assert result["writes"][-1] == switched
     assert result["beforeDispose"]["saveFailed"] is False
 

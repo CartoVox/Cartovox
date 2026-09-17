@@ -111,6 +111,12 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
 
     page.locator("#brief-thesis").fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")
+    assert "btn-primary" in (page.locator(
+        "#btn-quick-preview").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-roll-batch").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-generate-full").get_attribute("class") or "")
     page.locator("#header-seed-input").fill("")
     page.locator("#create-contract-inputs").filter(
         has_text="Enter a whole-number seed").wait_for(state="visible")
@@ -140,6 +146,12 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator(
         '#candidate-preview-context [data-open-tab="explorer"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
+    assert "btn-primary" in (page.locator(
+        "#btn-roll-batch").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-quick-preview").get_attribute("class") or "")
+    assert "btn-primary" not in (page.locator(
+        "#btn-generate-full").get_attribute("class") or "")
     assert page.locator("#create-route-title").inner_text().endswith(
         "Writing and world building")
 

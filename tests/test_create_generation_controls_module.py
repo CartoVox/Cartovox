@@ -58,7 +58,7 @@ def _run(script):
           'create-generate-consequence','create-output-summary',
           'candidate-preview-generate','create-foundation-map',
           'create-foundation-name','create-foundation-state',
-          'btn-create-review-map','btn-create-remove-map'];
+          'btn-create-review-map','btn-create-remove-map','create-contract'];
         const controls=Object.fromEntries(ids.map(id=>[id,node(id)]));
         const mapOption=node('map-option');
         const candidate=node('candidate-generate');
@@ -209,6 +209,72 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
     assert result["model"] is None
     assert result["hidden"] is True
     assert "map" not in result["contract"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_one_create_commit_is_primary_as_the_workflow_advances():
+    result = _run("""
+      const state={activePreset:'balanced',candidateWorlds:[],
+        settingsValues:{},settingsBaseline:{}};
+      elements.headerSeedInput.value='17';
+      elements.headerPresetSelect.value='archipelago';
+      const controller=createControls.create({document,state,elements,storage,
+        workflow:createWorkflow});
+      const snapshot=()=>({
+        stage:controls['create-contract'].dataset.createPrimaryStage,
+        preview:elements.btnQuickPreview.classList.contains('btn-primary'),
+        search:elements.btnRollBatch.classList.contains('btn-primary'),
+        generate:elements.btnGenerateFull.classList.contains('btn-primary'),
+        review:controls['btn-create-review-map'].classList.contains('btn-primary'),
+        thesis:controls['brief-thesis'].classList.contains('is-create-next-field'),
+      });
+      controller.syncAction();
+      const brief=snapshot();
+      controls['brief-thesis'].value='An inner sea divides rival shores';
+      controller.syncPrimaryAction();
+      const preview=snapshot();
+      state.createPreviewInput={seed:17,preset:'archipelago',
+        brief:controller.briefSignature()};
+      controller.syncPrimaryAction();
+      const search=snapshot();
+      state.candidateWorlds=[{seed:41,preset:'archipelago'}];
+      state.createCandidateBrief=controller.briefSignature();
+      controller.syncPrimaryAction();
+      const choose=snapshot();
+      elements.headerSeedInput.value='41';
+      controller.syncPrimaryAction();
+      const build=snapshot();
+      controls['brief-thesis'].value='A changed brief needs fresh evidence';
+      controller.syncPrimaryAction();
+      const changedBrief=snapshot();
+      state.terrainImportUpload={name:'coast.png',interpretation:{confirmed:false}};
+      controller.syncPrimaryAction();
+      const review=snapshot();
+      state.terrainImportUpload.interpretation.confirmed=true;
+      controller.syncPrimaryAction();
+      const foundation=snapshot();
+      process.stdout.write(JSON.stringify({brief,preview,search,choose,build,
+        changedBrief,review,foundation}));
+    """)
+    assert result["brief"] == {
+        "stage": "brief", "preview": False, "search": False,
+        "generate": False, "review": False, "thesis": True,
+    }
+    assert result["preview"]["stage"] == "preview"
+    assert result["preview"]["preview"] is True
+    assert result["search"]["stage"] == "search"
+    assert result["search"]["search"] is True
+    assert result["choose"]["stage"] == "choose-candidate"
+    assert not any(result["choose"][key] for key in (
+        "preview", "search", "generate", "review"))
+    assert result["build"]["stage"] == "build-candidate"
+    assert result["build"]["generate"] is True
+    assert result["changedBrief"]["stage"] == "preview"
+    assert result["changedBrief"]["preview"] is True
+    assert result["review"]["stage"] == "review-map"
+    assert result["review"]["review"] is True
+    assert result["foundation"]["stage"] == "build-foundation"
+    assert result["foundation"]["generate"] is True
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

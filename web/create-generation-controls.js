@@ -80,6 +80,19 @@
           ?? null;
       }
 
+      function briefSignature() {
+        const brief = state.activeBrief || {
+          thesis: node('brief-thesis')?.value || '',
+          must_have: node('brief-must-have')?.value || '',
+          avoid: node('brief-avoid')?.value || '',
+        };
+        try {
+          return JSON.stringify(brief);
+        } catch (_error) {
+          return '';
+        }
+      }
+
       /* The map an author imported or drew, as Create has to describe it: it
          outlives the run it was brought in for, and every later world built
          from this sheet stands on its coastline until it is removed. */
@@ -133,7 +146,7 @@
         } else {
           parts.push(`seed ${seed}`);
         }
-        if (!thesis) parts.push('brief ready for a thesis');
+        if (!thesis) parts.push('next: write the world thesis');
         else if (state.briefSaveFailed) {
           parts.push('brief changed · local autosave unavailable');
         } else {
@@ -157,6 +170,70 @@
         return host.textContent;
       }
 
+      /* Create has several valid exits, but only one of them is the next
+         step. Keep the brass treatment on that step instead of presenting
+         Preview, Search and Generate as three simultaneous commitments. */
+      function primaryActionModel() {
+        const foundation = foundationMapModel();
+        if (foundation && !foundation.confirmed) {
+          return { stage: 'review-map', target: 'review-map' };
+        }
+        if (foundation?.confirmed) {
+          return { stage: 'build-foundation', target: 'generate' };
+        }
+
+        const thesis = node('brief-thesis')?.value?.trim() || '';
+        if (!thesis) return { stage: 'brief', target: null };
+
+        const seed = seedValue();
+        const preset = elements.headerPresetSelect?.value
+          || state.activePreset || 'balanced';
+        const allCandidates = Array.isArray(state.candidateWorlds)
+          ? state.candidateWorlds : [];
+        const candidateBrief = state.createCandidateBrief;
+        const candidates = candidateBrief
+          && candidateBrief !== briefSignature() ? [] : allCandidates;
+        const selectedCandidate = seed !== null && candidates.some(candidate =>
+          Number(candidate?.seed) === seed);
+        if (selectedCandidate) {
+          return { stage: 'build-candidate', target: 'generate' };
+        }
+        if (candidates.length) {
+          return { stage: 'choose-candidate', target: null };
+        }
+
+        const preview = state.createPreviewInput;
+        if (preview && preview.seed === seed && preview.preset === preset
+            && preview.brief === briefSignature()) {
+          return { stage: 'search', target: 'search' };
+        }
+        return { stage: 'preview', target: 'preview' };
+      }
+
+      function setPrimary(button, active) {
+        if (!button?.classList) return;
+        button.classList.toggle('btn-primary', active);
+        button.classList.toggle('btn-ghost', !active);
+        if (button.dataset) button.dataset.createPrimary = String(active);
+      }
+
+      function syncPrimaryAction() {
+        const model = primaryActionModel();
+        const targets = {
+          preview: elements.btnQuickPreview,
+          search: elements.btnRollBatch,
+          generate: elements.btnGenerateFull,
+          'review-map': node('btn-create-review-map'),
+        };
+        Object.entries(targets).forEach(([name, button]) =>
+          setPrimary(button, model.target === name));
+        const contract = node('create-contract');
+        if (contract?.dataset) contract.dataset.createPrimaryStage = model.stage;
+        node('brief-thesis')?.classList?.toggle(
+          'is-create-next-field', model.stage === 'brief');
+        return model;
+      }
+
       function syncAction() {
         const model = actionModel();
         if (elements.btnGenerateFull) {
@@ -176,6 +253,7 @@
         doc.querySelectorAll?.('.candidate-generate, #candidate-preview-generate')
           ?.forEach(button => { button.textContent = model.label; });
         renderContract();
+        syncPrimaryAction();
         return model;
       }
 
@@ -408,7 +486,13 @@
           if (seed === null) return focusInvalidSeed();
           state.activeSeed = seed;
           state.activePreset = elements.headerPresetSelect?.value;
+          state.createPreviewInput = {
+            seed,
+            preset: state.activePreset || 'balanced',
+            brief: briefSignature(),
+          };
           previewSeed(state.activeSeed, state.activePreset);
+          syncPrimaryAction();
           switchTab('studio');
         });
         listen(elements.btnGenerateFull, 'click', () => {
@@ -426,7 +510,11 @@
           if (seed === null) return focusInvalidSeed();
           rollBatch(24, seed);
         });
-        listen(elements.headerSeedInput, 'input', renderContract);
+        listen(elements.headerSeedInput, 'input', () => {
+          renderContract();
+          syncPrimaryAction();
+        });
+        listen(elements.headerPresetSelect, 'change', syncPrimaryAction);
         listen(elements.btnCloseModal, 'click', () => {
           elements.generationModal?.classList?.add('hidden');
         });
@@ -468,6 +556,9 @@
         dispose,
         actionModel,
         syncAction,
+        primaryActionModel,
+        syncPrimaryAction,
+        briefSignature,
         seedValue,
         renderContract,
         foundationMapModel,

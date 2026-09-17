@@ -144,6 +144,11 @@ const state = {
   panPointerStart: { x: 0, y: 0 },
   mapWasDragged: false,
   previewReturnWorldId: null,
+  // The Create sheet advances its one emphasized action only after this exact
+  // seed and shape have been previewed. Changing either makes Preview current
+  // again without hiding Search or Generate.
+  createPreviewInput: null,
+  createCandidateBrief: null,
 };
 
 // DOM Elements
@@ -2139,7 +2144,11 @@ function revealCandidateResults() {
 }
 
 async function rollBatch(count = 6, baseSeed = null) {
-  return candidateResultsDomain.search(count, baseSeed);
+  const submittedBrief = createGenerationControlsDomain.briefSignature();
+  const result = await candidateResultsDomain.search(count, baseSeed);
+  if (result) state.createCandidateBrief = submittedBrief;
+  syncGenerationAction();
+  return result;
 }
 
 // An em dash, not a zero. A world archived before these were measured has no
@@ -2268,7 +2277,9 @@ function setupCandidatePreview() {
 }
 
 function selectAndInspectWorld(seed) {
-  return candidatePreviewDomain.inspect(seed);
+  const result = candidatePreviewDomain.inspect(seed);
+  syncGenerationAction();
+  return result;
 }
 
 // ==========================================================================
@@ -3150,7 +3161,9 @@ function generationSeedValue() {
 }
 
 function renderCreateContractInputs() {
-  return createGenerationControlsDomain.renderContract();
+  const contract = createGenerationControlsDomain.renderContract();
+  createGenerationControlsDomain.syncPrimaryAction();
+  return contract;
 }
 
 function focusInvalidGenerationSeed() {

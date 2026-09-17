@@ -228,6 +228,9 @@
           .map(value => typeof value === 'string' ? value : value.rule)
           .join(', '));
         context.onFilled?.(brief);
+        // Restoring or applying a brief changes Create's next step just as
+        // typing one does; keep the contract and primary action in sync.
+        renderContract();
       }
 
       function applyStarter(archetype, overwriteCreativeFields = true) {
