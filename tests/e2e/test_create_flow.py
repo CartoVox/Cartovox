@@ -79,6 +79,23 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         has_text="Saved half-resolution simulation").wait_for(state="visible")
     page.locator("#create-cost-summary").filter(has_text="·").wait_for(
         state="visible")
+    typography = page.evaluate("""() => Object.fromEntries(Object.entries({
+      setup:'#checklist-progress-chip',
+      route:'.create-route-context',
+      field:'.composer-field > span',
+      outputLabel:'#create-output-details .contract-field-label',
+      costLabel:'#create-cost-details .contract-field-label',
+      output:'#create-output-summary',
+      cost:'#create-cost-summary',
+    }).map(([name, selector]) => [name,
+      parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)]))""")
+    assert typography["setup"] >= 13
+    assert typography["route"] >= 11
+    assert typography["field"] >= 11
+    assert typography["outputLabel"] >= 11
+    assert typography["costLabel"] >= 11
+    assert typography["output"] >= 12
+    assert typography["cost"] >= 12
     for selector in ("#create-output-details", "#create-cost-details"):
         assert page.locator(selector).evaluate(
             "element => element.getBoundingClientRect().height") < 60

@@ -896,18 +896,21 @@ def test_the_setup_bands_read_as_one_region():
     assert "background: transparent" in rule
 
 
-def test_one_small_label_spec_for_the_whole_workspace():
-    """Four sizes, three weights and four letter-spacings were doing the same
-    job. Eyebrows keep the accent because they name a region; field labels
-    stay quiet because they name a control. Nothing else differs."""
+def test_one_readable_label_spec_for_the_whole_workspace():
+    """Functional labels share one secondary treatment with an 11px floor."""
     block = _create_head_block()
     start = block.index("#tab-explorer .eyebrow,")
     rule = block[start:block.index("}", start)]
     for target in (".composer-field > span", ".archetypes > .field-label",
                    ".preflight-facts em"):
         assert target in rule, f"{target} must take the shared spec"
-    assert "font-size: 0.625rem" in rule
+    assert "font-size: 0.6875rem" in rule
     assert "font-weight: 700" in rule
+    colour_start = block.index(
+        "#tab-explorer .composer-field > span,", block.index("}", start) + 1)
+    colour = block[colour_start:]
+    colour = colour[:colour.index("}")]
+    assert "color: var(--ink-2)" in colour
 
 
 def test_the_setup_guide_is_summoned_and_says_where_you_are():

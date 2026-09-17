@@ -61,7 +61,7 @@
   border: 1px solid var(--dock-line-strong); color: var(--dock-ink-3); font-size: 0; position: relative;
 }
 #app #tab-studio .map-dock #map-resolution-toggle::after { content: '?'; font: 650 .625rem/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
-#app #tab-studio .map-dock #map-resolution-summary { font: 500 .625rem/1.4 var(--mono); color: var(--dock-ink-3); white-space: normal; }
+#app #tab-studio .map-dock #map-resolution-summary { font: 500 .6875rem/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; }
 #app #tab-studio .map-dock #map-resolution-explanation:not([hidden]) {
   position: absolute; inset: auto 0 calc(100% + 8px) auto; transform: none;
   width: min(380px, calc(100vw - 32px)); box-sizing: border-box; max-height: 55vh; overflow: auto;

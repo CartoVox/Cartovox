@@ -96,6 +96,25 @@ def test_chrome_and_popovers_fit_without_collisions(page):
             assert page.locator(f'#{menu} > summary').evaluate('e => e === document.activeElement')
 
 
+def test_resolution_readout_meets_the_functional_text_floor(page):
+    typography = page.locator('#map-resolution-summary').evaluate("""node => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--dock-ink-2)';
+      node.parentElement.append(probe);
+      const result = {
+        fontSize: parseFloat(getComputedStyle(node).fontSize),
+        weight: Number(getComputedStyle(node).fontWeight),
+        color: getComputedStyle(node).color,
+        expectedColor: getComputedStyle(probe).color,
+      };
+      probe.remove();
+      return result;
+    }""")
+    assert typography['fontSize'] >= 11
+    assert typography['weight'] >= 500
+    assert typography['color'] == typography['expectedColor']
+
+
 def test_focus_map_is_a_labeled_persistent_header_action(page):
     page.evaluate("""() => {
       const head = document.createElement('div');

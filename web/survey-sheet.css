@@ -803,6 +803,11 @@ body { --graticule: none; }
 #app #tab-studio .map-hud .hud-chip { flex: 0 0 auto; }
 
 /* ================================================================== create */
+#app #create-route #btn-open-checklist {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 @media (min-width: 821px) {
   /* The start: four plates with real pictures, top-left of the sheet. */
   #app .create-start {
@@ -866,20 +871,20 @@ body { --graticule: none; }
 
   /* The route strip and the seed row above the brief. */
   #app #create-route { padding: 6px 40px; background: var(--sheet-2); border-bottom: 1px solid var(--rule); }
-  #app .create-route-context { font-size: 0.65625rem; letter-spacing: .10em; text-transform: uppercase; font-stretch: 88%; }
+  #app .create-route-context { color: var(--ink-2); font-size: 0.6875rem; letter-spacing: .10em; text-transform: uppercase; font-stretch: 88%; }
   #app .create-route-context::after { content: ''; }
   #app #btn-open-checklist { border-color: var(--rule-2); color: var(--ink); }
   #app #btn-open-checklist[aria-expanded="true"] { background: var(--sheet-3); }
   #app .route-step { border-radius: 0; }
   #app .create-toolbar { padding: 12px 40px 12px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
   #app .composer { border-radius: 0; border: 1px solid var(--rule-2); background: var(--well); box-shadow: none; }
-  #app .composer-field > span { color: var(--ink-3); font-size: 0.6875rem; letter-spacing: .06em; text-transform: uppercase; font-stretch: 88%; }
+  #app .composer-field > span { color: var(--ink-2); font-size: 0.6875rem; letter-spacing: .06em; text-transform: uppercase; font-stretch: 88%; }
   #app .composer-field input:not([type=range]) { font-family: var(--mono); font-weight: 400; color: var(--plate); }
   #app .composer > .btn { border-radius: 0; }
-  #app .create-toolbar-title strong { font-family: var(--mono); font-size: 0.6875rem; font-weight: 400; }
+  #app .create-toolbar-title strong { color: var(--ink-2); font-family: var(--mono); font-size: 0.75rem; font-weight: 500; }
   #app .create-output-details, #app .create-cost-details { border-radius: 0; border-color: var(--rule); background: transparent; }
-  #app .create-output-details > summary strong, #app .create-cost-details > summary strong { font-family: var(--mono); font-size: 0.71875rem; font-weight: 400; }
-  #app .create-output-details > summary .contract-field-label, #app .create-cost-details > summary .contract-field-label { font-size: 0.65625rem; letter-spacing: .08em; text-transform: uppercase; font-stretch: 88%; }
+  #app .create-output-details > summary strong, #app .create-cost-details > summary strong { font-family: var(--mono); font-size: 0.75rem; font-weight: 500; }
+  #app .create-output-details > summary .contract-field-label, #app .create-cost-details > summary .contract-field-label { color: var(--ink-2); font-size: 0.71875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-stretch: 88%; }
   #app .creation-checklist { background: var(--sheet-2); }
 
   /* The brief: stamped step numbers, ruled section heads. */

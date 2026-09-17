@@ -8643,7 +8643,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     min-width: 0;
   }
   #tab-explorer .checklist-head .eyebrow { white-space: nowrap; }
-  #tab-explorer #checklist-progress { font-size: 0.75rem; font-weight: 500; }
+  #tab-explorer #checklist-progress { font-size: 0.8125rem; font-weight: 600; }
 
   /* The contract's first row is Inputs → controls → consequences. Its second
      row keeps concise Output and Cost summaries visible while their measured
@@ -8748,20 +8748,21 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
      Four sizes (9.5, 10, 10.5px), three weights (400, 600, 700) and four
      letter-spacings were doing the same job: a small uppercase label above or
      beside a control. Eyebrows keep the accent because they name a region;
-     field labels stay quiet because they name a control. Everything else
-     about them is now the same. */
+     field labels stay secondary because they name a control, but no longer
+     drop below an 11px functional-text floor. Everything else about them is
+     now the same. */
   #tab-explorer .eyebrow,
   #tab-explorer .composer-field > span,
   #tab-explorer .archetypes > .field-label,
   #tab-explorer .preflight-facts em {
-    font-size: 0.625rem;
+    font-size: 0.6875rem;
     font-weight: 700;
     letter-spacing: .08em;
     text-transform: uppercase;
   }
   #tab-explorer .composer-field > span,
   #tab-explorer .archetypes > .field-label,
-  #tab-explorer .preflight-facts em { color: var(--ink-3); }
+  #tab-explorer .preflight-facts em { color: var(--ink-2); }
 
   /* ---- Collapse handles stop being furniture -------------------------
      Three full-width bars at 41px each, 123px of a 321px rail, to say "Hide
