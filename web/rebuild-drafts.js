@@ -33,11 +33,11 @@
     const systems=(boundary.dependency_boundary?.systems||[]).map(item=>item.name);
     paragraph(details,`Affected systems (${systems.length}): ${systems.join(', ')||'derived project files only'}.`);
     paragraph(details,`Protected elevation overlaps ${(boundary.protections?.terrain?.overlap_cells||0).toLocaleString()} footprint cells. ${boundary.protections?.statement||''}`);
-    paragraph(details,`Evidence ${boundary.review_id} · revision ${boundary.provenance?.active_revision||'unknown'} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
+    paragraph(details,`Evidence ${boundary.review_id} · ${boundary.provenance?.algorithm||'boundary contract'}.`);
     const download=button(details,'Download boundary evidence',()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(boundary,null,2)],{type:'application/json'}));
       const link=document.createElement('a');link.href=url;link.download=`rebuild-${draftId}-boundary.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    });download.dataset.tip='Save the reviewed footprint, dependencies, blockers, protection overlap and revision provenance.';
+    });download.dataset.tip='Save the reviewed footprint, dependencies, blockers, protection overlap and saved-world provenance.';
     card.append(details);
   }
   function canonDescription(impact) {
@@ -101,7 +101,7 @@
       if(prior && renderKeys.get(prior)===key) {content.append(prior); continue;}
       const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || false;
       const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? ' · source changed' : ''}`; card.append(summary);
-      paragraph(card, `From revision ${row.active_revision} · ${new Date(row.created_at*1000).toLocaleString()}`);
+      paragraph(card, `Started ${new Date(row.created_at*1000).toLocaleString()}`);
       if (row.error) paragraph(card, row.error);
       if (row.stale) paragraph(card, 'The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.');
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || 'Building the isolated draft…');

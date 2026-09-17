@@ -27,9 +27,12 @@ def page(browser):
       document.body.dataset.activeWorkspace = 'world';
       const host = document.getElementById('map-viewport');
       window.mapTestTitleGroup = document.querySelector('.map-head .title-group');
+      window.mapTestWorldPanel = document.getElementById('world-context-panel');
       host.append(document.getElementById('map-layer-legend'), document.getElementById('map-resolution-badge'));
       document.body.innerHTML = '<main id="app"><section id="tab-studio" class="tab-view active"><div class="studio-layout"><div class="map-panel"></div></div></section></main>';
+      document.querySelector('.studio-layout').prepend(window.mapTestWorldPanel);
       document.querySelector('.map-panel').append(host);
+      document.getElementById('world-dashboard').innerHTML = '<div style="height:1200px">Long world findings</div>';
       const tools = host.querySelector('.map-hud-tools');
       for (const id of ['btn-map-timeline', 'btn-map-grid']) {
         const button = document.createElement('button'); button.id = id;
@@ -52,7 +55,7 @@ def page(browser):
         document.getElementById('map-resolution-explanation').hidden = !expanded;
       });
       const hover = document.createElement('div'); hover.id = 'map-hover-reading';
-      hover.textContent = '1753 m · Cold desert'; host.append(hover);
+      hover.textContent = 'sea floor −3529 m · Open ocean with a wrapped reading'; host.append(hover);
     }""")
     for path in styles:
         page.add_style_tag(content=(ROOT / "web" / path.lstrip('/')).read_text())
@@ -94,6 +97,41 @@ def test_chrome_and_popovers_fit_without_collisions(page):
             assert 0 <= panel['y'] and panel['y'] + panel['height'] <= height
             page.keyboard.press('Escape')
             assert page.locator(f'#{menu} > summary').evaluate('e => e === document.activeElement')
+
+
+def test_world_panel_clears_the_complete_readout_stack(page):
+    for width, height in [(1600, 1000), (960, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("AtlasMapDock.instance.resize()")
+        panel = page.locator('#world-context-panel').bounding_box()
+        reading = page.locator('#map-hover-reading').bounding_box()
+        readout = page.locator('#map-dock-readout').bounding_box()
+        assert panel and reading and readout
+        assert _separate(panel, reading)
+        assert _separate(panel, readout)
+
+
+def test_world_panel_reacts_when_a_hover_reading_wraps(page):
+    page.set_viewport_size({"width": 960, "height": 720})
+    initial = page.evaluate("""() => {
+      document.getElementById('map-layer-legend').hidden = true;
+      document.getElementById('map-mouse-coords').hidden = true;
+      document.getElementById('map-hover-reading').hidden = true;
+      AtlasMapDock.instance.resize();
+      return parseFloat(document.querySelector('.studio-layout').style
+        .getPropertyValue('--world-bar-clearance'));
+    }""")
+    page.evaluate("""() => {
+      const reading = document.getElementById('map-hover-reading');
+      reading.textContent = 'sea floor −3529 m · Open ocean · '.repeat(8);
+      reading.hidden = false;
+    }""")
+    page.wait_for_function("""before => parseFloat(document.querySelector(
+      '.studio-layout').style.getPropertyValue('--world-bar-clearance')) > before
+    """, arg=initial)
+    assert _separate(
+        page.locator('#world-context-panel').bounding_box(),
+        page.locator('#map-hover-reading').bounding_box())
 
 
 def test_resolution_readout_meets_the_functional_text_floor(page):

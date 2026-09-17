@@ -610,24 +610,10 @@
       const world = worlds().find(row => row.id === id);
       const title = doc.getElementById('active-world-title')?.textContent?.trim();
       const label = world?.name || (id && title && title !== 'World map' ? title : null) || (id ? id : 'No world open');
-      const revision = id && world && !world.legacy && world.active_revision
-        ? String(world.active_revision) : '';
-      const key = `${id || ''}|${label}|${revision}`;
+      const key = `${id || ''}|${label}`;
       if (key === lastWorldKey) return;
       lastWorldKey = key;
       chip.querySelector('.world-chip-name').textContent = label;
-      /* The revision is the sheet's stamp: it travels with the name. */
-      let stamp = chip.querySelector('.world-chip-rev');
-      if (revision) {
-        if (!stamp) {
-          stamp = doc.createElement('span');
-          stamp.className = 'world-chip-rev';
-          chip.querySelector('.world-chip-name').after(stamp);
-        }
-        stamp.textContent = revision;
-      } else if (stamp) {
-        stamp.remove();
-      }
       chip.classList.toggle('is-empty', !id);
     }
 

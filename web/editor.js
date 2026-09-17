@@ -263,7 +263,7 @@ class MapEditor {
         const confirmed = await editorAppBridge().requestConfirmation?.({
           eyebrow: 'Discard terrain draft',
           title: `Discard ${changed} unsaved terrain change${changed === 1 ? '' : 's'}?`,
-          description: 'Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its revisions stay untouched.',
+          description: 'Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.',
           confirmLabel: 'Discard terrain draft',
         });
         if (!confirmed) return;
@@ -2655,7 +2655,7 @@ class MapEditor {
     const change = value => editorDisplayUnit('length-m', value, 0, { sign: true });
     const counts = review.changes;
     const lines = [
-      `Revision ${review.active_revision} · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
+      `Saved world · ${counts.added} added, ${counts.changed} changed, ${counts.removed} removed edits.`,
     ];
     if (review.terrain.measured) {
       const value = review.terrain.summary;
@@ -2735,13 +2735,13 @@ class MapEditor {
     addText(details, 'local-regeneration-protection',
       `Protected elevation overlaps ${(protection.terrain?.overlap_cells || 0).toLocaleString()} changed-footprint cells. ${protection.statement || ''}`);
     const provenance = addText(details, 'local-regeneration-provenance',
-      `Evidence ${local.review_id} · revision ${local.provenance?.active_revision || 'unknown'} · ${local.provenance?.algorithm || 'boundary contract'}.`);
+      `Evidence ${local.review_id} · ${local.provenance?.algorithm || 'boundary contract'}.`);
     provenance.title = `Edit SHA-256 ${local.provenance?.edit_digest_sha256 || 'unavailable'}`;
 
     const download = document.createElement('button');
     download.type = 'button'; download.className = 'btn btn-ghost btn-sm';
     download.textContent = 'Download boundary evidence';
-    download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, revision and edit digest as JSON.';
+    download.dataset.tip = 'Save the exact footprint, dependency list, protection overlap, blockers, saved-world provenance and edit digest as JSON.';
     download.addEventListener('click', () => {
       const url = URL.createObjectURL(new Blob([
         JSON.stringify(local, null, 2)], { type: 'application/json' }));
@@ -2796,7 +2796,7 @@ class MapEditor {
     if (applyButton) applyButton.disabled = true;
     clearTimeout(this._planTimer);
     this._planSequence = (this._planSequence || 0) + 1;
-    if (host) host.textContent = 'Reviewing this revision and edit batch… No rebuild has started.';
+    if (host) host.textContent = 'Reviewing the current saved world and edit batch… No rebuild has started.';
     const reviewController = new AbortController();
     const reviewTimeout = setTimeout(() => reviewController.abort(), 30000);
     try {
@@ -2808,7 +2808,7 @@ class MapEditor {
       const review = await response.json();
       if (!response.ok) throw new Error(review.error || 'Rebuild review failed');
       if (!stillCurrent()) throw new Error('The world or edits changed during review. Review again.');
-      const description = `${this.rebuildReviewText(review)}\n\nA new restorable revision will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
+      const description = `${this.rebuildReviewText(review)}\n\nA new restore point will be recorded before downstream outputs are replaced, so the current committed world remains recoverable.`;
       if (host) {
         host.replaceChildren();
         const summary = document.createElement('p');

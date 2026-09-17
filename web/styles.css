@@ -6446,6 +6446,16 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
     flex-direction: column;
     overflow-y: auto;
   }
+  /* Compact World is one vertically scrolling document. The two sections
+     must not shrink into nested scrollports: doing so lets the map's static
+     dock overflow its shortened map panel while the World card starts in the
+     same pixels underneath it. Their content now contributes to the outer
+     scroller, so the dock always ends before the World card begins. */
+  .studio-layout > .map-panel,
+  .studio-layout > .globe-panel {
+    flex: none;
+    overflow: visible;
+  }
   .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .settings-layout, .dossier-layout { display: block; }
   .globe-panel { min-height: auto; }
   .globe-viewport { max-height: none; width: 100%; }

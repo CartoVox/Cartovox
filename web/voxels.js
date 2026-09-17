@@ -436,7 +436,7 @@
         const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
-          throw new Error('The world revision changed. Close this viewer and reopen the world.');
+          throw new Error('The saved world changed. Close this viewer and reopen the world.');
         }
         geometry.validate(payload); data = geometry.compactFields(payload); detailNote();
         build(true);
@@ -576,7 +576,7 @@
       if (disposed || dialog.open || document.body.dataset.worldState !== 'saved') return;
       world = getWorld(); if (!world?.id) return;
       region = null;
-      $('world-name').textContent = `${world.name || 'Saved world'} · ${world.active_revision || 'Saved terrain'}`;
+      $('world-name').textContent = world.name || 'Saved world';
       $('rotate').checked = false;
       syncControls(); dialog.showModal(); load();
     });

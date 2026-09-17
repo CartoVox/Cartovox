@@ -224,7 +224,7 @@
           ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
           <div class="dashboard-meta">
             <span>Seed ${value(world.seed)}</span>
-            <span>${world.revision_count ? `${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}` : 'preview only'}</span>
+            <span>${state.activeWorldId ? 'Saved project' : 'Preview only'}</span>
           </div>
           ${simulationUpgradeAvailable || bestDrawingAvailable || atlasLater ? `<div class="dashboard-atlas-action dashboard-output-action">
             <strong>${simulationUpgradeAvailable
@@ -252,8 +252,9 @@
               const delta = Number(health?.score_delta);
               const deltaLabel = Number.isFinite(delta) && delta !== 0
                 ? `${delta > 0 ? '+' : ''}${delta}` : '';
+              const isActive = revision.id === world.active_revision;
               return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? 'disabled data-disabled-reason="This revision is already active."' : ''}>
-                <strong>${escapeHtml(revision.id)}</strong><span>${escapeHtml(revision.label || revision.kind)}</span>
+                <strong>${escapeHtml(revision.label || revision.kind || 'Saved version')}</strong><span>${isActive ? 'Current version' : 'Earlier version'}</span>
                 ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
               </button>`;
             }).join('')}</div>
@@ -957,7 +958,7 @@
         if (!initialized || !state.activeWorldId || state.isGenerating) return;
         const worldId = state.activeWorldId;
         if (!await context.requestConfirmation?.({
-          title: `Restore ${revisionId}?`,
+          title: 'Restore this saved version?',
           description: 'The current canon is checkpointed first, then all dependent '
             + 'maps and lore are rebuilt from that revision.',
           confirmLabel: 'Restore revision',
@@ -966,7 +967,7 @@
         const version = ++commandVersion;
         state.isGenerating = true;
         prepareGenerationModal(
-          `Preparing to restore ${revisionId}…`,
+          'Preparing to restore saved version…',
           `${worldId} · non-destructive revision restore`,
           false,
         );
@@ -982,13 +983,13 @@
               || state.activeWorldId !== worldId) return;
           if (!response.ok) throw new Error(result.error || 'restore failed');
           context.pollGenerationLogs?.(worldId, {
-            doneText: `${revisionId} restored and rebuilt.`,
+            doneText: 'Saved version restored and rebuilt.',
           });
         } catch (error) {
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
           showGenerationFailure(
-            `Could not restore ${revisionId}: ${error.message}. The active revision remains unchanged.`);
+            `Could not restore that saved version: ${error.message}. The active revision remains unchanged.`);
         }
       }
 

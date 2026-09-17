@@ -64,6 +64,23 @@ def test_saved_story_mismatch_is_visible_beside_the_thesis():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_raw_revision_is_presented_only_once_in_world_panel_content():
+    result = _run("""
+      const controller=worldDashboard.create({document,state:{activeWorldId:'world_1'},
+        escapeHtml,value:value=>String(value??'—')});
+      controller.init();controller.render({name:'One place',active_revision:'r0001',
+        revision_count:1,seed:7,brief:{},summary:{},preview:{},stats:{},manifest:{
+          revisions:[{id:'r0001',kind:'generation',label:'Initial generation'}]}});
+      process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
+    """)
+    assert "Active r0001" in result["html"]
+    assert "<strong>r0001</strong>" not in result["html"]
+    assert "1 revision" not in result["html"]
+    assert "Initial generation" in result["html"]
+    assert "Current version" in result["html"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_disclosure_listener_is_single_owned_lazy_and_disposable():
     result = _run("""
       const state={activeWorldId:'world one'};
@@ -171,3 +188,13 @@ def test_module_loads_before_app_and_keeps_private_compatibility_shims():
     assert "doc.addEventListener?.('click', handleBuildRecordDisclosure)" in source
     assert "doc.removeEventListener?.('click', handleBuildRecordDisclosure)" in source
     assert "state.activeWorldId !== worldId" in source
+
+
+def test_map_header_badge_reports_saved_state_without_revision_metadata():
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    block = app[app.index("function updateActiveWorldBadge(world)"):
+                app.index("async function toggleFavorite", app.index(
+                    "function updateActiveWorldBadge(world)"))]
+    assert "'Saved world'" in block
+    assert "active_revision" not in block
+    assert "revision_count" not in block

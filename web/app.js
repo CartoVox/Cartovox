@@ -3318,8 +3318,8 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     if (!res.ok) throw new Error(world.error || 'Could not open that world');
     if (world.ready === false && !world.legacy) {
       throw new Error(world.project_status === 'generating'
-        ? 'This world is still generating. It can be opened after its first revision is committed.'
-        : 'This world has no committed revision and cannot be opened safely.');
+        ? 'This world is still generating. It can be opened after its first save completes.'
+        : 'This world has no completed save and cannot be opened safely.');
     }
     cancelCandidatePreview({ hide: true });
     const changedWorld = state.activeWorldId !== world.id;
@@ -3396,9 +3396,7 @@ async function loadWorldIntoStudio(worldId, options = {}) {
 function updateActiveWorldBadge(world) {
   voxelViewer.syncWorld(world);
   if (!world || !elements.activeWorldBadge) return;
-  elements.activeWorldBadge.textContent = world.active_revision
-    ? `${world.active_revision} · ${world.revision_count} revision${world.revision_count === 1 ? '' : 's'}`
-    : 'Legacy world';
+  elements.activeWorldBadge.textContent = world.legacy ? 'Legacy world' : 'Saved world';
   elements.activeWorldBadge.style.color = 'var(--text-gold)';
 }
 

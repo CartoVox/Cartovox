@@ -63,9 +63,16 @@
         if (compact && button.parentElement !== toolList) toolList.prepend(button);
         if (!compact && button.parentElement !== tools) tools.insertBefore(button, toolMenu);
       }
-      // The world card and active measurement panel clear the actual dock.
+      // The world card and active measurement panel clear the whole bottom
+      // band. The readout can be taller than the button dock when a legend or
+      // wrapped hover value is visible, and a timeline lifts both upward.
       const layout = host.closest('.studio-layout');
-      if (layout) layout.style.setProperty('--world-bar-clearance', `${Math.ceil(dock.getBoundingClientRect().height) + 24}px`);
+      if (layout) {
+        const hostBox = host.getBoundingClientRect();
+        const bandBox = hud.getBoundingClientRect();
+        const clearance = Math.max(0, Math.ceil(hostBox.bottom - bandBox.top) + 12);
+        layout.style.setProperty('--world-bar-clearance', `${clearance}px`);
+      }
     }
     function init() {
       if (active) return;
@@ -120,6 +127,7 @@
         observer = new win.ResizeObserver(resize);
         observer.observe(host);
         observer.observe(dock);
+        observer.observe(readout);
         // The time strip is created only when first opened.
         new win.MutationObserver(resize).observe(host, { childList: true });
       }

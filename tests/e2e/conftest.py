@@ -105,7 +105,9 @@ class AtlasBrowserPage:
         self.page.locator("#active-world-title").filter(
             has_text="Meridian Test World").wait_for(state="visible")
         self.page.locator("#active-world-badge").filter(
-            has_text="r0001").wait_for(state="visible")
+            has_text="Saved world").wait_for(state="visible")
+        self.page.locator("#world-dashboard .eyebrow").filter(
+            has_text="Active r0001").wait_for(state="visible")
 
     def open_workspace(self, name: str, tab_id: str) -> None:
         self.page.locator(

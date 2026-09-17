@@ -222,12 +222,10 @@ class WorldCardTests(unittest.TestCase):
         self.assertIn("w.legacy ? 'Migration ready' : 'Saved'", self.block)
         self.assertNotIn("(w.active_revision || 'Committed')", self.block)
 
-    def test_the_revision_figure_carries_the_revision(self):
-        self.assertIn("w.active_revision || w.revision_count", self.block)
-        self.assertIn(
-            "context.figure(revisionLabel, context.value(revisionValue))",
-            self.block,
-        )
+    def test_revision_metadata_is_not_repeated_on_library_cards(self):
+        self.assertNotIn("w.active_revision", self.block)
+        self.assertNotIn("w.revision_count", self.block)
+        self.assertNotIn("context.figure(revisionLabel", self.block)
 
     def test_a_world_with_no_seed_shows_no_empty_hash(self):
         self.assertIn("w.seed === null || w.seed === undefined ? ''",

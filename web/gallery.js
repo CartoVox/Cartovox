@@ -121,7 +121,7 @@
         .filter(Boolean).map(escapeHtml).join(' · ');
       const drawn = item.drawn_at ? `Drawn ${escapeHtml(formatDate(item.drawn_at))}` : '';
       const stale = item.stale
-        ? `<span class="gallery-stale" title="${escapeHtml(item.stale.label || item.stale.revision || '')}">`
+        ? `<span class="gallery-stale" title="${escapeHtml(item.stale.label || 'Earlier saved world')}">`
           + `Before ${escapeHtml(item.stale.reason || 'a later edit')}</span>`
         : '';
       return `

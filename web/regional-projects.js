@@ -400,7 +400,7 @@ function renderRegionalProjectStudio() {
   el.heading.textContent = project.title;
   el.subtitle.textContent = project.description || 'An independently authored child of the global simulation.';
   el.parent.textContent = project.parent_revision
-    ? `Parent ${project.parent_revision}` : 'Parent legacy world';
+    ? 'Linked to saved parent world' : 'Parent legacy world';
   renderRegionalProjectMap(project);
   renderRegionalProjectLedger(project);
   updateRegionalRouteDraftControls();

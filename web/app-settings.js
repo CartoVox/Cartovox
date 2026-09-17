@@ -1325,13 +1325,13 @@
                 + 'density, motion, layout, collapsed panels, remembered tabs, '
                 + 'generation defaults, and the optional diagnostics choice. '
                 + 'Any recorded local diagnostics are deleted. Your '
-                + 'worlds, maps, lore, revisions and project backups will not be deleted.',
+                + 'worlds, maps, lore, saved history and project backups will not be deleted.',
               confirmLabel: 'Reset app settings',
             })
           : typeof context.confirm !== 'function' || context.confirm(
               'Reset every app setting on this computer?\n\n'
               + 'Any recorded local diagnostics are deleted. Your '
-              + 'worlds, maps, lore, revisions and project backups will not be deleted.');
+              + 'worlds, maps, lore, saved history and project backups will not be deleted.');
         if (!ok) return;
         controller.resetAll();
         syncControls();

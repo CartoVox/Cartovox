@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 import pytest
 
 
@@ -13,15 +11,41 @@ pytestmark = pytest.mark.e2e
 def test_library_world_and_primary_workspace_routing(atlas_page):
     page = atlas_page.page
     assert page.locator("#workspace-context-label").inner_text() == "Library"
-    assert page.get_by_text("Meridian Test World", exact=True).count() >= 1
+    page.get_by_role(
+        "button", name="Open Meridian Test World", exact=True).wait_for(
+            state="visible")
+    assert "r0001" not in page.locator("#archive-grid").inner_text().casefold()
 
     atlas_page.open_fixture_world()
     assert page.locator("#active-world-title").inner_text() == "Meridian Test World"
-    assert re.search(r"r0001.*1 revision", page.locator(
-        "#active-world-badge").inner_text())
+    assert page.locator("#active-world-badge").inner_text() == "Saved world"
+    assert page.locator("#world-dashboard .eyebrow").text_content().strip() == (
+        "Active r0001")
+    assert "r0001" not in page.locator(
+        ".world-chip-button").inner_text().casefold()
+    assert page.locator("body").inner_text().casefold().count("r0001") == 1
     page.locator("#active-map-img").wait_for(state="visible")
     page.wait_for_function(
         "document.querySelector('#active-map-img').naturalWidth > 0")
+    page.locator("#active-map-img").scroll_into_view_if_needed()
+    map_box = page.locator("#active-map-img").bounding_box()
+    page.mouse.move(
+        map_box["x"] + map_box["width"] * 0.52,
+        map_box["y"] + map_box["height"] * 0.45,
+    )
+    page.wait_for_function("""() => {
+      const reading = document.getElementById('map-hover-reading');
+      return reading && !reading.hidden && reading.textContent
+        && reading.textContent !== '…';
+    }""")
+    page.wait_for_function("""() => {
+      const panel = document.getElementById('world-context-panel')
+        .getBoundingClientRect();
+      const readout = document.getElementById('map-dock-readout')
+        .getBoundingClientRect();
+      return panel.right <= readout.left || readout.right <= panel.left
+        || panel.bottom <= readout.top || readout.bottom <= panel.top;
+    }""")
 
     atlas_page.open_workspace("write", "dossier")
     page.locator("#dossier-content h1").filter(
@@ -299,7 +323,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     # The remembered active project is restored without forcibly changing the
     # author's current lifecycle surface.
     page.locator("#active-world-badge").filter(
-        has_text="r0001").wait_for(state="attached")
+        has_text="Saved world").wait_for(state="attached")
     atlas_page.open_workspace("world", "studio")
     atlas_page.open_tab("campaign")
     summary.wait_for(state="visible")

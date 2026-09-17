@@ -115,15 +115,10 @@
           : w.legacy ? 'Migration ready' : 'Saved';
         const continentLabel = Number(stats.continent_count) === 1
           ? 'Continent' : 'Continents';
-        const revisionLabel = w.legacy ? 'Revisions'
-          : (w.active_revision ? 'Revision'
-            : (Number(w.revision_count) === 1 ? 'Revision' : 'Revisions'));
-        const revisionValue = w.legacy ? 'legacy'
-          : (w.active_revision || w.revision_count || 0);
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first revision was committed. You can move this incomplete project to Trash.' : 'This project did not reach a committed revision.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first save completed. You can move this incomplete project to Trash.' : 'This project did not reach a usable saved state.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">
@@ -146,7 +141,6 @@
                 ${context.figure(continentLabel, context.value(stats.continent_count))}
                 ${context.figure('Land area', context.displayUnit(
                   'million-area-km2', stats.total_land_mkm2, 2))}
-                ${context.figure(revisionLabel, context.value(revisionValue))}
                 ${context.figure('Status', statusLabel)}
                 ${generatedAt(w) ? context.figure('Generated', generatedAt(w)) : ''}
               </div>
@@ -371,7 +365,7 @@
         : '';
       if (!await context.requestConfirmation({
         eyebrow: 'Adopt world',
-        title: 'Adopt this legacy world into the revision system?',
+        title: 'Adopt this legacy world into the current saved-world format?',
         description: 'Its source files are backed up inside the world folder '
           + 'first, and rendered maps are not changed.' + platesCaveat,
         confirmLabel: 'Adopt safely',

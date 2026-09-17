@@ -602,7 +602,7 @@ class SettingsSurfaceTests(unittest.TestCase):
     def test_the_reset_confirmation_names_what_survives(self):
         surface = self.module[self.module.index("function mountSurface"):]
         self.assertIn("will not", surface)
-        self.assertIn("worlds, maps, lore, revisions and project backups",
+        self.assertIn("worlds, maps, lore, saved history and project backups",
                       surface)
 
     def test_phone_layouts_reach_the_44px_touch_target(self):

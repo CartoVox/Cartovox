@@ -392,7 +392,7 @@
             }
             stopPolling();
             status.textContent = job.status === 'completed'
-              ? `${job.current_step}. The revision is in this world's history.`
+              ? `${job.current_step}. A restore point is in this world's history.`
               : (job.error || 'The re-simulation did not finish.');
           } catch (error) {
             if (!currentWorld(version, pollVersion, worldId)) return;

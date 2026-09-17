@@ -771,7 +771,7 @@ ${groupedReview ? `<section class="name-review-dashboard">
       uiAction: 'apply-name-batch',
     }, `Apply ${state.nameBatchSuggestions.length} high-priority alternatives`, 'btn btn-primary btn-sm') : ''}
   </div>
-  <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through revision history.</p>
+  <p>Names are grouped by severity and narrative scope. Batch suggestions never replace an already locked choice and remain recoverable through saved history.</p>
   ${groupedReview}
 </section>` : '<div class="world-health good"><span>No reader-confusion groups need review.</span></div>'}
 
