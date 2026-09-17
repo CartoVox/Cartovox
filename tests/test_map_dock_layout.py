@@ -130,3 +130,66 @@ def test_menus_preserve_controls_events_and_timeline_clearance(page):
     page.wait_for_function("parseFloat(getComputedStyle(document.getElementById('map-viewport')).getPropertyValue('--map-timeline-clearance')) >= 204")
     assert page.locator('.map-hud-tools > #btn-map-measure').count() == 1
     assert _separate(page.locator('.map-timeline').bounding_box(), page.locator('.map-dock-layout').bounding_box())
+
+
+def test_every_tool_panel_stops_above_the_dock_and_timeline(page):
+    """A tall tool scrolls internally without taking the tool switcher away."""
+    panels = [
+        'cell-inspector', 'lore-overlay-panel', 'lore-feature-card',
+        'region-explorer', 'climate-lab-panel', 'weather-year-panel',
+        'director-audit-panel', 'erosion-lab-panel', 'planet-advisor-panel',
+    ]
+
+    def open_tall_panel(panel_id):
+        page.evaluate("""panelId => {
+          document.querySelectorAll('#map-viewport > .map-tool-test-open').forEach(panel => {
+            panel.classList.add('hidden');
+            panel.classList.remove('map-tool-test-open');
+            panel.querySelector('[data-map-tool-test-filler]')?.remove();
+          });
+          const panel = document.getElementById(panelId);
+          const filler = document.createElement('div');
+          filler.dataset.mapToolTestFiller = '';
+          filler.style.height = '1400px';
+          panel.append(filler);
+          panel.classList.remove('hidden');
+          panel.classList.add('map-tool-test-open');
+        }""", panel_id)
+
+    for width, height in [(1600, 1000), (960, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("AtlasMapDock.instance.resize()")
+        dock = page.locator('.map-dock').bounding_box()
+        for panel_id in panels:
+            open_tall_panel(panel_id)
+            panel = page.locator(f'#{panel_id}')
+            box = panel.bounding_box()
+            metrics = panel.evaluate("""node => ({
+              clientHeight: node.clientHeight,
+              scrollHeight: node.scrollHeight,
+              overflowY: getComputedStyle(node).overflowY,
+            })""")
+            assert _separate(box, dock), panel_id
+            assert box['y'] + box['height'] <= dock['y'], panel_id
+            assert metrics['scrollHeight'] > metrics['clientHeight'], panel_id
+            assert metrics['overflowY'] in ('auto', 'scroll'), panel_id
+
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.evaluate("""() => {
+      const host = document.getElementById('map-viewport');
+      const strip = document.createElement('div');
+      strip.className = 'map-timeline';
+      strip.style.height = '180px';
+      host.append(strip);
+      host.classList.add('has-timeline');
+      AtlasMapDock.instance.resize();
+    }""")
+    page.wait_for_function("parseFloat(getComputedStyle(document.getElementById('map-viewport')).getPropertyValue('--map-timeline-clearance')) >= 204")
+    dock = page.locator('.map-dock').bounding_box()
+    timeline = page.locator('.map-timeline').bounding_box()
+    for panel_id in panels:
+        open_tall_panel(panel_id)
+        box = page.locator(f'#{panel_id}').bounding_box()
+        assert _separate(box, dock), panel_id
+        assert _separate(box, timeline), panel_id
+        assert box['y'] + box['height'] <= dock['y'], panel_id
