@@ -253,7 +253,9 @@ body.write-workspace-ready #app #tab-manuscript .write-status {
   flex: none;
   flex-wrap: nowrap;
   gap: 4px 16px;
-  padding: 4px 16px;
+  /* The sheet folio is printed 18px from the tab's right edge, above
+     everything; the line ends before it rather than under it. */
+  padding: 4px calc(28px + var(--write-folio-w, 0px)) 4px 16px;
   border-top: 1px solid var(--line);
   background: var(--bg-raised);
   color: var(--ink-3);

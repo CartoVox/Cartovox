@@ -142,6 +142,22 @@ def test_the_page_has_a_status_line_under_it(page):
         "el => getComputedStyle(el).display") == "none"
 
 
+def test_the_status_line_ends_before_the_sheet_folio(page):
+    # The survey design prints "SHEET 11 · MANUSCRIPT" 18px in from the tab's
+    # bottom-right corner at z-index 5 — over anything underneath. That is
+    # where the status line now is, and the folio was printing across the
+    # zoom: the minus and plus vanished into the middle of the stamp.
+    folio = page.locator("#tab-manuscript").evaluate(
+        "el => getComputedStyle(el, '::after').width")
+    assert folio.endswith("px"), folio
+    width = float(folio[:-2])
+    assert width > 40, folio
+    tab = _rect(page, "#tab-manuscript")
+    for control in ("manuscript-zoom-reset", "manuscript-zoom-in"):
+        box = _rect(page, f"#{control}")
+        assert box["x"] + box["width"] <= tab["x"] + tab["width"] - 18 - width, control
+
+
 def test_a_menu_trigger_carries_one_caret(page):
     # redesign.css draws a chevron on every summary in the app; on these it
     # sat on the label, so the button showed two arrows at once.
