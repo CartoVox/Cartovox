@@ -18,6 +18,35 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+def open_more_menu(page):
+    """Reach a writing tool: the rarer ones live in the strip's More menu."""
+    if page.locator("#write-more").count():
+        page.evaluate("document.getElementById('write-more').open = true")
+    return page
+
+
+def open_panel(page, tab):
+    """Open the manuscript panel on a tab.
+
+    The strip's one toggle opens it; the panel's own tabs switch it, and
+    they are inside the panel, so it has to be showing first.
+    """
+    side = page.locator('#manuscript-side')
+    if side.evaluate("el => el.classList.contains('hidden')"):
+        page.locator('#write-panel-toggle').click()
+        side.wait_for(state='visible')
+    page.locator(f'#manuscript-side-tabs [data-side-tab="{tab}"]').click()
+    return page
+
+
+def open_book_menu(page):
+    """Reach a book-level control: they live in the strip's Book menu."""
+    menu = page.locator("#write-book-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-book-menu').open = true")
+    return page
+
+
 def _submit_text(page, label: str, value: str) -> None:
     modal = page.locator("#text-input-modal")
     modal.wait_for(state="visible")
@@ -214,7 +243,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator("#manuscript-status").filter(
             has_text="Saved").wait_for(state="visible", timeout=10_000)
 
-        page.locator("#manuscript-plan-toggle").click()
+        open_panel(page, "plan")
         page.locator("#manuscript-side-plan").wait_for(state="visible")
         page.locator("#manuscript-plan-pov").fill("Mara Venn")
         page.locator("#manuscript-plan-setting").fill("Salt Gate")
@@ -241,14 +270,14 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         assert "The Drowned Bell" in page.locator(".manuscript-scene-break").text_content()
         assert "The Drowned Bell" in page.locator("#manuscript-chapter-list").inner_text()
 
-        page.locator("#manuscript-search-toggle").click()
+        open_panel(page, "search")
         page.locator("#manuscript-book-search").fill("Baraziath")
         page.locator("#manuscript-search-results .manuscript-search-result").filter(
             has_text=chapter).wait_for(state="visible", timeout=10_000)
 
         # Style is a first-class toolbar tool. Zoom changes only the writing
         # view, while page size is saved with the book for Read and export.
-        page.locator("#manuscript-style-toggle").click()
+        open_panel(page, "style")
         page.locator("#manuscript-side-style").wait_for(state="visible")
         page.locator("#manuscript-zoom-reset").click()
         base_size = float(editor.evaluate(
@@ -262,7 +291,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator('[data-style-key="page_size"]').select_option("trade")
         assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
 
-        page.locator("#manuscript-plan-toggle").click()
+        open_panel(page, "plan")
         page.locator("#manuscript-delete-chapter").click()
         modal = page.locator("#text-input-modal")
         modal.wait_for(state="visible")
@@ -282,10 +311,10 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator('[data-chapter="The Salt Gate"]').click()
         editor.wait_for(state="visible")
         assert "The Drowned Bell" in editor.text_content()
-        page.locator("#manuscript-plan-toggle").click()
+        open_panel(page, "plan")
         assert page.locator("#manuscript-plan-pov").input_value() == "Mara Venn"
         assert page.locator("#manuscript-plan-setting").input_value() == "Salt Gate"
-        page.locator("#manuscript-style-toggle").click()
+        open_panel(page, "style")
         assert page.locator("#manuscript-zoom-value").inner_text() == "110%"
         assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
 
@@ -343,6 +372,7 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
     atlas_page.open_workspace('write', 'manuscript')
     page.locator('#manuscript-book-select').select_option(book)
     page.locator('.manuscript-prose').wait_for(state='visible')
+    open_book_menu(page)
     page.locator('#manuscript-read-toggle').click()
     page.locator('#manuscript-read-info').filter(has_text='2 chapters').wait_for(state='visible')
     page.screenshot(path=str(tmp_path / 'read-view.png'))
@@ -375,6 +405,7 @@ def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_p
     editor = page.locator('.manuscript-prose')
     editor.fill('The newest sentence must be in the downloaded manuscript.')
     with page.expect_download() as download:
+        open_book_menu(page)
         page.locator('#manuscript-export').select_option('markdown')
     exported = tmp_path / 'manuscript.md'
     download.value.save_as(exported)
@@ -425,14 +456,17 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
         panel.get_by_role('button', name='Remove map', exact=True).click()
         confirm.get_by_role('button', name='Remove map', exact=True).click()
         expect(editor.locator('figure')).to_have_count(0)
+        open_more_menu(page)
         page.get_by_role('button', name='Undo', exact=True).click()
         expect(editor.locator('figure')).to_have_count(1)
         editor.get_by_role('link', name='words stay', exact=True).click()
+        open_more_menu(page)
         page.locator('#manuscript-link-edit').click()
         panel.get_by_role('button', name='Remove link', exact=True).click()
         confirm.get_by_role('button', name='Remove link', exact=True).click()
         expect(editor.get_by_role('link', name='words stay')).to_have_count(0)
         expect(editor).to_contain_text('Hello words stay.')
+        open_more_menu(page)
         page.get_by_role('button', name='Undo', exact=True).click()
         expect(editor.get_by_role('link', name='words stay')).to_have_count(1)
         page.locator('#manuscript-status').filter(has_text='Saved').wait_for(state='visible')

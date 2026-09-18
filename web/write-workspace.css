@@ -1,0 +1,223 @@
+/* Sheet-first Write workspace
+   ---------------------------
+   The manuscript is the page and the chrome around it is one line: the
+   chapter's identity, the marks a writer uses constantly, two menus for
+   everything rarer, one panel toggle and Save. The left column is the book;
+   the side panel keeps its own tabs and they are the only panel switch. */
+
+body.write-workspace-ready {
+  --write-strip-h: 52px;
+}
+
+/* Strip ---------------------------------------------------------------- */
+body.write-workspace-ready #app #tab-manuscript .manuscript-toolbar.write-strip {
+  display: block;
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+
+/* The row wraps rather than scrolls: a scrolling row is a clipping box, and
+   the two menus hang out of it. */
+body.write-workspace-ready #app #tab-manuscript .write-strip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-height: var(--write-strip-h);
+  padding: 6px 20px;
+  overflow: visible;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The four head buttons the panel's own tabs already carry. */
+body.write-workspace-ready #app #tab-manuscript .write-retired-tools,
+body.write-workspace-ready #app #tab-manuscript .write-retired-toggle {
+  display: none !important;
+}
+
+/* The format row is the marks area now, and it carries More. */
+body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
+  display: inline-flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: transparent;
+  min-height: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-strip-marks.hidden { display: none; }
+
+body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
+  min-width: 30px;
+  padding: 0 6px;
+}
+
+/* Two menus: everything rarer than a mark, and the book itself. */
+body.write-workspace-ready #app #tab-manuscript .write-menu {
+  position: relative;
+  flex: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-sm, 30px);
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm, 0);
+  color: var(--ink-2);
+  font: 550 0.75rem/1 var(--sans);
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::-webkit-details-marker {
+  display: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::after {
+  content: '⌃';
+  font-size: 0.6875rem;
+  opacity: .6;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-trigger:hover,
+body.write-workspace-ready #app #tab-manuscript .write-menu[open] > .write-menu-trigger {
+  color: var(--ink);
+  background: var(--bg-hover);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(420px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: var(--r-sm, 0);
+  background: var(--bg-panel);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .34);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-more .write-menu-body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body > * {
+  min-width: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body > .btn,
+body.write-workspace-ready #app #tab-manuscript .write-menu-body > button {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+
+/* A nested menu inside More opens as a plain list rather than a popover
+   inside a popover. */
+body.write-workspace-ready #app #tab-manuscript .write-menu-body details {
+  grid-column: 1 / -1;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body details > div {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 6px 10px;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body select {
+  width: 100%;
+  max-width: none;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu-body label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-book .write-menu-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-panel-toggle,
+body.write-workspace-ready #app #tab-manuscript #manuscript-save {
+  flex: none;
+}
+
+/* The left column is the book ------------------------------------------ */
+body.write-workspace-ready #app #tab-manuscript .write-rail .side-head p,
+body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-import-status:empty,
+body.write-workspace-ready #app #tab-manuscript .write-rail-emptied {
+  display: none;
+}
+
+/* Wide windows give the chapter list the rest of the column. On compact the
+   rail is a short, scrolling band of its own, and a flex child that claims
+   the leftover height there collapses to nothing. */
+@media (min-width: 900px) {
+  body.write-workspace-ready #app #tab-manuscript .write-rail {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-rail > .manuscript-chapters {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
+  margin-bottom: 10px;
+}
+
+/* Compact: the strip scrolls sideways rather than stacking, so the page
+   keeps its height. */
+@media (max-width: 899px) {
+  body.write-workspace-ready #app #tab-manuscript .write-strip-row {
+    padding: 6px 12px;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
+    flex: 0 0 auto;
+  }
+
+  /* A menu anchored to its trigger runs off a phone's edge; here it is a
+     sheet at the bottom of the window instead. */
+  body.write-workspace-ready #app #tab-manuscript .write-menu-body {
+    position: fixed;
+    inset: auto 12px 12px 12px;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: min(62vh, 520px);
+  }
+}
