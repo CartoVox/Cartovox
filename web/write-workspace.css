@@ -112,10 +112,28 @@ body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::-webkit-det
   display: none;
 }
 
+/* redesign.css draws a chevron on every summary in the app, at the summary's
+   left edge. On these triggers it landed on top of the label and gave the
+   button two arrows pointing different ways. One caret, on the right, and it
+   turns over when the menu opens. */
+body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::before {
+  content: none;
+  display: none;
+}
+
 body.write-workspace-ready #app #tab-manuscript .write-menu-trigger::after {
-  content: '⌃';
-  font-size: 0.6875rem;
-  opacity: .6;
+  content: '';
+  width: 11px;
+  height: 11px;
+  background: currentColor;
+  opacity: .55;
+  transition: transform .15s;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-menu[open] > .write-menu-trigger::after {
+  transform: rotate(180deg);
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-menu-trigger:hover,
@@ -213,6 +231,89 @@ body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body 
 body.write-workspace-ready #app #tab-manuscript .write-panel-toggle,
 body.write-workspace-ready #app #tab-manuscript #manuscript-save {
   flex: none;
+}
+
+/* The desk: the page, with a status line under it ----------------------- */
+body.write-workspace-ready #app #tab-manuscript .write-desk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-desk > .manuscript-editor-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px 16px;
+  padding: 4px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-raised);
+  color: var(--ink-3);
+  font: 500 0.6875rem/1.6 var(--sans);
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status-counts,
+body.write-workspace-ready #app #tab-manuscript .write-status-views {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status-counts {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status .manuscript-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status .btn {
+  min-height: 22px;
+  padding: 0 7px;
+  font-size: 0.6875rem;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-status #manuscript-zoom-value {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where the panel still lies over the page, it stops above the status line
+   rather than burying it — the zoom lives there now. */
+@media (max-width: 1099px) {
+  body.write-workspace-ready #app #tab-manuscript .manuscript-main.side-open #manuscript-side {
+    bottom: var(--write-status-h, 0px);
+  }
+}
+
+/* A panel beside the page, not over it. The side panel is absolutely
+   positioned so it covers the right 390 px of the prose; where there is room
+   for both, the page gives up the width instead of the words. */
+@media (min-width: 1100px) {
+  body.write-workspace-ready #app #tab-manuscript .manuscript-main.side-open .manuscript-body {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .manuscript-main.side-open #manuscript-side {
+    position: static;
+    width: auto;
+    box-shadow: none;
+  }
 }
 
 /* The left column is the book ------------------------------------------ */
@@ -348,9 +449,8 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
   }
 }
 
-/* Narrower still: the chapter's running word count steps aside. The same
-   number is in the chapter's own row in the column a few pixels away, and
-   a name the writer can read matters more than a count they have. */
+/* Narrower still: the title takes what it needs. The counts live on the
+   status line under the page now, so nothing is lost by it. */
 @media (max-width: 1200px) {
   body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
     /* The basis, not the minimum, is what decides whether the row wraps. */
@@ -358,9 +458,6 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
     min-width: 130px;
   }
 
-  body.write-workspace-ready #app #tab-manuscript .write-strip-identity #manuscript-words {
-    display: none;
-  }
 }
 
 /* Compact: the strip scrolls sideways rather than stacking, so the page

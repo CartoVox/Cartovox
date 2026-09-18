@@ -380,6 +380,40 @@
       return restored;
     }
 
+    /* The one manuscript operation that cannot be undone, so it says what it
+       is about to destroy and counts it. `item` empties a single row; no
+       item empties the bin. */
+    async function purgeTrash(item = null) {
+      const rows = view.manuscript?.trash || [];
+      const row = item ? rows.find(entry => entry.id === item) : null;
+      if (item && !row) return null;
+      if (!item && !rows.length) return null;
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Delete for good',
+        title: item
+          ? `Delete “${row.title}” for good?`
+          : `Delete ${rows.length} trashed item${rows.length === 1 ? '' : 's'} for good?`,
+        description: item
+          ? 'This removes the trashed copy and its history from the world folder. '
+            + 'It cannot be restored afterwards.'
+          : 'Everything in this manuscript trash — its books, chapters and their history — '
+            + 'is removed from the world folder. Nothing here can be restored afterwards.',
+        confirmLabel: item ? 'Delete for good' : 'Empty trash',
+      });
+      if (!confirmed) return null;
+      const result = await runCommand(
+        item ? { action: 'purge_trash', item } : { action: 'purge_trash' });
+      if (!result) return null;
+      structureChanged();
+      render();
+      const emptied = Number(result.emptied) || 0;
+      announceInteraction('completed', 'Trash emptied',
+        item
+          ? `“${row.title}” is gone from the world folder.`
+          : `${emptied} item${emptied === 1 ? '' : 's'} removed from the world folder.`);
+      return result;
+    }
+
     async function restoreHistory(stamp) {
       if (!view.chapter || !stamp) return null;
       let result;
@@ -493,8 +527,10 @@
         const detail = row.kind === 'book'
           ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
           : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
-        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button></li>`;
+        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><div class="manuscript-trash-item-actions"><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button><button type="button" class="btn btn-ghost btn-sm danger" data-purge-trash="${escapeHtml(row.id)}" title="Delete this for good">Delete</button></div></li>`;
       }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>');
+      const empty = el(ids.trashEmpty);
+      if (empty) empty.disabled = !rows.length;
     }
 
     function bind() {
@@ -546,15 +582,18 @@
         if (format) exportBook(format);
       });
       listen(el(ids.trashList), 'click', event => {
-        const button = event?.target?.closest?.('[data-restore-trash]');
-        if (button && !button.disabled) restoreTrashItem(button.dataset.restoreTrash);
+        const restore = event?.target?.closest?.('[data-restore-trash]');
+        if (restore && !restore.disabled) { restoreTrashItem(restore.dataset.restoreTrash); return; }
+        const purge = event?.target?.closest?.('[data-purge-trash]');
+        if (purge && !purge.disabled) purgeTrash(purge.dataset.purgeTrash);
       });
+      listen(el(ids.trashEmpty), 'click', () => { purgeTrash(); });
     }
 
     const binder = {
       newBook, renameBook, deleteBook, selectBook,
       newChapter, importChapter, renameChapter, deleteChapter, moveChapter,
-      duplicateChapter, restoreTrashItem, restoreHistory, exportBook,
+      duplicateChapter, restoreTrashItem, purgeTrash, restoreHistory, exportBook,
       renderBooks, renderChapters, renderTrash,
       bindBinder: bind,
     };

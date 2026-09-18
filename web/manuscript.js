@@ -207,6 +207,7 @@
       trashOpen: 'manuscript-trash-open',
       trashCount: 'manuscript-trash-count',
       trashList: 'manuscript-trash-list',
+      trashEmpty: 'manuscript-trash-empty',
       bookSearch: 'manuscript-book-search',
       searchSummary: 'manuscript-search-summary',
       searchResults: 'manuscript-search-results',

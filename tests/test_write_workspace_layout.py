@@ -106,13 +106,51 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
     # Everything else the old toolbar carried is one popover away, not gone.
     more = page.locator("#write-more .write-menu-body")
     for control in ("manuscript-link-edit", "manuscript-note-add-toolbar",
-                    "manuscript-focus-toggle", "manuscript-sprint-toggle",
+                    "manuscript-sprint-toggle",
                     "manuscript-shortcuts-open", "manuscript-lens-menu",
                     "manuscript-figure"):
         assert more.locator(f"#{control}").count() == 1, control
     for name in ("heading1", "heading3", "paragraph", "numbered", "break",
                  "align-left", "pagebreak", "indent", "style-verse"):
         assert more.locator(f'[data-format="{name}"]').count() == 1, name
+
+
+def test_the_page_has_a_status_line_under_it(page):
+    """Counts on the left, the view controls on the right, under the page.
+
+    The zoom was three clicks deep in the Style panel, which is where nobody
+    looks for it, and the word count was competing with the chapter's name
+    for room on the strip.
+    """
+    status = page.locator("#write-status")
+    assert status.count() == 1
+    for control in ("manuscript-words", "manuscript-session"):
+        assert status.locator(f"#{control}").count() == 1, control
+    for control in ("manuscript-zoom-out", "manuscript-zoom-value",
+                    "manuscript-zoom-in", "manuscript-zoom-reset",
+                    "manuscript-focus-toggle"):
+        assert status.locator(f"#{control}").count() == 1, control
+        assert page.locator(f"#{control}").is_visible(), control
+    # Under the page, not inside it: the prose scrolls, the line does not.
+    pane = _rect(page, "#manuscript-editor-pane")
+    bar = _rect(page, "#write-status")
+    assert bar["y"] >= pane["y"] + pane["height"] - 1
+    assert page.locator("#write-status").evaluate(
+        "el => el.previousElementSibling.id") == "manuscript-editor-pane"
+    # The row the zoom left behind takes none of its own height.
+    assert page.locator(".manuscript-zoom-row").evaluate(
+        "el => getComputedStyle(el).display") == "none"
+
+
+def test_a_menu_trigger_carries_one_caret(page):
+    # redesign.css draws a chevron on every summary in the app; on these it
+    # sat on the label, so the button showed two arrows at once.
+    for menu in ("write-chapter-menu", "write-book-menu", "write-more"):
+        marks = page.locator(f"#{menu} > summary").evaluate(
+            """el => ['::before', '::after'].map(
+                 part => getComputedStyle(el, part).content)""")
+        assert marks[0] == "none", (menu, marks)
+        assert marks[1] not in ("none", ""), (menu, marks)
 
 
 def test_the_book_is_read_from_the_strip_and_made_in_the_column(page):

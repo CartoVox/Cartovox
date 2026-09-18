@@ -344,6 +344,25 @@ def test_a_name_whose_numbers_wander_is_still_refused():
     assert "Nazar IV" in titles, titles
 
 
+def test_a_drop_cap_is_put_back_on_its_word():
+    # Word sets a drop cap in its own frame, so every converter hands over a
+    # paragraph holding one letter: the chapter opened "N", then "azar beat
+    # at his chest", which is a broken sentence, a wrong word count and a
+    # name no search can find.
+    text = ("***Epigraph in italics***\n\nN\n\n"
+            "azar beat at his throbbing chest and roared at the sky.\n\n"
+            "The leader of a revolution remembers that feeling.\n")
+    prepared = prepare_writing_file(text.encode(), "Book.md", "scrivener")
+    body = prepared["markdown"]
+    assert "Nazar beat at his throbbing chest" in body
+    assert "\nN\n" not in body
+    # A single letter that is a word of its own keeps its own line.
+    kept = prepare_writing_file(
+        b"I\n\nwaited.\n\nThen the gate opened and the road ran east again.\n",
+        "Book.md", "scrivener")["markdown"]
+    assert kept.startswith("I\n\nwaited.")
+
+
 def test_a_repeated_line_of_dialogue_is_not_a_viewpoint_scheme():
     # The viewpoint rule keys on shape, so it has to refuse prose that happens
     # to share it. A name needs a number after it and the numbers have to

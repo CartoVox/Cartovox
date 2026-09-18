@@ -502,6 +502,34 @@ def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
                            "chapter": row["file"]}}
 
 
+def purge_trash(world_dir: str, item: Any = None) -> dict[str, Any]:
+    """Delete trashed writing for good: one item, or everything in the bin.
+
+    Every other way of removing writing here is reversible, and the trash is
+    what makes it so — which is also why the bin is the one thing nothing
+    empties on its own. An author who wants the space back has to ask, and is
+    told how many books and chapters go with the asking.
+    """
+    root = os.path.join(_novels_root(world_dir), TRASH_DIR)
+    # Only the absent argument means "all of it". A blank one is a caller
+    # that meant to name something, and emptying the bin on its behalf is
+    # not a mistake this can afford to make.
+    if item is not None:
+        folders = [_trash_folder(world_dir, item)]
+    elif os.path.isdir(root):
+        folders = [os.path.join(root, entry) for entry in sorted(os.listdir(root))
+                   if os.path.isdir(os.path.join(root, entry))]
+    else:
+        folders = []
+    emptied = 0
+    for folder in folders:
+        if not _inside(root, folder):
+            continue
+        shutil.rmtree(folder)
+        emptied += 1
+    return {"emptied": emptied}
+
+
 def save_chapter(world_dir: str, book: Any, chapter: Any, markdown: Any, *,
                  base_version: Any = None) -> dict[str, Any]:
     """Replace a chapter's text, refusing to overwrite an unseen change.
@@ -876,6 +904,8 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         result = {"book": delete_chapter(world_dir, book, chapter)}
     elif action == "restore_trash":
         result = restore_trash(world_dir, command.get("item"))
+    elif action == "purge_trash":
+        result = purge_trash(world_dir, command.get("item"))
     elif action == "set_scene":
         result = {"book": set_scene_details(
             world_dir, book, chapter, command.get("scene"), command.get("details") or {})}

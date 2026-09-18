@@ -424,6 +424,7 @@
       }
       if (view.text === view.savedText) setStatus('saved');
       render();
+      hub.scrollEditorToTop?.();
       hub.resetTracking?.();
       hub.scheduleChapterInsights?.();
       return view.chapter;

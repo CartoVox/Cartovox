@@ -107,6 +107,7 @@ from .books import (
     delete_chapter,
     duplicate_chapter,
     list_manuscript,
+    purge_trash,
     read_chapter,
     read_history,
     rename_book,

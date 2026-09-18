@@ -23,7 +23,7 @@ from world.manuscript import (
     clean_title, count_words, create_book, create_chapter, create_chapters, delete_book,
     continuity_report, delete_chapter, duplicate_chapter, export_book, list_figures,
     list_link_targets, list_manuscript, normalise_style, read_chapter, read_history,
-    restore_trash, search_book, set_book_style, set_chapter_details,
+    purge_trash, restore_trash, search_book, set_book_style, set_chapter_details,
     rename_book, rename_chapter, reorder_chapters, save_chapter,
     set_chapter_status, set_chapter_target, update_manuscript,
 )
@@ -309,6 +309,42 @@ def test_chapter_cards_duplicate_search_and_restore_without_touching_prose(tmp_p
     assert list_manuscript(world)["trash"][0]["kind"] == "book"
     restore_trash(world, item)
     assert list_manuscript(world)["books"][0]["id"] == "Book"
+
+
+def test_the_trash_can_be_emptied_one_item_at_a_time_or_all_at_once(tmp_path):
+    """Nothing empties this bin on its own, so the author needs a way to.
+
+    Deleting a chapter only moves it, which is what makes deletion safe; it
+    also means a world keeps every draft ever binned until somebody says
+    otherwise, and there was no way to say it.
+    """
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    for title in ("One", "Two", "Three"):
+        create_chapter(world, "Book", title)
+        delete_chapter(world, "Book", title)
+    trash = list_manuscript(world)["trash"]
+    assert len(trash) == 3
+
+    assert purge_trash(world, trash[0]["id"]) == {"emptied": 1}
+    remaining = list_manuscript(world)["trash"]
+    assert len(remaining) == 2 and trash[0]["id"] not in {row["id"] for row in remaining}
+
+    assert purge_trash(world) == {"emptied": 2}
+    assert list_manuscript(world)["trash"] == []
+    # An empty bin is not an error, and the books are untouched.
+    assert purge_trash(world) == {"emptied": 0}
+    assert [row["id"] for row in list_manuscript(world)["books"]] == ["Book"]
+
+
+def test_emptying_the_trash_refuses_a_path_that_leaves_it(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "One")
+    for item in ("../Book", "..", "a/b", "Book\\..", ""):
+        with pytest.raises((ManuscriptError, ManuscriptNotFound)):
+            purge_trash(world, item or "  ")
+    assert read_chapter(world, "Book", "One")["markdown"] == ""
 
 
 def test_hand_placed_chapter_files_are_adopted_and_missing_rows_dropped(tmp_path):

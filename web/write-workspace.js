@@ -75,6 +75,7 @@
       let strip = null;
       let panelToggle = null;
       let observer = null;
+      let sizes = null;
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -247,6 +248,37 @@
         return true;
       }
 
+      /* A desk has a status line: how much has been written, and the size
+         it is being written at. Word processors have put both at the foot of
+         the page for thirty years, and the zoom was otherwise three clicks
+         deep in a panel. The page keeps its own scroll; the line does not
+         move with it. */
+      function buildStatus() {
+        const body = node('manuscript-body');
+        const pane = node('manuscript-editor-pane');
+        if (!body || !pane || node('write-status')) return;
+        const desk = element('div', 'write-desk');
+        desk.id = 'write-desk';
+        body.insertBefore(desk, pane);
+        desk.appendChild(pane);
+
+        const status = element('div', 'write-status');
+        status.id = 'write-status';
+        const counts = element('div', 'write-status-counts');
+        for (const id of ['manuscript-words', 'manuscript-session']) {
+          const control = node(id);
+          if (control) counts.appendChild(control);
+        }
+        status.appendChild(counts);
+        const views = element('div', 'write-status-views');
+        const focus = node('manuscript-focus-toggle');
+        if (focus) views.appendChild(focus);
+        const zoom = doc.querySelector?.('.manuscript-zoom-controls');
+        if (zoom) views.appendChild(zoom);
+        status.appendChild(views);
+        desk.appendChild(status);
+      }
+
       /* The left column is the book: its selector, the row that makes and
          manages books, its chapters, and the two buttons under them. */
       function trimRail() {
@@ -258,23 +290,28 @@
         // behind.
         for (const row of doc.querySelectorAll?.(
           '#tab-manuscript .manuscript-book-actions, #tab-manuscript .manuscript-book-tools,'
-          + ' #tab-manuscript .manuscript-plan-actions') || []) {
+          + ' #tab-manuscript .manuscript-plan-actions, #tab-manuscript .manuscript-zoom-row') || []) {
           if (!row.querySelector('button, select, input:not([hidden]), a')) {
             row.classList.add('write-emptied');
           }
         }
       }
 
-      /* On a phone the menus are sheets at the foot of the window, and the
-         workspace nav is fixed across that foot. The sheet stands on it. */
-      function syncSheetFloor() {
+      /* Two heights the stylesheet cannot know: the fixed workspace nav a
+         phone's menu sheets have to stand on, and the status line a narrow
+         window's side panel has to stop above — the panel is absolute and
+         would otherwise cover the zoom. */
+      function syncMetrics() {
         const nav = doc.querySelector?.('.workspace-nav');
         const rect = nav?.getBoundingClientRect?.();
         const fixed = rect && rect.height > 0
           && win.getComputedStyle?.(nav)?.position === 'fixed'
           && rect.bottom >= (win.innerHeight || 0) - 2;
+        const status = node('write-status')?.getBoundingClientRect?.();
         doc.body?.style?.setProperty(
           '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
+        doc.body?.style?.setProperty(
+          '--write-status-h', status ? `${Math.round(status.height)}px` : '0px');
       }
 
       function observePanel() {
@@ -294,11 +331,18 @@
         if (active || !buildStrip()) return controller;
         active = true;
         doc.body?.classList.add('write-workspace-ready');
+        buildStatus();
         trimRail();
         observePanel();
         syncPanelToggle();
-        syncSheetFloor();
-        listen(win, 'resize', syncSheetFloor);
+        syncMetrics();
+        listen(win, 'resize', syncMetrics);
+        // The tab is hidden when this runs, so the status line measures zero
+        // until the workspace is shown. Watch it rather than guess.
+        if (win.ResizeObserver && node('write-status')) {
+          sizes = new win.ResizeObserver(syncMetrics);
+          sizes.observe(node('write-status'));
+        }
         // One menu at a time, and none of them outlive a click elsewhere.
         listen(doc, 'click', event => {
           closeMenus(event.target?.closest?.('#write-strip .write-menu') || null);
@@ -316,7 +360,10 @@
         }
         observer?.disconnect?.();
         observer = null;
+        sizes?.disconnect?.();
+        sizes = null;
         doc.body?.style?.removeProperty('--write-sheet-floor');
+        doc.body?.style?.removeProperty('--write-status-h');
         doc.body?.classList.remove('write-workspace-ready');
         active = false;
       }
@@ -326,7 +373,7 @@
         dispose,
         togglePanel,
         syncPanelToggle,
-        syncSheetFloor,
+        syncMetrics,
         activeTab,
         isInitialized: () => active,
       });

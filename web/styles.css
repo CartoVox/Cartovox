@@ -9465,6 +9465,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-trash-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
 .manuscript-trash-item span { grid-column: 1; color: var(--ink-3); font-size: 0.6875rem; }
 .manuscript-trash-item button { grid-column: 2; grid-row: 1 / span 2; }
+/* Restore and Delete share the row's second column; the rule above puts
+   every button in the same cell, which stacked one on top of the other. */
+.manuscript-trash-item-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
 .manuscript-trash-open { margin-top: 8px; color: var(--ink-3); }
 .manuscript-labels { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .manuscript-label { padding: 1px 5px; border-radius: 0; background: var(--bg-sunken); color: var(--ink-3); font-size: 0.625rem; }
