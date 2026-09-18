@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from world import rebuild_drafts as drafts
 from world.manifest import load_manifest, read_json, atomic_write_json
-from test_sculpt_protection_flow import open_sculpt, place
+from test_sculpt_protection_flow import open_sculpt, place, raise_sculptor
 from test_sculpt_review_flow import authored_bytes
 
 pytestmark=pytest.mark.e2e
@@ -96,8 +96,7 @@ def test_saved_review_survives_reload_and_failed_refresh_can_retry(atlas_page):
     page=open_sculpt(atlas_page);install_ready(atlas_page)
     open_panel(page)
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):
-        page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     if not page.locator('#rebuild-drafts-panel').evaluate('el=>el.open'):
         page.locator('#rebuild-drafts-panel > summary').click()
     page.locator('.rebuild-draft-card > summary').wait_for()
@@ -355,7 +354,7 @@ def test_identity_failed_or_uncertain_save_recovers_with_refresh(atlas_page,unce
         row.get_by_role('button',name='Confirm same identity',exact=True).click()
         panel.get_by_text('1 confirmed · 0 rejected',exact=True).wait_for()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
     assert '1 confirmed · 0 rejected' in panel.inner_text()
 
@@ -482,7 +481,7 @@ def test_manual_pair_failed_response_refresh_reload_and_remove(atlas_page,uncert
     panel=identity_panel(page)
     if not uncertain: choose_manual(panel,'Alpha','Harbour 01')
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
     row=identity_row(panel,'Alpha');row.get_by_role('button',name='Remove manual pair',exact=True).click()
     row.locator('.continuity-pairing > summary').wait_for()
@@ -585,7 +584,7 @@ def test_reassignment_failed_release_refresh_and_reload(atlas_page,uncertain):
     panel=identity_panel(page)
     if not uncertain: release_row(panel,key)
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
     row=reassignment_row(panel,key);row.locator('.continuity-reassignment > summary').click()
     row.get_by_role('button',name='Restore rejected proposal',exact=True).click()
@@ -695,7 +694,7 @@ def test_reference_review_missing_coverage_and_reload(atlas_page,legacy):
     assert refs.get_by_role('link',name='Download reference review JSON',exact=True).is_visible()!=legacy
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click()
     refs=reference_panel(identity_panel(page))
     assert ('older report' if legacy else 'coverage is incomplete') in refs.get_by_role('status',name='Reference coverage').inner_text()
@@ -800,7 +799,7 @@ def test_reference_application_failed_selection_refresh_reload(atlas_page,uncert
     refs=reference_panel(identity_panel(page))
     if not uncertain: include_reference(refs,location)
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
     assert '1 selected' in refs.get_by_role('status',name='Reference selections').inner_text()
     refs.get_by_label('Reference outcome',exact=True).select_option('selected')
@@ -897,7 +896,7 @@ def test_name_preview_legacy_evidence_and_reload(atlas_page):
     assert 'unavailable for this older report' in row.inner_text()
     assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
     row.locator('.name-transfer-preview > summary').click()
     assert 'unavailable for this older report' in row.inner_text()
@@ -967,7 +966,7 @@ def test_name_transfer_selection_reload_export_acceptance(atlas_page,tmp_path):
     assert '1 name transfer' in refs.get_by_role('status',name='Reference selections').inner_text()
     assert '2 saved records' in refs.get_by_role('status',name='Reference selections').inner_text()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
     row.get_by_role('button',name='Remove selected change',exact=True).wait_for()
     row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
@@ -1047,7 +1046,7 @@ def test_name_group_preview_keyboard_remove_reload_and_accept(atlas_page,tmp_pat
     row.get_by_role('button',name='Include 2 related name moves',exact=True).click()
     row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
     row.get_by_role('button',name='Remove related name moves',exact=True).wait_for()
     row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
@@ -1157,6 +1156,11 @@ def test_location_dateline_wrapping_drag_and_reset(atlas_page,tmp_path):
     box=[float(value) for value in svg.get_attribute('viewBox').split()];assert box[2]==2
     assert svg.evaluate("el=>{const v=el.viewBox.baseVal;return [...el.querySelectorAll('[data-location-side]')].filter(n=>{const b=n.getBBox();return b.x>=v.x&&b.x+b.width<=v.x+v.width;}).length}")==2
     view.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'location-dateline.png'))
+    # Drag the figure where it actually is. The workbench is a scrolling
+    # column, and bringing the pair of maps into view does not promise that
+    # the first one is: the map-browser drag below already scrolls to its own
+    # figure for the same reason.
+    svg.scroll_into_view_if_needed()
     bounds=svg.bounding_box();x=bounds['x']+bounds['width']/2;y=bounds['y']+bounds['height']/2
     initial=svg.get_attribute('viewBox');page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+10,steps=4);page.mouse.up()
     assert svg.get_attribute('viewBox')!=initial
@@ -1272,7 +1276,7 @@ def test_name_owner_release_preview_keep_reload_export_and_accept(atlas_page,tmp
     name_row(refs).get_by_role('button',name='Include 2 related name changes',exact=True).click()
     name_row(refs).get_by_role('button',name='Remove related name moves',exact=True).wait_for()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
     row.locator('.name-transfer-preview > summary').click();row.scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path/'reviewed-name-owner-release.png'))
@@ -1324,7 +1328,7 @@ def test_accepted_rebuild_scene_reconnection_preview_and_explicit_save(atlas_pag
     assert current['link']['region_id']=='regional_keep' and current['source_link']==item['link']
     assert authored_bytes(source)==source_before
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'): page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page)
     page.locator('.rebuild-draft-card > summary').click()
     panel=reference_panel(identity_panel(page));panel.get_by_label('Reference outcome',exact=True).select_option('all')
@@ -1361,7 +1365,7 @@ def test_realm_canon_preview_remove_reload_and_accept(atlas_page,tmp_path):
     row.get_by_role('button',name='Include realm canon transfer',exact=True).click()
     row.get_by_role('button',name='Keep canon at copied realm',exact=True).wait_for()
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=application_row(refs,location)
     assert row.get_by_label('Destination realm',exact=True).input_value()=='realm_3'
     assert row.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
@@ -1465,7 +1469,7 @@ def test_culture_faith_and_place_canon_review_and_accept(atlas_page,tmp_path):
     assert exported['canon_transfer_counts']=={
         'cultures':1,'religions':1,'places_of_power':1}
     atlas_page.reload();atlas_page.open_fixture_world()
-    if not page.locator('#editor-toolbar').evaluate('el=>el.open'):page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click()
     refs=reference_panel(identity_panel(page));row=application_row(
         refs,'lore_overrides.json#/places_of_power/poi_1')

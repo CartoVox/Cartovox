@@ -384,6 +384,54 @@ def test_compact_workspace_stays_inside_the_application_viewport(page):
     assert page.evaluate("document.documentElement.scrollHeight <= document.documentElement.clientHeight")
 
 
+def test_compact_sculptor_leaves_the_whole_plate_clickable(page):
+    """The Sculptor is placed by clicking the map, so it cannot cover it.
+
+    Measured before this split at 390x844: the stage was 390x674, a 2:1 world
+    contain-fits it as a 390x195 band across the middle, and the sheet ran
+    from y=186 to y=676. `elementFromPoint` at the map's own centre answered
+    an `editor-tool-btn`, so there was no point on the plate left to place a
+    peak on -- on a phone the tool could be opened and never used.
+    """
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("AtlasMapDock.instance.resize()")
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#btn-open-sculptor").click()
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+
+    stage = _rect(page, "#map-container")
+    sheet = _rect(page, "#editor-toolbar")
+    assert sheet["y"] >= stage["y"] + stage["height"]
+    # The plate is object-fit: contain, so a stage the sheet does not reach
+    # shows the whole world whatever shape the window is.
+    assert stage["height"] > 0 and stage["width"] == 390
+    covered = page.evaluate("""() => {
+      const r = document.getElementById('active-map-img').getBoundingClientRect();
+      const seen = [];
+      for (let row = 1; row < 10; row += 1) {
+        for (let column = 1; column < 10; column += 1) {
+          const hit = document.elementFromPoint(
+            r.x + r.width * (column / 10), r.y + r.height * (row / 10));
+          if (!hit || !hit.closest('#map-container')) {
+            seen.push([column / 10, row / 10, hit && (hit.id || hit.className)]);
+          }
+        }
+      }
+      return seen;
+    }""")
+    assert covered == [], covered
+    # The globe is a companion view, not a working surface; at this width it
+    # sat over the east half of that band.
+    assert not page.locator("#world-planet").is_visible()
+
+    # Closing the workbench gives the stage straight back.
+    page.evaluate("document.getElementById('editor-toolbar').open = false")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert _rect(page, "#map-container")["height"] == _rect(
+        page, "#map-viewport")["height"]
+    assert page.locator("#world-planet").is_visible()
+
+
 def test_escape_closes_only_the_transient_tools_menu_and_restores_focus(page):
     trigger = page.locator("#map-tools-menu > summary")
     trigger.click()

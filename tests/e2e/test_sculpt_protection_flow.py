@@ -5,10 +5,31 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+def raise_sculptor(page):
+    """Reach the Sculptor the way the map-first World workspace offers it.
+
+    The control is the same button it always was, but the dock's Tools menu
+    now owns it, so it is only on screen once that menu is open. Journeys
+    that clicked it straight out of the old toolbar were addressing a control
+    no author can see.
+
+    The button toggles the workbench, so this opens rather than clicks: a
+    journey that reopens the Sculptor between steps must not close it.
+    """
+    if page.locator('#editor-toolbar').evaluate('el => el.open'):
+        return
+    button = page.locator('#btn-open-sculptor')
+    if not button.is_visible():
+        page.locator('#map-tools-menu > summary').click()
+        button.wait_for(state='visible')
+    button.click()
+    page.locator('#editor-toolbar[open]').wait_for(state='visible')
+
+
 def open_sculpt(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     page.locator('[data-tool="protect"]').click()
     page.locator('#editor-radius-slider').fill('800')
     assert 'Erosion' in page.locator('#sculpt-tool-description').inner_text()
@@ -20,8 +41,21 @@ def place(page):
     target = page.locator('#active-map-img')
     target.scroll_into_view_if_needed()
     rect = target.bounding_box()
-    page.mouse.click(rect['x'] + rect['width'] * .5,
-                     rect['y'] + rect['height'] * .5)
+    x = rect['x'] + rect['width'] * .5
+    y = rect['y'] + rect['height'] * .5
+    # An open workbench that covers the plate swallows this click, and the
+    # only symptom is a preview that never becomes ready. Say what actually
+    # took the click instead, so the layout fault names itself.
+    covering = page.evaluate(
+        """([x, y]) => {
+             const hit = document.elementFromPoint(x, y);
+             if (!hit || hit.closest('#map-container')) return null;
+             return hit.id || hit.className || hit.tagName;
+           }""", [x, y])
+    assert covering is None, (
+        f'the map centre is covered by {covering!r}: '
+        'the Sculptor is placed by clicking the plate')
+    page.mouse.click(x, y)
     page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
 
 

@@ -3,7 +3,9 @@
    The rendered world is the stage. The two ambient modes sit in a short
    horizontal rail at the top left, directly above the drawer they open;
    everything that acts on the map lives in the command dock at the bottom. Nothing in this file changes map geometry in
-   response to hover text, class counts or tool content. */
+   response to hover text, class counts or tool content. The one thing that
+   does move the stage is a fixed band: at compact widths the Sculptor is
+   worked on the plate, so the two split the height rather than overlap. */
 
 body.world-workspace-ready {
   --world-task-rail-height: 40px;
@@ -682,7 +684,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
 
 /* Compact windows stay an application viewport. The rail keeps its corner,
    the dock keeps the bottom, and the same workbench becomes a bounded
-   bottom sheet; nothing turns the World tab into a scrolling document. */
+   bottom sheet; nothing turns the World tab into a scrolling document. A
+   workbench the author has to aim through gets a share of the stage instead
+   of the whole of it -- see the Sculptor below. */
 @media (max-width: 899px) {
   body.world-workspace-ready {
     --world-workspace-top: 8px;
@@ -714,6 +718,44 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .map-dock-readout 
     height: auto;
     max-width: none;
     max-height: min(58dvh, 560px);
+  }
+
+  /* The Sculptor is the one workbench worked *on* the plate: step 2 of its
+     own printed workflow is "Place it on the map". As a plain bottom sheet it
+     covered the whole thing here. Measured at 390x844: the stage is 390x674,
+     an equirectangular world contain-fits it as a 390x195 band across the
+     middle, and the sheet ran from y=186 to y=676 -- every point of the map
+     was behind it, so there was nowhere left to put a peak.
+
+     The two share the height instead of stacking. The plate keeps the top
+     band, clear of the rail, and the sheet takes what is left above the dock.
+     Because the plate is `object-fit: contain`, the whole world stays on
+     screen at whatever size that band allows, so every latitude remains
+     reachable however short the window is. */
+  body.world-workspace-ready { --world-sculpt-stage: clamp(190px, 34dvh, 300px); }
+
+  body.world-workspace-ready #app #tab-studio #editor-toolbar[open] {
+    top: var(--world-sculpt-stage);
+    max-height: none;
+  }
+
+  /* The World/Maps pill floats over the map everywhere, and at this size it
+     would be sitting on the north-west quarter of a 390x195 plate rather than
+     a corner of it, so the band starts underneath the pill instead. */
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout:has(#editor-toolbar[open]) #map-container {
+    top: var(--world-drawer-top);
+    bottom: calc(100% - var(--world-sculpt-stage) + 8px);
+  }
+
+  /* The planet is a companion view, and at this width it is a 179x225 card
+     over the east half of that band -- half the world would still be out of
+     reach. Sculpting needs the plate more than it needs the globe, so the
+     globe steps aside while the workbench is up, the way it already does for
+     Focus map, and comes back with the stage when the Sculptor closes. */
+  body.world-workspace-ready #app #tab-studio
+    .studio-layout:has(#editor-toolbar[open]) #world-planet {
+    display: none;
   }
 
   body.world-workspace-ready #app #tab-studio #map-viewport > .map-dock-layout {
