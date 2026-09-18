@@ -1,5 +1,10 @@
 """Causal-evidence contracts for the interactive Why here mode."""
 
+import inspect
+import re
+
+from world import why_here as why_here_module
+from world.map_catalog import STATIC_MAP_VIEWS
 from world.why_here import WHY_HERE_SCHEMA_VERSION, build_why_here
 
 
@@ -113,3 +118,32 @@ def test_a_water_cell_is_explained_as_water_not_as_a_land_biome():
     assert geology_links
     assert all(factor["inspector_label"] == "Underlying geology"
                for factor in geology_links)
+
+
+def test_every_evidence_link_names_a_map_the_catalogue_can_actually_open():
+    """A source map is a catalogue id, not a filename.
+
+    The ocean evidence named `ocean_currents` — the stem of the rendered PNG
+    — where the catalogue calls that view `currents`. The button beneath the
+    evidence therefore matched no view and did nothing at all when clicked,
+    which no test noticed because the string was truthy either way.
+    """
+    catalogue = {view["id"] for view in STATIC_MAP_VIEWS}
+    source = inspect.getsource(why_here_module)
+    # Every literal handed to source_map, including the conditional pairs.
+    named = set()
+    for call in re.finditer(r"source_map=([^,\n]+(?:\n\s+[^,\n]+)?)", source):
+        named.update(re.findall(r'"([a-z0-9_]+)"', call.group(1)))
+    assert named, "the evidence must name the maps it rests on"
+    assert not named - catalogue, (
+        f"evidence links to maps the catalogue has no view for: "
+        f"{sorted(named - catalogue)}")
+
+    # And the same holds for what the builder actually emits for a cell.
+    cell = _cell()
+    for kind in ("land", "water"):
+        cell["surface"] = dict(cell["surface"], kind=kind)
+        for target in build_why_here(cell)["targets"]:
+            for factor in target["evidence"]:
+                assert factor["source_map"] in catalogue, (
+                    f"{target['id']} points at {factor['source_map']}")

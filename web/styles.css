@@ -6918,8 +6918,21 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .cell-why-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .cell-causal-links .btn { min-height: 28px; }
 .cell-why-actions { margin-top: 9px; }
-.cell-inspector-body section[tabindex="-1"]:focus {
-  outline: 2px solid var(--accent); outline-offset: -2px;
+/* Following a piece of evidence moves focus to the reading it names, so a
+   screen reader lands there too. What that must not do is draw a brass box
+   around a whole block of readings and leave it lit until something else
+   takes focus — three of those stacked in one panel and none of them meant
+   anything. The arrival is a tint that fades instead. */
+.cell-inspector-body section[tabindex="-1"]:focus { outline: none; }
+.cell-inspector-body section.is-landed {
+  animation: cell-section-landed 1.1s ease-out 1;
+}
+@keyframes cell-section-landed {
+  from { background: var(--accent-dim); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell-inspector-body section.is-landed { animation: none; }
 }
 .cell-why-block { margin: 8px 0 12px; }
 .cell-why-head strong { font-size: 1rem; }

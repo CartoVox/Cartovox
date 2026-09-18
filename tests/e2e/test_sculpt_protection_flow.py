@@ -5,10 +5,22 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+def raise_sculptor(page):
+    """Open the Sculptor from wherever the World workspace keeps its door.
+
+    The map-first workspace moved the workbench toggles into the map dock's
+    Tools menu, so clicking the button straight off the page waits forever on
+    a control that is not on screen yet.
+    """
+    if not page.locator('#btn-open-sculptor').is_visible():
+        page.locator('#map-tools-menu > summary').click()
+    page.locator('#btn-open-sculptor').click()
+
+
 def open_sculpt(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-sculptor').click()
+    raise_sculptor(page)
     page.locator('[data-tool="protect"]').click()
     page.locator('#editor-radius-slider').fill('800')
     assert 'Erosion' in page.locator('#sculpt-tool-description').inner_text()
@@ -89,3 +101,30 @@ def test_preserve_saved_terrain_overrides_prior_pending_brush(atlas_page):
     atlas_page.reload(); atlas_page.open_fixture_world()
     page.wait_for_function("window.mapEditor?.pendingEdits.elevation_nudges.length === 2")
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[1].protection_scope') == 'terrain'
+
+
+def test_closing_the_sculptor_puts_the_brush_down(atlas_page):
+    """Leaving the Sculptor must be leaving the Sculptor.
+
+    Prepare repair, on a simulation-health finding, arms a terrain brush and
+    opens this panel. Closing the panel from its header used to leave the
+    brush armed with a crosshair over the map — so every later click sculpted
+    the world — while the one control that disarms it, Explore map, was
+    inside the panel that had just been closed.
+    """
+    page = open_sculpt(atlas_page)
+    page.locator('[data-tool="mountain"]').click()
+    assert page.evaluate('() => window.mapEditor.activeTool') == 'mountain'
+    assert page.evaluate(
+        '() => document.getElementById("map-container").style.cursor') == 'crosshair'
+
+    page.locator('#btn-close-sculptor').click()
+    page.locator('#editor-toolbar').wait_for(state='hidden')
+    assert page.evaluate('() => window.mapEditor.activeTool') == 'view'
+    assert page.evaluate(
+        '() => document.getElementById("map-container").style.cursor') == 'grab'
+
+    # Reopening shows the tool it actually holds, not the one it was armed with.
+    raise_sculptor(page)
+    assert page.locator('#editor-toolbar .editor-tool-btn.active').get_attribute(
+        'data-tool') == 'view'
