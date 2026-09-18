@@ -340,6 +340,13 @@ class InlineHandlerEscapingTests(unittest.TestCase):
     def test_candidate_values_are_escaped_for_html_data_and_text_contexts(self):
         candidate = self.candidate_results.split("function cardMarkup")[1]
         candidate = candidate.split("\n      function ")[0]
+        # A card is written by cardMarkup and the row helpers it delegates to;
+        # a search value is untrusted wherever it is interpolated, so every
+        # one of them is held to the same rule.
+        checks = self.candidate_results.split("function checkRow")[1]
+        checks = checks.split("\n      function ")[0]
+        stamp = self.candidate_results.split("function contractStamp")[1]
+        stamp = stamp.split("\n      function ")[0]
         compare = self.candidate_results.split("function renderCompare")[1]
         compare = compare.split("\n      function renderTray")[0]
         figure = self.app.split("function figure")[1].split("\nfunction ")[0]
@@ -350,14 +357,25 @@ class InlineHandlerEscapingTests(unittest.TestCase):
             "escapeHtml(world.seed)",
             "escapeHtml(world.thumbnail",
             "escapeHtml(world.preset",
-            "escapeHtml(check.label)",
-            "escapeHtml(check.target)",
             "escapeHtml(item)",
             "escapeHtml(decision.note)",
             "escapeHtml(decision.reason",
             "escapeHtml(taste.explanation",
+            # The stamp is built from a fixed vocabulary and a measured score;
+            # both are escaped on the way into the plate anyway.
+            "escapeHtml(stamp.mark)",
+            "escapeHtml(stamp.word)",
+            "escapeHtml(note)",
         ):
             self.assertIn(expression, candidate)
+        for expression in (
+            "escapeHtml(check.label)",
+            "escapeHtml(check.target)",
+            "escapeHtml(check.actual)",
+        ):
+            self.assertIn(expression, checks)
+        # The stamp's own words are chosen here, never taken from the search.
+        self.assertNotIn("contract.status}", stamp)
         self.assertIn("escapeHtml(item.thumbnail", compare)
         self.assertIn("escapeHtml(item.preset", compare)
         # Status is now mapped to a fixed visual class, never interpolated.

@@ -835,47 +835,14 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 }
 .card-media-open > img { width: 100%; height: 100%; object-fit: cover; }
 .candidate-card .card-media-open { color: inherit; font: inherit; text-align: left; }
+/* The card's own controls are described once, in styles.css. This layer only
+   states the row: two inspection buttons, the More icon, and the commitment
+   spanning beneath them. */
 .candidate-card .card-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: stretch;
 }
-.compare-choice,
-.candidate-more > summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-2);
-  font: 500 0.75rem/1 var(--sans);
-  cursor: pointer;
-}
-.compare-choice:hover,
-.candidate-more > summary:hover { background: var(--bg-hover); color: var(--ink); }
-
-.candidate-more { position: relative; }
-.candidate-more > summary { list-style: none; }
-.candidate-more > summary::-webkit-details-marker { display: none; }
-.candidate-more > div {
-  position: absolute;
-  z-index: 25;
-  right: 0;
-  bottom: calc(100% + 6px);
-  display: grid;
-  gap: 5px;
-  width: 180px;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-2);
-}
-.candidate-more > div .btn { width: 100%; justify-content: flex-start; }
 
 /* Fullscreen is opt-in for every map type, including future map modules. */
 [data-map-surface] { position: relative; min-width: 0; }

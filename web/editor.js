@@ -91,7 +91,41 @@ class MapEditor {
     this.updateToolControls();
   }
 
+  /* Closing the Sculptor puts the brush down.
+
+     It did not before, and that was a trap with no way out: Prepare repair
+     arms a terrain brush and opens the Sculptor, the author closes the panel
+     from its header — and the brush stays armed with a crosshair over the
+     map, so every later click sculpts the world. The one control that
+     disarms it, Explore map, is inside the panel that was just closed. */
+  standDown() {
+    if (this.activeTool === 'view') return false;
+    const view = document.querySelector(
+      '#editor-toolbar .editor-tool-btn[data-tool="view"]');
+    if (view) {
+      // Go through the button so the toolbar's own bookkeeping runs: the
+      // active class, the guided-repair association and any half-drawn trail.
+      view.click();
+      return true;
+    }
+    this.guidedRepair = null;
+    if (this.gesture) this.endGesture();
+    this.activeTool = 'view';
+    const container = document.getElementById('map-container');
+    if (container) container.style.cursor = 'grab';
+    this.updateToolControls();
+    return true;
+  }
+
   bindEvents() {
+    // Every close path — the header button, the summary, a panel manager
+    // hiding it — ends in the same attribute change, so listen for that
+    // rather than for one of the buttons that causes it.
+    const toolbar = document.getElementById('editor-toolbar');
+    toolbar?.addEventListener('toggle', () => {
+      if (!toolbar.open) this.standDown();
+    });
+
     // Tool buttons
     const toolButtons = document.querySelectorAll(
       '#editor-toolbar .editor-tool-btn[data-tool]');

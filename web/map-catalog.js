@@ -851,15 +851,20 @@
         }
       }
 
+      /* Reports whether the view could be shown. Callers that follow a link
+         from somewhere else — a piece of cell evidence, a finding — need to
+         be able to say "that map is not in this world" instead of leaving a
+         click that plainly did nothing. */
       function selectMapView(viewId) {
         const view = state.mapCatalog.find(item => item.id === viewId);
-        if (!view || !view.available) return;
+        if (!view || !view.available) return false;
         state.activeLayer = view.id;
         state.activeMapGroup = view.group;
         renderMapCatalog();
         const viewName = node('map-view-name');
         if (viewName) viewName.textContent = view.title || view.id;
         displayMapView(view);
+        return true;
       }
 
       function prepareGenerationModal(worldId) {

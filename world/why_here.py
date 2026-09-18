@@ -215,7 +215,11 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     ("Lake currents, tides and local bathymetry" if lake else
                      "Local currents, tide timing and sub-cell bathymetry"),
                     "not resolved",
-                    "uncertain", source_map="drainage" if lake else "ocean_currents",
+                    # The catalogue calls this map `currents`; `ocean_currents`
+                    # is the PNG's filename, and naming it here meant the
+                    # button beneath the evidence matched nothing and did
+                    # nothing when it was clicked.
+                    "uncertain", source_map="drainage" if lake else "currents",
                     source_map_label="Drainage" if lake else "Ocean currents",
                     inspector_section="cell-section-water",
                     inspector_label="Water", source_field="grid scale",
