@@ -454,6 +454,69 @@ def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosav
         'a single strait', 'exactly 3 major continents']
 
 
+def test_a_fold_the_author_opened_outlives_the_apply_that_rebuilds_the_reading():
+    """Applying a folded cue must not shut the fold on its neighbours.
+
+    The reading is re-read after every Apply and repainted from scratch, so
+    a fold opened by the author is the one piece of the panel the author
+    owns rather than the reading. Opening "3 more", applying one of the
+    three and losing the other two is the whole of the bug this pins.
+    """
+    result = _run("""
+      ['brief-thesis','brief-thesis-reading','brief-temperature','brief-wetness',
+       'brief-geology-age','brief-coasts','brief-rivers','brief-must-have',
+       'brief-avoid'].forEach(node);
+      const cue=(field,value,control,evidence)=>({field,value,control,evidence,
+        kind:'brief',label:evidence,agrees:false});
+      const reading={word_count:40,strength:'strong',conflict_count:5,advice:[],
+        cues:[cue('climate.temperature','cold','brief-temperature','glaciated'),
+              cue('climate.wetness','arid','brief-wetness','arid'),
+              cue('geology.age','ancient','brief-geology-age','eroded'),
+              cue('geology.coasts','fjorded','brief-coasts','fjorded'),
+              cue('hydrology.great_rivers','many','brief-rivers','few mighty rivers')],
+        search_contract:{checks:[{mode:'must',label:'one continent',scored:true,
+          target:'exactly 1 major continent'}],note:'Review the rest yourself.'}};
+      const controller=briefModule.create({document,state,storage,escapeHtml:v=>String(v),
+        ...timing,fetch:async()=>({ok:true,json:async()=>reading})});
+      controller.init();
+      node('brief-thesis').value='One great continent, ancient and eroded, arid within.';
+      await controller.readThesis();
+      const host=node('brief-thesis-reading');
+      const closed=host.innerHTML;
+      // A re-read that says exactly the same thing leaves the panel alone.
+      host.innerHTML='UNTOUCHED';
+      await controller.readThesis();
+      const quiet=host.innerHTML;
+      // The author opens the fold; the details reports its own new state.
+      host.listeners.toggle({target:{open:true,dataset:{fold:'more-brief',foldOpen:'0'}}});
+      await controller.applyCue('hydrology.great_rivers','many');
+      runTimers();await new Promise(resolve=>setTimeout(resolve,0));
+      const opened=host.innerHTML;
+      // And closing it again is just as much the author's answer.
+      host.listeners.toggle({target:{open:false,dataset:{fold:'more-brief',foldOpen:'1'}}});
+      await controller.readThesis();
+      const reclosed=host.innerHTML;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({quiet,
+        closed:{fold:closed.includes('data-fold="more-brief" data-fold-open="0"'),
+          open:closed.includes('data-fold-open="0" open'),more:closed.includes('1 more'),
+          checks:closed.includes('data-fold="search-checks" data-fold-open="0"')},
+        opened:opened.includes('data-fold="more-brief" data-fold-open="1" open'),
+        reclosed:reclosed.includes('data-fold="more-brief" data-fold-open="0"'),
+        rivers:node('brief-rivers').value}));
+    """)
+    assert result['quiet'] == 'UNTOUCHED', (
+        "a reading that reads the same must not replace the panel under the cursor")
+    assert result['closed'] == {'fold': True, 'open': False, 'more': True,
+                                'checks': True}, (
+        "the fold starts closed, is keyed, and the checks close themselves "
+        "once there are cues to show")
+    assert result['rivers'] == 'many', "the folded cue still applies to its control"
+    assert result['opened'] is True, (
+        "the repaint that follows Apply must bring the opened fold back open")
+    assert result['reclosed'] is True, "and a fold the author closed stays closed"
+
+
 def test_the_recipe_module_is_wired_into_the_app_and_the_markup():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     app = (WEB / "app.js").read_text(encoding="utf-8")

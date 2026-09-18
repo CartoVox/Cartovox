@@ -94,6 +94,17 @@
       let readingTimer = null;
       let readingVersion = 0;
       let lastReading = null;
+      /* The reading is rebuilt from scratch every time it is read — including
+         the read that follows an Apply. A fold the author opened has to
+         survive that, or applying the first of three folded cues shuts the
+         list on the other two and they have to go looking for it again. Only
+         an explicit toggle is remembered, so the checks fold that opens
+         itself while the reading has nothing else to say still closes itself
+         once the cues arrive. */
+      const foldState = new Map();
+      /* What the panel last painted, so a read that changes nothing does not
+         replace the panel underneath the author's cursor. */
+      let lastMarkup = null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -403,6 +414,52 @@
           </li>`;
       }
 
+      /* A fold's attributes: its key, and whether it is open. The author's
+         own last answer wins over the fallback the reading would choose. */
+      function foldAttr(key, fallback) {
+        const open = foldState.has(key) ? foldState.get(key) : fallback;
+        return ` data-fold="${key}" data-fold-open="${open ? '1' : '0'}"${
+          open ? ' open' : ''}`;
+      }
+
+      /* `toggle` does not bubble, so this listens in the capture phase. A
+         fold that is painted already open announces itself in some browsers,
+         so the painted state is stamped on the element and only a departure
+         from it counts as the author having opened or closed anything. */
+      function onReadingToggle(event) {
+        const fold = event?.target;
+        const key = fold?.dataset?.fold;
+        if (!key) return;
+        const open = !!fold.open;
+        if (open === (fold.dataset.foldOpen === '1')) return;
+        fold.dataset.foldOpen = open ? '1' : '0';
+        foldState.set(key, open);
+      }
+
+      /* Replacing the panel's markup empties it for an instant, and every
+         scrolling ancestor clamps its offset to the shorter page. Put them
+         back, or applying a cue near the bottom of the brief throws the
+         author back up to the top of it. */
+      function keepScroll(host) {
+        const rows = [];
+        for (let node = host?.parentElement; node; node = node.parentElement) {
+          if (node.scrollHeight > node.clientHeight + 1) {
+            rows.push([node, node.scrollTop]);
+          }
+        }
+        return () => rows.forEach(([node, top]) => {
+          if (node.scrollTop !== top) node.scrollTop = top;
+        });
+      }
+
+      function paint(host, markup) {
+        if (markup === lastMarkup) return;
+        const restore = keepScroll(host);
+        host.innerHTML = markup;
+        lastMarkup = markup;
+        restore();
+      }
+
       function renderReading(host, data) {
         if (!host) return;
         const plan = data.search_contract || {};
@@ -414,7 +471,7 @@
         // the panel the checks are one click away rather than 265px of it.
         const searchContract = checks.length ? `
           <details class="thesis-search-contract"${
-            (data.cues || []).length ? '' : ' open'}>
+            foldAttr('search-checks', !(data.cues || []).length)}>
             <summary><strong>Search checks</strong> · ${measured.length} measurable · ${review.length} for your review</summary>
             <ul>${checks.map(check => `<li><strong>${check.scored
               ? ({must:'Must have', prefer:'Prefer', avoid:'Avoid'}[check.mode] || 'Check')
@@ -440,10 +497,10 @@
             `<li class="${echo.same ? 'agrees' : 'differs'}">${
               escapeHtml(echo.note)}</li>`).join('')}</ul>` : '';
         if (data.strength === 'empty') {
-          host.innerHTML = '<p class="thesis-reading-empty">Two or three sentences: '
+          paint(host, '<p class="thesis-reading-empty">Two or three sentences: '
             + 'what the world is, what is scarce or contested, and what the map '
             + 'must show. <button type="button" class="text-btn" data-thesis-example>'
-            + 'Use an example</button></p>' + searchContract;
+            + 'Use an example</button></p>' + searchContract);
           return;
         }
         const strength = { thin: 'Thin', workable: 'Workable', strong: 'Strong' }[
@@ -454,18 +511,20 @@
           if (!rows.length) return '';
           // A thesis that says a great deal produces a reading that says a
           // great deal back, and the brief below it still has to be
-          // reachable. The first few stand; the rest are one click away and
-          // still applied by Apply all.
+          // reachable. The first few stand; the rest are one click away, stay
+          // open once the author has opened them, and are applied by Apply
+          // all either way.
           const rest = rows.slice(VISIBLE_CUES);
           return `<li class="thesis-cue-group"><strong>${
             escapeHtml(group.title)}</strong><ul class="thesis-cues">${
             rows.slice(0, VISIBLE_CUES).map(renderCue).join('')}</ul>${
-            rest.length ? `<details class="thesis-cue-more"><summary>${
+            rest.length ? `<details class="thesis-cue-more"${
+              foldAttr(`more-${group.kind}`, false)}><summary>${
               rest.length} more</summary><ul class="thesis-cues">${
               rest.map(renderCue).join('')}</ul></details>` : ''}</li>`;
         }).join('');
         const conflicts = Number(data.conflict_count) || 0;
-        host.innerHTML = `
+        paint(host, `
           <div class="thesis-reading-head">
             <strong>${strength} thesis</strong>
             <span>${data.word_count} word${data.word_count === 1 ? '' : 's'} · ${
@@ -484,7 +543,7 @@
           ${searchContract}
           ${(data.advice || []).length
             ? `<ul class="thesis-advice">${data.advice.map(line =>
-              `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`;
+              `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}`);
       }
 
       /* The vocabulary, printed from the tables that implement it, so it
@@ -577,7 +636,7 @@
           renderReading(host, data);
           return data;
         } catch (error) {
-          if (initialized && version === readingVersion) host.innerHTML = '';
+          if (initialized && version === readingVersion) paint(host, '');
           return null;
         }
       }
@@ -717,6 +776,9 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        // Capture: a fold's own toggle event does not bubble to the panel.
+        listen(doc.getElementById?.('brief-thesis-reading'), 'toggle',
+          onReadingToggle, true);
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
         listen(doc.getElementById?.('btn-brief-vocabulary'), 'click', toggleVocabulary);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
@@ -733,6 +795,8 @@
         if (readingTimer) cancel(readingTimer);
         readingTimer = null;
         readingVersion += 1;
+        // The next controller paints into a panel it has never painted into.
+        lastMarkup = null;
         initialized = false;
         loadVersion += 1;
         while (listeners.length) {
