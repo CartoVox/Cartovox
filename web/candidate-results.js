@@ -204,6 +204,89 @@
           ? 'review' : 'match';
       }
 
+      /* The stamp on the plate: a score and one word. The sentence that
+         explains it goes in the body, where it can wrap. As a banner it grew
+         to two lines of prose across the top of the map it was judging.
+
+         The stamp answers for this candidate only. Unapplied thesis cues are
+         a fact about the brief, true of every candidate at once, so they tint
+         nothing — a grid where all twelve plates are stamped amber for a
+         reason none of them owns says nothing about any of them. */
+      function contractStamp(contract) {
+        const reviews = reviewCount(contract);
+        const tone = contract?.passed === false ? 'failed'
+          : (reviews > 0 || contract?.status === 'review'
+            || contract?.status === 'near'
+            || contract?.fully_evaluated === false) ? 'review' : 'match';
+        return {
+          tone,
+          mark: value(contract?.score, '%'),
+          word: tone === 'failed' ? 'Missed'
+            : tone === 'review' ? 'Review' : 'Measured',
+        };
+      }
+
+      function reviewCount(contract) {
+        const inferred = (contract?.checks || [])
+          .filter(check => check?.scored === false).length;
+        return Number(contract?.review_required_count || inferred || 0);
+      }
+
+      /* What the stamp could not fit, and nothing it already said. A plate
+         stamped "100% · MEASURED" beside the sentence "Measured constraints
+         satisfied · 100%" was saying one thing twice; a candidate with
+         nothing left to qualify now says nothing here at all. */
+      function contractNote(contract) {
+        const cues = Number(contract?.unapplied_cue_count ?? unappliedCues());
+        const tail = cues
+          ? `${cues} thesis cue${cues === 1 ? '' : 's'} not applied` : '';
+        const failures = (contract?.checks || [])
+          .filter(check => check.hard && check.passed === false);
+        const miss = failures.find(check => check.source === 'author')
+          || failures[0];
+        const parts = [];
+        if (miss) {
+          parts.push(`Must-have missed: ${miss.actual || miss.label}; wanted ${
+            miss.target}`);
+        } else if (!contract?.passed && contract?.passed !== undefined) {
+          parts.push('Measured constraints partly met');
+        }
+        const reviews = reviewCount(contract);
+        if (reviews > 0 || contract?.fully_evaluated === false) {
+          const count = reviews || 1;
+          parts.push(`${count} author review${count === 1 ? '' : 's'}`);
+        }
+        if (tail) parts.push(tail);
+        return parts.join(' · ');
+      }
+
+      function plainText(text) {
+        return String(text == null ? '' : text)
+          .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      }
+
+      /* A check says one thing once. The search returns a label, what the
+         candidate measured and what the brief asked for, and on a passing
+         check those are often three ways of writing the same sentence — which
+         is how "exactly 1 major continent — 1 major continent · exactly 1
+         major continent" ended up on a 250px card. Drop a part only when
+         another part already says it. */
+      function checkRow(check) {
+        const label = plainText(check.label);
+        const target = plainText(check.target);
+        const actual = plainText(check.actual);
+        const tone = check.scored === false
+          ? 'unscored' : (check.passed ? 'pass' : 'miss');
+        const mark = check.scored === false ? '?' : (check.passed ? '✓' : '!');
+        const saysActual = actual
+          && !label.includes(actual) && !target.includes(actual);
+        const saysTarget = target && target !== label;
+        return `<li class="${tone}"><span>${mark}</span>${
+          escapeHtml(check.label)}${
+          saysActual ? ` — ${escapeHtml(check.actual)}` : ''}${
+          saysTarget ? ` <em>${escapeHtml(check.target)}</em>` : ''}</li>`;
+      }
+
       function cardMarkup(world) {
         const stats = world.stats || {};
         const metrics = world.metrics || {};
@@ -211,12 +294,9 @@
         const checked = state.compareSeeds.has(Number(world.seed));
         const decision = state.candidateCuration[String(world.seed)] || {};
         const taste = world.taste || {};
-        const checks = (contract.checks || []).map(check =>
-          `<li class="${check.scored === false
-            ? 'unscored' : (check.passed ? 'pass' : 'miss')}"><span>${
-            check.scored === false ? '?' : (check.passed ? '✓' : '!')}</span>${
-            escapeHtml(check.label)}${check.actual ? ` — ${escapeHtml(check.actual)}` : ''} <em>${escapeHtml(check.target)}</em></li>`
-        ).join('');
+        const checks = (contract.checks || []).map(checkRow).join('');
+        const stamp = contractStamp(contract);
+        const note = contractNote(contract);
         const stories = (world.story_affordances || []).map(item =>
           `<li>${escapeHtml(item)}</li>`).join('');
         const seed = escapeHtml(world.seed);
@@ -235,10 +315,9 @@
                 ${world.thumbnail
                   ? `<img src="${thumbnail}" alt="">`
                   : '<span class="candidate-image-missing">Preview image expired<br><small>Preview to rebuild it</small></span>'}
-                <span class="contract-badge ${
-                  contractTone(contract)}">${
-                  escapeHtml(contractBadge(contract))}</span>
-                <span class="candidate-preview-note">Approximate structural preview</span>
+                <span class="contract-stamp ${stamp.tone}"><b>${
+                  escapeHtml(stamp.mark)}</b><span>${
+                  escapeHtml(stamp.word)}</span></span>
               </button>
               <button class="card-fav ${decision.favorite ? 'starred' : ''}"
                       type="button"
@@ -249,15 +328,19 @@
                       data-ui-action="candidate-curate" data-seed="${seed}"
                       data-curation-action="favorite"><svg class="icon"><use href="#i-star"/></svg></button>
             </div>
+            <p class="candidate-preview-note">Approximate structural preview</p>
             <div class="card-body">
               <div class="card-title-row">
+                <span class="card-sub">#${seed}</span>
                 <h3 class="card-title" title="Share of this world's land area held by its single largest landmass">${
                   continentCount} ${
                   continentCount === 1 ? 'continent' : 'continents'} · ${
                   escapeHtml(value(Math.round((Number(
                     metrics.largest_land_share) || 0) * 100), '%'))} of land in largest</h3>
-                <span class="card-sub">#${seed}</span>
               </div>
+              ${note
+                ? `<p class="contract-badge ${stamp.tone}">${escapeHtml(note)}</p>`
+                : ''}
               <ul class="contract-checks">${checks}</ul>
               <ul class="story-affordances">${stories}</ul>
               ${decision.note
@@ -281,15 +364,22 @@
                 ${figure('Inner seas', displayUnit(
                   'million-area-km2', metrics.inland_sea_area_mkm2, 2))}
               </div>
+              <!-- Four controls that do four different things used to be four
+                   different kinds of element — a button, a checkbox in a
+                   label, a summary and a second button — each styled to
+                   imitate the others in a different stylesheet. They are all
+                   buttons now, and Compare says it is pressed the way every
+                   other toggle in the app does. -->
               <div class="card-actions">
-                <button class="btn btn-primary" data-ui-action="candidate-inspect"
+                <button class="btn" type="button" data-ui-action="candidate-inspect"
                         data-seed="${seed}">Preview</button>
-                <label class="compare-choice">
-                  <input type="checkbox" ${checked ? 'checked' : ''}
-                         data-ui-action="candidate-compare" data-seed="${seed}">
-                  <span>Compare</span>
-                </label>
-                <details class="candidate-more"><summary>More</summary><div>
+                <button class="btn compare-choice" type="button"
+                        aria-pressed="${checked ? 'true' : 'false'}"
+                        data-ui-action="candidate-compare" data-seed="${seed}"><span>Compare</span></button>
+                <details class="candidate-more">
+                  <summary class="btn" title="More actions"
+                           aria-label="More actions for candidate #${seed}"><svg
+                    class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>
                   <button class="btn btn-ghost" data-ui-action="candidate-curate"
                           data-seed="${seed}" data-curation-action="note">Add note</button>
                   <button class="btn btn-ghost ${
@@ -298,7 +388,7 @@
                           data-curation-action="reject">${
                     decision.rejected ? 'Restore candidate' : 'Reject candidate'}</button>
                 </div></details>
-                <button class="btn btn-primary candidate-generate"
+                <button class="btn candidate-generate" type="button"
                         data-ui-action="candidate-generate" data-seed="${seed}"
                         data-preset="${preset}">${
                   escapeHtml(generationAction().label)}</button>
@@ -490,10 +580,14 @@
                   escapeHtml(contractBadge(contract))}</span></div>
               <button type="button" class="text-btn compare-remove"
                       data-ui-action="candidate-compare" data-seed="${seed}">Remove from comparison</button>
+              <!-- The same two actions as the card, in the same order and
+                   with the same weight: looking is quiet, committing wears
+                   the brass. They used to be emphasised the other way round
+                   here, one tab away from the cards they came from. -->
               <div class="card-actions compare-primary-actions">
-                <button class="btn btn-primary" data-ui-action="candidate-inspect"
+                <button class="btn" type="button" data-ui-action="candidate-inspect"
                         data-seed="${seed}">Preview</button>
-                <button class="btn btn-ghost candidate-generate"
+                <button class="btn candidate-generate" type="button"
                         data-ui-action="candidate-generate" data-seed="${seed}"
                         data-preset="${preset}">${
                   escapeHtml(generationAction().label)}</button>

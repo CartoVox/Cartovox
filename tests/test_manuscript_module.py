@@ -384,6 +384,27 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
     assert result["session"] == ""
 
 
+def test_every_full_page_view_of_the_book_leaves_the_same_way():
+    """Read, insights, compare and outline each take over the whole page.
+
+    Each one needs an exit that reads as an exit: first in its bar, carrying
+    an arrow, and bordered so it is not mistaken for one of the options
+    standing beside it — which is what happened in Insights, where "Back to
+    writing" sat flush against the Chapter/Book/Series buttons.
+    """
+    for view in ("read", "insights", "diff", "outline"):
+        button = f'id="manuscript-{view}-close"'
+        assert button in INDEX, view
+        start = INDEX.index(button)
+        markup = INDEX[start:INDEX.index("</button>", start)]
+        assert "manuscript-view-back" in markup, view
+        assert 'class="manuscript-view-back-mark" aria-hidden="true">←' in markup, view
+        assert markup.endswith("Back to writing"), view
+        # The exit comes before the view's own controls.
+        bar = INDEX.rindex(f'class="manuscript-{view}-bar"', 0, start)
+        assert INDEX.count("<button", bar, INDEX.rindex("<button", 0, start)) == 0, view
+
+
 def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
     ids = (
         "manuscript-book-select", "manuscript-new-book", "manuscript-rename-book",
@@ -397,7 +418,8 @@ def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
         "manuscript-conflict-keep-mine", "manuscript-conflict-take-theirs",
         "manuscript-layout", "manuscript-plan-toggle", "manuscript-search-toggle",
         "manuscript-style-toggle", "manuscript-side-plan", "manuscript-side-find",
-        "manuscript-side-trash", "manuscript-trash-list", "manuscript-book-search",
+        "manuscript-side-trash", "manuscript-trash-list", "manuscript-trash-empty",
+        "manuscript-book-search",
         "manuscript-replace-all", "manuscript-new-scene", "manuscript-duplicate-chapter",
         "manuscript-side-insert",
         "manuscript-zoom-out", "manuscript-zoom-value", "manuscript-zoom-in",
@@ -562,7 +584,8 @@ def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
         "manuscript-side-search", "manuscript-side-results", "manuscript-side-article",
         "manuscript-side-title", "manuscript-side-kind", "manuscript-side-open",
         "manuscript-side-body", "manuscript-side-empty", "manuscript-main",
-        "manuscript-import-writing", "manuscript-import-file", "manuscript-import-status",
+        "manuscript-import-writing", "manuscript-import-book",
+        "manuscript-import-file", "manuscript-import-status",
     ):
         assert f'id="{control}"' in INDEX, control
     assert '<script src="vendor/atlas-editor.min.js" defer></script>' in INDEX

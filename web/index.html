@@ -208,6 +208,7 @@
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
   <link rel="stylesheet" href="/create-workspace.css">
+  <link rel="stylesheet" href="/write-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
@@ -259,6 +260,7 @@
     <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M6.2 9.2 8.8 12l-2.6 2.8"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
@@ -4430,7 +4432,8 @@
             </label>
             <div class="manuscript-book-actions">
               <button type="button" id="manuscript-new-book" class="btn btn-primary btn-sm">New book</button>
-              <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-sm">Import writing</button>
+              <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
+                      title="Bring in a whole manuscript: CartoVox reads its chapter breaks and makes a book of them">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
                      accept=".pdf,.docx,.md,.markdown,.opml,.rtf,.txt">
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm">Rename</button>
@@ -4452,7 +4455,11 @@
             </div>
             <p class="manuscript-book-words" id="manuscript-book-words" aria-live="polite"></p>
             <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters"></ol>
-            <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block">＋ Add chapter</button>
+            <div class="manuscript-chapter-actions">
+              <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block">＋ Add chapter</button>
+              <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
+                      title="Add one file to this book as a single chapter">Import chapter</button>
+            </div>
             <button type="button" id="manuscript-trash-open" class="btn btn-ghost btn-block manuscript-trash-open">Trash <span id="manuscript-trash-count"></span></button>
           </aside>
 
@@ -4797,13 +4804,17 @@
                   </div>
                   <section id="manuscript-side-trash" class="manuscript-side-trash hidden" aria-label="Manuscript trash">
                     <p class="manuscript-side-lead">Books and chapters remain here until you restore them. CartoVox never empties this trash automatically.</p>
+                    <div class="manuscript-trash-actions">
+                      <button type="button" id="manuscript-trash-empty" class="btn btn-ghost btn-sm danger" disabled
+                              title="Delete everything in this trash for good">Empty trash</button>
+                    </div>
                     <ol id="manuscript-trash-list"></ol>
                   </section>
                 </aside>
               </div>
               <div class="manuscript-read hidden" id="manuscript-read">
                 <div class="manuscript-read-bar">
-                  <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <button type="button" id="manuscript-read-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <span class="manuscript-read-info" id="manuscript-read-info" role="status" aria-live="polite"></span>
                   <button type="button" id="manuscript-edit-cover" class="btn btn-ghost btn-sm">Edit cover</button>
                   <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" title="Print the whole book or save it as a PDF">Print / PDF</button>
@@ -4812,7 +4823,7 @@
               </div>
               <div class="manuscript-insights hidden" id="manuscript-insights" aria-label="Prose insights">
                 <div class="manuscript-insights-bar">
-                  <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope"></div>
                   <span class="manuscript-insights-info" id="manuscript-insights-info" role="status" aria-live="polite"></span>
                   <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Write the tables as CSV, Markdown and JSON under renders/manuscript in the world folder" disabled>Save report</button>
@@ -4821,14 +4832,14 @@
               </div>
               <div class="manuscript-diff hidden" id="manuscript-diff" aria-label="Compare versions">
                 <div class="manuscript-diff-bar">
-                  <button type="button" id="manuscript-diff-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <button type="button" id="manuscript-diff-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <span class="manuscript-diff-info" id="manuscript-diff-info" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-diff-view" id="manuscript-diff-body"></div>
               </div>
               <div class="manuscript-outline hidden" id="manuscript-outline" aria-label="Book outline">
                 <div class="manuscript-outline-bar">
-                  <button type="button" id="manuscript-outline-close" class="btn btn-ghost btn-sm">Back to writing</button>
+                  <button type="button" id="manuscript-outline-close" class="btn btn-ghost btn-sm manuscript-view-back"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <span class="manuscript-outline-info" id="manuscript-outline-info" role="status" aria-live="polite"></span>
                 </div>
                 <div class="manuscript-outline-view" id="manuscript-outline-body"></div>
@@ -6075,6 +6086,7 @@
   <script src="map-dock.js" defer></script>
   <script src="world-workspace.js" defer></script>
   <script src="create-workspace.js" defer></script>
+  <script src="write-workspace.js" defer></script>
   <script src="map-instruments.js" defer></script>
 </body>
 </html>

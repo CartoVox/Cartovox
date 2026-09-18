@@ -1,0 +1,400 @@
+/* Sheet-first Write workspace.
+
+   The manuscript is the page; the chrome around it is one line. This shell
+   moves the original controls and never clones one, so manuscript.js and its
+   parts remain the only owners of their state.
+
+   - One strip: the chapter's identity and save state, a Chapter menu for
+     what can be done to the chapter itself, the marks a writer uses
+     constantly, a More popover for the rest of the old two-row toolbar, a
+     Book menu for reading and exporting the whole book, one Panel toggle,
+     and Save.
+   - The left column is the book: its selector, the four buttons that make
+     and manage books, its chapters, and the two buttons under them.
+   - The side panel keeps its own tabs. They are the only panel switch; the
+     four head buttons that did the same job are gone.
+
+   Nothing is put behind a menu that has nowhere else to be found: starting
+   and importing a book sit in the column beside the book selector, and the
+   chapter's own actions are one click from its title rather than only at
+   the foot of a panel that has to be opened first. */
+(function attachAtlasWriteWorkspace(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasWriteWorkspace = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function writeWorkspaceModule() {
+    'use strict';
+
+    /* The marks that stay on the strip. Everything else in the old toolbar
+       moves into More, in the order it was written. Undo and redo are here
+       because they are pressed as often as bold is, and a menu is a poor
+       place for a mistake. */
+    const KEEP_MARKS = Object.freeze([
+      'bold', 'italic', 'heading', 'quote', 'list', 'scene', 'link',
+      'undo', 'redo',
+    ]);
+    /* Ways of looking at the whole book, and of getting it out. They belong
+       above the page they act on, not in the chapter column.
+
+       What makes and manages books — New book, Import writing, Rename,
+       Trash book — stays visible in the column beside the book selector.
+       That row is how a writer starts, and a menu is the wrong place for
+       the way in. */
+    const BOOK_CONTROLS = Object.freeze([
+      'manuscript-read-toggle', 'manuscript-outline-toggle',
+      'manuscript-insights-toggle', 'manuscript-export',
+    ]);
+    /* What can be done to the chapter being written. These were only at the
+       foot of the Chapter panel, which had to be opened first; on the strip
+       they sit beside the title they act on. */
+    const CHAPTER_CONTROLS = Object.freeze([
+      'manuscript-rename-chapter', 'manuscript-duplicate-chapter',
+      'manuscript-move-up', 'manuscript-move-down',
+      'manuscript-history', 'manuscript-delete-chapter',
+    ]);
+    /* The head buttons the side panel's own tabs already carry. */
+    const DUPLICATE_TOGGLES = Object.freeze({
+      'manuscript-plan-toggle': 'plan',
+      'manuscript-side-toggle': 'world',
+      'manuscript-search-toggle': 'search',
+      'manuscript-style-toggle': 'style',
+    });
+    const PANEL_NAMES = Object.freeze({
+      plan: 'Chapter', world: 'World', search: 'Find',
+      style: 'Style', insights: 'Insights', trash: 'Trash',
+    });
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const node = id => doc.getElementById?.(id) || null;
+      const listeners = [];
+      let active = false;
+      let strip = null;
+      let panelToggle = null;
+      let observer = null;
+      let sizes = null;
+
+      function listen(target, type, handler, options) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler, options);
+        listeners.push({ target, type, handler, options });
+      }
+
+      function element(tag, className, text) {
+        const item = doc.createElement(tag);
+        if (className) item.className = className;
+        if (text != null) item.textContent = text;
+        return item;
+      }
+
+      function menu(label, className, hint) {
+        const details = element('details', `write-menu ${className}`);
+        const summary = element('summary', 'write-menu-trigger', label);
+        if (hint) summary.title = hint;
+        const body = element('div', 'write-menu-body');
+        details.append(summary, body);
+        // A menu closes when it is used: the control the author just chose
+        // often puts something else on screen, and a popover left open sits
+        // over it. A nested summary and a checkbox are still choices being
+        // made inside the menu, so they leave it open.
+        listen(body, 'click', event => {
+          const control = event.target?.closest?.('button, a');
+          if (!control || control.tagName === 'SUMMARY') return;
+          if (event.target.closest('label')) return;
+          details.open = false;
+        });
+        listen(body, 'change', event => {
+          if (event.target?.matches?.('select')) details.open = false;
+        });
+        return [details, body];
+      }
+
+      /* Move the named controls into a menu body, label and all. Moving,
+         never cloning: the controller that bound them stays their owner. */
+      function adopt(body, ids) {
+        for (const id of ids) {
+          const control = node(id);
+          if (!control) continue;
+          const label = control.labels?.[0] || null;
+          body.appendChild(label || control);
+          if (label && !label.contains(control)) body.appendChild(control);
+        }
+      }
+
+      function closeMenus(except) {
+        for (const details of doc.querySelectorAll?.('#write-strip .write-menu') || []) {
+          if (details !== except) details.open = false;
+        }
+      }
+
+      function side() { return node('manuscript-side'); }
+
+      function activeTab() {
+        const selected = doc.querySelector?.(
+          '#manuscript-side-tabs [data-side-tab][aria-selected="true"]');
+        return selected?.dataset.sideTab || 'plan';
+      }
+
+      function panelOpen() {
+        const panel = side();
+        return Boolean(panel && !panel.classList.contains('hidden'));
+      }
+
+      /* One toggle in place of four. It names the tab it would show, so the
+         strip still says where the panel is pointed. */
+      function syncPanelToggle() {
+        if (!panelToggle) return;
+        const open = panelOpen();
+        const name = PANEL_NAMES[activeTab()] || 'Panel';
+        const label = panelToggle.querySelector('.write-toggle-name');
+        if (label) label.textContent = name;
+        // A narrow strip shows only the word "panel"; the name is still the
+        // button's name.
+        panelToggle.setAttribute('aria-label', `${name} panel`);
+        panelToggle.setAttribute('aria-pressed', String(open));
+        panelToggle.setAttribute('aria-expanded', String(open));
+        panelToggle.title = open
+          ? 'Hide the panel beside the chapter'
+          : `Show the ${name} panel beside the chapter`;
+      }
+
+      /* The panel's own controls own its state and its persistence: its
+         tabs open it on a tab, its × closes it. The strip only presses
+         them, so nothing here has to know how the panel is stored. */
+      function togglePanel() {
+        if (panelOpen()) {
+          node('manuscript-side-close')?.click();
+          return;
+        }
+        const tab = activeTab();
+        const button = doc.querySelector?.(
+          `#manuscript-side-tabs [data-side-tab="${tab}"]`)
+          || doc.querySelector?.('#manuscript-side-tabs [data-side-tab]');
+        button?.click();
+      }
+
+      function buildStrip() {
+        const toolbar = doc.querySelector?.('#tab-manuscript .manuscript-toolbar');
+        const format = node('manuscript-format');
+        const heading = toolbar?.querySelector('.manuscript-heading');
+        const tools = toolbar?.querySelector('.manuscript-tools');
+        if (!toolbar || !format || !heading || !tools) return false;
+
+        toolbar.classList.add('write-strip');
+        strip = element('div', 'write-strip-row');
+        strip.id = 'write-strip';
+
+        heading.classList.add('write-strip-identity');
+        strip.appendChild(heading);
+
+        /* Beside the chapter's name, what can be done to it. */
+        const [chapter, chapterBody] = menu(
+          'Chapter', 'write-chapter',
+          'Rename, duplicate, reorder, restore or trash this chapter');
+        chapter.id = 'write-chapter-menu';
+        chapterBody.setAttribute('aria-label', 'This chapter');
+        adopt(chapterBody, CHAPTER_CONTROLS);
+        strip.appendChild(chapter);
+
+        /* The format row itself becomes the marks area, and More lives
+           inside it. Every `[data-format]` control is handled by one
+           delegated listener on this container — including the mousedown
+           that keeps the editor's selection while a button is pressed — so
+           a control moved out of it would look right and do nothing. */
+        const [more, moreBody] = menu('More', 'write-more');
+        more.id = 'write-more';
+        moreBody.setAttribute('aria-label', 'More writing tools');
+        const keep = new Set(KEEP_MARKS);
+        for (const child of [...format.children]) {
+          if (child.classList?.contains('manuscript-format-gap')) { child.remove(); continue; }
+          if (keep.has(child.dataset?.format)) continue;
+          moreBody.appendChild(child);
+        }
+        format.classList.add('write-strip-marks');
+        format.appendChild(more);
+        strip.appendChild(format);
+
+        const [book, bookBody] = menu(
+          'Book', 'write-book', 'Read, outline, measure or export the whole book');
+        book.id = 'write-book-menu';
+        bookBody.setAttribute('aria-label', 'The whole book');
+        adopt(bookBody, BOOK_CONTROLS);
+        strip.appendChild(book);
+
+        panelToggle = element('button', 'btn btn-ghost btn-sm write-panel-toggle');
+        panelToggle.type = 'button';
+        panelToggle.id = 'write-panel-toggle';
+        // Two spans so a narrow window can drop the word "panel" and keep
+        // the name of the thing it opens.
+        panelToggle.append(
+          element('span', 'write-toggle-name'), element('span', 'write-toggle-word', ' panel'));
+        listen(panelToggle, 'click', togglePanel);
+        strip.appendChild(panelToggle);
+
+        const save = node('manuscript-save');
+        if (save) strip.appendChild(save);
+
+        // The four head buttons the panel's own tabs already carry.
+        for (const id of Object.keys(DUPLICATE_TOGGLES)) {
+          const button = node(id);
+          if (button) button.classList.add('write-retired-toggle');
+        }
+        tools.classList.add('write-retired-tools');
+
+        toolbar.insertBefore(strip, toolbar.firstChild);
+        return true;
+      }
+
+      /* A desk has a status line: how much has been written, and the size
+         it is being written at. Word processors have put both at the foot of
+         the page for thirty years, and the zoom was otherwise three clicks
+         deep in a panel. The page keeps its own scroll; the line does not
+         move with it. */
+      function buildStatus() {
+        const body = node('manuscript-body');
+        const pane = node('manuscript-editor-pane');
+        if (!body || !pane || node('write-status')) return;
+        const desk = element('div', 'write-desk');
+        desk.id = 'write-desk';
+        body.insertBefore(desk, pane);
+        desk.appendChild(pane);
+
+        const status = element('div', 'write-status');
+        status.id = 'write-status';
+        const counts = element('div', 'write-status-counts');
+        for (const id of ['manuscript-words', 'manuscript-session']) {
+          const control = node(id);
+          if (control) counts.appendChild(control);
+        }
+        status.appendChild(counts);
+        const views = element('div', 'write-status-views');
+        const focus = node('manuscript-focus-toggle');
+        if (focus) views.appendChild(focus);
+        const zoom = doc.querySelector?.('.manuscript-zoom-controls');
+        if (zoom) views.appendChild(zoom);
+        status.appendChild(views);
+        desk.appendChild(status);
+      }
+
+      /* The left column is the book: its selector, the row that makes and
+         manages books, its chapters, and the two buttons under them. */
+      function trimRail() {
+        const rail = doc.querySelector?.('#tab-manuscript .manuscript-rail');
+        if (!rail) return;
+        rail.classList.add('write-rail');
+        rail.querySelector('.manuscript-book-actions')?.classList.add('write-rail-books');
+        // A row the strip emptied leaves its box, its padding and its rule
+        // behind.
+        for (const row of doc.querySelectorAll?.(
+          '#tab-manuscript .manuscript-book-actions, #tab-manuscript .manuscript-book-tools,'
+          + ' #tab-manuscript .manuscript-plan-actions, #tab-manuscript .manuscript-zoom-row') || []) {
+          if (!row.querySelector('button, select, input:not([hidden]), a')) {
+            row.classList.add('write-emptied');
+          }
+        }
+      }
+
+      /* Two heights the stylesheet cannot know: the fixed workspace nav a
+         phone's menu sheets have to stand on, and the status line a narrow
+         window's side panel has to stop above — the panel is absolute and
+         would otherwise cover the zoom. */
+      function syncMetrics() {
+        const nav = doc.querySelector?.('.workspace-nav');
+        const rect = nav?.getBoundingClientRect?.();
+        const fixed = rect && rect.height > 0
+          && win.getComputedStyle?.(nav)?.position === 'fixed'
+          && rect.bottom >= (win.innerHeight || 0) - 2;
+        const status = node('write-status')?.getBoundingClientRect?.();
+        doc.body?.style?.setProperty(
+          '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
+        doc.body?.style?.setProperty(
+          '--write-status-h', status ? `${Math.round(status.height)}px` : '0px');
+      }
+
+      function observePanel() {
+        const panel = side();
+        const tabs = node('manuscript-side-tabs');
+        if (!panel || !win.MutationObserver) return;
+        observer = new win.MutationObserver(syncPanelToggle);
+        observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+        if (tabs) {
+          observer.observe(tabs, {
+            subtree: true, attributes: true, attributeFilter: ['aria-selected'],
+          });
+        }
+      }
+
+      function init() {
+        if (active || !buildStrip()) return controller;
+        active = true;
+        doc.body?.classList.add('write-workspace-ready');
+        buildStatus();
+        trimRail();
+        observePanel();
+        syncPanelToggle();
+        syncMetrics();
+        listen(win, 'resize', syncMetrics);
+        // The tab is hidden when this runs, so the status line measures zero
+        // until the workspace is shown. Watch it rather than guess.
+        if (win.ResizeObserver && node('write-status')) {
+          sizes = new win.ResizeObserver(syncMetrics);
+          sizes.observe(node('write-status'));
+        }
+        // One menu at a time, and none of them outlive a click elsewhere.
+        listen(doc, 'click', event => {
+          closeMenus(event.target?.closest?.('#write-strip .write-menu') || null);
+        }, true);
+        listen(doc, 'keydown', event => {
+          if (event.key === 'Escape') closeMenus();
+        });
+        return controller;
+      }
+
+      function dispose() {
+        for (const entry of listeners.splice(0).reverse()) {
+          entry.target.removeEventListener?.(
+            entry.type, entry.handler, entry.options);
+        }
+        observer?.disconnect?.();
+        observer = null;
+        sizes?.disconnect?.();
+        sizes = null;
+        doc.body?.style?.removeProperty('--write-sheet-floor');
+        doc.body?.style?.removeProperty('--write-status-h');
+        doc.body?.classList.remove('write-workspace-ready');
+        active = false;
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        togglePanel,
+        syncPanelToggle,
+        syncMetrics,
+        activeTab,
+        isInitialized: () => active,
+      });
+      return controller;
+    }
+
+    return {
+      create, KEEP_MARKS, BOOK_CONTROLS, CHAPTER_CONTROLS,
+      DUPLICATE_TOGGLES, PANEL_NAMES,
+    };
+  }));
+
+if (typeof document !== 'undefined') {
+  const start = () => {
+    const controller = globalThis.AtlasWriteWorkspace.create({ document, window });
+    globalThis.AtlasWriteWorkspaceController = controller;
+    controller.init();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+}

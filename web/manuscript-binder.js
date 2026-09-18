@@ -169,7 +169,7 @@
        the part that matters: a book that came apart wrongly is obvious in it
        at a glance, where after the fact it is an editor full of the wrong
        chapters and a long walk back. */
-    function confirmImport(file, plan, intoBook) {
+    function confirmImport(file, plan, intoBook, mode = 'chapter') {
       const chapters = Array.isArray(plan.chapters) ? plan.chapters : [];
       const count = Number(plan.chapter_count) || chapters.length;
       const words = Number(plan.word_count) || 0;
@@ -179,23 +179,36 @@
       const destination = intoBook
         ? `It is added to “${intoBook.title}”, after the chapter you have open.`
         : `They go into a new book of their own.`;
+      // A whole book that came back in one piece is the one case worth
+      // saying out loud: the chapters are still in there, the file just does
+      // not mark them in any way this can read.
+      const unsplit = mode === 'book' && count === 1
+        ? '\n\nNo chapter breaks were found in this file, so it arrives as one '
+          + 'chapter. Marking chapters with a heading style, “Chapter 3”, a bare '
+          + 'number or a repeated viewpoint title lets CartoVox split it.'
+        : '';
       return requestConfirmation({
-        eyebrow: 'Import writing',
+        eyebrow: mode === 'book' ? 'Import book' : 'Import writing',
         title: count === 1
           ? `One chapter from ${file.name}`
           : `${count} chapters from ${file.name}`,
         description: `${shown.join('\n')}\n\n${words.toLocaleString()} words in all. `
-          + `${destination} The original file is kept in the world either way.`,
+          + `${destination} The original file is kept in the world either way.${unsplit}`,
         confirmLabel: count === 1 ? 'Add chapter' : `Import ${count} chapters`,
       });
     }
 
-    async function importChapter(file) {
+    /* `mode` is which button was pressed. "book" means the file is a whole
+       manuscript: it always makes a book of its own and keeps whatever
+       chapters the reader finds in it. "chapter" is one piece of writing for
+       the book already open — unless it turns out to hold several chapters,
+       which is a book too, and says so before writing anything. */
+    async function importChapter(file, mode = 'chapter') {
       const book = currentBook();
       if (!view.worldId || !file) return null;
-      const button = el(ids.importWriting);
+      const buttons = [el(ids.importWriting), el(ids.importBook)];
       const input = el(ids.importFile);
-      if (button) button.disabled = true;
+      for (const button of buttons) { if (button) button.disabled = true; }
       setImportStatus(`Importing ${file.name}…`);
       try {
         if (!await flush()) return null;
@@ -219,8 +232,8 @@
         // of its own. Only a single chapter joins whatever is already open —
         // otherwise importing a sequel poured it into its predecessor, and
         // said nothing about having done so.
-        const wholeBook = !book || (plan.chapter_count || 1) > 1;
-        if (!await confirmImport(file, plan, wholeBook ? null : book)) {
+        const wholeBook = mode === 'book' || !book || (plan.chapter_count || 1) > 1;
+        if (!await confirmImport(file, plan, wholeBook ? null : book, mode)) {
           setImportStatus('Import cancelled; nothing was changed.');
           return null;
         }
@@ -252,8 +265,10 @@
           error?.message || 'The selected file could not be added to this book.');
         return null;
       } finally {
-        if (input) input.value = '';
-        if (button) button.disabled = !view.worldId;
+        if (input) { input.value = ''; delete input.dataset.importMode; }
+        for (const button of buttons) {
+          if (button) button.disabled = !view.worldId;
+        }
       }
     }
 
@@ -365,6 +380,40 @@
       return restored;
     }
 
+    /* The one manuscript operation that cannot be undone, so it says what it
+       is about to destroy and counts it. `item` empties a single row; no
+       item empties the bin. */
+    async function purgeTrash(item = null) {
+      const rows = view.manuscript?.trash || [];
+      const row = item ? rows.find(entry => entry.id === item) : null;
+      if (item && !row) return null;
+      if (!item && !rows.length) return null;
+      const confirmed = await requestConfirmation({
+        eyebrow: 'Delete for good',
+        title: item
+          ? `Delete “${row.title}” for good?`
+          : `Delete ${rows.length} trashed item${rows.length === 1 ? '' : 's'} for good?`,
+        description: item
+          ? 'This removes the trashed copy and its history from the world folder. '
+            + 'It cannot be restored afterwards.'
+          : 'Everything in this manuscript trash — its books, chapters and their history — '
+            + 'is removed from the world folder. Nothing here can be restored afterwards.',
+        confirmLabel: item ? 'Delete for good' : 'Empty trash',
+      });
+      if (!confirmed) return null;
+      const result = await runCommand(
+        item ? { action: 'purge_trash', item } : { action: 'purge_trash' });
+      if (!result) return null;
+      structureChanged();
+      render();
+      const emptied = Number(result.emptied) || 0;
+      announceInteraction('completed', 'Trash emptied',
+        item
+          ? `“${row.title}” is gone from the world folder.`
+          : `${emptied} item${emptied === 1 ? '' : 's'} removed from the world folder.`);
+      return result;
+    }
+
     async function restoreHistory(stamp) {
       if (!view.chapter || !stamp) return null;
       let result;
@@ -431,8 +480,10 @@
       }
       const newBook_ = el(ids.newBook);
       if (newBook_) newBook_.disabled = !view.worldId;
-      const importWriting = el(ids.importWriting);
-      if (importWriting) importWriting.disabled = !view.worldId;
+      for (const id of [ids.importWriting, ids.importBook]) {
+        const control = el(id);
+        if (control) control.disabled = !view.worldId;
+      }
     }
 
     function renderChapters() {
@@ -476,17 +527,27 @@
         const detail = row.kind === 'book'
           ? `${row.chapters || 0} chapter${row.chapters === 1 ? '' : 's'} · ${formatWords(row.words)}`
           : `${row.book_title || row.book || 'Unknown book'} · ${formatWords(row.words)}`;
-        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button></li>`;
+        return `<li class="manuscript-trash-item"><strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(detail)}</span><div class="manuscript-trash-item-actions"><button type="button" class="btn btn-ghost btn-sm" data-restore-trash="${escapeHtml(row.id)}"${row.can_restore ? '' : ' disabled'}>Restore</button><button type="button" class="btn btn-ghost btn-sm danger" data-purge-trash="${escapeHtml(row.id)}" title="Delete this for good">Delete</button></div></li>`;
       }).join('') : '<li class="manuscript-trash-empty">Trash is empty.</li>');
+      const empty = el(ids.trashEmpty);
+      if (empty) empty.disabled = !rows.length;
     }
 
     function bind() {
       listen(el(ids.bookSelect), 'change', event => { selectBook(event?.target?.value); });
       listen(el(ids.newBook), 'click', () => { newBook(); });
-      listen(el(ids.importWriting), 'click', () => { el(ids.importFile)?.click?.(); });
+      // One file input serves both doors; it carries which one opened it.
+      const chooseFile = mode => {
+        const input = el(ids.importFile);
+        if (!input) return;
+        input.dataset.importMode = mode;
+        input.click?.();
+      };
+      listen(el(ids.importWriting), 'click', () => { chooseFile('chapter'); });
+      listen(el(ids.importBook), 'click', () => { chooseFile('book'); });
       listen(el(ids.importFile), 'change', event => {
         const file = event?.target?.files?.[0];
-        if (file) importChapter(file);
+        if (file) importChapter(file, event.target.dataset.importMode || 'chapter');
       });
       listen(el(ids.renameBook), 'click', () => { renameBook(); });
       listen(el(ids.deleteBook), 'click', () => { deleteBook(); });
@@ -521,15 +582,18 @@
         if (format) exportBook(format);
       });
       listen(el(ids.trashList), 'click', event => {
-        const button = event?.target?.closest?.('[data-restore-trash]');
-        if (button && !button.disabled) restoreTrashItem(button.dataset.restoreTrash);
+        const restore = event?.target?.closest?.('[data-restore-trash]');
+        if (restore && !restore.disabled) { restoreTrashItem(restore.dataset.restoreTrash); return; }
+        const purge = event?.target?.closest?.('[data-purge-trash]');
+        if (purge && !purge.disabled) purgeTrash(purge.dataset.purgeTrash);
       });
+      listen(el(ids.trashEmpty), 'click', () => { purgeTrash(); });
     }
 
     const binder = {
       newBook, renameBook, deleteBook, selectBook,
       newChapter, importChapter, renameChapter, deleteChapter, moveChapter,
-      duplicateChapter, restoreTrashItem, restoreHistory, exportBook,
+      duplicateChapter, restoreTrashItem, purgeTrash, restoreHistory, exportBook,
       renderBooks, renderChapters, renderTrash,
       bindBinder: bind,
     };

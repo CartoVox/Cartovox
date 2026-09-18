@@ -762,6 +762,14 @@
       editor.surface.setText(view.text);
     }
 
+    /* A chapter opens at its first line. The pane is one scrolling box for
+       every chapter in the book, so without this it keeps the scroll of the
+       chapter before — which reads as a book that opens in the middle. */
+    function scrollEditorToTop() {
+      const pane = el(ids.pane);
+      if (pane) pane.scrollTop = 0;
+    }
+
     /* Replace the whole chapter text from outside the surface (find &
        replace, a new scene) and treat it as the author's own edit. */
     function replaceText(markdown) {
@@ -1037,6 +1045,7 @@
 
     const surfaceApi = {
       mountSurface, pushTextToSurface, replaceText, refreshLenses,
+      scrollEditorToTop,
       openLinkMenu, closeLinkMenu, moveLinkMenu, acceptLinkItem, renderLinkMenu,
       renderFigures, insertFigure, openInsertPanel, applyInsertPanel,
       bindSurface: bind, disposeSurface: dispose,

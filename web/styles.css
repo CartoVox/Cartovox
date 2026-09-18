@@ -5114,25 +5114,88 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 }
 .search-budget select { width: auto; min-height: 32px; padding-block: 4px; }
 
+/* A candidate reads as a specimen plate: the plate and its stamp, a caption
+   under it, a title block, the measurements, and one row of controls that
+   all belong to the same family. This block is the only place the card's
+   controls are described — they used to be redefined, differently, in four
+   stylesheets, which is why Compare never looked like its neighbours. */
 .candidate-grid { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
 .candidate-card { position: relative; }
 .candidate-card.selected-compare { border-color: var(--accent-line); box-shadow: 0 0 0 1px var(--accent-line); }
+/* The seed is an eyebrow over the headline. Side by side on one baseline the
+   headline ellipsised at card width and the seed still crowded it. */
+.candidate-card .card-title-row { display: grid; gap: 1px; }
 .candidate-card .card-title { white-space: normal; line-height: 1.25; }
+
+/* Preview | Compare | More, then the commitment across the full width. More
+   is an icon: its label cost a third of a 250px row to say nothing. */
 .candidate-card .card-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 6px;
   width: 100%;
 }
 .candidate-card .card-actions .btn {
   width: 100%;
   min-width: 0;
+  padding: 0 10px;
 }
-.candidate-card .card-actions .candidate-generate {
-  grid-column: 1 / -1;
-  min-height: 42px;
-  font-weight: 700;
+.candidate-card .card-actions .candidate-generate { grid-column: 1 / -1; }
+/* The one control that spends an hour of compute wears the brass. It used to
+   be a filled primary button repeated on every card in the grid, so the
+   loudest thing on the page was the choice the author had not made yet. */
+.btn.candidate-generate {
+  border-color: var(--brass-line);
+  background: transparent;
+  color: var(--brass);
 }
-.contract-badge {
+.btn.candidate-generate:hover {
+  border-color: var(--brass);
+  background: var(--brass-dim);
+  color: var(--brass);
+}
+.compare-choice[aria-pressed="true"] {
+  background: var(--accent-dim);
+  border-color: var(--accent-line);
+  color: var(--accent-hi);
+}
+
+.candidate-more { position: relative; min-width: 0; }
+.candidate-more > summary {
+  width: var(--control-h);
+  padding: 0;
+  list-style: none;
+  box-sizing: border-box;
+}
+.candidate-more > summary::-webkit-details-marker { display: none; }
+.candidate-more > summary::marker { content: ''; }
+.candidate-more > summary .icon { width: 16px; height: 16px; }
+/* The menu opens upward: the row it hangs from is the last thing in the
+   card, and a downward menu fell outside the card's clipped boundary. */
+.candidate-more > div {
+  position: absolute;
+  z-index: 25;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: grid;
+  gap: 5px;
+  width: 180px;
+  max-width: calc(100vw - 48px);
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-2);
+}
+.candidate-more > div .btn {
+  width: 100%;
+  height: var(--control-h-sm);
+  justify-content: flex-start;
+}
+
+/* The stamp: a score and one word, small enough to leave the map readable.
+   As a sentence it ran to two lines across the top of the plate it judged. */
+.contract-stamp {
   /* Map overlays keep a dark surface in every app theme. */
   --ok: var(--dock-ok);
   --warning: var(--dock-warning);
@@ -5141,37 +5204,64 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   left: 9px;
   top: 9px;
   z-index: 2;
-  padding: 4px 8px;
-  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: calc(100% - 52px);
+  padding: 3px 8px;
+  border: 1px solid currentColor;
   background: rgba(10, 11, 13, .78);
   backdrop-filter: blur(8px);
   color: var(--ok);
-  max-width: calc(100% - 52px);
-  font-size: 0.6875rem;
+}
+.contract-stamp.failed { color: var(--warning); }
+.contract-stamp.review { color: var(--accent-hi); }
+.contract-stamp b {
+  font-size: 0.75rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.contract-stamp span {
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  opacity: .92;
+}
+
+/* The same verdict in words, in the body where it is allowed to wrap. */
+.contract-badge {
+  margin: 0;
+  color: var(--ok);
+  font-size: 0.6875rem;
+  font-weight: 600;
   line-height: 1.35;
 }
-.contract-badge.failed { color: var(--warning); }
+.contract-badge.failed { color: var(--danger); }
 .contract-badge.review { color: var(--accent-hi); }
+
+/* The honesty line is a plate caption, under the picture. Floating on the
+   map it read as a tooltip that would not go away. */
 .candidate-preview-note {
-  position: absolute;
-  right: 9px;
-  bottom: 9px;
-  padding: 3px 7px;
-  border-radius: var(--r-pill);
-  background: rgba(10, 11, 13, .78);
-  color: var(--ink-2);
+  margin: 0;
+  padding: 5px 14px 0;
+  color: var(--ink-3);
   font-size: 0.5625rem;
-  letter-spacing: .03em;
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
 }
 .contract-checks { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .contract-checks li {
+  display: flex;
+  gap: 5px;
   padding: 2px 6px;
   border-radius: var(--r-pill);
   background: rgba(116, 185, 138, .1);
   color: var(--ok);
   font-size: 0.625rem;
 }
+.contract-checks li > span { flex: none; font-weight: 700; }
 .contract-checks li.miss { background: rgba(217, 112, 102, .1); color: var(--danger); }
 .contract-checks li.unscored { background: var(--bg-active); color: var(--ink-3); }
 .contract-checks em { margin-left: 3px; color: inherit; opacity: .75; font-style: normal; }
@@ -5211,7 +5301,6 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   border-radius: var(--r-lg);
   background: var(--bg-raised);
 }
-.compare-column .contract-badge { position: static; }
 .compare-column > img { width: 100%; aspect-ratio: 2 / 1; object-fit: cover; display: block; }
 .compare-column-body { padding: 16px; }
 .compare-column h2 { margin: 3px 0 12px; font-family: var(--display); font-size: 1.0625rem; }
@@ -6829,8 +6918,21 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
 .cell-why-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .cell-causal-links .btn { min-height: 28px; }
 .cell-why-actions { margin-top: 9px; }
-.cell-inspector-body section[tabindex="-1"]:focus {
-  outline: 2px solid var(--accent); outline-offset: -2px;
+/* Following a piece of evidence moves focus to the reading it names, so a
+   screen reader lands there too. What that must not do is draw a brass box
+   around a whole block of readings and leave it lit until something else
+   takes focus — three of those stacked in one panel and none of them meant
+   anything. The arrival is a tint that fades instead. */
+.cell-inspector-body section[tabindex="-1"]:focus { outline: none; }
+.cell-inspector-body section.is-landed {
+  animation: cell-section-landed 1.1s ease-out 1;
+}
+@keyframes cell-section-landed {
+  from { background: var(--accent-dim); }
+  to { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cell-inspector-body section.is-landed { animation: none; }
 }
 .cell-why-block { margin: 8px 0 12px; }
 .cell-why-head strong { font-size: 1rem; }
@@ -8495,6 +8597,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   border-bottom: 1px solid var(--line); background: var(--bg-raised);
 }
 .manuscript-read-info { flex: 1; color: var(--ink-3); font-size: 0.75rem; }
+
+/* Every full-page view of the book — read, insights, outline, compare —
+   leaves the same way. The exit comes first in the bar, carries an arrow and
+   keeps a border, so it reads as the way out rather than as one more of the
+   options standing beside it. */
+.manuscript-view-back {
+  flex: none;
+  margin-right: 6px;
+  border: 1px solid var(--line-strong, var(--line));
+}
+.manuscript-view-back-mark { margin-right: 6px; opacity: .75; }
 .manuscript-read-pages {
   position: relative; flex: 1; min-height: 0; overflow: auto; padding: 24px;
   background: var(--bg-sunken); display: flex; flex-direction: column; align-items: center; gap: 24px;
@@ -9352,6 +9465,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .manuscript-trash-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
 .manuscript-trash-item span { grid-column: 1; color: var(--ink-3); font-size: 0.6875rem; }
 .manuscript-trash-item button { grid-column: 2; grid-row: 1 / span 2; }
+/* Restore and Delete share the row's second column; the rule above puts
+   every button in the same cell, which stacked one on top of the other. */
+.manuscript-trash-item-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; }
 .manuscript-trash-open { margin-top: 8px; color: var(--ink-3); }
 .manuscript-labels { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
 .manuscript-label { padding: 1px 5px; border-radius: 0; background: var(--bg-sunken); color: var(--ink-3); font-size: 0.625rem; }

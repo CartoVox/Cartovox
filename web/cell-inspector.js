@@ -28,7 +28,53 @@
       let explanationVersion = 0;
       let activeCoordinates = null;
       let activeWhyHere = null;
+      let landedSection = null;
       const authorDrafts = new Map();
+
+      /* Breathing room between the panel head and the reading it just
+         scrolled to, so the heading does not sit flush against the rule. */
+      const SECTION_GAP_PX = 6;
+
+      /* Scroll a reading into view inside the inspector, and move nothing
+         else. `scrollIntoView` walks every scrollable ancestor, and the panel
+         shell is one of them: it is `overflow: hidden`, so the browser
+         scrolled it happily, it drew no scrollbar to scroll back, and its
+         sticky head then sat on top of the very heading the author had asked
+         to see. Only the body scrolls here, and the shell is put back. */
+      function revealSection(section) {
+        if (!section) return;
+        const body = elements.cellInspectorBody
+          || doc.getElementById?.('cell-inspector-body');
+        const shell = doc.getElementById?.('cell-inspector');
+        if (shell?.scrollTop) shell.scrollTop = 0;
+        // Focus still moves, so a screen reader reads the section landed on;
+        // what it must not do is scroll.
+        section.focus?.({ preventScroll: true });
+        markLanded(section);
+        /* The jump is deliberate, not animated. Taking focus cancels a smooth
+           scroll that is still running — in either order — so the panel
+           stayed exactly where it started and the link looked broken. The
+           fading tint says where the reading landed instead. */
+        if (body?.getBoundingClientRect && section.getBoundingClientRect) {
+          const offset = section.getBoundingClientRect().top
+            - body.getBoundingClientRect().top - SECTION_GAP_PX;
+          body.scrollTop = Math.max(0, (body.scrollTop || 0) + offset);
+        }
+      }
+
+      /* A moment of "you are here" that fades, rather than a border that
+         stays lit until something else takes focus. */
+      function markLanded(section) {
+        if (landedSection && landedSection !== section) {
+          landedSection.classList?.remove('is-landed');
+        }
+        if (!section.classList) return;
+        section.classList.remove('is-landed');
+        // Restart the animation when the same link is used twice.
+        void section.offsetWidth;
+        section.classList.add('is-landed');
+        landedSection = section;
+      }
 
       function listen(target, type, handler, options) {
         if (!target?.addEventListener) return;
@@ -126,16 +172,25 @@
         }
         const sourceMap = event.target?.closest?.('[data-why-source-map]');
         if (sourceMap) {
-          context.selectMapView?.(sourceMap.dataset.whySourceMap);
+          /* A map this world never rendered, or an id the evidence names
+             that the catalogue does not, both used to do exactly nothing
+             when clicked. Say which, rather than swallowing the click. */
+          const shown = context.selectMapView?.(sourceMap.dataset.whySourceMap);
+          if (shown === false) {
+            context.announce?.(
+              'unavailable', 'That map is not in this world',
+              `${sourceMap.textContent.trim() || 'This map'} has not been `
+                + 'rendered for this world, so it cannot be opened here.',
+              'Render the remaining maps from the map library, then follow '
+                + 'this evidence again.');
+          }
           return;
         }
         const inspectorLink = event.target?.closest?.(
           '[data-why-inspector-section]');
         if (inspectorLink) {
-          const section = doc.getElementById?.(
-            inspectorLink.dataset.whyInspectorSection);
-          section?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-          section?.focus?.({ preventScroll: true });
+          revealSection(doc.getElementById?.(
+            inspectorLink.dataset.whyInspectorSection));
           return;
         }
         const whyAction = event.target?.closest?.('[data-why-action]');
@@ -386,9 +441,7 @@
             }
           }
           if (options.focusSection) {
-            const section = doc.getElementById?.(options.focusSection);
-            section?.focus?.({ preventScroll: true });
-            section?.scrollIntoView?.({ block: 'nearest' });
+            revealSection(doc.getElementById?.(options.focusSection));
           }
           if (options.explainClimate) await explainClimate(lat, lon);
         } catch (error) {

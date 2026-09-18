@@ -482,6 +482,30 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app .figure-value small, #app .figure-value .unit { color: var(--ink-3); font-size: 0.6875rem; margin-left: .25em; }
 #app .card-actions .btn { font-weight: 500; }
 
+/* A candidate is printed matter: a square stamp on the plate, a mono caption
+   under it, and checks set as small square tickets rather than pills. */
+#app .contract-stamp { border-radius: 0; }
+#app .contract-stamp b { font-family: var(--mono); font-weight: 500; }
+#app .contract-stamp span { font-stretch: 88%; }
+#app .candidate-preview-note {
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 0.59375rem;
+  letter-spacing: .06em;
+  text-transform: none;
+  color: var(--ink-4);
+}
+#app .candidate-card .card-sub { letter-spacing: .04em; }
+#app .contract-badge { font-weight: 500; }
+#app .contract-checks li { border-radius: 0; }
+#app .contract-checks em { font-family: var(--mono); font-size: 0.5625rem; }
+/* The commitment is the only brass control on a candidate, on the card and
+   in the comparison column alike. The .btn qualifier is load-bearing: the
+   ghost-button rule further down this sheet would otherwise repaint it grey
+   wherever it is written as a ghost. */
+#app .btn.candidate-generate { border-color: var(--brass-line); background: transparent; color: var(--brass); }
+#app .btn.candidate-generate:hover { background: var(--brass-dim); border-color: var(--brass); color: var(--brass); }
+
 /* ============================================================ empty states */
 /* An empty area is an unprinted sheet: a well with its own neatline, an
    eyebrow, a serif heading, one sentence and one underlined link. */

@@ -8,6 +8,43 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 
+def open_more_menu(page):
+    """Reach a writing tool: the rarer ones live in the strip's More menu."""
+    if page.locator("#write-more").count():
+        page.evaluate("document.getElementById('write-more').open = true")
+    return page
+
+
+def open_panel(page, tab):
+    """Open the manuscript panel on a tab.
+
+    The strip's one toggle opens it; the panel's own tabs switch it, and
+    they are inside the panel, so it has to be showing first.
+    """
+    side = page.locator('#manuscript-side')
+    if side.evaluate("el => el.classList.contains('hidden')"):
+        page.locator('#write-panel-toggle').click()
+        side.wait_for(state='visible')
+    page.locator(f'#manuscript-side-tabs [data-side-tab="{tab}"]').click()
+    return page
+
+
+def open_chapter_menu(page):
+    """Reach a chapter action: they live in the strip's Chapter menu."""
+    menu = page.locator("#write-chapter-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-chapter-menu').open = true")
+    return page
+
+
+def open_book_menu(page):
+    """Reach a book-level control: they live in the strip's Book menu."""
+    menu = page.locator("#write-book-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-book-menu').open = true")
+    return page
+
+
 def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     from pypdf import PdfReader
     page = atlas_page.page
@@ -29,11 +66,13 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     editor.wait_for(state='visible')
     # Place one paragraph and preserve its Markdown layout hints.
     editor.click()
+    open_more_menu(page)
     page.locator('.ms-layout-menu > summary').click()
     page.locator('[data-format="align-right"]').click()
     assert editor.locator('p').first.evaluate('e => getComputedStyle(e).textAlign') == 'right'
     figures = page.request.get(atlas_page.server.url + base + '/manuscript/figures').json()['figures']
     figure = figures[0]['path']
+    open_more_menu(page)
     page.locator('#manuscript-figure').select_option(figure)
     page.locator('#manuscript-caption').fill('Crossing the jade sea')
     page.locator('#manuscript-figure-width').select_option('50')
@@ -46,6 +85,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     # Label and URL are separate inputs, without typing Markdown syntax.
     editor.press('ControlOrMeta+End')
     editor.press('Enter')
+    open_more_menu(page)
     page.locator('#manuscript-link-edit').click()
     page.locator('#manuscript-link-label').fill('Field journal')
     page.locator('#manuscript-link-address').fill('https://example.com/journal')
@@ -55,7 +95,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     assert 'align=right' in saved and '|width=50|align=right' in saved
     assert '[Field journal](https://example.com/journal)' in saved
 
-    page.locator('#manuscript-style-toggle').click()
+    open_panel(page, 'style')
     def style(key, value):
         control = page.locator(f'[data-style-key="{key}"]')
         with page.expect_response(lambda r: r.request.method == 'PATCH' and r.url.endswith('/manuscript')) as response:
@@ -81,6 +121,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
         page.locator('#manuscript-showcase').select_option('book')
     listing = page.request.get(atlas_page.server.url + '/api/worlds').json()['worlds']
     assert next(w for w in listing if w['id'] == 'world_professionalization')['showcase']['kind'] == 'book'
+    open_book_menu(page)
     page.locator('#manuscript-read-toggle').click()
     page.locator('#manuscript-read-info').filter(has_text='1 chapter').wait_for()
     cover = page.locator('.manuscript-page-title')
@@ -116,6 +157,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     page.locator('.world-chip-button').click()
     atlas_page.open_workspace('write', 'manuscript')
     page.locator('#manuscript-book-select').select_option(book)
+    open_book_menu(page)
     page.locator('#manuscript-read-toggle').click()
     page.locator('#manuscript-read-info').filter(has_text='1 chapter').wait_for()
     page.locator('#manuscript-edit-cover').click()

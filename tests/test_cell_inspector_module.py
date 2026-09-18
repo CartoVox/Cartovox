@@ -21,8 +21,13 @@ def _run(script):
         function control(id) {{
           const listeners=new Map(),classes=new Set();
           return {{id,listeners,classes,textContent:'',innerHTML:'',
+            scrollTop:0,top:0,
             classList:{{add:name=>classes.add(name),remove:name=>classes.delete(name),
               contains:name=>classes.has(name)}},
+            // A laid-out box the reveal can measure. `top` is the viewport
+            // position the harness pretends this element occupies.
+            getBoundingClientRect(){{return {{top:this.top-this.scrollTop,
+              bottom:this.top-this.scrollTop+100,left:0,right:0,height:100,width:100}};}},
             addEventListener(name,handler){{
               if(!listeners.has(name)) listeners.set(name,new Set());
               listeners.get(name).add(handler);
@@ -38,6 +43,12 @@ def _run(script):
         const whyHereStatus=control('cell-why-here-status');
         const canonLink=control('cell-why-canon-link');
         const storySection=control('cell-section-story');
+        // The body sits below the panel head; the story reading is 500px
+        // further down inside it.
+        body.top=160;storySection.top=660;
+        // `scrollIntoView` is the call that used to scroll every ancestor,
+        // including the panel shell nothing can scroll back. If the module
+        // reaches for it again the test says so.
         storySection.scrollIntoView=()=>{{storySection.scrolled=true;}};
         storySection.focus=()=>{{storySection.focused=true;}};
         document.getElementById=id=>id==='cell-why'?why:
@@ -45,6 +56,8 @@ def _run(script):
           id==='cell-why-here-content'?whyHereContent:
           id==='cell-why-here-status'?whyHereStatus:
           id==='cell-why-canon-link'?canonLink:
+          id==='cell-inspector'?inspector:
+          id==='cell-inspector-body'?body:
           id==='cell-section-story'?storySection:null;
         const elements={{cellInspector:inspector,cellInspectorTitle:title,
           cellInspectorBody:body}};
@@ -231,19 +244,35 @@ def test_natural_region_route_uses_the_same_validated_cell_response():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_numbered_map_marker_focuses_the_requested_farming_section():
+    """The reading is brought into view by scrolling the panel body alone.
+
+    `scrollIntoView` scrolls every scrollable ancestor, and the inspector
+    shell is one of them: it is `overflow: hidden`, so the browser scrolled
+    it, drew no scrollbar to scroll it back, and its sticky head then covered
+    the heading the author had just asked to see.
+    """
     cell = json.dumps(_cell())
     result = _run(f"""
       const fetch=async()=>({{ok:true,json:async()=>({cell})}});
       const controller=cellInspector.create({{...baseContext,fetch}});
+      inspector.scrollTop=16;
       await controller.inspect(12.5,-24,{{focusSection:'cell-section-story',
         selectionLabel:'Agricultural cradle #1',
         selectionDetail:'Founder crops: Ember wheat'}});
       process.stdout.write(JSON.stringify({{focused:storySection.focused,
         scrolled:storySection.scrolled,title:title.textContent,
+        bodyScroll:body.scrollTop,shellScroll:inspector.scrollTop,
+        landed:storySection.classes.has('is-landed'),
         body:body.innerHTML}}));
     """)
     assert result["focused"] is True
-    assert result["scrolled"] is True
+    assert "scrolled" not in result, (
+        "scrollIntoView drags the shell with it; only the body may scroll")
+    assert result["shellScroll"] == 0, (
+        "a shell nothing can scroll back must be put back here")
+    # 660 (section) − 160 (body) − 6 (gap under the head).
+    assert result["bodyScroll"] == 494
+    assert result["landed"] is True, "the arrival is marked so it can fade"
     assert result["title"] == "Agricultural cradle #1"
     assert 'class="cell-map-selection"' in result["body"]
     assert "Founder crops: Ember wheat" in result["body"]
@@ -317,13 +346,18 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
       process.stdout.write(JSON.stringify({{rendered,maps,notes,
         changed:changed.length,scrolled:storySection.scrolled,
         focused:storySection.focused,status:whyHereStatus.textContent,
+        bodyScroll:body.scrollTop,shellScroll:inspector.scrollTop,
+        landed:storySection.classes.has('is-landed'),
         link:canonLink.innerHTML,places}}));
     """)
     assert 'id="cell-why-target"' in result["rendered"]
     assert 'data-evidence-role="decisive"' in result["rendered"]
     assert 'data-why-source-map="koppen"' in result["rendered"]
     assert result["maps"] == ["koppen"]
-    assert result["scrolled"] is True
+    assert "scrolled" not in result, (
+        "following evidence scrolls the body, never every ancestor")
+    assert result["shellScroll"] == 0 and result["bodyScroll"] == 494
+    assert result["landed"] is True
     assert result["focused"] is True
     assert result["notes"]["existing"] == "keep me"
     exported = result["notes"]["why-here-biome-3-4-woodland"]

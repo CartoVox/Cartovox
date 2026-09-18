@@ -54,6 +54,9 @@
 /* The full-width view sits where the editor body does. */
 .manuscript-insights { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .manuscript-insights-bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* The scope group's bottom margin belongs to the copy of it inside the side
+   panel; in the bar it lifted the three buttons 6px above everything else. */
+.manuscript-insights-bar .manuscript-insights-scope { margin: 0; }
 .manuscript-insights-info { flex: 1; min-width: 160px; color: var(--ink-3); font-size: 0.75rem; }
 .manuscript-insights-view { flex: 1; min-height: 0; overflow: auto; padding: 16px 24px 48px; font-size: 0.8rem; line-height: 1.5; max-width: 1080px; }
 .manuscript-insights-view .ms-insights-section { padding: 16px 0; }

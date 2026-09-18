@@ -8,6 +8,7 @@ retaining the original upload for recovery.
 from __future__ import annotations
 
 import base64
+import bisect
 from collections import Counter
 import html
 import io
@@ -1108,6 +1109,48 @@ def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
     return "\n\n".join(paragraph for paragraph in paragraphs if paragraph).strip() + "\n"
 
 
+#: A drop cap arrives from a word processor as its own paragraph: the letter
+#: is one block and the rest of the word is the next one.
+_DROP_CAP_RE = re.compile(r"[*_]{0,3}([A-Za-z])[*_]{0,3}")
+
+
+def _join_drop_caps(markdown: str) -> str:
+    """Put the first letter back on the word it was lifted out of.
+
+    Word sets a drop cap in its own frame, and every converter turns that
+    into a paragraph holding one letter. Imported, the chapter opened with a
+    lonely "N" and then "azar beat at his chest" — which breaks the sentence,
+    the word count and every search for the character's name. A single letter
+    followed by a paragraph that starts lower-case is that letter, so it goes
+    back where it came from; its decorative emphasis does not follow it.
+    """
+    lines = str(markdown or "").split("\n")
+    # A novel that numbers its chapters in roman also has a chapter called
+    # "I", above prose that starts lower-case. Whatever the chapter reader
+    # calls a boundary is a boundary, not a letter that fell off a word.
+    protected = {index for index, _title in
+                 _ordinal_markers(lines) + _heading_markers(lines) + _label_markers(lines)}
+    joined: list[str] = []
+    index = 0
+    while index < len(lines):
+        match = None if index in protected else _DROP_CAP_RE.fullmatch(lines[index].strip())
+        if match:
+            ahead = index + 1
+            while ahead < len(lines) and not lines[ahead].strip():
+                ahead += 1
+            follower = lines[ahead].lstrip() if ahead < len(lines) else ""
+            # What follows a drop cap is the rest of an opening paragraph,
+            # never a fragment; the length is what keeps a stray "I" above a
+            # two-word line from swallowing it.
+            if follower[:1].islower() and len(follower) >= 24:
+                joined.append(match.group(1) + follower)
+                index = ahead + 1
+                continue
+        joined.append(lines[index])
+        index += 1
+    return "\n".join(joined)
+
+
 def _chapter_title(line: str) -> str | None:
     value = re.sub(r"^#{1,6}\s+", "", str(line or "").strip())
     value = re.sub(r"\s+#+\s*$", "", value).strip()
@@ -1280,6 +1323,22 @@ def _label_parts(line: str) -> tuple[str, int] | None:
     return stem.casefold(), ordinal
 
 
+def _rising_length(numbers: Sequence[int]) -> int:
+    """Length of the longest rising run that can be read out of `numbers`.
+
+    Not a run of neighbours: the longest increasing subsequence, so one line
+    out of order costs one line rather than the whole sequence after it.
+    """
+    tails: list[int] = []
+    for number in numbers:
+        position = bisect.bisect_left(tails, number)
+        if position == len(tails):
+            tails.append(number)
+        else:
+            tails[position] = number
+    return len(tails)
+
+
 def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
     """Chapters titled for their point of view: `Nazar I`, `Cherri I`.
 
@@ -1309,12 +1368,22 @@ def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
         candidates if ascending else [])
     if len(kept) < MIN_ORDINAL_MARKERS:
         return []
-    # Each viewpoint counts up. One that jumps about is a coincidence of
-    # short lines, not a scheme.
+    # Each viewpoint counts up, and that rising count is what tells a scheme
+    # from a coincidence of short lines. A count is allowed to stumble,
+    # though: a book whose siege chapters restart at `Day II` after `Day
+    # XLIX` is still a book numbering its days, and the old all-or-nothing
+    # test threw away seventy-five real boundaries over that one line. So a
+    # name qualifies when most of its numbers rise, and then every line it
+    # marks is a boundary; a name whose numbers wander keeps none.
+    scheme: list[tuple[int, str, int]] = []
     for stem in {row[1] for row in kept}:
-        numbers = [ordinal for _index, name, ordinal in kept if name == stem]
-        if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
-            return []
+        rows = [row for row in kept if row[1] == stem]
+        numbers = [ordinal for _index, _name, ordinal in rows]
+        if _rising_length(numbers) * 3 >= len(numbers) * 2:
+            scheme.extend(rows)
+    kept = sorted(scheme)
+    if len(kept) < MIN_ORDINAL_MARKERS:
+        return []
     gaps = [sum(len(lines[row].split())
                 for row in range(kept[position][0], kept[position + 1][0]))
             for position in range(len(kept) - 1)]
@@ -1448,7 +1517,7 @@ def prepare_writing_file(raw: bytes, filename: str, source: str) -> dict[str, An
         accepted = ", ".join(sorted(TARGET_EXTENSIONS[source]))
         raise ValueError(f"{source.title()} import accepts {accepted}")
     stem = _safe_stem(original_name)
-    markdown = _portable_markdown(_decode_writing(raw, extension)).strip()
+    markdown = _join_drop_caps(_portable_markdown(_decode_writing(raw, extension))).strip()
     if not markdown:
         raise ValueError("The selected file does not contain readable writing")
     sections = split_writing_chapters(markdown, stem)

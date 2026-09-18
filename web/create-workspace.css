@@ -526,27 +526,13 @@ body.create-workspace-ready #app #tab-explorer .candidate-card .card-media img {
   object-fit: cover;
 }
 
+/* A card in the shortlist is for choosing between worlds, so it carries only
+   what one is compared on. What each world is *for* is prose, and it is read
+   in Preview and in the comparison column, where there is room for it. The
+   pair of rules that used to promise it back when More was open never fired:
+   the story sits above More in the card, and `~` only reaches forward. */
 body.create-workspace-ready #app #tab-explorer .candidate-card .story-affordances {
   display: none;
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-card .candidate-more[open] ~ .story-affordances,
-body.create-workspace-ready #app #tab-explorer .candidate-card .candidate-more[open] .story-affordances {
-  display: block;
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-card .candidate-generate {
-  min-height: 32px;
-  border: 1px solid var(--rule-2, var(--line-strong));
-  background: transparent;
-  color: var(--ink-2);
-  font-weight: 500;
-  box-shadow: none;
-}
-
-body.create-workspace-ready #app #tab-explorer .candidate-card .candidate-generate:hover {
-  color: var(--ink);
-  background: var(--bg-hover);
 }
 
 /* Deep Time: Simulate sits under the title, where the eye lands. */
