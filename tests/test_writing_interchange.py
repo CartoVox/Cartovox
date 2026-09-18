@@ -314,6 +314,36 @@ def test_viewpoints_with_one_shared_sequence_are_found_too():
                       "Epilogue"], titles
 
 
+def test_one_count_that_restarts_does_not_lose_the_whole_book():
+    # A real manuscript: forty viewpoint chapters, and one sequence whose
+    # siege days restart at II after XLIX. The numbers for that one name no
+    # longer rise, and requiring every name to rise threw away all forty
+    # boundaries -- the book arrived as a single 110,000-word chapter.
+    prose = "She waited by the water for a long time and said nothing. " * 40
+    days = ["Day I", "Day IX", "Day XVII", "Day XLIX", "Day II"]
+    parts: list[str] = []
+    for position, heading in enumerate(
+            ["Nazar I", "Zalinor I", "Nazar II", "Zalinor II"] + days):
+        parts += [heading, prose] if position else [heading, prose]
+    titles = [row["title"] for row in
+              split_writing_chapters("\n\n".join(parts), "Book.md")]
+    assert titles == ["Nazar I", "Zalinor I", "Nazar II", "Zalinor II"] + days, titles
+
+
+def test_a_name_whose_numbers_wander_is_still_refused():
+    # The rising count is the evidence, so a name that does not count at all
+    # keeps none of its lines, even beside names that do.
+    prose = "She waited by the water for a long time and said nothing. " * 40
+    parts: list[str] = []
+    for heading in ["Nazar I", "Bell IX", "Nazar II", "Bell II",
+                    "Nazar III", "Bell VII", "Nazar IV", "Bell IV"]:
+        parts += [heading, prose]
+    titles = [row["title"] for row in
+              split_writing_chapters("\n\n".join(parts), "Book.md")]
+    assert [title for title in titles if title.startswith("Bell")] == [], titles
+    assert "Nazar IV" in titles, titles
+
+
 def test_a_repeated_line_of_dialogue_is_not_a_viewpoint_scheme():
     # The viewpoint rule keys on shape, so it has to refuse prose that happens
     # to share it. A name needs a number after it and the numbers have to

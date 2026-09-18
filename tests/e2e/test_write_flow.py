@@ -39,6 +39,14 @@ def open_panel(page, tab):
     return page
 
 
+def open_chapter_menu(page):
+    """Reach a chapter action: they live in the strip's Chapter menu."""
+    menu = page.locator("#write-chapter-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-chapter-menu').open = true")
+    return page
+
+
 def open_book_menu(page):
     """Reach a book-level control: they live in the strip's Book menu."""
     menu = page.locator("#write-book-menu")
@@ -213,6 +221,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
     book = f"Browser novel {atlas_page.viewport['name']}"
     chapter = "The Salt Gate"
     import_name = f"Browser import {atlas_page.viewport['name']}.md"
+    book_import = f"Whole book {atlas_page.viewport['name']}.md"
     _remove_manuscript_fixture(atlas_page, book, import_name)
     try:
         atlas_page.open_fixture_world()
@@ -291,7 +300,7 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator('[data-style-key="page_size"]').select_option("trade")
         assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
 
-        open_panel(page, "plan")
+        open_chapter_menu(page)
         page.locator("#manuscript-delete-chapter").click()
         modal = page.locator("#text-input-modal")
         modal.wait_for(state="visible")
@@ -335,8 +344,30 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         editor.wait_for(state="visible")
         assert "courier returned" in editor.inner_text()
         assert page.locator('[data-chapter="Homecoming"]').is_visible()
+
+        # The other door: a whole manuscript, which makes its own book and
+        # keeps the chapters the reader found in it.
+        with page.expect_file_chooser() as chooser:
+            page.locator("#manuscript-import-book").click()
+        chooser.value.set_files({
+            "name": book_import,
+            "mimeType": "text/markdown",
+            "buffer": ("# First light\n\nThe road ran east.\n\n"
+                       "# Second light\n\nThe road ran west.\n\n"
+                       "# Third light\n\nThe road ended.\n").encode(),
+        })
+        modal.wait_for(state="visible", timeout=10_000)
+        assert "new book of their own" in modal.inner_text()
+        modal.get_by_role("button", name="Import 3 chapters", exact=True).click()
+        modal.wait_for(state="hidden")
+        page.locator("#manuscript-import-status").filter(
+            has_text="Imported 3 chapters").wait_for(state="visible", timeout=10_000)
+        assert page.locator("#manuscript-book-select").input_value() == Path(book_import).stem
+        for title in ("First light", "Second light", "Third light"):
+            assert page.locator(f'[data-chapter="{title}"]').count() == 1, title
     finally:
         _remove_manuscript_fixture(atlas_page, book, import_name)
+        _remove_manuscript_fixture(atlas_page, Path(book_import).stem, book_import)
 
 
 def test_manuscript_read_print_and_immediate_export_keep_the_entire_book(atlas_page, tmp_path):
@@ -456,7 +487,6 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
         panel.get_by_role('button', name='Remove map', exact=True).click()
         confirm.get_by_role('button', name='Remove map', exact=True).click()
         expect(editor.locator('figure')).to_have_count(0)
-        open_more_menu(page)
         page.get_by_role('button', name='Undo', exact=True).click()
         expect(editor.locator('figure')).to_have_count(1)
         editor.get_by_role('link', name='words stay', exact=True).click()
@@ -466,7 +496,6 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
         confirm.get_by_role('button', name='Remove link', exact=True).click()
         expect(editor.get_by_role('link', name='words stay')).to_have_count(0)
         expect(editor).to_contain_text('Hello words stay.')
-        open_more_menu(page)
         page.get_by_role('button', name='Undo', exact=True).click()
         expect(editor.get_by_role('link', name='words stay')).to_have_count(1)
         page.locator('#manuscript-status').filter(has_text='Saved').wait_for(state='visible')

@@ -4,14 +4,20 @@
    moves the original controls and never clones one, so manuscript.js and its
    parts remain the only owners of their state.
 
-   - One strip: the chapter's identity and save state, the marks a writer
-     uses constantly, a More popover for the rest of the old two-row
-     toolbar, a Book menu for the once-per-book actions, one Panel toggle,
+   - One strip: the chapter's identity and save state, a Chapter menu for
+     what can be done to the chapter itself, the marks a writer uses
+     constantly, a More popover for the rest of the old two-row toolbar, a
+     Book menu for reading and exporting the whole book, one Panel toggle,
      and Save.
-   - The left column becomes the book: its selector, its chapters, and the
-     two buttons that add to them.
+   - The left column is the book: its selector, the four buttons that make
+     and manage books, its chapters, and the two buttons under them.
    - The side panel keeps its own tabs. They are the only panel switch; the
-     four head buttons that did the same job are gone. */
+     four head buttons that did the same job are gone.
+
+   Nothing is put behind a menu that has nowhere else to be found: starting
+   and importing a book sit in the column beside the book selector, and the
+   chapter's own actions are one click from its title rather than only at
+   the foot of a panel that has to be opened first. */
 (function attachAtlasWriteWorkspace(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -22,17 +28,31 @@
     'use strict';
 
     /* The marks that stay on the strip. Everything else in the old toolbar
-       moves into More, in the order it was written. */
+       moves into More, in the order it was written. Undo and redo are here
+       because they are pressed as often as bold is, and a menu is a poor
+       place for a mistake. */
     const KEEP_MARKS = Object.freeze([
       'bold', 'italic', 'heading', 'quote', 'list', 'scene', 'link',
+      'undo', 'redo',
     ]);
-    /* Book-level controls: used once a book exists, not while writing.
-       New book stays in the column: with no book it is the way in, and a
-       menu is no place for the only thing left to do. */
+    /* Ways of looking at the whole book, and of getting it out. They belong
+       above the page they act on, not in the chapter column.
+
+       What makes and manages books — New book, Import writing, Rename,
+       Trash book — stays visible in the column beside the book selector.
+       That row is how a writer starts, and a menu is the wrong place for
+       the way in. */
     const BOOK_CONTROLS = Object.freeze([
-      'manuscript-import-writing', 'manuscript-rename-book',
-      'manuscript-delete-book', 'manuscript-read-toggle', 'manuscript-insights-toggle',
-      'manuscript-outline-toggle', 'manuscript-export',
+      'manuscript-read-toggle', 'manuscript-outline-toggle',
+      'manuscript-insights-toggle', 'manuscript-export',
+    ]);
+    /* What can be done to the chapter being written. These were only at the
+       foot of the Chapter panel, which had to be opened first; on the strip
+       they sit beside the title they act on. */
+    const CHAPTER_CONTROLS = Object.freeze([
+      'manuscript-rename-chapter', 'manuscript-duplicate-chapter',
+      'manuscript-move-up', 'manuscript-move-down',
+      'manuscript-history', 'manuscript-delete-chapter',
     ]);
     /* The head buttons the side panel's own tabs already carry. */
     const DUPLICATE_TOGGLES = Object.freeze({
@@ -69,9 +89,10 @@
         return item;
       }
 
-      function menu(label, className) {
+      function menu(label, className, hint) {
         const details = element('details', `write-menu ${className}`);
         const summary = element('summary', 'write-menu-trigger', label);
+        if (hint) summary.title = hint;
         const body = element('div', 'write-menu-body');
         details.append(summary, body);
         // A menu closes when it is used: the control the author just chose
@@ -88,6 +109,18 @@
           if (event.target?.matches?.('select')) details.open = false;
         });
         return [details, body];
+      }
+
+      /* Move the named controls into a menu body, label and all. Moving,
+         never cloning: the controller that bound them stays their owner. */
+      function adopt(body, ids) {
+        for (const id of ids) {
+          const control = node(id);
+          if (!control) continue;
+          const label = control.labels?.[0] || null;
+          body.appendChild(label || control);
+          if (label && !label.contains(control)) body.appendChild(control);
+        }
       }
 
       function closeMenus(except) {
@@ -115,7 +148,11 @@
         if (!panelToggle) return;
         const open = panelOpen();
         const name = PANEL_NAMES[activeTab()] || 'Panel';
-        panelToggle.textContent = open ? `${name} panel` : `${name} panel`;
+        const label = panelToggle.querySelector('.write-toggle-name');
+        if (label) label.textContent = name;
+        // A narrow strip shows only the word "panel"; the name is still the
+        // button's name.
+        panelToggle.setAttribute('aria-label', `${name} panel`);
         panelToggle.setAttribute('aria-pressed', String(open));
         panelToggle.setAttribute('aria-expanded', String(open));
         panelToggle.title = open
@@ -152,6 +189,15 @@
         heading.classList.add('write-strip-identity');
         strip.appendChild(heading);
 
+        /* Beside the chapter's name, what can be done to it. */
+        const [chapter, chapterBody] = menu(
+          'Chapter', 'write-chapter',
+          'Rename, duplicate, reorder, restore or trash this chapter');
+        chapter.id = 'write-chapter-menu';
+        chapterBody.setAttribute('aria-label', 'This chapter');
+        adopt(chapterBody, CHAPTER_CONTROLS);
+        strip.appendChild(chapter);
+
         /* The format row itself becomes the marks area, and More lives
            inside it. Every `[data-format]` control is handled by one
            delegated listener on this container — including the mousedown
@@ -170,21 +216,20 @@
         format.appendChild(more);
         strip.appendChild(format);
 
-        const [book, bookBody] = menu('Book', 'write-book');
+        const [book, bookBody] = menu(
+          'Book', 'write-book', 'Read, outline, measure or export the whole book');
         book.id = 'write-book-menu';
-        bookBody.setAttribute('aria-label', 'Book actions');
-        for (const id of BOOK_CONTROLS) {
-          const control = node(id);
-          if (!control) continue;
-          const label = control.labels?.[0] || null;
-          bookBody.appendChild(label || control);
-          if (label && !label.contains(control)) bookBody.appendChild(control);
-        }
+        bookBody.setAttribute('aria-label', 'The whole book');
+        adopt(bookBody, BOOK_CONTROLS);
         strip.appendChild(book);
 
         panelToggle = element('button', 'btn btn-ghost btn-sm write-panel-toggle');
         panelToggle.type = 'button';
         panelToggle.id = 'write-panel-toggle';
+        // Two spans so a narrow window can drop the word "panel" and keep
+        // the name of the thing it opens.
+        panelToggle.append(
+          element('span', 'write-toggle-name'), element('span', 'write-toggle-word', ' panel'));
         listen(panelToggle, 'click', togglePanel);
         strip.appendChild(panelToggle);
 
@@ -202,19 +247,34 @@
         return true;
       }
 
-      /* The left column is the book: its selector, its chapters, and the two
-         buttons that add to them. */
+      /* The left column is the book: its selector, the row that makes and
+         manages books, its chapters, and the two buttons under them. */
       function trimRail() {
         const rail = doc.querySelector?.('#tab-manuscript .manuscript-rail');
         if (!rail) return;
         rail.classList.add('write-rail');
-        // The rows the Book menu emptied leave their boxes behind.
-        for (const row of rail.querySelectorAll(
-          '.manuscript-book-actions, .manuscript-book-tools')) {
-          if (!row.querySelector('button, select, input, a')) {
-            row.classList.add('write-rail-emptied');
+        rail.querySelector('.manuscript-book-actions')?.classList.add('write-rail-books');
+        // A row the strip emptied leaves its box, its padding and its rule
+        // behind.
+        for (const row of doc.querySelectorAll?.(
+          '#tab-manuscript .manuscript-book-actions, #tab-manuscript .manuscript-book-tools,'
+          + ' #tab-manuscript .manuscript-plan-actions') || []) {
+          if (!row.querySelector('button, select, input:not([hidden]), a')) {
+            row.classList.add('write-emptied');
           }
         }
+      }
+
+      /* On a phone the menus are sheets at the foot of the window, and the
+         workspace nav is fixed across that foot. The sheet stands on it. */
+      function syncSheetFloor() {
+        const nav = doc.querySelector?.('.workspace-nav');
+        const rect = nav?.getBoundingClientRect?.();
+        const fixed = rect && rect.height > 0
+          && win.getComputedStyle?.(nav)?.position === 'fixed'
+          && rect.bottom >= (win.innerHeight || 0) - 2;
+        doc.body?.style?.setProperty(
+          '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
       }
 
       function observePanel() {
@@ -237,6 +297,8 @@
         trimRail();
         observePanel();
         syncPanelToggle();
+        syncSheetFloor();
+        listen(win, 'resize', syncSheetFloor);
         // One menu at a time, and none of them outlive a click elsewhere.
         listen(doc, 'click', event => {
           closeMenus(event.target?.closest?.('#write-strip .write-menu') || null);
@@ -254,6 +316,7 @@
         }
         observer?.disconnect?.();
         observer = null;
+        doc.body?.style?.removeProperty('--write-sheet-floor');
         doc.body?.classList.remove('write-workspace-ready');
         active = false;
       }
@@ -263,13 +326,17 @@
         dispose,
         togglePanel,
         syncPanelToggle,
+        syncSheetFloor,
         activeTab,
         isInitialized: () => active,
       });
       return controller;
     }
 
-    return { create, KEEP_MARKS, BOOK_CONTROLS, DUPLICATE_TOGGLES, PANEL_NAMES };
+    return {
+      create, KEEP_MARKS, BOOK_CONTROLS, CHAPTER_CONTROLS,
+      DUPLICATE_TOGGLES, PANEL_NAMES,
+    };
   }));
 
 if (typeof document !== 'undefined') {

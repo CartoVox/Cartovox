@@ -1,9 +1,11 @@
 /* Sheet-first Write workspace
    ---------------------------
    The manuscript is the page and the chrome around it is one line: the
-   chapter's identity, the marks a writer uses constantly, two menus for
-   everything rarer, one panel toggle and Save. The left column is the book;
-   the side panel keeps its own tabs and they are the only panel switch. */
+   chapter's identity and what can be done to it, the marks a writer uses
+   constantly, two menus for everything rarer, one panel toggle and Save.
+   The left column is the book — making, importing and managing one stays
+   visible there. The side panel keeps its own tabs and they are the only
+   panel switch. */
 
 body.write-workspace-ready {
   --write-strip-h: 52px;
@@ -24,15 +26,34 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 6px 10px;
   min-height: var(--write-strip-h);
   padding: 6px 20px;
   overflow: visible;
 }
 
+/* The title takes what the strip has left over and gives it back rather
+   than pushing Save onto a second line: a basis of zero keeps a long
+   chapter name out of the wrap calculation. */
 body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
-  flex: 1 1 auto;
+  flex: 1 1 200px;
+  min-width: 200px;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-strip-identity > * {
   min-width: 0;
+}
+
+/* Of the three things in the identity, the chapter's name is the one worth
+   the room. */
+body.write-workspace-ready #app #tab-manuscript .write-strip-identity #manuscript-title {
+  flex: 1 1 auto;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-strip-identity #manuscript-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The four head buttons the panel's own tabs already carry. */
@@ -47,7 +68,7 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
   flex: none;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   margin: 0;
   padding: 0 8px;
   border: 0;
@@ -59,9 +80,11 @@ body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
 
 body.write-workspace-ready #app #tab-manuscript .write-strip-marks.hidden { display: none; }
 
+/* Nine marks in the width six used to take, so the chapter's name keeps
+   the room it needs to be read. */
 body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
-  min-width: 30px;
-  padding: 0 6px;
+  min-width: 26px;
+  padding: 0 5px;
 }
 
 /* Two menus: everything rarer than a mark, and the book itself. */
@@ -165,6 +188,28 @@ body.write-workspace-ready #app #tab-manuscript .write-book .write-menu-body {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The chapter's own actions, beside its name: the pairs sit two to a row,
+   the version list and the trash run the width. */
+body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body {
+  right: auto;
+  left: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 260px;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > select,
+body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
+  grid-column: 1 / -1;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body > #manuscript-delete-chapter {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding-top: 8px;
+  color: var(--danger, #c8553d);
+}
+
 body.write-workspace-ready #app #tab-manuscript .write-panel-toggle,
 body.write-workspace-ready #app #tab-manuscript #manuscript-save {
   flex: none;
@@ -173,8 +218,69 @@ body.write-workspace-ready #app #tab-manuscript #manuscript-save {
 /* The left column is the book ------------------------------------------ */
 body.write-workspace-ready #app #tab-manuscript .write-rail .side-head p,
 body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-import-status:empty,
-body.write-workspace-ready #app #tab-manuscript .write-rail-emptied {
+body.write-workspace-ready #app #tab-manuscript .write-emptied {
   display: none;
+}
+
+/* Every chapter row carried its own "Open beside" button under the title:
+   36 px a row, so a forty-chapter book spent 1,400 px of the column on a
+   control meant for the one row the pointer is on. It sits over the row's
+   corner now and comes up with the pointer or the keyboard. Where there is
+   no pointer to hover with, it stays in the flow as before. */
+@media (hover: hover) {
+  body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapters > li {
+    position: relative;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-beside {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    z-index: 1;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    border: 1px solid var(--line);
+    background: var(--bg-raised);
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapters > li:hover
+    > .manuscript-chapter-beside,
+  body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapters > li:focus-within
+    > .manuscript-chapter-beside {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* Add a chapter or bring one in: the two ways to grow a book, side by side
+   under the list they add to. */
+body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-actions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail .manuscript-chapter-actions > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+/* Start a book, bring one in, rename it, bin it: four chips under the
+   selector they act on, wrapping rather than stretching the column. */
+body.write-workspace-ready #app #tab-manuscript .write-rail-books {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+body.write-workspace-ready #app #tab-manuscript .write-rail-books > .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 10px;
+  white-space: nowrap;
 }
 
 /* Wide windows give the chapter list the rest of the column. On compact the
@@ -187,16 +293,74 @@ body.write-workspace-ready #app #tab-manuscript .write-rail-emptied {
     min-height: 0;
   }
 
+  /* The list is as tall as it needs to be and no taller, so Add chapter,
+     Import chapter and Trash sit under the last chapter instead of at the
+     bottom of the window. It scrolls only once it runs out of column. */
   body.write-workspace-ready #app #tab-manuscript .write-rail > .manuscript-chapters {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-height: 0;
+    align-content: start;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  /* Whatever is left over goes under the buttons, not between them. */
+  body.write-workspace-ready #app #tab-manuscript .write-rail > .manuscript-trash-open {
+    margin-bottom: auto;
   }
 }
 
 body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
   margin-bottom: 10px;
+}
+
+/* A narrower window: the row will wrap, but it should wrap once, not
+   twice. The marks close up, the gaps halve and the title stops asking for
+   room of its own. */
+@media (max-width: 1400px) {
+  body.write-workspace-ready #app #tab-manuscript .write-strip-row {
+    gap: 6px 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  /* The name of the tab goes rather than the word "panel": "Chapter" alone
+     would read as a second name for the Chapter menu two controls away. */
+  body.write-workspace-ready #app #tab-manuscript .write-panel-toggle .write-toggle-name {
+    display: none;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-panel-toggle .write-toggle-word {
+    text-transform: capitalize;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-strip-marks {
+    padding: 0 4px;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-strip-marks > .btn {
+    padding: 0 4px;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-menu-trigger {
+    padding: 0 6px;
+    gap: 4px;
+  }
+}
+
+/* Narrower still: the chapter's running word count steps aside. The same
+   number is in the chapter's own row in the column a few pixels away, and
+   a name the writer can read matters more than a count they have. */
+@media (max-width: 1200px) {
+  body.write-workspace-ready #app #tab-manuscript .write-strip-identity {
+    /* The basis, not the minimum, is what decides whether the row wraps. */
+    flex: 1 1 130px;
+    min-width: 130px;
+  }
+
+  body.write-workspace-ready #app #tab-manuscript .write-strip-identity #manuscript-words {
+    display: none;
+  }
 }
 
 /* Compact: the strip scrolls sideways rather than stacking, so the page
@@ -212,9 +376,10 @@ body.write-workspace-ready #app #tab-manuscript .write-rail > .side-head {
 
   /* A menu anchored to its trigger runs off a phone's edge; here it is a
      sheet at the bottom of the window instead. */
-  body.write-workspace-ready #app #tab-manuscript .write-menu-body {
+  body.write-workspace-ready #app #tab-manuscript .write-menu-body,
+  body.write-workspace-ready #app #tab-manuscript .write-chapter .write-menu-body {
     position: fixed;
-    inset: auto 12px 12px 12px;
+    inset: auto 12px calc(12px + var(--write-sheet-floor, 0px)) 12px;
     width: auto;
     min-width: 0;
     max-width: none;

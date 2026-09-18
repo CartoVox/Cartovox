@@ -8,6 +8,7 @@ retaining the original upload for recovery.
 from __future__ import annotations
 
 import base64
+import bisect
 from collections import Counter
 import html
 import io
@@ -1280,6 +1281,22 @@ def _label_parts(line: str) -> tuple[str, int] | None:
     return stem.casefold(), ordinal
 
 
+def _rising_length(numbers: Sequence[int]) -> int:
+    """Length of the longest rising run that can be read out of `numbers`.
+
+    Not a run of neighbours: the longest increasing subsequence, so one line
+    out of order costs one line rather than the whole sequence after it.
+    """
+    tails: list[int] = []
+    for number in numbers:
+        position = bisect.bisect_left(tails, number)
+        if position == len(tails):
+            tails.append(number)
+        else:
+            tails[position] = number
+    return len(tails)
+
+
 def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
     """Chapters titled for their point of view: `Nazar I`, `Cherri I`.
 
@@ -1309,12 +1326,22 @@ def _label_markers(lines: Sequence[str]) -> list[tuple[int, str]]:
         candidates if ascending else [])
     if len(kept) < MIN_ORDINAL_MARKERS:
         return []
-    # Each viewpoint counts up. One that jumps about is a coincidence of
-    # short lines, not a scheme.
+    # Each viewpoint counts up, and that rising count is what tells a scheme
+    # from a coincidence of short lines. A count is allowed to stumble,
+    # though: a book whose siege chapters restart at `Day II` after `Day
+    # XLIX` is still a book numbering its days, and the old all-or-nothing
+    # test threw away seventy-five real boundaries over that one line. So a
+    # name qualifies when most of its numbers rise, and then every line it
+    # marks is a boundary; a name whose numbers wander keeps none.
+    scheme: list[tuple[int, str, int]] = []
     for stem in {row[1] for row in kept}:
-        numbers = [ordinal for _index, name, ordinal in kept if name == stem]
-        if numbers != sorted(numbers) or len(set(numbers)) != len(numbers):
-            return []
+        rows = [row for row in kept if row[1] == stem]
+        numbers = [ordinal for _index, _name, ordinal in rows]
+        if _rising_length(numbers) * 3 >= len(numbers) * 2:
+            scheme.extend(rows)
+    kept = sorted(scheme)
+    if len(kept) < MIN_ORDINAL_MARKERS:
+        return []
     gaps = [sum(len(lines[row].split())
                 for row in range(kept[position][0], kept[position + 1][0]))
             for position in range(len(kept) - 1)]

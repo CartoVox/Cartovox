@@ -1,9 +1,10 @@
 """Browser contracts for the sheet-first Write workspace.
 
 The manuscript is the page and its chrome is one line. The marks a writer
-uses constantly stay on the strip; everything rarer is one popover away. The
-book's once-per-book actions leave the chapter column. The side panel's own
-tabs are the only panel switch, so nothing is offered twice.
+uses constantly stay on the strip; everything rarer is one popover away but
+still named and still there. Making a book stays in plain sight in the
+column; the chapter's own actions move up beside its title. The side panel's
+own tabs are the only panel switch, so nothing is offered twice.
 """
 from __future__ import annotations
 
@@ -84,7 +85,7 @@ def test_the_chrome_above_the_page_is_one_line(page):
     # Identity, marks, the two menus, the panel toggle and Save, in order.
     assert page.evaluate("""() => [...document.getElementById('write-strip').children]
       .map(el => el.id || el.className.toString().split(' ')[0])""") == [
-        "manuscript-heading", "manuscript-format",
+        "manuscript-heading", "write-chapter-menu", "manuscript-format",
         "write-book-menu", "write-panel-toggle", "manuscript-save"]
     # The old second row is the strip's marks area now, not a row of its own.
     assert page.locator("#manuscript-format").evaluate(
@@ -92,13 +93,14 @@ def test_the_chrome_above_the_page_is_one_line(page):
 
 
 def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
-    # Seven marks and the More menu, and every one of them still inside the
+    # Nine marks and the More menu, and every one of them still inside the
     # container whose delegated listener runs the command.
     marks = page.locator("#manuscript-format > *")
-    assert marks.count() == 8
+    assert marks.count() == 10
     assert page.locator("#write-more").evaluate(
         "el => el.parentElement.id") == "manuscript-format"
-    for name in ("bold", "italic", "heading", "quote", "list", "scene", "link"):
+    for name in ("bold", "italic", "heading", "quote", "list", "scene", "link",
+                 "undo", "redo"):
         assert page.locator(
             f'#manuscript-format > [data-format="{name}"]').count() == 1, name
     # Everything else the old toolbar carried is one popover away, not gone.
@@ -109,30 +111,74 @@ def test_the_marks_a_writer_uses_stay_out_of_the_menu(page):
                     "manuscript-figure"):
         assert more.locator(f"#{control}").count() == 1, control
     for name in ("heading1", "heading3", "paragraph", "numbered", "break",
-                 "undo", "redo", "align-left", "pagebreak"):
+                 "align-left", "pagebreak", "indent", "style-verse"):
         assert more.locator(f'[data-format="{name}"]').count() == 1, name
 
 
-def test_the_book_leaves_the_chapter_column(page):
+def test_the_book_is_read_from_the_strip_and_made_in_the_column(page):
+    # Ways of looking at the whole book sit above the page they act on.
     book = page.locator("#write-book-menu .write-menu-body")
-    for control in ("manuscript-import-writing", "manuscript-rename-book",
-                    "manuscript-delete-book", "manuscript-read-toggle",
-                    "manuscript-insights-toggle", "manuscript-outline-toggle",
-                    "manuscript-export"):
+    for control in ("manuscript-read-toggle", "manuscript-outline-toggle",
+                    "manuscript-insights-toggle", "manuscript-export"):
         assert book.locator(f"#{control}").count() == 1, control
+    # Making, importing and managing a book is how a writer starts, so it
+    # stays visible in the column beside the selector rather than in a menu.
     rail = page.locator("#tab-manuscript .manuscript-rail")
-    # With no book yet, starting one is the only thing left to do, so it
-    # stays in the column rather than behind a menu.
-    assert rail.locator("#manuscript-new-book").count() == 1
-    assert page.locator("#manuscript-new-book").is_visible()
+    for control in ("manuscript-new-book", "manuscript-import-writing",
+                    "manuscript-rename-book", "manuscript-delete-book"):
+        assert rail.locator(f"#{control}").count() == 1, control
+        assert page.locator(f"#{control}").is_visible(), control
     assert rail.locator("#manuscript-book-select").count() == 1
     assert rail.locator("#manuscript-chapter-list").count() == 1
     assert rail.locator("#manuscript-new-chapter").count() == 1
-    # The chapter list starts near the top of its column now.
+    assert rail.locator("#manuscript-trash-open").count() == 1
+    # The chapter list still starts near the top of its column.
     rail_box = _rect(page, "#tab-manuscript .manuscript-rail")
     list_box = _rect(page, "#manuscript-chapter-list")
-    assert list_box["y"] - rail_box["y"] <= 210
-    assert page.locator(".write-rail-emptied").count() >= 1
+    assert list_box["y"] - rail_box["y"] <= 240
+    assert page.locator(".write-emptied").count() >= 1
+
+
+def test_both_doors_into_a_book_stand_next_to_what_they_fill(page):
+    rail = page.locator("#tab-manuscript .manuscript-rail")
+    # A whole manuscript is a book, so its door is beside New book.
+    assert rail.locator("#manuscript-import-book").count() == 1
+    assert page.locator("#manuscript-import-book").is_visible()
+    # One file is a chapter, so its door is beside Add chapter.
+    actions = page.locator("#tab-manuscript .manuscript-chapter-actions")
+    assert actions.locator("#manuscript-new-chapter").count() == 1
+    assert actions.locator("#manuscript-import-writing").count() == 1
+    # And both of those follow the list rather than sinking to the foot of
+    # the window: the column's spare height belongs under them.
+    chapters = _rect(page, "#manuscript-chapter-list")
+    add = _rect(page, "#manuscript-new-chapter")
+    assert 0 <= add["y"] - (chapters["y"] + chapters["height"]) <= 28
+    trash = _rect(page, "#manuscript-trash-open")
+    assert trash["y"] + trash["height"] < _rect(
+        page, "#tab-manuscript .manuscript-rail")["height"] - 40
+
+
+def test_the_chapter_can_be_acted_on_from_its_own_title(page):
+    # Renaming, reordering, restoring and trashing the chapter were only at
+    # the foot of a panel that had to be opened first. They are one click
+    # from the title now, and Move to trash is among them.
+    menu = page.locator("#write-chapter-menu .write-menu-body")
+    for control in ("manuscript-rename-chapter", "manuscript-duplicate-chapter",
+                    "manuscript-move-up", "manuscript-move-down",
+                    "manuscript-history", "manuscript-delete-chapter"):
+        assert menu.locator(f"#{control}").count() == 1, control
+    page.locator("#write-chapter-menu > summary").click()
+    assert page.locator("#manuscript-delete-chapter").is_visible()
+    assert page.locator("#manuscript-delete-chapter").inner_text() == "Move to trash"
+    # It opens under the title it acts on, not off the left edge.
+    title = _rect(page, ".manuscript-heading")
+    body = _rect(page, "#write-chapter-menu .write-menu-body")
+    assert body["x"] >= 0
+    assert body["y"] >= title["y"]
+    page.locator("#write-chapter-menu > summary").click()
+    # The panel row they left behind takes none of its own height.
+    assert page.locator(".manuscript-plan-actions").evaluate(
+        "el => getComputedStyle(el).display") == "none"
 
 
 def test_the_panel_is_switched_in_one_place(page):
@@ -143,7 +189,7 @@ def test_the_panel_is_switched_in_one_place(page):
     tabs = page.locator("#manuscript-side-tabs [data-side-tab]")
     assert tabs.count() == 6
     toggle = page.locator("#write-panel-toggle")
-    assert toggle.inner_text() == "Chapter panel"
+    assert toggle.text_content() == "Chapter panel"
     assert toggle.get_attribute("aria-pressed") == "false"
     toggle.click()
     assert page.locator("#manuscript-side").is_visible()
@@ -151,7 +197,7 @@ def test_the_panel_is_switched_in_one_place(page):
     # The panel's tabs still switch it, and the strip says where it points.
     page.locator('#manuscript-side-tabs [data-side-tab="insights"]').click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert toggle.inner_text() == "Insights panel"
+    assert toggle.text_content() == "Insights panel"
     # One press closes whatever tab it is on, including tabs the old head
     # buttons never covered.
     toggle.click()
@@ -180,11 +226,11 @@ def test_a_menu_closes_when_it_is_used(page):
     assert not page.locator("#write-more").evaluate("el => el.open")
 
 
-def test_both_menus_stay_on_screen_at_every_width(page):
+def test_every_menu_stays_on_screen_at_every_width(page):
     for width, height in ((1440, 900), (1280, 720), (390, 844)):
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-        for menu in ("write-more", "write-book-menu"):
+        for menu in ("write-more", "write-book-menu", "write-chapter-menu"):
             page.evaluate(f"document.getElementById('{menu}').open = true")
             page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
             box = _rect(page, f"#{menu} .write-menu-body")

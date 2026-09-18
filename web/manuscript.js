@@ -167,6 +167,7 @@
       bookSelect: 'manuscript-book-select',
       newBook: 'manuscript-new-book',
       importWriting: 'manuscript-import-writing',
+      importBook: 'manuscript-import-book',
       importFile: 'manuscript-import-file',
       importStatus: 'manuscript-import-status',
       renameBook: 'manuscript-rename-book',

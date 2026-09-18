@@ -29,6 +29,14 @@ def open_panel(page, tab):
     return page
 
 
+def open_chapter_menu(page):
+    """Reach a chapter action: they live in the strip's Chapter menu."""
+    menu = page.locator("#write-chapter-menu")
+    if menu.count():
+        page.evaluate("document.getElementById('write-chapter-menu').open = true")
+    return page
+
+
 def open_book_menu(page):
     """Reach a book-level control: they live in the strip's Book menu."""
     menu = page.locator("#write-book-menu")

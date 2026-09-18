@@ -8597,6 +8597,17 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   border-bottom: 1px solid var(--line); background: var(--bg-raised);
 }
 .manuscript-read-info { flex: 1; color: var(--ink-3); font-size: 0.75rem; }
+
+/* Every full-page view of the book — read, insights, outline, compare —
+   leaves the same way. The exit comes first in the bar, carries an arrow and
+   keeps a border, so it reads as the way out rather than as one more of the
+   options standing beside it. */
+.manuscript-view-back {
+  flex: none;
+  margin-right: 6px;
+  border: 1px solid var(--line-strong, var(--line));
+}
+.manuscript-view-back-mark { margin-right: 6px; opacity: .75; }
 .manuscript-read-pages {
   position: relative; flex: 1; min-height: 0; overflow: auto; padding: 24px;
   background: var(--bg-sunken); display: flex; flex-direction: column; align-items: center; gap: 24px;
