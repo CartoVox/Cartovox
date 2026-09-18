@@ -131,6 +131,10 @@ def test_the_page_has_a_status_line_under_it(page):
                     "manuscript-focus-toggle"):
         assert status.locator(f"#{control}").count() == 1, control
         assert page.locator(f"#{control}").is_visible(), control
+    # Text width is not here: every [data-style-key] control is run by one
+    # delegated listener on the style form, and a select moved out of it
+    # would look right and save nothing.
+    assert status.locator("[data-style-key]").count() == 0
     # Under the page, not inside it: the prose scrolls, the line does not.
     pane = _rect(page, "#manuscript-editor-pane")
     bar = _rect(page, "#write-status")

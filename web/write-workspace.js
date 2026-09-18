@@ -273,6 +273,10 @@
         const views = element('div', 'write-status-views');
         const focus = node('manuscript-focus-toggle');
         if (focus) views.appendChild(focus);
+        /* Text width stays in the Style panel. Every `[data-style-key]`
+           control is run by one delegated `change` listener on the
+           `#manuscript-side-style` form, so a select moved onto this line
+           would look right and save nothing. */
         const zoom = doc.querySelector?.('.manuscript-zoom-controls');
         if (zoom) views.appendChild(zoom);
         status.appendChild(views);

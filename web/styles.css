@@ -8548,6 +8548,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
    screen, so the page scrolls before it is full and the line being written
    can sit at eye level instead of along the bottom edge. */
 .manuscript-editor-mount { display: flex; justify-content: center; }
+/* The editor's column follows the zoom; the read view keeps the book's own
+   measure, because a printed page does not zoom. */
+.manuscript-editor-mount .manuscript-prose {
+  max-width: var(--ms-editor-measure, var(--ms-measure, none));
+}
 .manuscript-prose {
   width: 100%; max-width: var(--ms-measure, none);
   font-family: var(--ms-font, Georgia, "Iowan Old Style", "Times New Roman", serif);

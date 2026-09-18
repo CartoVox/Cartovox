@@ -365,6 +365,13 @@
         `${(Number.parseFloat(css.size) * view.zoom / 100).toFixed(2)}px`);
       main.style.setProperty('--ms-line', css.lineHeight);
       main.style.setProperty('--ms-measure', css.measure);
+      /* Zoom is a view scale, not a font-size stepper: the column grows with
+         the letters, so the words on a line stay the words on a line and a
+         wide screen is actually used. A book set to full width has no
+         measure to scale. */
+      main.style.setProperty('--ms-editor-measure', css.measure === 'none'
+        ? 'none'
+        : `${Math.round(Number.parseFloat(css.measure) * view.zoom / 100)}px`);
       main.style.setProperty('--ms-align', currentStyle().text_align);
       main.style.setProperty('--ms-heading-align', currentStyle().heading_align);
       main.classList?.toggle?.('ms-indent', css.indent);

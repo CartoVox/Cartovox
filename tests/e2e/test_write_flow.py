@@ -289,14 +289,22 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         open_panel(page, "style")
         page.locator("#manuscript-side-style").wait_for(state="visible")
         page.locator("#manuscript-zoom-reset").click()
-        base_size = float(editor.evaluate(
-            "node => parseFloat(getComputedStyle(node).fontSize)"))
+        measured = "node => [parseFloat(getComputedStyle(node).fontSize), " \
+                   "parseFloat(getComputedStyle(node).maxWidth)]"
+        base_size, base_measure = editor.evaluate(measured)
         page.locator("#manuscript-zoom-in").click()
         page.locator("#manuscript-zoom-value").filter(has_text="110%").wait_for(
             state="visible")
-        zoomed_size = float(editor.evaluate(
-            "node => parseFloat(getComputedStyle(node).fontSize)"))
+        zoomed_size, zoomed_measure = editor.evaluate(measured)
         assert zoomed_size > base_size
+        # Zoom is a view scale: the column grows with the letters, so the
+        # words on a line stay the words on a line and the window is used.
+        assert zoomed_measure > base_measure, (base_measure, zoomed_measure)
+        # And the column's own width still saves with the book.
+        page.locator("#manuscript-side-style [data-style-key='measure']").select_option("wide")
+        page.wait_for_timeout(600)
+        widened = editor.evaluate("node => parseFloat(getComputedStyle(node).maxWidth)")
+        assert widened > zoomed_measure, (zoomed_measure, widened)
         page.locator('[data-style-key="page_size"]').select_option("trade")
         assert page.locator('[data-style-key="page_size"]').input_value() == "trade"
 
