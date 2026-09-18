@@ -1,0 +1,520 @@
+/* Sheet-first Create workspace.
+
+   This shell moves the original Create controls into three regions and
+   never clones one, so create-routing.js, creation-checklist.js,
+   world-brief.js, import-workshop.js and candidate-results.js remain the
+   only owners of state.
+
+   - A strip at the top: four route segments (Generate, Import, Draw, Deep
+     Time), the route's name and Change, the setup guide and the primary
+     actions on one line; shape, seed, inputs, output and cost on a second.
+   - The brief, a full-height drawer whose numbered steps fold.
+   - The stage beside it: the candidates, and the two doors the settings
+     sheet used to keep (an existing map, a blank canvas) with the import
+     workshop beneath them, so no route leaves Create to begin.
+   The route chooser becomes a card over the stage instead of a screen of
+   its own, and the setup guide a card that overlays rather than pushes. */
+(function attachAtlasCreateWorkspace(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCreateWorkspace = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function createWorkspaceModule() {
+    'use strict';
+
+    const SEGMENTS = Object.freeze([
+      Object.freeze({ id: 'generate', label: 'Generate', icon: 'i-generate' }),
+      Object.freeze({ id: 'import', label: 'Import', icon: 'i-open' }),
+      Object.freeze({ id: 'draw', label: 'Draw', icon: 'i-sculpt' }),
+      // Deep Time is a section of its own in the tabs above; a segment for
+      // it would be the same door twice.
+    ]);
+    const FOLD_KEY = 'cartovox.createBriefFolds.v1';
+    const ROUTE_KEY = 'cartovox.createRoute';
+    // The server's own default purpose (world/workflows.py DEFAULT_PURPOSE).
+    const DEFAULT_PURPOSE = 'campaign';
+    const SKIPPED = 'skipped';
+    const DOOR_PATHS = Object.freeze(['import', 'draw']);
+    // The settings-sheet elements each door's next action used to reveal.
+    const DOOR_ELEMENTS = Object.freeze({
+      'terrain-heightfield-file': 'import',
+      'heightfield-drop': 'import',
+      'btn-draw-world': 'draw',
+    });
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const win = context.window || {};
+      const storage = context.storage || null;
+      const node = id => doc.getElementById?.(id) || null;
+      const listeners = [];
+      let active = false;
+      let strip = null;
+      let routes = null;
+      let doors = null;
+      let doorsSummoned = null;
+      let observer = null;
+      let stripObserver = null;
+      let workshopObserver = null;
+      let pendingPath = null;
+
+      function listen(target, type, handler, options) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler, options);
+        listeners.push({ target, type, handler, options });
+      }
+
+      function element(tag, className, text) {
+        const item = doc.createElement(tag);
+        if (className) item.className = className;
+        if (text != null) item.textContent = text;
+        return item;
+      }
+
+      function icon(id) {
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'icon');
+        svg.setAttribute('aria-hidden', 'true');
+        const use = doc.createElementNS('http://www.w3.org/2000/svg', 'use');
+        use.setAttribute('href', `#${id}`);
+        svg.appendChild(use);
+        return svg;
+      }
+
+      function tab() { return node('tab-explorer'); }
+
+      /* Route segments ---------------------------------------------------- */
+      function choice(pathId) {
+        return doc.querySelector?.(
+          `#create-start-choices [data-route-choice="${pathId}"]`) || null;
+      }
+
+      /* The purpose the author already gave, or the server's default on a
+         first visit. A segment never re-asks it; Change still does. */
+      let lastPurpose = '';
+
+      function rememberedPurpose() {
+        const current = tab()?.dataset.createPurpose || '';
+        if (current && current !== SKIPPED) return current;
+        if (lastPurpose) return lastPurpose;
+        try {
+          const saved = JSON.parse(storage?.getItem?.(ROUTE_KEY) || 'null');
+          if (saved?.purpose && saved.purpose !== SKIPPED) return String(saved.purpose);
+        } catch (_error) { /* no saved route */ }
+        return DEFAULT_PURPOSE;
+      }
+
+      /* Answer the purpose question the chooser has just rendered. The
+         answer is read before anything is clicked: Change clears it. */
+      function answerPurpose(wanted) {
+        const button = choice(wanted)
+          || doc.querySelector?.('#create-start-choices [data-route-choice]');
+        button?.click();
+      }
+
+      /* A segment is the whole answer: it names the path, keeps the purpose
+         already given, and lands on that route's surface. Every click lands
+         on the chooser's own buttons, so the routing controller keeps owning
+         the state machine; only Change shows the purpose card again. */
+      let switchTimer = null;
+
+      /* Between a segment click and the server's answer the chooser would
+         flash its cards for a frame or two. The tab wears this class for
+         that moment, and the sheet hides the chooser while it does. */
+      function beginSwitch(pathId) {
+        const host = tab();
+        if (!host) return;
+        host.classList.add('create-route-switching');
+        // The route being answered decides the stage meanwhile. Without it
+        // the chooser's own "asking" state reports a seed search as live and
+        // the empty candidates box paints for those frames.
+        host.dataset.createPendingPath = pathId || '';
+        if (switchTimer) win.clearTimeout?.(switchTimer);
+        switchTimer = win.setTimeout?.(endSwitch, 5000);
+      }
+
+      function endSwitch() {
+        if (switchTimer) win.clearTimeout?.(switchTimer);
+        switchTimer = null;
+        const host = tab();
+        if (!host) return;
+        host.classList.remove('create-route-switching');
+        delete host.dataset.createPendingPath;
+      }
+
+      function chooseSegment(pathId) {
+        const state = tab()?.dataset.createRouteState;
+        const purpose = rememberedPurpose();
+        if (tab()?.dataset.createPath === pathId && state !== 'asking') {
+          if (pathId === 'deep_time') context.switchTab?.('history');
+          else if (DOOR_PATHS.includes(pathId)) openDoor(pathId);
+          return;
+        }
+        pendingPath = pathId;
+        // One step, no questions: the segment already carries both answers.
+        if (typeof win.atlasSetCreateRoute === 'function') {
+          beginSwitch(pathId);
+          syncSegments();
+          win.atlasSetCreateRoute(pathId, purpose);
+          return;
+        }
+        syncSegments();
+        // Without that hook (the layout fixture), drive the chooser's own
+        // buttons and keep it hidden for the frames in between.
+        beginSwitch(pathId);
+        if (state === 'asking') {
+          if (!choice(pathId)) node('create-start-back')?.click();
+        } else {
+          node('create-route-change')?.click();
+        }
+        choice(pathId)?.click();
+        answerPurpose(purpose);
+      }
+
+      let lastPath = '';
+
+      function syncSegments() {
+        const current = tab()?.dataset.createPath || '';
+        const state = tab()?.dataset.createRouteState || '';
+        const shown = state === 'asking'
+          ? (pendingPath || '') : (current || pendingPath || '');
+        for (const button of routes?.querySelectorAll('[data-create-path]') || []) {
+          const selected = button.dataset.createPath === shown;
+          button.classList.toggle('is-active', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+        if (state === 'resolved' || state === 'manual') {
+          pendingPath = null;
+          endSwitch();
+        }
+        const purpose = tab()?.dataset.createPurpose || '';
+        if (purpose && purpose !== SKIPPED) lastPurpose = purpose;
+        // A newly chosen route forgets a door that was summoned on the last
+        // one; a map on the bench keeps the doors on screen regardless.
+        if (current && current !== lastPath) doorsSummoned = null;
+        lastPath = current;
+        syncDoors();
+      }
+
+      function segmentButton(segment) {
+        const button = element('button', 'create-route-segment');
+        button.type = 'button';
+        button.dataset.createPath = segment.id;
+        button.setAttribute('aria-pressed', 'false');
+        button.append(icon(segment.icon), element('span', '', segment.label));
+        listen(button, 'click', () => chooseSegment(segment.id));
+        return button;
+      }
+
+      /* Strip ------------------------------------------------------------- */
+      function buildStrip() {
+        const contract = node('create-contract');
+        const route = node('create-route');
+        const toolbar = contract?.querySelector('.create-toolbar');
+        if (!contract || !toolbar) return false;
+        contract.classList.add('create-strip');
+        strip = element('div', 'create-strip-row');
+        strip.id = 'create-strip';
+
+        routes = element('nav', 'create-strip-routes');
+        routes.setAttribute('aria-label', 'Ways to begin');
+        for (const segment of SEGMENTS) routes.appendChild(segmentButton(segment));
+        strip.appendChild(routes);
+
+        const routeCell = element('div', 'create-strip-route');
+        for (const id of ['create-route-title', 'create-route-why',
+          'create-route-detail', 'create-route-change']) {
+          const item = node(id);
+          if (item) routeCell.appendChild(item);
+        }
+        strip.appendChild(routeCell);
+
+        // The seed row stays on the ledger line beneath, first in reading
+        // order: shape and seed, then what they add up to and what it costs.
+        toolbar.querySelector('.composer')?.classList.add('create-strip-composer');
+
+        const actions = element('div', 'create-strip-actions');
+        const guide = node('btn-open-checklist');
+        if (guide) actions.appendChild(guide);
+        const primary = toolbar.querySelector('.create-primary-actions');
+        if (primary) actions.appendChild(primary);
+        strip.appendChild(actions);
+
+        contract.insertBefore(strip, contract.firstChild);
+        toolbar.classList.add('create-strip-line');
+
+        // The step chain belongs with the guide it summarises. It keeps its
+        // id and handlers.
+        const steps = node('create-route-steps');
+        const checklist = node('creation-checklist');
+        if (steps && checklist) {
+          const head = element('div', 'create-guide-route');
+          head.appendChild(steps);
+          checklist.insertBefore(head, checklist.firstChild);
+        }
+        if (route) route.classList.add('create-route-emptied');
+        return true;
+      }
+
+      function measureStrip() {
+        const host = tab();
+        const contract = node('create-contract');
+        if (!host || !contract) return;
+        host.style.setProperty(
+          '--create-strip-h',
+          `${Math.ceil(contract.getBoundingClientRect().height)}px`);
+      }
+
+      /* Doors: an existing map and a blank canvas ------------------------- */
+      function workshopOpen() {
+        const workshop = node('import-workshop');
+        return Boolean(workshop && !workshop.classList.contains('hidden'));
+      }
+
+      /* The two cards and the workshop are the settings sheet's own
+         elements, moved. They show for the Import and Draw routes, whenever
+         a map is on the bench, and whenever a door was asked for from
+         elsewhere (the tour, the Library's start cards). */
+      function buildDoors() {
+        const stage = doc.querySelector?.('#tab-explorer .candidate-stage');
+        if (!stage) return false;
+        const upload = doc.querySelector?.('#tab-settings .heightfield-upload:not(.blank-canvas-entry)');
+        const canvas = doc.querySelector?.('#tab-settings .blank-canvas-entry');
+        const workshop = node('import-workshop');
+        if (!upload && !canvas && !workshop) return false;
+        doors = element('section', 'create-doors');
+        doors.id = 'create-doors';
+        doors.setAttribute('aria-label', 'Begin from your own geography');
+        doors.hidden = true;
+        const cards = element('div', 'create-doors-cards');
+        if (upload) { upload.classList.add('create-door'); cards.appendChild(upload); }
+        if (canvas) { canvas.classList.add('create-door'); cards.appendChild(canvas); }
+        doors.appendChild(cards);
+        if (workshop) doors.appendChild(workshop);
+        stage.insertBefore(doors, stage.firstChild);
+        // A card is the route: clicking anywhere on the one that is not the
+        // current route switches to it. Its own controls still act first.
+        listen(cards, 'click', event => {
+          const card = event.target?.closest?.('.create-door');
+          if (!card || event.target.closest('button, a, label, input, select, summary')) return;
+          const kind = card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
+          if (tab()?.dataset.createPath === kind) return;
+          chooseSegment(kind);
+        });
+        if (workshop && win.MutationObserver) {
+          workshopObserver = new win.MutationObserver(syncDoors);
+          workshopObserver.observe(workshop, {
+            attributes: true, attributeFilter: ['class', 'aria-busy'],
+          });
+        }
+        return true;
+      }
+
+      let benchWasOpen = false;
+      let benchScrollPending = false;
+
+      function syncDoors() {
+        if (!doors) return;
+        const host = tab();
+        const path = host?.dataset.createPendingPath || host?.dataset.createPath || '';
+        const bench = workshopOpen();
+        const show = DOOR_PATHS.includes(path) || bench || Boolean(doorsSummoned);
+        doors.hidden = !show;
+        tab()?.classList.toggle('create-doors-open', show);
+        tab()?.classList.toggle('create-bench-open', bench);
+        // A map has just arrived: once the review has finished drawing, it
+        // starts at the top of whatever scrolls, so its confirmation is the
+        // first thing in view.
+        if (bench && !benchWasOpen) benchScrollPending = true;
+        if (!bench) benchScrollPending = false;
+        const workshop = node('import-workshop');
+        if (benchScrollPending && workshop
+            && workshop.getAttribute('aria-busy') !== 'true'
+            && workshop.querySelector('[data-confirm-import]')) {
+          benchScrollPending = false;
+          const stage = doc.querySelector?.('#tab-explorer .candidate-stage');
+          if (stage) stage.scrollTop = 0;
+          const host = tab();
+          if (host) host.scrollTop = 0;
+          workshop.scrollIntoView?.({ block: 'start' });
+        }
+        benchWasOpen = bench;
+        // The routing controller makes the whole candidate area inert on a
+        // route without a seed search. The doors live in that area now, so
+        // while they are on screen it has to take pointer and keyboard again.
+        const foundry = node('create-foundry');
+        if (foundry && show && foundry.inert) {
+          foundry.inert = false;
+          foundry.setAttribute('aria-hidden', 'false');
+        }
+        for (const card of doors.querySelectorAll('.create-door')) {
+          const kind = card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
+          card.classList.toggle('is-route', kind === path || kind === doorsSummoned);
+        }
+      }
+
+      function openDoor(kind, options = {}) {
+        doorsSummoned = kind;
+        syncDoors();
+        // Re-activating the tab already on screen repaints the whole sheet.
+        if (!node('tab-explorer')?.classList.contains('active')) {
+          context.switchTab?.('explorer');
+        }
+        const target = kind === 'draw' ? node('btn-draw-world') : node('heightfield-drop');
+        win.requestAnimationFrame?.(() => {
+          target?.scrollIntoView?.({ block: 'center' });
+          if (options.focus !== false) target?.focus?.({ preventScroll: true });
+        });
+      }
+
+      /* The routing controller asks before it leaves for a next action. The
+         settings sheet used to hold both doors; they are in the stage now,
+         so those two actions stay on this sheet. */
+      function claimNextAction(next) {
+        const kind = DOOR_ELEMENTS[next?.element];
+        if (!kind || next?.tab !== 'settings') return false;
+        openDoor(kind);
+        return true;
+      }
+
+      /* Deep Time: the one action goes where the eye lands ----------------- */
+      function placeDeepTimeRun() {
+        const controls = doc.querySelector?.('#tab-history .history-controls');
+        const head = controls?.querySelector(':scope > .side-head');
+        const run = node('btn-run-history');
+        const status = node('history-run-status');
+        if (!controls || !head || !run) return;
+        const block = element('div', 'history-run-block');
+        block.append(run);
+        if (status) block.append(status);
+        head.insertAdjacentElement('afterend', block);
+      }
+
+      /* Brief folds --------------------------------------------------------- */
+      function readFolds() {
+        try {
+          const raw = storage?.getItem?.(FOLD_KEY);
+          const value = raw ? JSON.parse(raw) : null;
+          return value && typeof value === 'object' ? value : {};
+        } catch (_error) { return {}; }
+      }
+
+      function writeFolds(folds) {
+        try { storage?.setItem?.(FOLD_KEY, JSON.stringify(folds)); }
+        catch (_error) { /* private browsing: folds still work this session */ }
+      }
+
+      /* Each numbered step becomes a fold whose summary is the step's own
+         head. Everything between one head and the next moves inside. A
+         fold's state is remembered; all open is the default, so nothing an
+         author or a test reaches by id goes missing. */
+      function foldBriefSteps() {
+        const panel = doc.querySelector?.('#tab-explorer .brief-panel');
+        if (!panel) return;
+        const heads = [...panel.querySelectorAll(':scope > .brief-section-head')];
+        if (!heads.length) return;
+        const folds = readFolds();
+        heads.forEach((head, index) => {
+          const fold = element('details', 'brief-fold');
+          const key = `step-${index + 1}`;
+          fold.dataset.briefFold = key;
+          fold.open = folds[key] !== false;
+          const summary = element('summary', 'brief-fold-summary');
+          const next = heads[index + 1] || null;
+          const members = [];
+          let cursor = head.nextElementSibling;
+          while (cursor && cursor !== next) {
+            members.push(cursor);
+            cursor = cursor.nextElementSibling;
+          }
+          panel.insertBefore(fold, head);
+          summary.appendChild(head);
+          fold.appendChild(summary);
+          const body = element('div', 'brief-fold-body');
+          for (const member of members) body.appendChild(member);
+          fold.appendChild(body);
+          listen(fold, 'toggle', () => {
+            const state = readFolds();
+            state[key] = fold.open;
+            writeFolds(state);
+          });
+        });
+      }
+
+      function init() {
+        if (active || !buildStrip()) return controller;
+        active = true;
+        doc.body?.classList.add('create-workspace-ready');
+        foldBriefSteps();
+        buildDoors();
+        placeDeepTimeRun();
+        syncSegments();
+        measureStrip();
+        if (win.MutationObserver) {
+          observer = new win.MutationObserver(syncSegments);
+          observer.observe(tab(), {
+            attributes: true,
+            attributeFilter: [
+              'data-create-route-state', 'data-create-path', 'data-create-purpose'],
+          });
+        }
+        if (win.ResizeObserver) {
+          stripObserver = new win.ResizeObserver(measureStrip);
+          stripObserver.observe(node('create-contract'));
+        }
+        listen(win, 'resize', measureStrip);
+        return controller;
+      }
+
+      function dispose() {
+        for (const entry of listeners.splice(0).reverse()) {
+          entry.target.removeEventListener?.(
+            entry.type, entry.handler, entry.options);
+        }
+        endSwitch();
+        observer?.disconnect?.();
+        observer = null;
+        stripObserver?.disconnect?.();
+        stripObserver = null;
+        workshopObserver?.disconnect?.();
+        workshopObserver = null;
+        doc.body?.classList.remove('create-workspace-ready');
+        active = false;
+      }
+
+      const controller = Object.freeze({
+        init,
+        dispose,
+        chooseSegment,
+        syncSegments,
+        openDoor,
+        claimNextAction,
+        isInitialized: () => active,
+      });
+      return controller;
+    }
+
+    return { create, SEGMENTS, FOLD_KEY, DOOR_ELEMENTS };
+  }));
+
+if (typeof document !== 'undefined') {
+  const start = () => {
+    let storage = null;
+    try { storage = window.localStorage; }
+    catch (_error) { /* an opaque origin: folds still work for the session */ }
+    const controller = globalThis.AtlasCreateWorkspace.create({
+      document,
+      window,
+      storage,
+      switchTab: id => globalThis.switchTab?.(id),
+    });
+    globalThis.AtlasCreateWorkspaceController = controller;
+    controller.init();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+}

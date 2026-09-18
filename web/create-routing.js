@@ -283,6 +283,8 @@
         if (!options.silent && resolved.next_action) {
           const next = resolved.next_action;
           defer(() => {
+            // A shell that hosts the next action on this sheet keeps it here.
+            if (context.claimCreateNextAction?.(next, resolved) === true) return;
             context.switchTab?.(next.tab);
             context.revealControl?.(next.element);
           }, 0);

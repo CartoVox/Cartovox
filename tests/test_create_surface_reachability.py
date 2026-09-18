@@ -131,11 +131,8 @@ BRIEF = {
 
     # --- always on screen once a route resolves ---------------------------
     "create-route-change": PERSISTENT,
-    "btn-create-draw-world": PERSISTENT,
-    "btn-create-resume-tracing": PERSISTENT,
     "create-route-why": PERSISTENT,
     "brief-domestication-hearths": PERSISTENT,
-    "capability-task:import_map": PERSISTENT,
     "header-preset-select": PERSISTENT,
     "header-seed-input": PERSISTENT,
     "btn-quick-preview": PERSISTENT,
@@ -842,11 +839,19 @@ def test_the_world_option_sits_with_the_world_not_the_route():
             "!surface.domestication.visible") in surface[:240]
 
 
-def test_the_import_link_stays_on_the_route_bar():
-    """It is a route alternative — the one thing on that bar that is."""
+def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
+    """Import is a route alternative, and the strip names it as one.
+
+    The route bar used to carry a sentence with a link that left for the
+    settings sheet; the same door is now a segment beside Generate and Draw,
+    and the existing-map card it opens sits on the Create sheet itself.
+    """
+    shell = (ROOT / "web" / "create-workspace.js").read_text(encoding="utf-8")
+    assert "id: 'import'" in shell
+    assert "'terrain-heightfield-file': 'import'" in shell
     route = INDEX[INDEX.index('<div id="create-route"'):
                   INDEX.index('<div id="creation-checklist"')]
-    assert 'data-capability-task="import_map"' in route
+    assert 'data-capability-task="import_map"' not in route
 
 
 def test_the_shortlist_filters_open_from_the_row_above_them():

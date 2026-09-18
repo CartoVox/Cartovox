@@ -226,6 +226,12 @@ body.world-workspace-ready #app #tab-studio .workbench-close {
   cursor: pointer;
 }
 
+body.world-workspace-ready #app #tab-studio .workbench-close .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.8;
+}
+
 body.world-workspace-ready #app #tab-studio .workbench-close:hover,
 body.world-workspace-ready #app #tab-studio .workbench-close:focus-visible {
   color: var(--dock-ink);

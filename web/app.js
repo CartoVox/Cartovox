@@ -690,8 +690,20 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   clearTimeout: timer => window.clearTimeout(timer),
   renderAdvanced: () => advancedSettingsDomain.renderSettings(),
   updateOverrideCount: () => advancedSettingsDomain.updateOverrideCount(),
-  openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
+  openAdvanced: () => {
+    if (!openImportBench()) document.getElementById('btn-advanced-settings')?.click();
+  },
 });
+
+/* The map review bench used to be a panel of the Advanced settings sheet.
+   When the Create shell hosts it on the Create sheet, "open the bench" means
+   that sheet; the shell shows the doors around it. */
+function openImportBench() {
+  const workshop = document.getElementById('import-workshop');
+  if (!workshop?.closest('#tab-explorer')) return false;
+  switchTab('explorer');
+  return true;
+}
 
 const importViewerDomain = window.AtlasImportViewer.create({
   document,
@@ -723,10 +735,13 @@ const worldCanvasDomain = window.AtlasWorldCanvas.create({
 });
 
 const importWorkshopDomain = window.AtlasImportWorkshop.create({
-  openAdvanced: () => document.getElementById('btn-advanced-settings')?.click(),
+  openAdvanced: () => {
+    if (!openImportBench()) document.getElementById('btn-advanced-settings')?.click();
+  },
   continueToCreate: () => switchTab('explorer'),
   // Which of the Advanced settings workspace's two panels is on screen.
   showMapReview: () => {
+    if (openImportBench()) return;
     setSettingsViewsAvailable(true);
     setSettingsView('import');
   },
@@ -774,6 +789,8 @@ const createRoutingDomain = window.AtlasCreateRouting.create({
   loadCreationChecklist,
   switchTab,
   revealControl,
+  claimCreateNextAction: (next, resolved) =>
+    window.AtlasCreateWorkspaceController?.claimNextAction?.(next, resolved) === true,
 });
 
 const creationChecklistDomain = window.AtlasCreationChecklist.create({
@@ -4016,6 +4033,19 @@ function renderCreateRoute() {
 async function applyCreateRoute(options = {}) {
   return createRoutingDomain.applyCreateRoute(options);
 }
+
+/* Set the route in one step, without asking its questions again.
+
+   The Create strip's segments already know the answer, and driving the
+   chooser's own buttons made it re-render its cards for the frames between
+   the click and the server's reply. */
+window.atlasSetCreateRoute = (path, purpose) => {
+  if (!path) return null;
+  createRoute.path = String(path);
+  createRoute.purpose = purpose == null ? null : String(purpose);
+  createRoute.stage = 'path';
+  return createRoutingDomain.applyCreateRoute();
+};
 
 // Take the author to a control, not to the tab that contains it.
 //

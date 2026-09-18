@@ -12,7 +12,10 @@
     // `home` remains the internal key so existing layout preferences and
     // data-open-workspace routes continue to reopen the same saved surface.
     home: { label: 'Library', defaultTab: 'archive' },
-    create: { label: 'Create', defaultTab: 'explorer' },
+    // Create resumes the section it was on within a session, but a fresh
+    // start opens on the Brief: Deep Time, Compare and Advanced settings are
+    // stops on the way, not where an author returns to begin.
+    create: { label: 'Create', defaultTab: 'explorer', sessionOnly: true },
     world: { label: 'World', defaultTab: 'studio' },
     write: { label: 'Write', defaultTab: 'dossier' },
   });
@@ -136,12 +139,18 @@
         ([key, value]) => typeof value === 'string'
           // `__last` is the reserved destination key, not a workspace-to-tab
           // pair, so it has to survive a filter that only knows about pairs.
-          && (WORKSPACES[key] || (key === '__last' && WORKSPACES[value]))));
+          && (WORKSPACES[key] || (key === '__last' && WORKSPACES[value]))
+          // A session-only workspace starts fresh, whatever an older build saved.
+          && !WORKSPACES[key]?.sessionOnly));
     } catch (_error) { return {}; }
   }
 
   function writeWorkspaceTabState() {
-    try { localStorage.setItem(WORKSPACE_TAB_STORE, JSON.stringify(workspaceTabs)); }
+    // A session-only workspace keeps its section in memory for this run
+    // and is never written, so the next start opens on its default.
+    const persisted = Object.fromEntries(Object.entries(workspaceTabs)
+      .filter(([key]) => !WORKSPACES[key]?.sessionOnly));
+    try { localStorage.setItem(WORKSPACE_TAB_STORE, JSON.stringify(persisted)); }
     catch (_error) { /* Remembering a section is optional in private browsing. */ }
   }
 
@@ -295,10 +304,12 @@
   function openBlankCanvas() {
     openTab('explorer');
     window.setTimeout(() => {
+      const draw = document.getElementById('btn-draw-world');
+      // The Create shell hosts the canvas door on its own sheet; the hop
+      // through Advanced settings was only ever to reach the button.
+      if (draw?.closest('#tab-explorer')) { draw.click(); return; }
       document.getElementById('btn-advanced-settings')?.click();
-      window.setTimeout(() => {
-        document.getElementById('btn-draw-world')?.click();
-      }, 40);
+      window.setTimeout(() => draw?.click(), 40);
     }, 0);
   }
 

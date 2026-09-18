@@ -11,7 +11,7 @@ pytestmark = pytest.mark.e2e
 def open_create(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page = atlas_page.page
-    if not page.locator('#btn-create-draw-world').is_visible():
+    if page.locator('#create-start').is_visible():
         page.get_by_role('button', name='Generate a new world').click()
         page.get_by_role('button', name='Writing and world building').click()
     return page
@@ -19,7 +19,7 @@ def open_create(atlas_page):
 
 def test_drawing_strength_scrolls_into_reach(atlas_page, tmp_path):
     page = open_create(atlas_page)
-    page.locator('#btn-create-draw-world').click()
+    page.locator('.create-route-segment[data-create-path="draw"]').click(); page.locator('#btn-draw-world').click()
     for group in ('land', 'relief', 'water'):
         page.locator('#world-canvas-rail-' + group).click()
         strength = page.locator('#world-canvas-strength')
@@ -97,7 +97,7 @@ def test_candidate_more_menu_is_clickable_inside_card(atlas_page, tmp_path):
 
 def test_drawing_save_formats_download(atlas_page):
     page = open_create(atlas_page)
-    page.locator('#btn-create-draw-world').click()
+    page.locator('.create-route-segment[data-create-path="draw"]').click(); page.locator('#btn-draw-world').click()
     for kind in ('geojson', 'stl', 'obj'):
         page.locator('#world-canvas-save-format').select_option(kind)
         with page.expect_download() as pending:

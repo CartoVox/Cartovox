@@ -207,6 +207,7 @@
        workbench, and a stable canvas. Loaded after the legacy map chrome so
        it can re-home those controls without changing their controllers. -->
   <link rel="stylesheet" href="/world-workspace.css">
+  <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/manuscript-design.css">
   <link rel="stylesheet" href="/manuscript-insights.css">
   <link rel="stylesheet" href="/manuscript-scenes.css">
@@ -261,6 +262,7 @@
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     <symbol id="i-remove-tab" viewBox="0 0 24 24"><path d="M4 6.5h6l2 2h8v10H4z"/><path d="M8 13.5h8"/></symbol>
   </svg>
 
@@ -1116,17 +1118,6 @@
           ><span id="checklist-progress-chip">Setup guide</span></button>
           <button type="button" id="create-route-change"
                   class="btn btn-ghost btn-sm">Change</button>
-          <p class="capability-crosslink" data-capability-crosslink="create">
-            Already have geography?
-            <button type="button" class="text-btn"
-                    data-capability-task="import_map">Bring in an existing map</button>
-            or
-            <button type="button" class="text-btn" id="btn-create-draw-world"
-                    data-open-draw>draw your own</button>
-            instead of searching seeds.
-            <button type="button" class="text-btn" id="btn-create-resume-tracing"
-                    data-open-tracing-drafts>Resume tracing</button>
-          </p>
         </div>
 
           <div class="create-toolbar" aria-label="World generation setup">
@@ -2233,7 +2224,7 @@
                 <span>Sculpt terrain</span>
                 <span id="pending-edits-count" class="badge badge-accent" style="display:none;"></span>
                 <button id="btn-close-sculptor" class="icon-btn workbench-close" type="button"
-                        aria-label="Close the Sculptor">×</button>
+                        aria-label="Close the Sculptor"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
               <div class="sculptor-body">
                 <ol class="sculpt-workflow" aria-label="Terrain sculpting workflow">
@@ -2478,7 +2469,7 @@
                 <span>Render Studio</span>
                 <span id="render-studio-badge" class="badge">whole-world layered export</span>
                 <button id="btn-close-render-studio" class="icon-btn workbench-close" type="button"
-                        aria-label="Close Render Studio">×</button>
+                        aria-label="Close Render Studio"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 <!-- The measurement stays visible at all times: it is the claim
                      that this drawing is not a higher-resolution simulation, and
                      it is not the author's to switch off. The paragraph that
@@ -6083,6 +6074,7 @@
   <script src="map-hover-reading.js" defer></script>
   <script src="map-dock.js" defer></script>
   <script src="world-workspace.js" defer></script>
+  <script src="create-workspace.js" defer></script>
   <script src="map-instruments.js" defer></script>
 </body>
 </html>

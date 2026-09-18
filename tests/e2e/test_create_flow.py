@@ -218,7 +218,7 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page.get_by_role('button', name='Generate a new world').click()
     page.get_by_role('button', name='Writing and world building').click()
-    page.get_by_role('button', name='Bring in an existing map', exact=True).click()
+    page.locator('.create-route-segment[data-create-path="import"]').click()
     source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
     page.locator('[data-confirm-import]').wait_for(timeout=30_000)
@@ -258,7 +258,7 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page.get_by_role('button', name='Generate a new world').click()
     page.get_by_role('button', name='Writing and world building').click()
-    page.get_by_role('button', name='Bring in an existing map', exact=True).click()
+    page.locator('.create-route-segment[data-create-path="import"]').click()
     source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'
     page.locator('#terrain-heightfield-file').set_input_files(source)
     page.locator('[data-confirm-import]').wait_for(timeout=30_000)
