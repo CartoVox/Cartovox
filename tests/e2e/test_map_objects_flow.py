@@ -89,7 +89,7 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     svg=ET.parse(path.parent/manifest['object_svg'])
     assert len(svg.findall('.//{http://www.w3.org/2000/svg}g[@id]'))==2
     # Capture the actual interactive editor at each supported viewport.
-    page.locator('#btn-open-render').click()
+    atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():
         open_object_panel(page)
     artifact=Path('out/test-artifacts/map-objects')/atlas_page.viewport['name']

@@ -86,7 +86,7 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
         backed = json.loads(archive.read('project/map_documents/map-composition.json'))
         assert backed['name'] == 'Ready for backup'
         assert f'project/map_documents/map-{copy_id}.json' in archive.namelist()
-    page.locator('#btn-open-render').click()
+    atlas_page.open_world_tool('#btn-open-render')
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     output = Path('out/test-artifacts/map-documents') / atlas_page.viewport['name']
     output.mkdir(parents=True, exist_ok=True)

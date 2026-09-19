@@ -98,6 +98,6 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     svg=(manifest_path.parent/'objects.svg').read_text()
     assert 'mask-'+target in svg and 'erase-'+eraser in svg and 'feGaussianBlur' in svg
     artifact=Path('out/test-artifacts/map-paint')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
-    page.locator('#btn-open-render').click()
+    atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))

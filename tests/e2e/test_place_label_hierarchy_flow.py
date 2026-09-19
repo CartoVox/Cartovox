@@ -10,7 +10,7 @@ def open_render(atlas_page):
     atlas_page.open_fixture_world()
     page = atlas_page.page
     if not page.locator('#render-studio').evaluate('element => element.open'):
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
     page.locator('#render-recipe option[value="physical"]').wait_for(state='attached')
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     return page

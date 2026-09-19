@@ -578,3 +578,31 @@ class ClientTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DockToolTests(unittest.TestCase):
+    """The World shell moved the map instruments behind the dock's Tools
+    menu. The browser suite has to know which ones, or a test clicks a hidden
+    button and reports a timeout instead of a moved control -- which is how a
+    fifth of that suite came to be red."""
+
+    def test_the_browser_suite_knows_which_tools_the_dock_owns(self):
+        import re
+
+        shell = (WEB / "world-workspace.js").read_text(encoding="utf-8")
+        block = shell[shell.index("tools: Object.freeze(["):]
+        block = block[:block.index("]")]
+        owned = tuple(re.findall(r"'([a-z0-9-]+)'", block))
+        self.assertTrue(owned, "the shell no longer declares its tools")
+
+        conftest = (Path(__file__).resolve().parent / "e2e" / "conftest.py"
+                    ).read_text(encoding="utf-8")
+        listed = conftest[conftest.index("DOCK_TOOLS = ("):]
+        listed = tuple(re.findall(r'"([a-z0-9-]+)"', listed[:listed.index(")")]))
+        self.assertEqual(set(owned), set(listed),
+                         "the dock adopted a control the browser suite still "
+                         "expects to find where it used to be")
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        for control in owned:
+            self.assertIn(f'id="{control}"', markup,
+                          f"the dock adopts #{control}, which does not exist")

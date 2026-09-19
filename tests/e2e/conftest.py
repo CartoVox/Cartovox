@@ -110,6 +110,67 @@ class AtlasBrowserPage:
         self.page.locator("#world-dashboard .eyebrow").filter(
             has_text="Active r0001").wait_for(state="attached")
 
+    #: The map instruments the World shell moves into the dock's Tools menu.
+    #: They are still the same buttons with the same ids -- the shell adopts
+    #: the originals rather than making copies -- but they are behind a menu
+    #: now, so a test that clicks one where it used to live clicks nothing.
+    #: Kept beside `world-workspace.js`'s own list, which a test compares
+    #: this against so the two cannot drift apart unnoticed.
+    DOCK_TOOLS = (
+        "btn-map-measure", "btn-lore-overlay", "btn-climate-explain",
+        "btn-region-lens", "btn-report-map", "btn-turn-world",
+        "btn-open-voxels", "btn-open-sculptor", "btn-open-render",
+        "btn-climate-lab", "btn-weather-year", "btn-director-audit",
+        "btn-erosion-lab", "btn-planet-advisor",
+    )
+
+    def open_world_tool(self, selector: str):
+        """Reach a map instrument the way an author does.
+
+        The World shell keeps these behind the dock's Tools menu. Clicking
+        the button where it used to sit is not a shortcut to the same thing;
+        it is a click on a hidden element, which is why a fifth of the
+        browser suite timed out after the shell shipped.
+        """
+        name = selector.lstrip("#")
+        button = self.page.locator(f"#{name}")
+        if not button.is_visible():
+            assert name in self.DOCK_TOOLS, (
+                f"#{name} is not visible and the dock does not own it, so "
+                "this is a real fault rather than a moved control")
+            self.page.locator("#map-tools-menu > summary").click()
+            button.wait_for(state="visible")
+        button.click()
+        return button
+
+    def open_world_panel(self):
+        """Open the World drawer, where the dashboard and its actions live.
+
+        The map-first shell opens on the map with this drawer collapsed, so
+        everything on the dashboard -- checkpoints, revisions, the brief --
+        is present but not reachable until an author asks for it.
+        """
+        layout = self.page.locator("#tab-studio .studio-layout")
+        if "world-panel-collapsed" in (layout.get_attribute("class") or ""):
+            self.page.locator(
+                '.world-task-button[data-world-task="world"]').click()
+        self.page.locator("#world-context-panel").wait_for(state="visible")
+        return self.page.locator("#world-dashboard")
+
+    def open_map_library(self):
+        """Open the Maps drawer that holds the map library.
+
+        Its own toggle is inside the drawer, so a test that reaches for the
+        toggle when the drawer is shut is reaching for something as hidden as
+        the thing it wants to reveal. The rail button is the way in.
+        """
+        library = self.page.locator("#generated-map-library")
+        if "is-panel-collapsed" in (library.get_attribute("class") or ""):
+            self.page.locator(
+                '.world-task-button[data-world-task="maps"]').click()
+        library.wait_for(state="visible")
+        return library
+
     def open_workspace(self, name: str, tab_id: str) -> None:
         self.page.locator(
             f'.workspace-btn[data-workspace="{name}"]').click()

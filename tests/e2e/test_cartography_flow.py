@@ -11,7 +11,7 @@ def _open_render(atlas_page):
     atlas_page.open_fixture_world()
     page = atlas_page.page
     if not page.locator('#render-studio').evaluate('element => element.open'):
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
     page.locator('#render-recipe option[value="political"]').wait_for(state='attached')
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     return page
@@ -80,7 +80,7 @@ def test_cartography_recipe_roundtrip_and_export(atlas_page, tmp_path):
     artifact = Path('out/test-artifacts/cartography') / atlas_page.viewport['name']
     artifact.mkdir(parents=True, exist_ok=True)
     if not page.locator('#render-studio').evaluate('element => element.open'):
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
     page.locator('#render-studio').screenshot(path=str(artifact / 'controls.png'))
 
 
@@ -163,7 +163,7 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
     saved = {}
     for recipe in ('landmass', 'blueprint', 'blueprint'):
         if not page.locator('#render-studio').evaluate('element => element.open'):
-            page.locator('#btn-open-render').click()
+            atlas_page.open_world_tool('#btn-open-render')
         page.locator('#render-recipe').select_option(recipe)
         page.locator('#render-resolution').select_option('1k')
         page.locator('#btn-render-bundle').click()
@@ -182,7 +182,7 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
     assert len(set(saved.values())) == 2  # two styles, one repeated unchanged
 
     if not page.locator('#render-studio').evaluate('element => element.open'):
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
     page.locator('#btn-map-document-save').click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
     atlas_page.reload()
@@ -200,7 +200,7 @@ def test_repeated_renders_remain_listed_viewable_and_downloadable(atlas_page):
         row.get_by_role('button', name='View', exact=True).click()
         # Each saved render opens its own image on the map stage.
         page.wait_for_function('(name) => [...document.images].some(image => image.src.includes("render-studio/view?name=" + name) && image.naturalWidth === 1024)', arg=name)
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
 
 
 def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
@@ -268,7 +268,7 @@ def test_individual_place_label_edits_roundtrip_and_reset(atlas_page, tmp_path):
     foreign = json.loads(path.read_text())
     foreign['settings']['appearance']['label_edits']['world'] = 'different-world'
     if not page.locator('#render-studio').evaluate('element => element.open'):
-        page.locator('#btn-open-render').click()
+        atlas_page.open_world_tool('#btn-open-render')
     page.locator('#render-import-recipe').set_input_files({'name':'foreign.json','mimeType':'application/json','buffer':json.dumps(foreign).encode()})
     page.locator('#render-place-status').get_by_text('1 place label edits were ignored', exact=False).wait_for()
     assert page.locator('#render-place-text').input_value() == original

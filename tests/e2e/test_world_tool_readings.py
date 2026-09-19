@@ -26,7 +26,7 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
     weather = page.locator("#btn-weather-year")
     assert weather.is_visible()
     assert weather.evaluate("el => getComputedStyle(el, '::before').maskImage") != "none"
-    page.locator("#btn-director-audit").click()
+    atlas_page.open_world_tool('#btn-director-audit')
     overview = page.locator("#director-world-tectonics")
     overview.get_by_text("Recorded when this world was generated.", exact=True).wait_for()
     assert "ridge" in overview.inner_text()

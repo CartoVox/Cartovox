@@ -19,9 +19,7 @@ def test_geological_survey_controls_and_download(atlas_page, tmp_path):
     atlas_page.open_fixture_world()
     button = page.locator('[data-layer="geological_survey"]')
     if not button.is_visible():
-        toggle = page.locator("#btn-toggle-map-library")
-        if toggle.get_attribute("aria-expanded") == "false":
-            toggle.click()
+        atlas_page.open_map_library()
         page.locator('[data-map-group="terrain"]').click()
     button.click()
     page.wait_for_function("""() => {

@@ -53,6 +53,9 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
             body="simulated malformed response",
         ),
     )
+    # The dashboard lives in the World drawer, which the map-first shell
+    # keeps collapsed until an author opens it.
+    atlas_page.open_world_panel()
     page.get_by_role("button", name="Create named checkpoint").click()
     page.locator("#text-input-value").fill("Notice recovery check")
     page.get_by_role("button", name="Create checkpoint", exact=True).click()
@@ -75,7 +78,8 @@ def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
     assert "Reset every app setting" in confirmation.locator(
         "#text-input-title").inner_text()
     description = confirmation.locator("#text-input-description").inner_text()
-    assert "worlds, maps, lore, revisions and project backups" in description
+    # The copy says "saved history" now; the promise is the same one.
+    assert "worlds, maps, lore, saved history and project backups" in description
     assert confirmation.get_by_role(
         "button", name="Reset app settings", exact=True).is_visible()
     assert settings.get_attribute("inert") is not None

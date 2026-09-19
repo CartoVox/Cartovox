@@ -86,6 +86,6 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     svg=ET.parse(manifest_path.parent/'objects.svg')
     assert svg.find('.//{http://www.w3.org/2000/svg}path').get('d').count('C')==3
     artifact=Path('out/test-artifacts/map-curves')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
-    page.locator('#btn-open-render').click()
+    atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))

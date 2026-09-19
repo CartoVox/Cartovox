@@ -76,7 +76,7 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     assert {"roads", "sea_lanes", "borders", "contours"} <= set(
         manifest["composite_order"])
 
-    page.locator("#btn-open-render").click()
+    atlas_page.open_world_tool('#btn-open-render')
     page.locator("#render-recipe-name").wait_for(state="visible")
     page.locator("#render-recipe-name").fill("Reviewed coastal brief")
     with page.expect_download() as download:

@@ -161,33 +161,6 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         "aria-expanded") == "false"
 
 
-def _summon_tool(page, selector):
-    """Click an original tool through the dock's Tools menu that owns it."""
-    button = page.locator(selector)
-    if not button.is_visible():
-        task = {
-            "#btn-map-measure": "tools",
-            "#btn-lore-overlay": "tools",
-            "#btn-climate-explain": "tools",
-            "#btn-region-lens": "tools",
-            "#btn-report-map": "tools",
-            "#btn-turn-world": "tools",
-            "#btn-open-voxels": "tools",
-            "#btn-open-sculptor": "tools",
-            "#btn-open-render": "tools",
-            "#btn-climate-lab": "tools",
-            "#btn-weather-year": "tools",
-            "#btn-director-audit": "tools",
-            "#btn-erosion-lab": "tools",
-            "#btn-planet-advisor": "tools",
-        }.get(selector)
-        assert task == "tools", f"{selector} has no dock home"
-        page.locator("#map-tools-menu > summary").click()
-        button.wait_for(state="visible")
-    button.click()
-    return button
-
-
 def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -207,14 +180,14 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     # Labs are owned by app.js but discovered by the dashboard shell. Their
     # cancelable panel-claim event must cross that boundary without adding a
     # new window global.
-    _summon_tool(page, "#btn-climate-lab")
+    atlas_page.open_world_tool("#btn-climate-lab")
     page.locator("#climate-lab-panel").wait_for(state="visible")
     assert not library.is_visible()
     page.locator("#btn-close-climate-lab").click()
     maps_task.click()
     assert library.is_visible()
 
-    _summon_tool(page, "#btn-open-render")
+    atlas_page.open_world_tool("#btn-open-render")
     assert not library.is_visible()
     assert page.locator("#render-studio").evaluate("element => element.open")
     maps_task.click()
@@ -223,12 +196,12 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
 
     # Measurement is deliberately active so the test proves Focus is a
     # presentation mode, not a destructive reset of map-tool state.
-    measure = _summon_tool(page, "#btn-map-measure")
+    measure = atlas_page.open_world_tool("#btn-map-measure")
     assert measure.get_attribute("aria-pressed") == "true"
     page.locator("#map-measure-panel").wait_for(state="visible")
     assert not library.is_visible()
 
-    focus = _summon_tool(page, "#btn-focus-map")
+    focus = atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "true"
     assert focus.text_content().strip() == "Restore workspace"
     assert not page.locator("#world-context-panel").is_visible()
@@ -239,7 +212,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     assert map_stage.evaluate(
         "element => element.style.transform") == focused_transform
 
-    _summon_tool(page, "#btn-focus-map")
+    atlas_page.open_world_tool("#btn-focus-map")
     assert focus.get_attribute("aria-pressed") == "false"
     assert focus.text_content().strip() == "Focus map"
     assert not page.locator("#world-context-panel").is_visible()
@@ -264,7 +237,7 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
 
-    focus = _summon_tool(page, "#btn-focus-map")
+    focus = atlas_page.open_world_tool("#btn-focus-map")
     assert focus.text_content().strip() == "Restore workspace"
     assert page.evaluate(
         "localStorage.getItem('cartovox.worldMapFocused')") == "true"
@@ -291,7 +264,7 @@ def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
 
     # A safe, user-chosen workbench arrangement survives a reload through the
     # same preferences record used by the existing collapse controls.
-    _summon_tool(page, "#btn-open-render")
+    atlas_page.open_world_tool("#btn-open-render")
     assert page.locator("#render-studio").evaluate("element => element.open")
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")

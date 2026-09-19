@@ -108,7 +108,7 @@ def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
     page=atlas_page.page
     atlas_page.open_fixture_world()
     page.get_by_text('Tools',exact=True).click()
-    page.locator('#btn-region-lens').click()
+    atlas_page.open_world_tool('#btn-region-lens')
     held=[]
     page.route('**/region?*',lambda route:held.append(route))
     page.get_by_role('img',name='Physical relief map for the active world',exact=True).click()

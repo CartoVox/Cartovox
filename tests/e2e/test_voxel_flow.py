@@ -16,7 +16,7 @@ def ready(page):
 def test_voxel_exploration_layers_region_export_and_reopen(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     page.locator('#voxel-surface').select_option('voxel')
     ready(page)
@@ -58,8 +58,12 @@ def test_voxel_exploration_layers_region_export_and_reopen(atlas_page, tmp_path)
     page.screenshot(path=str(artifact / f"viewer-{atlas_page.viewport['name']}.png"))
     page.locator('#voxel-close').click()
     expect(page.locator('#voxel-dialog')).not_to_be_visible()
-    expect(page.locator('#btn-open-voxels')).to_be_focused()
-    page.locator('#btn-open-voxels').click()
+    # Focus comes back to the Tools trigger, not to the button inside it:
+    # the shell moved that button into a menu which closes behind the choice,
+    # so returning focus there would leave a keyboard author on a hidden
+    # control with no way back to the tool they had just used.
+    expect(page.locator('#map-tools-menu > summary')).to_be_focused()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     canvas.focus()
     page.keyboard.press('ArrowLeft')
@@ -72,7 +76,7 @@ def test_voxel_exploration_layers_region_export_and_reopen(atlas_page, tmp_path)
 def test_voxel_worker_rebuild_and_close_cannot_install_stale_result(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     page.locator('#voxel-detail').select_option('256')
     ready(page)
@@ -96,7 +100,7 @@ def test_voxel_worker_rebuild_and_close_cannot_install_stale_result(atlas_page):
 def test_voxel_keyboard_inspection_and_graphics_recovery(atlas_page, surface):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     page.locator('#voxel-surface').select_option(surface)
     ready(page)
@@ -128,7 +132,7 @@ def test_voxel_invalid_response_is_recoverable(atlas_page):
         route.fulfill(json={'schema_version': 1, 'world_id': 'world_professionalization',
                             'active_revision': 'r0001'})
     page.route('**/voxels?*', incomplete)
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     expect(page.locator('#voxel-status')).to_contain_text('Invalid voxel grid')
     expect(page.locator('#voxel-export')).to_be_disabled()
     page.unroute('**/voxels?*', incomplete)
@@ -140,7 +144,7 @@ def test_voxel_invalid_response_is_recoverable(atlas_page):
 def test_planet_navigation_region_and_presentation_controls(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     expect(page.locator('#voxel-surface')).to_have_value('smooth')
     page.locator('#voxel-surface').select_option('planet')
@@ -225,7 +229,7 @@ def test_surface_switches_release_gpu_resources_and_preserve_detail(atlas_page):
         return r;
       };
     }''')
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     page.locator('#voxel-detail').select_option('2048')
     ready(page)
@@ -259,7 +263,7 @@ def test_terrain_without_worker_or_derivatives_remains_usable(atlas_page):
         return r;
       };
     }''')
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     for surface in ['voxel', 'planet']:
         page.locator('#voxel-surface').select_option(surface)
@@ -270,7 +274,7 @@ def test_terrain_without_worker_or_derivatives_remains_usable(atlas_page):
 def test_high_end_presets_explain_native_resolution_and_keep_recovery(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     for surface in ['smooth', 'voxel', 'planet']:
         page.locator('#voxel-surface').select_option(surface)
@@ -308,7 +312,7 @@ def test_maximum_detail_renders_and_can_be_replaced_with_low_detail(atlas_page, 
         return r;
       };
     }''')
-    page.locator('#btn-open-voxels').click()
+    atlas_page.open_world_tool('#btn-open-voxels')
     ready(page)
     from world.voxels import voxel_data as saved_sample
     def high_detail(world_dir, **options):
