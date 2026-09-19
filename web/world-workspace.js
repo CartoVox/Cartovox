@@ -60,6 +60,8 @@
       let rail = null;
       let toolMenu = null;
       let toolList = null;
+      // Focus watchers for dialogs the dock's tools open.
+      const observers = [];
       let readoutObserver = null;
       let activeTask = null;
       let userActionRevision = 0;
@@ -234,6 +236,45 @@
         setWorldPanel(false);
       }
 
+      /* A dialog hands focus back to whatever opened it. Once the shell
+         moved these controls into the Tools menu, "whatever opened it" is a
+         button inside a menu that closed behind it -- so focus went nowhere
+         and a keyboard author was left at the top of the document with no
+         way back to the tool they had just used.
+
+         Focus belongs on the Tools trigger in that case: it is the visible
+         thing that now stands where the control used to. */
+      function restoreFocusToTools(control) {
+        const target = doc.getElementById(
+          (control.getAttribute('aria-controls') || '').split(/\s+/)[0] || '');
+        if (!target || target.tagName !== 'DIALOG') return;
+        // The `open` attribute rather than the `close` event: the event does
+        // not arrive at all in some embedded browsers -- a dialog created,
+        // shown and closed in one breath fires nothing -- and focus that
+        // depends on an event which may never come is focus that is
+        // sometimes simply lost.
+        const watcher = new win.MutationObserver(() => {
+          if (target.open) return;
+          // Not `offsetParent`: a control inside a closed <details> still
+          // reports one, and still has a box, so that test would say the
+          // hidden button is fine while focus goes to the document. Whether
+          // the menu that owns it is open is the actual question.
+          const menu = control.closest?.('details');
+          if (menu && menu.open) return;
+          // Where focus actually lands when a dialog closes varies: the
+          // document, or a control still inside the dialog that is now
+          // hidden. Both are dead ends, and "is it on something the author
+          // can see" is the question that covers them.
+          const held = doc.activeElement;
+          const reachable = held && held !== doc.body
+            && (held.checkVisibility ? held.checkVisibility() : true)
+            && !target.contains(held);
+          if (!reachable) toolMenu?.querySelector('summary')?.focus?.();
+        });
+        watcher.observe(target, { attributes: true, attributeFilter: ['open'] });
+        observers.push(watcher);
+      }
+
       function handleActionClick(event) {
         if (!event.target.closest('button, a')) return;
         // Controllers run on the original control first, and the dock closes
@@ -363,6 +404,7 @@
           if (!control) continue;
           control.classList.add('world-task-action');
           toolList.appendChild(control);
+          restoreFocusToTools(control);
         }
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
@@ -487,6 +529,7 @@
           entry.target.removeEventListener?.(
             entry.type, entry.handler, entry.options);
         }
+        for (const watcher of observers.splice(0)) watcher.disconnect?.();
         observer?.disconnect?.();
         observer = null;
         readoutObserver?.disconnect?.();

@@ -1177,9 +1177,14 @@
         if (state.open && state.mode === 'trace' && draftStore && !await draftStore.flush()) return false;
         // Closing the preview pauses even an unfinished outline. Reopening
         // the same source continues that session rather than starting over.
-        const restored = options.draft || (draftStore && state.mode === 'trace'
-          && options.mode === 'trace' && state.source?.src === options.sourceDataUrl
-          ? { ...draft(true), ...draftStore.identity() } : null);
+        const continuing = draftStore && options.mode === 'trace'
+          && (state.mode === 'trace'
+            ? state.source?.src === options.sourceDataUrl
+            : state.resumable?.source === options.sourceDataUrl);
+        const carried = state.mode === 'trace'
+          ? draft(true) : state.resumable?.draft;
+        const restored = options.draft || (continuing && carried
+          ? { ...carried, ...draftStore.identity() } : null);
         const opening = ++revision;
         const [source, preview] = await Promise.all([
           loadImage(options.sourceDataUrl), loadImage(options.previewDataUrl)]);
@@ -1283,12 +1288,23 @@
         state.selected = -1;
         state.hover = null;
         state.onTrace = null;
-        /* A closed window has no trace in progress. `draft()` reads
-           `state.mode` and `state.sourceWidth`, and leaving both set meant a
-           closed viewer still answered with a live draft -- so the draft
-           store went on believing there was something to save, and
-           `settle()` went on asking. `close()` flushes before this runs, so
-           nothing unsaved is dropped by releasing it here. */
+        /* Two things have to be true at once here, and holding only one of
+           them costs the author their outline.
+
+           A closed window has no trace *in progress*: `draft()` reads
+           `state.mode`, and leaving it on 'trace' meant a closed viewer went
+           on answering with a live draft, so the draft store believed there
+           was always something to save and `settle()` went on asking.
+
+           But reopening the same image has to continue that outline rather
+           than start a blank one, and `open()` used this same flag to decide
+           that -- so releasing the mode here quietly stopped every resume.
+           Keep what was traced beside the flag instead of inside it. */
+        if (state.mode === 'trace') {
+          const carried = draft(true);
+          state.resumable = carried
+            ? { source: state.source?.src || '', draft: carried } : null;
+        }
         state.mode = 'inspect';
         return true;
       }

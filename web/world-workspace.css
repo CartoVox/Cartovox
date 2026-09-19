@@ -346,6 +346,24 @@ body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   transform: none;
 }
 
+/* Below 900px the workspace has one scroll surface, and an inspection takes
+   the map's place instead of hovering over it. Only the two panels the
+   compact layout actually re-flows are released from the drawer treatment
+   above -- releasing all of them left the Climate Lab with no positioning of
+   its own and the globe canvas sitting on top of its close button. */
+@media (max-width: 899px) {
+  body.world-workspace-ready #app #tab-studio #map-viewport > :is(
+    #cell-inspector, #director-audit-panel
+  ) {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    z-index: auto;
+  }
+}
+
 body.world-workspace-ready #app #tab-studio #map-viewport > :is(
   #cell-inspector,
   #lore-overlay-panel,
@@ -663,6 +681,15 @@ body.world-workspace-ready #app #tab-studio :is(
   #weather-year-panel, #director-audit-panel, #erosion-lab-panel,
   #planet-advisor-panel, #editor-toolbar, #render-studio
 ) * { max-width: 100%; box-sizing: border-box; }
+
+/* One surface is meant to outgrow the drawer: the paint canvas zooms, and
+   its own viewport scrolls to follow. The clamp above is a universal
+   selector, so it caught that canvas too and zoom silently did nothing --
+   the inline width said 200% while the computed width stayed at the
+   container's. Painting detail at 1:1 only is not the tool. */
+body.world-workspace-ready #app #tab-studio #render-object-viewport > * {
+  max-width: none;
+}
 
 body.world-workspace-ready #app #tab-studio #weather-year-stage,
 body.world-workspace-ready #app #tab-studio #weather-year-stage canvas {
