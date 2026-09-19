@@ -615,8 +615,12 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
     justify-content: flex-start;
     margin-left: 0;
   }
-  body.create-workspace-ready #app #tab-explorer .create-strip-actions > #btn-open-checklist {
-    flex: 1 1 100%;
+  /* The setup guide and the door to Advanced settings share a row: two
+     secondary actions, one line, so moving Advanced settings onto the strip
+     does not cost a phone another 58px before the brief starts. */
+  body.create-workspace-ready #app #tab-explorer .create-strip-actions > #btn-open-checklist,
+  body.create-workspace-ready #app #tab-explorer .create-strip-actions > #btn-advanced-settings {
+    flex: 1 1 46%;
     justify-content: center;
   }
   body.create-workspace-ready #app #tab-explorer .create-strip-actions .create-primary-actions {

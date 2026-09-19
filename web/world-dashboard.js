@@ -696,10 +696,9 @@
           await context.applyRecipe?.(record.id);
           context.setRecipeStatus?.(`Loaded ${name}'s settings and saved them as "${record.name}".`);
         } else {
+          // syncPresetUI owns this control's value; the list holds the
+          // current shape and your recipes, not all nine shapes.
           context.syncPresetUI?.(record.preset);
-          if (elements.headerPresetSelect) {
-            elements.headerPresetSelect.value = record.preset;
-          }
           await context.loadSettingsSchema?.({ reset: true, values: overrides });
           context.syncRecipeControls?.();
           context.setRecipeStatus?.(count

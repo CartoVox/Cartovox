@@ -77,8 +77,10 @@ def test_catalog_rendering_filters_shortcuts_and_keeps_recipe_names_as_text():
         geographyIds:()=>new Set(['balanced','pangaea'])});
       controller.init();controller.init();controller.load().then(rows=>{
         process.stdout.write(JSON.stringify({rows,state,calls,
-          groups:select.children.map(group=>({label:group.label,
-            options:group.children.map(option=>({value:option.value,text:option.textContent}))})),
+          groups:select.children.map(child=>child.tag==='optgroup'
+            ?{group:child.label,options:child.children.map(option=>(
+              {value:option.value,text:option.textContent}))}
+            :{option:{value:child.value,text:child.textContent}}),
           selected:select.value,pills:pills.children.map(button=>({
             preset:button.dataset.preset,text:button.textContent,
             className:button.className})),listeners:controller.listenerCount(),
@@ -88,17 +90,18 @@ def test_catalog_rendering_filters_shortcuts_and_keeps_recipe_names_as_text():
     assert [row["id"] for row in result["rows"]] == [
         "balanced", "pangaea", "slow_rotator"]
     assert result["calls"] == {"contract": 0, "taxonomy": 1}
-    # Geographies only, and the taxonomy is loaded before the list is built.
-    # The list used to hold both families at once, so choosing "Slow Rotator"
-    # from it put a planet id where the resolver expects a geography: it 400s,
-    # no geography pill lights, and the Planet type row goes on claiming
-    # Earth-like. The planet is chosen from its own row.
+    # The shape the sheet is on, then your recipes -- and not the nine
+    # geographies, which are the pill row directly above this control.
+    #
+    # Two things were wrong before. It held both families at once, so
+    # choosing "Slow Rotator" put a planet id where the resolver expects a
+    # geography: it 400s, no geography pill lights, and the Planet type row
+    # goes on claiming Earth-like. Then it listed every geography beside the
+    # pills that already list them, which is the same choice offered twice in
+    # one panel.
     assert result["groups"] == [
-        {"label": "Geography", "options": [
-            {"value": "balanced", "text": "Balanced"},
-            {"value": "pangaea", "text": "Pangaea"},
-        ]},
-        {"label": "Your recipes", "options": [
+        {"option": {"value": "pangaea", "text": "Pangaea"}},
+        {"group": "Your recipes", "options": [
             {"value": "recipe-1", "text": "<My coast & sea>"},
         ]},
     ]
@@ -153,7 +156,10 @@ def test_pills_select_recipes_and_cancelled_changes_keep_one_action_each():
     assert before["recipes"] == ["recipe-1"]
     assert before["controls"] == 0
     assert before["status"] == []
-    assert before["contract"] == 1
+    # Twice: the pill went through sync, and loading a recipe repaints the
+    # contract line itself because the recipe controller never returns
+    # through sync -- the strip would otherwise go on naming the old shape.
+    assert before["contract"] == 2
     assert result["selected"] == "pangaea"
     assert result["calls"] == before
     assert result["state"]["activePreset"] == "pangaea"

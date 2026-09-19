@@ -1014,8 +1014,10 @@ const worldBriefDomain = window.AtlasWorldBrief.create({
     const label = (state.presets || []).find(preset => preset.id === archetype)
       ?.name || 'That shape';
     if (!await confirmPresetChange(label)) return false;
+    // syncPresetUI already rebuilds this control's own option and selects
+    // it; the list no longer carries every shape, so writing the value past
+    // it would set an option that is not there.
     syncPresetUI(archetype);
-    if (elements.headerPresetSelect) elements.headerPresetSelect.value = archetype;
     applyStarterBrief(archetype, false);
     await loadSettingsSchema({ reset: true });
     await resolvePlanetComposition();
@@ -3949,9 +3951,9 @@ document.addEventListener('DOMContentLoaded', () => {
       })) return;
       writeRecipes(readRecipes().filter(entry => entry.id !== recipe.id));
       renderPresetOptions();
-      if (elements.headerPresetSelect) {
-        elements.headerPresetSelect.value = recipe.preset;
-      }
+      // Fall back to the shape the deleted recipe was built on, through the
+      // one owner of that state rather than past it.
+      syncPresetUI(recipe.preset);
       syncRecipeControls();
       setRecipeStatus(`Deleted "${recipe.name}". Its settings are still here.`);
     });

@@ -186,9 +186,21 @@ class RecipeApplicationTests(unittest.TestCase):
         self.assertIn("no longer part of CartoVox", block)
 
     def test_choosing_a_recipe_does_not_go_down_the_preset_path(self):
+        """A recipe is applied by its own controller and returns before the
+        preset path. It still has to repaint the two places that name what
+        the sheet is working from, because that controller does not come back
+        through sync."""
         handler = _preset_fn("chooseSelect", "init")
         self.assertIn("context.applyRecipe?.(select.value)", handler)
-        self.assertIn("if (appliedRecipe) return true;", handler)
+        branch = handler[handler.index("if (appliedRecipe) {"):]
+        branch = branch[:branch.index("sync(select.value)")]
+        self.assertIn("return true;", branch)
+        self.assertIn("renderComposedName()", branch)
+        self.assertIn("context.renderContract?.()", branch)
+        # Nothing from the preset path may run before that return.
+        for forbidden in ("applyStarterBrief", "loadSettingsSchema",
+                          "setRecipeStatus"):
+            self.assertNotIn(forbidden, branch)
 
     def test_deleting_a_recipe_keeps_the_settings_on_the_sheet(self):
         block = APP[APP.index("if (btnDeleteRecipe) {"):]

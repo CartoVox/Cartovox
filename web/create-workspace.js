@@ -47,6 +47,10 @@
     const DOOR_PATHS = Object.freeze(['import', 'draw']);
     // Both doors, no route chosen: what the merged segment opens.
     const DOORS_ANY = 'any';
+    /* Things that sit after the last numbered step without being part of it:
+       the sheet's actions and its message line. They stay outside the folds,
+       and the actions move to the strip. */
+    const FOLD_EXCLUDED = '.brief-actions, #brief-messages';
     // The settings-sheet elements each door's next action used to reveal.
     const DOOR_ELEMENTS = Object.freeze({
       'terrain-heightfield-file': 'import',
@@ -269,6 +273,15 @@
         const actions = element('div', 'create-strip-actions');
         const guide = node('btn-open-checklist');
         if (guide) actions.appendChild(guide);
+        // Advanced settings is the door to the other 329 controls, and it
+        // sat at the bottom of the brief behind the last step's fold: closing
+        // "Tectonic intent" closed it too. It is a decision about this sheet,
+        // so it belongs on the line that holds this sheet's decisions.
+        const advanced = node('btn-advanced-settings');
+        if (advanced) {
+          advanced.classList.add('btn-sm');
+          actions.appendChild(advanced);
+        }
         const primary = toolbar.querySelector('.create-primary-actions');
         if (primary) actions.appendChild(primary);
         strip.appendChild(actions);
@@ -524,7 +537,11 @@
           const members = [];
           let cursor = head.nextElementSibling;
           while (cursor && cursor !== next) {
-            members.push(cursor);
+            // The sheet's own actions trail the last step without belonging
+            // to it. Swept in, folding "Tectonic intent" took Advanced
+            // settings -- 329 controls, and the door to all of them -- off
+            // the screen with it.
+            if (!cursor.matches?.(FOLD_EXCLUDED)) members.push(cursor);
             cursor = cursor.nextElementSibling;
           }
           panel.insertBefore(fold, head);

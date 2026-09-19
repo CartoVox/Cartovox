@@ -31,6 +31,9 @@
       function sync(preset) {
         state.activePreset = preset || 'balanced';
         if (elements.headerPresetSelect) {
+          // The list carries the current shape as one option rather than all
+          // nine, so that option is rebuilt whenever the shape changes.
+          renderOptions();
           elements.headerPresetSelect.value = state.activePreset;
         }
         (elements.presetPills || doc).querySelectorAll?.('.pill-btn')
@@ -50,14 +53,9 @@
       function renderComposedName() {
         const button = doc.getElementById?.('header-preset-open');
         if (!button) return;
-        const id = state.activePreset || 'balanced';
-        const recipes = context.readRecipes?.() || [];
-        const recipe = recipes.find(entry => entry.id === id);
-        const geography = recipe
-          || (state.presets || []).find(preset => preset.id === id);
         const profile = context.currentPlanetProfile?.();
         const planet = context.planetProfileName?.(profile);
-        const left = geography?.name || 'Balanced Earth-like';
+        const left = shapeName();
         button.textContent = planet ? `${left} · ${planet}` : left;
         button.title = planet
           ? `${left} land on a ${planet.toLowerCase()} planet — open Planet & `
@@ -84,21 +82,48 @@
         return known ? all.filter(preset => known.has(preset.id)) : all;
       }
 
+      /* The shape the sheet is on, as an option, so this control can still
+         hold and report it. The nine geographies are not listed: the pills
+         directly above are already the whole list, and offering the same
+         choice twice in one panel is what this control was moved out of the
+         strip to stop doing. */
+      /* The shape's own name: what the current-shape option is called. */
+      function geographyName() {
+        const id = state.activePreset || 'balanced';
+        const recipes = context.readRecipes?.() || [];
+        const named = recipes.find(entry => entry.id === id)
+          || geographies().find(preset => preset.id === id);
+        return named?.name || 'World shape';
+      }
+
+      /* What the sheet is working from, which is the recipe when one is
+         loaded. The contract line reads the selected option and would say
+         "My coast world" while the strip beside it said "Fjordland / Long
+         Coasts" -- two names for one thing, which is the disagreement this
+         control was rebuilt to end. */
+      function shapeName() {
+        const loaded = (context.readRecipes?.() || []).find(
+          entry => entry.id === elements.headerPresetSelect?.value);
+        return loaded ? loaded.name : geographyName();
+      }
+
+      /* Its plain name, with nothing added: the contract line and the change
+         confirmation both read this option's text, and a "Current ·" prefix
+         reached the sheet as "Inputs · Current · Balanced Earth-like". */
+      function currentShapeOption() {
+        const option = doc.createElement('option');
+        option.value = state.activePreset || 'balanced';
+        option.textContent = geographyName();
+        return option;
+      }
+
       function renderOptions() {
         const select = elements.headerPresetSelect;
         if (!select) return [];
         const recipes = context.readRecipes?.() || [];
         const selected = select.value;
         select.replaceChildren?.();
-        const builtIn = doc.createElement('optgroup');
-        builtIn.label = 'Geography';
-        geographies().forEach(preset => {
-          const option = doc.createElement('option');
-          option.value = preset.id;
-          option.textContent = preset.name;
-          builtIn.appendChild(option);
-        });
-        select.appendChild?.(builtIn);
+        select.appendChild?.(currentShapeOption());
         if (recipes.length) {
           const mine = doc.createElement('optgroup');
           mine.label = 'Your recipes';
@@ -196,7 +221,13 @@
         }
         const appliedRecipe = await context.applyRecipe?.(select.value);
         if (!initialized || version !== interactionVersion) return false;
-        if (appliedRecipe) return true;
+        if (appliedRecipe) {
+          // A recipe is applied by its own controller, which does not come
+          // back through sync; the strip still has to say what is loaded.
+          renderComposedName();
+          context.renderContract?.();
+          return true;
+        }
         sync(select.value);
         context.applyStarterBrief?.(state.activePreset, false);
         context.loadSettingsSchema?.({ reset: true });

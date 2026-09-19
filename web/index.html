@@ -1421,7 +1421,11 @@
                  canvas is left to the answer. Planet type and geography
                  follow the author's story in the brief. -->
             <div class="brief-section-head"><span class="brief-step">2</span><strong>Planet &amp; geography</strong></div>
+            <!-- The chevron says "fold" on its own; spelling out "Hide
+                 Starting conditions" beside it was the same instruction
+                 twice. The accessible name and the tooltip still carry it. -->
             <div class="create-tuning" id="create-tuning" data-collapsible
+                 data-collapse-icon-only="true"
                  data-collapse-label="Starting conditions">
               <!-- Two decisions, not one growing preset name: what kind of
                    planet this is, and how its land is arranged. -->
@@ -1432,13 +1436,13 @@
               <div class="archetypes">
                 <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
                 <div id="preset-pills" class="pill-group"></div>
-                <!-- The same nine geographies as a list, because this is also
-                     where your saved recipes load from. It used to sit in the
-                     strip listing both families at once, so choosing a planet
-                     from it left the pills above claiming a different world. -->
+                <!-- Where a saved recipe is loaded. It lists recipes and the
+                     current shape, not the nine shapes again: the pills above
+                     are already the whole list, and repeating them here was
+                     the same choice offered twice. -->
                 <label class="archetype-picker">
-                  <span>All shapes and your recipes</span>
-                  <select id="header-preset-select" aria-label="World shape or saved recipe"></select>
+                  <span>Your recipes</span>
+                  <select id="header-preset-select" aria-label="Load a saved recipe"></select>
                 </label>
               </div>
               <div id="planet-class-card" class="planet-class-card"></div>
