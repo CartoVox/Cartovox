@@ -76,9 +76,14 @@ def test_painted_mountains_replace_the_placement_question_with_range_height():
     assert towering["settings"]["terrain_land_max_m"] == 9500.0
 
 
-def test_a_numeric_grid_is_only_asked_about_climate():
+def test_a_numeric_grid_is_only_asked_about_climate_and_how_much_to_invent():
+    """A grid in metres answers every question about its own ground.
+
+    How many settlements to invent around the author's own is not a question
+    about the ground, so it is asked whatever the map is made of.
+    """
     interview = ii.build_interview("elevation-metres", {"readable": False})
-    assert _ids(interview) == ["wetness", "warmth"]
+    assert _ids(interview) == ["wetness", "warmth", "settlement_fill"]
 
 
 def test_a_drawing_with_painted_cover_is_asked_how_far_to_follow_it():

@@ -364,7 +364,16 @@ class Civilization:
         # A third tier. Twenty-one places on a planet is a diagram; a regional
         # plate needs somewhere for a traveller to sleep between them. These
         # never appear on a world sheet -- there they would be a rash of specks.
-        town_idx = take(cfg.n_towns, cfg.town_min_separation_km)
+        #
+        # What the author placed comes out of this budget too. It used to be
+        # taken whole: a tester who drew thirty towns got thirty more beside
+        # them, and said so -- "I wanted what I created to take precedence
+        # over what was simulated". The two tiers above already worked this
+        # way and the comments above say why; this one did not, so the rule
+        # was true of the places an author cared most about and false of the
+        # ones there are most of.
+        town_idx = take(max(0, cfg.n_towns - len(anchored) - len(pinned_secondary)),
+                        cfg.town_min_separation_km)
 
         # Anchored sites lead the cradle list, so a briefed realm is a
         # founding hearth rather than an afterthought.

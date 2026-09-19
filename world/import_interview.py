@@ -252,8 +252,40 @@ def _class_steer(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         ])
 
 
+def _settlement_fill(ctx: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """How much the world adds to the places the author already has.
+
+    A tester drew thirty towns and got thirty more beside them. The places
+    an author pins already displace the world's own, one for one -- but
+    displacing is not the same as stopping, and there was no way to say
+    "these are all of them" short of finding three counts on a sheet of 329.
+    """
+    return _question(
+        "settlement_fill",
+        "How much should CartoVox add to the places you already have?",
+        "Every town, city and capital you drew or pinned is kept and takes "
+        "the place of one CartoVox would have chosen. This decides how many "
+        "it still goes on to invent around them -- and whether it invents "
+        "any at all.",
+        [
+            _keep("A fully settled world: hundreds of places, most of them "
+                  "small, so no region is empty."),
+            _option("sparse", "Fewer, so mine stand out",
+                    "About a quarter as many invented places. Yours are the "
+                    "ones a reader finds first, with enough between them to "
+                    "make a journey.",
+                    n_secondary=5, n_towns=90),
+            _option("mine_only", "Only the places I placed",
+                    "CartoVox invents no settlements at all. If you drew "
+                    "nothing, the world gets one founding hearth and no more "
+                    "-- realms, roads and lore still follow from it.",
+                    n_secondary=0, n_towns=0,
+                    settled_landmass_min_km2=50000000.0),
+        ])
+
+
 BUILDERS = (_relief_placement, _peak_height, _relief_character, _sea_depth,
-            _wetness, _warmth, _class_steer)
+            _wetness, _warmth, _class_steer, _settlement_fill)
 
 
 # ---------------------------------------------------------------------------
