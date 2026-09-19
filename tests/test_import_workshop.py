@@ -825,3 +825,63 @@ class LabelMarkTests(unittest.TestCase):
                           width=240, height=120)
         self.assertGreaterEqual(cleaned["after"]["specks_removed"], 6)
         self.assertLessEqual(cleaned["after"]["landmasses"], 5)
+
+
+# ---------------------------------------------------------------------------
+# The review panel's own surface
+# ---------------------------------------------------------------------------
+
+def test_both_previews_open_the_inspector():
+    """The pair styles both images `cursor: zoom-in`.
+
+    Only the uploaded map carried the handle that goes with it, so the
+    interpreted coastline beside it offered a zoom it could not do -- the
+    worst kind of dead control, because the cursor promised it. The
+    inspector shows the source with the interpretation over it, which is
+    what either image is a thumbnail of.
+    """
+    source = (REPO / "web" / "import-workshop.js").read_text(encoding="utf-8")
+    pair = source[source.index('<div class="import-preview-pair">'):]
+    pair = pair[:pair.index("</div>")]
+    assert pair.count("data-import-zoom") == 2, (
+        "both previews open the inspector, or neither should look like it does")
+    assert "data-import-original" in pair and "data-world-placement" in pair
+    styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
+    assert ".import-preview-pair img { cursor: zoom-in; }" in styles
+
+
+def test_the_review_head_is_one_band_not_three():
+    """Title, file and the two things you can do to that file.
+
+    They were three stacked rows saying nearly the same thing, costing ~90px
+    above the previews on every screen before any of the work began.
+    """
+    source = (REPO / "web" / "import-workshop.js").read_text(encoding="utf-8")
+    head = source[source.index('<div class="import-workshop-head">'):]
+    head = head[:head.index("import-generation-actions")]
+    assert "importSourceControls()" in head, "the file row lives in the head"
+    assert "import-uncommitted" in head
+    # And not also as a band of its own beneath it. The loading and reading
+    # states emit the row on its own, which is right: there is no head to
+    # sit in yet, only a spinner.
+    review = source[source.index('<div class="import-workshop-head">'):]
+    review = review[:review.index("import-review-layout")]
+    assert review.count("importSourceControls()") == 1
+
+
+def test_the_options_column_grows_with_the_window():
+    """"How should CartoVox read it?" is what the panel exists to collect.
+
+    Capped at 380px while the previews took `1fr`, a 2,000px window gave two
+    map thumbnails 1,500px and left the decisions in a laptop's worth of
+    space. Measured after: 380px at 1440 (unchanged, so no narrow screen
+    regressed) and 554px at 2000.
+    """
+    styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
+    block = styles[styles.index(".import-review-layout {"):]
+    block = block[:block.index("}")]
+    assert "clamp(" in block, "a fixed cap is what left it at 380px"
+    assert "minmax(280px, 380px)" not in block
+    # A floor that does not regress the width it had, and a ceiling so a
+    # column of selects does not run to half a metre.
+    assert "clamp(380px, 40%, 620px)" in block

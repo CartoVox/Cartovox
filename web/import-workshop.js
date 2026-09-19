@@ -518,12 +518,18 @@
           'contour-map': 'Scanned contour / topographic map',
         };
         panel.innerHTML = `
+          <!-- One band, not three. The title, the file it is about and the
+               two things you can do to that file were stacked in separate
+               rows saying nearly the same thing, which cost 90px above the
+               previews on every screen. -->
           <div class="import-workshop-head">
-            <div><span class="eyebrow">Before any simulation</span>
-              <h5>Check what CartoVox will use</h5></div>
+            <div class="import-workshop-title">
+              <span class="eyebrow">Before any simulation</span>
+              <h5>Check what CartoVox will use</h5>
+            </div>
+            ${importSourceControls()}
             <span class="import-uncommitted">Not generated</span>
           </div>
-          ${importSourceControls()}
           ${data.source?.frame ? `<label class="import-frame-choice">
             <input type="checkbox" data-import-crop-frame ${cleanup.crop_frame ? 'checked' : ''}>
             <span>Use detected map area <small>Exclude the surrounding border. Uncheck to use the full image.</small></span>
@@ -554,7 +560,11 @@
                        aria-hidden="true" src="${data.map_rivers.overlay_data_url}">` : ''}<figcaption>${
               state.terrainImportTrace ? 'Uploaded map (under your trace)'
                 : upload?.drawn ? (cleanup.kind === 'land-water' ? 'Your coastline drawing' : 'Your drawing (heights as grey)') : 'Uploaded map'}</figcaption></figure>
-            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" data-world-placement><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
+            <!-- Both previews open the inspector. This one carried the
+                 zoom-in cursor without the handle to go with it, so it
+                 offered a zoom it could not do; the inspector shows the
+                 source with this interpretation over it either way. -->
+            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" title="Zoom in" data-world-placement data-import-zoom><figcaption>${cleanup.complete_world ? 'Your map within the world' : 'Interpreted whole-world coastline'}</figcaption></figure>
           </div>
           ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
             Imported land: <strong>${(data.placement.imported_land_fraction * 100).toFixed(2)}% of the planet</strong>.

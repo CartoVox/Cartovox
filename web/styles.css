@@ -6965,8 +6965,15 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
   margin: 8px 0 10px;
 }
+/* The options column grew with nothing. Capped at 380px while the previews
+   took `1fr`, a 2,000px window gave two map thumbnails 1,500px and left
+   "How should CartoVox read it?" -- the decisions the whole panel exists to
+   collect -- in the same 380px it had on a laptop. It scales now, with a
+   floor so it stays usable narrow and a ceiling so a column of selects does
+   not run to half a metre of screen. */
 .import-review-layout {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 40%, 620px);
   gap: 24px; align-items: start;
 }
 .import-visuals { min-width: 0; }
