@@ -74,6 +74,9 @@ MAX_CANVAS_HEIGHT_SHARE = 0.86
 SUPPORTED_SOURCE_EXTENSIONS = (
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp", ".gif",
     ".npy", ".npz", ".csv", ".tsv", ".txt", ".asc", ".geojson", ".json", ".stl", ".obj",
+    # A shapefile is a set of files, so it arrives either as the geometry on
+    # its own or as the zip it is normally shared in.
+    ".shp", ".zip",
 )
 NUMERIC_SOURCE_EXTENSIONS = (".npy", ".npz", ".csv", ".tsv", ".txt", ".asc")
 
@@ -170,6 +173,17 @@ def read_source(data: bytes, filename: str = "", *,
             "MB limit")
 
     extension = os.path.splitext(str(filename or ""))[1].lower()
+    if extension in (".shp", ".zip"):
+        from world.terrain_interchange import shapefile_field
+        field, meta = shapefile_field(data, filename)
+        projection = meta.get("projection")
+        return {"kind": "numeric-grid", "field": field, "rgb": None,
+                "shape": list(field.shape), "working_shape": list(field.shape),
+                "shapefile": meta,
+                "units": ("land mask, from a shapefile of "
+                          f"{meta['outlines']:,} outline"
+                          f"{'' if meta['outlines'] == 1 else 's'}"
+                          + (f" in {projection}" if projection else ""))}
     if extension in (".geojson", ".json", ".stl", ".obj"):
         from world.terrain_interchange import (azgaar_field, geojson_field,
                                                looks_like_azgaar, mesh_field)

@@ -191,3 +191,141 @@ def test_a_projected_geotiff_is_not_described_in_degrees():
                                  origin=(400000.0, 5000000.0)), "utm.tif")
     assert source["geotiff"]["degrees"] is False
     assert "degrees" not in source["units"]
+
+
+# ---------------------------------------------------------------------------
+# Shapefiles
+# ---------------------------------------------------------------------------
+
+def _ring(points):
+    closed = list(points)
+    if closed[0] != closed[-1]:
+        closed.append(closed[0])
+    return closed
+
+
+def _polygon_record(number, rings):
+    import struct
+
+    parts, points = [], []
+    for ring in rings:
+        parts.append(len(points))
+        points.extend(ring)
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    body = struct.pack("<i", 5)
+    body += struct.pack("<4d", min(xs), min(ys), max(xs), max(ys))
+    body += struct.pack("<ii", len(parts), len(points))
+    body += b"".join(struct.pack("<i", part) for part in parts)
+    body += b"".join(struct.pack("<2d", x, y) for x, y in points)
+    return struct.pack(">ii", number, len(body) // 2) + body
+
+
+def shapefile(records, shape_type=5, bbox=(-180, -90, 180, 90)):
+    """A spec-correct `.shp`, so the reader is tested against the format and
+    not against a second copy of itself."""
+    import struct
+
+    body = b"".join(records)
+    header = struct.pack(">i", 9994) + b"\x00" * 20
+    header += struct.pack(">i", (100 + len(body)) // 2)
+    header += struct.pack("<ii", 1000, shape_type)
+    header += struct.pack("<4d", *bbox) + struct.pack("<4d", 0, 0, 0, 0)
+    assert len(header) == 100
+    return header + body
+
+
+def coastline_shp():
+    """An outer ring clockwise with a hole inside it, and a second island.
+
+    80 x 60 degrees of land, less a 20 x 20 hole, plus a 20 x 20 island:
+    4,800 square degrees of a 64,800 square degree globe.
+    """
+    outer = _ring([(-40, -30), (-40, 30), (40, 30), (40, -30)])
+    hole = _ring([(-10, -10), (10, -10), (10, 10), (-10, 10)])
+    island = _ring([(60, 10), (60, 30), (80, 30), (80, 10)])
+    return shapefile([_polygon_record(1, [outer, hole]),
+                      _polygon_record(2, [island])])
+
+
+def zipped(members):
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, payload in members.items():
+            archive.writestr(name, payload)
+    return buffer.getvalue()
+
+
+def test_a_shapefile_becomes_the_coastline_it_draws():
+    """Winding is the only thing in the format that says outer from hole."""
+    field, meta = ti.shapefile_field(coastline_shp(), "coast.shp")
+    assert meta["outlines"] == 2
+    # 4,800 of 64,800 square degrees.
+    assert float(field.mean()) == pytest.approx(4800 / 64800, abs=0.002)
+    height, width = field.shape
+    assert field[height // 2, width // 2] == 0, "the hole has to be a hole"
+    assert field[height // 2, int(width * 0.40)] == 1
+    assert field[10, 10] == 0
+
+
+def test_a_shapefile_arrives_in_the_zip_it_was_shared_in():
+    """A shapefile is a set of files, and that is how it travels."""
+    payload = zipped({"coast/coast.shp": coastline_shp(),
+                      "coast/coast.shx": b"\x00" * 100,
+                      "coast/coast.dbf": b"\x00" * 32,
+                      "coast/coast.prj": 'GEOGCS["WGS 84",DATUM["WGS_1984"]]'})
+    source = read_source(payload, "coast.zip")
+    assert source["kind"] == "numeric-grid"
+    assert source["shapefile"]["projection"] == "WGS 84"
+    assert "2 outlines" in source["units"] and "WGS 84" in source["units"]
+
+
+def test_a_projected_shapefile_names_its_projection_instead_of_its_numbers():
+    """Metres are not longitude, and "closed longitude/latitude rings in
+    degrees" describes the format rather than the file in front of them."""
+    utm = shapefile([_polygon_record(1, [_ring([
+        (400000, 5000000), (400000, 5100000),
+        (500000, 5100000), (500000, 5000000)])])],
+        bbox=(400000, 5000000, 500000, 5100000))
+    payload = zipped({"utm.shp": utm,
+                      "utm.prj": 'PROJCS["WGS 84 / UTM zone 31N",GEOGCS["WGS 84"]]'})
+    with pytest.raises(ValueError) as caught:
+        ti.shapefile_field(payload, "utm.zip")
+    message = str(caught.value)
+    assert "UTM zone 31N" in message
+    assert "EPSG:4326" in message
+
+
+def test_a_line_shapefile_is_refused_because_it_cannot_say_which_side_is_sea():
+    import struct
+
+    content = struct.pack("<i", 3) + struct.pack("<4d", -10, -10, 10, 10)
+    content += struct.pack("<ii", 1, 2) + struct.pack("<i", 0)
+    content += struct.pack("<4d", -10, -10, 10, 10)
+    lines = shapefile([struct.pack(">ii", 1, len(content) // 2) + content],
+                      shape_type=3)
+    with pytest.raises(ValueError) as caught:
+        ti.shapefile_field(lines, "coast.shp")
+    assert "lines" in str(caught.value)
+    assert "which side is sea" in str(caught.value)
+
+
+def test_a_zip_without_a_shapefile_says_what_was_missing():
+    with pytest.raises(ValueError) as caught:
+        ti.shapefile_field(zipped({"readme.txt": "nothing here"}), "bundle.zip")
+    assert ".shp" in str(caught.value)
+    with pytest.raises(ValueError) as caught:
+        ti.shapefile_field(zipped({"a.shp": coastline_shp(),
+                                   "b.shp": coastline_shp()}), "two.zip")
+    assert "2 shapefiles" in str(caught.value)
+
+
+def test_rubbish_named_shp_is_refused_rather_than_parsed():
+    for payload, expected in ((b"", "too short"),
+                              (b"not a shapefile at all" + b"\x00" * 200,
+                               "does not start like a shapefile")):
+        with pytest.raises(ValueError) as caught:
+            ti.shapefile_field(payload, "junk.shp")
+        assert expected in str(caught.value)

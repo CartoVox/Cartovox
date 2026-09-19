@@ -37,6 +37,184 @@ MESH_DETAIL = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Shapefiles
+# ---------------------------------------------------------------------------
+#
+# A shapefile is not a file. It is a set -- `.shp` geometry, `.shx` index,
+# `.dbf` attributes, `.prj` coordinate system -- and it travels as a folder or
+# a zip. Only the geometry is needed to raise land from it, and the `.prj` is
+# worth reading to say whether those coordinates are degrees.
+#
+# The format is parsed here rather than through pyshp or GDAL because it is a
+# fixed-width header and a list of records, and a new dependency for that is
+# a larger thing to carry than the fifty lines below.
+
+SHAPEFILE_MAGIC = 9994
+SHAPEFILE_HEADER_BYTES = 100
+#: Polygon, PolygonZ, PolygonM. The only types that enclose an area.
+SHAPEFILE_POLYGON_TYPES = (5, 15, 25)
+#: What each other type is, so a refusal can name it.
+SHAPEFILE_TYPE_NAMES = {
+    0: 'null shapes', 1: 'points', 3: 'lines', 8: 'point clusters',
+    11: 'points', 13: 'lines', 18: 'point clusters',
+    21: 'points', 23: 'lines', 28: 'point clusters',
+    31: 'multipatches',
+}
+MAX_SHAPEFILE_PARTS = 200_000
+
+
+def _ring_is_clockwise(points) -> bool:
+    """Shapefile outer rings run clockwise and holes run the other way.
+
+    There is no flag for it in the format; the winding *is* the flag.
+    """
+    x = points[:, 0]
+    y = points[:, 1]
+    return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) < 0
+
+
+def shapefile_polygons(data: bytes):
+    """The polygon rings in a `.shp`, outer ring first with its holes after.
+
+    Returns GeoJSON-shaped coordinate lists so the same rasteriser reads
+    them, rather than a second copy of its bounds and work budgets.
+    """
+    if len(data) < SHAPEFILE_HEADER_BYTES:
+        raise ValueError('That .shp file is too short to be a shapefile')
+    magic, = struct.unpack_from('>i', data, 0)
+    if magic != SHAPEFILE_MAGIC:
+        raise ValueError('That file does not start like a shapefile')
+    declared = struct.unpack_from('>i', data, 24)[0] * 2
+    # Byte 28 is the version and byte 32 the shape type; 36 is already Xmin.
+    file_type = struct.unpack_from('<i', data, 32)[0]
+    if file_type not in SHAPEFILE_POLYGON_TYPES:
+        name = SHAPEFILE_TYPE_NAMES.get(file_type, f'type {file_type}')
+        raise ValueError(
+            f'That shapefile holds {name}. Land has to be enclosed, so '
+            'CartoVox needs a polygon shapefile -- a coastline drawn as '
+            'lines cannot say which side is sea')
+    end = min(len(data), declared) if declared > SHAPEFILE_HEADER_BYTES else len(data)
+
+    polygons = []
+    parts_seen = 0
+    offset = SHAPEFILE_HEADER_BYTES
+    while offset + 8 <= end:
+        content_words = struct.unpack_from('>i', data, offset + 4)[0]
+        content = content_words * 2
+        body = offset + 8
+        offset = body + content
+        if content <= 0 or offset > end:
+            break
+        shape_type, = struct.unpack_from('<i', data, body)
+        if shape_type == 0:
+            continue
+        if shape_type not in SHAPEFILE_POLYGON_TYPES:
+            continue
+        n_parts, n_points = struct.unpack_from('<ii', data, body + 36)
+        if n_parts <= 0 or n_points <= 0:
+            continue
+        parts_seen += n_parts
+        if parts_seen > MAX_SHAPEFILE_PARTS or n_points > MAX_VERTICES:
+            raise ValueError('That shapefile has too many outlines; simplify '
+                             'it before importing')
+        starts = np.frombuffer(data, dtype='<i4', count=n_parts,
+                               offset=body + 44).astype(int)
+        points = np.frombuffer(data, dtype='<f8', count=n_points * 2,
+                               offset=body + 44 + n_parts * 4).reshape(-1, 2)
+        if not np.isfinite(points).all():
+            raise ValueError('That shapefile holds coordinates that are not numbers')
+        bounds = list(starts) + [n_points]
+        for index in range(n_parts):
+            ring = points[bounds[index]:bounds[index + 1]]
+            if len(ring) < 4:
+                continue
+            if not np.array_equal(ring[0], ring[-1]):
+                ring = np.vstack([ring, ring[:1]])
+            coordinates = [[float(x), float(y)] for x, y in ring]
+            if polygons and not _ring_is_clockwise(ring):
+                polygons[-1].append(coordinates)    # a hole in the last outline
+            else:
+                polygons.append([coordinates])
+    if not polygons:
+        raise ValueError('That shapefile has no polygon outlines in it')
+    return polygons
+
+
+def shapefile_field(data: bytes, filename: str = '', width=1024, height=512):
+    """A shapefile as a land mask.
+
+    Accepts the `.shp` on its own or the zip a shapefile is usually shared
+    in. The `.prj` is read only to explain a refusal: a projected shapefile
+    carries metres, and metres are not longitude.
+    """
+    projection = ''
+    if filename.lower().endswith('.zip'):
+        import zipfile
+
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                members = [name for name in archive.namelist()
+                           if name.lower().endswith('.shp')
+                           and not name.startswith('__MACOSX/')]
+                if not members:
+                    raise ValueError(
+                        'That zip has no .shp in it. A shapefile export '
+                        'should contain at least .shp, .shx and .dbf')
+                if len(members) > 1:
+                    raise ValueError(
+                        f'That zip holds {len(members)} shapefiles; import '
+                        'the one you want on its own')
+                shp_name = members[0]
+                if archive.getinfo(shp_name).file_size > MAX_SHAPEFILE_BYTES:
+                    raise ValueError('That shapefile is larger than CartoVox will read')
+                data = archive.read(shp_name)
+                stem = shp_name[:-4]
+                for name in archive.namelist():
+                    if name.lower() == f'{stem.lower()}.prj':
+                        projection = archive.read(name).decode(
+                            'utf-8', 'replace')[:400]
+                        break
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f'That .zip could not be opened: {exc}') from exc
+
+    polygons = shapefile_polygons(data)
+    document = {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'properties': {},
+         'geometry': {'type': 'Polygon', 'coordinates': rings}}
+        for rings in polygons]}
+    try:
+        field = geojson_field(json.dumps(document).encode(), width, height)
+    except ValueError as exc:
+        if 'longitude/latitude' in str(exc):
+            projected = _projection_name(projection)
+            raise ValueError(
+                'That shapefile is not in longitude and latitude'
+                + (f' -- its .prj says {projected}' if projected else '')
+                + '. Reproject it to WGS 84 (EPSG:4326) and export again.'
+            ) from exc
+        raise
+    meta = {'source': 'shapefile', 'outlines': len(polygons),
+            'projection': _projection_name(projection)}
+    return field, meta
+
+
+#: Enough for a national coastline at full detail; past it, the import is
+#: refused rather than left to swap.
+MAX_SHAPEFILE_BYTES = 200 * 1024 * 1024
+
+
+def _projection_name(projection: str) -> str:
+    """The human name out of a `.prj`, which is one long WKT line."""
+    text = str(projection or '').strip()
+    if not text:
+        return ''
+    for key in ('PROJCS["', 'GEOGCS["'):
+        if text.startswith(key):
+            return text[len(key):].split('"', 1)[0][:80]
+    return ''
+
+
 #: A Fantasy Map Generator grid is coarse -- tens of thousands of cells, not
 #: millions -- so anything past this is not one of its exports.
 MAX_AZGAAR_CELLS = 4_000_000
