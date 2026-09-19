@@ -42,9 +42,20 @@
         failed = true;
         showFailure();
       }
+      // "ResizeObserver loop completed with undelivered notifications" is not
+      // a fault. Browsers report it as a window error whenever an observer
+      // callback resizes something and the loop runs out of budget for that
+      // frame -- the next frame delivers the rest. A resizing panel on a busy
+      // startup is enough to raise it, and treating it as a boot fault told
+      // an author whose app had loaded perfectly well that it had not.
+      function isBenign(event) {
+        return typeof event.message === 'string'
+          && event.message.indexOf('ResizeObserver loop') !== -1;
+      }
       function onError(event) {
         // Ignore images and other optional resources. A missing script or an
         // uncaught exception before initialization finishes is a boot fault.
+        if (event instanceof ErrorEvent && isBenign(event)) return;
         if ((event.target && event.target.tagName === 'SCRIPT')
             || event instanceof ErrorEvent) fail();
       }
