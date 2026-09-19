@@ -251,6 +251,17 @@
             rows.push(kit.Decoration.inline(base + sentence.from, base + sentence.to, { class: `ms-lens-rhythm ms-tier-${sentence.tier}`, title: `${sentence.words} words` }));
           }
           if (flags.dialogue) for (const span of para.dialogue) rows.push(kit.Decoration.inline(base + span.from, base + span.to, { class: 'ms-lens-dialogue' }));
+          /* The rate in Insights says how much; this says where. A passive
+             naming its agent is a choice, so it is marked more quietly than
+             one that leaves the actor out. */
+          if (flags.passive) for (const span of para.passive) {
+            rows.push(kit.Decoration.inline(base + span.from, base + span.to, {
+              class: span.agent ? 'ms-lens-passive has-agent' : 'ms-lens-passive',
+              title: span.agent
+                ? `Passive: ${span.be} ${span.participle} — names who acted`
+                : `Passive: ${span.be} ${span.participle} — does not say who acted`,
+            }));
+          }
           if (flags.overused && context.watch.size) for (const word of para.words) {
             if (context.watch.has(word.text.toLowerCase())) rows.push(kit.Decoration.inline(base + word.from, base + word.to, { class: 'ms-lens-overused', title: 'Reused often in this chapter' }));
           }

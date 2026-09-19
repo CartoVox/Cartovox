@@ -31,6 +31,10 @@ DIGEST = """
     openers: summary.openers.slice(0, 3).map(row => row.key + ':' + row.count),
     median: summary.overview.medianSentenceWords, avgSentence: summary.overview.avgSentenceWords,
     avgWord: summary.overview.avgWordChars, longest: result.longest.words,
+    readability: [summary.readability.ease, summary.readability.grade, summary.readability.ari,
+                  summary.readability.syllablesPerWord, summary.readability.longWordShare],
+    passive: [result.passiveSentences, result.passiveHits, result.passiveAgents],
+    passiveForms: summary.passive.rows.slice(0, 6).map(row => row.key + ':' + row.count),
   })
 """
 

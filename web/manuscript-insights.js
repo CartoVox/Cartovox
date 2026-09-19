@@ -8,8 +8,9 @@
    The side tab shows the headline numbers beside the prose; the full-width
    Insights view lays out every table and chart, with per-book columns for
    a series; Save report writes the tables beside the book's exports. The
-   four lenses (sentence rhythm, dialogue, overused words, dialogue tags)
-   are decorations the surface draws from this module's spans. */
+   six lenses (sentence rhythm, dialogue, overused words, dialogue tags,
+   world names, passive voice) are decorations the surface draws from this
+   module's spans. */
 (function attachAtlasManuscriptInsights(root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const prose = isNode ? require('./prose-analysis.js') : root.AtlasProseAnalysis;
@@ -25,7 +26,7 @@
   // Which lenses the author keeps on; a local preference (see
   // tests/test_app_settings.py STATE_OWNERSHIP).
   const LENS_KEY = 'cartovox.manuscriptLenses.v1';
-  const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions']);
+  const LENSES = Object.freeze(['rhythm', 'dialogue', 'overused', 'tags', 'mentions', 'passive']);
   const SCOPES = Object.freeze(['chapter', 'book', 'series']);
   const CHAPTER_DEBOUNCE_MS = 500;
   const WATCH_LIMIT = 12;
@@ -78,7 +79,8 @@
 
     function recallLenses() {
       // World names are on until the author turns them off.
-      const flags = { rhythm: false, dialogue: false, overused: false, tags: false, mentions: true };
+      const flags = { rhythm: false, dialogue: false, overused: false,
+                      tags: false, mentions: true, passive: false };
       if (!storage) return flags;
       try {
         const parsed = JSON.parse(storage.getItem(LENS_KEY) || '{}');
@@ -290,7 +292,9 @@
       const summary = Prose.summarize(chapterResult, { limit: 1 });
       const o = summary.overview;
       chapterLine = `${o.chars.toLocaleString()} characters · ${o.sentences.toLocaleString()} sentences · ${o.paragraphs.toLocaleString()} paragraphs · `
-        + `${o.avgSentenceWords} words per sentence · ${o.avgWordChars} letters per word · ${summary.dialogue.share}% dialogue`;
+        + `${o.avgSentenceWords} words per sentence · ${o.avgWordChars} letters per word · ${summary.dialogue.share}% dialogue`
+        + (summary.readability.measurable
+          ? ` · reading ease ${summary.readability.ease} · ${summary.passive.share}% passive` : '');
     }
 
     function chapterScope(result) {
@@ -485,6 +489,13 @@
         tile('letters per word', num(o.avgWordChars, 2)),
         tile('dialogue', `${num(o.dialogueShare, 1)}%`),
       ];
+      const read = data.summary.readability;
+      const passive = data.summary.passive;
+      if (read.measurable) {
+        tiles.push(tile('reading ease', num(read.ease, 1), read.easeBand.toLowerCase()));
+        tiles.push(tile('passive voice', `${num(passive.share, 1)}%`,
+          `${num(passive.sentences)} of ${num(o.sentences)} sentences`));
+      }
       if (!compact) {
         tiles.push(tile('characters', num(o.chars), `${num(o.charsNoSpace)} without spaces`));
         tiles.push(tile('sentences per paragraph', num(o.avgParagraphSentences, 2), `${num(o.avgParagraphWords, 1)} words`));
@@ -493,6 +504,65 @@
       const longest = o.longest && o.longest.words
         ? `<p class="ms-insights-note">Longest sentence: ${num(o.longest.words)} words${compact ? '' : ` — <q>${escapeHtml(o.longest.text)}</q>`}</p>` : '';
       return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${longest}`;
+    }
+
+    /* Readability and voice. Three scores rather than one, because two of
+       them read an estimated syllable count and the third reads letters: a
+       wide gap between the grades is the estimate struggling, usually on
+       invented names, and an author should be able to see that rather than
+       trust one number. */
+    function readabilityHtml(data, compact) {
+      const read = data.summary.readability;
+      const passive = data.summary.passive;
+      if (!read.measurable) {
+        return '<p class="ms-insights-note">Nothing to measure yet.</p>';
+      }
+      const heads = (data.columns || []).map(column => column.title);
+      const col = pick => (data.columns || []).map(column => pick(column.summary));
+      const scores = table(['Measure', 'This ' + data.scope, ...heads], [
+        [`Flesch Reading Ease <em>${escapeHtml(read.easeBand)} — ${escapeHtml(read.easeNote)}</em>`,
+          num(read.ease, 1), ...col(s => num(s.readability.ease, 1))],
+        ['Flesch–Kincaid Grade', num(read.grade, 1), ...col(s => num(s.readability.grade, 1))],
+        ['Automated Readability Index', num(read.ari, 1), ...col(s => num(s.readability.ari, 1))],
+        ['Words per sentence', num(read.wordsPerSentence, 1), ...col(s => num(s.readability.wordsPerSentence, 1))],
+        ['Syllables per word', num(read.syllablesPerWord, 2), ...col(s => num(s.readability.syllablesPerWord, 2))],
+        ['Letters per word', num(read.lettersPerWord, 2), ...col(s => num(s.readability.lettersPerWord, 2))],
+        ['Words of three syllables or more', `${num(read.longWordShare, 1)}%`, ...col(s => `${num(s.readability.longWordShare, 1)}%`)],
+      ]);
+      const voice = table(['Passive voice', 'This ' + data.scope, ...heads], [
+        ['Sentences carrying one', `${num(passive.sentences)} · ${num(passive.share, 1)}%`,
+          ...col(s => `${num(s.passive.share, 1)}%`)],
+        ['Constructions', num(passive.hits), ...col(s => num(s.passive.hits))],
+        ['Per 1,000 words', num(passive.per1000, 1), ...col(s => num(s.passive.per1000, 1))],
+        ['Naming who acted', num(passive.agents), ...col(s => num(s.passive.agents))],
+        ['Not naming who acted', `${num(passive.agentless)} · ${num(passive.agentlessShare, 1)}% of them`,
+          ...col(s => num(s.passive.agentless))],
+      ]);
+      const forms = passive.rows.length && !compact
+        ? `<h4>Most used constructions</h4>${table(['Construction', 'Count'],
+          passive.rows.map(row => [row.key, row.count]))}` : '';
+      let chapters = '';
+      if (!compact && (data.chapters || []).length > 1) {
+        const rows = data.chapters.map(row => {
+          const s = Prose.summarize(row.result, { limit: 1 });
+          return { title: row.title, ease: s.readability.ease,
+                   band: s.readability.easeBand, grade: s.readability.grade,
+                   passive: s.passive.share, measurable: s.readability.measurable };
+        }).filter(row => row.measurable);
+        if (rows.length) {
+          chapters = `<h4>Chapter by chapter</h4>${table(
+            ['Chapter', 'Reading ease', 'Band', 'Grade', 'Passive'],
+            rows.map(row => [row.title, num(row.ease, 1), row.band,
+              num(row.grade, 1), `${num(row.passive, 1)}%`]))}`;
+        }
+      }
+      const caveat = '<p class="ms-insights-note">Syllables are estimated, not '
+        + 'looked up, so the two Flesch scores carry a point or two of slack — '
+        + 'most of it on invented names. The Readability Index counts letters '
+        + 'instead and is the check on them. Passive voice is found by rule, '
+        + 'and a rule cannot always tell a participle from an adjective: '
+        + '“she was tired” is a state, not a passive.</p>';
+      return `${scores}${voice}${forms}${chapters}${caveat}`;
     }
 
     function sentencesHtml(data, compact) {
@@ -658,6 +728,7 @@
       }
       setHtml(body, [
         `<section class="ms-insights-section"><h3>Overview</h3>${overviewHtml(data, false)}</section>`,
+        `<section class="ms-insights-section"><h3>Readability &amp; voice</h3>${readabilityHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Sentence length</h3>${sentencesHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Most reused words</h3>${wordsHtml(data, false)}</section>`,
         `<section class="ms-insights-section"><h3>Dialogue</h3>${dialogueHtml(data, false)}</section>`,

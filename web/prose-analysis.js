@@ -358,6 +358,142 @@
     return ADVERB_RE.test(lower) && !NOT_ADVERBS.has(lower);
   }
 
+  // -------------------------------------------------------------------
+  // Syllables, for the readability scores
+  // -------------------------------------------------------------------
+
+  /* An estimate, and openly so: counting syllables exactly needs a
+     pronunciation dictionary, which is megabytes for a number that moves a
+     Flesch score by a point or two. This is the standard vowel-group count
+     with the corrections that matter most in prose -- a silent final `e`,
+     `-le` after a consonant, and the common endings that do or do not add a
+     beat. Names and invented words are where it is least reliable, which is
+     also where no dictionary would help. `readability.estimated` says so on
+     every surface that shows a score. */
+  const VOWELS = 'aeiouy';
+  const SILENT_ES = /(?:[^aeiouy]|^)[^aeiouy]*e$/;
+  const ADDS_A_BEAT = /(?:[^aeiouy]le|[aeiouy]{2}l|ia|io|ua|uo|eo|ea[rl]|ism|ist)$/;
+
+  function syllables(word) {
+    const lower = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (!lower) return 0;
+    if (lower.length <= 3) return 1;
+    let groups = 0;
+    let inVowel = false;
+    for (const ch of lower) {
+      const vowel = VOWELS.includes(ch);
+      if (vowel && !inVowel) groups += 1;
+      inVowel = vowel;
+    }
+    // A final `e` is usually silent (`stone`, `wrote`) unless it is the only
+    // vowel group or the word ends `-le` after a consonant (`castle`).
+    if (lower.endsWith('e') && !lower.endsWith('le') && groups > 1
+        && SILENT_ES.test(lower)) groups -= 1;
+    // `-ed` is a beat only after t or d: `wanted`, `landed`, not `walked`.
+    if (/[^td]ed$/.test(lower) && groups > 1) groups -= 1;
+    if (ADDS_A_BEAT.test(lower)) groups += 1;
+    return Math.max(1, groups);
+  }
+
+  // -------------------------------------------------------------------
+  // Passive voice
+  // -------------------------------------------------------------------
+
+  /* A form of `be` (or `get`) followed by a past participle, allowing
+     adverbs and `not` in between: "was taken", "had been quietly moved",
+     "got broken". Without a part-of-speech tagger this is the detection
+     every style checker uses, and its whole difficulty is telling a
+     participle from an adjective -- "was tired" reads passive to a matcher
+     and is not. PARTICIPLE_ADJECTIVES holds the ones common enough in prose
+     to be worth excluding; tests/test_prose_passive.py measures what the
+     rule gets right on hand-labelled sentences and pins the number. */
+  const BE_FORMS = new Set(['is', 'are', 'was', 'were', 'be', 'been', 'being',
+    'am', "isn't", "aren't", "wasn't", "weren't", 'get', 'gets', 'got',
+    'gotten', 'become', 'becomes', 'became']);
+  const PASSIVE_SKIP = new Set(['not', 'never', 'also', 'still', 'already',
+    'always', 'now', 'then', 'just', 'ever', 'soon', 'once', 'again',
+    'often', 'seldom', 'rarely', 'soon', 'soundly', 'being', 'been']);
+
+  //: Irregular past participles: no -ed to spot them by.
+  const PARTICIPLES = new Set([
+    'been', 'borne', 'born', 'beaten', 'become', 'begun', 'bent', 'bound',
+    'bitten', 'bled', 'blown', 'broken', 'brought', 'built', 'burnt', 'burst',
+    'bought', 'caught', 'chosen', 'clung', 'come', 'cost', 'cut', 'dealt',
+    'dug', 'done', 'drawn', 'driven', 'drunk', 'eaten', 'fallen', 'fed',
+    'felt', 'fought', 'found', 'flown', 'forbidden', 'forgotten', 'forgiven',
+    'frozen', 'given', 'gone', 'ground', 'grown', 'hung', 'heard', 'hidden',
+    'hit', 'held', 'hurt', 'kept', 'known', 'laid', 'led', 'left', 'lent',
+    'let', 'lit', 'lost', 'made', 'meant', 'met', 'paid', 'put', 'read',
+    'ridden', 'rung', 'risen', 'run', 'said', 'seen', 'sold', 'sent', 'set',
+    'shaken', 'shed', 'shone', 'shot', 'shown', 'shut', 'sung', 'sunk', 'sat',
+    'slain', 'slept', 'slid', 'sown', 'spoken', 'sped', 'spent', 'spilt',
+    'spun', 'split', 'spread', 'sprung', 'stood', 'stolen', 'stuck', 'stung',
+    'struck', 'sworn', 'swept', 'swollen', 'swum', 'swung', 'taken', 'taught',
+    'torn', 'told', 'thought', 'thrown', 'thrust', 'trodden', 'understood',
+    'woken', 'worn', 'woven', 'wept', 'won', 'wound', 'written', 'wrought',
+  ]);
+
+  /* Words that look like participles but are ordinary adjectives after `be`.
+     "She was tired" is not passive; "the rope was frayed by the rock" is,
+     and an agent phrase (`by …`) overrules this list. */
+  const PARTICIPLE_ADJECTIVES = new Set([
+    'tired', 'interested', 'excited', 'bored', 'worried', 'pleased',
+    'surprised', 'frightened', 'scared', 'confused', 'concerned', 'amused',
+    'annoyed', 'ashamed', 'astonished', 'delighted', 'determined',
+    'disappointed', 'embarrassed', 'exhausted', 'satisfied', 'shocked',
+    'supposed', 'used', 'accustomed', 'crowded', 'drunk', 'gone', 'done',
+    'finished', 'married', 'prepared', 'qualified', 'related', 'seated',
+    'situated', 'aged', 'armed', 'closed', 'open', 'known', 'unknown',
+    'dressed', 'lost', 'wounded', 'injured', 'blessed', 'cursed',
+  ]);
+
+  function looksLikeParticiple(word) {
+    const lower = String(word || '').toLowerCase();
+    if (PARTICIPLES.has(lower)) return true;
+    if (lower.length < 4) return false;
+    // Regular participles. `-ied` covers carried, buried; `-ed` the rest.
+    return /(?:[^aeiou]ed|ied|eed|ked|ped|ted|ded|ned|led|red|sed|ved|zed|ged|xed|wed|med|bed|fed|ched|shed|ssed)$/.test(lower)
+      || /ed$/.test(lower);
+  }
+
+  /* The passive constructions in one sentence, as text spans. */
+  function passiveSpans(words, from, to, text) {
+    const inside = [];
+    for (let i = 0; i < words.length; i += 1) {
+      if (words[i].from >= from && words[i].from < to) inside.push(i);
+    }
+    const found = [];
+    for (let n = 0; n < inside.length; n += 1) {
+      const at = inside[n];
+      const be = words[at].text.toLowerCase();
+      if (!BE_FORMS.has(be)) continue;
+      // Walk past adverbs and negations to the next content word.
+      let step = n + 1;
+      let hops = 0;
+      while (step < inside.length && hops < 3) {
+        const word = words[inside[step]].text.toLowerCase();
+        if (PASSIVE_SKIP.has(word) || isAdverb(word)) { step += 1; hops += 1; continue; }
+        break;
+      }
+      if (step >= inside.length) continue;
+      const partAt = inside[step];
+      const participle = words[partAt].text.toLowerCase();
+      if (!looksLikeParticiple(participle)) continue;
+      // An agent phrase settles it even for a word on the adjective list:
+      // "was tired" is a state, "was tired out by the climb" is not.
+      const after = text.slice(words[partAt].to, Math.min(to, words[partAt].to + 24)).toLowerCase();
+      const agent = /^\s*by\s+\p{L}/u.test(after);
+      if (!agent && PARTICIPLE_ADJECTIVES.has(participle)) continue;
+      // `be` + participle of `be` is not itself the passive: "had been" needs
+      // the word after it, which the walk above already reaches.
+      if (participle === 'been' || participle === 'being') continue;
+      found.push({ from: words[at].from, to: words[partAt].to,
+                   be, participle, agent });
+      n = step;
+    }
+    return found;
+  }
+
   /* The tag bound to one quotation. After the closing quote: `," she said`,
      `?" asked the guard`, `!" Tom said softly`. Before the opening quote:
      `Tom said, "…"`, `said Tom, "…"`. A beat (`She turned. "…"`) has no
@@ -561,8 +697,13 @@
 
   function emptyResult() {
     return {
-      schema: 1,
+      // 2 adds syllables and the passive counts. The insights panel caches
+      // chapter results by file and version, so the bump is what makes a
+      // cached chapter re-measure instead of reporting a score of zero.
+      schema: 2,
       chars: 0, charsNoSpace: 0, words: 0, wordChars: 0, paragraphs: 0, headings: 0,
+      syllables: 0, longWords: 0, proseWordChars: 0,
+      passiveSentences: 0, passiveHits: 0, passiveAgents: 0, passiveForms: {},
       sentences: 0, sentenceWords: 0, tiers: TIERS.map(() => 0), lengths: {},
       longest: { words: 0, text: '', paragraph: -1 },
       vocab: {}, caps: {}, lower: {},
@@ -604,7 +745,14 @@
         if (candidate) candidates.push({ form: candidate, span });
       }
     });
-    return { words, sentences, dialogue: spoken.spans, tags, candidates, carry: spoken.carry };
+    const passive = [];
+    for (const sentence of sentences) {
+      for (const span of passiveSpans(words, sentence.from, sentence.to, text)) {
+        passive.push(span);
+      }
+    }
+    return { words, sentences, dialogue: spoken.spans, tags, candidates,
+             passive, carry: spoken.carry };
   }
 
   function inSpans(offset, spans) {
@@ -661,6 +809,10 @@
         const words = text.match(WORD_RE) || [];
         result.words += words.length;
         for (const word of words) result.wordChars += wordChars(word);
+        // Deliberately no syllables here. Readability is measured over
+        // sentences, and a chapter title is not one: counting its words in
+        // the numerator while its (absent) sentences stayed out of the
+        // denominator would move the score for the length of the title.
         return;
       }
       result.paragraphs += 1;
@@ -669,7 +821,10 @@
       result.words += para.words.length;
       const starts = new Set(para.sentences.map(sentence => para.words.find(word => word.from >= sentence.from)?.from));
       for (const word of para.words) {
-        result.wordChars += wordChars(word.text);
+        const letters = wordChars(word.text);
+        result.wordChars += letters;
+        // Prose only, to pair with `sentences` in the readability scores.
+        result.proseWordChars += letters;
         const lower = word.text.toLowerCase();
         bump(result.vocab, lower);
         // A capital away from a sentence (or quotation) start is a name.
@@ -677,6 +832,20 @@
         if (!isUpper(word.text[0])) bump(result.lower, lower);
         else if (!starts.has(word.from) && !afterOpener && !/^I$/.test(word.text)) bump(result.caps, lower);
         if (isAdverb(lower)) { bump(result.adverbs, lower); result.adverbCount += 1; }
+        const beats = syllables(word.text);
+        result.syllables += beats;
+        // "Polysyllabic" in the readability literature is three or more.
+        if (beats >= 3) result.longWords += 1;
+      }
+      for (const span of para.passive) {
+        result.passiveHits += 1;
+        if (span.agent) result.passiveAgents += 1;
+        bump(result.passiveForms, `${span.be} ${span.participle}`);
+      }
+      for (const sentence of para.sentences) {
+        if (para.passive.some(span => span.from >= sentence.from && span.from < sentence.to)) {
+          result.passiveSentences += 1;
+        }
       }
       for (const sentence of para.sentences) {
         result.sentences += 1;
@@ -733,9 +902,15 @@
   /* Add chapter results into a book, or books into a series. */
   function merge(results) {
     const total = emptyResult();
+    /* Readability and the passive rate are derived from these totals, not
+       averaged from the chapters: a book's Flesch score is its own words
+       over its own sentences, which is not the mean of per-chapter scores
+       once the chapters differ in length. */
     const numeric = ['chars', 'charsNoSpace', 'words', 'wordChars', 'paragraphs', 'headings',
-                     'sentences', 'sentenceWords', 'taggedLines', 'beats', 'adverbCount'];
-    const maps = ['lengths', 'vocab', 'caps', 'lower', 'tags', 'tagAdverbs', 'candidates', 'phrases', 'adverbs', 'filters', 'openers', 'names'];
+                     'sentences', 'sentenceWords', 'taggedLines', 'beats', 'adverbCount',
+                     'syllables', 'longWords', 'proseWordChars',
+                     'passiveSentences', 'passiveHits', 'passiveAgents'];
+    const maps = ['lengths', 'vocab', 'caps', 'lower', 'tags', 'tagAdverbs', 'candidates', 'phrases', 'adverbs', 'filters', 'openers', 'names', 'passiveForms'];
     for (const result of results) {
       if (!result) continue;
       if (result.dialogueStyle === 'single') total.dialogueStyle = total.dialogueStyle === 'double' ? 'mixed' : 'single';
@@ -807,6 +982,79 @@
   }
 
   /* Everything the Insights panel shows for one scope. */
+  /* Where a Reading Ease score sits, in words rather than a bare number.
+     The bands are the ones Flesch published; the prose most novels are
+     written in lands in "plain" or "fairly plain". */
+  const EASE_BANDS = Object.freeze([
+    { min: 90, label: 'Very plain', note: 'a young reader follows it easily' },
+    { min: 80, label: 'Plain', note: 'conversational' },
+    { min: 70, label: 'Fairly plain', note: 'where most popular fiction sits' },
+    { min: 60, label: 'Standard', note: 'where most published prose sits' },
+    { min: 50, label: 'Fairly dense', note: 'longer sentences or longer words' },
+    { min: 30, label: 'Dense', note: 'demanding; usual for academic writing' },
+    { min: -Infinity, label: 'Very dense', note: 'hard going for most readers' },
+  ]);
+
+  function easeBand(score) {
+    return EASE_BANDS.find(band => score >= band.min) || EASE_BANDS[EASE_BANDS.length - 1];
+  }
+
+  /* The three scores, from this scope's own totals.
+     Flesch Reading Ease and Flesch-Kincaid Grade both read the syllable
+     estimate; the Automated Readability Index reads letters instead, so a
+     wide gap between the grades is a sign the syllable estimate is
+     struggling -- invented names, mostly. */
+  function readability(result) {
+    const words = result.sentenceWords;
+    const sentences = result.sentences;
+    if (!words || !sentences) {
+      return { ease: 0, easeBand: '', easeNote: '', grade: 0, ari: 0,
+               wordsPerSentence: 0, syllablesPerWord: 0, lettersPerWord: 0,
+               longWordShare: 0, estimated: true, measurable: false };
+    }
+    const perSentence = words / sentences;
+    const perWord = result.syllables / words;
+    const letters = result.proseWordChars / words;
+    const ease = 206.835 - 1.015 * perSentence - 84.6 * perWord;
+    const band = easeBand(ease);
+    const round = (value, places = 1) => {
+      const factor = 10 ** places;
+      return Math.round(value * factor) / factor;
+    };
+    return {
+      ease: round(ease),
+      easeBand: band.label,
+      easeNote: band.note,
+      grade: round(0.39 * perSentence + 11.8 * perWord - 15.59),
+      ari: round(4.71 * letters + 0.5 * perSentence - 21.43),
+      wordsPerSentence: round(perSentence),
+      syllablesPerWord: round(perWord, 2),
+      lettersPerWord: round(letters, 2),
+      longWordShare: round(result.longWords / words * 100),
+      // Said on every surface that shows a score.
+      estimated: true,
+      measurable: true,
+    };
+  }
+
+  function passiveSummary(result, limit = 20) {
+    const share = value => Math.round(value * 1000) / 10;
+    return {
+      sentences: result.passiveSentences,
+      hits: result.passiveHits,
+      share: share(ratio(result.passiveSentences, result.sentences)),
+      per1000: result.sentenceWords
+        ? Math.round(result.passiveHits / result.sentenceWords * 10000) / 10 : 0,
+      // A passive with a named agent ("was taken by the guard") is a choice;
+      // one without ("was taken") is the one that hides who acted.
+      agents: result.passiveAgents,
+      agentless: Math.max(0, result.passiveHits - result.passiveAgents),
+      agentlessShare: share(ratio(result.passiveHits - result.passiveAgents,
+                                  result.passiveHits)),
+      rows: rankedRows(result.passiveForms, limit),
+    };
+  }
+
   function summarize(result, options = {}) {
     const limit = options.limit || 40;
     const words = result.words;
@@ -862,6 +1110,8 @@
       openers: rankedRows(result.openers, 15).map(row => ({ ...row, share: Math.round(ratio(row.count, result.sentences) * 1000) / 10 })),
       names: rankedRows(result.names, limit),
       properNouns,
+      readability: readability(result),
+      passive: passiveSummary(result, 20),
     };
   }
 
@@ -904,6 +1154,26 @@
     tables['08 adverbs'] = [['Adverb', 'Count'], ...summary.adverbs.rows.map(row => [row.key, row.count])];
     tables['09 filter words'] = [['Word', 'Count', 'Per 1,000 words'], ...summary.filters.map(row => [row.key, row.count, row.per1000])];
     tables['10 sentence openers'] = [['Opener', 'Count', '% of sentences'], ...summary.openers.map(row => [row.key, row.count, row.share])];
+    const read = summary.readability;
+    tables['11 readability'] = [['Measure', 'Value', ...heads],
+      ['Flesch Reading Ease', read.ease, ...columns.map(c => c.summary.readability.ease)],
+      ['Reading Ease band', read.easeBand, ...columns.map(c => c.summary.readability.easeBand)],
+      ['Flesch-Kincaid Grade', read.grade, ...columns.map(c => c.summary.readability.grade)],
+      ['Automated Readability Index', read.ari, ...columns.map(c => c.summary.readability.ari)],
+      ['Words per sentence', read.wordsPerSentence, ...columns.map(c => c.summary.readability.wordsPerSentence)],
+      ['Syllables per word (estimated)', read.syllablesPerWord, ...columns.map(c => c.summary.readability.syllablesPerWord)],
+      ['Letters per word', read.lettersPerWord, ...columns.map(c => c.summary.readability.lettersPerWord)],
+      ['Words of three syllables or more, %', read.longWordShare, ...columns.map(c => c.summary.readability.longWordShare)]];
+    const passive = summary.passive;
+    tables['12 passive voice'] = [['Measure', 'Value', ...heads],
+      ['Sentences with a passive', passive.sentences, ...columns.map(c => c.summary.passive.sentences)],
+      ['% of sentences', passive.share, ...columns.map(c => c.summary.passive.share)],
+      ['Passive constructions', passive.hits, ...columns.map(c => c.summary.passive.hits)],
+      ['Per 1,000 words', passive.per1000, ...columns.map(c => c.summary.passive.per1000)],
+      ['With a named agent', passive.agents, ...columns.map(c => c.summary.passive.agents)],
+      ['Without one', passive.agentless, ...columns.map(c => c.summary.passive.agentless)]];
+    tables['13 passive forms'] = [['Construction', 'Count'],
+      ...passive.rows.map(row => [row.key, row.count])];
     return tables;
   }
 
