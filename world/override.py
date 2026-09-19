@@ -500,6 +500,18 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         tec.continental_mask = grid.smooth(
             land.astype(float), passes=5, weight=0.45) > 0.12
         tec.terrain_import = terrain_import.report
+        # The mosaic was drawn around continents that no longer exist. Fit it
+        # to the ones the author actually supplied, so the tectonics sheet,
+        # the geological survey, bedrock and resources describe this map
+        # rather than the one the seed happened to make first.
+        refit = tec.refit_plates_to_land(land)
+        if refit:
+            tec.terrain_import = dict(tec.terrain_import or {})
+            tec.terrain_import["plate_refit"] = refit
+            step(f"  plates re-fitted to {refit['landmasses_fitted']} "
+                 "imported landmass"
+                 f"{'' if refit['landmasses_fitted'] == 1 else 'es'}",
+                 phase="tectonics")
         if terrain_import.intent is not None:
             tec.map_moisture_intent = terrain_import.intent["moisture"]
             tec.map_moisture_confidence = terrain_import.intent["moisture_confidence"]
