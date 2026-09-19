@@ -149,7 +149,6 @@ BRIEF = {
     # summoned by a trigger: an imported or drawn map outlives the run it was
     # brought in for, so the row is on screen for exactly as long as a map is
     # attached, and these are the only two ways to review or drop it.
-    "btn-create-review-map": PERSISTENT,
     "btn-create-remove-map": PERSISTENT,
     "btn-roll-batch": PERSISTENT,
     "brief-budget": PERSISTENT,

@@ -1273,9 +1273,12 @@
                 <strong id="create-foundation-name"></strong>
                 <small id="create-foundation-state" role="status" aria-live="polite"></small>
               </div>
+              <!-- No "Review map" here. The review panel is shown exactly
+                   when this card is: the workshop only carries `hidden` when
+                   there is no upload, and this card is only shown when there
+                   is one. The button pointed at something already on screen
+                   a few hundred pixels below it. -->
               <div class="create-foundation-actions">
-                <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-create-review-map">Review map</button>
                 <button type="button" class="btn btn-ghost btn-sm"
                         id="btn-create-remove-map"
                         title="Drop this map and generate terrain from your current settings instead">Remove map</button>

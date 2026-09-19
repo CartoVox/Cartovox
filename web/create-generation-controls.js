@@ -228,7 +228,11 @@
           preview: elements.btnQuickPreview,
           search: elements.btnRollBatch,
           generate: elements.btnGenerateFull,
-          'review-map': node('btn-create-review-map'),
+          // The card's "Review map" button is gone -- it pointed at a panel
+          // already on screen -- so the stage's primary is the control that
+          // panel is waiting for.
+          'review-map': doc.querySelector?.(
+            '#import-workshop [data-confirm-import]:not([disabled])') || null,
         };
         Object.entries(targets).forEach(([name, button]) =>
           setPrimary(button, model.target === name));
@@ -505,8 +509,6 @@
           if (seed === null) return focusInvalidSeed();
           triggerFullGeneration(seed, elements.headerPresetSelect?.value);
         });
-        listen(node('btn-create-review-map'), 'click',
-               () => context.reviewImportMap?.());
         listen(node('btn-create-remove-map'), 'click',
                () => context.removeImportMap?.());
         listen(elements.btnRollBatch, 'click', () => rollBatch(6));

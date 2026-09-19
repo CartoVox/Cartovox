@@ -242,7 +242,10 @@ def test_an_attached_map_is_named_in_create_and_leaves_from_there(atlas_page):
     page.locator('#tab-explorer.active').wait_for(state='visible')
     assert page.locator('#generation-modal').evaluate(
         "element => element.classList.contains('hidden')")
-    assert page.evaluate("document.activeElement?.id") == 'btn-create-review-map'
+    # Declining lands on the confirmation the review is waiting for, not on
+    # a button pointing at a panel already on screen.
+    assert page.evaluate(
+        "document.activeElement?.dataset?.confirmImport !== undefined")
 
     page.locator('#btn-create-remove-map').click()
     page.locator('#text-input-submit').click()

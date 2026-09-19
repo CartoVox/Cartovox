@@ -281,13 +281,11 @@
         if (status) {
           status.textContent = 'Check the coastline preview and choose “Use this coastline” before generating — or remove the map.';
         }
-        const row = node('create-foundation-map');
-        if (!row || row.hidden) {
-          if (!context.reviewImportMap?.()) context.switchTab?.('settings');
-          return false;
-        }
-        row.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-        node('btn-create-review-map')?.focus?.();
+        // Straight to the confirmation this is waiting for. It used to
+        // scroll to the foundation row and focus its "Review map" button,
+        // which only pointed at the panel below; reviewImportMap lands on
+        // the control that clears the block.
+        if (!context.reviewImportMap?.()) context.switchTab?.('settings');
         return false;
       }
 

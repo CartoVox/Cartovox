@@ -262,11 +262,13 @@ def test_an_unchecked_map_offers_its_own_removal_instead_of_blocking_generate(
     assert "coast.png" in result["asked"][0]["description"]
     assert (result["upload"] is None) is removed
     assert bool(result["requests"]) is removed
-    # Declining is not a request to be moved elsewhere: the foundation row
-    # above the button they pressed is where the next step already is.
+    # Declining is not a request to be moved to another workspace. It is a
+    # request to be shown the thing that is blocking, and the review panel
+    # is already on this sheet -- so reviewImportMap lands on its
+    # confirmation rather than scrolling to a button that pointed at it.
     assert result["tabs"] == []
-    assert result["reviews"] == []
-    assert result["scrolled"] is requested
+    if requested:
+        assert result["reviews"] == ["review"]
     if requested:
         assert "remove the map" in result["status"]
 

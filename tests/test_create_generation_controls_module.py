@@ -185,7 +185,6 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
       const confirmed={state:controls['create-foundation-state'].textContent,
         review:controls['create-foundation-map'].classList.contains('needs-review'),
         contract:controls['create-contract-inputs'].textContent};
-      controls['btn-create-review-map'].dispatch('click');
       controls['btn-create-remove-map'].dispatch('click');
       state.terrainImportUpload=null;
       controller.renderContract();
@@ -204,7 +203,11 @@ def test_create_names_the_attached_foundation_map_and_can_send_it_away():
     assert result["confirmed"]["review"] is False
     assert result["confirmed"]["contract"].endswith("imported map coast.png")
 
-    assert result["calls"] == {"review": 1, "remove": 1}
+    # The card offers one action now. "Review map" pointed at the review
+    # panel, which is on screen exactly when this card is -- the workshop
+    # only carries `hidden` when there is no upload, and this card is only
+    # shown when there is one.
+    assert result["calls"] == {"review": 0, "remove": 1}
     # Removed, the sheet says nothing about a map, because there is none.
     assert result["model"] is None
     assert result["hidden"] is True
@@ -225,7 +228,7 @@ def test_one_create_commit_is_primary_as_the_workflow_advances():
         preview:elements.btnQuickPreview.classList.contains('btn-primary'),
         search:elements.btnRollBatch.classList.contains('btn-primary'),
         generate:elements.btnGenerateFull.classList.contains('btn-primary'),
-        review:controls['btn-create-review-map'].classList.contains('btn-primary'),
+        review:controls['create-contract'].dataset.createPrimaryStage==='review-map',
         thesis:controls['brief-thesis'].classList.contains('is-create-next-field'),
       });
       controller.syncAction();
