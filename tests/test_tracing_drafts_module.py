@@ -98,3 +98,35 @@ def test_editing_autosaves_without_pressing_save_now():
     assert result['scheduled'] == 1
     assert result['calls'][0]['draft']['active']['points'] == [[5, 6], [7, 8]]
     assert result['dirty'] is False
+
+
+def test_settle_gives_up_instead_of_spinning_forever():
+    """`settle()` -- the store's exported `flush` -- recursed with no floor.
+
+    `flush()` has a path that returns true without clearing it, and the two
+    together are an unbounded async loop: the press that called it never
+    returns, no error is thrown and no message is shown, which is exactly
+    what a dead button looks like from the outside.
+
+    Here every read of the draft differs from the last, so `dirty()` never
+    clears and the old code would not have come back at all.
+    """
+    result = run('''
+      let revision=0;let n=0;
+      const store=moduleApi.create({...base,
+        getDraft:images=>{const copy=JSON.parse(JSON.stringify(draft));
+          copy.polygons=[{kind:'land',points:[[n++,0],[1,1],[0,1]]}];
+          if(!images){delete copy.source_data_url;delete copy.land_mask_data_url;}
+          return copy;},
+        fetch:async(url,opts)=>{calls.push(JSON.parse(opts.body));
+          return {ok:true,json:async()=>({revision:++revision})};}});
+      store.init();store.start();
+      const settled=await store.flush();   // exported name for settle()
+      process.stdout.write(JSON.stringify({settled,saves:calls.length,
+        status:node('tracing-draft-status').textContent}));
+    ''')
+    assert result["settled"] is False, "it has to come back, and say no"
+    assert "Save draft file" in result["status"], (
+        "giving up silently is the failure this replaces")
+    # Bounded: it tried a handful of times, not thousands.
+    assert 1 < result["saves"] <= 8, result["saves"]

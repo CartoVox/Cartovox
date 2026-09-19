@@ -82,9 +82,23 @@
       if (success && dirty()) changed();
       return success;
     }
-    async function settle() {
+    /* Keep flushing until nothing is left unsaved -- but not forever.
+       This recursed on `dirty()` with no floor, and `flush()` has a path
+       that returns true without clearing it (no draft id yet, nothing to
+       write). Those two together are an unbounded async loop: the click
+       that called it never returns, no error is thrown and no message is
+       shown, which is indistinguishable from a dead button. A stroke
+       finishing mid-save is the case this retries for, and that settles in
+       one or two passes. */
+    const SETTLE_PASSES = 6;
+    async function settle(passes = SETTLE_PASSES) {
       if (!await flush()) return false;
-      return dirty() ? settle() : true;
+      if (!dirty()) return true;
+      if (passes <= 1) {
+        status('This trace still has edits that would not save. Use Save draft file to keep a copy.');
+        return false;
+      }
+      return settle(passes - 1);
     }
     function download() {
       const draft = context.getDraft(true);
@@ -139,8 +153,14 @@
           button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
-            try { await restore((await api({ action: 'read', id: row.id })).draft); }
-            catch (error) { message.textContent = `Could not open draft: ${error.message}`; }
+            // Say that the press landed before the read and the image decode,
+            // which together are long enough on a large trace to read as
+            // nothing having happened at all.
+            message.textContent = `Opening ${row.name}…`;
+            try {
+              const opened = await restore((await api({ action: 'read', id: row.id })).draft);
+              if (!opened) message.textContent = `Could not open ${row.name}. Your current trace is unchanged.`;
+            } catch (error) { message.textContent = `Could not open draft: ${error.message}`; }
             finally { button.disabled = false; }
           });
           list.append(button);

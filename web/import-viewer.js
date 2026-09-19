@@ -1283,6 +1283,13 @@
         state.selected = -1;
         state.hover = null;
         state.onTrace = null;
+        /* A closed window has no trace in progress. `draft()` reads
+           `state.mode` and `state.sourceWidth`, and leaving both set meant a
+           closed viewer still answered with a live draft -- so the draft
+           store went on believing there was something to save, and
+           `settle()` went on asking. `close()` flushes before this runs, so
+           nothing unsaved is dropped by releasing it here. */
+        state.mode = 'inspect';
         return true;
       }
 
