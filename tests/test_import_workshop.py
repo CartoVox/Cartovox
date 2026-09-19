@@ -885,3 +885,29 @@ def test_the_options_column_grows_with_the_window():
     # A floor that does not regress the width it had, and a ceiling so a
     # column of selects does not run to half a metre.
     assert "clamp(380px, 40%, 620px)" in block
+
+
+def test_review_map_lands_on_the_act_that_clears_the_block():
+    """From the Create sheet the review is already on screen.
+
+    "Review map" switched to the bench and scrolled the panel into view.
+    Both are already true there -- the panel sits a few hundred pixels under
+    the button -- so the press did nothing at all, which is what an author
+    reports as a dead button.
+
+    The card says "not confirmed", so the thing it is asking for is the
+    coastline confirmation. That is where the press lands now, and the panel
+    flashes on arrival so the click always says something happened.
+    """
+    source = (REPO / "web" / "import-workshop.js").read_text(encoding="utf-8")
+    body = source[source.index("function reviewMap()"):]
+    body = body[:body.index("function clearTerrainImport")]
+    # Still opens the bench for the cases where it is not on screen.
+    assert "context.openAdvanced?.()" in body
+    assert "context.showMapReview?.()" in body
+    # And now lands on the confirmation rather than the panel's middle.
+    assert "[data-confirm-import]:not([disabled])" in body
+    assert "focus?.({ preventScroll: true })" in body
+    assert "route-highlight" in body, "the press needs to be visible"
+    styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
+    assert ".route-highlight {" in styles

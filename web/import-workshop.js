@@ -1270,13 +1270,32 @@
 
       /* Put the map review in front of the author, from anywhere. Create's
          own foundation row and its blocked Generate both land here. */
+      /* "Review map", from the foundation card in the Create strip.
+
+         It used to switch to the bench and scroll the panel into view, which
+         is right from the Library or the settings sheet and does nothing at
+         all from the Create sheet -- where the review is already on screen,
+         a few hundred pixels below the button. The press read as dead
+         because it was: both steps were already true.
+
+         So it lands on what the card is actually asking for. "Not confirmed"
+         means the coastline confirmation has not been pressed, so that is
+         the target, and the panel flashes on arrival so the click always
+         says something happened. */
       function reviewMap() {
         if (!state.terrainImportUpload) return false;
         context.openAdvanced?.();
         context.showMapReview?.();
-        node('import-workshop')?.scrollIntoView?.({
-          behavior: 'smooth', block: 'center',
-        });
+        const panel = node('import-workshop');
+        const confirm = panel?.querySelector?.('[data-confirm-import]:not([disabled])');
+        const target = confirm || panel;
+        target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        if (confirm) confirm.focus?.({ preventScroll: true });
+        if (panel) {
+          panel.classList.remove('route-highlight');
+          panel.classList.add('route-highlight');
+          schedule(() => panel.classList.remove('route-highlight'), 2200);
+        }
         return true;
       }
 
