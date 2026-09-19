@@ -8941,22 +8941,6 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     white-space: nowrap;
   }
 
-  #tab-explorer #create-tuning > .panel-collapse-bar {
-    min-height: 0;
-    padding: 0;
-    border: 0;
-  }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-toggle {
-    gap: 5px;
-    padding: 3px 4px 3px 0;
-  }
-  #tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label {
-    font-size: 0.625rem;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-  }
-
   /* And the point of all of it: the work gets the rest of the window, rather
      than a 620px floor that overflowed it. The floor stays below this width,
      where it is what keeps the columns reachable at all. */

@@ -821,8 +821,6 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 .brief-grid.is-panel-collapsed,
 .candidate-controls.is-panel-collapsed { display: block; margin-bottom: 14px; }
 .create-tuning { margin-bottom: 14px; }
-.create-tuning > .panel-collapse-bar { width: 100%; }
-.create-tuning.is-panel-collapsed { display: block; }
 
 .card-media-open {
   display: block;

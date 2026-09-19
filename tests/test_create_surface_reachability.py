@@ -38,6 +38,8 @@ CANDIDATE_RESULTS = (ROOT / "web" / "candidate-results.js").read_text(
     encoding="utf-8")
 LIBRARY = (ROOT / "web" / "library.js").read_text(encoding="utf-8")
 STYLES = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+REDESIGN = (ROOT / "web" / "redesign.css").read_text(encoding="utf-8")
+SHELL_CSS = (ROOT / "web" / "dashboard-shell.css").read_text(encoding="utf-8")
 
 #: Create's three tabs, each bounded by the next section. Matching
 #: `</section>` fails here: these nest.
@@ -1127,23 +1129,31 @@ def test_the_handle_keeps_its_name_for_anyone_who_cannot_see_the_icon():
         "that would remove the button's accessible name")
 
 
-def test_the_one_that_can_be_collapsed_shut_keeps_its_words():
-    """Collapsed, the label is the only thing that says what comes back.
+def test_a_brief_step_carries_one_handle_and_not_two():
+    """Starting conditions is the whole of step 2, and the step already folds.
 
-    An icon alone there is a button that does not say what it does, so
-    Starting conditions keeps its text and only stops taking a whole row
-    for it.
+    It used to carry a panel collapsible of its own, so the row showed two
+    chevrons side by side: the fold's summary marker and the panel's toggle,
+    two controls for one act. Dropping the toggle's label first only left the
+    two arrows adjacent to each other.
 
-    Detailed world constraints was the other one. It is gone: the twenty
+    The surviving handle is the fold's, and it has a real name beside it --
+    "Planet & geography" -- which is what the old label was there to supply.
+
+    Detailed world constraints was another of these. It is gone: the twenty
     selects behind it are four named `details` panels that each read their
     own current answers back on the summary line, so there is no longer a
     handle standing between the author and their own brief.
     """
-    block = _create_head_block()
-    start = block.index("#tab-explorer #create-tuning > .panel-collapse-bar .panel-collapse-label")
-    rule = block[start:block.index("}", start)]
-    assert "font-size: 0.625rem" in rule
-    assert "clip-path" not in rule, "this one is read, not guessed at"
+    tuning = INDEX[INDEX.index('<div class="create-tuning"'):]
+    tuning = tuning[:tuning.index(">") + 1]
+    assert "data-collapsible" not in tuning, (
+        "step 2 folds as a step; a second collapsible here is a second arrow")
+    for stale in ("#tab-explorer #create-tuning > .panel-collapse-bar",
+                  ".create-tuning > .panel-collapse-bar",
+                  ".create-tuning.is-panel-collapsed"):
+        for sheet in (STYLES, REDESIGN, SHELL_CSS):
+            assert stale not in sheet, f"dead styling for a removed handle: {stale}"
     assert ".brief-grid > .panel-collapse-bar" not in STYLES, (
         "the constraints collapsible is gone; its styling should not outlive it")
 
