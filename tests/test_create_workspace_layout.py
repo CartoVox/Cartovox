@@ -126,10 +126,11 @@ def test_the_strip_holds_every_decision_on_two_lines(page):
     seed = _rect(page, "#create-contract .composer")
     assert seed["y"] >= row["y"] + row["height"] - 1
     assert seed["y"] + seed["height"] <= strip["y"] + strip["height"] + 1
-    # Deep Time is a section tab of its own, so it is not a segment as well.
+    # Deep Time is a section tab of its own, so it is not a segment as well;
+    # Import and Draw open the same pair of cards, so they are one segment.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import", "Draw"]
-    assert page.locator('.create-route-segment[data-create-path="generate"]').get_attribute("aria-pressed") == "true"
+        "Generate", "Import/Draw"]
+    assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 
 
@@ -182,9 +183,10 @@ def test_the_chooser_is_a_card_over_the_stage_and_the_brief_stays_live(page):
     assert page.locator("#brief-thesis").is_visible()
     page.locator("#brief-thesis").fill("A warm inner sea.")
     assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
-    # A segment is the whole answer: no purpose card, the route resolves.
-    page.locator('.create-route-segment[data-create-path="import"]').click()
-    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "import"
+    # A segment for one route is the whole answer: no purpose card, the
+    # route resolves.
+    page.locator('.create-route-segment[data-create-segment="generate"]').click()
+    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
     assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "campaign"
     assert not page.locator("#create-start").is_visible()
 
@@ -202,7 +204,7 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
-    page.locator('.create-route-segment[data-create-path="generate"]').click()
+    page.locator('.create-route-segment[data-create-segment="generate"]').click()
     assert not page.locator("#tab-explorer").evaluate("el => el.classList.contains('create-route-switching')")
     # The seed row's options gear is centred in its cell.
     gaps = page.locator("#composer-options > summary").evaluate("""el => {
@@ -228,22 +230,30 @@ def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
     page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
 
 
-def test_a_door_card_is_the_way_to_its_route(page):
-    page.locator("#create-route-change").click()
-    page.locator('.create-route-segment[data-create-path="import"]').click()
+def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
+    # One segment for Import and Draw, because they were always one surface.
+    # It opens the pair without answering for the author: no card is marked,
+    # both are live, and no route has changed yet.
+    own = page.locator('.create-route-segment[data-create-segment="own"]')
+    own.click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "import"
-    # Clicking the other card anywhere but its own controls switches to it.
+    assert page.locator("#create-doors").is_visible()
+    assert page.locator("#heightfield-drop").is_visible()
+    assert page.locator("#btn-draw-world").is_visible()
+    assert own.get_attribute("aria-pressed") == "true"
+    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "generate"
+    assert page.locator(".create-door.is-route").count() == 0
+    # The doors were asked for, so the seed search steps aside for them.
+    assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
+    for card in (".create-door.blank-canvas-entry",
+                 ".create-door:not(.blank-canvas-entry)"):
+        assert page.locator(card).evaluate(
+            "el => getComputedStyle(el).cursor") == "pointer", card
+    # Clicking a card anywhere but its own controls is the answer.
     page.locator(".create-door.blank-canvas-entry .eyebrow").click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
     assert page.locator("#tab-explorer").get_attribute("data-create-path") == "draw"
-    assert page.locator('.create-route-segment[data-create-path="draw"]').get_attribute(
-        "aria-pressed") == "true"
-    assert page.locator(".create-door.blank-canvas-entry").evaluate(
-        "el => el.classList.contains('is-route')")
-    # The card for the route you are on is not a switch.
-    assert page.locator(".create-door.blank-canvas-entry").evaluate(
-        "el => getComputedStyle(el).cursor") != "pointer"
+    assert own.get_attribute("aria-pressed") == "true"
 
 
 def test_a_segment_keeps_the_purpose_the_author_gave(page):
@@ -253,7 +263,9 @@ def test_a_segment_keeps_the_purpose_the_author_gave(page):
     page.locator('#create-start-choices [data-route-choice="writing"]').click()
     assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "writing"
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    page.locator('.create-route-segment[data-create-path="draw"]').click()
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    page.locator(".create-door.blank-canvas-entry .eyebrow").click()
     assert page.locator("#tab-explorer").get_attribute("data-create-path") == "draw"
     assert page.locator("#tab-explorer").get_attribute("data-create-purpose") == "writing"
     # Change still asks both questions.
@@ -263,8 +275,7 @@ def test_a_segment_keeps_the_purpose_the_author_gave(page):
 
 
 def test_import_and_draw_keep_their_doors_on_this_sheet(page):
-    page.locator("#create-route-change").click()
-    page.locator('.create-route-segment[data-create-path="import"]').click()
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
     doors = page.locator("#create-doors")
     assert doors.is_visible()
@@ -275,9 +286,8 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
     assert page.locator("#heightfield-drop").is_visible()
     assert page.locator("#btn-draw-world").is_visible()
     assert not page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
-    assert page.locator(".create-door:not(.blank-canvas-entry)").evaluate("el => el.classList.contains('is-route')")
-    page.locator("#create-route-change").click()
-    page.locator('.create-route-segment[data-create-path="generate"]').click()
+    # The Generate segment takes the stage back from doors summoned over it.
+    page.locator('.create-route-segment[data-create-segment="generate"]').click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
     assert not doors.is_visible()
     assert page.locator("#tab-explorer .candidate-stage h2").first.is_visible()
@@ -286,14 +296,17 @@ def test_import_and_draw_keep_their_doors_on_this_sheet(page):
 def test_the_doors_take_real_clicks_on_an_inert_route(page):
     # create-routing.js marks the candidate area inert on Import and Draw;
     # the doors live there now and must still answer the pointer.
-    page.locator("#create-route-change").click()
     page.evaluate("document.getElementById('create-foundry').inert = true")
-    page.locator('.create-route-segment[data-create-path="draw"]').click()
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     assert not page.evaluate("document.getElementById('create-foundry').inert")
     page.evaluate("window.drawClicked = 0; document.getElementById('btn-draw-world').addEventListener('click', () => { window.drawClicked += 1; })")
     page.locator("#btn-draw-world").click()
     assert page.evaluate("window.drawClicked") == 1
+    # Reaching for a card's own control answers the route as well, so the
+    # author never opens the canvas on somebody else's route.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert page.locator("#tab-explorer").get_attribute("data-create-path") == "draw"
     assert page.locator("#tab-explorer .capability-crosslink").count() == 0
 
 

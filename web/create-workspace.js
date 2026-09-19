@@ -5,9 +5,9 @@
    world-brief.js, import-workshop.js and candidate-results.js remain the
    only owners of state.
 
-   - A strip at the top: four route segments (Generate, Import, Draw, Deep
-     Time), the route's name and Change, the setup guide and the primary
-     actions on one line; shape, seed, inputs, output and cost on a second.
+   - A strip at the top: two route segments (Generate, Import/Draw), the
+     route's name and Change, the setup guide and the primary actions on one
+     line; shape, seed, inputs, output and cost on a second.
    - The brief, a full-height drawer whose numbered steps fold.
    - The stage beside it: the candidates, and the two doors the settings
      sheet used to keep (an existing map, a blank canvas) with the import
@@ -23,10 +23,19 @@
   function createWorkspaceModule() {
     'use strict';
 
+    /* Import and Draw are two routes but one surface: both land on the same
+       pair of cards. Separate segments made the author answer the same
+       question twice, so they are one segment that opens the pair and
+       chooses nothing — the card they then reach for is the answer. */
     const SEGMENTS = Object.freeze([
-      Object.freeze({ id: 'generate', label: 'Generate', icon: 'i-generate' }),
-      Object.freeze({ id: 'import', label: 'Import', icon: 'i-open' }),
-      Object.freeze({ id: 'draw', label: 'Draw', icon: 'i-sculpt' }),
+      Object.freeze({
+        id: 'generate', label: 'Generate', icon: 'i-generate',
+        paths: Object.freeze(['generate']),
+      }),
+      Object.freeze({
+        id: 'own', label: 'Import/Draw', icon: 'i-open',
+        paths: Object.freeze(['import', 'draw']),
+      }),
       // Deep Time is a section of its own in the tabs above; a segment for
       // it would be the same door twice.
     ]);
@@ -36,6 +45,8 @@
     const DEFAULT_PURPOSE = 'campaign';
     const SKIPPED = 'skipped';
     const DOOR_PATHS = Object.freeze(['import', 'draw']);
+    // Both doors, no route chosen: what the merged segment opens.
+    const DOORS_ANY = 'any';
     // The settings-sheet elements each door's next action used to reveal.
     const DOOR_ELEMENTS = Object.freeze({
       'terrain-heightfield-file': 'import',
@@ -149,6 +160,12 @@
         if (tab()?.dataset.createPath === pathId && state !== 'asking') {
           if (pathId === 'deep_time') context.switchTab?.('history');
           else if (DOOR_PATHS.includes(pathId)) openDoor(pathId);
+          else {
+            // Back to the route's own stage: a segment for a route with a
+            // seed search dismisses doors summoned over it.
+            doorsSummoned = null;
+            syncDoors();
+          }
           return;
         }
         pendingPath = pathId;
@@ -177,10 +194,23 @@
       function syncSegments() {
         const current = tab()?.dataset.createPath || '';
         const state = tab()?.dataset.createRouteState || '';
+        // A newly chosen route forgets a door that was summoned on the last
+        // one; a map on the bench keeps the doors on screen regardless.
+        if (current && current !== lastPath) doorsSummoned = null;
+        lastPath = current;
         const shown = state === 'asking'
           ? (pendingPath || '') : (current || pendingPath || '');
-        for (const button of routes?.querySelectorAll('[data-create-path]') || []) {
-          const selected = button.dataset.createPath === shown;
+        // Doors summoned over a route with a seed search are what the author
+        // is looking at, so their segment is the live one until they pick a
+        // card or go back — one segment is lit, never two.
+        const summoned = Boolean(doorsSummoned);
+        for (const button of routes?.querySelectorAll('[data-create-segment]') || []) {
+          const paths = (button.dataset.createPaths || '').split(' ').filter(Boolean);
+          // A segment stands for every route it opens, so Import/Draw reads
+          // as the live one on either of them.
+          const selected = summoned
+            ? paths.some(path => DOOR_PATHS.includes(path))
+            : paths.includes(shown);
           button.classList.toggle('is-active', selected);
           button.setAttribute('aria-pressed', String(selected));
         }
@@ -190,20 +220,22 @@
         }
         const purpose = tab()?.dataset.createPurpose || '';
         if (purpose && purpose !== SKIPPED) lastPurpose = purpose;
-        // A newly chosen route forgets a door that was summoned on the last
-        // one; a map on the bench keeps the doors on screen regardless.
-        if (current && current !== lastPath) doorsSummoned = null;
-        lastPath = current;
         syncDoors();
       }
 
       function segmentButton(segment) {
         const button = element('button', 'create-route-segment');
         button.type = 'button';
-        button.dataset.createPath = segment.id;
+        button.dataset.createSegment = segment.id;
+        button.dataset.createPaths = segment.paths.join(' ');
         button.setAttribute('aria-pressed', 'false');
         button.append(icon(segment.icon), element('span', '', segment.label));
-        listen(button, 'click', () => chooseSegment(segment.id));
+        // A segment that stands for one route sets it. The one that stands
+        // for the pair opens them and lets the author answer.
+        listen(button, 'click', () => {
+          if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
+          else openDoor(null);
+        });
         return button;
       }
 
@@ -272,6 +304,12 @@
         return Boolean(workshop && !workshop.classList.contains('hidden'));
       }
 
+      function cardKind(target) {
+        const card = target?.closest?.('.create-door');
+        if (!card) return null;
+        return card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
+      }
+
       /* The two cards and the workshop are the settings sheet's own
          elements, moved. They show for the Import and Draw routes, whenever
          a map is on the bench, and whenever a door was asked for from
@@ -293,15 +331,29 @@
         doors.appendChild(cards);
         if (workshop) doors.appendChild(workshop);
         stage.insertBefore(doors, stage.firstChild);
-        // A card is the route: clicking anywhere on the one that is not the
-        // current route switches to it. Its own controls still act first.
+        // A card is the route, and so is acting on one. Clicking a card
+        // switches to it; reaching for its own control does the same without
+        // making the author say so first. Removing a map is not an answer.
         listen(cards, 'click', event => {
-          const card = event.target?.closest?.('.create-door');
-          if (!card || event.target.closest('button, a, label, input, select, summary')) return;
-          const kind = card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
+          const kind = cardKind(event.target);
+          if (!kind) return;
+          const control = event.target.closest(
+            'button, a, label, input, select, summary');
+          if (control) {
+            if (control.id !== 'btn-clear-heightfield') adoptRoute(kind);
+            return;
+          }
           if (tab()?.dataset.createPath === kind) return;
           chooseSegment(kind);
         });
+        // A file can arrive without a click: chosen through the input a
+        // label hides, or dropped straight onto the card.
+        for (const name of ['change', 'drop']) {
+          listen(cards, name, event => {
+            const kind = cardKind(event.target);
+            if (kind) adoptRoute(kind);
+          });
+        }
         if (workshop && win.MutationObserver) {
           workshopObserver = new win.MutationObserver(syncDoors);
           workshopObserver.observe(workshop, {
@@ -348,24 +400,45 @@
           foundry.inert = false;
           foundry.setAttribute('aria-hidden', 'false');
         }
-        for (const card of doors.querySelectorAll('.create-door')) {
-          const kind = card.classList.contains('blank-canvas-entry') ? 'draw' : 'import';
-          card.classList.toggle('is-route', kind === path || kind === doorsSummoned);
-        }
       }
 
+      /* Open the pair. A kind aims at that card's own control; without one
+         the pair opens with neither card claimed, which is the whole point
+         of the merged segment. */
       function openDoor(kind, options = {}) {
-        doorsSummoned = kind;
-        syncDoors();
+        doorsSummoned = kind || DOORS_ANY;
+        syncSegments();
         // Re-activating the tab already on screen repaints the whole sheet.
         if (!node('tab-explorer')?.classList.contains('active')) {
           context.switchTab?.('explorer');
         }
-        const target = kind === 'draw' ? node('btn-draw-world') : node('heightfield-drop');
+        const target = kind === 'draw' ? node('btn-draw-world')
+          : kind === 'import' ? node('heightfield-drop') : doors;
         win.requestAnimationFrame?.(() => {
-          target?.scrollIntoView?.({ block: 'center' });
-          if (options.focus !== false) target?.focus?.({ preventScroll: true });
+          target?.scrollIntoView?.({ block: kind ? 'center' : 'start' });
+          if (kind && options.focus !== false) {
+            target?.focus?.({ preventScroll: true });
+          }
         });
+      }
+
+      /* The author has already acted on a card, so the route follows them
+         rather than the other way round — and the door they are walking
+         through is not opened underneath them again. */
+      let adopting = false;
+      let adoptTimer = null;
+
+      function adoptRoute(kind) {
+        if (tab()?.dataset.createPath === kind) return;
+        adopting = true;
+        if (adoptTimer) win.clearTimeout?.(adoptTimer);
+        // A route that never resolves (an offline catalog) must not leave the
+        // next door sealed.
+        adoptTimer = win.setTimeout?.(() => {
+          adopting = false;
+          adoptTimer = null;
+        }, 5000);
+        chooseSegment(kind);
       }
 
       /* The routing controller asks before it leaves for a next action. The
@@ -374,6 +447,15 @@
       function claimNextAction(next) {
         const kind = DOOR_ELEMENTS[next?.element];
         if (!kind || next?.tab !== 'settings') return false;
+        if (adopting) {
+          // The author opened this door themselves a moment ago; scrolling
+          // and focusing it now would pull them back out of it.
+          adopting = false;
+          if (adoptTimer) win.clearTimeout?.(adoptTimer);
+          adoptTimer = null;
+          syncSegments();
+          return true;
+        }
         openDoor(kind);
         return true;
       }
@@ -473,6 +555,9 @@
             entry.type, entry.handler, entry.options);
         }
         endSwitch();
+        if (adoptTimer) win.clearTimeout?.(adoptTimer);
+        adoptTimer = null;
+        adopting = false;
         observer?.disconnect?.();
         observer = null;
         stripObserver?.disconnect?.();

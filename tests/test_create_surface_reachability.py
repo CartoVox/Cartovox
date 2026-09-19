@@ -843,11 +843,14 @@ def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
     """Import is a route alternative, and the strip names it as one.
 
     The route bar used to carry a sentence with a link that left for the
-    settings sheet; the same door is now a segment beside Generate and Draw,
-    and the existing-map card it opens sits on the Create sheet itself.
+    settings sheet; the same door is now a segment beside Generate, and the
+    existing-map card it opens sits on the Create sheet itself. Import and
+    Draw share that segment because they always shared the pair of cards it
+    opens -- the card the author acts on is the route.
     """
     shell = (ROOT / "web" / "create-workspace.js").read_text(encoding="utf-8")
-    assert "id: 'import'" in shell
+    assert "label: 'Import/Draw'" in shell
+    assert "paths: Object.freeze(['import', 'draw'])" in shell
     assert "'terrain-heightfield-file': 'import'" in shell
     route = INDEX[INDEX.index('<div id="create-route"'):
                   INDEX.index('<div id="creation-checklist"')]

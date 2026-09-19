@@ -15,7 +15,7 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     if page.locator("#create-start").is_visible():
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role("button", name="Writing and world building").click()
-    page.locator(".create-route-segment[data-create-path=\"draw\"]").click(); page.locator("#btn-draw-world").click()
+    page.locator(".create-route-segment[data-create-segment=\"own\"]").click(); page.locator("#btn-draw-world").click()
     page.locator("#world-canvas-rail-reference").click()
     image = Image.new("RGB", (1024, 512), (70, 130, 180))
     ImageDraw.Draw(image).ellipse((250, 100, 550, 430), fill=(190, 175, 90))
@@ -121,7 +121,7 @@ def test_reference_detects_previews_applies_and_undoes(atlas_page):
     if page.locator("#create-start").is_visible():
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role("button", name="Writing and world building").click()
-    page.locator(".create-route-segment[data-create-path=\"draw\"]").click(); page.locator("#btn-draw-world").click()
+    page.locator(".create-route-segment[data-create-segment=\"own\"]").click(); page.locator("#btn-draw-world").click()
     page.locator("#world-canvas").wait_for(state="visible")
     page.locator("#world-canvas-rail-reference").click()
     image = Image.new("RGB", (1024, 512), (70, 130, 180))

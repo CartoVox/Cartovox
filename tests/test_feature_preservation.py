@@ -48,7 +48,7 @@ RENAMED = {
     "realm_max_cost": "realm_reach_km",
     # v0.8.5: the Create sheet's route bar carried a link that jumped to the
     # settings sheet to reveal the existing-map door. The door itself lives
-    # on the Create sheet now, one Import segment away, so the link that
+    # on the Create sheet now, one Import/Draw segment away, so the link that
     # pointed at it is the door.
     "data:button:data-capability-task=import_map": "id:terrain-heightfield-file",
 }

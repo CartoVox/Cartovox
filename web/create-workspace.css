@@ -378,11 +378,16 @@ body.create-workspace-ready #app #tab-explorer[data-create-show-foundry="false"]
   display: flex !important;
 }
 
+/* The doors own the stage while they are open — including when they were
+   summoned over a route that does have a seed search, because summoning them
+   is the author asking for them. */
 body.create-workspace-ready #app #tab-explorer[data-create-show-foundry="false"]
   .candidate-stage > :not(#create-doors),
 body.create-workspace-ready #app #tab-explorer[data-create-pending-path="import"]
   .candidate-stage > :not(#create-doors),
 body.create-workspace-ready #app #tab-explorer[data-create-pending-path="draw"]
+  .candidate-stage > :not(#create-doors),
+body.create-workspace-ready #app #tab-explorer.create-doors-open
   .candidate-stage > :not(#create-doors) {
   display: none;
 }
@@ -390,7 +395,8 @@ body.create-workspace-ready #app #tab-explorer[data-create-pending-path="draw"]
 /* The same goes the other way: a route with a seed search keeps the stage. */
 body.create-workspace-ready #app #tab-explorer:is(
   [data-create-pending-path="import"], [data-create-pending-path="draw"]
-) > .create-workspace {
+) > .create-workspace,
+body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-workspace {
   display: flex !important;
 }
 
@@ -408,25 +414,20 @@ body.create-workspace-ready #app #tab-explorer .create-doors-cards {
   gap: 14px;
 }
 
+/* Neither card is claimed. One segment opens the pair, and the card the
+   author acts on is the route, so marking one of them beforehand would be
+   answering the question they were brought here to answer. */
 body.create-workspace-ready #app #tab-explorer .create-door {
   margin: 0;
   padding: 16px 18px 18px;
   border: 1px solid var(--rule, var(--line));
   background: var(--sheet-2, var(--bg-panel));
-}
-
-/* The card that is not this route is the way to it: one click switches. */
-body.create-workspace-ready #app #tab-explorer .create-door:not(.is-route) {
   cursor: pointer;
 }
 
-body.create-workspace-ready #app #tab-explorer .create-door:not(.is-route):hover {
+body.create-workspace-ready #app #tab-explorer .create-door:hover {
   border-color: var(--rule-2, var(--line-strong));
   background: var(--bg-hover, var(--sheet-2));
-}
-
-body.create-workspace-ready #app #tab-explorer .create-door.is-route {
-  border-color: var(--brass, var(--accent-line));
 }
 
 /* A map on the bench: the review is the work. The stage becomes a column
