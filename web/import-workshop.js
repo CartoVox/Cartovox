@@ -815,7 +815,7 @@
         return String(name || 'source-map').replace(/\.[^.]+$/, '');
       }
 
-      function openViewer(mode) {
+      function openViewer(mode, emphasis = 'source') {
         const upload = state.terrainImportUpload;
         if (!viewer || !upload) return false;
         const original = state.terrainImportOriginal || upload;
@@ -828,6 +828,8 @@
           // The coastline CartoVox read from the original upload, for Auto trace.
           landMaskDataUrl: original.land_mask_data_url || upload.land_mask_data_url || '',
           polygons: state.terrainImportTrace?.polygons || [],
+          // Which layer the author clicked, so the window opens on it.
+          emphasis,
           onTrace: applyTrace,
         });
       }
@@ -1525,7 +1527,14 @@
             }, discardTrace);
             return;
           }
-          if (target.closest?.('[data-import-zoom]')) { openViewer('inspect'); return; }
+          const zoom = target.closest?.('[data-import-zoom]');
+          if (zoom) {
+            // The two thumbnails show different things and open one window.
+            // It opens showing whichever of them was pressed.
+            openViewer('inspect',
+                       zoom.hasAttribute?.('data-world-placement') ? 'preview' : 'source');
+            return;
+          }
           if (target.closest?.('[data-import-legend-reset]')) {
             cleanup.legend = {};
             if (state.terrainImportUpload?.interpretation) {

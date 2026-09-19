@@ -362,6 +362,10 @@
         sourceWidth: 0,
         sourceHeight: 0,
         opacity: 1,
+        // How strongly the interpreted coastline is drawn over the upload.
+        // Opening from the interpretation's own thumbnail makes it the
+        // subject rather than an overlay.
+        previewAlpha: 0.6,
         showPreview: true,
         polygons: [],
         active: null,             // polygon being drawn
@@ -620,7 +624,7 @@
           ctx.drawImage(state.source, ox, oy, drawWidth, drawHeight);
         }
         if (state.preview && state.showPreview) {
-          ctx.globalAlpha = state.mode === 'trace' ? 0.35 : 0.6;
+          ctx.globalAlpha = state.mode === 'trace' ? 0.35 : state.previewAlpha;
           ctx.drawImage(state.preview, ox, oy, drawWidth, drawHeight);
         }
         ctx.globalAlpha = 1;
@@ -1188,7 +1192,14 @@
         state.landMask = typeof options.landMaskDataUrl === 'string' ? options.landMaskDataUrl : '';
         state.statusOverride = '';
         state.name = options.name || '';
-        state.opacity = state.mode === 'trace' ? 0.55 : 1;
+        /* Which of the two thumbnails was clicked. Both open this one
+           window, so it opens on the layer the author was looking at: the
+           upload, or the coastline read from it. The opacity slider blends
+           between them either way, which is the comparison this window is
+           for -- it just no longer starts on the wrong side of it. */
+        const onPreview = options.emphasis === 'preview';
+        state.opacity = state.mode === 'trace' ? 0.55 : (onPreview ? 0.18 : 1);
+        state.previewAlpha = onPreview ? 1 : 0.6;
         state.showPreview = state.mode !== 'trace';
         state.polygons = Array.isArray(options.polygons)
           ? options.polygons.map(polygon => ({

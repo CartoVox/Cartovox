@@ -850,6 +850,34 @@ def test_both_previews_open_the_inspector():
     assert ".import-preview-pair img { cursor: zoom-in; }" in styles
 
 
+def test_each_preview_opens_the_inspector_on_its_own_layer():
+    """Two thumbnails showing different things, and one window.
+
+    Making both open it was only half the job: the window composites the
+    upload at full opacity with the coastline faint over it, so pressing the
+    interpreted coastline showed the upload -- the same map either press,
+    and not the one in the box that was pressed.
+
+    The window now opens on the layer that was pressed, and the opacity
+    slider still blends between them, which is what the window is for.
+    """
+    source = (REPO / "web" / "import-workshop.js").read_text(encoding="utf-8")
+    handler = source[source.index("const zoom = target.closest?.('[data-import-zoom]')"):]
+    handler = handler[:handler.index("return;") + len("return;")]
+    assert "data-world-placement" in handler, (
+        "the press has to know which of the two thumbnails it was")
+    assert "'preview'" in handler and "'source'" in handler
+
+    viewer = (REPO / "web" / "import-viewer.js").read_text(encoding="utf-8")
+    assert "options.emphasis === 'preview'" in viewer
+    # The overlay's alpha was a constant, so the interpretation could never
+    # be the subject however the window was opened.
+    assert "state.previewAlpha" in viewer
+    assert "state.mode === 'trace' ? 0.35 : 0.6;" not in viewer
+    # Tracing keeps its own balance: there the upload is what is traced over.
+    assert "state.mode === 'trace' ? 0.55 :" in viewer
+
+
 def test_the_review_head_is_one_band_not_three():
     """Title, file and the two things you can do to that file.
 
