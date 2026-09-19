@@ -1,12 +1,18 @@
 """
 Curated world archetype presets for fantasy cartography.
 
-Two families live here. The first seven shape *geography* — where the cratons
-sit, how they cluster, how much ocean there is — on a planet that is otherwise
-Earth-like. The second seven change the *planet*, and leave the geography to
-whatever those conditions produce.
+Two families live here, and every entry declares which one it belongs to in
+its ``family`` key. A ``geography`` preset decides where the cratons sit, how
+they cluster and how much ocean there is, on a planet that is otherwise
+Earth-like. A ``planet`` preset changes the planet itself and leaves the
+geography to whatever those conditions produce.
 
-The second family exists because the simulation already supported it and
+``family`` is the single source of truth for that split.  ``planet_classes``
+derives its geography list and its profile table from it rather than keeping a
+second hand-written copy, because the two copies had already drifted: this
+module's prose claimed seven of each while the studio shipped five and ten.
+
+The planetary family exists because the simulation already supported it and
 nothing exercised it. Obliquity runs to 90 degrees, eccentricity to 0.92,
 stellar luminosity across three orders of magnitude, surface pressure from 0.05
 to 20 bar, and lunar mass to a thousand Moons. Each planetary preset is chosen
@@ -16,20 +22,30 @@ about this planet.
 
 Every value here is applied with ``dataclasses.replace``, which bypasses
 ``clamp_field`` — so the numbers must already sit inside ``config.LIMITS``.
-``tests/test_presets.py`` enforces that.
+``tests/test_presets.py`` enforces that, and enforces that every preset but
+``balanced`` actually moves a field off its default: an archetype that changes
+nothing is a promise the map does not keep.
 """
 
 from dataclasses import replace
 from .config import PlanetConfig, CONFIG
 
+#: The two families a preset can belong to.
+GEOGRAPHY_FAMILY = "geography"
+PLANET_FAMILY = "planet"
+
 PRESETS = {
     "balanced": {
         "name": "Balanced Earth-like",
+        "family": GEOGRAPHY_FAMILY,
         "description": "Diverse mix of 4-6 continents, island chains, varying mountain ranges and varied climate zones.",
+        # Deliberately empty: this *is* the default planet, and the row the
+        # other geographies are measured against.
         "config": {}
     },
     "pangaea": {
         "name": "Pangaea / Supercontinent",
+        "family": GEOGRAPHY_FAMILY,
         "description": "A single gargantuan landmass surrounded by a planetary ocean, with vast arid interior deserts.",
         "config": {
             "n_cratons": 14,
@@ -51,6 +67,7 @@ PRESETS = {
     },
     "archipelago": {
         "name": "Shattered Archipelago",
+        "family": GEOGRAPHY_FAMILY,
         "description": "Fragmented microcontinents, extensive island arcs, and shallow seas for seafaring empires.",
         "config": {
             "n_cratons": 18,
@@ -73,6 +90,7 @@ PRESETS = {
     },
     "inland_sea": {
         "name": "Inland Sea / Mediterranean",
+        "family": GEOGRAPHY_FAMILY,
         "description": "Clustered continents encircling a warm, navigable central inland sea with rich trade routes.",
         "config": {
             "n_cratons": 14,
@@ -92,22 +110,143 @@ PRESETS = {
     },
     "twin_hemispheres": {
         "name": "Twin Hemispheres",
+        "family": GEOGRAPHY_FAMILY,
         "description": "Two distinct major continental landmasses separated by grand oceans on opposite sides of the globe.",
         "config": {
-            "n_cratons": 12,
+            # Fewer, larger nuclei per assembly: two masses that read as
+            # continents rather than two clusters of islands. These were the
+            # config default before, so the preset asked for nothing here and
+            # leaned entirely on n_assemblies to tell them apart.
+            "n_cratons": 10,
             "n_assemblies": 2,
             "lone_craton_chance": 0.15,
             "craton_radius_km": 1700.0,
             "craton_warp": 0.12,
             "continental_crust_fraction": 0.36,
-            "target_land_fraction": 0.30,
+            "target_land_fraction": 0.31,
             "n_microcontinents": 5,
             "groundwater_baseflow_fraction": 0.62,
             "landscape_erosional_age_myr": 22.0,
         }
     },
+    "rifted": {
+        "name": "Rifted Continent / Great Rift",
+        "family": GEOGRAPHY_FAMILY,
+        "description": "A landmass tearing itself apart along deep rift valleys, with escarpment walls, chains of long finger lakes and flooded grabens reaching inland as narrow seas.",
+        "config": {
+            # One assembly, so there is something substantial for the rifts to
+            # open *through*: a shattered world has no continent left to tear,
+            # and measurably gets no rifts. Welding the cratons into a single
+            # mass raised the model's own flooded-rift share from 0.11% of
+            # land (indistinguishable from a default world) to 1.24%, and the
+            # count of long, narrow inland seas from 1.5 to 4.8.
+            "n_cratons": 11,
+            "n_assemblies": 1,
+            "lone_craton_chance": 0.18,
+            "craton_radius_km": 1680.0,
+            "continental_crust_fraction": 0.43,
+            "target_land_fraction": 0.33,
+            "n_microcontinents": 6,
+            # More plates means more boundaries, and a rift needs a boundary.
+            "n_plates": 19,
+            "rift_reach_km": 520.0,
+            "rift_floor_m": -2400.0,
+            "rift_shoulder_m": 2150.0,
+            # Longer grabens (a lower scale is a longer segment) and more of
+            # the rift length in them: Albertine and Tanganyika, not potholes.
+            "rift_segment_share": 0.62,
+            "rift_segment_scale": 29.0,
+            "rift_flood_share": 0.55,
+            "rift_flood_gain": 2.6,
+            "sediment_supply_scale": 1.22,
+            "landscape_erosional_age_myr": 11.0,
+        }
+    },
+    "drowned": {
+        "name": "Drowned Interior / Flooded Lowlands",
+        "family": GEOGRAPHY_FAMILY,
+        "description": "Broad continents whose hearts are shallow seas. Hudson Bay and the Baltic written large: far more continental crust than usual, and much of it under water, so every realm is a coastal realm.",
+        "config": {
+            "n_cratons": 10,
+            "n_assemblies": 3,
+            "lone_craton_chance": 0.16,
+            "craton_radius_km": 1860.0,
+            # Plenty of continental crust, deliberately not matched by land:
+            # the difference is what floods. Measured, land here sits 2.2
+            # cells from the nearest water against 4.4 on a default world --
+            # "every realm is a coastal realm" is the claim, and it holds.
+            "continental_crust_fraction": 0.53,
+            "target_land_fraction": 0.28,
+            "n_microcontinents": 6,
+            "n_interior_basins": 7,
+            "interior_basin_km": 1520.0,
+            "interior_basin_depth_m": 1450.0,
+            "interior_basin_flood_chance": 0.72,
+            "interior_basin_lobes": 4,
+            "interior_basin_wobble": 1.05,
+            "shelf_outer_km": 385.0,
+            "coastal_plain_m": 46.0,
+            "floodplain_development": 1.25,
+        }
+    },
+    "fjordland": {
+        "name": "Fjordland / Long Coasts",
+        "family": GEOGRAPHY_FAMILY,
+        "description": "The most coastline a world can carry: continents pulled into long reaching arms, gulfs cut deep between them, and low necks of land broken into island chains.",
+        "config": {
+            # The lobe and gulf levers exist precisely for this and nothing
+            # had ever used them: arms that walk further, stay large, and a
+            # short-wavelength warp that bites gulfs out between them.
+            # Measured, this carries 2.5x the coastline per unit land that a
+            # default world does -- the largest single effect of any geography
+            # here, and the one a reader sees first.
+            "craton_lobe_reach": 2.10,
+            "craton_lobe_taper": 0.82,
+            "craton_gulf_warp": 0.52,
+            "craton_gulf_scale": 8.5,
+            "craton_shape_spread": 0.55,
+            "craton_warp": 0.19,
+            "n_cratons": 13,
+            "n_assemblies": 4,
+            "craton_radius_km": 1380.0,
+            "continental_crust_fraction": 0.37,
+            "target_land_fraction": 0.29,
+            "n_microcontinents": 12,
+            "craton_max_latitude_deg": 68.0,
+            # A narrow neck between two arms should read as a strait.
+            "land_break_m": 400.0,
+            "land_break_reach_km": 265.0,
+            "shelf_outer_km": 265.0,
+        }
+    },
+    "equatorial_belt": {
+        "name": "Equatorial Belt",
+        "family": GEOGRAPHY_FAMILY,
+        "description": "A girdle of land around the middle of the world and open ocean from there to both poles: no polar continents, no land bridges, and a single circumnavigable southern and northern sea.",
+        "config": {
+            # The craton limit is the whole archetype, and land still reaches
+            # about a craton radius further poleward than it. 22° keeps the
+            # share of land past 45° at 4.6%, against 11.1% on a default
+            # world: the belt reads as a belt.
+            "craton_max_latitude_deg": 22.0,
+            "n_cratons": 13,
+            "n_assemblies": 4,
+            "lone_craton_chance": 0.30,
+            "craton_radius_km": 1450.0,
+            "craton_warp": 0.13,
+            "continental_crust_fraction": 0.35,
+            "target_land_fraction": 0.28,
+            # Microcontinents obey the same latitude pull; hotspot chains do
+            # not, so a boost to them only scatters volcanic islands into the
+            # polar oceans the belt is supposed to leave empty. Measured: it
+            # moved nothing else either.
+            "n_microcontinents": 5,
+            "shelf_outer_km": 255.0,
+        }
+    },
     "ice_age": {
         "name": "Glaciated / Ice Age",
+        "family": PLANET_FAMILY,
         "description": "Harsh cold world with massive polar ice sheets, expanded land bridges, and vast tundra steppes.",
         "config": {
             "axial_tilt_deg": 28.0,
@@ -130,6 +269,7 @@ PRESETS = {
     },
     "tropical": {
         "name": "Lush Tropical World",
+        "family": PLANET_FAMILY,
         "description": "Warm greenhouse planet with minimal polar ice, widespread rainforests, and vibrant shallow coral seas.",
         "config": {
             "axial_tilt_deg": 18.0,
@@ -158,6 +298,7 @@ PRESETS = {
 
     "high_obliquity": {
         "name": "Tilted World / Inverted Seasons",
+        "family": PLANET_FAMILY,
         "description": "A planet lying far over on its axis. Past roughly 54 degrees the poles collect more sunlight across the year than the equator does, so the climate bands turn inside out: warm poles, a cold band around the middle, and a savage seasonal swing everywhere.",
         "config": {
             "axial_tilt_deg": 62.0,
@@ -175,6 +316,7 @@ PRESETS = {
     },
     "slow_rotator": {
         "name": "Slow Rotator / The Long Day",
+        "family": PLANET_FAMILY,
         "description": "A world that turns once a month. Coriolis force nearly vanishes, so the tidy three-cell circulation collapses into enormous overturning bands, winds run almost straight down the pressure gradient, and rainfall organises into a few broad belts instead of many.",
         "config": {
             "day_length_hours": 760.0,
@@ -190,6 +332,7 @@ PRESETS = {
     },
     "eccentric_orbit": {
         "name": "Eccentric Orbit / The Long Winter",
+        "family": PLANET_FAMILY,
         "description": "A markedly elliptical orbit. Kepler's second law does the storytelling: the planet loiters through its distant, cold season and hurries past its close one, so winter is both harder and far longer than summer.",
         "config": {
             "orbital_eccentricity": 0.52,
@@ -204,6 +347,7 @@ PRESETS = {
     },
     "greenhouse_ocean": {
         "name": "Greenhouse Ocean",
+        "family": PLANET_FAMILY,
         "description": "A hot, heavy-aired water world with no ice at all. Thick atmosphere carries heat to the poles, the sea covers most of the planet, and what land there is sits in permanent humid warmth with enormous rainfall.",
         "config": {
             # Greenhouse and pressure both add to the temperature *on top of*
@@ -230,6 +374,7 @@ PRESETS = {
     },
     "thin_cold": {
         "name": "Thin Air / Cold Desert World",
+        "family": PLANET_FAMILY,
         "description": "A small, dry planet with a quarter of Earth's surface pressure. Little atmosphere means little heat transport and little rain: a cold, high, largely desert world where water is the whole story and the few rivers matter enormously.",
         "config": {
             # A quarter-bar atmosphere already subtracts about 11 C through
@@ -253,6 +398,7 @@ PRESETS = {
     },
     "great_moon": {
         "name": "Great Moon / Macrotidal Coasts",
+        "family": PLANET_FAMILY,
         "description": "A moon several times the mass of ours, orbiting closer. Tidal range becomes a defining feature of the coast: broad intertidal flats, tidal races through every strait, and ports that only work for part of the day.",
         "config": {
             "moon_mass_lunar": 4.6,
@@ -268,6 +414,7 @@ PRESETS = {
     },
     "young_violent": {
         "name": "Young Violent Planet",
+        "family": PLANET_FAMILY,
         "description": "A world still assembling itself. Many small fast plates, doubled relief and volcanism, towering young ranges and volcanic island arcs everywhere, with erosion nowhere near catching up.",
         "config": {
             "n_plates": 26,
@@ -283,6 +430,38 @@ PRESETS = {
             "erosion_passes": 1,
             "sediment_supply_scale": 1.6,
             "n_microcontinents": 12,
+        }
+    },
+    "dim_star": {
+        "name": "Dim Star / Orange Dwarf",
+        "family": PLANET_FAMILY,
+        "description": "A world huddled close to a small, cool, ember-coloured star. The whole year passes in about four months, the star's disc hangs half again the size of our Sun's, and the habitable ground is a temperate girdle with deep ice reaching down from both poles.",
+        "config": {
+            # The luminosity lever spans three orders of magnitude in LIMITS
+            # and nothing had ever moved it. A fifth of a Sun is a K-type
+            # orange dwarf -- dim enough to be a different sky, and still
+            # inside the habitable class's own 0.2-3.0 band, so the world
+            # classifies with high confidence rather than as a marginal case.
+            "star_luminosity_solar": 0.21,
+            "star_mass_solar": 0.68,
+            # 0.49 AU leaves about 0.88 of Earth's flux: cold, not dead.
+            "orbital_distance_au": 0.49,
+            # Kepler's third law at 0.68 solar masses puts 0.49 AU at roughly
+            # 152 Earth days, which is 140 of this world's own 26-hour days.
+            # The celestial card checks exactly this and calls out an author
+            # who invents a year the orbit cannot produce.
+            "year_length_days": 140.0,
+            # Close orbits circularise, so seasons are a matter of tilt only,
+            # and this planet has little.
+            "axial_tilt_deg": 14.0,
+            "orbital_eccentricity": 0.03,
+            "max_seasonal_swing_c": 19.0,
+            "equator_sst_c": 24.0,
+            "polar_sst_c": -21.0,
+            "ice_albedo_cooling_c": 6.0,
+            "global_mean_precip_mm": 720.0,
+            "evaporation_rate": 0.042,
+            "snowmelt_factor_mm_c_day": 2.2,
         }
     },
 }

@@ -38,8 +38,31 @@
             pill.classList?.toggle(
               'active', pill.dataset.preset === state.activePreset);
           });
+        renderComposedName();
         context.renderContract?.();
         return state.activePreset;
+      }
+
+      /* The strip reads both decisions back: how the land is arranged, and
+         what kind of planet it sits on. A world shape that named only one of
+         them was the reason choosing "Glaciated / Ice Age" from the strip
+         left the brief's own pills still claiming an Earth-like planet. */
+      function renderComposedName() {
+        const button = doc.getElementById?.('header-preset-open');
+        if (!button) return;
+        const id = state.activePreset || 'balanced';
+        const recipes = context.readRecipes?.() || [];
+        const recipe = recipes.find(entry => entry.id === id);
+        const geography = recipe
+          || (state.presets || []).find(preset => preset.id === id);
+        const profile = context.currentPlanetProfile?.();
+        const planet = context.planetProfileName?.(profile);
+        const left = geography?.name || 'Balanced Earth-like';
+        button.textContent = planet ? `${left} · ${planet}` : left;
+        button.title = planet
+          ? `${left} land on a ${planet.toLowerCase()} planet — open Planet & `
+            + 'geography to change either'
+          : `${left} — open Planet & geography to change it`;
       }
 
       function restoreSelection(select, selected) {
@@ -50,6 +73,17 @@
         return stillThere;
       }
 
+      /* Geographies only. The list used to hold both families at once, so
+         picking a planet from it set state.activePreset to something the
+         resolver refuses ("no geography preset named ice_age"), left no
+         geography pill lit and left the Planet type row still reading
+         "Earth-like". The planet is chosen from its own row. */
+      function geographies() {
+        const known = context.geographyIds?.();
+        const all = state.presets || [];
+        return known ? all.filter(preset => known.has(preset.id)) : all;
+      }
+
       function renderOptions() {
         const select = elements.headerPresetSelect;
         if (!select) return [];
@@ -57,8 +91,8 @@
         const selected = select.value;
         select.replaceChildren?.();
         const builtIn = doc.createElement('optgroup');
-        builtIn.label = 'Built-in';
-        (state.presets || []).forEach(preset => {
+        builtIn.label = 'Geography';
+        geographies().forEach(preset => {
           const option = doc.createElement('option');
           option.value = preset.id;
           option.textContent = preset.name;
@@ -83,10 +117,7 @@
       function renderPills() {
         const host = elements.presetPills;
         if (!host) return [];
-        const geographyIds = context.geographyIds?.();
-        const shown = geographyIds
-          ? (state.presets || []).filter(preset => geographyIds.has(preset.id))
-          : (state.presets || []);
+        const shown = geographies();
         const buttons = shown.map(preset => {
           const button = doc.createElement('button');
           button.type = 'button';
@@ -110,15 +141,19 @@
             throw new Error(data.error || 'preset catalog failed');
           }
           state.presets = data.presets || [];
-          renderOptions();
           try {
+            // Before the options, not after: the taxonomy is what says which
+            // presets are geographies, and a list rendered without it holds
+            // the planetary family too — which is the mix this removed.
             await context.loadPlanetTaxonomy?.();
           } catch (_) {
             // All presets remain reachable through the select if taxonomy is
             // temporarily unavailable; only the shortcut row is less filtered.
           }
           if (!initialized || version !== loadVersion) return [];
+          renderOptions();
           renderPills();
+          renderComposedName();
           return state.presets;
         } catch (error) {
           if (initialized && version === loadVersion) {
@@ -170,12 +205,48 @@
         return true;
       }
 
+      /* A saved world, a shared link or an older recipe may still name a
+         planetary preset where a geography is expected. It means a planet
+         profile on the default geography, which is what the studio has always
+         resolved it to — so say that, instead of leaving an id the resolver
+         refuses sitting in state.activePreset. */
+      async function adoptLegacyPreset(presetId) {
+        const known = context.geographyIds?.();
+        if (!presetId || !known || known.has(presetId)) return false;
+        const profile = context.planetProfileForPreset?.(presetId);
+        if (!profile) return false;
+        sync('balanced');
+        await context.selectPlanetProfile?.(profile.profile_id);
+        renderComposedName();
+        return true;
+      }
+
+      /* The strip's world shape opens the step where both decisions are
+         made rather than being a third place to make one of them. */
+      function openPlanetAndGeography() {
+        context.switchTab?.('explorer');
+        const fold = doc.querySelector?.(
+          '#tab-explorer .brief-fold[data-brief-fold="step-2"]');
+        if (fold && !fold.open) fold.open = true;
+        const target = fold || doc.getElementById?.('create-tuning');
+        const tuning = doc.getElementById?.('create-tuning');
+        if (tuning?.hasAttribute?.('data-collapsible')
+            && tuning.classList?.contains('is-collapsed')) {
+          tuning.classList.remove('is-collapsed');
+        }
+        target?.scrollIntoView?.({ block: 'start' });
+        doc.getElementById?.('planet-pills')
+          ?.querySelector?.('.pill-btn')?.focus?.({ preventScroll: true });
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         listen(elements.presetPills, 'click', choosePill);
         listen(elements.headerPresetSelect, 'focus', rememberSelection);
         listen(elements.headerPresetSelect, 'change', chooseSelect);
+        listen(doc.getElementById?.('header-preset-open'), 'click',
+               openPlanetAndGeography);
         return controller;
       }
 
@@ -195,9 +266,12 @@
         load,
         renderOptions,
         renderPills,
+        renderComposedName,
         restoreSelection,
         choosePill,
         chooseSelect,
+        adoptLegacyPreset,
+        openPlanetAndGeography,
         isInitialized: () => initialized,
         listenerCount: () => listeners.length,
       });

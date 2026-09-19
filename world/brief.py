@@ -89,6 +89,30 @@ EXAMPLE_THESES = {
         "young and volcanic, one ancient and worn down. Neither knows much "
         "of the other. The map must show the island stepping-stones between "
         "them."),
+    "rifted": (
+        "One old continent is tearing in half. A rift valley runs three "
+        "thousand miles down its spine, walled by escarpments and strung "
+        "with deep finger lakes that are becoming a sea. The dense "
+        "river kingdoms of the western shoulder no longer trade with the "
+        "east. The map must show where the rift has already let the ocean "
+        "in."),
+    "drowned": (
+        "Broad, low continents whose hearts are shallow seas: every realm "
+        "here is a coastal realm and no one lives more than a week from a "
+        "shore. Seafaring is ordinary, not heroic. The map must show which "
+        "interior seas connect to the ocean and which are closed."),
+    "fjordland": (
+        "A world of reaching peninsulas and drowned glacial valleys, where "
+        "the coastline is longer than any road. Sparse harbour peoples hold "
+        "the heads of the fjords and the islands between them, and an "
+        "overland journey of ten miles is a voyage of a hundred. The map "
+        "must show which arms of the sea are navigable."),
+    "equatorial_belt": (
+        "All the land in this world is a girdle around its middle, and from "
+        "there to either pole is open water no fleet has crossed. The belt "
+        "is a crowded, ancient, tropical heartland of dense river kingdoms. "
+        "The map must show the two great circumpolar oceans and the one "
+        "current that carries ships between the belt's far ends."),
     "ice_age": (
         "A glaciated world in a long ice age: fjorded coasts, harsh winters, "
         "and a thin belt of habitable land near the equator where every "
@@ -131,6 +155,12 @@ EXAMPLE_THESES = {
         "ranges, warm and lush in the lowlands. Sparse frontier peoples "
         "settle between eruptions; magic is world-defining and born of the "
         "fire. The map must show the calderas."),
+    "dim_star": (
+        "A cold world huddled close to a dim star, where the whole year "
+        "passes in four months and the ember-coloured sun hangs half again "
+        "its proper size. Ice reaches down from both poles and the dense "
+        "old realms crowd into a temperate girdle. The map must show how "
+        "far the winter ice comes and which seas it closes."),
 }
 
 #: What a thesis can say that the structured controls can carry. Each entry
@@ -318,6 +348,10 @@ THESIS_PLANET_CUES = (
     (r"\b(verdant tropics|lush and warm world|greenhouse tropics|"
      r"a world of jungle|tropical world)\b",
      "tropical", "a lush, warm world"),
+    (r"\b(dim stars?|red dwarf|orange dwarf|small red (sun|star)|"
+     r"red sun|ember-?coloured (sun|star)|cool star|faint sun|"
+     r"a year of (four|three|two) months)\b",
+     "dim_star", "a dim star and a short year"),
 )
 
 #: The rest of the world. These land in the Advanced sheet, which is where
@@ -996,8 +1030,11 @@ def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
     brief["topology"]["archetype"] = archetype
     land = {
         "pangaea": [0.29, 0.38], "archipelago": [0.18, 0.28],
-        "inland_sea": [0.28, 0.38], "twin_hemispheres": [0.25, 0.35],
+        "inland_sea": [0.28, 0.38], "twin_hemispheres": [0.26, 0.36],
+        "rifted": [0.29, 0.38], "drowned": [0.23, 0.33],
+        "fjordland": [0.24, 0.34], "equatorial_belt": [0.23, 0.33],
         "ice_age": [0.28, 0.40], "tropical": [0.22, 0.32],
+        "dim_star": [0.24, 0.34],
     }.get(archetype)
     if land:
         brief["topology"]["land_fraction"] = land
@@ -1009,6 +1046,25 @@ def starter_brief(archetype: str = "balanced") -> Dict[str, Any]:
     if archetype == "tropical":
         brief["climate"]["temperature"] = "warm"
         brief["climate"]["wetness"] = "lush"
+    # The four new geographies. Each opens on the thing that makes it itself,
+    # so an author who picks one and generates immediately gets that world
+    # rather than a balanced one wearing its name.
+    if archetype == "rifted":
+        brief["geology"]["age"] = "young"
+        brief["hydrology"]["great_rivers"] = "many"
+    if archetype == "drowned":
+        brief["geology"]["coasts"] = "drowned"
+        brief["geology"]["mountains"] = "subdued"
+        brief["civilisation"]["maritime"] = "dominant"
+    if archetype == "fjordland":
+        brief["geology"]["coasts"] = "fjorded"
+        brief["civilisation"]["maritime"] = "dominant"
+    if archetype == "equatorial_belt":
+        brief["climate"]["temperature"] = "warm"
+        brief["civilisation"]["maritime"] = "dominant"
+    if archetype == "dim_star":
+        brief["climate"]["temperature"] = "cold"
+        brief["climate"]["seasonality"] = "even"
     return brief
 
 

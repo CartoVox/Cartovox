@@ -133,6 +133,10 @@ BRIEF = {
     "create-route-change": PERSISTENT,
     "create-route-why": PERSISTENT,
     "brief-domestication-hearths": PERSISTENT,
+    # The strip names both halves of the world shape and opens the step that
+    # decides them; the picker itself moved into that step, beside the pills
+    # it duplicates and the recipes it loads.
+    "header-preset-open": PERSISTENT,
     "header-preset-select": PERSISTENT,
     "header-seed-input": PERSISTENT,
     "btn-quick-preview": PERSISTENT,

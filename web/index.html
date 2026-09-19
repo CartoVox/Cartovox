@@ -1132,10 +1132,18 @@
             <!-- These controls belong to Create rather than the global
                  navigation. Rarely changed options remain in the disclosure. -->
             <div class="composer">
-              <label class="composer-field">
+              <!-- A world's shape is two decisions, not one: how the land is
+                   arranged, and what kind of planet it sits on. This control
+                   reads both back and opens the step where they are made,
+                   rather than being a third list that mixes them. The picker
+                   itself lives in that step, beside the pills it duplicates
+                   and the recipes it loads. -->
+              <span class="composer-field">
                 <span>World shape</span>
-                <select id="header-preset-select" aria-label="World shape"></select>
-              </label>
+                <button type="button" id="header-preset-open"
+                        class="composer-button"
+                        aria-describedby="create-contract-inputs">Loading…</button>
+              </span>
               <span class="composer-sep" aria-hidden="true"></span>
               <label class="composer-field composer-seed">
                 <span>Seed</span>
@@ -1424,6 +1432,14 @@
               <div class="archetypes">
                 <span class="field-label" title="Changes the topology starter while preserving your written brief">Geography · keeps your brief</span>
                 <div id="preset-pills" class="pill-group"></div>
+                <!-- The same nine geographies as a list, because this is also
+                     where your saved recipes load from. It used to sit in the
+                     strip listing both families at once, so choosing a planet
+                     from it left the pills above claiming a different world. -->
+                <label class="archetype-picker">
+                  <span>All shapes and your recipes</span>
+                  <select id="header-preset-select" aria-label="World shape or saved recipe"></select>
+                </label>
               </div>
               <div id="planet-class-card" class="planet-class-card"></div>
               <details id="celestial-designer" class="celestial-designer">

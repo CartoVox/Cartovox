@@ -129,8 +129,13 @@
         const host = node('create-contract-inputs');
         const foundation = renderFoundationMap(foundationMapModel());
         if (!host) return '';
-        const selection = elements.headerPresetSelect?.selectedOptions?.[0]
+        // The world shape is two decisions. Naming only the geography here
+        // made this contract line disagree with the strip above it and with
+        // the world it actually describes.
+        const geography = elements.headerPresetSelect?.selectedOptions?.[0]
           ?.textContent?.trim() || state.activePreset || 'World shape';
+        const planet = context.planetProfileName?.() || '';
+        const selection = planet ? `${geography} · ${planet}` : geography;
         const seed = seedValue();
         const thesis = node('brief-thesis')?.value?.trim() || '';
         const must = (node('brief-must-have')?.value || '')

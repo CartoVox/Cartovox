@@ -274,14 +274,77 @@ def test_the_two_decisions_compose_into_one_configuration():
     assert config["n_assemblies"] == PRESETS["archipelago"]["config"]["n_assemblies"]
 
 
-def test_where_the_two_disagree_the_planet_wins_and_it_is_reported():
+def test_where_the_two_disagree_the_field_owner_wins_and_it_is_reported():
+    """The geography decides how the land is arranged; the planet decides the
+    rest.
+
+    "The planet always wins" quietly destroyed the author's geography: asking
+    for a Pangaea in an ice age moved craton_max_latitude_deg from 50 to 89,
+    which is the one field that makes a supercontinent a supercontinent. Every
+    disagreement is still reported -- an author who picked two things that
+    fight is told which one they got.
+    """
     resolved = pc.resolve("thin_cold", "archipelago")
-    fields = {row["field"] for row in resolved["overridden"]}
-    assert "target_land_fraction" in fields
-    for row in resolved["overridden"]:
+    rows = {row["field"]: row for row in resolved["overridden"]}
+    assert "target_land_fraction" in rows
+    for field, row in rows.items():
         assert row["geography_wanted"] != row["planet_set"]
-        assert "The planet wins" in row["note"]
-        assert resolved["config"][row["field"]] == row["planet_set"]
+        assert row["owner"] in ("geography", "planet")
+        assert row["winner"] in ("geography", "planet")
+        expected = (row["planet_set"] if row["winner"] == "planet"
+                    else row["geography_wanted"])
+        assert resolved["config"][field] == expected, field
+        assert ("Your geography wins" in row["note"]
+                if row["winner"] == "geography"
+                else "The planet wins" in row["note"]), field
+    # The land arrangement is the archipelago's, not the thin-cold planet's.
+    assert rows["target_land_fraction"]["winner"] == "geography"
+    assert resolved["config"]["target_land_fraction"] == (
+        PRESETS["archipelago"]["config"]["target_land_fraction"])
+
+
+def test_a_supercontinent_survives_a_planet_that_disagrees_with_it():
+    resolved = pc.resolve("glaciated", "pangaea")
+    pangaea = PRESETS["pangaea"]["config"]
+    for field in ("craton_max_latitude_deg", "target_land_fraction",
+                  "continental_crust_fraction"):
+        assert resolved["config"][field] == pangaea[field], field
+    # The ice age still gets its own axis.
+    assert resolved["config"]["equator_sst_c"] == (
+        PRESETS["ice_age"]["config"]["equator_sst_c"])
+
+
+def test_a_planet_may_force_a_land_field_only_with_a_stated_reason():
+    """Past 54 degrees of tilt the habitable ground really has moved to the
+    poles, so that planet overrules the geography's craton limit -- and says
+    why, in the note the author reads."""
+    resolved = pc.resolve("high_obliquity", "pangaea")
+    rows = {row["field"]: row for row in resolved["overridden"]}
+    forced = rows["craton_max_latitude_deg"]
+    assert forced["forced"] is True
+    assert forced["winner"] == "planet"
+    assert "poles collect more sunlight" in forced["note"]
+    assert resolved["config"]["craton_max_latitude_deg"] == 84.0
+    # Every forced field is a land field with a reason; nothing is forced by
+    # accident.
+    for profile_id, claims in pc.FORCED_FIELDS.items():
+        pc.planet_profile(profile_id)
+        for field, reason in claims.items():
+            assert field in pc.GEOGRAPHY_FIELDS, field
+            assert len(reason) > 20, field
+
+
+def test_the_overrides_the_studio_sends_are_only_what_the_planet_won():
+    """planet_config becomes generator overrides on top of the geography
+    preset. Sending everything the profile asked for would re-apply the values
+    the geography just kept and undo the composition on the way out."""
+    resolved = pc.resolve("glaciated", "pangaea")
+    assert "craton_max_latitude_deg" in resolved["planet_requested"]
+    assert "craton_max_latitude_deg" not in resolved["planet_config"]
+    assert resolved["planet_config"]["equator_sst_c"] == -0.0 + (
+        PRESETS["ice_age"]["config"]["equator_sst_c"])
+    for field, value in resolved["planet_config"].items():
+        assert resolved["config"][field] == value, field
 
 
 def test_an_earthlike_planet_leaves_the_geography_untouched():

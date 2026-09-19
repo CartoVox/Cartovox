@@ -56,6 +56,23 @@
           ? new Set(taxonomy.catalog.geographies.map(row => row.id)) : null;
       }
 
+      /* The display name of a planet profile. The strip's composed world
+         shape reads "<geography> · <planet>", and Earth-like is the absence
+         of a claim rather than half of one, so it returns nothing. */
+      function planetProfileName(profileId) {
+        const id = profileId || taxonomy.profile;
+        if (!id || id === 'earthlike') return '';
+        const entry = (taxonomy.catalog?.planet_profiles || [])
+          .find(profile => profile.profile_id === id);
+        return entry ? entry.name : '';
+      }
+
+      /* Whatever else is showing the current planet — today the strip's
+         world-shape button — is told when it changes, rather than polling. */
+      function announce() {
+        context.onProfileChange?.(taxonomy.profile);
+      }
+
       function renderPlanetPills() {
         const host = doc.getElementById('planet-pills');
         const catalog = taxonomy.catalog;
@@ -64,6 +81,18 @@
           `<button class="pill-btn ${profile.profile_id === taxonomy.profile ? 'active' : ''}"`
           + ` data-profile="${escapeHtml(profile.profile_id)}" title="${escapeHtml(profile.summary)}">`
           + `${escapeHtml(profile.name)}</button>`).join('');
+      }
+
+      /* The geography half of the pair, as the resolver will accept it.
+         A planetary preset id can still be sitting in state -- from a saved
+         world, a shared link or a recipe -- and sending it asked the server
+         to resolve "no geography preset named ice_age", which 400s and left
+         the card showing an error for a pair the author never chose. */
+      function geographyForResolve() {
+        const chosen = state.activePreset || 'balanced';
+        const known = geographyIds();
+        if (!known || known.has(chosen)) return chosen;
+        return 'balanced';
       }
 
       async function resolvePlanetComposition() {
@@ -75,7 +104,7 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               planet_profile: taxonomy.profile,
-              geography: state.activePreset,
+              geography: geographyForResolve(),
             }),
           });
           const data = await response.json();
@@ -164,6 +193,7 @@
       async function reset() {
         taxonomy.profile = 'earthlike';
         renderPlanetPills();
+        announce();
         await resolvePlanetComposition();
         return taxonomy.profile;
       }
@@ -178,6 +208,7 @@
         if (!known) return false;
         taxonomy.profile = profileId;
         renderPlanetPills();
+        announce();
         await resolvePlanetComposition();
         return true;
       }
@@ -188,12 +219,17 @@
         await loadPlanetTaxonomy();
         if (!initialized) return;
         // Legacy planetary presets map to the same profile + geography pair.
+        // The geography goes back through the presets controller rather than
+        // being assigned here, or the picker keeps a value it no longer has
+        // an option for and silently reads as blank.
         const legacy = planetProfileForPreset(state.activePreset);
         if (legacy) {
           taxonomy.profile = legacy.profile_id;
           state.activePreset = 'balanced';
+          context.onGeographyReset?.('balanced');
         }
         renderPlanetPills();
+        announce();
         resolvePlanetComposition();
       }
 
@@ -206,6 +242,7 @@
           if (!pill || !host.contains(pill)) return;
           taxonomy.profile = pill.dataset.profile;
           renderPlanetPills();
+          announce();
           resolvePlanetComposition();
         });
         initializePlanetClassification().catch(error => {
@@ -233,6 +270,7 @@
         load: loadPlanetTaxonomy,
         profileForPreset: planetProfileForPreset,
         geographyIds,
+        profileName: planetProfileName,
         resolve: resolvePlanetComposition,
         renderCard: renderPlanetClassCard,
         overrides: planetOverrides,

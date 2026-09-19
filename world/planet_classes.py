@@ -421,14 +421,31 @@ PLANET_PROFILES: Tuple[Dict[str, Any], ...] = (
      "class_id": "terrestrial_marginal", "subclass_id": "cold_desert",
      "name": "Thin air, cold desert", "summary": "A small world holding a "
                                                  "thin atmosphere."},
+    {"profile_id": "dim_star", "preset": "dim_star",
+     "class_id": "terrestrial_habitable", "subclass_id": "dim_star",
+     "name": "Dim star", "summary": "A small red star, a close orbit and a "
+                                    "year that lasts a season."},
 )
 
 PROFILE_IDS = tuple(entry["profile_id"] for entry in PLANET_PROFILES)
 
+
+def _geography_presets() -> Tuple[str, ...]:
+    """Which presets describe the *land*, and nothing about the planet.
+
+    Derived from each preset's own ``family`` rather than listed again here.
+    The hand-written copy this replaces had drifted from the presets module's
+    own prose, and a geography added to one list and not the other is
+    unreachable from half the studio.
+    """
+    from .presets import PRESETS, GEOGRAPHY_FAMILY
+
+    return tuple(key for key, entry in PRESETS.items()
+                 if entry["family"] == GEOGRAPHY_FAMILY)
+
+
 #: Which existing presets describe the *land*, and nothing about the planet.
-GEOGRAPHY_PRESETS: Tuple[str, ...] = (
-    "balanced", "pangaea", "archipelago", "inland_sea", "twin_hemispheres",
-)
+GEOGRAPHY_PRESETS: Tuple[str, ...] = _geography_presets()
 
 
 def planet_profile(profile_id: str) -> Dict[str, Any]:
@@ -459,15 +476,79 @@ def alias_for(preset_id: str) -> Optional[Dict[str, str]]:
 # Composing the two decisions
 # ---------------------------------------------------------------------------
 
+#: The fields that describe *how the land is arranged*. A geography owns
+#: these; everything else — climate, orbit, body, hydrology, erosion — belongs
+#: to the planet.
+#:
+#: This table exists because "the planet always wins" quietly destroyed the
+#: author's geography. Choosing Pangaea and an ice age used to move
+#: ``craton_max_latitude_deg`` from 50 to 89, which is the single field that
+#: makes a supercontinent a supercontinent: the author asked for one landmass
+#: and got cratons scattered to both poles. Of the fifty profile-by-geography
+#: pairs, thirty-eight fired at least one such override.
+GEOGRAPHY_FIELDS: frozenset = frozenset({
+    # Where the cratons are, how many, and how they cluster.
+    "n_cratons", "n_assemblies", "lone_craton_chance", "craton_radius_km",
+    "craton_warp", "craton_max_latitude_deg", "n_microcontinents",
+    "continental_crust_fraction", "target_land_fraction",
+    # What one continent's silhouette looks like.
+    "craton_lobe_reach", "craton_lobe_taper", "craton_gulf_warp",
+    "craton_gulf_scale", "craton_shape_spread",
+    # The plate mosaic and the things that ride on it.
+    "n_plates", "n_hotspots", "hotspot_chain_length",
+    # Rifts, interior basins and the margin profile: structure, not weather.
+    "rift_reach_km", "rift_floor_m", "rift_shoulder_m", "rift_segment_share",
+    "rift_segment_scale", "rift_flood_share", "rift_flood_gain",
+    "n_interior_basins", "interior_basin_km", "interior_basin_depth_m",
+    "interior_basin_flood_chance", "interior_basin_lobes",
+    "interior_basin_wobble",
+    "shelf_outer_km", "coastal_plain_m", "coastal_transition_km",
+    "land_break_m", "land_break_reach_km",
+})
+
+#: Geography-owned fields a planet profile may still claim, because on that
+#: planet the land arrangement really is a planetary consequence. Each one is
+#: an argument, not a convenience, and it is reported to the author when it
+#: fires.
+FORCED_FIELDS: Dict[str, Dict[str, str]] = {
+    "high_obliquity": {
+        "craton_max_latitude_deg":
+            "past about 54° of tilt the poles collect more sunlight across "
+            "the year than the equator does, so polar ground is where this "
+            "planet is habitable at all",
+    },
+    "macrotidal": {
+        "coastal_plain_m":
+            "a forty-metre tidal range floods and drains a belt of coast "
+            "that no ordinary margin profile describes",
+        "coastal_transition_km":
+            "the intertidal belt reaches far inland on every low shore",
+    },
+}
+
+
+def forced_fields(profile_id: str) -> Dict[str, str]:
+    """Geography fields this planet legitimately claims, and why."""
+    return dict(FORCED_FIELDS.get(profile_id, {}))
+
+
+def field_owner(field: str) -> str:
+    """Which axis decides this config field."""
+    return "geography" if field in GEOGRAPHY_FIELDS else "planet"
+
+
 def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
             ) -> Dict[str, Any]:
     """Merge a planet profile with a geography, and report where they disagree.
 
-    Both are ordinary config dictionaries, so a field either of them sets is
-    simply applied. Where *both* set the same field the planet wins — the
-    planet is the stronger claim, an ice age is an ice age however the land
-    is arranged — and every such override is reported rather than silently
-    resolved.
+    Both are ordinary config dictionaries, so a field only one of them sets is
+    simply applied. Where *both* set the same field, the axis that owns the
+    field wins: the geography decides how the land is arranged, the planet
+    decides everything else. A planet that genuinely needs a land field says
+    so in ``FORCED_FIELDS`` and the claim is reported.
+
+    Every disagreement is reported either way, naming the winner — an author
+    who picked two things that fight should be told which one they got.
     """
     from .presets import PRESETS
 
@@ -482,23 +563,47 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
 
     geography = dict(PRESETS[geography_id]["config"])
     planetary = dict(PRESETS[profile["preset"]]["config"]) if profile["preset"] else {}
+    forced = forced_fields(profile["profile_id"])
 
     overridden = []
     merged = dict(geography)
     for field, value in planetary.items():
-        if field in geography and geography[field] != value:
-            overridden.append({
-                "field": field,
-                "geography_wanted": geography[field],
-                "planet_set": value,
-                # The field is named. "asked for 0.23; sets 0.52" is two
-                # numbers about nothing, and an author cannot judge whether
-                # they mind losing a value they cannot identify.
-                "note": (f"{field}: {PRESETS[geography_id]['name']} asked for "
-                         f"{geography[field]}, {profile['name']} sets "
-                         f"{value}. The planet wins."),
-            })
-        merged[field] = value
+        if field not in geography or geography[field] == value:
+            merged[field] = value
+            continue
+        owner = field_owner(field)
+        reason = forced.get(field)
+        planet_wins = owner == "planet" or reason is not None
+        # The field is named. "asked for 0.23; sets 0.52" is two numbers about
+        # nothing, and an author cannot judge whether they mind losing a value
+        # they cannot identify.
+        head = (f"{field}: {PRESETS[geography_id]['name']} asked for "
+                f"{geography[field]}, {profile['name']} sets {value}.")
+        if reason is not None:
+            note = f"{head} The planet wins — {reason}."
+        elif planet_wins:
+            note = f"{head} The planet wins: this is a planetary field."
+        else:
+            note = (f"{head} Your geography wins — how the land is arranged "
+                    f"is the geography's decision.")
+        overridden.append({
+            "field": field,
+            "owner": owner,
+            "forced": reason is not None,
+            "winner": "planet" if planet_wins else "geography",
+            "geography_wanted": geography[field],
+            "planet_set": value,
+            "note": note,
+        })
+        if planet_wins:
+            merged[field] = value
+
+    # What the studio actually sends as overrides on top of the geography
+    # preset. It must be what the planet *won*, not everything it asked for:
+    # sending the raw profile would re-apply the values the geography just
+    # kept and undo the whole composition on the way to the generator.
+    planet_applied = {field: value for field, value in planetary.items()
+                      if merged.get(field) == value}
 
     return {
         "schema_version": CLASSIFICATION_SCHEMA_VERSION,
@@ -513,7 +618,10 @@ def resolve(profile_id: str = "earthlike", geography_id: str = "balanced"
         # The planet's own contribution, separately: the studio sends the
         # geography as a preset and this as overrides, which is the pipeline's
         # existing composition mechanism rather than a new one.
-        "planet_config": planetary,
+        "planet_config": planet_applied,
+        # Everything the profile asked for, including what it lost, so the
+        # card can explain a claim the geography turned down.
+        "planet_requested": planetary,
         "geography_config": geography,
         "overridden": overridden,
         "capabilities": capability_report(profile["class_id"]),

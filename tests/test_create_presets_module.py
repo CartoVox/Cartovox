@@ -88,11 +88,15 @@ def test_catalog_rendering_filters_shortcuts_and_keeps_recipe_names_as_text():
     assert [row["id"] for row in result["rows"]] == [
         "balanced", "pangaea", "slow_rotator"]
     assert result["calls"] == {"contract": 0, "taxonomy": 1}
+    # Geographies only, and the taxonomy is loaded before the list is built.
+    # The list used to hold both families at once, so choosing "Slow Rotator"
+    # from it put a planet id where the resolver expects a geography: it 400s,
+    # no geography pill lights, and the Planet type row goes on claiming
+    # Earth-like. The planet is chosen from its own row.
     assert result["groups"] == [
-        {"label": "Built-in", "options": [
+        {"label": "Geography", "options": [
             {"value": "balanced", "text": "Balanced"},
             {"value": "pangaea", "text": "Pangaea"},
-            {"value": "slow_rotator", "text": "Slow Rotator"},
         ]},
         {"label": "Your recipes", "options": [
             {"value": "recipe-1", "text": "<My coast & sea>"},

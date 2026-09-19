@@ -659,6 +659,14 @@ const planetClassificationDomain = window.AtlasPlanetClassification.create({
   state,
   fetch: (...args) => window.fetch(...args),
   escapeHtml,
+  // The strip's world shape names both decisions, so it repaints when the
+  // planet half changes — from the pills, a thesis cue or a legacy preset id.
+  onProfileChange: () => {
+    createPresetsDomain?.renderComposedName?.();
+    // The contract line names the planet too, so it repaints with the strip.
+    renderCreateContractInputs();
+  },
+  onGeographyReset: geography => createPresetsDomain?.sync?.(geography),
 });
 
 let celestialSettingsDomain = null;
@@ -854,6 +862,15 @@ const createPresetsDomain = window.AtlasCreatePresets.create({
   readRecipes,
   loadPlanetTaxonomy,
   geographyIds: () => planetClassificationDomain.geographyIds(),
+  // Both halves of the composed world-shape name, and the way to set the
+  // planet half from a legacy preset id.
+  currentPlanetProfile: () => planetClassificationDomain.currentProfile(),
+  planetProfileName: profileId => planetClassificationDomain.profileName(profileId),
+  planetProfileForPreset: presetId =>
+    planetClassificationDomain.profileForPreset(presetId),
+  selectPlanetProfile: profileId =>
+    planetClassificationDomain.select(profileId),
+  switchTab,
   confirmPresetChange,
   applyStarterBrief,
   loadSettingsSchema,
@@ -1038,6 +1055,8 @@ const createGenerationControlsDomain =
       btnExportMarkdown: elements.btnExportMarkdown,
     },
     fetch: (...args) => window.fetch(...args),
+    // The other half of the world shape, for the contract line.
+    planetProfileName: () => planetClassificationDomain.profileName(),
     previewSeed,
     switchTab,
     openWorld: worldId => loadWorldIntoStudio(worldId),

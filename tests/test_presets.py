@@ -13,15 +13,18 @@ import numpy as np
 
 from world.climate import Climate
 from world.config import CONFIG, LIMITS
-from world.presets import PRESETS, get_preset_config, list_presets
+from world.presets import (GEOGRAPHY_FAMILY, PLANET_FAMILY, PRESETS,
+                           get_preset_config, list_presets)
 from world.sphere import Grid
 from world.tectonics import Tectonics
 
 
 GEOGRAPHY = ("balanced", "pangaea", "archipelago", "inland_sea",
-             "twin_hemispheres", "ice_age", "tropical")
-PLANETARY = ("high_obliquity", "slow_rotator", "eccentric_orbit",
-             "greenhouse_ocean", "thin_cold", "great_moon", "young_violent")
+             "twin_hemispheres", "rifted", "drowned", "fjordland",
+             "equatorial_belt")
+PLANETARY = ("ice_age", "tropical", "high_obliquity", "slow_rotator",
+             "eccentric_orbit", "greenhouse_ocean", "thin_cold", "great_moon",
+             "young_violent", "dim_star")
 
 
 def build(preset_key, *, seed=60613, width=120, height=60):
@@ -68,6 +71,68 @@ class PresetIntegrityTests(unittest.TestCase):
     def test_both_families_are_present(self):
         for key in GEOGRAPHY + PLANETARY:
             self.assertIn(key, PRESETS)
+
+    def test_every_preset_declares_the_family_it_belongs_to(self):
+        """``family`` is the one source of truth for the split.
+
+        planet_classes derives its geography list from it. The hand-written
+        copy that used to hold that list had drifted: this module's own prose
+        claimed seven of each while the studio shipped five and ten, and an
+        archetype added to one list and not the other is unreachable from half
+        the interface.
+        """
+        for key, preset in PRESETS.items():
+            self.assertIn(preset.get("family"),
+                          (GEOGRAPHY_FAMILY, PLANET_FAMILY), key)
+        by_family = {
+            GEOGRAPHY_FAMILY: {k for k, v in PRESETS.items()
+                               if v["family"] == GEOGRAPHY_FAMILY},
+            PLANET_FAMILY: {k for k, v in PRESETS.items()
+                            if v["family"] == PLANET_FAMILY},
+        }
+        self.assertEqual(by_family[GEOGRAPHY_FAMILY], set(GEOGRAPHY))
+        self.assertEqual(by_family[PLANET_FAMILY], set(PLANETARY))
+
+    def test_every_preset_but_balanced_actually_moves_a_setting(self):
+        """An archetype that changes nothing is a promise the map cannot keep.
+
+        ``balanced`` is exempt on purpose: it *is* the default planet, and the
+        row every other geography is measured against.
+        """
+        defaults = dataclasses.asdict(CONFIG)
+        for key, preset in PRESETS.items():
+            changed = {name for name, value in preset["config"].items()
+                       if defaults.get(name) != value}
+            if key == "balanced":
+                self.assertEqual(preset["config"], {},
+                                 "balanced is the default; it sets nothing")
+                continue
+            self.assertTrue(
+                changed,
+                f"{key} sets {len(preset['config'])} fields and not one of "
+                f"them differs from the default: choosing it would change "
+                f"nothing about the world")
+
+    def test_no_two_presets_in_a_family_ask_for_the_same_world(self):
+        """Two archetypes that resolve to the same config are one archetype
+        wearing two names."""
+        for family in (GEOGRAPHY, PLANETARY):
+            seen = {}
+            for key in family:
+                signature = tuple(sorted(PRESETS[key]["config"].items()))
+                self.assertNotIn(
+                    signature, seen,
+                    f"{key} and {seen.get(signature)} set identical configs")
+                seen[signature] = key
+
+    def test_every_planet_profile_has_a_preset_and_every_geography_is_listed(self):
+        """The taxonomy and the preset table cannot drift apart."""
+        from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
+
+        self.assertEqual(set(GEOGRAPHY_PRESETS), set(GEOGRAPHY))
+        profile_presets = {entry["preset"] for entry in PLANET_PROFILES
+                           if entry["preset"]}
+        self.assertEqual(profile_presets, set(PLANETARY))
 
 
 class EarthLikeNeutralityTests(unittest.TestCase):
