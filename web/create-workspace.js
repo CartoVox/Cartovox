@@ -40,6 +40,8 @@
       // it would be the same door twice.
     ]);
     const FOLD_KEY = 'cartovox.createBriefFolds.v1';
+    // Whether the strip's second line -- the readouts -- is folded away.
+    const STRIP_KEY = 'cartovox.createStripFolded.v1';
     const ROUTE_KEY = 'cartovox.createRoute';
     // The server's own default purpose (world/workflows.py DEFAULT_PURPOSE).
     const DEFAULT_PURPOSE = 'campaign';
@@ -243,6 +245,51 @@
         return button;
       }
 
+      /* Folding the strip ------------------------------------------------- */
+      /* The strip carries two lines. The first holds every control -- the
+         route segments, the setup guide, Advanced settings and the two
+         primaries -- and the second holds readouts: the inputs sentence, the
+         shape and seed, what the run will output and what it will cost. With
+         a map attached the second line runs past 150px, which is a fifth of
+         the sheet given over to things an author reads once and then works
+         beneath for an hour.
+
+         So the second line folds and the first does not. Folding away the
+         buttons would leave a sheet that cannot be acted on; folding away
+         the readouts only costs a click to check one. */
+      function stripFolded() {
+        try { return storage?.getItem?.(STRIP_KEY) === 'true'; }
+        catch (_error) { return false; }
+      }
+
+      function setStripFolded(folded) {
+        const host = tab();
+        const contract = node('create-contract');
+        if (!host || !contract) return;
+        host.classList.toggle('create-strip-folded', folded);
+        const toggle = node('create-strip-toggle');
+        if (toggle) {
+          toggle.setAttribute('aria-expanded', String(!folded));
+          const label = folded ? 'Show setup details' : 'Hide setup details';
+          toggle.setAttribute('aria-label', label);
+          toggle.title = label;
+        }
+        try { storage?.setItem?.(STRIP_KEY, String(folded)); }
+        catch (_error) { /* private browsing: it still folds this session */ }
+        measureStrip();
+      }
+
+      function stripToggle() {
+        const button = element('button', 'create-strip-toggle');
+        button.type = 'button';
+        button.id = 'create-strip-toggle';
+        button.setAttribute('aria-controls', 'create-contract');
+        button.appendChild(icon('i-chevron'));
+        listen(button, 'click', () => setStripFolded(
+          !tab()?.classList.contains('create-strip-folded')));
+        return button;
+      }
+
       /* Strip ------------------------------------------------------------- */
       function buildStrip() {
         const contract = node('create-contract');
@@ -285,6 +332,7 @@
         const primary = toolbar.querySelector('.create-primary-actions');
         if (primary) actions.appendChild(primary);
         strip.appendChild(actions);
+        strip.appendChild(stripToggle());
 
         contract.insertBefore(strip, contract.firstChild);
         toolbar.classList.add('create-strip-line');
@@ -566,6 +614,7 @@
         buildDoors();
         placeDeepTimeRun();
         syncSegments();
+        setStripFolded(stripFolded());
         measureStrip();
         if (win.MutationObserver) {
           observer = new win.MutationObserver(syncSegments);
@@ -589,6 +638,7 @@
             entry.type, entry.handler, entry.options);
         }
         endSwitch();
+        tab()?.classList.remove('create-strip-folded');
         if (adoptTimer) win.clearTimeout?.(adoptTimer);
         adoptTimer = null;
         adopting = false;
@@ -610,6 +660,8 @@
         openDoor,
         claimNextAction,
         claimCapabilityTask,
+        setStripFolded,
+        isStripFolded: () => Boolean(tab()?.classList.contains('create-strip-folded')),
         isInitialized: () => active,
       });
       return controller;

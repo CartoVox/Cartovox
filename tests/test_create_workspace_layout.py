@@ -134,6 +134,69 @@ def test_the_strip_holds_every_decision_on_two_lines(page):
     assert not page.locator("#create-route").is_visible()
 
 
+def test_the_strip_folds_its_readouts_and_keeps_every_control(page):
+    """The second line is readouts; the first is the whole of what can be done.
+
+    With a map attached the strip runs to 227px of an 824px sheet, and an
+    author works beneath it for an hour after reading it once. So it folds --
+    but folding the controls away would leave a sheet that cannot be acted
+    on, so only the ledger line goes.
+    """
+    strip = page.locator("#create-contract")
+    toggle = page.locator("#create-strip-toggle")
+    before = _rect(page, "#create-contract")["height"]
+    assert toggle.get_attribute("aria-expanded") == "true"
+    assert toggle.get_attribute("aria-controls") == "create-contract"
+    toggle.click()
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    after = _rect(page, "#create-contract")["height"]
+    assert after < before - 40, "folding must actually give the sheet its height back"
+    assert toggle.get_attribute("aria-expanded") == "false"
+    assert "Show" in (toggle.get_attribute("aria-label") or "")
+    # Every control stays; only the readouts go.
+    for control in ("btn-generate-full", "btn-quick-preview",
+                    "btn-advanced-settings", "btn-open-checklist",
+                    "create-route-change", "create-strip-toggle"):
+        assert page.locator(f"#{control}").is_visible(), control
+    assert not page.locator("#header-seed-input").is_visible()
+    assert not page.locator("#create-contract-inputs").is_visible()
+    # The measured height the sheet lays itself out against follows.
+    assert page.locator("#tab-explorer").evaluate(
+        "el => parseInt(getComputedStyle(el).getPropertyValue('--create-strip-h'), 10)") < before
+    toggle.click()
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert _rect(page, "#create-contract")["height"] == before
+    assert page.locator("#header-seed-input").is_visible()
+    assert strip.is_visible()
+
+
+def test_a_folded_strip_still_says_why_generate_would_refuse(page):
+    """A foundation map that has not been confirmed blocks the run.
+
+    Folded away with the rest of the ledger, an author would press a primary
+    that does nothing with no line on the sheet explaining it. `needs-review`
+    is the class the generation controls already set for exactly that state.
+    """
+    page.evaluate("""() => {
+      const card = document.getElementById('create-foundation-map');
+      card.hidden = false;
+      card.classList.add('needs-review');
+      document.getElementById('create-strip-toggle').click();
+    }""")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert page.locator("#create-foundation-map").is_visible(), (
+        "a blocking map must survive the fold")
+    # Confirmed, it is a readout like the rest and folds with them.
+    page.evaluate("""() => document.getElementById('create-foundation-map')
+      .classList.remove('needs-review')""")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
+    assert not page.locator("#create-foundation-map").is_visible()
+    page.evaluate("""() => {
+      document.getElementById('create-foundation-map').hidden = true;
+      document.getElementById('create-strip-toggle').click();
+    }""")
+
+
 def test_the_brief_keeps_the_whole_height_and_scrolls_alone(page):
     tab = _rect(page, "#tab-explorer")
     strip = _rect(page, "#create-contract")

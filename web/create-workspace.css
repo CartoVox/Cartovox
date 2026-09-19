@@ -180,6 +180,67 @@ body.create-workspace-ready #app #tab-explorer .create-strip-line .composer-fiel
   width: clamp(140px, 12vw, 190px);
 }
 
+/* Folding the ledger line -------------------------------------------------
+   The strip's first line holds every control and never folds; this second
+   line is readouts, and with a map attached it runs past 150px of a 824px
+   sheet. Folded, the strip drops from 205px to 56px.
+
+   Two things stay visible folded, because they are not readouts: an
+   unconfirmed foundation map, which is the reason Generate will refuse, and
+   the preflight notices, which are the other reasons. Hiding those would
+   leave an author pressing a primary that does nothing and no line on the
+   sheet saying why. */
+body.create-workspace-ready #app #tab-explorer .create-strip-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm, 3px);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+body.create-workspace-ready #app #tab-explorer .create-strip-toggle:hover,
+body.create-workspace-ready #app #tab-explorer .create-strip-toggle:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+body.create-workspace-ready #app #tab-explorer .create-strip-toggle .icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 120ms ease;
+}
+
+body.create-workspace-ready #app #tab-explorer.create-strip-folded
+  .create-strip-toggle .icon {
+  transform: rotate(-90deg);
+}
+
+body.create-workspace-ready #app #tab-explorer.create-strip-folded
+  .create-strip-line > *:not(#create-foundation-map):not(#preflight-notices) {
+  display: none;
+}
+
+/* A confirmed map is a readout like the rest; an unconfirmed one is a block.
+   `needs-review` is the class the generation controls already set for it. */
+body.create-workspace-ready #app #tab-explorer.create-strip-folded
+  .create-strip-line > #create-foundation-map:not(.needs-review) {
+  display: none;
+}
+
+body.create-workspace-ready #app #tab-explorer.create-strip-folded
+  .create-strip-line {
+  padding-bottom: 0;
+  gap: 0;
+}
+
 body.create-workspace-ready #app #tab-explorer .create-strip-line > .create-toolbar-title {
   flex: 1 1 auto;
   min-width: 200px;
@@ -625,6 +686,17 @@ body.create-workspace-ready #app #tab-explorer .create-guide-route > .create-rou
   }
   body.create-workspace-ready #app #tab-explorer .create-strip-actions .create-primary-actions {
     flex: 1 1 100%;
+  }
+  /* On a phone the strip stacks, so the toggle wraps to a row of its own
+     and a 28px chevron in the corner of it reads as something dropped
+     there. It becomes the handle that row already is: full width, a real
+     tap target, and the widest saving of any screen -- 482px down to 249. */
+  body.create-workspace-ready #app #tab-explorer .create-strip-toggle {
+    flex: 1 1 100%;
+    width: auto;
+    height: 30px;
+    margin: 2px 0 0;
+    border-color: var(--line);
   }
   /* On a phone the seed row reads first, then the route and its actions:
      inputs above the buttons that act on them. */
