@@ -4227,14 +4227,16 @@
               <span class="eyebrow">Existing map</span>
               <strong>Build a world from your map</strong>
               <p data-hint>Upload a finished colour/physical map, transparent silhouette,
-                 8/16-bit heightmap, or numeric elevation grid. CartoVox shows the
-                 coastline it inferred before any simulation starts.
+                 8/16-bit heightmap, or numeric elevation grid. A GeoTIFF keeps its
+                 real metres, and an Azgaar Fantasy Map Generator export
+                 (<code>.json</code>) keeps the coastline you drew there.
+                 CartoVox shows the coastline it inferred before any simulation starts.
                  The confirmed coastline replaces generated geography. Climate,
                  terrain relief, rivers, biomes, settlements and lore are then
                  simulated on top of it.</p>
               <label class="btn btn-ghost btn-sm heightfield-file-label"
                      id="heightfield-drop" tabindex="0" role="button">
-                Choose an image, terrain grid, GeoJSON, STL or OBJ — or drop one here
+                Choose an image, GeoTIFF, terrain grid, GeoJSON, Azgaar .json, STL or OBJ — or drop one here
                 <input id="terrain-heightfield-file" type="file"
                        accept="image/png,image/jpeg,image/tiff,image/webp,image/bmp,image/gif,.npy,.npz,.csv,.tsv,.txt,.asc,.geojson,.json,.stl,.obj" hidden>
               </label>

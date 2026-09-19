@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 from collections import deque
 import io
+import json
 import math
 import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -170,13 +171,48 @@ def read_source(data: bytes, filename: str = "", *,
 
     extension = os.path.splitext(str(filename or ""))[1].lower()
     if extension in (".geojson", ".json", ".stl", ".obj"):
-        from world.terrain_interchange import geojson_field, mesh_field
-        is_geojson = extension in {".geojson", ".json"}
-        field = geojson_field(data) if is_geojson else mesh_field(data, extension)
-        return {"kind": "numeric-grid" if is_geojson else "elevation-metres",
-                "field": field, "rgb": None, "shape": list(field.shape),
-                "working_shape": list(field.shape),
-                "units": "land mask" if is_geojson else "mesh source units (Z up; assumed metres)"}
+        from world.terrain_interchange import (azgaar_field, geojson_field,
+                                               looks_like_azgaar, mesh_field)
+        if extension in (".stl", ".obj"):
+            field = mesh_field(data, extension)
+            return {"kind": "elevation-metres", "field": field,
+                    "rgb": None, "shape": list(field.shape),
+                    "working_shape": list(field.shape),
+                    "units": "mesh source units (Z up; assumed metres)"}
+        # A `.json` is two different files. Azgaar's Fantasy Map Generator
+        # writes its whole world to one, and the coastline reader's refusal
+        # ("Unsupported GeoJSON geometry") said nothing about the file the
+        # author actually chose -- so the shape is checked before the read.
+        document = None
+        if extension == ".json":
+            try:
+                document = json.loads(data)
+            except (ValueError, UnicodeDecodeError):
+                document = None
+        if document is not None and looks_like_azgaar(document):
+            field, meta = azgaar_field(data)
+            extent = meta.get("extent") or {}
+            span = extent.get("longitude_span_deg")
+            return {"kind": "elevation-metres", "field": field, "rgb": None,
+                    "shape": list(field.shape),
+                    "working_shape": list(field.shape),
+                    "azgaar": meta,
+                    "units": ("metres, from an Azgaar Fantasy Map Generator "
+                              f"grid of {meta['cells'][0]}x{meta['cells'][1]} cells"
+                              + (f" spanning {span:g} degrees of longitude"
+                                 if span else ""))}
+        try:
+            field = geojson_field(data)
+        except ValueError as exc:
+            if extension == ".json":
+                raise ValueError(
+                    "That .json is neither a GeoJSON coastline nor an Azgaar "
+                    "Fantasy Map Generator export. From Azgaar, use Save to "
+                    f"machine or Export to JSON; the reader said: {exc}") from exc
+            raise
+        return {"kind": "numeric-grid", "field": field, "rgb": None,
+                "shape": list(field.shape), "working_shape": list(field.shape),
+                "units": "land mask"}
     if extension in (".npy", ".npz"):
         try:
             loaded = np.load(io.BytesIO(data), allow_pickle=False)
@@ -250,6 +286,40 @@ def read_source(data: bytes, filename: str = "", *,
                 "shape": original_shape,
                 "working_shape": [int(v) for v in array.shape],
                 "units": "numeric source units", "nodata_value": nodata}
+
+    # A GeoTIFF is a TIFF that says where it sits and how big its pixels
+    # are. Read as a picture -- which is where every `.tif` went -- a DEM
+    # keeps only how bright each pixel looked and throws its metres away, so
+    # the tags are checked first. A TIFF without them is still a picture and
+    # still goes below.
+    if extension in (".tif", ".tiff"):
+        from world.terrain_interchange import geotiff_field, geotiff_reference
+        try:
+            with Image.open(io.BytesIO(data)) as probe:
+                reference = geotiff_reference(probe)
+                if reference:
+                    field, meta = geotiff_field(probe)
+        except ValueError:
+            # A georeferenced colour image: a picture with coordinates, and
+            # the image path below reads pictures.
+            reference = None
+        except OSError:
+            reference = None
+        if reference:
+            pixel = meta.get("pixel_size") or [0, 0]
+            span = (f"{meta['size'][0] * pixel[0]:g} by "
+                    f"{meta['size'][1] * pixel[1]:g} degrees"
+                    if meta.get("degrees") else
+                    f"{pixel[0]:g} by {pixel[1]:g} per pixel")
+            holes = meta.get("nodata_pixels") or 0
+            return {"kind": "elevation-metres", "field": field, "rgb": None,
+                    "shape": [int(field.shape[0]), int(field.shape[1])],
+                    "working_shape": [int(field.shape[0]), int(field.shape[1])],
+                    "geotiff": meta,
+                    "units": ("metres, from a georeferenced GeoTIFF spanning "
+                              + span
+                              + (f"; {holes:,} no-data pixels read as sea"
+                                 if holes else ""))}
 
     try:
         with Image.open(io.BytesIO(data)) as image:

@@ -37,6 +37,224 @@ MESH_DETAIL = {
 }
 
 
+#: A Fantasy Map Generator grid is coarse -- tens of thousands of cells, not
+#: millions -- so anything past this is not one of its exports.
+MAX_AZGAAR_CELLS = 4_000_000
+
+#: FMG's own height scale: 0-100, with 20 the waterline. `getHeight` in their
+#: source raises (h - 18) to the settings exponent for land and interpolates
+#: the shelf below it. Default exponent is 2; the file carries its own.
+AZGAAR_SEA_LEVEL = 20
+
+
+#: The GeoTIFF tags that say where a raster sits and how big its pixels are.
+#: A TIFF carrying both is georeferenced; one carrying neither is a picture.
+GEOTIFF_PIXEL_SCALE = 33550   # ModelPixelScaleTag
+GEOTIFF_TIEPOINT = 33922      # ModelTiepointTag
+GEOTIFF_TRANSFORM = 34264     # ModelTransformationTag
+GEOTIFF_NODATA = 42113        # GDAL_NODATA
+#: Anything past this is not a DEM someone meant to hand a world generator.
+MAX_GEOTIFF_PIXELS = 80_000_000
+
+
+def geotiff_reference(image):
+    """Where this raster sits, or None when it is an ordinary TIFF.
+
+    Read from the tags rather than through GDAL: a GeoTIFF is a TIFF, and
+    the two tags that matter are a pixel size and one tie point. Without
+    them the file is a picture and belongs on the image path, where a
+    `.tif` has always gone.
+    """
+    tags = getattr(image, 'tag_v2', None)
+    if not tags:
+        return None
+    scale = tags.get(GEOTIFF_PIXEL_SCALE)
+    tie = tags.get(GEOTIFF_TIEPOINT)
+    if scale and tie and len(scale) >= 2 and len(tie) >= 6:
+        try:
+            sx, sy = abs(float(scale[0])), abs(float(scale[1]))
+            x0, y0 = float(tie[3]), float(tie[4])
+        except (TypeError, ValueError):
+            return None
+        if not (sx > 0 and sy > 0):
+            return None
+        return {'pixel_size': [sx, sy], 'origin': [x0, y0], 'source': 'tiepoint'}
+    matrix = tags.get(GEOTIFF_TRANSFORM)
+    if matrix and len(matrix) >= 16:
+        try:
+            sx, sy = abs(float(matrix[0])), abs(float(matrix[5]))
+            x0, y0 = float(matrix[3]), float(matrix[7])
+        except (TypeError, ValueError):
+            return None
+        if not (sx > 0 and sy > 0):
+            return None
+        return {'pixel_size': [sx, sy], 'origin': [x0, y0], 'source': 'transform'}
+    return None
+
+
+def geotiff_field(image):
+    """A georeferenced single-band raster as elevation in its own units.
+
+    A DEM's values are already metres; reading it as a picture threw that
+    away and kept only how bright each pixel looked. Nodata is the other
+    half: a GeoTIFF marks sea and gaps with a sentinel like -9999, and left
+    in place that sentinel becomes the deepest trench on the planet.
+
+    Returns `(field, meta)`, or raises when the raster is not a single band
+    of numbers.
+    """
+    from PIL import Image as PILImage
+
+    if getattr(image, 'n_frames', 1) > 1:
+        image.seek(0)
+    if image.mode not in ('F', 'I', 'I;16', 'I;16B', 'I;16L', 'I;32', 'L'):
+        raise ValueError(
+            'That GeoTIFF is a colour image rather than a single band of '
+            'elevations, so it is read as a picture instead')
+    width, height = image.size
+    if width * height > MAX_GEOTIFF_PIXELS:
+        raise ValueError('That GeoTIFF is larger than CartoVox will read')
+    field = np.asarray(image, dtype=np.float64)
+    if field.ndim != 2:
+        raise ValueError('That GeoTIFF does not hold one band of elevations')
+
+    reference = geotiff_reference(image) or {}
+    tags = getattr(image, 'tag_v2', None) or {}
+    nodata = None
+    raw_nodata = tags.get(GEOTIFF_NODATA)
+    if raw_nodata is not None:
+        try:
+            nodata = float(str(raw_nodata).strip().split()[0])
+        except (TypeError, ValueError, IndexError):
+            nodata = None
+    holes = 0
+    if nodata is not None:
+        mask = np.isclose(field, nodata)
+        holes = int(mask.sum())
+        if holes:
+            # Sea, not a trench. The rest of the pipeline solves a water line
+            # anyway; what matters is that the sentinel stops being a depth.
+            kept = field[~mask]
+            field = np.where(mask, float(kept.min()) if kept.size else 0.0, field)
+    if not np.isfinite(field).all():
+        finite = field[np.isfinite(field)]
+        field = np.nan_to_num(field, nan=float(finite.min()) if finite.size else 0.0,
+                              posinf=float(finite.max()) if finite.size else 0.0,
+                              neginf=float(finite.min()) if finite.size else 0.0)
+
+    pixel = reference.get('pixel_size')
+    meta = {
+        'source': 'geotiff',
+        'pixel_size': pixel,
+        'origin': reference.get('origin'),
+        'nodata': nodata,
+        'nodata_pixels': holes,
+        'size': [width, height],
+        # A raster whose whole extent fits inside the globe's own degrees is
+        # in a geographic CRS; one spanning millions is projected, and its
+        # units are metres rather than degrees of longitude.
+        'degrees': bool(pixel and width * pixel[0] <= 361.0
+                        and height * pixel[1] <= 181.0),
+    }
+    return field, meta
+
+
+def looks_like_azgaar(document) -> bool:
+    """Whether a parsed .json is a Fantasy Map Generator export.
+
+    Checked before the GeoJSON reader, because FMG writes plain `.json` and
+    the coastline reader's refusal ("Unsupported GeoJSON geometry") tells an
+    author nothing about the file they actually chose.
+    """
+    if not isinstance(document, dict):
+        return False
+    grid = document.get('grid')
+    if not isinstance(grid, dict) or not isinstance(grid.get('heights'), list):
+        return False
+    return any(isinstance(document.get(key), dict)
+               for key in ('info', 'settings', 'pack', 'mapCoordinates'))
+
+
+def azgaar_field(data: bytes):
+    """A Fantasy Map Generator export as elevation in metres.
+
+    FMG stores one byte of height per grid cell, 0-100, with 20 as the
+    waterline -- not metres, and not a picture. Converting with their own
+    formula keeps the author's coastline exactly where they drew it, and
+    shifting it so the waterline lands on 0 m means the importer needs no
+    sea-level guess at all.
+
+    Returns `(field, meta)`; meta carries what the file says about itself so
+    the review can report it.
+    """
+    try:
+        document = json.loads(data)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ValueError(f'That .json file could not be read: {exc}') from exc
+    if not looks_like_azgaar(document):
+        raise ValueError('Not a Fantasy Map Generator export')
+
+    grid = document['grid']
+    heights = grid['heights']
+    cells_x = int(grid.get('cellsX') or 0)
+    cells_y = int(grid.get('cellsY') or 0)
+    if cells_x < 2 or cells_y < 2:
+        raise ValueError('This map has no grid size; re-export it from Azgaar '
+                         'with "Save to machine" or "Export to JSON"')
+    if cells_x * cells_y > MAX_AZGAAR_CELLS:
+        raise ValueError('That map grid is larger than CartoVox will read')
+    if len(heights) < cells_x * cells_y:
+        raise ValueError(
+            f'This map says it is {cells_x} by {cells_y} cells but carries '
+            f'{len(heights)} heights, so it is incomplete')
+
+    raw = np.asarray(heights[:cells_x * cells_y], dtype=float)
+    if not np.isfinite(raw).all():
+        raise ValueError('That map grid holds values that are not numbers')
+    raw = raw.reshape(cells_y, cells_x)
+
+    settings = document.get('settings')
+    exponent = 2.0
+    if isinstance(settings, dict):
+        try:
+            exponent = float(settings.get('heightExponent') or 2.0)
+        except (TypeError, ValueError):
+            exponent = 2.0
+    exponent = float(min(4.0, max(1.0, exponent)))
+
+    # Land, by FMG's own curve, shifted so the waterline is 0 m rather than
+    # the 4 m their formula puts it at.
+    datum = (AZGAAR_SEA_LEVEL - 18) ** exponent
+    land = np.power(np.maximum(raw - 18.0, 0.0), exponent) - datum
+    # Their shelf: a linear run from the waterline down to the deep floor.
+    with np.errstate(divide='ignore', invalid='ignore'):
+        shelf = np.where(raw > 0, (raw - AZGAAR_SEA_LEVEL) / np.maximum(raw, 1e-9) * 50.0, -990.0)
+    field = np.where(raw >= AZGAAR_SEA_LEVEL, land, shelf)
+
+    coordinates = document.get('mapCoordinates')
+    extent = None
+    if isinstance(coordinates, dict):
+        try:
+            extent = {'longitude_span_deg': float(coordinates.get('lonT') or 0.0),
+                      'latitude_span_deg': float(coordinates.get('latT') or 0.0)}
+        except (TypeError, ValueError):
+            extent = None
+    info = document.get('info') if isinstance(document.get('info'), dict) else {}
+    name = ''
+    if isinstance(settings, dict):
+        name = str(settings.get('mapName') or '')[:120]
+    meta = {
+        'source': 'azgaar-fmg',
+        'version': str(info.get('version') or '')[:40],
+        'map_name': name,
+        'cells': [cells_x, cells_y],
+        'height_exponent': exponent,
+        'extent': extent,
+        'land_share': float((raw >= AZGAAR_SEA_LEVEL).mean()),
+    }
+    return field, meta
+
+
 def geojson_field(data: bytes, width=1024, height=512):
     try:
         document = json.loads(data)
