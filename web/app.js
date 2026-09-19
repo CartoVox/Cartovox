@@ -4227,6 +4227,14 @@ function goToCapabilityTask(taskId) {
     goToCapabilityPrerequisite();
     return;
   }
+  // A shell that hosts this control on its own sheet takes the author there
+  // instead. The Create workspace moved the existing-map door and the blank
+  // canvas out of Advanced settings, so the tab the task was catalogued
+  // under is no longer where the author would find them.
+  if (window.AtlasCreateWorkspaceController?.claimCapabilityTask?.(task)
+      === true) {
+    return;
+  }
   switchTab(task.tab);
   // Let tab navigation and its document-level click handlers settle first;
   // otherwise the Export menu is immediately closed by the click that asked

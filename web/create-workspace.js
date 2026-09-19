@@ -441,6 +441,23 @@
         chooseSegment(kind);
       }
 
+      /* The capability tour catalogues its steps by the sheet the control
+         sits on in the markup, and this shell moves two of them: the
+         existing-map door and the blank canvas left Advanced settings for
+         the Create stage. A task naming either one therefore opens it here.
+
+         Without this the tour's "Bring in an existing map" switched to the
+         settings sheet and revealed a control that was no longer on it —
+         329 controls, none of them the door, and nothing focused. The
+         catalogue stays as it is, because it is still right when this shell
+         has not built the doors. */
+      function claimCapabilityTask(task) {
+        const kind = DOOR_ELEMENTS[task?.element];
+        if (!kind || !doors) return false;
+        openDoor(kind);
+        return true;
+      }
+
       /* The routing controller asks before it leaves for a next action. The
          settings sheet used to hold both doors; they are in the stage now,
          so those two actions stay on this sheet. */
@@ -575,6 +592,7 @@
         syncSegments,
         openDoor,
         claimNextAction,
+        claimCapabilityTask,
         isInitialized: () => active,
       });
       return controller;

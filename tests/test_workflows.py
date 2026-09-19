@@ -446,27 +446,71 @@ class ClientTests(unittest.TestCase):
         self.assertIn("data-start-capability-tour", markup)
 
     def test_crosslinks_point_only_at_capability_that_is_not_already_on_screen(self):
-        """Create and Export, not World.
+        """Export alone, now that Create's door came to the author.
 
         A crosslink is a short route to something an author cannot see from
-        where they are standing: Create's points at map import, Export's at
-        Render Studio. World's pointed at Explain climate and the Regional
-        Lens, both of which are buttons in `.map-hud-tools`, on the map, in
-        view. Reminding someone about a control they are looking at is not
-        routing; it is a line of text between them and the map.
+        where they are standing. Reminding someone about a control they are
+        looking at is not routing; it is a line of text between them and the
+        work.
+
+        World's pointed at Explain climate and the Regional Lens, both of
+        them buttons in `.map-hud-tools`, on the map, in view.
+
+        Create's pointed at map import. The sheet-first Create workspace put
+        that door on the Create stage itself, one Import/Draw segment away,
+        so the sentence describing how to reach it became a sentence about
+        something already on screen and was removed with it. Two other tests
+        hold the same line from the other side -- the stage carries no
+        crosslink, and the route bar carries no import task -- and this one
+        went on demanding the deleted markup for a release.
+
+        Export's survives because Render Studio genuinely is elsewhere. Its
+        sentence is markup the World shell consumes rather than renders:
+        world-workspace.js promotes the button into the View panel's map aids
+        and removes the sentence around it. So this counts the source, and
+        `test_world_workspace_layout` counts the screen.
         """
         markup = (WEB / "index.html").read_text(encoding="utf-8")
-        for surface in ("create", "export"):
+        self.assertEqual(
+            markup.count('data-capability-crosslink="export"'), 1)
+        for surface in ("create", "world"):
             self.assertEqual(
-                markup.count(f'data-capability-crosslink="{surface}"'), 1)
-        self.assertNotIn('data-capability-crosslink="world"', markup)
+                markup.count(f'data-capability-crosslink="{surface}"'), 0,
+                f"{surface} can reach that capability without being told")
         self.assertNotIn("capability-crosslink-world", markup)
-        # The two it used to advertise remain reachable where they always were.
+        # Everything the retired crosslinks advertised stays reachable where
+        # it now lives, or removing the sentence would have removed the route.
         hud = markup[markup.index('<div class="map-hud-tools">'):]
         hud = hud[:hud.index("</div>")]
         self.assertIn('id="btn-climate-explain"', hud)
         self.assertIn('id="btn-region-lens"', hud)
+        self.assertIn('id="heightfield-drop"', markup)
+        self.assertIn('id="terrain-heightfield-file"', markup)
         self.assertNotIn('class="modal capability-tour', markup)
+
+    def test_a_tour_task_lands_on_the_sheet_that_now_holds_its_control(self):
+        """The catalogue names the sheet a control sits on in the markup, and
+        the Create shell moves two of them onto its own stage.
+
+        "Bring in an existing map" therefore switched to Advanced settings and
+        revealed a control that had left it: 329 controls, none of them the
+        door, nothing focused. The client offers each task to that shell
+        first; the catalogue stays as it is, because it is still right when
+        the shell has not built the doors.
+        """
+        shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
+        self.assertIn("function claimCapabilityTask", shell)
+        # Every door the shell adopts must be a control a task can name.
+        for element in ("heightfield-drop", "terrain-heightfield-file",
+                        "btn-draw-world"):
+            self.assertIn(f"'{element}':", shell)
+        self.assertIn("claimCapabilityTask?.(task)", self.source)
+        moved = {"heightfield-drop", "btn-draw-world"}
+        claimed = {task["element"] for task in wf.CAPABILITY_TOUR
+                   if task["element"] in moved}
+        self.assertEqual(claimed, {"heightfield-drop"},
+                         "a task naming a door the shell moves must be "
+                         "claimed by it, or the tour lands on an empty sheet")
 
     def test_climate_explanation_has_a_real_armed_map_action(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")
