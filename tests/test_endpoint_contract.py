@@ -185,8 +185,10 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # The camera's GET is not here: it arrives as an image source on a map
     # catalog entry rather than as a literal fetch. 164 before the thesis
     # vocabulary gained its GET, which prints the phrase tables the reading
-    # is built from so authors stop reverse engineering them.
-    assert len(actions) == 165
+    # is built from so authors stop reverse engineering them. 165 before a
+    # drawn region gained its reading, which tells an author which words in
+    # their description were acted on and which were only kept.
+    assert len(actions) == 166
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {

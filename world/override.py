@@ -535,7 +535,20 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         step("  seam left where it is so the pinned longitudes still hold")
 
     # 2. Apply Elevation Sculpt Nudges
-    nudges = overrides_data.get("elevation_nudges", [])
+    # A drawn region that says "volcanic" or "drowned" moves the ground under
+    # it. It does that by writing the same sculpt records a brush writes --
+    # not a second way of moving terrain -- so it re-applies on every
+    # regeneration and an author sees what their sentence did beside the
+    # edits they made by hand.
+    from .region_briefs import terrain_operations as _region_terrain
+    region_briefs = overrides_data.get("region_briefs", [])
+    region_terrain = _region_terrain(region_briefs)
+    if region_terrain:
+        step(f"applying {len(region_terrain)} terrain change"
+             f"{'' if len(region_terrain) == 1 else 's'} asked for by drawn "
+             "regions...", phase="sculpt")
+
+    nudges = list(overrides_data.get("elevation_nudges", [])) + region_terrain
     if nudges:
         step(f"applying {len(nudges)} terrain sculpt edits...", phase="sculpt")
         elev = apply_elevation_nudges(grid, elev, nudges, terrain_protection=terrain_protection)
@@ -698,6 +711,28 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 "custom_lore": cpoi.get("description", "")
             })
 
+    # A drawn region becomes a place on the map, a page in the codex and an
+    # entry in the gazetteer, carrying the author's own words as its lore.
+    # It borrows the shape a story pin already has, so none of those three
+    # had to learn what a region brief is.
+    from . import region_briefs as _region_briefs
+    region_report = _region_briefs.report(region_briefs)
+    if region_briefs:
+        if fant is not None:
+            described = _region_briefs.describe_regions(grid, region_briefs)
+            fant.regions.extend(described)
+            painted = _region_briefs.paint_fantasy(
+                grid, fant.id_map, region_briefs, land=land)
+            region_report["painted_cells"] = painted["cells"]
+            for row in region_report["regions"]:
+                step(f"  region {row['id']}: {row['reading']}", phase="fantasy")
+        else:
+            # Without the fantasy layer there is nowhere to place them, and
+            # saying so is better than dropping the author's sentences.
+            region_report["unplaced"] = (
+                "Magical anomalies are switched off for this world, so drawn "
+                "regions are kept as written but not placed on the map.")
+
     step("physiography: rebuilding the world's natural regions")
     from world.physiography import build_physiography, name_regions
     physiography = build_physiography(
@@ -777,6 +812,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     stats = write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                             biome_id, canopy, aridity, f"{out_dir}/WORLDBOOK.md",
                             fantasy=fant, settle=settle, names=named)
+    stats["region_briefs"] = region_report
     stats["ridge_skeleton"] = ridge_analysis["report"]
     stats["frame"] = frame_record
     stats["names"] = named

@@ -3340,6 +3340,9 @@ async function pollGenerationLogs(worldId, opts) {
 // globals. The state reference stays live; the compatibility contract does not.
 window.AtlasEditorBridge = Object.freeze({
   state,
+  // The editor reads a drawn region's description through the server rather
+  // than keeping a second copy of the vocabulary in the browser.
+  fetch: (...args) => window.fetch(...args),
   currentGeoFrame,
   setMapMeasureEnabled,
   requestTextInput,

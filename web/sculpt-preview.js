@@ -198,6 +198,15 @@
       description: 'Authors a named landmark without changing elevation.',
       instruction: 'Click the map, then name and describe the landmark. It is saved on Apply.',
     },
+    region: {
+      name: 'Describe a region', controls: ['radius', 'region'],
+      description: 'Draws a circle or a square and asks what belongs there. '
+        + 'Words CartoVox knows place a region on the map and can move the '
+        + 'ground under it; the rest is kept as your own words.',
+      instruction: 'Set the size, choose circle or square, then click where it '
+        + 'goes and say what is there — "this island is volcanic", "there '
+        + 'needs to be a cave system here".',
+    },
     settlement: {
       name: 'Place settlement', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',

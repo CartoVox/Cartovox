@@ -41,7 +41,8 @@ class MapEditor {
     this.pendingEdits = {
       elevation_nudges: [],
       feature_removals: [],
-      custom_pois: []
+      custom_pois: [],
+      region_briefs: []
     };
     this.history = [];
     this.redoStack = [];
@@ -281,6 +282,8 @@ class MapEditor {
           this.addTerrainOperation(lat, lon, operation);
         } else if (this.activeTool === 'pin') {
           this.promptStoryPin(lat, lon);
+        } else if (this.activeTool === 'region') {
+          this.promptRegionBrief(lat, lon);
         }
       });
     }
@@ -297,7 +300,8 @@ class MapEditor {
       btnClear.addEventListener('click', async () => {
         const pending = (this.pendingEdits.elevation_nudges || []).length
           + (this.pendingEdits.feature_removals || []).length
-          + (this.pendingEdits.custom_pois || []).length;
+          + (this.pendingEdits.custom_pois || []).length
+          + (this.pendingEdits.region_briefs || []).length;
         const changed = pending + this.appliedChangeCount();
         if (!changed) {
           editorAppBridge().notify?.(
@@ -314,6 +318,7 @@ class MapEditor {
         if (!confirmed) return;
         this.pendingEdits = {
           elevation_nudges: [], feature_removals: [], custom_pois: [],
+          region_briefs: [],
         };
         this.appliedEdits = structuredClone(this.appliedBaseline);
         this.selectedAppliedEditId = null;
@@ -1040,6 +1045,7 @@ class MapEditor {
     window.AtlasRebuildDrafts?.worldChanged();
     this.pendingEdits = {
       elevation_nudges: [], feature_removals: [], custom_pois: [],
+          region_briefs: [],
     };
     this.history = [];
     this.redoStack = [];
@@ -2623,12 +2629,91 @@ class MapEditor {
     this.flashFeedback(`Added Story Pin: "${name}"`);
   }
 
+  /* A shape on the map with a sentence attached.
+
+     The reading is fetched and shown before anything is saved, because the
+     whole bargain here is that some of what an author writes takes effect
+     and some of it is only kept. Applying it silently and leaving them to
+     work out which half was which is the one outcome worth avoiding. */
+  async promptRegionBrief(lat, lon) {
+    const app = editorAppBridge();
+    if (typeof app.requestTextInput !== 'function') {
+      this.flashFeedback('The region editor is not ready yet. Try again in a moment.');
+      return;
+    }
+    const shape = document.getElementById('editor-region-shape')?.value === 'rect'
+      ? 'rect' : 'circle';
+    const radiusKm = Math.max(10, Number(this.brushRadiusKm) || 250);
+
+    const text = await app.requestTextInput({
+      title: 'What is here?',
+      description: `A ${shape === 'rect' ? 'square' : 'circle'} about `
+        + `${Math.round(radiusKm)} km across the middle, at ${lat}°, ${lon}°.`,
+      initial: '',
+      confirmLabel: 'Read it',
+      multiline: true,
+    });
+    if (!text || !String(text).trim()) return;
+
+    const reading = await this.readRegionBrief(text);
+    if (reading === null) return;
+    const name = await app.requestTextInput({
+      title: 'Name this region',
+      description: reading.reading
+        || 'Leave this blank to use what CartoVox read it as.',
+      initial: reading.kind || '',
+      confirmLabel: 'Add region',
+    });
+    if (name === null) return;
+
+    const brief = {
+      shape, lat, lon, text: String(text).trim(), name: String(name || '').trim(),
+    };
+    if (shape === 'circle') {
+      brief.radius_km = radiusKm;
+    } else {
+      // A square on an equirectangular sheet is a square in degrees. Its
+      // width in degrees has to grow away from the equator or a square drawn
+      // at 60° north would cover half the ground a square drawn on the
+      // equator does.
+      const latSpan = (radiusKm * 2) / 111.0;
+      const shrink = Math.max(0.08, Math.cos(lat * Math.PI / 180));
+      brief.lat_span_deg = latSpan;
+      brief.lon_span_deg = latSpan / shrink;
+    }
+    this.recordOperation('region_briefs', brief);
+    this.flashFeedback(
+      `Added region "${brief.name || reading.kind || 'unnamed'}" — `
+      + (reading.understood?.length
+        ? `${reading.understood.length} thing${reading.understood.length === 1 ? '' : 's'} CartoVox will place`
+        : 'kept as written'));
+  }
+
+  /* Read by the server, not by a copy of the word list kept here: two
+     vocabularies drift, and the half that drifts is the half nobody tested. */
+  async readRegionBrief(text) {
+    try {
+      const response = await editorAppBridge().fetch('/api/region-brief/reading', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: String(text) }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'the description could not be read');
+      return body;
+    } catch (error) {
+      this.flashFeedback(`Could not read that description: ${error.message}`);
+      return null;
+    }
+  }
+
   updateEditsBadge() {
     const badge = document.getElementById('pending-edits-count');
     const terrainCount = this.pendingEdits.elevation_nudges.length;
     const removalCount = this.pendingEdits.feature_removals.length;
     const pinCount = this.pendingEdits.custom_pois.length;
-    const pendingCount = terrainCount + removalCount + pinCount;
+    const regionCount = (this.pendingEdits.region_briefs || []).length;
+    const pendingCount = terrainCount + removalCount + pinCount + regionCount;
     const appliedChanges = this.appliedChangeCount();
     const count = pendingCount + appliedChanges;
     if (badge) {
@@ -2903,7 +2988,8 @@ class MapEditor {
     const clock = document.getElementById('generation-clock');
     const pendingCount = (this.pendingEdits.elevation_nudges || []).length +
                          (this.pendingEdits.feature_removals || []).length +
-                         (this.pendingEdits.custom_pois || []).length;
+                         (this.pendingEdits.custom_pois || []).length +
+                         (this.pendingEdits.region_briefs || []).length;
     const appliedChanges = this.appliedChangeCount();
     const nEdits = pendingCount + appliedChanges;
 
@@ -3008,6 +3094,7 @@ class MapEditor {
             window.mapEditor.setPreviewApplying(false);
             window.mapEditor.pendingEdits = {
               elevation_nudges: [], feature_removals: [], custom_pois: [],
+          region_briefs: [],
             };
             window.mapEditor.appliedBaseline = structuredClone(
               window.mapEditor.appliedEdits);

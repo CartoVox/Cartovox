@@ -21,7 +21,8 @@ from typing import Any, Dict, Iterable, Mapping
 
 SCHEMA_VERSION = 2
 EDIT_ID_PATTERN = re.compile(r"edit_[a-z0-9_-]{8,80}$")
-EDIT_BUCKETS = ("elevation_nudges", "feature_removals", "custom_pois")
+EDIT_BUCKETS = ("elevation_nudges", "feature_removals", "custom_pois",
+                "region_briefs")
 
 
 def _canonical(value: Any) -> str:
@@ -67,6 +68,12 @@ def normalise_operation(bucket: str, operation: Mapping[str, Any],
     elif bucket == "custom_pois":
         out.setdefault("domain", "story")
         out.setdefault("action", "add")
+    elif bucket == "region_briefs":
+        # A drawn shape with a sentence attached. It is an author edit like
+        # any other -- listed, disableable and durable -- so it carries the
+        # same identity and enabled flag rather than a scheme of its own.
+        out.setdefault("domain", "story")
+        out.setdefault("action", "describe")
     else:
         out.setdefault("domain", str(bucket))
         out.setdefault("action", "edit")

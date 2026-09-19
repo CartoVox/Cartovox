@@ -158,6 +158,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "domestication": "domestication",
     "civilization": "civilization",
     "fantasy": "fantasy",
+    # Author-drawn regions place fantasy regions and paint the
+    # same layer, so they answer to the same system.
+    "region_briefs": "fantasy",
     "settlement": "settlement",
     "travel": "settlement",
     "physiography": "physiography",

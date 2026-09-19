@@ -2330,6 +2330,7 @@
                       <div class="tool-group" role="group" aria-label="Add authored places">
                         <button class="editor-tool-btn" data-tool="settlement">Settlement</button>
                         <button class="editor-tool-btn" data-tool="pin">Story pin</button>
+                        <button class="editor-tool-btn" data-tool="region">Describe a region</button>
                       </div>
                     </div>
                   </section>
@@ -2343,6 +2344,14 @@
                              hidden></small>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
+                      <label class="slider" data-sculpt-control="region" hidden>
+                        <span>Shape</span>
+                        <select id="editor-region-shape">
+                          <option value="circle">Circle</option>
+                          <option value="rect">Square</option>
+                        </select>
+                        <output id="editor-region-hint">Click the map to place it</output>
+                      </label>
                       <label class="sculpt-paint-toggle" data-sculpt-control="paint" hidden>
                         <input type="checkbox" id="editor-paint-toggle">
                         <span>Paint</span>

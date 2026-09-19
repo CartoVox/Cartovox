@@ -133,3 +133,28 @@ def post_celestial_summary(body: Mapping[str, Any]) -> JsonResponse:
         return error.response()
     resolved = apply_dict_overrides(CONFIG, values)
     return JsonResponse(describe_celestial(resolved))
+
+
+def post_region_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
+    """What a drawn region's description asks for, and what went unread.
+
+    The studio shows this back to the author before the region is saved, so
+    they can see that "volcanic" was understood and "island" was not, rather
+    than applying a sentence and leaving them to guess which half of it took
+    effect. The vocabulary lives in Python and is read here rather than
+    restated in the browser: two copies of a word list drift, and the half
+    that drifts is always the half nobody tested.
+    """
+    from world.region_briefs import VOCABULARY, explain, read_brief
+
+    text = body.get("text")
+    if text is not None and not isinstance(text, str):
+        return JsonResponse({"error": "text must be text"}, 400)
+    if isinstance(text, str) and len(text) > 4000:
+        return JsonResponse(
+            {"error": "A region description is at most 4000 characters"}, 400)
+    reading = read_brief(text or "")
+    reading["reading"] = explain(reading)
+    reading["vocabulary"] = sorted(
+        {term["kind"] for term in VOCABULARY if term["kind"]})
+    return JsonResponse(reading)

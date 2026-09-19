@@ -146,6 +146,7 @@ HOME = {
     "btn-close-render-studio": "NESTED:btn-open-render",
     "editor-toolbar": "MODE:sculpt",
     "editor-paint-toggle": "MODE:sculpt",
+    "editor-region-shape": "MODE:sculpt",
     "editor-radius-slider": "MODE:sculpt",
     "editor-strength-slider": "MODE:sculpt",
     "editor-bearing-slider": "MODE:sculpt",
