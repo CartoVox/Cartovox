@@ -400,7 +400,15 @@ def atlas_page(
     # era, campaign, or revision into the next viewport.
     _fixture_world(atlas_server.data_root)
     context = browser_engine.new_context(
-        viewport={"width": viewport["width"], "height": viewport["height"]})
+        viewport={"width": viewport["width"], "height": viewport["height"]},
+        # The viewport was pinned and the clock was not, so a screen showing
+        # a date rendered it in whoever's timezone ran the suite. The visual
+        # baselines caught it the only way they could: a saved world's
+        # "Generated" line photographed as "Dec 31, 1969, 7:00 PM" here and
+        # as some other hour anywhere else, so two developers on the same
+        # platform disagreed about pixels neither of them had changed.
+        timezone_id="UTC",
+        locale="en-GB")
     context.add_init_script("""
         if (!sessionStorage.getItem('cartovox.e2eInitialized')) {
           localStorage.clear();
