@@ -278,7 +278,8 @@ class ResolveTests(unittest.TestCase):
     def test_the_task_tour_covers_hidden_and_late_capabilities(self):
         self.assertEqual(
             [row["id"] for row in wf.CAPABILITY_TOUR],
-            ["import_map", "saved_recipes", "scientific_maps",
+            ["tools_overview", "import_map", "saved_recipes",
+             "scientific_maps",
              "decision_maps", "lands_gazetteer", "explain_climate",
              "regional_lens",
              "regional_project", "vector_export", "render_studio"],
@@ -290,7 +291,7 @@ class ResolveTests(unittest.TestCase):
         for task in wf.CAPABILITY_TOUR:
             self.assertGreater(len(task["summary"]), 40, task["id"])
             self.assertRegex(task["label"],
-                             r"^(Bring|Save|Explore|Explain|Study|Author|Take|Compose)\b")
+                             r"^(See|Bring|Save|Explore|Explain|Study|Author|Take|Compose)\b")
 
 
 class ClientTests(unittest.TestCase):
@@ -480,7 +481,7 @@ class ClientTests(unittest.TestCase):
         self.assertNotIn("capability-crosslink-world", markup)
         # Everything the retired crosslinks advertised stays reachable where
         # it now lives, or removing the sentence would have removed the route.
-        hud = markup[markup.index('<div class="map-hud-tools">'):]
+        hud = markup[markup.index('class="map-hud-tools"'):]
         hud = hud[:hud.index("</div>")]
         self.assertIn('id="btn-climate-explain"', hud)
         self.assertIn('id="btn-region-lens"', hud)
@@ -511,6 +512,58 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(claimed, {"heightfield-drop"},
                          "a task naming a door the shell moves must be "
                          "claimed by it, or the tour lands on an empty sheet")
+
+    def test_the_tour_opens_by_saying_what_the_tools_are(self):
+        """A reader who does not know what the instruments are cannot be
+        helped by being shown a ninth one. The tester who met this tour said
+        so: "There should be a basic tools overview ... I am VERY overwhelmed
+        and don't know how to use most stuff."
+        """
+        first = wf.CAPABILITY_TOUR[0]
+        self.assertEqual(first["id"], "tools_overview")
+        self.assertEqual(first["element"], "map-hud-tools")
+        # The list has to be opened, not merely scrolled to: it is a
+        # <details>, and a closed one shows nothing at all.
+        self.assertEqual(first["prepare"], "tools_menu")
+        self.assertIn("task.prepare === 'tools_menu'", self.source)
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        dock = (WEB / "map-dock.js").read_text(encoding="utf-8")
+        self.assertIn("'map-tools-menu'", dock)
+        self.assertIn("map-hud-tools", markup)
+
+    def test_the_map_steps_land_in_the_library_that_lists_them(self):
+        """Both steps name a set of maps. A tester followed them and could
+        not find what they named: "It should open the Map Library window
+        where those things are actually selected, took me a while to realize
+        that's where those were."
+        """
+        named = [task for task in wf.CAPABILITY_TOUR
+                 if task.get("prepare") == "map_views"]
+        self.assertEqual({task["id"] for task in named},
+                         {"scientific_maps", "decision_maps"})
+        for task in named:
+            self.assertEqual(task["element"], "generated-map-library",
+                             "a step that names sixteen maps has to land on "
+                             "the library listing them, not on the layer bar")
+            self.assertTrue(task["map_views"])
+        # Selecting a view is not the same as opening the panel it lives in.
+        self.assertIn("setMapLibraryOpen(true", self.source)
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="generated-map-library"', markup)
+
+    def test_a_hidden_instrument_is_not_offered_as_a_guided_step(self):
+        """At Essentials the tour is a tour of what is actually there; a step
+        landing on a control the author has chosen not to see is a dead end
+        with a "Show me" button on it."""
+        self.assertIn("surfaceDepthDomain?.hidesTool?.(task.element)",
+                      self.source)
+        depth = (WEB / "surface-depth.js").read_text(encoding="utf-8")
+        # Every tool the depth can hide must be a real control, or the filter
+        # silently stops matching and the dead ends come back.
+        markup = (WEB / "index.html").read_text(encoding="utf-8")
+        block = depth[depth.index("ADVANCED_TOOLS = Object.freeze(["):]
+        for element in block[:block.index("]")].split("'")[1::2]:
+            self.assertIn(f'id="{element}"', markup)
 
     def test_climate_explanation_has_a_real_armed_map_action(self):
         markup = (WEB / "index.html").read_text(encoding="utf-8")

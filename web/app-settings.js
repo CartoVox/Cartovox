@@ -48,6 +48,14 @@
      has not met the control before, and a hover-only mark is invisible on a
      first pass and unreachable on a touch screen. */
   const EXPLANATIONS = Object.freeze(['auto', 'always', 'folded']);
+  /* How much of the app to show at once. CartoVox offers forty-five maps,
+     nineteen instruments and sixteen codex sections, which is the right
+     answer for someone studying a planet and the wrong one for someone whose
+     world, as a tester put it, "is not actually a planet and so I don't need
+     all the bells and whistles". `essentials` hides the specialist surfaces;
+     it changes nothing about how a world is simulated or saved, and every
+     hidden thing is one click from being back. */
+  const SURFACES = Object.freeze(['everything', 'essentials']);
 
   /* Only CartoVox Dark has a token set today; Parchment Light is designed in
      Phase 3. The schema accepts it now so the record does not need a migration
@@ -71,6 +79,7 @@
     workspace: Object.freeze({
       startup: 'library',
       rememberWorkspaceTabs: true,
+      surface: 'everything',
     }),
     updates: Object.freeze({
       automaticChecks: true,
@@ -86,6 +95,7 @@
     'appearance.explanations': EXPLANATIONS,
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
+    'workspace.surface': SURFACES,
     'updates.automaticChecks': Object.freeze([true, false]),
   });
 
@@ -621,7 +631,8 @@
         const OWNS = {
           appearance: { appearance: ['theme', 'density', 'units'] },
           accessibility: { appearance: ['textScale', 'motion'] },
-          workspace: { workspace: ['startup', 'rememberWorkspaceTabs'] },
+          workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
+                                   'surface'] },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
@@ -1183,6 +1194,7 @@
       set('explanations', prefs.appearance.explanations);
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
+      set('surface', prefs.workspace.surface);
       set('auto-updates', prefs.updates.automaticChecks ? 'on' : 'off');
       syncGenerationControls();
       const layoutNote = doc.getElementById('settings-layout-summary');
@@ -1534,6 +1546,7 @@
         'unit-system': () => ({ appearance: { units: input.value } }),
         explanations: () => ({ appearance: { explanations: input.value } }),
         'startup': () => ({ workspace: { startup: input.value } }),
+        'surface': () => ({ workspace: { surface: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
         'auto-updates': () => ({
@@ -1614,6 +1627,7 @@
     MOTIONS,
     UNIT_SYSTEMS,
     STARTUPS,
+    SURFACES,
     THEME_COLORS,
     DEFAULTS,
     FIELDS,

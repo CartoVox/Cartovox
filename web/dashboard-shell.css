@@ -714,11 +714,16 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 
 /* The capability tour is a compact route card, not another feature modal.
    Its primary action always leaves focus on the real tool it describes. */
+/* The card moves to whichever corner covers least of the control the current
+   step is pointing at; `guide-placement.js` does the arithmetic. Pinned to
+   the bottom right it sat squarely on the map dock, so the step that said
+   "open the Tools menu" hid the Tools menu. */
 .capability-tour {
   position: fixed;
   right: 18px;
   bottom: 18px;
   z-index: 85;
+  transition: opacity 120ms ease;
   width: min(360px, calc(100vw - 36px));
   padding: 17px 18px 15px;
   border: 1px solid var(--accent-line);
@@ -726,6 +731,28 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
   background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
   box-shadow: var(--shadow-3);
 }
+.capability-tour[data-corner="bottom-right"] {
+  right: 18px; bottom: 18px; left: auto; top: auto;
+}
+.capability-tour[data-corner="bottom-left"] {
+  left: 18px; bottom: 18px; right: auto; top: auto;
+}
+.capability-tour[data-corner="top-right"] {
+  right: 18px; top: 56px; left: auto; bottom: auto;
+}
+.capability-tour[data-corner="top-left"] {
+  left: 18px; top: 56px; right: auto; bottom: auto;
+}
+/* Some steps point at something the size of the workspace -- the map itself,
+   the open library -- which no corner gets clear of. Thin the card rather
+   than claim it is out of the way; it comes back on hover or focus. */
+.capability-tour.is-stood-aside { opacity: 0.35; }
+.capability-tour.is-stood-aside:hover,
+.capability-tour.is-stood-aside:focus-within { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .capability-tour { transition: none; }
+}
+
 .capability-tour-dismiss {
   position: absolute;
   top: 8px;

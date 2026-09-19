@@ -315,15 +315,45 @@
         }
       }
 
-      function catalogViewsForGroup(groupId) {
-        return state.mapCatalog.filter(
-          view => view.group === groupId && mapMatchesEvidence(view));
+      /* Essentials keeps the ten maps a world is actually read from. The
+         other thirty-five are generated and saved exactly as before; they
+         are one click away, and the library says how many it is holding. */
+      function mapMatchesDepth(view) {
+        const depth = context.surfaceDepth;
+        if (!depth?.isEssentials?.()) return true;
+        // Whatever is on screen stays reachable: changing depth must never
+        // strand an author on a map its own library denies exists.
+        if (view?.id && view.id === state.activeMapView) return true;
+        return !depth.hidesMap?.(view?.id);
       }
 
-      function mapLibraryEntriesForGroup(groupId) {
-        return workspace?.catalogueEntries?.(
-          state.mapCatalog.filter(view => mapMatchesEvidence(view)),
-          groupId) || [];
+      function shownViews() {
+        return state.mapCatalog.filter(
+          view => mapMatchesEvidence(view) && mapMatchesDepth(view));
+      }
+
+      function catalogViewsForGroup(groupId) {
+        return shownViews().filter(view => view.group === groupId);
+      }
+
+      function mapLibraryEntriesForGroup(groupId, views = shownViews()) {
+        return workspace?.catalogueEntries?.(views, groupId) || [];
+      }
+
+      /* One view can become several library entries -- four seasons, a set
+         of plates -- so "N more maps" has to be counted in entries like the
+         "N of M views" line beside it, or the two disagree in front of the
+         reader by a dozen. */
+      function heldBackEntryCount() {
+        const depth = context.surfaceDepth;
+        if (!depth?.isEssentials?.()) return 0;
+        // Not `.filter(mapMatchesEvidence)`: filter passes the index as the
+        // second argument, which this function reads as an evidence class.
+        const all = state.mapCatalog.filter(view => mapMatchesEvidence(view));
+        const count = views => state.mapCatalogGroups.reduce(
+          (total, group) => total + mapLibraryEntriesForGroup(
+            group.id, views).length, 0);
+        return Math.max(0, count(all) - count(shownViews()));
       }
 
       function mapViewKindLabel(view) {
@@ -595,6 +625,15 @@
         if (elements.mapViewCount) {
           elements.mapViewCount.textContent =
             `${availableCount} of ${allEntries.length} views`;
+        }
+        // Never silently fewer maps than the author remembers: say how many
+        // Essentials is holding, and give them back where they are missed.
+        const held = heldBackEntryCount();
+        if (elements.layerBar && held > 0) {
+          elements.layerBar.insertAdjacentHTML('beforeend',
+            `<button type="button" class="surface-more" data-show-all-maps>
+               ${held} more map${held === 1 ? '' : 's'} — show everything
+             </button>`);
         }
         if (focusedBar) {
           node(focusedBar)

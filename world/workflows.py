@@ -305,6 +305,25 @@ PURPOSES: tuple = (
 #: works from an empty library, so `validate` insists on an explicit answer.
 CAPABILITY_TOUR: tuple = (
     {
+        # First, because a reader who does not know what the instruments are
+        # cannot be helped by being shown a ninth one. A tester put it
+        # plainly: "I am VERY overwhelmed and don't know how to use most
+        # stuff. There should be a basic tools overview."
+        "id": "tools_overview",
+        "label": "See what the tools are",
+        "summary": "Open the Tools menu on the map: every instrument that "
+                   "reads or edits this world, in one list. Nothing in it "
+                   "changes the world until you ask it to, so it is safe to "
+                   "open each one and look.",
+        "tab": "studio",
+        # The static container, not the `<details>` the dock builds at
+        # runtime: a task has to name a control that can be verified to
+        # exist. `prepare` opens the menu inside it.
+        "element": "map-hud-tools",
+        "prepare": "tools_menu",
+        "requires_world": True,
+    },
+    {
         "id": "import_map",
         "label": "Bring in an existing map",
         "summary": "Choose a heightfield or simple land-and-water image, then "
@@ -330,7 +349,11 @@ CAPABILITY_TOUR: tuple = (
                    "climate, sea ice, soil properties, and crust history "
                    "from the live map library.",
         "tab": "studio",
-        "element": "layer-bar",
+        # The library, not the layer bar. A tester followed these two steps
+        # and could not find what they named: "It should open the Map Library
+        # window where those things are actually selected, took me a while to
+        # realize that's where those were."
+        "element": "generated-map-library",
         "prepare": "map_views",
         "map_views": LATE_MAP_VIEWS,
         "requires_world": True,
@@ -344,7 +367,11 @@ CAPABILITY_TOUR: tuple = (
                    "and the landmark and route sheet from the live map "
                    "library.",
         "tab": "studio",
-        "element": "layer-bar",
+        # The library, not the layer bar. A tester followed these two steps
+        # and could not find what they named: "It should open the Map Library
+        # window where those things are actually selected, took me a while to
+        # realize that's where those were."
+        "element": "generated-map-library",
         "prepare": "map_views",
         "map_views": DECISION_MAP_VIEWS,
         "requires_world": True,

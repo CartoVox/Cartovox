@@ -31,7 +31,11 @@ def test_the_seven_late_map_views_are_routed_by_the_live_tour_task():
     task = next(row for row in workflows.CAPABILITY_TOUR
                 if row["id"] == "scientific_maps")
     assert set(task["map_views"]) == expected
-    assert task["element"] == "layer-bar"
+    # The library, not the layer bar. A step that names seven maps has to
+    # land where they are listed: "It should open the Map Library window
+    # where those things are actually selected, took me a while to realize
+    # that's where those were."
+    assert task["element"] == "generated-map-library"
     assert task["prepare"] == "map_views"
     assert all(workflows.MAP_VIEW_ROUTES[view]
                == "capability_tour:scientific_maps" for view in expected)

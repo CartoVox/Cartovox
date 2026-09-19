@@ -706,6 +706,25 @@
             </fieldset>
 
             <fieldset class="settings-field">
+              <legend>How much to show at once</legend>
+              <p class="settings-hint">CartoVox offers 45 maps, 19 instruments
+                and 17 codex sections. Essentials keeps the ones a world is
+                read from and hides the specialist ones &mdash; the climate
+                laboratories, the planetary panels, the analytical maps.
+                It changes nothing about how a world is simulated or saved:
+                every map is still made, and every hidden thing says how many
+                it is holding and gives them back in one click.</p>
+              <div class="settings-options">
+                <label class="settings-option">
+                  <input type="radio" name="surface" value="everything"><span>Everything</span>
+                </label>
+                <label class="settings-option">
+                  <input type="radio" name="surface" value="essentials"><span>Essentials</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-field">
               <legend>Remember the section in each destination</legend>
               <p class="settings-hint">Off ignores what you had open; it does not
                 erase it, so turning it back on restores your sections.</p>
@@ -3670,7 +3689,7 @@
                   <span id="map-detail-status" class="map-detail-status hidden"
                         role="status" aria-live="polite"></span>
                 </div>
-                <div class="map-hud-tools">
+                <div class="map-hud-tools" id="map-hud-tools">
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
@@ -6104,6 +6123,8 @@
   <script src="storage-manager.js" defer></script>
   <script src="layout-presets.js" defer></script>
   <script src="interaction-state.js" defer></script>
+  <script src="guide-placement.js" defer></script>
+  <script src="surface-depth.js" defer></script>
   <script src="voxel-geometry.js" defer></script>
   <script src="terrain-geometry.js" defer></script>
   <script src="terrain-materials.js" defer></script>

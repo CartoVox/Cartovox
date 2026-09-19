@@ -1265,10 +1265,24 @@ const mapLegendDomain = window.AtlasMapLegend.create({
   mapClassesAreCollapsed,
 });
 
+/* How much of the app to show at once. Hides specialist surfaces; changes
+   nothing about how a world is simulated or saved, and everything it hides
+   says how many and offers them straight back. */
+const surfaceDepthDomain = window.AtlasSurfaceDepth.create({
+  document,
+  window,
+  preferences: () => window.atlasAppSettings,
+  onChange: () => {
+    try { mapCatalogDomain?.renderMapCatalog?.(); }
+    catch (_error) { /* depth applies even before the catalog exists */ }
+  },
+});
+
 const mapCatalogDomain = window.AtlasMapCatalog.create({
   document,
   window,
   state,
+  surfaceDepth: surfaceDepthDomain,
   storage: localStorage,
   fetch: (...args) => window.fetch(...args),
   mapWorkspace: window.AtlasMapWorkspace,
@@ -1555,6 +1569,15 @@ const storageManagerDomain = window.AtlasStorageManager.create({
   logError: (...args) => console.error(...args),
 });
 storageManagerDomain.init();
+surfaceDepthDomain.init();
+
+/* Nothing Essentials hides is ever simply gone: each surface that holds
+   something back offers it straight back, from where it was missed. */
+document.addEventListener('click', event => {
+  if (!event.target.closest('[data-show-all-maps]')) return;
+  event.preventDefault();
+  surfaceDepthDomain.set('everything');
+});
 
 /* The welcome. Opened once per version, and only if it has not already been
    dismissed for that version. The packaged app offers it through the desktop
@@ -4163,7 +4186,12 @@ const CAPABILITY_TOUR_KEY = 'cartovox.capabilityTourDismissed.v1';
 const capabilityTour = { index: 0, requested: true };
 
 function capabilityTourTasks() {
-  return createRoute.catalog?.capability_tour || [];
+  const tasks = createRoute.catalog?.capability_tour || [];
+  // A guided step that lands on a control the author has chosen not to see
+  // is a dead end with a "Show me" button on it. At Essentials the tour is
+  // a tour of what is actually there.
+  return tasks.filter(task => !surfaceDepthDomain?.hidesTool?.(task.element)
+    && !surfaceDepthDomain?.hidesCodexView?.(task.codex_view));
 }
 
 function capabilityTourIsSuppressed() {
@@ -4206,6 +4234,7 @@ function renderCapabilityTour() {
     : 'Show me';
   if (next) next.textContent = capabilityTour.index === tasks.length - 1
     ? 'Done' : 'Next';
+  placeCapabilityTour(task.element);
 }
 
 function dismissCapabilityTour() {
@@ -4217,9 +4246,18 @@ function dismissCapabilityTour() {
 
 function prepareCapabilityTask(task) {
   if (task.prepare === 'map_views') {
+    // Selecting the view put the map on screen but left the author in front
+    // of a map with no idea where it had come from. These steps name seven
+    // and nine maps each; the answer to "where are those" is the library
+    // they are listed in, so open it and land there.
+    setMapLibraryOpen(true, { persist: false });
     const viewId = (task.map_views || []).find(id =>
       state.mapCatalog.some(view => view.id === id && view.available));
     if (viewId) selectMapView(viewId);
+  }
+  if (task.prepare === 'tools_menu') {
+    const menu = document.getElementById('map-tools-menu');
+    if (menu) menu.open = true;
   }
   if (task.prepare === 'codex_view') {
     // Routing to the workspace is not the same as arriving at the page. The
@@ -4250,6 +4288,36 @@ function goToCapabilityPrerequisite() {
   }, 0);
 }
 
+/* Keep the card off the control it is pointing at.
+
+   Re-run after the reveal has finished scrolling, because the target's box
+   before a smooth scroll is not where the author will see it. */
+function placeCapabilityTour(elementId) {
+  const panel = document.getElementById('capability-tour');
+  if (!panel || panel.classList.contains('hidden')) return;
+  const placement = window.AtlasGuidePlacement;
+  const target = elementId && document.getElementById(elementId);
+  const rect = target?.getBoundingClientRect?.();
+  if (!placement || !rect || (!rect.width && !rect.height)) {
+    panel.dataset.corner = 'bottom-right';
+    panel.classList.remove('is-stood-aside');
+    return;
+  }
+  const card = panel.getBoundingClientRect();
+  // The map dock is always in the bottom-right corner this card used to be
+  // pinned to, so it is kept clear on every step, not only the ones that
+  // point at it.
+  const dock = document.querySelector('.map-hud')?.getBoundingClientRect();
+  const chosen = placement.bestCorner(
+    { width: card.width, height: card.height }, [rect, dock],
+    { width: window.innerWidth, height: window.innerHeight });
+  panel.dataset.corner = chosen.corner;
+  // A target as big as the workspace -- the map itself, an open library --
+  // cannot be dodged by moving a card around inside it. Thin the card out
+  // instead of pretending it is out of the way; hovering restores it.
+  panel.classList.toggle('is-stood-aside', !chosen.clear);
+}
+
 function goToCapabilityTask(taskId) {
   const task = capabilityTourTasks().find(row => row.id === taskId);
   if (!task) return;
@@ -4272,6 +4340,10 @@ function goToCapabilityTask(taskId) {
   window.setTimeout(() => {
     prepareCapabilityTask(task);
     revealControl(task.element);
+    // Once, so the card moves with the step, and again after the reveal has
+    // finished scrolling, when the target is finally where it will stay.
+    placeCapabilityTour(task.element);
+    window.setTimeout(() => placeCapabilityTour(task.element), 520);
   }, 0);
 }
 
@@ -4284,6 +4356,11 @@ function setupCapabilityTour() {
 
   document.getElementById('capability-tour-dismiss')
     ?.addEventListener('click', dismissCapabilityTour);
+  // A corner chosen for one window size is the wrong corner in another.
+  window.addEventListener('resize', () => {
+    const task = capabilityTourTasks()[capabilityTour.index];
+    if (task) placeCapabilityTour(task.element);
+  });
   document.getElementById('capability-tour-go')?.addEventListener('click', () => {
     const task = capabilityTourTasks()[capabilityTour.index];
     if (task) goToCapabilityTask(task.id);

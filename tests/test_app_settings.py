@@ -312,7 +312,8 @@ class PreferenceSchemaTests(unittest.TestCase):
             "appearance": {"theme": "system", "density": "compact",
                            "textScale": 1.25, "motion": "reduced",
                            "units": "imperial", "explanations": "always"},
-            "workspace": {"startup": "create", "rememberWorkspaceTabs": False},
+            "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
+                          "surface": "essentials"},
             "updates": {"automaticChecks": False},
         }
         result = _run_settings(f"""
