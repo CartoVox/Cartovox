@@ -1,0 +1,343 @@
+/* Every name in the world, on one sheet, editable in place.
+
+   The Naming studio beside this one is a review queue: it surfaces the names
+   that clash with each other or with something famous, forty at a time, and
+   each decision is a modal. That is the right shape for "which of these is a
+   problem" and the wrong shape for "I already have my own names for all of
+   this" -- an author with a codex of their own had to find each entry and
+   rename it one by one, which is what one of them asked us not to make them
+   do.
+
+   So this is the other shape: the whole registry as a table, filtered and
+   searched, with the changed rows counted and sent in one act. It renders
+   itself rather than going through the codex's markdown, because that
+   pipeline sanitises inputs and buttons away -- imported lore is untrusted
+   text and must stay inert. */
+(function attachAtlasCodexBulkRename(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCodexBulkRename = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function codexBulkRenameModule() {
+    'use strict';
+
+    /* The server takes at most 120 selections in one call, so a world with
+       660 names is five calls rather than one refusal. */
+    const BATCH_LIMIT = 120;
+    /* More rows than this and the browser spends longer laying out the table
+       than the author spends reading it; the filter is how you reach the rest. */
+    const VISIBLE_LIMIT = 400;
+
+    /* What each registry bucket is called in a sentence. */
+    const TYPE_LABELS = Object.freeze({
+      continents: 'Continents', oceans: 'Oceans', waters: 'Seas & straits',
+      realms: 'Realms', cities: 'Cities & towns', rivers: 'Rivers',
+      lakes: 'Lakes', ranges: 'Mountain ranges', deserts: 'Deserts',
+      cultures: 'Cultures', powers: 'Places of power',
+    });
+
+    function label(type) {
+      return TYPE_LABELS[type] || String(type || 'Other');
+    }
+
+    /* The two decisions the sheet makes, as plain functions of their inputs:
+       which rows a filter and a search leave, and how a list of renames is
+       cut into calls the route will accept. Kept out of the panel so they can
+       be checked without standing a DOM up around them. */
+
+    function nameOf(record) {
+      return String(record?.canonical || record?.generated || '');
+    }
+
+    /** The rows a filter and a search leave, in registry order. */
+    function visible(records, { type = 'all', query = '' } = {}) {
+      const needle = String(query || '').trim().toLowerCase();
+      return (records || []).filter(record => {
+        if (type !== 'all' && record.type !== type) return false;
+        if (!needle) return true;
+        return `${nameOf(record)} ${record.type} ${record.feature_id} `
+          .toLowerCase().includes(needle);
+      });
+    }
+
+    /** How many of each kind there are, biggest first. */
+    function tally(records) {
+      const byType = new Map();
+      for (const record of records || []) {
+        byType.set(record.type, (byType.get(record.type) || 0) + 1);
+      }
+      return new Map([...byType.entries()].sort((a, b) => b[1] - a[1]));
+    }
+
+    /** A rename list cut into calls the route will take. */
+    function batches(selections, limit = BATCH_LIMIT) {
+      const rows = (selections || []).filter(
+        row => row && String(row.selected || '').trim());
+      const out = [];
+      for (let at = 0; at < rows.length; at += limit) {
+        out.push(rows.slice(at, at + limit));
+      }
+      return out;
+    }
+
+    /** Whether typing `value` over `record` is a change worth sending. */
+    function isEdit(record, value) {
+      const text = String(value ?? '');
+      return Boolean(text.trim()) && text !== nameOf(record);
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const request = context.fetch || ((...args) => fetch(...args));
+      const announce = context.announceInteraction || (() => {});
+      const listeners = [];
+      /* Only what the author actually changed. A row they typed in and then
+         typed back is not an edit, so the count never overstates the act. */
+      const edits = new Map();
+      let filterType = 'all';
+      let query = '';
+      let busy = false;
+      let initialized = false;
+
+      function listen(target, type, handler) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler);
+        listeners.push({ target, type, handler });
+      }
+
+      function host() {
+        return context.host?.() || doc.getElementById?.('dossier-content') || null;
+      }
+
+      function records() {
+        const registry = state.activeWorldData?.summary?.name_registry
+          || state.activeWorldData?.name_registry || {};
+        return Array.isArray(registry.records) ? registry.records : [];
+      }
+
+      /* A row is what the author would see it as: its own name, what it was
+         called before they touched it, and what kind of thing it is. */
+      function rows() {
+        return visible(records(), { type: filterType, query });
+      }
+
+      function counts() {
+        return tally(records());
+      }
+
+      function pendingFor(record) {
+        return edits.has(record.id) ? edits.get(record.id) : nameOf(record);
+      }
+
+      function rowHtml(record) {
+        const current = nameOf(record);
+        const value = pendingFor(record);
+        const changed = value !== current;
+        return `<tr class="bulk-rename-row${changed ? ' is-changed' : ''}"
+                    data-rename-row="${escapeHtml(record.id)}">
+          <td class="bulk-rename-kind">${escapeHtml(label(record.type))}</td>
+          <td class="bulk-rename-input">
+            <input type="text" value="${escapeHtml(value)}"
+                   data-rename-entity="${escapeHtml(record.id)}"
+                   aria-label="Name for ${escapeHtml(current)}"
+                   spellcheck="false">
+          </td>
+          <td class="bulk-rename-was">${changed
+            ? `was ${escapeHtml(current)}` : ''}</td>
+          <td class="bulk-rename-gloss">${escapeHtml(record.gloss || '')}</td>
+        </tr>`;
+      }
+
+      function render() {
+        const target = host();
+        if (!target) return;
+        const all = records();
+        if (!all.length) {
+          target.innerHTML = '<div class="empty-state"><p>Open a world with a '
+            + 'name registry to rename everything in it at once.</p></div>';
+          return;
+        }
+        const shown = rows();
+        const byType = counts();
+        const options = ['all', ...byType.keys()];
+        const changed = edits.size;
+        target.innerHTML = `
+          <div class="bulk-rename" data-bulk-rename>
+            <h1>Rename everything</h1>
+            <p class="bulk-rename-intro">Every named thing in this world, in one
+              place. Type over any name and apply them together — each one is
+              recorded against its feature, so regenerating the world cannot
+              take it back. The Naming studio beside this is for names that
+              clash; this is for names you already have.</p>
+            <div class="bulk-rename-bar">
+              <label class="bulk-rename-filter">
+                <span>Show</span>
+                <select data-rename-filter>${options.map(type => `
+                  <option value="${escapeHtml(type)}"${type === filterType ? ' selected' : ''}>${
+                    type === 'all'
+                      ? `Everything (${all.length})`
+                      : `${escapeHtml(label(type))} (${byType.get(type)})`}</option>`).join('')}
+                </select>
+              </label>
+              <label class="bulk-rename-search">
+                <span>Find</span>
+                <input type="search" data-rename-search value="${escapeHtml(query)}"
+                       placeholder="a name, or part of one" spellcheck="false">
+              </label>
+              <span class="bulk-rename-count" role="status" aria-live="polite">${
+                changed ? `${changed} name${changed === 1 ? '' : 's'} changed`
+                        : 'No changes yet'}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-rename-revert
+                      ${changed ? '' : 'disabled'}>Undo all</button>
+              <button type="button" class="btn btn-primary btn-sm" data-rename-apply
+                      ${changed && !busy ? '' : 'disabled'}>${
+                busy ? 'Applying…' : `Apply ${changed || ''} change${changed === 1 ? '' : 's'}`.trim()}</button>
+            </div>
+            <table class="bulk-rename-table">
+              <thead><tr><th>Kind</th><th>Name</th><th></th><th>Meaning</th></tr></thead>
+              <tbody>${shown.slice(0, VISIBLE_LIMIT).map(rowHtml).join('')}</tbody>
+            </table>
+            ${shown.length > VISIBLE_LIMIT ? `<p class="bulk-rename-overflow">Showing
+              ${VISIBLE_LIMIT} of ${shown.length}. Narrow it with the filter or the
+              search to reach the rest; anything you have already changed is kept.</p>` : ''}
+            ${shown.length ? '' : '<p class="bulk-rename-overflow">Nothing matches that.</p>'}
+          </div>`;
+      }
+
+      /* Typing. The row is marked as it changes rather than on apply, so the
+         author can see at a glance which ones they have touched. */
+      function onInput(event) {
+        const input = event.target?.closest?.('[data-rename-entity]');
+        if (input) {
+          const id = input.dataset.renameEntity;
+          const record = records().find(row => row.id === id);
+          if (!record) return;
+          const value = String(input.value || '');
+          if (isEdit(record, value)) edits.set(id, value);
+          else edits.delete(id);
+          const row = input.closest('[data-rename-row]');
+          row?.classList?.toggle('is-changed', edits.has(id));
+          const was = row?.querySelector?.('.bulk-rename-was');
+          if (was) was.textContent = edits.has(id) ? `was ${nameOf(record)}` : '';
+          syncBar();
+          return;
+        }
+        const search = event.target?.closest?.('[data-rename-search]');
+        if (search) { query = String(search.value || ''); render(); focusSearch(); }
+      }
+
+      function focusSearch() {
+        const search = host()?.querySelector?.('[data-rename-search]');
+        if (!search) return;
+        search.focus();
+        const end = search.value.length;
+        search.setSelectionRange?.(end, end);
+      }
+
+      /* Only the bar, so a repaint never takes the cursor out of the box the
+         author is typing in. */
+      function syncBar() {
+        const target = host();
+        const count = target?.querySelector?.('.bulk-rename-count');
+        const apply = target?.querySelector?.('[data-rename-apply]');
+        const revert = target?.querySelector?.('[data-rename-revert]');
+        const changed = edits.size;
+        if (count) {
+          count.textContent = changed
+            ? `${changed} name${changed === 1 ? '' : 's'} changed` : 'No changes yet';
+        }
+        if (apply) {
+          apply.disabled = !changed || busy;
+          apply.textContent = busy ? 'Applying…'
+            : `Apply ${changed || ''} change${changed === 1 ? '' : 's'}`.trim();
+        }
+        if (revert) revert.disabled = !changed;
+      }
+
+      function onChange(event) {
+        const filter = event.target?.closest?.('[data-rename-filter]');
+        if (!filter) return;
+        filterType = String(filter.value || 'all');
+        render();
+      }
+
+      async function apply() {
+        if (busy || !edits.size || !state.activeWorldId) return false;
+        const selections = Array.from(edits, ([entity_id, selected]) =>
+          ({ entity_id, selected: String(selected).trim() }))
+          .filter(row => row.selected);
+        busy = true;
+        syncBar();
+        let done = 0;
+        try {
+          for (const slice of batches(selections)) {
+            const response = await request(
+              `/api/worlds/${encodeURIComponent(state.activeWorldId)}/names/batch`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ selections: slice }),
+              });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'names were not saved');
+            done += (result.applied || slice).length;
+            // Clear as they land, so a failure halfway leaves the boxes that
+            // did not save still filled in and still countable.
+            for (const row of slice) edits.delete(row.entity_id);
+          }
+          await context.refreshWorldData?.();
+          announce('completed', `${done} name${done === 1 ? '' : 's'} applied`,
+                   'Every one is recorded against its own feature, so a later '
+                   + 'regeneration keeps it.');
+        } catch (error) {
+          announce('failed', 'Those names were not all saved', error.message,
+                   `${done} of ${selections.length} were applied; the rest are `
+                   + 'still in the boxes.');
+        } finally {
+          busy = false;
+          render();
+        }
+        return true;
+      }
+
+      function revert() {
+        if (!edits.size) return;
+        edits.clear();
+        render();
+      }
+
+      function onClick(event) {
+        if (event.target?.closest?.('[data-rename-apply]')) { apply(); return; }
+        if (event.target?.closest?.('[data-rename-revert]')) revert();
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        const target = host();
+        listen(target, 'input', onInput);
+        listen(target, 'change', onChange);
+        listen(target, 'click', onClick);
+        return controller;
+      }
+
+      function dispose() {
+        for (const entry of listeners.splice(0)) {
+          entry.target.removeEventListener?.(entry.type, entry.handler);
+        }
+        edits.clear();
+        initialized = false;
+      }
+
+      const controller = Object.freeze({
+        init, dispose, render, apply, revert,
+        pendingCount: () => edits.size,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create, visible, tally, batches, isEdit, nameOf, label,
+             BATCH_LIMIT, VISIBLE_LIMIT, TYPE_LABELS };
+  }));

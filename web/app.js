@@ -508,6 +508,19 @@ const loreImportDomain = window.AtlasLoreImport.create({
   renderMarkdown: (host, text) => codexBrowserDomain.renderMarkdown(host, text),
 });
 
+/* Every name at once, beside the Naming studio's review queue. It renders
+   itself rather than through the codex markdown, which sanitises away the
+   inputs a form is made of. */
+const codexBulkRenameDomain = window.AtlasCodexBulkRename.create({
+  document,
+  state,
+  escapeHtml,
+  fetch: (...args) => window.fetch(...args),
+  host: () => elements.dossierContent,
+  announceInteraction,
+  refreshWorldData: () => refreshWorldData(),
+});
+
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
   state,
@@ -542,6 +555,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
     names: (_lore, world) => codexContentDomain.namesDocument(world),
   },
   renderLoreImport: () => loreImportDomain.render(),
+  renderBulkRename: () => { codexBulkRenameDomain.init(); codexBulkRenameDomain.render(); },
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
   primeGazetteer: () => gazetteerDomain.prime(),

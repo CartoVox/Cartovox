@@ -288,6 +288,12 @@
         context.renderGazetteer?.();
         return;
       }
+      // Renders itself: the markdown pipeline sanitises inputs and buttons
+      // away, which is right for untrusted lore and wrong for a form.
+      if (view === 'renames') {
+        context.renderBulkRename?.();
+        return;
+      }
       if (!lore && !dossier) {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">
