@@ -88,10 +88,23 @@ LORE = {
 }
 
 
+# What the name registry holds for settlements: an id whose letter says what
+# tier it is, and whatever the place is currently called.
+RECORDS = [
+    {"type": "cities", "feature_id": "t10", "canonical": "Tenth"},
+    {"type": "cities", "feature_id": "t9", "canonical": "Nushitor"},
+    {"type": "cities", "feature_id": "C1", "canonical": "Morimiya"},
+    {"type": "cities", "feature_id": "s3", "canonical": "Ormebrenn"},
+    {"type": "realms", "feature_id": "C1", "canonical": "Miyakoku"},
+    {"type": "rivers", "feature_id": "R1", "canonical": "Umibashi"},
+]
+
+
 def _run(script):
     source = textwrap.dedent(f"""
         const sheet = require({json.dumps((WEB / 'codex-bulk-describe.js').as_posix())});
         const lore = {json.dumps(LORE)};
+        const records = {json.dumps(RECORDS)};
         process.stdout.write(JSON.stringify((() => {{ {script} }})()));
     """)
     process = subprocess.run([NODE, "-e", source], capture_output=True,
@@ -312,6 +325,97 @@ def test_what_the_sheet_plans_is_what_the_canon_engine_applies():
     # Measured findings the sheet refuses to offer are untouched by a save.
     assert applied["places_of_power"][0]["kind"] == "feywood"
     assert realm["territory_share_pct"] == 12.5
+
+
+# --------------------------------------------------------------------------
+# Cities and towns, which have no lore entry to list
+# --------------------------------------------------------------------------
+
+def test_settlements_are_composed_from_the_registry_not_read_from_the_lore():
+    """There is nothing in the lore to list until the author writes it, so
+    the sheet builds the list: the registry says which places exist, the
+    gazetteer says what each one is in a line, and the lore carries back
+    whatever has already been written."""
+    result = _run("""
+      const written = {settlements: [
+        {id: 't9', name: 'Nushitor', summary: 'A mill town.',
+         field_status: {summary: 'author'}}]};
+      const rows = sheet.settlementRows(records, written,
+        {C1: 'Capital · Miyakoku · monsoon delta'});
+      return {
+        // Only settlements, never the realm that shares the id C1.
+        ids: rows.map(row => row.id),
+        names: rows.map(row => row.name),
+        described: rows.filter(row => row.described).map(row => row.id),
+        subtitle: rows.find(row => row.id === 'C1').subtitle,
+        // The card shows what was written, and says it is the author's.
+        card: sheet.entities(written, {kind: 'settlements', settlements: rows})[0],
+      };
+    """)
+    # Described first -- the sheet opens on the work, not on four hundred
+    # blank towns -- then capitals, secondary centres and towns, nine before ten.
+    assert result["ids"] == ["t9", "C1", "s3", "t10"]
+    assert result["names"] == ["Nushitor", "Morimiya", "Ormebrenn", "Tenth"]
+    assert result["described"] == ["t9"]
+    assert result["subtitle"] == "Capital · Miyakoku · monsoon delta"
+    assert result["card"]["fields"][0]["value"] == "A mill town."
+    assert result["card"]["fields"][0]["status"] == "author"
+
+
+def test_four_hundred_blank_towns_do_not_become_the_open_questions():
+    """A settlement's every field is blank by design, not by omission. Adding
+    them to the count would turn a hundred real open questions into thousands
+    and say nothing at all."""
+    result = _run("""
+      const rows = sheet.settlementRows(records, lore, {});
+      return {
+        blanks: sheet.blanks(lore),
+        // Still counted as entries, so the filter can say how many there are.
+        tally: [...sheet.tally(lore, rows)],
+        // And they come last, so they cannot push the written kinds off the
+        // first screen of "Everything".
+        order: sheet.KINDS.indexOf('settlements') === sheet.KINDS.length - 1,
+      };
+    """)
+    assert result["blanks"] == 15, "settlements must not be in this number"
+    assert result["tally"][-1] == ["settlements", 4]
+    assert result["order"] is True
+
+
+def test_a_settlement_is_filed_under_the_id_the_map_and_the_vault_use():
+    """`C1`, not `cities:C1`: the id the city plan, the codex page and the
+    override bucket all agree on."""
+    result = _run("""
+      const rows = sheet.settlementRows(records, lore, {});
+      return {
+        patch: sheet.plan(new Map([
+          [sheet.fieldKey('settlements', 't42', 'trouble'), 'The weir is failing.'],
+        ])),
+        // A settlement search reaches the measured line too, so an author who
+        // knows only that it is a capital in Miyakoku can find it.
+        found: sheet.entities(lore, {
+          query: 'miyakoku · monsoon',
+          settlements: sheet.settlementRows(records, lore,
+            {C1: 'Capital · Miyakoku · monsoon delta'}),
+        }).map(entry => entry.id),
+      };
+    """)
+    assert result["patch"] == {"settlements": {"t42": {
+        "trouble": "The weir is failing."}}}
+    assert result["found"] == ["C1"]
+
+
+def test_the_sheet_offers_exactly_the_fields_the_engine_will_keep():
+    """The browser proposes and the engine disposes: a field the engine does
+    not know is dropped on save, and the author watches their words vanish
+    with nothing said. Held across the language boundary on purpose."""
+    from world.lore_override import SETTLEMENT_FIELDS, SETTLEMENT_PROSE_LABELS
+
+    offered = _run("return sheet.FIELDS.settlements.map(field => field.key);")
+    assert offered == list(SETTLEMENT_FIELDS)
+    # And says them the same way the dossier and the vault page do.
+    labels = _run("return sheet.FIELDS.settlements.map(field => field.label);")
+    assert labels == [label for _, label in SETTLEMENT_PROSE_LABELS]
 
 
 def test_the_panel_is_wired_where_the_markdown_pipeline_cannot_reach():

@@ -75,17 +75,45 @@
         { key: 'supernatural_phenomenon', label: 'What happens there', lines: 4 },
         { key: 'rumored_relic', label: 'What is said to lie there', lines: 3 },
       ]),
+      /* Settlements are the one kind the forge writes no prose for at all.
+         It measures them exhaustively and leaves the page blank on purpose,
+         so every one of these starts empty and all of it is the author's.
+         The labels match `lore_override.SETTLEMENT_PROSE_LABELS`, which is
+         what the dossier and the vault page render from. */
+      settlements: Object.freeze([
+        { key: 'summary', label: 'In a phrase', lines: 2 },
+        { key: 'known_for', label: 'Known for', lines: 3 },
+        { key: 'who_runs_it', label: 'Who runs it', lines: 2 },
+        { key: 'history', label: 'History', lines: 4 },
+        { key: 'trouble', label: 'Trouble', lines: 3 },
+        { key: 'sights', label: 'Worth seeing', lines: 3 },
+        { key: 'notes', label: 'Notes', lines: 3 },
+      ]),
     });
 
     /* Kind order and wording. Realms first because that is where an author
-       with their own codex starts. */
+       with their own codex starts; settlements last because there are
+       hundreds of them and they would otherwise push everything else off
+       the first screen. */
     const KINDS = Object.freeze(['realms', 'cultures', 'religions',
-                                 'places_of_power']);
+                                 'places_of_power', 'settlements']);
+
+    /* The kinds the world writes prose for. A settlement's every field is
+       blank by design rather than by omission, so counting those among the
+       blanks would bury the hundred real open questions under three
+       thousand empty boxes nobody asked for. */
+    const GENERATED_KINDS = Object.freeze(['realms', 'cultures', 'religions',
+                                           'places_of_power']);
 
     const KIND_LABELS = Object.freeze({
       realms: 'Realms', cultures: 'Cultures', religions: 'Faiths',
-      places_of_power: 'Places of power',
+      places_of_power: 'Places of power', settlements: 'Cities & towns',
     });
+
+    /* Capitals, then secondary centres, then towns, each in its own order --
+       ids are `C1`, `s3`, `t42`, and plain string order would put `t10`
+       before `t9` and every town above every capital. */
+    const SETTLEMENT_RANK = Object.freeze({ C: 0, s: 1, t: 2 });
 
     /* What the world says about a field it wrote itself, in the author's
        words rather than the schema's. `unset` is the interesting one: it is
@@ -145,19 +173,66 @@
       return { bucket, id, key };
     }
 
+    function settlementOrder(id) {
+      const match = /^([A-Za-z]+)(\d+)$/.exec(String(id || ''));
+      if (!match) return [9, 0];
+      return [SETTLEMENT_RANK[match[1]] ?? 8, Number(match[2])];
+    }
+
+    /** Every settlement in the world as a describable entry.
+
+        Unlike the other kinds there is nothing in the lore to list, so this
+        composes one: the name registry says which settlements exist and what
+        they are called, the gazetteer index says what each one is in a line,
+        and the applied lore carries back whatever the author has already
+        written. Described ones sort first, so the sheet opens on the work
+        rather than on four hundred blank towns. */
+    function settlementRows(records, lore, subtitles) {
+      const written = new Map();
+      for (const entry of (lore?.settlements || [])) {
+        if (entry && entry.id) written.set(String(entry.id), entry);
+      }
+      const context = subtitles instanceof Map
+        ? subtitles : new Map(Object.entries(subtitles || {}));
+      const rows = [];
+      for (const record of records || []) {
+        if (record?.type !== 'cities') continue;
+        const id = String(record.feature_id || '');
+        if (!id) continue;
+        rows.push({
+          ...(written.get(id) || {}),
+          id,
+          name: String(record.canonical || record.generated || id),
+          subtitle: String(context.get(id) || context.get(`cities:${id}`) || ''),
+          described: written.has(id),
+        });
+      }
+      rows.sort((a, b) => {
+        if (a.described !== b.described) return a.described ? -1 : 1;
+        const [ra, na] = settlementOrder(a.id);
+        const [rb, nb] = settlementOrder(b.id);
+        return ra - rb || na - nb;
+      });
+      return rows;
+    }
+
     /** The cards a filter, a search and the blanks toggle leave, in lore
         order, each carrying the fields it is allowed to offer. */
-    function entities(lore, { kind = 'all', query = '', blanksOnly = false } = {}) {
+    function entities(lore, { kind = 'all', query = '', blanksOnly = false,
+                              settlements = [] } = {}) {
       const needle = String(query || '').trim().toLowerCase();
       const out = [];
       for (const bucket of KINDS) {
         if (kind !== 'all' && kind !== bucket) continue;
-        const rows = Array.isArray(lore?.[bucket]) ? lore[bucket] : [];
+        const rows = bucket === 'settlements'
+          ? (settlements || [])
+          : (Array.isArray(lore?.[bucket]) ? lore[bucket] : []);
         for (const entry of rows) {
           const id = entityKey(entry);
           if (!id) continue;
           const name = String(entry.name || id);
-          if (needle && !`${name} ${kindLabel(bucket)} ${id} `
+          const subtitle = String(entry.subtitle || '');
+          if (needle && !`${name} ${kindLabel(bucket)} ${id} ${subtitle} `
             .toLowerCase().includes(needle)) continue;
           const fields = FIELDS[bucket]
             .map(field => ({
@@ -168,7 +243,7 @@
             }))
             .filter(field => !blanksOnly || !field.value);
           if (!fields.length) continue;
-          out.push({ bucket, id, name, fields,
+          out.push({ bucket, id, name, fields, subtitle,
                      /* The generator asks faith questions in prose; they are
                         the best prompt an author could be given, so the card
                         carries the question it is the answer to. */
@@ -179,20 +254,36 @@
     }
 
     /** How many describable entries each kind has. */
-    function tally(lore) {
+    function tally(lore, settlements = []) {
       const counts = new Map();
       for (const bucket of KINDS) {
-        const rows = Array.isArray(lore?.[bucket]) ? lore[bucket] : [];
+        const rows = bucket === 'settlements'
+          ? (settlements || [])
+          : (Array.isArray(lore?.[bucket]) ? lore[bucket] : []);
         const n = rows.filter(entry => entityKey(entry)).length;
         if (n) counts.set(bucket, n);
       }
       return counts;
     }
 
-    /** How many fields the world has left blank -- the size of the invitation. */
+    /** How many fields the world left blank -- the size of the invitation.
+
+        Settlements are not counted. Every one of their fields is blank on a
+        world nobody has written in yet, and folding four hundred towns into
+        this number would turn a hundred real open questions into three
+        thousand and say nothing at all. */
     function blanks(lore) {
-      return entities(lore, { blanksOnly: true })
-        .reduce((sum, entry) => sum + entry.fields.length, 0);
+      let total = 0;
+      for (const bucket of GENERATED_KINDS) {
+        total += entities(lore, { kind: bucket, blanksOnly: true })
+          .reduce((sum, entry) => sum + entry.fields.length, 0);
+      }
+      return total;
+    }
+
+    /** How many settlements the author has written something about. */
+    function describedCount(rows) {
+      return (rows || []).filter(row => row && row.described).length;
     }
 
     /** Whether typing `value` over a field is a change worth sending.
@@ -263,6 +354,8 @@
       let blanksOnly = false;
       let busy = false;
       let initialized = false;
+      let subtitles = new Map();
+      let subtitlesWorld = null;
 
       function listen(target, type, handler) {
         if (!target?.addEventListener) return;
@@ -278,8 +371,47 @@
         return state.activeWorldData?.lore || null;
       }
 
+      function registry() {
+        const held = state.activeWorldData?.summary?.name_registry
+          || state.activeWorldData?.name_registry || {};
+        return Array.isArray(held.records) ? held.records : [];
+      }
+
+      function settlements() {
+        return settlementRows(registry(), lore(), subtitles);
+      }
+
       function cards() {
-        return entities(lore(), { kind: filterKind, query, blanksOnly });
+        return entities(lore(), { kind: filterKind, query, blanksOnly,
+                                  settlements: settlements() });
+      }
+
+      /* One line of measured context per settlement -- "Capital · Miyakoku ·
+         monsoon delta" -- so an author about to write about a Duinirhos can
+         see which Duinirhos it is. Fetched once per world and never blocking:
+         without it the sheet is still perfectly usable, just quieter. */
+      async function loadSubtitles() {
+        const worldId = state.activeWorldId;
+        if (!worldId || subtitlesWorld === worldId) return;
+        subtitlesWorld = worldId;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/gazetteer`);
+          const body = await response.json();
+          if (!response.ok || state.activeWorldId !== worldId) return;
+          const next = new Map();
+          for (const entry of (body.entries || [])) {
+            if (entry?.kind === 'cities' && entry.id) {
+              next.set(String(entry.id).replace(/^cities:/, ''),
+                       String(entry.subtitle || ''));
+            }
+          }
+          subtitles = next;
+          render();
+        } catch (error) {
+          /* A missing gazetteer costs a subtitle, not the sheet. */
+          subtitlesWorld = null;
+        }
       }
 
       function fieldHtml(entry, field) {
@@ -311,7 +443,8 @@
           escapeHtml(entry.bucket + KEY_SEP + entry.id)}">
           <header>
             <h2>${escapeHtml(entry.name)}</h2>
-            <span class="bulk-describe-kind">${escapeHtml(kindLabel(entry.bucket))}</span>
+            <span class="bulk-describe-kind">${escapeHtml(
+              entry.subtitle || kindLabel(entry.bucket))}</span>
           </header>
           ${entry.question
             ? `<p class="bulk-describe-question">${escapeHtml(entry.question)}</p>` : ''}
@@ -323,8 +456,12 @@
       function render() {
         const target = host();
         if (!target) return;
+        // Cheap after the first world: it returns at once once this world's
+        // subtitles are in hand, and re-fetches when the author opens another.
+        loadSubtitles();
         const world = lore();
-        const byKind = tally(world);
+        const places = settlements();
+        const byKind = tally(world, places);
         if (!byKind.size) {
           target.innerHTML = '<div class="empty-state"><p>Open a world with '
             + 'lore in it to describe its realms, cultures, faiths and places '
@@ -333,19 +470,24 @@
         }
         const shown = cards();
         const open = blanks(world);
+        const written = describedCount(places);
         const changed = edits.size;
         const options = ['all', ...byKind.keys()];
         target.innerHTML = `
           <div class="bulk-describe" data-bulk-describe>
             <h1>Describe everything</h1>
             <p class="bulk-describe-intro">The prose of this world in one place:
-              every realm, culture, faith and place of power, with the fields
-              the world wrote and the ones it deliberately left for you. Type
+              every realm, culture, faith, place of power, city and town, with
+              the fields the world wrote and the ones it left for you. Type
               over any of it and apply together — each line is recorded against
               its own entry, so regenerating the world cannot take it back.
               ${open ? `<strong>${open} field${open === 1 ? ' is' : 's are'} still
               blank</strong> — those are questions the world left open, not
-              missing data.` : 'Nothing is left blank.'}</p>
+              missing data.` : 'Nothing is left blank.'}
+              ${places.length ? ` The world measures its ${places.length}
+              settlements and writes none of their story: ${written
+                ? `you have described ${written} so far.`
+                : 'all of them are yours.'}` : ''}</p>
             <div class="bulk-describe-bar">
               <label class="bulk-describe-filter">
                 <span>Show</span>
@@ -410,7 +552,8 @@
       function currentValue(id) {
         const parsed = parseKey(id);
         if (!parsed) return '';
-        const rows = lore()?.[parsed.bucket];
+        const rows = parsed.bucket === 'settlements'
+          ? settlements() : lore()?.[parsed.bucket];
         const entry = Array.isArray(rows)
           ? rows.find(row => entityKey(row) === parsed.id) : null;
         return entry ? valueAt(entry, parsed.key) : '';
@@ -531,5 +674,7 @@
 
     return { create, entities, tally, blanks, plan, merge, isEdit, valueAt,
              statusAt, entityKey, fieldKey, parseKey, kindLabel,
-             CARD_LIMIT, FIELDS, KINDS, KIND_LABELS, STATUS_LABELS };
+             settlementRows, settlementOrder, describedCount,
+             CARD_LIMIT, FIELDS, KINDS, GENERATED_KINDS, KIND_LABELS,
+             SETTLEMENT_RANK, STATUS_LABELS };
   }));

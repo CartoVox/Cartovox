@@ -41,6 +41,8 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     "religions": {},  # {name: {field: value}} merged into the religion entry
     "trade": {},      # {currency_system, resources, routes}
     "places_of_power": {},  # {id-or-name: {field: value}}
+    "settlements": {},      # {feature-id-or-name: {field: value}} -- see below
+
     "presentation": {       # author-facing detail, never political-map data
         "political_detail": None,
     },
@@ -48,6 +50,44 @@ EMPTY_OVERRIDES: Dict[str, Any] = {
     "story_hooks": {"append": []},
     "notes": {},      # {slug: markdown} — the author's own articles
 }
+
+
+# Cities and towns are the one kind the forge never writes prose for. It
+# measures them exhaustively -- where, why there, harbour, climate, soil,
+# what the ground gives -- and then leaves the page blank on purpose, because
+# a settlement is where an author's own story lives. So a settlement override
+# is not a field merged into a generated entry the way a realm's motto is:
+# it IS the entry, and `settlements` in the applied lore holds only the ones
+# an author has actually written.
+#
+# Keys are the stable feature ids the map and the vault already use -- `C1`
+# for a capital, `s3` for a secondary centre, `t42` for a town -- or the
+# settlement's current name. The `cities:` prefix the name registry puts on
+# its own ids is accepted and stripped, so a caller can pass either.
+SETTLEMENT_FIELDS: tuple = (
+    "summary",      # one line; what this place is, said quickly
+    "known_for",    # what it is known for
+    "who_runs_it",  # local power, which is rarely the realm's ruler
+    "history",      # how it came to be, what happened here
+    "trouble",      # what is wrong there now
+    "sights",       # what a traveller would be shown
+    "notes",        # anything else the author keeps about it
+)
+
+#: The same fields as they are said on a page, in reading order. The dossier
+#: and the vault both render from this, so a settlement reads the same way
+#: wherever an author meets it.
+SETTLEMENT_PROSE_LABELS: tuple = (
+    ("summary", "In a phrase"),
+    ("known_for", "Known for"),
+    ("who_runs_it", "Who runs it"),
+    ("history", "History"),
+    ("trouble", "Trouble"),
+    ("sights", "Worth seeing"),
+    ("notes", "Notes"),
+)
+
+_SETTLEMENT_ORDER = {"C": 0, "s": 1, "t": 2}
 
 
 def get_lore_overrides(world_dir: str) -> Dict[str, Any]:
@@ -154,6 +194,66 @@ def _merge_defaults(data: Dict[str, Any]) -> Dict[str, Any]:
             out[key].update(value)
         elif key in out:
             out[key] = value
+    return out
+
+
+def _settlement_id(key: Any) -> str:
+    """The feature id a settlement override is filed under.
+
+    The name registry calls a settlement `cities:C1`; the map, the vault and
+    the city plans call it `C1`. Accept either so a caller never has to know
+    which of the two it is holding.
+    """
+    text = str(key or "").strip()
+    prefix = "cities:"
+    return text[len(prefix):] if text.startswith(prefix) else text
+
+
+def _settlement_sort_key(feature_id: str) -> tuple:
+    """Capitals, then secondary centres, then towns, each in their own order.
+
+    Ids are `C1`, `s3`, `t42`, so plain string order puts `t10` before `t9`
+    and sorts every town above every capital. Neither is what a reader of the
+    list expects.
+    """
+    match = re.fullmatch(r"([A-Za-z]+)(\d+)", feature_id or "")
+    if not match:
+        return (9, 0, feature_id or "")
+    prefix, number = match.group(1), int(match.group(2))
+    return (_SETTLEMENT_ORDER.get(prefix, 8), number, "")
+
+
+def _authored_settlements(bucket: Any,
+                          names: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The settlements an author has written something about, as lore entries.
+
+    Only fields with text in them survive: clearing every box is how an
+    author takes a description back, and an entry of empty strings would put
+    a heading with nothing under it on the page and in the export.
+    """
+    city_names: Dict[str, str] = {}
+    raw = (names or {}).get("cities")
+    if isinstance(raw, dict):
+        city_names = {str(k): str(v) for k, v in raw.items()}
+    by_name = {name.casefold(): fid for fid, name in city_names.items()}
+
+    out: List[Dict[str, Any]] = []
+    for key, fields in (bucket or {}).items():
+        if not isinstance(fields, dict):
+            continue
+        feature_id = _settlement_id(key)
+        if feature_id not in city_names:
+            feature_id = by_name.get(feature_id.casefold(), feature_id)
+        written = {field: str(value) for field, value in fields.items()
+                   if field in SETTLEMENT_FIELDS and str(value or "").strip()}
+        if not written:
+            continue
+        entry: Dict[str, Any] = {"id": feature_id,
+                                 "name": city_names.get(feature_id, feature_id)}
+        entry.update(written)
+        mark_author_fields(entry, written)
+        out.append(entry)
+    out.sort(key=lambda entry: _settlement_sort_key(str(entry.get("id") or "")))
     return out
 
 
@@ -604,6 +704,16 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             else:
                 place[field] = value
                 mark_author_fields(place, [field])
+
+    # --- settlements ----------------------------------------------------
+    # Written whole rather than merged, because there is no generated entry
+    # to merge into. An empty bucket removes the key entirely so nothing
+    # downstream has to tell "no descriptions" from "an empty list".
+    settlements = _authored_settlements(ov.get("settlements"), names)
+    if settlements:
+        out["settlements"] = settlements
+    else:
+        out.pop("settlements", None)
 
     political_detail = (ov.get("presentation") or {}).get("political_detail")
     if political_detail in ("promoted_only", "all_realms"):

@@ -953,6 +953,26 @@ def _fmt_coord(lat: float, lon: float) -> str:
     return f"{abs(lat):.1f}°{ns} {abs(lon):.1f}°{ew}"
 
 
+def _authored_settlement_block(lore: dict, fid: str) -> list:
+    """The author's own words about a settlement, as vault markdown.
+
+    Returns an empty list when they have not written any, so the caller can
+    keep the blank page that invites them to.
+    """
+    from .lore_override import SETTLEMENT_PROSE_LABELS
+
+    for entry in (lore.get("settlements") or []):
+        if not isinstance(entry, dict) or str(entry.get("id") or "") != fid:
+            continue
+        lines: list = []
+        for field, label in SETTLEMENT_PROSE_LABELS:
+            text = str(entry.get(field) or "").strip()
+            if text:
+                lines += ["", f"## {label}", "", text]
+        return lines
+    return []
+
+
 def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                       culture_pages: Dict[str, Any],
                       settlement_lands: Dict[str, list[str]] | None = None,
@@ -1019,13 +1039,15 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
             lines.extend(["", f"**City plan**: {plan.get('why', 'schematic local detail')}",
                           "", f"![City plan](../{media[cid]})", ""])
         lines += _etymology_block(etymology_for(stats, "cities", cid))
-        lines += [
+        lines += _authored_settlement_block(lore, cid) or [
             "",
             "## Geography",
             "",
             "## History",
             "",
             "> *Unwritten — this page is yours.*",
+        ]
+        lines += [
             "",
             "---",
             f"[[Overview]]" + (f" | [[{realm}]]" if realm else "") + " | [[Timeline]]",
@@ -1051,17 +1073,44 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                 f"**Natural region**: {', '.join(settlement_lands[sid])}")
         if sid in media:
             lines.extend(["", f"![City plan](../{media[sid]})", ""])
-        lines.extend([
-            *_etymology_block(etymology_for(stats, "cities", sid)),
+        lines.extend(_etymology_block(etymology_for(stats, "cities", sid)))
+        lines.extend(_authored_settlement_block(lore, sid) or [
             "",
             "## History",
             "",
             "> *Unwritten — this page is yours.*",
-            "",
-            "---",
-            "[[Overview]] | [[Timeline]]",
         ])
+        lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])
         with open(_path(name, i + 100), "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+
+    # A town the author has written about earns a page. The other four
+    # hundred do not get one: the vault would drown in stubs nobody asked
+    # for, and a [[link]] to a town is only made by writing about it.
+    described = {str(entry.get("id") or "")
+                 for entry in (lore.get("settlements") or [])
+                 if isinstance(entry, dict)}
+    for i, c in enumerate(stats.get("towns", [])):
+        tid = f"t{i + 1}"
+        if tid not in described:
+            continue
+        name = city_names.get(tid) or f"Town {i + 1}"
+        lines = [
+            f"# {name}",
+            "",
+            "**Role**: Town",
+            f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
+            f"**Character**: {c.get('kind', 'settlement')}",
+            f"**Biome**: {c.get('biome', '—')}",
+            f"**Elevation**: {c.get('elevation_m', 0):,.0f} m",
+        ]
+        if settlement_lands.get(tid):
+            lines.append(
+                f"**Natural region**: {', '.join(settlement_lands[tid])}")
+        lines.extend(_etymology_block(etymology_for(stats, "cities", tid)))
+        lines.extend(_authored_settlement_block(lore, tid))
+        lines.extend(["", "---", "[[Overview]] | [[Timeline]]"])
+        with open(_path(name, i + 1000), "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
 

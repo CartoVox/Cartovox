@@ -1705,6 +1705,19 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
 # Kind builders
 # --------------------------------------------------------------------------
 
+def _authored_settlement_facts(world: _World, fid: str) -> List[Dict[str, Any]]:
+    """The author's own description of one settlement, if they wrote one."""
+    from .lore_override import SETTLEMENT_PROSE_LABELS
+
+    for entry in (world.lore.get("settlements") or []):
+        if not isinstance(entry, Mapping) or str(entry.get("id") or "") != fid:
+            continue
+        return [_fact(label, entry.get(field), AUTHORED)
+                for field, label in SETTLEMENT_PROSE_LABELS
+                if str(entry.get(field) or "").strip()]
+    return []
+
+
 def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     settlement = world.settlements_by_id.get(fid)
     if not settlement:
@@ -1732,6 +1745,14 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact("Plan", f"{plan.get('style') or 'streets'} within about {_fmt(plan.get('radius_km'), 1)} km; {plan.get('why') or ''}".rstrip("; "), DERIVED))
         if plan.get("quarters"):
             facts.append(_fact("Quarters", ", ".join(map(str, plan["quarters"])), SUGGESTION))
+    # What the author wrote leads the dossier. Everything below it is the
+    # world explaining itself; this is the one part that is theirs, and a
+    # reader who wrote it should not have to scroll past nine sections of
+    # measurements to find it again.
+    written = _section("written", "What you have written",
+                       _authored_settlement_facts(world, fid), status=AUTHORED)
+    if written:
+        dossier["sections"].append(written)
     dossier["sections"].append(_section("place", "The place", facts))
     name_section, pronunciation = _name_section(world, "cities", fid, name)
     dossier["pronunciation"] = pronunciation

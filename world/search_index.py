@@ -157,18 +157,44 @@ def build_world_records(world_dir: str, world_id: str,
         overlay = build_lore_overlay(world_dir)
     except (FileNotFoundError, OSError, ValueError, TypeError):
         overlay = {}
+    # A settlement is the one kind whose whole description is the author's.
+    # Indexing only what the simulation knows about it would mean an author
+    # who wrote "the weir is failing" could search their own library for
+    # "weir" and be told their world does not mention one.
+    from .lore_override import SETTLEMENT_PROSE_LABELS
+
+    described: Dict[str, str] = {}
+    for entry in _rows(lore.get("settlements")):
+        name = str(entry.get("name") or "").strip().casefold()
+        if not name:
+            continue
+        described[name] = " ".join(filter(None, [
+            _text(entry.get(field), 300)
+            for field, _ in SETTLEMENT_PROSE_LABELS]))
+
     for feature in _rows(overlay.get("features")):
         category = str(feature.get("category") or "")
         kind = ("settlement" if category in ("capitals", "settlements",
                                              "ports") else "place")
+        name = str(feature.get("name") or "").strip()
         add(kind, feature.get("name"),
             " ".join(filter(None, [
                 _text(feature.get("summary"), 400),
                 _text(feature.get("kind"), 80),
                 _text(feature.get("realm"), 80),
-                _text(feature.get("culture"), 80)])),
+                _text(feature.get("culture"), 80),
+                described.pop(name.casefold(), "")])),
             lat=feature.get("lat"), lon=feature.get("lon"),
             reference=f"lore-map:{category}")
+
+    # Anything written about a settlement the overlay does not carry still
+    # belongs in the index: the author wrote it, so they will look for it.
+    for entry in _rows(lore.get("settlements")):
+        body = described.pop(
+            str(entry.get("name") or "").strip().casefold(), "")
+        if body:
+            add("settlement", entry.get("name"), body,
+                reference="settlement")
 
     for realm in _rows(lore.get("realms")):
         add("realm", realm.get("name"),
