@@ -32,6 +32,9 @@ class MapEditor {
     this.brushIrregularity = 0.35;
     this.brushRoughness = 0.45;
     this.gesture = null;
+    /* Off by default: clicking stays exactly what it was, and painting is
+       something an author turns on when they want to draw. */
+    this.paintMode = false;
     this._gestureHoldTimer = null;
     this._suppressMapClick = 0;
     this._pointerClient = null;
@@ -157,6 +160,14 @@ class MapEditor {
 
     // Brush Sliders. Each one is a view of the same brush the map gesture
     // drives, so a dragged footprint and a dragged slider cannot disagree.
+    document.getElementById('editor-paint-toggle')?.addEventListener(
+      'change', event => {
+        this.paintMode = Boolean(event.target.checked);
+        // A half-drawn press belongs to the mode it started in.
+        if (this.gesture) this.endGesture();
+        this.updateToolControls();
+      });
+
     document.getElementById('editor-radius-slider')?.addEventListener(
       'input', event => this.setBrushRadiusKm(event.target.value));
 
@@ -434,6 +445,14 @@ class MapEditor {
     if (profile.path && (this.gesture?.nodes?.length || 0) >= 2) {
       controls.delete('bearing');
     }
+    // Anything with a brush can be painted with. A trail tool builds one
+    // record out of several clicked peaks and keeps its own gesture, so it
+    // is the one shape a stroke would fight.
+    if (!profile.path && window.AtlasSculptPreview?.operationForTool?.(
+      this.activeTool, this.brushRadiusKm, this.brushIntensityM,
+      this.brushBearingDeg, this.brushStrength, this.brushAspect)) {
+      controls.add('paint');
+    }
     document.querySelectorAll('#sculpt-control-grid [data-sculpt-control]')
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
@@ -581,8 +600,73 @@ class MapEditor {
     this._suppressMapClick = Date.now() + 700;
   }
 
+  /* Painting is the same operations the click already makes, laid along the
+     path the pointer takes. A trail tool builds one record out of several
+     clicked peaks, so it keeps its own gesture and is not painted over. */
+  canPaintActiveTool() {
+    if (!this.paintMode) return false;
+    if (this.activeGesture().path) return false;
+    return Boolean(this.operationForActiveTool());
+  }
+
+  beginPaintStroke(point) {
+    this.gesture = {
+      tool: this.activeTool,
+      phase: 'paint',
+      anchor: { lat: point.lat, lon: point.lon },
+      last: null,
+      painted: 0,
+      truncated: false,
+    };
+    this.paintAt(point);
+  }
+
+  paintAt(point) {
+    const gesture = this.gesture;
+    const stroke = window.AtlasSculptStroke;
+    if (!gesture || gesture.phase !== 'paint' || !stroke) return;
+    const planet = this.currentPlanetRadiusKm();
+    if (!stroke.shouldStamp(gesture.last, point, {
+      radiusKm: this.brushRadiusKm, planetRadiusKm: planet })) return;
+    if (gesture.painted >= stroke.MAX_STAMPS) { gesture.truncated = true; return; }
+    const operation = this.operationForActiveTool();
+    if (!operation) return;
+    // Quietly: a per-stamp flash forty times over is not feedback, it is a
+    // strobe. The stroke says what it did when the hand comes off the mouse.
+    this.recordOperation('elevation_nudges', Object.assign({
+      lat: parseFloat(Number(point.lat).toFixed(2)),
+      lon: parseFloat(Number(point.lon).toFixed(2)),
+      painted: true,
+    }, operation));
+    gesture.last = { lat: point.lat, lon: point.lon };
+    gesture.painted += 1;
+  }
+
+  finishPaintStroke() {
+    const gesture = this.gesture;
+    const stroke = window.AtlasSculptStroke;
+    this.gesture = null;
+    this.suppressNextMapClick();
+    if (!gesture || !stroke) return;
+    this.flashFeedback(stroke.summarise(gesture.painted,
+                                        { truncated: gesture.truncated }));
+    this.updateToolControls();
+    this.refreshImmediatePreview();
+  }
+
   handleMapPointerDown(event) {
     if (event.button !== 0) return;
+    if (this.canPaintActiveTool()) {
+      if (editorAppBridge().state?.mapMeasureEnabled) return;
+      const start = this.mapCoordinate(event, true);
+      if (!start) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.pointerCoordinate = start;
+      this._pointerClient = { x: event.clientX, y: event.clientY };
+      this.beginPaintStroke(start);
+      return;
+    }
     const gesture = this.activeGesture();
     if (!gesture.size && !gesture.height && !gesture.path) return;
     if (!this.operationForActiveTool()) return;
@@ -690,6 +774,11 @@ class MapEditor {
     const gesture = this.gesture;
     if (!gesture) return;
     this._pointerClient = { x: event.clientX, y: event.clientY };
+    if (gesture.phase === 'paint') {
+      const point = this.mapCoordinate(event, true);
+      if (point) { this.pointerCoordinate = point; this.paintAt(point); }
+      return;
+    }
     const travelled = Math.hypot(event.clientX - gesture.anchorClient.x,
       event.clientY - gesture.anchorClient.y);
     if (gesture.phase === 'press' && travelled > GESTURE_MOVE_PX) {
@@ -736,6 +825,10 @@ class MapEditor {
   handleGestureRelease(event) {
     const gesture = this.gesture;
     if (!gesture || (event && event.button !== 0)) return;
+    if (gesture.phase === 'paint') {
+      this.finishPaintStroke();
+      return;
+    }
     if (this._gestureHoldTimer) {
       window.clearTimeout(this._gestureHoldTimer);
       this._gestureHoldTimer = null;

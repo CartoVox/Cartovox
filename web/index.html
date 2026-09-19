@@ -2343,6 +2343,12 @@
                              hidden></small>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
+                      <label class="sculpt-paint-toggle" data-sculpt-control="paint" hidden>
+                        <input type="checkbox" id="editor-paint-toggle">
+                        <span>Paint</span>
+                        <small>Drag to draw with this tool instead of clicking
+                          once. Everything else about it is the same.</small>
+                      </label>
                       <label class="slider" data-sculpt-control="radius" hidden>
                         <span>Radius</span>
                         <input type="range" id="editor-radius-slider" min="50" max="800" step="25" value="250">
@@ -6130,6 +6136,7 @@
   <script src="terrain-materials.js" defer></script>
   <script src="voxels.js" defer></script>
   <script src="globe.js" defer></script>
+  <script src="sculpt-stroke.js" defer></script>
   <script src="editor.js" defer></script>
   <script src="rebuild-location-maps.js" defer></script>
   <script src="rebuild-map-browser.js" defer></script>
