@@ -52,12 +52,14 @@
       }).length;
     }
 
-    function summary(interview, answers) {
+    function summary(interview, answers, measured) {
       const total = questions(interview).length;
       if (!total) return '';
       const answered = answeredCount(interview, answers);
-      if (!answered) return `${total} question${total === 1 ? '' : 's'} · all left to CartoVox`;
-      return `${answered} of ${total} answered · the rest left to CartoVox`;
+      const given = measured ? measuredCount(interview, measured) : 0;
+      const measures = given ? ` · ${given} measured` : '';
+      if (!answered) return `${total} question${total === 1 ? '' : 's'} · all left to CartoVox${measures}`;
+      return `${answered} of ${total} answered · the rest left to CartoVox${measures}`;
     }
 
     /** Every settings field any option of this question can touch. */
@@ -89,6 +91,105 @@
         }
       });
       return updates;
+    }
+
+    // ----------------------------------------------------------------
+    // Measurements: the numbers the author already has
+    // ----------------------------------------------------------------
+
+    function measurements(interview) {
+      return Array.isArray(interview?.measurements) ? interview.measurements : [];
+    }
+
+    function measurement(interview, measureId) {
+      return measurements(interview).find(row => row.id === measureId) || null;
+    }
+
+    function unitFor(row, unitId) {
+      const units = row?.units || [];
+      return units.find(unit => unit.id === unitId) || units[0] || null;
+    }
+
+    /* The field value a typed number means, or null when it cannot be one.
+       The same arithmetic and the same bounds as the server's resolver, so
+       the sheet never shows a value the build would refuse. */
+    function measuredValue(interview, measureId, raw, unitId) {
+      const row = measurement(interview, measureId);
+      if (!row) return null;
+      const text = typeof raw === 'string' ? raw.trim() : raw;
+      if (text === '' || text === null || text === undefined) return null;
+      const number = Number(text);
+      if (!Number.isFinite(number)) return null;
+      if (number < row.min || number > row.max) return null;
+      const unit = unitFor(row, unitId);
+      if (!unit) return null;
+      return Math.round((number * unit.factor + (row.offset || 0)) * 1e6) / 1e6;
+    }
+
+    /** How many measurements carry a usable number. */
+    function measuredCount(interview, measured) {
+      return measurements(interview).filter(row => {
+        const entry = measured?.[row.id];
+        return measuredValue(interview, row.id, entry?.value, entry?.unit) !== null;
+      }).length;
+    }
+
+    /* Writing one measurement to the sheet. A cleared box restores the
+       baseline, the same way choosing a question's default option does, so
+       emptying the field undoes it rather than leaving the number behind. */
+    function applyMeasurement(interview, measureId, raw, unitId, tables = {}) {
+      const row = measurement(interview, measureId);
+      const values = tables.settingsValues;
+      if (!row || !values) return [];
+      const value = measuredValue(interview, measureId, raw, unitId);
+      if (value === null) {
+        const baseline = (tables.settingsBaseline || {})[row.field];
+        if (baseline === undefined) return [];
+        values[row.field] = baseline;
+        return [[row.field, baseline]];
+      }
+      values[row.field] = value;
+      return [[row.field, value]];
+    }
+
+    function renderMeasurement(row, entry) {
+      const unit = unitFor(row, entry?.unit);
+      const value = entry?.value === undefined || entry?.value === null
+        ? '' : String(entry.value);
+      const units = (row.units || []).length > 1
+        ? `<select data-measure-unit="${escapeHtml(row.id)}"
+             aria-label="Units for ${escapeHtml(row.title)}">${
+          (row.units || []).map(item => `<option value="${escapeHtml(item.id)}"${
+            item.id === unit?.id ? ' selected' : ''}>${escapeHtml(item.label)}</option>`).join('')
+        }</select>`
+        : `<span class="import-measure-unit">${escapeHtml(unit?.label || '')}</span>`;
+      return `<div class="import-measure" data-import-measure="${escapeHtml(row.id)}">
+          <label for="import-measure-${escapeHtml(row.id)}">${escapeHtml(row.title)}</label>
+          <p class="import-question-why">${escapeHtml(row.why || '')}${
+            row.example ? ` <em>${escapeHtml(row.example)}</em>` : ''}</p>
+          <div class="import-measure-input">
+            <input type="number" id="import-measure-${escapeHtml(row.id)}"
+                   data-measure-value="${escapeHtml(row.id)}"
+                   value="${escapeHtml(value)}"
+                   min="${escapeHtml(row.min)}" max="${escapeHtml(row.max)}"
+                   step="${escapeHtml(row.step)}" placeholder="—"
+                   inputmode="decimal">
+            ${units}
+          </div>
+        </div>`;
+    }
+
+    function renderMeasurements(interview, measured = {}) {
+      const rows = measurements(interview);
+      if (!rows.length) return '';
+      const count = measuredCount(interview, measured);
+      return `<div class="import-measures" data-import-measures>
+          <h4>Your map's own measurements<span>${
+            count ? `${count} given` : 'optional'}</span></h4>
+          <p class="side-note">${escapeHtml(interview.measurements_note
+            || 'Leave one blank and CartoVox decides it.')}</p>
+          ${rows.map(row => renderMeasurement(row, measured[row.id])).join('')}
+        </div>`;
     }
 
     /** Apply a choice to the settings table; returns the fields written. */
@@ -131,19 +232,22 @@
     /** The whole section, or an empty string when the map left nothing open. */
     function render(interview, answers = {}, options = {}) {
       const rows = questions(interview);
-      if (!rows.length) return '';
+      if (!rows.length && !measurements(interview).length) return '';
       const open = options.open !== false;
       return `<details class="import-interview" data-import-interview ${open ? 'open' : ''}>
           <summary><span>What your map doesn't say</span>
-            <b data-import-interview-summary>${escapeHtml(summary(interview, answers))}</b></summary>
+            <b data-import-interview-summary>${escapeHtml(summary(interview, answers, options.measured))}</b></summary>
           <p class="side-note import-interview-note">${escapeHtml(interview.note
             || 'Every answer is an ordinary setting on this sheet; unanswered questions keep the preset.')}</p>
           ${rows.map(row => renderQuestion(row, chosen(interview, answers, row.id))).join('')}
+          ${renderMeasurements(interview, options.measured || {})}
         </details>`;
     }
 
     return {
       render, renderQuestion, summary, answeredCount, chosen, option, question,
       fieldsFor, updatesFor, apply, applyAll, escapeHtml,
+      measurements, measurement, measuredValue, measuredCount,
+      applyMeasurement, renderMeasurements, unitFor,
     };
   }));

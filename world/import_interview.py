@@ -256,6 +256,135 @@ BUILDERS = (_relief_placement, _peak_height, _relief_character, _sea_depth,
             _wetness, _warmth, _class_steer)
 
 
+# ---------------------------------------------------------------------------
+# Measurements: the numbers an author already has
+# ---------------------------------------------------------------------------
+#
+# The questions above offer worded buckets, because a picture has no scale and
+# most authors are choosing a feel rather than stating a fact. But some
+# authors have the fact: a scale bar on the map, a peak height in the
+# appendix, a world that lore already says is half Earth's gravity. Buckets
+# make those authors round their own world off.
+#
+# So a measurement is a second kind of question: a number, in the author's own
+# units, landing on the same ordinary settings. Blank is the default and sets
+# nothing, which keeps the guarantee the whole interview rests on. Where a
+# measurement and a bucket write the same field the measurement wins, because
+# the author who typed 4,200 m meant 4,200 m and not "alpine".
+
+#: Kilometres in one mile, for a scale bar that reads in miles.
+KM_PER_MILE = 1.609344
+#: 2*pi, for turning a whole-world map's width into the planet's radius.
+TAU = 6.283185307179586
+
+
+def _unit(unit_id: str, label: str, factor: float) -> Dict[str, Any]:
+    """One unit an answer can be typed in, and what multiplies it."""
+    return {"id": unit_id, "label": label, "factor": factor}
+
+
+def _measure(measure_id: str, title: str, why: str, *, field: str,
+             low: float, high: float, step: float, units: Sequence[Dict[str, Any]],
+             places: int = 0, offset: float = 0.0,
+             example: str = "") -> Dict[str, Any]:
+    """A question answered with a number rather than a phrase.
+
+    ``low``/``high`` bound what may be typed, in the first unit's terms. The
+    value reaching the setting is ``number * unit.factor + offset``, and
+    ``resolve_answers`` checks that against the field's own documented limits
+    before it accepts it -- a measurement that cannot be built is refused with
+    a reason rather than silently clamped into a different world.
+    """
+    return {
+        "id": measure_id, "kind": "number", "title": title, "why": why,
+        "field": field, "units": list(units), "min": low, "max": high,
+        "step": step, "places": places, "offset": offset, "example": example,
+        "default": None,
+    }
+
+
+def _measurements(ctx: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Every measurement worth offering for this map."""
+    rows: List[Dict[str, Any]] = [
+        _measure(
+            "map_width", "How wide is your map, edge to edge?",
+            "A scale bar is the one measurement most maps already carry. "
+            "CartoVox reads a whole-world map as wrapping the planet, so its "
+            "width is the circumference, and the circumference sets how big "
+            "the world is -- which decides how far apart everything on it "
+            "ends up being.",
+            field="radius_km", low=500.0, high=250000.0, step=100.0,
+            units=[_unit("km", "km", 1.0 / TAU),
+                   _unit("mi", "miles", KM_PER_MILE / TAU)],
+            example="Earth is about 40,075 km around."),
+    ]
+    if ctx["kind"] not in METRIC_KINDS:
+        rows.append(_measure(
+            "peak_height_m", "How high is your highest peak?",
+            "If your world already has a number for this, type it and the "
+            "bucket above steps aside.",
+            field="terrain_land_max_m", low=100.0, high=30000.0, step=100.0,
+            units=[_unit("m", "m", 1.0), _unit("ft", "feet", 0.3048)],
+            example="Everest is 8,849 m."))
+        rows.append(_measure(
+            "ocean_depth_m", "How deep is your deepest ocean?",
+            "Typed as a depth below sea level; CartoVox stores it as a "
+            "negative elevation. This sets the floor the abyssal plains "
+            "reach, which is what makes an ocean read as deep water rather "
+            "than a flooded shelf.",
+            field="abyssal_floor_m", low=200.0, high=15000.0, step=100.0,
+            units=[_unit("m", "m", -1.0), _unit("ft", "feet", -0.3048)],
+            example="Earth's abyssal plains sit near 5,600 m."))
+    rows.append(_measure(
+        "land_share", "How much of your world is land?",
+        "The share of the whole surface, not of your map. CartoVox solves "
+        "sea level to hit it, so this decides where your coastline sits "
+        "rather than being read off the picture.",
+        field="target_land_fraction", low=2.0, high=90.0, step=1.0,
+        units=[_unit("pct", "%", 0.01)],
+        example="Earth is about 29%."))
+    rows.extend([
+        _measure(
+            "axial_tilt", "What is your world's axial tilt?",
+            "Tilt is what makes seasons. At zero there are none; past about "
+            "54 degrees the poles are warmer than the equator across the "
+            "year.",
+            field="axial_tilt_deg", low=0.0, high=90.0, step=0.5, places=1,
+            units=[_unit("deg", "°", 1.0)],
+            example="Earth is 23.4°."),
+        _measure(
+            "day_length", "How long is a day?",
+            "The rotation period. A slow world has weak Coriolis force, so "
+            "its winds and rain bands reorganise into a few broad belts.",
+            field="day_length_hours", low=1.0, high=2000.0, step=0.5, places=1,
+            units=[_unit("h", "hours", 1.0)],
+            example="Earth is 24 h; CartoVox's default world is 26 h."),
+        _measure(
+            "year_length", "How long is a year, in your world's own days?",
+            "Local days per orbit. The calendar, the seasons and every "
+            "journey date are counted in these.",
+            field="year_length_days", low=2.0, high=100000.0, step=1.0,
+            units=[_unit("d", "days", 1.0)],
+            example="Earth is 365.25; CartoVox's default is 402."),
+        _measure(
+            "gravity", "What is surface gravity?",
+            "Gravity decides how tall a mountain can stand before it "
+            "spreads under its own weight, and how quickly rivers cut.",
+            field="gravity", low=0.5, high=40.0, step=0.1, places=2,
+            units=[_unit("ms2", "m/s²", 1.0),
+                   _unit("g", "× Earth", 9.80665)],
+            example="Earth is 9.81 m/s²."),
+        _measure(
+            "pressure", "What is air pressure at sea level?",
+            "A thin atmosphere carries little heat and little rain; a thick "
+            "one evens the whole world out.",
+            field="surface_pressure_bar", low=0.05, high=20.0, step=0.05,
+            places=2, units=[_unit("bar", "bar", 1.0)],
+            example="Earth is 1 bar."),
+    ])
+    return rows
+
+
 def build_interview(kind: str, reading: Optional[Mapping[str, Any]] = None,
                     *, drawn: bool = False,
                     painted_classes: Iterable[str] = ()) -> Dict[str, Any]:
@@ -263,16 +392,23 @@ def build_interview(kind: str, reading: Optional[Mapping[str, Any]] = None,
     ctx = _context(kind, reading, drawn=drawn,
                    painted_classes=painted_classes)
     questions = [q for q in (build(ctx) for build in BUILDERS) if q]
+    measurements = _measurements(ctx)
     fields = sorted({field for question in questions
                      for option in question["options"]
-                     for field in option["settings"]})
+                     for field in option["settings"]}
+                    | {row["field"] for row in measurements})
     return {
         "schema_version": SCHEMA_VERSION,
         "context": ctx,
         "questions": questions,
+        "measurements": measurements,
         "settings_fields": fields,
         "note": ("Every answer is an ordinary setting on the Advanced "
                  "settings sheet; unanswered questions keep the preset."),
+        "measurements_note": (
+            "Numbers you already have. Leave one blank and CartoVox decides "
+            "it, exactly as before; where a number and a choice above set the "
+            "same thing, your number wins."),
     }
 
 
@@ -281,11 +417,92 @@ def _clean_answers(answers: Any) -> Dict[str, str]:
         return {}
     cleaned: Dict[str, str] = {}
     for key, value in answers.items():
+        # The measurements travel in the same envelope under their own key;
+        # without this they read as an answer to a question nobody asked.
+        if key == "measurements":
+            continue
         if len(cleaned) >= MAX_ANSWERS:
             break
         if isinstance(key, str) and isinstance(value, str):
             cleaned[key[:MAX_TOKEN]] = value[:MAX_TOKEN]
     return cleaned
+
+
+def _clean_measurements(raw: Any) -> Dict[str, Dict[str, Any]]:
+    """`{id: {"value": number, "unit": id}}`, with anything unusable dropped."""
+    if not isinstance(raw, Mapping):
+        return {}
+    cleaned: Dict[str, Dict[str, Any]] = {}
+    for key, entry in raw.items():
+        if len(cleaned) >= MAX_ANSWERS:
+            break
+        name = str(key)[:MAX_TOKEN]
+        value: Any = entry
+        unit: Any = None
+        if isinstance(entry, Mapping):
+            value = entry.get("value")
+            unit = entry.get("unit")
+        # A blank box is not an answer, and must not read as zero.
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            continue
+        if number != number or number in (float("inf"), float("-inf")):
+            continue
+        cleaned[name] = {"value": number,
+                         "unit": str(unit)[:MAX_TOKEN] if unit is not None else None}
+    return cleaned
+
+
+def _field_limits(field: str):
+    """The field's own documented bounds, or None when it has none."""
+    from .config import LIMITS
+
+    bounds = LIMITS.get(field)
+    return (float(bounds[0]), float(bounds[1])) if bounds else None
+
+
+def _resolve_measurements(raw: Any, interview: Mapping[str, Any]):
+    """Typed numbers as settings, plus what was refused and why."""
+    rows = {row["id"]: row for row in interview.get("measurements") or []}
+    accepted: Dict[str, Dict[str, Any]] = {}
+    settings: Dict[str, Any] = {}
+    lines: List[str] = []
+    ignored: List[Dict[str, str]] = []
+    for measure_id, entry in _clean_measurements(raw).items():
+        row = rows.get(measure_id)
+        if row is None:
+            ignored.append({"question": measure_id,
+                            "reason": "not offered for this map"})
+            continue
+        units = row["units"]
+        unit = next((u for u in units if u["id"] == entry["unit"]), units[0])
+        number = entry["value"]
+        if not (row["min"] <= number <= row["max"]):
+            ignored.append({
+                "question": measure_id,
+                "reason": (f"{number:g} is outside {row['min']:g}-"
+                           f"{row['max']:g} {unit['label']}")})
+            continue
+        value = number * unit["factor"] + row["offset"]
+        bounds = _field_limits(row["field"])
+        if bounds and not (bounds[0] <= value <= bounds[1]):
+            # Refused rather than clamped: a clamped measurement builds a
+            # world the author did not ask for and never told them so.
+            ignored.append({
+                "question": measure_id,
+                "reason": (f"{number:g} {unit['label']} works out as "
+                           f"{row['field']} = {value:g}, outside its "
+                           f"{bounds[0]:g} to {bounds[1]:g}")})
+            continue
+        value = round(value, 6)
+        accepted[measure_id] = {"value": number, "unit": unit["id"]}
+        settings[row["field"]] = value
+        lines.append(f"{row['title']} {number:g} {unit['label']} "
+                     f"({row['field']} = {value:g}).")
+    return accepted, settings, lines, ignored
 
 
 def resolve_answers(answers: Any, interview: Mapping[str, Any]
@@ -317,15 +534,28 @@ def resolve_answers(answers: Any, interview: Mapping[str, Any]
             lines.append(f"{question['title']} {option['label']} ({set_text}).")
         else:
             lines.append(f"{question['title']} {option['label']}.")
+    # Measurements last, so a number the author typed wins the field a
+    # worded bucket also sets. They meant the number.
+    measured, measured_settings, measured_lines, measured_ignored = (
+        _resolve_measurements(
+            answers.get("measurements") if isinstance(answers, Mapping) else None,
+            interview))
+    settings.update(measured_settings)
+    lines.extend(measured_lines)
+    ignored.extend(measured_ignored)
     unanswered = [q["id"] for q in interview.get("questions") or []
                   if q["id"] not in accepted]
+    unmeasured = [row["id"] for row in interview.get("measurements") or []
+                  if row["id"] not in measured]
     return {
         "schema_version": SCHEMA_VERSION,
         "answers": accepted,
+        "measurements": measured,
         "settings": settings,
         "lines": lines,
         "ignored": ignored,
         "unanswered": unanswered,
+        "unmeasured": unmeasured,
         "note": ("Answers set these fields on the Create sheet when they "
                  "were chosen; world_config.json holds the values the world "
                  "was finally built with."),
@@ -336,10 +566,15 @@ def summarise(resolved: Mapping[str, Any]) -> str:
     """One sentence for a dossier or a build record."""
     answered = len(resolved.get("answers") or {})
     open_count = len(resolved.get("unanswered") or [])
-    if not answered:
+    measured = len(resolved.get("measurements") or {})
+    if not answered and not measured:
         return ("No interview answers: every question was left to the "
                 "preset.")
     settings = resolved.get("settings") or {}
-    return (f"{answered} question{'s' if answered != 1 else ''} answered, "
-            f"{open_count} left to the preset, setting "
+    parts = []
+    if answered:
+        parts.append(f"{answered} question{'s' if answered != 1 else ''} answered")
+    if measured:
+        parts.append(f"{measured} measurement{'s' if measured != 1 else ''} given")
+    return (f"{', '.join(parts)}, {open_count} left to the preset, setting "
             f"{len(settings)} field{'s' if len(settings) != 1 else ''}.")

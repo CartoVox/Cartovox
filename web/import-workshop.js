@@ -26,6 +26,9 @@
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
       const cleanup = {
+        // `{id: {value, unit}}` for the interview's typed measurements, the
+        // numbers an author already has about their own map.
+        measurements: {},
         kind: 'auto',
         crop_frame: true,
         invert: false,
@@ -69,6 +72,7 @@
 
       function resetImportCleanup() {
         cleanup.answers = {};
+        cleanup.measurements = {};
         cleanup.kind = 'auto';
         cleanup.crop_frame = true;
         cleanup.invert = false;
@@ -455,6 +459,7 @@
               summary: data.reading.summary || '',
             } : null,
             answers: { ...cleanup.answers },
+            measurements: { ...cleanup.measurements },
             confirmed: false,
           };
           const controlsScroll = panel.querySelector('.import-controls')?.scrollTop || 0;
@@ -691,7 +696,7 @@
               <small>The confirmed coastline is protected. Surrounding terrain joins it through a gradual transition. Very small islands can disappear when the map is shrunk below the simulation's resolution.</small>
             </div>
           </fieldset>
-          ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true }) : ''}
+          ${interviewApi ? interviewApi.render(upload?.interview, cleanup.answers, { open: true, measured: cleanup.measurements }) : ''}
           ${(data.applied || []).length
             ? `<p class="side-note">Applied: ${data.applied.map(step =>
               escapeHtml(step.op)).join(', ')}.</p>` : ''}
@@ -1015,6 +1020,14 @@
             cleanup.answers[question] = option;
           }
         });
+        cleanup.measurements = {};
+        Object.entries(interpretation.measurements && typeof interpretation.measurements === 'object'
+          ? interpretation.measurements : {}).forEach(([id, entry]) => {
+          if (typeof id !== 'string' || !entry || typeof entry !== 'object') return;
+          cleanup.measurements[id] = {
+            value: entry.value, unit: typeof entry.unit === 'string' ? entry.unit : null,
+          };
+        });
         const status = node('terrain-heightfield-status');
         if (status) {
           status.textContent = `${state.terrainImportUpload.name} · from a world recipe · reading the coastline…`;
@@ -1086,7 +1099,51 @@
           button.setAttribute?.('aria-pressed', pressed ? 'true' : 'false');
         });
         const summary = panel?.querySelector?.('[data-import-interview-summary]');
-        if (summary) summary.textContent = interviewApi.summary(upload.interview, cleanup.answers);
+        if (summary) {
+          summary.textContent = interviewApi.summary(
+            upload.interview, cleanup.answers, cleanup.measurements);
+        }
+        updateOverrideCount();
+        return written;
+      }
+
+      /* One typed measurement. Same path as an answered question: write the
+         field on the Create sheet, remember it on the interpretation so a
+         recipe carries it, and refresh the one summary line. An empty box
+         restores the baseline, so clearing it undoes the number. */
+      function recordMeasurement(measureId, raw, unitId, panel = node('import-workshop')) {
+        const upload = state.terrainImportUpload;
+        if (!interviewApi || !upload?.interview) return false;
+        const row = interviewApi.measurement(upload.interview, measureId);
+        if (!row) return false;
+        if (!state.settingsValues) state.settingsValues = {};
+        const unit = unitId || interviewApi.unitFor(row, null)?.id || null;
+        const value = interviewApi.measuredValue(upload.interview, measureId, raw, unit);
+        const written = interviewApi.applyMeasurement(
+          upload.interview, measureId, raw, unit, {
+            settingsValues: state.settingsValues,
+            settingsBaseline: state.settingsBaseline || {},
+          });
+        written.forEach(([field, fieldValue]) => syncSettingControl(field, fieldValue));
+        if (value === null) delete cleanup.measurements[measureId];
+        else cleanup.measurements[measureId] = { value: Number(raw), unit };
+        if (upload.interpretation) {
+          upload.interpretation.measurements = { ...cleanup.measurements };
+        }
+        const box = panel?.querySelector?.(`[data-import-measure="${measureId}"]`);
+        // A number the field cannot take is left in the box and marked, not
+        // erased: the author typed it, and they need to see what was refused.
+        const input = box?.querySelector?.('[data-measure-value]');
+        const typed = typeof raw === 'string' ? raw.trim() : raw;
+        const refused = Boolean(typed !== '' && typed !== null
+                                && typed !== undefined && value === null);
+        box?.classList?.toggle?.('is-refused', refused);
+        input?.setAttribute?.('aria-invalid', refused ? 'true' : 'false');
+        const summary = panel?.querySelector?.('[data-import-interview-summary]');
+        if (summary) {
+          summary.textContent = interviewApi.summary(
+            upload.interview, cleanup.answers, cleanup.measurements);
+        }
         updateOverrideCount();
         return written;
       }
@@ -1261,6 +1318,19 @@
         listen(drop, 'drop', event => readImportFile(
           event.dataTransfer?.files?.[0]));
         listen(panel, 'change', event => {
+          // A typed measurement, or the unit it is typed in. Both re-read
+          // the box beside them, so switching km to miles re-converts the
+          // number already there rather than leaving it meaning something
+          // else.
+          const measureId = event.target.dataset.measureValue
+            || event.target.dataset.measureUnit;
+          if (measureId !== undefined && measureId !== null && measureId !== '') {
+            const box = panel.querySelector?.(`[data-import-measure="${measureId}"]`);
+            const input = box?.querySelector?.('[data-measure-value]');
+            const unit = box?.querySelector?.('[data-measure-unit]');
+            recordMeasurement(measureId, input?.value, unit ? unit.value : null, panel);
+            return;
+          }
           if (event.target.dataset.importCropFrame !== undefined) {
             cleanup.crop_frame = !!event.target.checked;
             inspectImportSource();
@@ -1413,6 +1483,8 @@
             answerQuestion(answer.dataset.importAnswer, answer.dataset.option, panel);
             return;
           }
+          // The measurement boxes answer on `change`, not on this click.
+          if (target.closest?.('[data-import-measure]')) return;
           if (target.closest?.('[data-import-draw]')) { openCanvas(); return; }
           if (target.closest?.('[data-import-trace]')) { openViewer('trace'); return; }
           if (target.closest?.('[data-import-untrace]')) {

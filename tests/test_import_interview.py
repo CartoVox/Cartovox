@@ -15,6 +15,8 @@ What these tests defend:
 
 import dataclasses
 
+import pytest
+
 from world import import_interview as ii
 from world.config import CONFIG, LIMITS, SETTING_CHOICES
 
@@ -120,3 +122,135 @@ def test_bad_answer_payloads_are_harmless():
     assert ii.summarise(resolved).startswith("No interview answers")
     too_many = {f"q{i}": "keep" for i in range(40)}
     assert len(ii.resolve_answers(too_many, interview)["ignored"]) == ii.MAX_ANSWERS
+
+
+# ---------------------------------------------------------------------------
+# Measurements: the numbers an author already has
+# ---------------------------------------------------------------------------
+
+def test_a_map_offers_measurements_alongside_its_worded_questions():
+    """An author with a scale bar should not have to round it into a bucket."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    rows = {row["id"]: row for row in interview["measurements"]}
+    assert set(rows) == {"map_width", "peak_height_m", "ocean_depth_m",
+                         "land_share", "axial_tilt", "day_length",
+                         "year_length", "gravity", "pressure"}
+    for row in rows.values():
+        assert row["kind"] == "number"
+        assert row["default"] is None, "blank is the default, so it sets nothing"
+        assert row["units"] and all(
+            {"id", "label", "factor"} <= set(unit) for unit in row["units"])
+        assert row["min"] < row["max"]
+        assert row["why"], row["id"]
+    # Every measurement lands on a field the sheet already exposes.
+    from dataclasses import fields as dataclass_fields
+    from world.config import PlanetConfig
+
+    known = {field.name for field in dataclass_fields(PlanetConfig)}
+    for row in rows.values():
+        assert row["field"] in known, row["id"]
+        assert row["field"] in interview["settings_fields"]
+
+
+def test_a_grid_in_metres_is_not_asked_for_heights_it_already_carries():
+    """The same rule the worded questions follow."""
+    interview = ii.build_interview("elevation-metres")
+    offered = {row["id"] for row in interview["measurements"]}
+    assert "peak_height_m" not in offered and "ocean_depth_m" not in offered
+    assert "map_width" in offered, "scale is still unknown from a height grid"
+
+
+def test_earths_own_numbers_resolve_to_earths_own_settings():
+    """The arithmetic, checked against the planet everyone can look up."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    resolved = ii.resolve_answers({"measurements": {
+        "map_width": {"value": 40075, "unit": "km"},
+        "peak_height_m": {"value": 8849, "unit": "m"},
+        "ocean_depth_m": {"value": 5600, "unit": "m"},
+        "land_share": {"value": 29, "unit": "pct"},
+        "axial_tilt": {"value": 23.4, "unit": "deg"},
+        "day_length": {"value": 24, "unit": "h"},
+        "gravity": {"value": 1, "unit": "g"},
+    }}, interview)
+    settings = resolved["settings"]
+    # A whole-world map's width is the circumference, so radius = width / 2pi.
+    assert settings["radius_km"] == pytest.approx(6378.1, abs=0.5)
+    assert settings["terrain_land_max_m"] == 8849
+    # Typed as a depth, stored as a negative elevation.
+    assert settings["abyssal_floor_m"] == -5600
+    assert settings["target_land_fraction"] == pytest.approx(0.29)
+    assert settings["axial_tilt_deg"] == pytest.approx(23.4)
+    assert settings["day_length_hours"] == 24
+    assert settings["gravity"] == pytest.approx(9.80665)
+    assert len(resolved["measurements"]) == 7
+    assert "measurements given" in ii.summarise(resolved)
+
+
+def test_the_same_world_measures_the_same_in_miles_or_feet():
+    """A scale bar in miles must not build a different planet."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    metric = ii.resolve_answers({"measurements": {
+        "map_width": {"value": 40075, "unit": "km"},
+        "peak_height_m": {"value": 8849, "unit": "m"},
+    }}, interview)["settings"]
+    imperial = ii.resolve_answers({"measurements": {
+        "map_width": {"value": 24901, "unit": "mi"},
+        "peak_height_m": {"value": 29032, "unit": "ft"},
+    }}, interview)["settings"]
+    assert imperial["radius_km"] == pytest.approx(metric["radius_km"], rel=1e-3)
+    assert imperial["terrain_land_max_m"] == pytest.approx(
+        metric["terrain_land_max_m"], rel=1e-3)
+
+
+def test_a_typed_number_wins_the_field_a_bucket_also_sets():
+    """The author who typed 4,200 m meant 4,200 m, not "towering"."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    resolved = ii.resolve_answers({
+        "peak_height": "towering",
+        "measurements": {"peak_height_m": {"value": 4200, "unit": "m"}},
+    }, interview)
+    assert resolved["settings"]["terrain_land_max_m"] == 4200
+    # Both are recorded, so the build log says what happened rather than
+    # showing one number and having applied another.
+    assert any("Towering" in line for line in resolved["lines"])
+    assert any("4200 m" in line for line in resolved["lines"])
+
+
+def test_a_blank_box_sets_nothing_and_is_not_an_error():
+    """The guarantee the whole interview rests on."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    resolved = ii.resolve_answers({"measurements": {
+        "gravity": {"value": "", "unit": "ms2"},
+        "day_length": {"value": None},
+        "map_width": {},
+    }}, interview)
+    assert resolved["settings"] == {}
+    assert resolved["ignored"] == []
+    assert len(resolved["unmeasured"]) == len(interview["measurements"])
+
+
+def test_a_number_the_world_cannot_be_built_from_is_refused_not_clamped():
+    """Clamping builds a world the author did not ask for and never says so."""
+    interview = ii.build_interview("land-water", {"readable": False})
+    resolved = ii.resolve_answers({"measurements": {
+        "gravity": {"value": 999, "unit": "ms2"},        # past the question
+        "map_width": {"value": 600, "unit": "km"},       # past the field
+        "land_share": {"value": 29, "unit": "pct"},      # fine
+    }}, interview)
+    assert resolved["settings"] == {"target_land_fraction": pytest.approx(0.29)}
+    reasons = {row["question"]: row["reason"] for row in resolved["ignored"]}
+    assert set(reasons) == {"gravity", "map_width"}
+    assert "outside 0.5-40" in reasons["gravity"]
+    # The refusal names the field and the derived value, not just the input.
+    assert "radius_km" in reasons["map_width"] and "800" in reasons["map_width"]
+
+
+def test_measurement_payloads_cannot_break_the_resolver():
+    interview = ii.build_interview("land-water", {"readable": False})
+    for bad in (None, [], "8000", 5, {"map_width": "wide"},
+                {"map_width": {"value": float("nan")}},
+                {"map_width": {"value": float("inf")}},
+                {3: {"value": 1}}, {"nope": {"value": 1}}):
+        resolved = ii.resolve_answers({"measurements": bad}, interview)
+        assert resolved["settings"] == {}
+        assert isinstance(resolved["measurements"], dict)

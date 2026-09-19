@@ -404,8 +404,15 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         import_rivers=interpretation.get("import_rivers"),
         legend=(interpretation.get("legend")
                 if isinstance(interpretation.get("legend"), list) else []),
-        answers=(interpretation.get("answers")
-                 if isinstance(interpretation.get("answers"), dict) else {}),
+        # The interview travels as one envelope: the worded answers, plus
+        # the author's own typed measurements under their own key.
+        answers={
+            **(interpretation.get("answers")
+               if isinstance(interpretation.get("answers"), dict) else {}),
+            "measurements": (interpretation.get("measurements")
+                             if isinstance(interpretation.get("measurements"), dict)
+                             else {}),
+        },
         drawn=isinstance(terrain_upload.get("drawn"), dict),
         painted_classes=[
             str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
