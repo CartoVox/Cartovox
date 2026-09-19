@@ -521,6 +521,19 @@ const codexBulkRenameDomain = window.AtlasCodexBulkRename.create({
   refreshWorldData: () => refreshWorldData(),
 });
 
+/* The other half of "rename/redescribe": the prose of every realm, culture,
+   faith and place of power, including the fields the generator left blank on
+   purpose. Writes the per-entity override buckets the canon engine merges. */
+const codexBulkDescribeDomain = window.AtlasCodexBulkDescribe.create({
+  document,
+  state,
+  escapeHtml,
+  fetch: (...args) => window.fetch(...args),
+  host: () => elements.dossierContent,
+  announceInteraction,
+  refreshWorldData: () => refreshWorldData(),
+});
+
 const codexBrowserDomain = window.AtlasCodexBrowser.create({
   document,
   state,
@@ -556,6 +569,7 @@ const codexBrowserDomain = window.AtlasCodexBrowser.create({
   },
   renderLoreImport: () => loreImportDomain.render(),
   renderBulkRename: () => { codexBulkRenameDomain.init(); codexBulkRenameDomain.render(); },
+  renderBulkDescribe: () => { codexBulkDescribeDomain.init(); codexBulkDescribeDomain.render(); },
   renderLands: renderLandsView,
   renderGazetteer: () => gazetteerDomain.render(),
   primeGazetteer: () => gazetteerDomain.prime(),

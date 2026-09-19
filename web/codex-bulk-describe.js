@@ -1,0 +1,535 @@
+/* Every description in the world, on one sheet, editable in place.
+
+   The sheet beside this one renames things. This one answers the other half
+   of what an author asked for -- "rename/redescribe" -- and it turns out to
+   be the larger half, because the generator deliberately leaves prose blank
+   rather than inventing it: a culture's diet, its burials, its taboos, a
+   realm's motto, a ruler's secret, every field of a faith question. Those
+   holes are an invitation, and until now the only way to fill one was the
+   Lore editor's realm motto and ruler name -- two fields out of twenty-six.
+
+   What it writes is the per-entity override bucket the canon engine has
+   always merged (`{realms: {id: {field: value}}}`), so a description typed
+   here survives regeneration exactly as a rename does. Measured fields are
+   not offered: a place of power's `kind` is read off the terrain, and a
+   realm's territory share is counted, so neither is the author's to assert
+   here.
+
+   Like the rename sheet it renders itself rather than going through the
+   codex's markdown, because that pipeline sanitises inputs and buttons away
+   -- which is right for untrusted lore and fatal for a form. */
+(function attachAtlasCodexBulkDescribe(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCodexBulkDescribe = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this,
+  function codexBulkDescribeModule() {
+    'use strict';
+
+    /* Cards carry a paragraph each, so far fewer fit before the browser
+       spends longer laying the page out than the author spends reading it. */
+    const CARD_LIMIT = 40;
+    /* Separates bucket, entity and field in one DOM-safe key. Lore ids are
+       `realm_1`-shaped and names are words, so neither contains it. */
+    const KEY_SEP = '|';
+
+    /* The prose an author owns, per kind, in the order they would write it.
+       Everything absent from this table is absent on purpose: names belong
+       to the rename sheet, and measured fields (a realm's territory share, a
+       place of power's coordinates and terrain `kind`) are findings, not
+       descriptions -- offering a box over one would invite an author to
+       contradict their own map and call it canon. */
+    const FIELDS = Object.freeze({
+      realms: Object.freeze([
+        { key: 'government_desc', label: 'How it governs', lines: 3 },
+        { key: 'motto', label: 'Motto', lines: 2 },
+        { key: 'strategic_strength', label: 'Strength', lines: 3 },
+        { key: 'strategic_vulnerability', label: 'Weakness', lines: 3 },
+        { key: 'ruler.name', label: 'Ruler', lines: 1 },
+        { key: 'ruler.title', label: 'Ruler’s title', lines: 1 },
+        { key: 'ruler.personality', label: 'Ruler’s character', lines: 2 },
+        { key: 'ruler.secret_motive', label: 'Ruler’s secret', lines: 2 },
+      ]),
+      cultures: Object.freeze([
+        { key: 'demonym', label: 'What one of them is called', lines: 1 },
+        { key: 'archetype', label: 'In a phrase', lines: 1 },
+        { key: 'philosophy', label: 'What they believe', lines: 4 },
+        { key: 'architecture', label: 'What they build', lines: 3 },
+        { key: 'attire', label: 'What they wear', lines: 3 },
+        { key: 'diet', label: 'What they eat', lines: 3 },
+        { key: 'military', label: 'How they fight', lines: 3 },
+        { key: 'burial', label: 'How they bury their dead', lines: 3 },
+        { key: 'taboos', label: 'What they will not do', lines: 3 },
+      ]),
+      religions: Object.freeze([
+        { key: 'primary_doctrine', label: 'Doctrine', lines: 4 },
+        { key: 'commandment', label: 'Its commandment', lines: 2 },
+        { key: 'domain', label: 'Domain', lines: 1 },
+        { key: 'clergy_title', label: 'What its clergy are called', lines: 1 },
+        { key: 'holy_symbol', label: 'Holy symbol', lines: 2 },
+        { key: 'sacred_site', label: 'Sacred site', lines: 1 },
+      ]),
+      places_of_power: Object.freeze([
+        { key: 'origin_legend', label: 'How it came to be', lines: 4 },
+        { key: 'supernatural_phenomenon', label: 'What happens there', lines: 4 },
+        { key: 'rumored_relic', label: 'What is said to lie there', lines: 3 },
+      ]),
+    });
+
+    /* Kind order and wording. Realms first because that is where an author
+       with their own codex starts. */
+    const KINDS = Object.freeze(['realms', 'cultures', 'religions',
+                                 'places_of_power']);
+
+    const KIND_LABELS = Object.freeze({
+      realms: 'Realms', cultures: 'Cultures', religions: 'Faiths',
+      places_of_power: 'Places of power',
+    });
+
+    /* What the world says about a field it wrote itself, in the author's
+       words rather than the schema's. `unset` is the interesting one: it is
+       not missing data, it is a question left open. */
+    const STATUS_LABELS = Object.freeze({
+      unset: 'blank', generated: 'generated',
+      generated_suggestion: 'suggested', measured: 'measured',
+      author: 'yours', author_intent: 'yours',
+    });
+
+    function kindLabel(kind) {
+      return KIND_LABELS[kind] || String(kind || 'Other');
+    }
+
+    /* The decisions this sheet makes, as plain functions of their inputs, so
+       they can be checked without standing a DOM up around them. */
+
+    /** Read a possibly nested field (`ruler.name`) as the text in its box. */
+    function valueAt(entity, key) {
+      let at = entity;
+      for (const step of String(key || '').split('.')) {
+        if (at === null || typeof at !== 'object') return '';
+        at = at[step];
+      }
+      return at === null || at === undefined ? '' : String(at);
+    }
+
+    /** What the world says about where a field's text came from. */
+    function statusAt(entity, key) {
+      const path = String(key || '').split('.');
+      const leaf = path.pop();
+      let at = entity;
+      for (const step of path) {
+        if (at === null || typeof at !== 'object') return 'unset';
+        at = at[step];
+      }
+      const status = at && at.field_status && at.field_status[leaf];
+      return String(status || 'unset');
+    }
+
+    /** The key a lore entry is overridden by: its id, or failing that its
+        name. Ids are stable across renames, which matters when an author
+        renames something and describes it in the same sitting. */
+    function entityKey(entry) {
+      return String(entry?.id || entry?.name || '');
+    }
+
+    function fieldKey(bucket, id, key) {
+      return [bucket, id, key].join(KEY_SEP);
+    }
+
+    function parseKey(value) {
+      const parts = String(value || '').split(KEY_SEP);
+      if (parts.length !== 3) return null;
+      const [bucket, id, key] = parts;
+      if (!bucket || !id || !key) return null;
+      return { bucket, id, key };
+    }
+
+    /** The cards a filter, a search and the blanks toggle leave, in lore
+        order, each carrying the fields it is allowed to offer. */
+    function entities(lore, { kind = 'all', query = '', blanksOnly = false } = {}) {
+      const needle = String(query || '').trim().toLowerCase();
+      const out = [];
+      for (const bucket of KINDS) {
+        if (kind !== 'all' && kind !== bucket) continue;
+        const rows = Array.isArray(lore?.[bucket]) ? lore[bucket] : [];
+        for (const entry of rows) {
+          const id = entityKey(entry);
+          if (!id) continue;
+          const name = String(entry.name || id);
+          if (needle && !`${name} ${kindLabel(bucket)} ${id} `
+            .toLowerCase().includes(needle)) continue;
+          const fields = FIELDS[bucket]
+            .map(field => ({
+              ...field,
+              id: fieldKey(bucket, id, field.key),
+              value: valueAt(entry, field.key),
+              status: statusAt(entry, field.key),
+            }))
+            .filter(field => !blanksOnly || !field.value);
+          if (!fields.length) continue;
+          out.push({ bucket, id, name, fields,
+                     /* The generator asks faith questions in prose; they are
+                        the best prompt an author could be given, so the card
+                        carries the question it is the answer to. */
+                     question: String(entry.author_question || '') });
+        }
+      }
+      return out;
+    }
+
+    /** How many describable entries each kind has. */
+    function tally(lore) {
+      const counts = new Map();
+      for (const bucket of KINDS) {
+        const rows = Array.isArray(lore?.[bucket]) ? lore[bucket] : [];
+        const n = rows.filter(entry => entityKey(entry)).length;
+        if (n) counts.set(bucket, n);
+      }
+      return counts;
+    }
+
+    /** How many fields the world has left blank -- the size of the invitation. */
+    function blanks(lore) {
+      return entities(lore, { blanksOnly: true })
+        .reduce((sum, entry) => sum + entry.fields.length, 0);
+    }
+
+    /** Whether typing `value` over a field is a change worth sending.
+
+        Unlike a name, a description may legitimately be cleared: an author
+        who disagrees with a generated motto should be able to delete it
+        rather than being made to replace it with something. So emptying a
+        filled field counts, and typing nothing into an empty one does not. */
+    function isEdit(current, value) {
+      return String(value ?? '') !== String(current ?? '');
+    }
+
+    /** Edits as the nested patch the canon engine merges, nesting dotted
+        fields (`ruler.name`) the way the engine reads them. */
+    function plan(edits) {
+      const patch = {};
+      for (const [key, value] of edits || []) {
+        const parsed = parseKey(key);
+        if (!parsed) continue;
+        const bucket = patch[parsed.bucket] || (patch[parsed.bucket] = {});
+        const entry = bucket[parsed.id] || (bucket[parsed.id] = {});
+        const path = parsed.key.split('.');
+        const leaf = path.pop();
+        let at = entry;
+        for (const step of path) {
+          if (!at[step] || typeof at[step] !== 'object') at[step] = {};
+          at = at[step];
+        }
+        at[leaf] = String(value ?? '');
+      }
+      return patch;
+    }
+
+    /** The patch folded into the overrides document already on the server,
+        so saving a description never erases a rename, a note or another
+        entity's prose that this sheet was not even showing. */
+    function merge(current, patch) {
+      const out = { ...(current || {}) };
+      for (const [bucket, entries] of Object.entries(patch || {})) {
+        const kept = { ...(out[bucket] || {}) };
+        for (const [id, fields] of Object.entries(entries)) {
+          const before = kept[id];
+          const after = { ...(before && typeof before === 'object' ? before : {}) };
+          for (const [field, value] of Object.entries(fields)) {
+            after[field] = value && typeof value === 'object' && !Array.isArray(value)
+              ? { ...(after[field] && typeof after[field] === 'object'
+                      ? after[field] : {}), ...value }
+              : value;
+          }
+          kept[id] = after;
+        }
+        out[bucket] = kept;
+      }
+      return out;
+    }
+
+    function create(context = {}) {
+      const doc = context.document || {};
+      const state = context.state || {};
+      const escapeHtml = context.escapeHtml || (value => String(value ?? ''));
+      const request = context.fetch || ((...args) => fetch(...args));
+      const announce = context.announceInteraction || (() => {});
+      const listeners = [];
+      /* Only what the author actually changed, keyed by bucket|id|field. */
+      const edits = new Map();
+      let filterKind = 'all';
+      let query = '';
+      let blanksOnly = false;
+      let busy = false;
+      let initialized = false;
+
+      function listen(target, type, handler) {
+        if (!target?.addEventListener) return;
+        target.addEventListener(type, handler);
+        listeners.push({ target, type, handler });
+      }
+
+      function host() {
+        return context.host?.() || doc.getElementById?.('dossier-content') || null;
+      }
+
+      function lore() {
+        return state.activeWorldData?.lore || null;
+      }
+
+      function cards() {
+        return entities(lore(), { kind: filterKind, query, blanksOnly });
+      }
+
+      function fieldHtml(entry, field) {
+        const pending = edits.has(field.id) ? edits.get(field.id) : field.value;
+        const changed = isEdit(field.value, pending);
+        const status = STATUS_LABELS[field.status] || field.status;
+        const single = field.lines <= 1;
+        const control = single
+          ? `<input type="text" value="${escapeHtml(pending)}"
+                    data-describe-field="${escapeHtml(field.id)}"
+                    aria-label="${escapeHtml(field.label)} for ${escapeHtml(entry.name)}">`
+          : `<textarea rows="${field.lines}"
+                       data-describe-field="${escapeHtml(field.id)}"
+                       aria-label="${escapeHtml(field.label)} for ${escapeHtml(entry.name)}"
+                       >${escapeHtml(pending)}</textarea>`;
+        return `<div class="bulk-describe-field${changed ? ' is-changed' : ''}${
+          field.value ? '' : ' is-blank'}" data-describe-row="${escapeHtml(field.id)}">
+          <label>
+            <span class="bulk-describe-label">${escapeHtml(field.label)}</span>
+            <span class="bulk-describe-status" data-status="${escapeHtml(field.status)}"
+              >${escapeHtml(status)}</span>
+            ${control}
+          </label>
+        </div>`;
+      }
+
+      function cardHtml(entry) {
+        return `<section class="bulk-describe-card" data-describe-entity="${
+          escapeHtml(entry.bucket + KEY_SEP + entry.id)}">
+          <header>
+            <h2>${escapeHtml(entry.name)}</h2>
+            <span class="bulk-describe-kind">${escapeHtml(kindLabel(entry.bucket))}</span>
+          </header>
+          ${entry.question
+            ? `<p class="bulk-describe-question">${escapeHtml(entry.question)}</p>` : ''}
+          <div class="bulk-describe-fields">${
+            entry.fields.map(field => fieldHtml(entry, field)).join('')}</div>
+        </section>`;
+      }
+
+      function render() {
+        const target = host();
+        if (!target) return;
+        const world = lore();
+        const byKind = tally(world);
+        if (!byKind.size) {
+          target.innerHTML = '<div class="empty-state"><p>Open a world with '
+            + 'lore in it to describe its realms, cultures, faiths and places '
+            + 'of power on one sheet.</p></div>';
+          return;
+        }
+        const shown = cards();
+        const open = blanks(world);
+        const changed = edits.size;
+        const options = ['all', ...byKind.keys()];
+        target.innerHTML = `
+          <div class="bulk-describe" data-bulk-describe>
+            <h1>Describe everything</h1>
+            <p class="bulk-describe-intro">The prose of this world in one place:
+              every realm, culture, faith and place of power, with the fields
+              the world wrote and the ones it deliberately left for you. Type
+              over any of it and apply together — each line is recorded against
+              its own entry, so regenerating the world cannot take it back.
+              ${open ? `<strong>${open} field${open === 1 ? ' is' : 's are'} still
+              blank</strong> — those are questions the world left open, not
+              missing data.` : 'Nothing is left blank.'}</p>
+            <div class="bulk-describe-bar">
+              <label class="bulk-describe-filter">
+                <span>Show</span>
+                <select data-describe-filter>${options.map(kind => `
+                  <option value="${escapeHtml(kind)}"${kind === filterKind ? ' selected' : ''}>${
+                    kind === 'all'
+                      ? 'Everything'
+                      : `${escapeHtml(kindLabel(kind))} (${byKind.get(kind)})`}</option>`).join('')}
+                </select>
+              </label>
+              <label class="bulk-describe-search">
+                <span>Find</span>
+                <input type="search" data-describe-search value="${escapeHtml(query)}"
+                       placeholder="a name, or part of one" spellcheck="false">
+              </label>
+              <label class="bulk-describe-blanks">
+                <input type="checkbox" data-describe-blanks${blanksOnly ? ' checked' : ''}>
+                <span>Only what is blank</span>
+              </label>
+              <span class="bulk-describe-count" role="status" aria-live="polite">${
+                changed ? `${changed} field${changed === 1 ? '' : 's'} changed`
+                        : 'No changes yet'}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-describe-revert
+                      ${changed ? '' : 'disabled'}>Undo all</button>
+              <button type="button" class="btn btn-primary btn-sm" data-describe-apply
+                      ${changed && !busy ? '' : 'disabled'}>${
+                busy ? 'Applying…'
+                     : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes')}</button>
+            </div>
+            <div class="bulk-describe-cards">${
+              shown.slice(0, CARD_LIMIT).map(cardHtml).join('')}</div>
+            ${shown.length > CARD_LIMIT ? `<p class="bulk-describe-overflow">Showing
+              ${CARD_LIMIT} of ${shown.length}. Narrow it with the filter or the
+              search to reach the rest; anything you have already changed is
+              kept.</p>` : ''}
+            ${shown.length ? '' : `<p class="bulk-describe-overflow">Nothing
+              matches that${blanksOnly ? ' — try turning off “Only what is blank”' : ''}.</p>`}
+          </div>`;
+      }
+
+      /* Only the bar, so a repaint never takes the cursor out of the
+         paragraph the author is in the middle of writing. */
+      function syncBar() {
+        const target = host();
+        const count = target?.querySelector?.('.bulk-describe-count');
+        const apply = target?.querySelector?.('[data-describe-apply]');
+        const revert = target?.querySelector?.('[data-describe-revert]');
+        const changed = edits.size;
+        if (count) {
+          count.textContent = changed
+            ? `${changed} field${changed === 1 ? '' : 's'} changed` : 'No changes yet';
+        }
+        if (apply) {
+          apply.disabled = !changed || busy;
+          apply.textContent = busy ? 'Applying…'
+            : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes');
+        }
+        if (revert) revert.disabled = !changed;
+      }
+
+      /* The value the card was rendered from, found again without a repaint. */
+      function currentValue(id) {
+        const parsed = parseKey(id);
+        if (!parsed) return '';
+        const rows = lore()?.[parsed.bucket];
+        const entry = Array.isArray(rows)
+          ? rows.find(row => entityKey(row) === parsed.id) : null;
+        return entry ? valueAt(entry, parsed.key) : '';
+      }
+
+      function onInput(event) {
+        const box = event.target?.closest?.('[data-describe-field]');
+        if (box) {
+          const id = box.dataset.describeField;
+          const value = String(box.value ?? '');
+          if (isEdit(currentValue(id), value)) edits.set(id, value);
+          else edits.delete(id);
+          const row = box.closest('[data-describe-row]');
+          row?.classList?.toggle('is-changed', edits.has(id));
+          syncBar();
+          return;
+        }
+        const search = event.target?.closest?.('[data-describe-search]');
+        if (search) { query = String(search.value || ''); render(); focusSearch(); }
+      }
+
+      function focusSearch() {
+        const search = host()?.querySelector?.('[data-describe-search]');
+        if (!search) return;
+        search.focus();
+        const end = search.value.length;
+        search.setSelectionRange?.(end, end);
+      }
+
+      function onChange(event) {
+        const filter = event.target?.closest?.('[data-describe-filter]');
+        if (filter) { filterKind = String(filter.value || 'all'); render(); return; }
+        const only = event.target?.closest?.('[data-describe-blanks]');
+        if (only) { blanksOnly = Boolean(only.checked); render(); }
+      }
+
+      /* One save, folded into what the server already holds. The route takes
+         the whole overrides document, so sending only what this sheet knows
+         about would erase every rename and note beside it -- read first,
+         merge, then write. */
+      async function apply() {
+        if (busy || !edits.size || !state.activeWorldId) return false;
+        const worldId = state.activeWorldId;
+        const endpoint = `/api/worlds/${encodeURIComponent(worldId)}/lore_overrides`;
+        const count = edits.size;
+        busy = true;
+        syncBar();
+        try {
+          const read = await request(endpoint);
+          const held = await read.json();
+          if (!read.ok) {
+            throw new Error(held.error || 'the canon edits could not be read');
+          }
+          const overrides = merge(held.overrides || {}, plan(edits));
+          const response = await request(endpoint, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ overrides }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || 'the descriptions were not saved');
+          }
+          if (state.activeWorldId === worldId) {
+            state.loreOverrides = result.overrides || overrides;
+            edits.clear();
+          }
+          await context.refreshWorldData?.();
+          announce('completed',
+                   `${count} description${count === 1 ? '' : 's'} applied`,
+                   'Each one is recorded against its own entry, so a later '
+                   + 'regeneration keeps it.');
+        } catch (error) {
+          announce('failed', 'Those descriptions were not saved', error.message,
+                   'Nothing was changed; what you wrote is still in the boxes.');
+        } finally {
+          busy = false;
+          render();
+        }
+        return true;
+      }
+
+      function revert() {
+        if (!edits.size) return;
+        edits.clear();
+        render();
+      }
+
+      function onClick(event) {
+        if (event.target?.closest?.('[data-describe-apply]')) { apply(); return; }
+        if (event.target?.closest?.('[data-describe-revert]')) revert();
+      }
+
+      function init() {
+        if (initialized) return controller;
+        initialized = true;
+        const target = host();
+        listen(target, 'input', onInput);
+        listen(target, 'change', onChange);
+        listen(target, 'click', onClick);
+        return controller;
+      }
+
+      function dispose() {
+        for (const entry of listeners.splice(0)) {
+          entry.target.removeEventListener?.(entry.type, entry.handler);
+        }
+        edits.clear();
+        initialized = false;
+      }
+
+      const controller = Object.freeze({
+        init, dispose, render, apply, revert,
+        pendingCount: () => edits.size,
+        isInitialized: () => initialized,
+      });
+      return controller;
+    }
+
+    return { create, entities, tally, blanks, plan, merge, isEdit, valueAt,
+             statusAt, entityKey, fieldKey, parseKey, kindLabel,
+             CARD_LIMIT, FIELDS, KINDS, KIND_LABELS, STATUS_LABELS };
+  }));

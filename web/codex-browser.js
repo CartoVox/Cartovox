@@ -294,6 +294,10 @@
         context.renderBulkRename?.();
         return;
       }
+      if (view === 'descriptions') {
+        context.renderBulkDescribe?.();
+        return;
+      }
       if (!lore && !dossier) {
         elements.dossierContent.innerHTML = `
           <div class="empty-state">

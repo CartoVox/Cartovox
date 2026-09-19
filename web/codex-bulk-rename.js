@@ -194,7 +194,7 @@
                       ${changed ? '' : 'disabled'}>Undo all</button>
               <button type="button" class="btn btn-primary btn-sm" data-rename-apply
                       ${changed && !busy ? '' : 'disabled'}>${
-                busy ? 'Applying…' : `Apply ${changed || ''} change${changed === 1 ? '' : 's'}`.trim()}</button>
+                busy ? 'Applying…' : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes')}</button>
             </div>
             <table class="bulk-rename-table">
               <thead><tr><th>Kind</th><th>Name</th><th></th><th>Meaning</th></tr></thead>
@@ -252,7 +252,7 @@
         if (apply) {
           apply.disabled = !changed || busy;
           apply.textContent = busy ? 'Applying…'
-            : `Apply ${changed || ''} change${changed === 1 ? '' : 's'}`.trim();
+            : (changed ? `Apply ${changed} change${changed === 1 ? '' : 's'}` : 'Apply changes');
         }
         if (revert) revert.disabled = !changed;
       }
