@@ -201,9 +201,13 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     assert "scripts/verify_installer.py --portable" in portable_script
     # The release-dependency review policy lives in the installing reference,
     # which is where install and build detail moved when the README was cut
-    # back to a product front door. The user-facing half of the same promise
-    # stays in the README: CartoVox reports updates and never applies one itself.
+    # back to a product front door.
     installing = (root / "docs/reference/installing.md").read_text()
     assert "never updated silently" in installing
     assert "urgent security fix" in installing
-    assert "never silently replaces itself" in readme
+    # The user-facing half of the same promise stays in the README. It used to
+    # be that CartoVox reported updates and never applied one itself; retiring
+    # the poll made it stronger rather than weaker, so what is pinned is the
+    # stronger claim -- the application reaches the network for nothing at all.
+    assert "no network request of its own" in readme
+    assert "does not check for" in readme

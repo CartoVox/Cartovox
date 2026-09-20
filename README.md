@@ -49,10 +49,10 @@ owner sends one key to each invited tester, and the key is personal to you.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-0.8.3-macOS-arm64.dmg` |
-| Windows x64 | `CartoVox-0.8.3-Windows-Setup.exe` |
-| Debian / Ubuntu x64 | `CartoVox-0.8.3-Linux-x64.deb` |
-| Other glibc 2.28 x86-64 | `CartoVox-0.8.3-Linux-x64-glibc2.28-portable.tar.gz` |
+| macOS (Apple Silicon) | `CartoVox-0.9.0-macOS-arm64.dmg` |
+| Windows x64 | `CartoVox-0.9.0-Windows-Setup.exe` |
+| Debian / Ubuntu x64 | `CartoVox-0.9.0-Linux-x64.deb` |
+| Other glibc 2.28 x86-64 | `CartoVox-0.9.0-Linux-x64-glibc2.28-portable.tar.gz` |
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release

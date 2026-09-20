@@ -2,7 +2,7 @@
 
 import re
 
-APP_VERSION = "0.8.3"
+APP_VERSION = "0.9.0"
 APP_DISPLAY_NAME = "CartoVox"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 

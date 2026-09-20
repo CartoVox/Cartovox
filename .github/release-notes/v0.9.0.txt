@@ -1,0 +1,666 @@
+CartoVox 0.9.0 — The sheet on the desk
+
+0.9.0 is everything implemented after 0.8.3. It was planned as 0.8.4 and
+outgrew the number: the whole interface has been restated, the map became
+something you draw on and describe rather than only look at, and every name
+and every description in a world can now be written on one sheet.
+
+
+## The interface, restated as a survey sheet
+
+- **CartoVox stopped looking like a dark dashboard.** Testers said so plainly,
+  and they were right: the plates it draws already had a cartographic voice
+  and the chrome around them did not. The whole interface is now in the
+  language of a real survey sheet — a thumb-index rail, a title block with one
+  sliding brass rule, each workspace a sheet on a desk, floating map cards as
+  dark instruments with a brass top edge, chips as stamps, action cards as
+  ruled indexes, and every measured number set as a tabular figure.
+- **New type, bundled.** Archivo and DM Mono ship under the OFL beside
+  Newsreader. Inter is gone from every packaging list, hash table and licence
+  notice.
+- **Square everywhere.** 205 literal corner radii were flattened to the same
+  geometry, and the light theme was rebuilt as a daylight desk rather than an
+  inverted dark one.
+
+
+## The map is the page
+
+- **The World workspace is map-first.** The rendered map is the page. A
+  two-segment pill — World, Maps — sits at the top left, directly above the
+  drawer it opens. Everything that acts on the map lives in the bottom dock:
+  its **Tools** menu opens the full grid of inspectors, labs and workbenches,
+  its **View** menu holds the map aids, and **Focus map** stands beside
+  Fullscreen.
+- **The furniture got out of the way.** The colour scale is one thin line above
+  the coordinate line at the bottom left; the planet floats at the top right as
+  its own card and can be put away. Drawers stop above the key instead of
+  covering it, and dock popovers open clear of the dock's own resolution line.
+- **Create and Write are sheets too.** Create is one strip above a folding
+  brief, with the doors into the map in the stage itself rather than in a
+  separate panel. Write is one strip above the page, with More and Book menus
+  and a single panel switch.
+- **Compact widths keep the instruments.** The pill, the key and the dock
+  survive on a phone, with sheets and popovers positioned from clearances the
+  dock publishes rather than from guesses.
+
+
+## Draw a shape, and say what belongs there
+
+An author asked for this almost exactly: *"it would be really neat to be able
+to draw a circle or square on the map and then sort of describe what needs to
+go there … if I put a circle to the north of a town and said that there needs
+to be a cave system there, or put a circle on one of my islands and say that
+it's volcanic."*
+
+- **A shape with a sentence attached now does something.** A description naming
+  something CartoVox can place gets it placed: a named region on the map, a
+  page in the codex, an entry in the gazetteer, carrying your own words as its
+  lore. Where the words describe ground rather than a landmark — *volcanic*,
+  *highlands*, *sunken* — the ground moves, through the same sculpt records a
+  hand edit would have written.
+- **It says what it did not understand.** Words it acted on are listed; words
+  it read and could not place are reported back rather than silently dropped,
+  so a brief never fails quietly.
+
+
+## Sculpting with your hands
+
+- **Paint terrain instead of stamping it.** A stroke is a row of ordinary
+  nudges, spaced on the ground rather than on the screen, so the same gesture
+  means the same thing at any zoom.
+- **Size a brush by pressing and dragging on the map**, and draw a mountain
+  range peak by peak — a trail of clicked summits is kept as one range rather
+  than as unrelated dots.
+- **The places you put on the map stay put.** Cities and borders you draw now
+  hold their positions against the world's own, instead of being displaced by
+  the generator's next pass.
+
+
+## Every name, and every description, on one sheet
+
+- **Rename anything in the world from one place.** Every named thing — realms,
+  cultures, faiths, places of power, settlements — on a single editable sheet.
+- **And describe it.** The generator leaves prose blank rather than inventing
+  it, and a typical world ships with **about 107 empty fields**: every
+  culture's diet, burials and taboos, every ruler's character and secret, most
+  of every faith. Those are questions left open, not missing data, and the
+  sheet says so and can show you only those.
+- **Before this, two fields out of twenty-six were reachable** — a realm's
+  motto and its ruler's name, one realm at a time. The canon engine had always
+  merged per-entity overrides; nothing wrote them.
+- **Cities and towns can be described too**, and what you write is read back
+  everywhere they are read: the dossier, the vault and search.
+- **Measured findings are left alone.** A place of power's kind is read off the
+  simulation, so the sheet does not offer to edit it.
+
+
+## Cities drawn as streets, blocks and lots
+
+- **A settlement is planned from its street graph outward.** Blocks are cut
+  from the streets, lots from the blocks, and buildings placed in the lots —
+  instead of rectangles scattered across a footprint.
+
+
+## The maps you already have, read as maps
+
+- **Azgaar exports and GeoTIFFs are read as what they are**, rather than as
+  anonymous images.
+- **Land can be raised from a shapefile.**
+- **An imported map's plates are fitted to the coastline it brought.** Plate
+  boundaries used to cut across the land you supplied; measured against a real
+  import, boundary-on-land fell from **40% to 4.1%**.
+- **Imported terrain stops reading as ice.** Heights were being scaled so that
+  far too much of the world sat above 2,000 m; a round-trip of a saved world's
+  own elevation now lands where it started.
+- **You can type your map's own measurements** instead of accepting a guess,
+  and Import and Draw are one door, because they were always one room.
+
+
+## Writing
+
+- **Readability and passive voice are scored per chapter and per book.**
+- **The Write column has its doors back**, and a book brings its chapters with
+  it.
+- **The page has a status bar**, opens at the first line, and the trash can be
+  emptied.
+- **Zoom widens the page**, rather than only enlarging the letters.
+
+
+## CartoVox makes no network request of its own
+
+- **The update check is gone.** It polled a public repository once a day; that
+  repository has been retired, so the check could only ever fail — on every
+  launch of every installed copy. The poll, the installer download it fed and
+  the notification banner are all removed, and **App settings → Updates &
+  support** says where builds are announced instead.
+- **The only address the application opens is the loopback dashboard it starts
+  itself.** Retiring the poll also removed the last thing that imported a
+  certificate bundle, so that is no longer shipped either.
+
+
+## Every installer is opened before anyone is given it
+
+- **Each artifact is now verified on the machine that built it.** The disk
+  image and the app bundle's signature on macOS; a silent install, the
+  installed tree and then the uninstaller on Windows; package metadata, the
+  pinned CPython, the menu entry and Qt's XCB plugin on Linux. In every case
+  the installed copy — not the build tree — is started and driven through real
+  routes, and on the two artifacts a person installs, the world library it
+  wrote has to still be there afterwards. **Removing CartoVox must not remove
+  an author's worlds**, and on Windows that is now proven by running the
+  uninstaller rather than by reading it.
+- **The payload check is byte-for-byte** against the checkout, so any dropped
+  asset fails — not only the ones somebody remembered to list.
+
+
+## Your map's own rivers, in the world built on it
+
+- **A river drawn on the map you bring in is now a river.** Until now it was a
+  fjord: the coastline detector sees blue, calls it water, and the line became
+  a sea-level inlet slicing your continent. On a measured test sheet **94% of
+  the drawn river read as ocean**, and not one cell of it reached the
+  simulation as a river.
+- **Rivers and lakes are told apart by width**, which is how a reader tells
+  them apart: a lake or a sea is wide, a river is narrow wherever you cut
+  across it. Each river is filled back into your coastline as ground, thinned
+  to its centreline, and carried beside the world as a river. Your lakes stay
+  lakes and your ocean stays the ocean.
+- **You choose whose rivers the world gets.** *Keep the rivers I drew* cuts
+  each one into the surface as a strictly descending channel, so the ground
+  the hydrology solves has one lowest path and it is your line — the solver is
+  not overruled, it routes water downhill exactly as before. On a generated
+  world from a hand-drawn test map, **9 of 9 rivers were followed, 89% of
+  their drawn cells**, with a mean cut of 96 m.
+- ***Let CartoVox put the rivers*** takes your lines out of the coastline just
+  the same, so your continent is still whole, and then leaves where the water
+  runs to the terrain, rainfall and slope the simulation solves. The same map
+  built that way came out with its own rivers falling on **8 of your 9 lines**
+  anyway, because the coastline you drew is most of what decides where water
+  goes. The world reports that as a measurement, never as a promise.
+- A third answer, ***they are not rivers***, keeps the blue as water — right
+  for a sheet whose narrow blue is straits and fjords. It is the only one of
+  the three that leaves an inlet cut into your land, which is why it is not
+  the default.
+- The reading is shown over your map in blue with a count, and the world says
+  in plain words which of the three it was built with.
+- **The blank canvas offers the same choice**, beside the River tool: *keep
+  the ones I draw* or *let CartoVox put them*. There is no third answer there,
+  because a stroke drawn with the river tool is a river. It changes the ground
+  and not just the export — the canvas carves a valley along each drawn river,
+  and hands the rivers over means it stops, so the surface you send is the
+  surface you sculpted. Your lines stay on screen and travel with the drawing
+  either way, and switching back and forth returns exactly the ground you
+  started with. A drawing and an imported map in one world may answer
+  differently; each river says which it was.
+- **A river may cut a valley through a mountain; it may not delete it.** The
+  depth bound covered the channel but not the ground beside it, so a peak
+  standing next to a forced river was sheared to bank level whatever it cost —
+  3.85 km on a measured world. Both are bounded now, at 400 m, with no loss of
+  follow-through.
+
+## Turn world: a map tool for moving the meridian
+
+- **A new tool under Tools on the map: Turn world.** With it on, dragging
+  sideways moves the meridian the sheet is cut at, on and on in both
+  directions, so a continent split across the left and right edges can be
+  brought to the middle. A world map is a cylinder cut open somewhere, and
+  until now where it was cut was final.
+- **It is off until you ask for it, and a map still opens panning and
+  zooming.** A drag pans; a scroll zooms; nothing is reprojected. Turning is a
+  mode you enter, because a drag that quietly reprojected every marker, route
+  and graticule on the map made ordinary panning feel like the map was
+  fighting back.
+- **An equirectangular sheet turns without asking the server at all**: its
+  left and right edges are the same meridian, so the picture is tiled, and
+  fifteen full turns of the cylinder land exactly back where they started.
+  Shaped sheets — Equal Earth, Robinson, Mollweide — cannot be tiled, so they
+  are redrawn once, when you let go, rather than on a timer while you are
+  still dragging.
+- **Everything on the map turns with it.** Markers, routes, the graticule, the
+  hover reading and cell inspection all ask one module where a degree lands on
+  the sheet, and that module now knows the turn, so none of them had to learn
+  about it separately. The overlays are re-projected at most once a frame, and
+  a turn no longer asks for a denser sheet it has no use for — it changes
+  neither the zoom nor the size of the viewport, which are the only two things
+  map detail is chosen from.
+- Switching the tool off keeps whatever orientation you chose; snapping back
+  would make the tool pointless. **1:1** is the way home.
+- **Only the maps that can carry a turn are offered it**: terrain and
+  geology, climate and seasons, water and atmosphere, life and settlement.
+  An atlas plate, a cartography style and a finished projection product each
+  carry a frame, a border and lettering laid out for the meridian they open
+  at, and re-drawing one about another tears all of that off. Within the four
+  groups the same rule excludes the sheets that are several pictures on one
+  plate — the four globes, the seasonal panels, the legend key — and the
+  framed plates whose borders were the visible casualty. On anything else the
+  tool is greyed out and says why.
+- **Choosing a different projection no longer moves the map.** The meridian a
+  sheet is opened at is part of the view now, so it resets with the zoom and
+  the pan every time a sheet is shown. It used to survive, and only halfway:
+  on any projection the browser cannot tile, the new lens arrived at its own
+  meridian while the markers, routes and graticule stayed at the old one —
+  measured at seventy-nine degrees apart. A sheet already drawn at the right
+  meridian is also no longer fetched again for ever.
+
+## Deciding how much of a planet your map is
+
+- **Say what share of the planet your continent covers, and CartoVox sizes the
+  map to match.** The import panel asked only how wide your sheet should be —
+  a number in the world's units that answers a different question from the one
+  authors actually have. Type *4%* and it solves for the width that reaches it,
+  measured on the sphere, so ground near the poles does not count for more than
+  it is.
+- **Trim the ocean you painted around your own coast.** An imported sheet is
+  usually a continent adrift in its author's sea, and the width control was
+  resizing both: at 66% of the world's width, a sheet that is 85% water put a
+  continent on the planet barely a fifth as big as the number suggested. The
+  new control keeps anything from the whole sheet down to a crop tight at the
+  coastline, and the same test map goes from 11.5% of the planet to 34.7%
+  without a pixel of the coast moving.
+- **The width control no longer has a dead top end.** A sheet taller than 2:1
+  runs out of canvas height before it runs out of width, and every extra
+  percent past that point was quietly scaled straight back off — the slider
+  moved and the world did not change. It now stops where the poles do, and says
+  why. The panel also reports the full range of shares a given map can reach,
+  and says so plainly when you ask for one it cannot.
+- **The placement sliders are visible again.** Their rail was painted on the
+  input's own background, which a later stylesheet cleared along with every
+  other field in the panel; what was left was two loose dots on an empty panel.
+  The rail is now drawn on the slider's track, at full width, with the filled
+  part showing the value.
+
+## A world sheet reads as a world, not as one continent
+
+- **A map with ice at the poles reads its ocean as ocean again.** The coastline
+  reader learned which colours were sea from the colours crowding the border of
+  the picture. On a whole-world sheet those are the ice caps — the one blue the
+  sea never paints — so the ice was read as the water, the ocean became land,
+  and a planet a quarter covered in continents came back as **80% land in three
+  landmasses**, both in the Draw-your-world coastline preview and in the import
+  review. The sea is now learned from the body of water itself: the blue that
+  reaches an edge of the sheet, wherever it sits in the frame.
+- The reported map now reads **26% land in 66 landmasses**, and the import
+  review reports a third of a planet rather than 94.66% of one. Four saved worlds, read
+  back from renders of themselves, agree with the land they were made from
+  **72–91%** where they used to agree 27–41%.
+- **An island painted close to the colour of the sea keeps its coast.** The
+  reader stretched its idea of "this map's water" to cover every blue the sea
+  happened to touch — including the blue-green land it was being asked to draw
+  a coast around, which then vanished into the water whole, sometimes at twice
+  the distance in hue it was meant to tolerate. It now learns that range from
+  the colours it identified as sea, and a colour the sea merely encloses,
+  never reaching the edge of the sheet itself, is no longer taken for more sea.
+  A stylised island that used to disappear survives from about 12° of hue away
+  from the water instead of 40°. Closer than that, land and shallows are the
+  same colour to any reading, and **Water tolerance** now moves that line: at
+  its default the blue-green island is land, and pushing it past about 60 folds
+  those shallows into the water deliberately.
+- **A tinted country drawn out to the coast stays on the map.** A pale fill
+  shares the sea's hue and touches the sea, so nothing about where it sits
+  tells them apart — and the reader would take the whole province for more
+  ocean, coastline and all. How washed out a colour may be and still count as
+  water is now measured against the water the map actually paints, rather than
+  taken as a fixed fraction of it, which reached all the way down to a tint.
+  Shallows and depth bands, which are a little paler than the water beside
+  them, are untouched: across eight maps rendered from saved worlds the coasts
+  move by at most a tenth of a percent.
+- **A map with no coast on it is no longer read inside out.** The same
+  assumption ran the other way on a landlocked sheet — a kingdom with a lake, a
+  river basin, anything whose water never touches the edge of the picture. The
+  page was taken for the ocean and the lake became the only land on it. Where
+  the colour at the edge could not be water and the sheet carries blue
+  somewhere, that blue is now the water and the page is land. A parchment sheet
+  with one lake goes from **3% land to 97%**, and one with rivers and no lake
+  from 2% to 98%. A slate or blue-green margin still outranks an inland blue
+  mark, so a sea drawn in those colours keeps its coast, and the panel says
+  which way it read the sheet.
+
+## Maps of a region, not only of a planet
+
+- **Render Studio can now draw a window instead of the whole world.** Give it a
+  north, south, west and east, and you get a sheet of that ground — with its
+  own shape, its own scale, its own rivers and its own georeferencing.
+- Until now every sheet was the entire planet. The showcase brief called
+  "coastal region" rendered all of it at 1,024 pixels, with the word "region"
+  doing work the renderer could not do.
+- A window takes its own aspect: a sixteen-degree square is drawn square rather
+  than letterboxed into a world's 2:1.
+- Opened in QGIS a regional sheet lands on its own window. The ESRI world file
+  beside each layer carries the window's degrees, not the planet's.
+- **Relief depth finally has somewhere to show.** Cast shadows and sky openness
+  change 0.5% of land on a whole-world sheet and 22.5% at regional scale — the
+  escarpment finally throws a shadow across the ground below it.
+- Every existing whole-world sheet is byte-for-byte what it was. The window is
+  a strict generalisation, and a test compares the two.
+
+## The map, tilted
+
+- **Oblique view.** Every sheet CartoVox draws is a plan view: straight down,
+  no horizon, nothing in front of anything else. Press it on a finished render
+  and the sheet tilts until the terrain has a far side — ridges stand up,
+  valleys go behind them, and the coast has a horizon.
+- It tilts the *finished* sheet rather than each layer, so nothing comes apart:
+  a river is still in its valley and a name is still on its town, because they
+  are the same pixels they always were. Names are carried with the ground they
+  name, the way a hand-drawn panorama does it.
+- **How tall the mountains stand is asked for as a share of the picture**, not
+  as a multiplier. "Eight times life size" means nothing without knowing
+  whether a pixel is four hundred metres or nineteen kilometres of ground.
+- The sides of the terrain — the faces a top-down map has no colour for — are
+  shaded, so you can see which pixels are the map and which are the camera's.
+- **The scale bar, compass and graticule stay behind**, and the view says so.
+  They are drawn flat on the paper rather than onto the ground, and a scale bar
+  bent over a hill would promise a measurement the picture cannot keep.
+- The picture says what it is, on screen and inside the PNG: horizontal
+  distances are the map's, vertical ones are not to any scale, and nothing on
+  it is measurable off the page.
+- A whole world tilts too, and says why its far edge is a wall of polar ice: an
+  equirectangular map stretches each pole across the whole width. A window away
+  from the poles reads as terrain.
+- Your render is untouched. The oblique view is a separate picture beside it.
+
+## Encounter maps with height
+
+- **Tell a scene how tall each thing is, and it casts a shadow.** A wall, a
+  tower, a fallen column, a table — give it a height in your scene's own feet
+  or metres and it stands up. A standing tower and a collapsed one stop looking
+  the same.
+- **One sun for the whole sheet**, so every shadow falls the same way. That is
+  what makes a page read as having depth; twelve drop shadows set by hand that
+  disagree about where the light is do not, however deep each one looks.
+- **Twice as tall is twice as long a shadow.** Your numbers are taken at life
+  size and nothing is stylised — a wall shadows the rubble beside it, not just
+  the floor, and a narrow alley sits back from an open courtyard.
+- **Nothing tilts.** Every footprint stays exactly where you drew it, the grid
+  still measures, and a token still stands on the square it is on. That is why
+  this is not the oblique camera: a battlemap has to stay playable.
+- What stands is what you drew. An unfilled rectangle is a room's walls and
+  casts a wall's shadow; a filled one is a solid block. If your floor and your
+  walls are one filled shape, the control says so by name and tells you how to
+  separate them.
+- Off until you ask, and the sheet says in plain words that the heights are
+  yours rather than measured.
+
+## Settlements you can play on
+
+- **Export a settlement as a virtual-tabletop map.** Walls, doors and the map
+  image, as **Universal VTT** (`.dd2vtt`) — read by Foundry through the
+  Universal Battlemap Importer, by Roll20 through the community importer, and
+  natively by Fantasy Grounds and Arkenforge — or as a **Foundry scene** that
+  Foundry opens with no module at all.
+- Buildings, town walls, towers and rock block line of sight. Fences and pens
+  go in the objects list instead, because a waist-high fence stops a cart and
+  not a view. Gates become doors that open. Roads and fields are not obstacles.
+- **Choose your square**: five feet, ten feet, one metre or two. A settlement
+  is as large as it is, and the export tells you how many squares that is
+  before you open it somewhere it will not fit.
+- **Only forges are exported as lights.** A forge is a fire and the simulation
+  says so; nothing else in a CartoVox settlement is a light source, and a
+  lantern hung on every door would be invented by the exporter rather than
+  known. The rest is the referee's to place, and the export says so.
+- The `.dd2vtt` carries its map image, and declares the pixel density that
+  image actually has rather than the one a tabletop would prefer.
+
+## The atlas, bound as a book you can print
+
+- **Export the illustrated plates as one print-ready PDF.** A title page with
+  your world's name and your own thesis, a contents list, a page for every
+  plate at a real paper size, and a colophon. The plates were always the
+  expensive artefact; until now they left as a folder of loose PNGs.
+- **A5, A4, A3, Letter or Tabloid**, with a 12 mm margin. A wide plate turns
+  the page to landscape on its own rather than shrinking to fit an upright one.
+- **Every plate is embedded at its own resolution.** An eleven-plate world
+  bound at A3 measured 7.3 seconds and prints at 236–365 dots per inch, page by
+  page — the export reports the figure for each one rather than asserting a
+  number.
+- The text is text: the contents page is searchable and a printer can ask for
+  the fonts. It letters in the same faces the plates do.
+- **The colophon says what the file is not.** Colour is sRGB throughout, with no
+  CMYK separation, no ICC profile, no crop marks and no bleed — a press will ask
+  for those, and CartoVox has not produced them. It also carries the seed, so
+  the world can be rebuilt from the book.
+
+## Land that leaves CartoVox as a coastline
+
+- **The GeoJSON export now carries real coastlines.** Land used to be exported
+  as one axis-aligned rectangle per run of wet cells — 8,899 of them for a
+  single saved world. Every rectangle was accurate and the set of them was
+  useless: opened in QGIS it was a staircase that could not be styled as a
+  coast, with no islands or lakes as such.
+- The same world now exports as **260 landmasses with 159 lakes and inland seas
+  as holes**, in less than half the bytes. Rasterised back onto the grid it
+  agrees with the saved land mask to **99.94%** of cells; the few that differ
+  are on the coast itself, where marching squares puts the line between cell
+  centres rather than on a cell edge — which is where the simulation actually
+  put it.
+- A landmass that crosses the antimeridian is split there, as RFC 7946 asks.
+
+## 3D terrain at the resolution you actually simulated
+
+- **OBJ and STL exports now carry the whole grid by default.** They were capped
+  at 256 samples across whatever the world was, which on a Full 1440 × 720 world
+  is **3.2% of the cells** the simulation solved — and nothing said so. That cap
+  was never a limit anyone chose: the module's triangle and vertex ceilings
+  guard *imported* meshes, and even those allowed four times what the export
+  was taking.
+- Choose **Full**, **Half**, **Quarter** or **Preview** detail. A Full world at
+  full detail is 2.07M triangles and about 99 MB; the old fixed size is still
+  there as Preview at 3 MB. The cost is reported before the download rather than
+  discovered after it.
+- Each detail downloads under its own name, so two exports of one world are two
+  files rather than one that quietly changed.
+- **The compass in the planet view reports the place you are looking at.** It
+  used to look broken there, and it was: the globe's camera has no heading —
+  its up vector is the planet's own axis — so the pole always projects
+  straight above the centre and the arrow could not turn however far the
+  globe was dragged. North really is up on a globe, so it says that once and
+  spends the indicator on what dragging does change, reading out the latitude
+  and longitude beneath the centre of the view. Straight down the axis, where
+  the *North pole* preset parks, it says **over the north pole** rather than
+  inventing a longitude from whichever meridian the camera drifted over.
+
+## Watch the world being made
+
+- **A build now shows you the world it is making, instead of only a progress
+  bar.** The land and relief appear about seven seconds into a Quick build —
+  the first moment there is anything to look at — and the map returns wearing
+  its climate and biomes once rainfall and temperature have decided what grows
+  where.
+- The pictures are drawn from fields the simulation had already computed, by
+  the same fast renderer the seed previews use. They add a fraction of a second
+  to a build and change nothing about its result: a watched build and an
+  unwatched one produce identical saved fields, and a test proves it.
+- A frame that cannot be drawn is skipped in silence. A decorative picture must
+  never be able to fail a world.
+- Command-line builds pass no callback and draw nothing at all.
+
+## A welcome you can look at
+
+- **The first-run field guide is now an illustrated tour.** Six panels, each
+  one drawing and two sentences: what CartoVox simulates, how you describe the
+  world you want, trying seeds, the three build sizes, drawing the atlas, and
+  finally a finished world you can open on the spot. It replaces a modal of
+  1,587 words in twenty paragraphs with no pictures at all.
+- The drawings are part of the interface rather than screenshots, so they
+  follow your theme and cannot go stale against a redesign.
+- **The manual did not go anywhere.** It stopped being the greeting, not the
+  manual — it is still under Help, in the footer, and on the first-world card.
+- The tour appears once per version and can be dismissed at any panel; the
+  task-finder card waits until you have finished reading rather than stacking
+  on top of it.
+
+## Explanations that stay until you know your way around
+
+- **Most controls carry a sentence saying what they do, and those sentences
+  now stand where they were written** for your first few sessions instead of
+  hiding behind a small "i" that only appears on hover — invisible on a first
+  pass, and unreachable entirely on a touch screen.
+- After that they fold away, since by then they are in the way rather than
+  helpful.
+- **Settings › Appearance › Explanations** overrides it in either direction:
+  always show them, always fold them, or let CartoVox decide. Changing it moves
+  the page you are looking at, not the next launch.
+- **A button you cannot press now tells you why, not what it does.** Once an
+  explanation had folded onto a control it covered the reason the control was
+  unavailable, so hovering a blocked button said "Scored previews · no world is
+  saved" rather than "Describe a world first." The explanation now stands down
+  while there is a reason to give, and comes back when the button does.
+- That answer arrives even when the pointer is already resting on the button as
+  it becomes unavailable — a run starting, a selection emptying — and it can be
+  reached by keyboard, not only by hover.
+
+## A finished world to look at, before you build one
+
+- **The Create screen and the empty Library now offer an example world.** One
+  click builds *Eldrebrenn* from a fixed recipe: a finished project with its
+  data maps, illustrated atlas plates, dossier, codex and gazetteer. Until now
+  there was no way to see what CartoVox produces without committing to a build
+  and waiting.
+- **It is a real project, not a sample or a screenshot.** It lands in your own
+  library, and every part of the app works on it — open it, sculpt it, rename
+  its realms, export its plates, or throw it away. It is generated, so it costs
+  nothing in the download and the app still makes no network request.
+- **The cost is stated before you click, not after.** A measured 83.9 seconds
+  and 179 MB on a fast Apple Silicon Mac. Nothing is built automatically: an
+  app that quietly spends a minute and a half of your processor and 179 MB of
+  your disk on first launch has decided something that was not its to decide.
+- The offer disappears once you have a world of your own, and the app will not
+  build a second example beside the first.
+
+## A Sketch tier: a whole world in about half a minute
+
+- **Create now offers three simulation tiers instead of two.** Sketch is a
+  quarter of Quick's resolution — a 360 × 180 grid with reduced moisture and
+  current budgets — and a measured reference build finished in **30.5 seconds
+  with an illustrated atlas** on a fast Apple Silicon Mac. Quick and Full are
+  unchanged.
+- **A Sketch is a real world, not a preview.** Every stage runs and the saved
+  archive holds the same members, so the codex, the dossier, the gazetteer,
+  the data maps and the exports all work. The difference is how many cells the
+  simulation was evaluated on, and nothing else.
+- **A Sketch can be promoted one rung at a time.** The saved-world rebuild now
+  takes a target tier, so a Sketch can become Quick without paying for Full.
+  As before, the rebuild starts a separate project and leaves the world you
+  chose exactly as it was — coastlines, rivers, settlements, names and lore can
+  move on a finer grid, so the original stays available as the fallback.
+- The Create cost estimate, the setup guide and the saved world recipe all name
+  the tier. An unrecognised tier is refused with a message naming the three
+  that exist, rather than being quietly downgraded.
+- The **Quick** checkbox in Create and in Settings is now a three-way choice,
+  because a checkbox cannot hold three answers. The same choice is still
+  reachable from both places and they stay in step.
+
+## A world being rebuilt no longer looks finished
+
+- **Applying terrain edits marks the world as rebuilding.** Until now a
+  re-simulation left the project reading `completed` the whole time it ran, so
+  force-quitting at hour two produced a Library entry that offered every action
+  over a world whose maps and archive no longer agreed. The Library now shows
+  *Rebuilding edits* while the work is in flight.
+- **An interrupted rebuild is reported honestly.** A failure before the commit
+  restores the project, because the saved world was never touched. A failure
+  after it reports the project as incomplete: the archive holds rebuilt fields
+  that no revision describes. A force-quit is reconciled on the next start.
+
+## Advanced settings, while your map is on the bench
+
+- **A confirmed coastline no longer locks you out of Advanced settings.** The
+  map review and the settings sheet shared one column, and the review took
+  all of it: with a map or a drawing open, the sheet was zero pixels tall and
+  nothing could scroll to it. **Advanced settings** looked like it reopened
+  the review because that was the only thing left on the screen.
+- **The workspace has two named views now** — *Map review* and *World
+  settings* — with a switch above them. **Advanced settings** opens the sheet,
+  because that is what it says; a map arriving opens its review, because a
+  coastline wants checking first. Either is one click from the other, and the
+  same switch serves an uploaded map and one drawn on the blank canvas.
+- The review scrolls inside its own panel, so its lower half — the reading,
+  the extent choices — is reachable instead of being cut off at the fold.
+- **Both of the review's columns end inside that panel.** The questions column
+  carried a height guessed from the window while the panel scrolled behind it,
+  so its own box finished below the fold: reaching the last question meant
+  scrolling the panel too, which slid the previews the questions are about out
+  from beside them. The panel holds the height now and hands the rest to the
+  two columns, so one wheel scrolls one thing and the previews stay put.
+- The button that read *Change generation settings* is now **Back to the world
+  brief**. It always went to Create, never to the settings it named.
+
+## The map you imported stops following you around
+
+- **Create says which map your next world will be built on.** An imported or
+  drawn map stays attached to the Create sheet after the world it was brought
+  in for is finished, and it replaces the geography of everything generated
+  from that sheet afterwards. It said so nowhere: the inputs line named the
+  preset, the seed and the brief, so pressing **Generate** quietly rebuilt the
+  imported world again instead of the one you had just set up. A **Foundation
+  map** row now names it beside the button that uses it.
+- **Removing it takes one click, from Create.** *Remove map* sits in that row
+  and in the map review itself. Until now the only control that could drop a
+  map was a text link in the Advanced sidebar — hidden behind the *Map review*
+  view at exactly the moment a blocked **Generate** sent you there.
+- **A map still waiting for its coastline check no longer traps the button.**
+  Generate used to jump to Advanced settings, land on the settings sheet
+  rather than the review it was pointing at, and leave the map attached, so an
+  ordinary world could not be started at all. It now offers to remove the map
+  and generate from your settings alone; keeping it leaves you on Create, with
+  *Review map* one keystroke away.
+
+## The Manuscript editor stays quick in a long book
+
+- **Typing in a large imported book no longer stalls.** Saving re-read every
+  chapter in the world to work out where it went, and measuring the open
+  chapter ran on the typing thread. On a big book that blocked typing for
+  **832 ms**; it is now **0 ms**. Opening a chapter with unsaved edits went
+  from **279 ms** to **38 ms**, and a single autosave from **262 ms** to
+  **8 ms**.
+- **Tooltips that change as you work now say what is true.** A hint was read
+  once and then kept for the rest of the session, so a control whose meaning
+  had moved on went on explaining what it meant when the page first loaded.
+
+
+## Fixes along the way
+
+- **A closed trace no longer claims you have unsaved work.**
+- **A harmless resize notice no longer reports that the app failed to start.**
+- **Changing the projection no longer turns the world**, and turning the world
+  is now a tool of its own with panning given back. The turn is offered only
+  to maps that can actually carry one.
+- **A cell reading can be followed**, and the Sculptor can be closed again.
+- **The first-run tour shows real maps rather than drawings of maps**, sends
+  you to the door instead of to the sheet the door just left, and no longer
+  covers the tools it is describing. The welcome is a card with a way out:
+  close it, open your own world, or look at the example.
+- **A blocked control says why it is blocked**, instead of restating what it
+  would have done.
+- **The thesis reading says what it understood but did not act on**, instead of
+  going quiet, and an opened fold stays open when a cue is applied.
+- **Advanced settings stay on screen** while your map is on the bench, and stop
+  offering the same choice twice.
+- **Four faults the browser suite had stopped being able to see** were found
+  and fixed once it could run to the end again: focus dropped when a dialog
+  closed, a paint canvas that could not be zoomed, a compact inspector
+  positioned over the map, and a lost trace-resume.
+
+- **The action row at the foot of a scene no longer covers the drawing.** It
+  was pinned to the bottom of its column, so whenever the column grew taller
+  than the window it floated up over the last inches of the canvas. Anything
+  under it could not be clicked — a resize handle there simply did nothing,
+  with no message to say why. The column now lays its rows out so each owns its
+  own band, checked at three widths and four window heights.
+- **A finished map no longer reads as unsaved the moment you open it.** Render
+  Studio compared the composition on screen against the one on disk using a
+  setting that was written in two different shapes, so they could never match:
+  every sheet was marked unsaved on opening, wrote a fresh revision, and then
+  warned about unsaved work when the page was reloaded.
+- **Large renders take about a fifth of the memory to view.** Compositing an 8K
+  bundle peaked near 5 GB because every layer was expanded whole; it now works
+  down the sheet a band of rows at a time and peaks under 1 GB. The picture is
+  unchanged, to the byte.
+- **The Atlas is called the Atlas again.** The rename to CartoVox reached the
+  tab that holds illustrated plates, which names the publication the app draws
+  rather than the app. Its own name is back, in the tab, the gallery and the
+  messages that point at it.
+- **Two manuscript saves in the same second keep their order.** A history stamp
+  read the clock twice and built its seconds and its milliseconds from
+  different readings, so a save landing on the boundary was stamped as the
+  start of a second rather than its end, and sorted before its own past.
