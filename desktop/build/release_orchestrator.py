@@ -37,7 +37,7 @@ from desktop.build.release_checksums import (
     verify_manifest,
     write_manifest,
 )
-from desktop.version import APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 
 
 PUBLIC_RELEASE_REPOSITORY = "harsit14/FantasyMapGenerator-Beta"
@@ -566,6 +566,57 @@ def upload_assets(
     )
 
 
+def frozen_executable() -> Path:
+    """The binary inside the app the platform build just froze.
+
+    PyInstaller writes a different shape on each platform, and the packaged
+    smoke needs the executable rather than the bundle around it.
+    """
+    app = ROOT / "desktop" / "dist" / "app"
+    if sys.platform == "darwin":
+        return (app / f"{APP_DISPLAY_NAME}.app" / "Contents" / "MacOS"
+                / APP_DISPLAY_NAME)
+    if sys.platform.startswith("win"):
+        return app / APP_DISPLAY_NAME / f"{APP_DISPLAY_NAME}.exe"
+    return app / APP_DISPLAY_NAME / APP_DISPLAY_NAME
+
+
+def smoke_current_platform(context: ReleaseContext, runner: Runner) -> None:
+    """Open the frozen app and prove it serves the dashboard it shipped with.
+
+    A build that produces a file of the right name is not a build that runs.
+    This step used to live in the hosted matrix, which ran it on every native
+    artifact; now that releases are cut on the machine that builds them, it
+    runs here instead, on whichever platform that machine is.
+
+    `--keep-data` leaves the smoke's world library behind so the caller can
+    confirm it survived the app that created it -- the same property the
+    Windows uninstall check was really asserting.
+    """
+    # Beside the assets rather than among them: this is the smoke's scratch
+    # library, not something the release ships.
+    keep = context.release_dir / "smoke-data"
+    if keep.is_dir():
+        shutil.rmtree(keep)
+    runner.run(
+        [
+            sys.executable,
+            ROOT / "desktop" / "build" / "smoke_frozen_app.py",
+            "--executable",
+            frozen_executable(),
+            "--keep-data",
+            keep,
+        ],
+        mutating=False,
+    )
+    if runner.dry_run:
+        return
+    if not any(keep.rglob("world.json")):
+        raise ReleaseError(
+            "The packaged smoke left no world library behind, so nothing "
+            "proves the app preserves one it did not create.")
+
+
 def build_current_platform(
     context: ReleaseContext,
     runner: Runner,
@@ -603,6 +654,7 @@ def build_current_platform(
         raise ReleaseError(
             "The platform build did not create: " + ", ".join(map(str, missing))
         )
+    smoke_current_platform(context, runner)
     if portable:
         runner.run(
             [

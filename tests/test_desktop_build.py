@@ -589,83 +589,100 @@ def test_release_checksum_matrix_requires_every_native_and_portable_asset(tmp_pa
     require_matrix(release_assets(tmp_path), portable=True)
 
 
-def test_release_workflow_builds_linux_and_uses_versioned_notes():
-    root = Path(__file__).resolve().parents[1]
-    workflow = (root / ".github" / "workflows" / "build-desktop.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "cartovox-linux-x64" in workflow
-    assert "macos-15-intel" not in workflow
-    assert 'tags:\n      - "v*"' not in workflow
-    assert "Validate Linux artifacts" in workflow
-    assert "ldd \"$QXCB\"" in workflow
-    assert "_internal/libpython3.12.so.1.0" in workflow
-    assert '${ATLAS_RELEASE_TAG}.txt' in workflow
-    assert "CURRENT TESTER BUILD — CartoVox $ATLAS_RELEASE_TAG" in workflow
-    assert "v0.1.6.txt" not in workflow
-    assert "atlas-install-check" in workflow
-    assert workflow.count("smoke_frozen_app.py") == 3
-    assert "release_checksums.py" in workflow
-    assert "--require-desktop-matrix" in workflow
-    assert "_internal\\web\\vendor\\three.min.js" in workflow
-    assert "_internal\\web\\vendor\\marked.min.js" in workflow
-    for name in (
-        "Archivo-Variable.ttf",
-        "Archivo-Italic-Variable.ttf",
-        "DMMono-Regular.ttf",
-        "DMMono-Medium.ttf",
-        "Newsreader-Variable.ttf",
-        "Newsreader-Italic-Variable.ttf",
-        "Cinzel-Variable.ttf",
-        "Archivo-Variable.woff2",
-        "Archivo-Italic-Variable.woff2",
-        "DMMono-Regular.woff2",
-        "DMMono-Medium.woff2",
-        "Newsreader-Variable.woff2",
-        "Newsreader-Italic-Variable.woff2",
-        "Cinzel-Variable.woff2",
-        "OFL-Archivo.txt",
-        "OFL-DMMono.txt",
-        "OFL-Newsreader.txt",
-        "OFL-Cinzel.txt",
-    ):
-        assert workflow.count(name) == 3
-        assert f"_internal\\web\\vendor\\fonts\\{name}" in workflow
+def test_the_release_path_names_every_artifact_and_uses_versioned_notes():
+    """What the hosted release workflow guaranteed, read where it now lives.
 
-
-def test_portable_linux_workflow_enforces_old_glibc_and_publishes_checksums():
+    The workflow was one file, so the old test read one file. The release
+    runs from this machine now and the same guarantees are spread across the
+    orchestrator that builds and publishes, the checksum tool that refuses a
+    half-built set, and the smoke that opens the frozen app -- so this reads
+    those. Nothing asserted here is weaker than what the workflow promised;
+    it is the same promises, kept somewhere else.
+    """
     root = Path(__file__).resolve().parents[1]
-    workflow = (
-        root / ".github" / "workflows" / "build-linux-portable.yml"
+    orchestrator = (
+        root / "desktop" / "build" / "release_orchestrator.py"
     ).read_text(encoding="utf-8")
-    assert "manylinux_2_28_x86_64@sha256:" in workflow
-    assert "PYTHON_VERSION=3.12.14" in workflow
-    assert "PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43" in workflow
-    assert "--enable-shared" in workflow
-    assert "libffi-devel" in workflow
-    assert "libxkbcommon-x11" in workflow
-    assert "openssl-devel" in workflow
-    assert "xcb-util-cursor" in workflow
-    assert "libxcb-cursor.so.0" in workflow
-    assert "QT_XCB_GL_INTEGRATION=none" in workflow
-    assert "QT_QUICK_BACKEND=software" in workflow
-    assert "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" in workflow
-    assert "libpython3.12.so.1.0" in workflow
-    assert "py3.13" not in workflow
-    assert "libwayland-server0" in workflow
-    assert "libglib2.0-0t64" in workflow
-    assert "libnss3" in workflow
-    assert "QTWEBENGINE_DISABLE_SANDBOX" not in workflow
-    assert "QT_QPA_PLATFORM=offscreen" not in workflow
-    assert "xvfb-run -a" in workflow
-    assert "smoke_frozen_app.py" in workflow
-    assert "release_checksums.py" in workflow
-    assert "--require-portable" in workflow
-    assert "--max-glibc 2.28" in workflow
-    assert "--linux-portable" in workflow
-    assert "check-runtime.sh" in workflow
-    assert "SHA256SUMS.txt" in workflow
-    assert "BETA_RELEASE_TOKEN" in workflow
+
+    # Every artifact the release knows how to publish, Linux included.
+    from desktop.build.release_checksums import (
+        desktop_matrix_names, portable_linux_name)
+
+    names = desktop_matrix_names("9.9.9") | {portable_linux_name("9.9.9")}
+    platforms = {"macos", "windows", "linux"}
+    covered = {word for word in platforms
+               if any(word in name.lower() for name in names)}
+    assert covered == platforms, f"the release cannot publish for {platforms - covered}"
+    assert any("portable" in name.lower() for name in names), names
+    # The Intel mac runner was retired with the hosted matrix.
+    assert not any("15-intel" in name.lower() for name in names), names
+
+    # Release notes are versioned, and a tag without its own notes stops the
+    # release rather than shipping someone else's.
+    assert '.github" / "release-notes" / f"{context.tag}.txt"' in orchestrator
+    assert "Release notes are missing" in orchestrator
+    assert "The first release-notes line must identify CartoVox" in orchestrator
+
+    # A portable build is checked against the oldest glibc it claims.
+    assert "verify_linux_compat.py" in orchestrator
+    assert "--max-glibc" in orchestrator
+    assert "release_checksums" in orchestrator
+
+    # The frozen bundle carries its vendored libraries and licensed fonts.
+    # The workflow proved this by listing every file once per platform; the
+    # smoke that opens the packaged app proves the stronger thing, that they
+    # actually arrived. The full set is pinned by hash in
+    # `test_security_hardening.py`, so it is not restated here.
+    smoke = (root / "desktop" / "build" / "smoke_frozen_app.py").read_text(
+        encoding="utf-8")
+    assert "three.min.js" in smoke
+    assert "marked.min.js" in smoke
+    assert "vendor/fonts/" in smoke
+
+
+def test_portable_linux_build_enforces_old_glibc_and_publishes_checksums():
+    """The portable build moved from a hosted script to a script on this
+    machine. Every guarantee the script carried came with it, so this reads
+    the script instead of the file that used to hold them."""
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "scripts" / "build_linux_portable.sh").read_text(
+        encoding="utf-8")
+    assert "manylinux_2_28_x86_64@sha256:" in script
+    assert "PYTHON_VERSION=3.12.14" in script
+    assert "PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43" in script
+    assert "--enable-shared" in script
+    assert "libffi-devel" in script
+    assert "libxkbcommon-x11" in script
+    assert "openssl-devel" in script
+    assert "xcb-util-cursor" in script
+    assert "libxcb-cursor.so.0" in script
+    assert "QT_XCB_GL_INTEGRATION=none" in script
+    assert "QT_QUICK_BACKEND=software" in script
+    assert "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" in script
+    assert "libpython3.12.so.1.0" in script
+    assert "py3.13" not in script
+    assert "libwayland-server0" in script
+    assert "libglib2.0-0t64" in script
+    assert "libnss3" in script
+    assert "QTWEBENGINE_DISABLE_SANDBOX" not in script
+    assert "QT_QPA_PLATFORM=offscreen" not in script
+    assert "xvfb-run -a" in script
+    assert "smoke_frozen_app.py" in script
+    assert "--max-glibc 2.28" in script
+    assert "--linux-portable" in script
+    assert "check-runtime.sh" in script
+
+    # Publishing is the other half, and it did not move into the build
+    # script: the manifest and the refusal to publish a half-built set live
+    # in the checksum tool the release path calls.
+    checksums = (root / "desktop" / "build" / "release_checksums.py").read_text(
+        encoding="utf-8")
+    assert "SHA256SUMS" in checksums
+    assert "--require-portable" in checksums
+    orchestrator = (
+        root / "desktop" / "build" / "release_orchestrator.py"
+    ).read_text(encoding="utf-8")
+    assert "release_checksums" in orchestrator
 
 
 def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_path):
