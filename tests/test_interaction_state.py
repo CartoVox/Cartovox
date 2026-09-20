@@ -219,9 +219,15 @@ class InteractionStateIntegrationTests(unittest.TestCase):
     def test_destructive_editor_actions_name_target_and_recovery(self):
         self.assertNotRegex(EDITOR, r"\b(?:alert|confirm)\s*\(")
         self.assertIn("Discard terrain draft", EDITOR)
-        self.assertIn("committed world and its revisions stay untouched", EDITOR)
+        # Both prompts promise the author that the committed world survives
+        # what they are about to do. The wording has changed ("revisions" ->
+        # "saved history", "restorable revision" -> "restore point"); the
+        # promise is what is pinned, so these match the shortest phrase that
+        # carries it rather than a whole sentence.
+        self.assertIn("committed world and its saved history stay untouched",
+                      EDITOR)
         self.assertIn("Apply and re-simulate", EDITOR)
-        self.assertIn("new restorable revision", EDITOR)
+        self.assertIn("restore point will be recorded", EDITOR)
         self.assertIn("requestConfirmation", APP)
         self.assertIn("notify: announceInteraction", APP)
 
