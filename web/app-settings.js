@@ -81,9 +81,6 @@
       rememberWorkspaceTabs: true,
       surface: 'everything',
     }),
-    updates: Object.freeze({
-      automaticChecks: true,
-    }),
   });
 
   const FIELDS = Object.freeze({
@@ -96,7 +93,6 @@
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'workspace.surface': SURFACES,
-    'updates.automaticChecks': Object.freeze([true, false]),
   });
 
   function defaults() {
@@ -104,7 +100,6 @@
       version: SCHEMA_VERSION,
       appearance: Object.assign({}, DEFAULTS.appearance),
       workspace: Object.assign({}, DEFAULTS.workspace),
-      updates: Object.assign({}, DEFAULTS.updates),
     };
   }
 
@@ -153,8 +148,9 @@
       'appearance', source.appearance, DEFAULTS.appearance);
     result.workspace = normalizeSection(
       'workspace', source.workspace, DEFAULTS.workspace);
-    result.updates = normalizeSection(
-      'updates', source.updates, DEFAULTS.updates);
+    // CartoVox no longer checks for updates, so the preference that gated the
+    // startup check is dropped rather than carried forward as an inert key.
+    delete result.updates;
     return result;
   }
 
@@ -596,7 +592,6 @@
       'cartovox.manuscriptLenses.v1',
       'cartovox.mapMinimap',
       'cartovox.mapGrid',
-      'cartovox.dismissedUpdateVersion',
       'cartovox.desktopWelcomeVersion',
       'cartovox.localDiagnosticsEnabled.v1',
       'cartovox.localDiagnostics.v1',
@@ -1195,7 +1190,6 @@
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('surface', prefs.workspace.surface);
-      set('auto-updates', prefs.updates.automaticChecks ? 'on' : 'off');
       syncGenerationControls();
       const layoutNote = doc.getElementById('settings-layout-summary');
       const hidden = context.atlasLayout?.hiddenCount?.();
@@ -1549,8 +1543,6 @@
         'surface': () => ({ workspace: { surface: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
-        'auto-updates': () => ({
-          updates: { automaticChecks: input.value === 'on' } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

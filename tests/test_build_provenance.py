@@ -180,7 +180,7 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
                for line in runtime_requirements.splitlines())
     assert ("pypdf", "runtime") in provenance.DEPENDENCIES
     for dependency in (
-        "certifi", "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
+        "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
         "PyInstaller", "PyQt6", "PyQt6-WebEngine",
     ):
         assert any(line.startswith(f"{dependency}==")

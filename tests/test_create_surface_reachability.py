@@ -64,7 +64,7 @@ IDENTITY = (
 #: Valueless dispatch attributes. `data-open-manual` is a flag, not a value,
 #: so the pattern above cannot see it and the control read as anonymous.
 IDENTITY_FLAGS = ("data-open-manual", "data-open-tracing-drafts",
-                  "data-settings-reset-all", "data-update-release")
+                  "data-settings-reset-all")
 
 #: `canvas` is here because two of Create's surfaces are drawn on rather than
 #: clicked through -- the Deep Time mask and the director map. Leaving them

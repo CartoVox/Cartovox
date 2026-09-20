@@ -32,7 +32,6 @@ relicense, or sublicense any of them.
 | Pillow | 10.0 or later (12.3.0 in the 0.8.3 build) | MIT-CMU (HPND) | `_internal/PIL/` |
 | Matplotlib | 3.8 or later (3.11.1 in the 0.8.3 build) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| certifi | 2024.7.4 or later (2026.7.22 in the 0.8.3 build) | MPL-2.0 | `_internal/certifi/` |
 | pypdf | 5.x–6.x (6.18.0 in the 0.8.3 build) | BSD-3-Clause | `_internal/pypdf/` |
 | pywebview | 5.4–6.x (6.2.1 in the 0.8.3 build) | BSD-3-Clause | `_internal/webview/` |
 | CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
@@ -255,7 +254,6 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | MIT-CMU / HPND | Pillow | `_internal/PIL/LICENSE.txt` |
 | Matplotlib licence (BSD-style) | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE` |
 | Apache-2.0 | OpenCV, ColorBrewer schemes | `_internal/cv2/LICENSE.txt` |
-| MPL-2.0 | certifi | `_internal/certifi/LICENSE` |
 | PSF-2.0 | CPython | `_internal/` Python licence |
 | SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |

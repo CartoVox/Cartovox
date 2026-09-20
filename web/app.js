@@ -119,9 +119,6 @@ const state = {
   nationBriefReport: null,
   desktopInfo: null,
   desktopWelcomePending: false,
-  desktopUpdate: null,
-  desktopUpdateDownloaded: false,
-  desktopUpdateBusy: false,
   worldPanelCollapsed: false,
   
   // Codex State
@@ -253,11 +250,8 @@ const elements = {
   desktopSupportStatus: document.getElementById('desktop-support-status'),
   btnDesktopDiagnostics: document.getElementById('btn-desktop-diagnostics'),
   btnDesktopFeedback: document.getElementById('btn-desktop-feedback'),
-  desktopUpdateNotice: document.getElementById('desktop-update-notice'),
-  desktopUpdateNoticeTitle: document.getElementById('desktop-update-notice-title'),
-  desktopUpdateNoticeText: document.getElementById('desktop-update-notice-text'),
   desktopUpdateSummary: document.getElementById('desktop-update-summary'),
-  btnDesktopCheckUpdate: document.getElementById('btn-desktop-check-update'),
+  btnDesktopUpdatesDiscord: document.getElementById('btn-desktop-updates-discord'),
   btnCloseModal: document.getElementById('btn-close-modal'),
   generationProgressBar: document.getElementById('generation-progress-bar'),
   generationStepText: document.getElementById('generation-step-text'),
@@ -1598,7 +1592,6 @@ const desktopIntegrationDomain = window.AtlasDesktopIntegration.create({
   elements,
   storage: localStorage,
   offerTour: version => firstRunTourDomain.offer(version),
-  appSettings: () => window.atlasAppSettings,
   CustomEvent: window.CustomEvent,
   logError: (...args) => console.error(...args),
 });
@@ -1897,26 +1890,6 @@ function renderDesktopInfo(info) {
 
 function setDesktopUpdateSummary(message, isError = false) {
   return desktopIntegrationDomain.setUpdateSummary(message, isError);
-}
-
-function setDesktopUpdateBusy(busy) {
-  return desktopIntegrationDomain.setUpdateBusy(busy);
-}
-
-function syncDesktopUpdateActions() {
-  return desktopIntegrationDomain.syncUpdateActions();
-}
-
-function renderDesktopUpdate(result, options = {}) {
-  return desktopIntegrationDomain.renderUpdate(result, options);
-}
-
-async function checkDesktopUpdate(force = false, automatic = false) {
-  return desktopIntegrationDomain.checkUpdate(force, automatic);
-}
-
-async function runDesktopUpdateAction() {
-  return desktopIntegrationDomain.runUpdateAction();
 }
 
 async function initializeDesktopIntegration() {

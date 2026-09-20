@@ -43,7 +43,7 @@ def test_browser_mode_returns_an_explanation_instead_of_throwing():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_desktop_lifecycle_owns_each_support_and_update_listener_once():
+def test_desktop_lifecycle_owns_each_support_listener_once():
     result = _run("""
       const changes = [];
       const control = id => ({id, dataset:{desktopOpen:'worlds'},
@@ -54,20 +54,16 @@ def test_desktop_lifecycle_owns_each_support_and_update_listener_once():
         removeEventListener(type, handler, options) {
           changes.push(['remove', id, type, this.handler === handler]);
         }});
-      const folders = [control('folder')], actions = [control('action')];
-      const releases = [control('release')], dismisses = [control('dismiss')];
+      const folders = [control('folder')];
       const document = {querySelectorAll(selector) {
         if (selector === '[data-desktop-open]') return folders;
-        if (selector === '[data-update-action]') return actions;
-        if (selector === '[data-update-release]') return releases;
-        if (selector === '[data-update-dismiss]') return dismisses;
         return [];
       }};
       const window = control('window');
       const controller = desktop.create({document, window, state:{},
         elements:{btnDesktopDiagnostics:control('diagnostics'),
           btnDesktopFeedback:control('feedback'),
-          btnDesktopCheckUpdate:control('check')}});
+          btnDesktopUpdatesDiscord:control('discord')}});
       const first = controller.init(), second = controller.init();
       const added = changes.slice();
       controller.dispose(); controller.dispose();
@@ -82,10 +78,7 @@ def test_desktop_lifecycle_owns_each_support_and_update_listener_once():
         ["add", "folder", "click"],
         ["add", "diagnostics", "click"],
         ["add", "feedback", "click"],
-        ["add", "check", "click"],
-        ["add", "action", "click"],
-        ["add", "release", "click"],
-        ["add", "dismiss", "click"],
+        ["add", "discord", "click"],
     ]
     assert result["removed"] == [
         ["remove", row[1], row[2], True]
@@ -94,54 +87,38 @@ def test_desktop_lifecycle_owns_each_support_and_update_listener_once():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_update_check_preserves_verified_installer_presentation():
+def test_the_updates_row_opens_discord_rather_than_polling_a_release_feed():
+    """The retired GitHub portal left one job behind: telling the author where
+    a newer build comes from. That is the Discord invite, and nothing else."""
     result = _run("""
       const calls = [];
-      const control = () => ({textContent:'', disabled:false,
-        classList:{hidden:null, toggle(name, value){this.hidden = value;},
-          add(){}, remove(){}}});
-      const action = control(), release = control();
-      const document = {querySelectorAll(selector) {
-        if (selector === '[data-update-action]') return [action];
-        if (selector === '[data-update-release]') return [release];
-        if (selector === '[data-update-action], [data-update-release]') {
-          return [action, release];
-        }
-        return [];
-      }};
+      const control = () => ({textContent:'', disabled:false, handler:null,
+        classList:{error:null, toggle(name, value){this.error = value;},
+          add(){}, remove(){}},
+        addEventListener(type, handler){this.handler = handler;}});
+      const discord = control();
       const elements = {desktopUpdateSummary:control(),
-        desktopUpdateNotice:control(), desktopUpdateNoticeTitle:control(),
-        desktopUpdateNoticeText:control(), btnDesktopCheckUpdate:control()};
-      const state = {};
-      const window = {pywebview:{api:{async check_for_updates(force) {
-        calls.push(['check', force]);
-        return {ok:true, supported:true, update_available:true,
-          current_version:'0.7.0', latest_version:'0.8.0',
-          download_ready:true};
+        btnDesktopUpdatesDiscord:discord};
+      const window = {pywebview:{api:{async open_feedback_page() {
+        calls.push('feedback');
+        return {ok:true, url:'https://discord.gg/nGNatfuXe'};
       }}}};
-      const controller = desktop.create({document, window, elements, state,
-        storage:{getItem(){return null;}}});
-      return controller.checkUpdate(true, false).then(() => ({calls,
+      const controller = desktop.create({
+        document:{querySelectorAll(){return [];}}, window, elements,
+        state:{}, storage:{getItem(){return null;}}});
+      controller.init();
+      return Promise.resolve(discord.handler()).then(() => ({calls,
         summary:elements.desktopUpdateSummary.textContent,
-        title:elements.desktopUpdateNoticeTitle.textContent,
-        notice:elements.desktopUpdateNoticeText.textContent,
-        action:{text:action.textContent, hidden:action.classList.hidden,
-          disabled:action.disabled}, releaseHidden:release.classList.hidden,
-        busy:state.desktopUpdateBusy}));
+        isError:elements.desktopUpdateSummary.classList.error}));
     """)
-    assert result["calls"] == [["check", True]]
-    assert "SHA-256 verified" in result["summary"]
-    assert result["title"] == "CartoVox 0.8.0 is available"
-    assert "without exposing your worlds" in result["notice"]
-    assert result["action"] == {
-        "text": "Download & verify", "hidden": False, "disabled": False,
-    }
-    assert result["releaseHidden"] is False
-    assert result["busy"] is False
+    assert result["calls"] == ["feedback"]
+    assert "Discord opened" in result["summary"]
+    assert "announced there" in result["summary"]
+    assert result["isError"] is False
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_first_run_help_respects_the_automatic_update_preference():
+def test_startup_reads_app_info_and_makes_no_further_bridge_call():
     result = _run("""
       const calls = [], events = [];
       class EventStub { constructor(type, init) {
@@ -150,19 +127,19 @@ def test_first_run_help_respects_the_automatic_update_preference():
       const window = {pywebview:{api:{
         async get_app_info(){calls.push('info'); return {ok:true,
           name:'CartoVox', version:'0.8.0', packaged:true};},
-        async check_for_updates(){calls.push('check'); return {ok:true};},
       }}, dispatchEvent(event){events.push([event.type, event.detail.version]);}};
       const offered = [], written = [], state = {};
       const controller = desktop.create({window, state, CustomEvent:EventStub,
         elements:{},
         storage:{getItem(){return null;}, setItem(key,value){written.push(value);}},
         offerTour(version){offered.push(version);},
-        appSettings(){return {get(){return {updates:{automaticChecks:false}};}};},
       });
       return controller.initialize().then(() => ({calls, events, offered,
         written, version:state.desktopInfo.version}));
     """)
     assert result == {
+        # Launching CartoVox asks the native shell who it is and stops there:
+        # there is no update check to gate behind a preference any more.
         "calls": ["info"],
         "events": [["atlas:desktop-info", "0.8.0"]],
         # The welcome is the illustrated tour now, not the 1,587-word manual.
@@ -183,8 +160,7 @@ def test_desktop_module_loads_before_app_and_keeps_private_shims():
         ("setupDesktopIntegration", "init"),
         ("desktopBridge", "bridge"),
         ("renderDesktopInfo", "render"),
-        ("checkDesktopUpdate", "checkUpdate"),
-        ("runDesktopUpdateAction", "runUpdateAction"),
+        ("setDesktopUpdateSummary", "setUpdateSummary"),
     ):
         assert f"function {name}" in app
         assert f"desktopIntegrationDomain.{owner}" in app

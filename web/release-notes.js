@@ -1,4 +1,4 @@
-/* Release history is loaded on demand; only Refresh contacts GitHub. */
+/* Release history is loaded on demand from the notes bundled in this build. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -41,7 +41,6 @@
     if (!panel) return null;
     const select = doc.getElementById('release-notes-version');
     const status = doc.getElementById('release-notes-status');
-    const refresh = doc.getElementById('release-notes-refresh');
     const older = doc.getElementById('release-notes-older');
     const newer = doc.getElementById('release-notes-newer');
     const article = doc.getElementById('release-notes-article');
@@ -66,17 +65,13 @@
       renderMarkdown(context, body, note.body);
     }
 
-    async function load(fromNetwork = false) {
-      if (pending || (loaded && !fromNetwork)) return;
+    async function load() {
+      if (pending || loaded) return;
       pending = true;
-      refresh.disabled = true;
       panel.setAttribute('aria-busy', 'true');
-      status.textContent = fromNetwork ? 'Checking GitHub for newer notes…'
-        : 'Loading saved release notes…';
+      status.textContent = 'Loading release notes…';
       try {
-        const response = await context.fetch(fromNetwork
-          ? '/api/release-notes/refresh' : '/api/release-notes',
-        fromNetwork ? { method: 'POST' } : {});
+        const response = await context.fetch('/api/release-notes', {});
         if (!response.ok) throw new Error('Release notes request failed');
         const data = await response.json();
         if (!Array.isArray(data.releases)) throw new Error('Invalid release history');
@@ -95,28 +90,23 @@
             ? data.current_version : releases[0]?.version || '';
         loaded = true;
         showVersion();
-        const checked = new Date(data.checked_at);
         const count = releases.filter(note => note.status !== 'upcoming').length;
         const summary = `${count} ${count === 1 ? 'release' : 'releases'}`
           + (releases.some(note => note.status === 'upcoming') ? ' + upcoming notes' : '');
-        status.textContent = data.warning || (releases.length
-          ? `${summary} available. ` + (Number.isNaN(checked.getTime())
-            ? 'Bundled notes are available offline.'
-            : `Last checked ${checked.toLocaleString()}.`)
-          : 'No release notes saved yet. Check for newer notes to load published history.');
+        status.textContent = releases.length
+          ? `${summary} bundled with this build, readable offline.`
+          : 'This build bundles no release notes.';
       } catch (_error) {
         status.textContent = 'Could not load release notes. '
           + (releases.length ? 'Your open notes are still available. ' : '')
-          + 'Select Check for newer notes to try again.';
+          + 'Reopen this panel to try again.';
       } finally {
-        refresh.disabled = false;
         pending = false;
         panel.setAttribute('aria-busy', 'false');
       }
     }
 
     select.addEventListener('change', showVersion);
-    refresh.addEventListener('click', () => load(true));
     older.addEventListener('click', () => { select.selectedIndex += 1; showVersion(); });
     newer.addEventListener('click', () => { select.selectedIndex -= 1; showVersion(); });
     return { load };

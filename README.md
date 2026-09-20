@@ -41,12 +41,11 @@ what it costs you in time and disk, which most pages bury.
 
 ## Getting CartoVox
 
-Published builds appear on the project's
-[public beta Releases page](https://github.com/harsit14/FantasyMapGenerator-Beta/releases).
-Each release states its supported operating systems and processor
-architecture. Controlled beta installers ask for an access key on first launch;
-the project owner sends one key to each invited tester, and the key is personal
-to you.
+Published builds are shared on the
+[CartoVox Discord](https://discord.gg/nGNatfuXe), where each release is
+announced with its supported operating systems and processor architecture.
+Controlled beta installers ask for an access key on first launch; the project
+owner sends one key to each invited tester, and the key is personal to you.
 
 | Platform | Installer |
 | --- | --- |

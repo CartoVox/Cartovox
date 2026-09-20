@@ -24,7 +24,7 @@ from studio_routes.read import (
     get_generation_activity, get_health, get_render_studio_catalog,
     get_import_limits, get_showcase_cohort, get_tectonic_director_catalog,
     get_tester_report_catalog,
-    get_legal, get_release_notes, post_release_notes_refresh,
+    get_legal, get_release_notes,
 )
 from studio_routes.settings import (
     get_config, get_setting_preview, get_settings_help, post_settings_help,
@@ -83,7 +83,6 @@ EXACT_ROUTES = (
                "context", "active_jobs"),
     ExactRoute("GET", "/api/app-info", get_app_info),
     ExactRoute("GET", "/api/release-notes", get_release_notes),
-    ExactRoute("POST", "/api/release-notes/refresh", post_release_notes_refresh),
     ExactRoute("GET", "/api/legal", get_legal, "query"),
     ExactRoute("GET", "/api/import-workshop/limits", get_import_limits),
     ExactRoute("GET", "/api/generate/active", get_generation_activity,

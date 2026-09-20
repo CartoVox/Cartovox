@@ -168,7 +168,6 @@ def test_every_declared_dependency_appears_in_the_notices():
         "numpy": "numpy",
         "pillow": "pillow",
         "matplotlib": "matplotlib",
-        "certifi": "certifi",
         "pyqt6": "pyqt6",
         "pyqt6-webengine": "pyqt6-webengine",
     }

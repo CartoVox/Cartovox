@@ -192,11 +192,7 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "pywebviewready" in js
     assert "cartovox.desktopWelcomeVersion" in js
     assert "create_diagnostics_bundle" in js
-    assert 'id="desktop-update-notice"' in html
-    assert 'id="btn-desktop-check-update"' in html
-    assert "check_for_updates" in js
-    assert "download_update" in js
-    assert "open_downloaded_update" in js
+    assert 'id="btn-desktop-updates-discord"' in html
     assert "open_feedback_page" in js
     assert "CartoVox components are out of sync" in js
     assert "/maps" in js
@@ -213,77 +209,25 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "info.beta_access?.license_id" in js
 
 
-def test_update_bridge_delegates_only_fixed_native_actions(tmp_path):
-    class FakeUpdates:
-        supported = True
+def test_the_bridge_exposes_no_update_or_installer_action(tmp_path):
+    """The public beta repository is retired, so there is nothing to poll.
 
-        def __init__(self):
-            self.calls = []
+    An update check that cannot succeed is worse than none: it fails on every
+    launch of every installed copy. New builds are announced on Discord, and
+    the bridge's only outward action is the fixed invite.
+    """
+    api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None)
 
-        def check(self, *, force=False):
-            self.calls.append(("check", force))
-            return {"ok": True, "update_available": False}
+    for retired in ("check_for_updates", "download_update",
+                    "open_downloaded_update", "open_update_release_page"):
+        assert not hasattr(api, retired), (
+            f"{retired} would poll a repository that no longer exists")
+    assert "updates_supported" not in api.get_app_info()
 
-        def download(self):
-            self.calls.append(("download",))
-            return {"ok": True, "verified": True}
-
-        def open_installer(self):
-            self.calls.append(("open",))
-            return {"ok": True}
-
-        def open_release_page(self):
-            self.calls.append(("release",))
-            return {"ok": True}
-
-    updates = FakeUpdates()
-    closed = []
-    api = DesktopApi(
-        make_session(tmp_path),
-        path_opener=lambda _path: None,
-        update_manager=updates,
-        window_closer=lambda: closed.append(True),
-        close_scheduler=lambda _delay, action: action(),
-    )
-
-    assert api.check_for_updates(True)["ok"] is True
-    assert api.download_update()["verified"] is True
-    assert api.open_downloaded_update()["ok"] is True
-    assert api.open_update_release_page()["ok"] is True
-    assert updates.calls == [
-        ("check", True),
-        ("download",),
-        ("open",),
-        ("release",),
-    ]
-    assert closed == [True]
-
-
-def test_update_install_waits_for_active_world_work(tmp_path):
-    class FakeUpdates:
-        supported = True
-
-        def __init__(self):
-            self.opened = False
-
-        def open_installer(self):
-            self.opened = True
-            return {"ok": True}
-
-    session = make_session(tmp_path)
-    session.active_jobs = lambda: [{"world_id": "world_busy"}]
-    updates = FakeUpdates()
-    api = DesktopApi(
-        session,
-        path_opener=lambda _path: None,
-        update_manager=updates,
-    )
-
-    result = api.open_downloaded_update()
-
-    assert result["ok"] is False
-    assert "still running" in result["error"]
-    assert updates.opened is False
+    source = (Path(__file__).resolve().parents[1] / "desktop" / "api.py").read_text(
+        encoding="utf-8")
+    assert "updater" not in source
+    assert "api.github.com" not in source
 
 
 def test_feedback_bridge_opens_only_the_fixed_support_server(tmp_path):

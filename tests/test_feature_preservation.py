@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from scripts.build_feature_surface import (BASELINE_PATH,
+                                           RETIRED_SINCE_BASELINE,
                                            SURFACE_SCHEMA_VERSION,
                                            build_feature_surface)
 
@@ -51,12 +52,24 @@ RENAMED = {
     # on the Create sheet now, one Import/Draw segment away, so the link that
     # pointed at it is the door.
     "data:button:data-capability-task=import_map": "id:terrain-heightfield-file",
+    # v0.8.5: the Updates row no longer polls a release feed. Its one action
+    # keeps the same job -- find out whether a newer build exists -- and
+    # changes where it looks, from a dead GitHub repository to the Discord
+    # server that now announces and distributes every build.
+    "id:btn-desktop-check-update": "id:btn-desktop-updates-discord",
 }
+
+
+#: Identities deliberately retired rather than replaced, each with its recorded
+#: reason. The list lives beside the surface builder so the release gate's
+#: counts and this guard cannot disagree about what left on purpose.
+RETIRED = {identity for group in RETIRED_SINCE_BASELINE.values()
+           for identity in group}
 
 
 def _assert_preserved(label, baseline, current):
     current = set(current)
-    missing = sorted(identity for identity in set(baseline) - current
+    missing = sorted(identity for identity in set(baseline) - current - RETIRED
                      if RENAMED.get(identity) not in current)
     assert not missing, f"{label} disappeared from the public surface: {missing}"
 
@@ -177,6 +190,33 @@ def test_routes_storage_bridge_cli_and_persistence_contracts_are_preserved():
          _identities(current["persistence"]["schema_constants"], "identity")),
     ):
         _assert_preserved(label, before, after)
+
+
+def test_every_retirement_is_recorded_against_a_baseline_identity_and_a_reason():
+    """The retirement list must not become somewhere regressions go to hide.
+
+    An entry only earns its place if the identity really was in the baseline,
+    really is gone now, and says why. A stale entry would silently excuse a
+    future removal that happens to reuse the name.
+    """
+    baseline, current = _baseline(), build_feature_surface()
+    known = {
+        "controls": (_identities(baseline["html"]["controls"], "identity"),
+                     _identities(current["html"]["controls"], "identity")),
+        "storage_keys": (set(baseline["storage_keys"]),
+                         set(current["storage_keys"])),
+        "desktop_bridge_methods": (set(baseline["desktop_bridge_methods"]),
+                                   set(current["desktop_bridge_methods"])),
+    }
+    assert set(RETIRED_SINCE_BASELINE) <= set(known)
+    for collection, retirements in RETIRED_SINCE_BASELINE.items():
+        before, after = known[collection]
+        for identity, reason in retirements.items():
+            assert identity in before, (
+                f"{identity} was never in the {collection} baseline")
+            assert identity not in after, (
+                f"{identity} is recorded as retired but is still exposed")
+            assert reason.strip(), f"{identity} was retired without a reason"
 
 
 def test_every_manifest_identity_is_unique():

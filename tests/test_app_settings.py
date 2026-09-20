@@ -95,8 +95,6 @@ STATE_OWNERSHIP = {
     "cartovox.manuscriptLenses.v1": ("manuscript-insights.js", CLEAR, ""),
     "cartovox.mapMinimap": ("map-extras.js", CLEAR, ""),
     "cartovox.mapGrid": ("map-extras.js", CLEAR, ""),
-    "cartovox.dismissedUpdateVersion": (
-        "desktop-integration.js", CLEAR, ""),
     "cartovox.desktopWelcomeVersion": (
         "workspace-navigation.js", CLEAR, ""),
     "cartovox.localDiagnosticsEnabled.v1": (
@@ -314,7 +312,6 @@ class PreferenceSchemaTests(unittest.TestCase):
                            "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
                           "surface": "essentials"},
-            "updates": {"automaticChecks": False},
         }
         result = _run_settings(f"""
             const input = {json.dumps(record)};
@@ -752,14 +749,14 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.assertLess(self.index.index('id="desktop-support"'), settings_end)
         self.assertIn('data-open-app-settings-section="updates"', self.index)
 
-    def test_turning_off_automatic_checks_gates_only_the_startup_request(self):
+    def test_no_preference_gates_a_network_check_that_no_longer_happens(self):
+        # The automatic-update preference existed to stop a daily GitHub poll.
+        # The poll is gone, so the switch would promise a choice about nothing.
         desktop = (WEB / "desktop-integration.js").read_text(encoding="utf-8")
-        block = desktop[desktop.index("const automaticChecks ="):]
-        block = block[:block.index("\n        })();")]
-        self.assertIn("if (automaticChecks !== false) checkDesktopUpdate(false, true)",
-                      block)
-        # Check now is a separate, always-available call.
-        self.assertIn("checkDesktopUpdate(true, false)", desktop)
+        for retired in ("automaticChecks", "check_for_updates", "api.github.com"):
+            self.assertNotIn(retired, desktop)
+        self.assertNotIn('name="auto-updates"', self.index)
+        self.assertNotIn("updates.automaticChecks", self.module)
 
     def test_browser_mode_explains_rather_than_showing_broken_controls(self):
         surface = self.module[self.module.index("function renderAbout"):]
@@ -781,12 +778,31 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.assertIn("detail.textContent = String(value)", block)
         self.assertNotIn("innerHTML", block)
 
-    def test_the_privacy_statement_describes_the_only_request_atlas_makes(self):
+    def test_the_privacy_statement_claims_no_request_and_the_code_makes_none(self):
         panel = self.index[self.index.index('data-settings-panel="data"'):]
         panel = panel[:panel.index("</section>")]
         self.assertIn("no telemetry", panel)
         self.assertIn("stays on this computer", panel)
-        self.assertIn("update check", panel)
+        self.assertIn("no network", panel)
+        # A claim this strong is checked against the code, not trusted. The
+        # daily update check was the last request CartoVox made on its own, so
+        # every remaining call must address the loopback server it started
+        # itself -- never a literal remote host.
+        root = Path(__file__).resolve().parents[1]
+        opened = []
+        for module in sorted((root / "desktop").glob("*.py")):
+            source = module.read_text(encoding="utf-8")
+            self.assertNotIn("api.github.com", source)
+            # The address can sit on the line after the call, so match the
+            # argument text rather than the line the call opens on.
+            opened += [(module.name, call) for call
+                       in re.findall(r"urlopen\(\s*([^,)]+)", source)]
+        self.assertTrue(opened, "expected the loopback health checks to exist")
+        for name, argument in opened:
+            self.assertIn(
+                "url", argument,
+                f"{name} opens an address that is not the local session:"
+                f" {argument}")
 
 
 if __name__ == "__main__":
