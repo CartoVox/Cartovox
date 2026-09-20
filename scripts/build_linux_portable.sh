@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+#
+# Build the portable Linux compatibility bundle on this machine.
+#
+# This is the hosted `Build portable Linux compatibility bundle` workflow,
+# moved to the desk it was always really running from. The Ubuntu runner
+# was never what made the bundle: the freeze happens inside a pinned
+# manylinux container so the result is tied to glibc 2.28 rather than to
+# whatever the host happened to be, and a container runs here as readily as
+# it ran there. The runner contributed one thing the host must now supply --
+# a Linux userland to unpack the archive and start the application in -- and
+# stage two below supplies it with a second container.
+#
+# On Apple Silicon both stages run through linux/amd64 emulation. It works,
+# and it is slow: stage one compiles CPython from source, and emulated
+# compilation is the slowest thing here by a wide margin. The runner passed
+# `make -j2` because it had two cores; this machine has many more, so the
+# job count is taken from the machine instead of frozen at the runner's.
+#
+# Usage:
+#   scripts/build_linux_portable.sh [--skip-verify] [--jobs N] [--tag vX.Y.Z]
+#
+# Publishing is deliberately not here. The workflow's publish step pushed to
+# GitHub Releases and to the beta portal repository; where releases live is
+# a distribution decision, not a build one, and it is made elsewhere.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+MANYLINUX="quay.io/pypa/manylinux_2_28_x86_64@sha256:4dc41da7df20400310c80d162a2fe2d2c2f3d9734d8dec20f6b9843711618deb"
+UBUNTU="ubuntu:24.04"
+PYTHON_VERSION=3.12.14
+PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43
+
+SKIP_VERIFY=0
+RELEASE_TAG=""
+JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --skip-verify) SKIP_VERIFY=1; shift ;;
+    --jobs) JOBS="$2"; shift 2 ;;
+    --tag) RELEASE_TAG="$2"; shift 2 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    *) echo "Unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not running. Start Docker Desktop and try again." >&2
+  exit 1
+fi
+
+if [[ -n "$RELEASE_TAG" ]]; then
+  echo "==> Validating release target $RELEASE_TAG"
+  python3 desktop/build/build.py --check-release-tag "$RELEASE_TAG"
+fi
+
+echo "==> Stage 1/2: freezing on the manylinux glibc 2.28 baseline (make -j$JOBS)"
+docker run --rm --platform linux/amd64 \
+  --env HOME=/tmp/atlas-home \
+  --env ATLAS_HOST_UID="$(id -u)" \
+  --env ATLAS_HOST_GID="$(id -g)" \
+  --env ATLAS_MAKE_JOBS="$JOBS" \
+  --env PYTHON_VERSION="$PYTHON_VERSION" \
+  --env PYTHON_SHA256="$PYTHON_SHA256" \
+  --volume "$ROOT:/workspace" \
+  --workdir /workspace \
+  "$MANYLINUX" \
+  /bin/bash -lc '
+    set -euo pipefail
+    # The container writes into the mounted tree as root; hand the build
+    # directories back before leaving or the next run on the host cannot
+    # clean up after this one.
+    restore_owner() {
+      chown -R "$ATLAS_HOST_UID:$ATLAS_HOST_GID" \
+        desktop/.build desktop/dist 2>/dev/null || true
+    }
+    trap restore_owner EXIT
+    PYTHON_PREFIX=/opt/atlas-python
+    dnf install -y \
+      libffi-devel libxkbcommon-x11 openssl-devel xcb-util \
+      xcb-util-cursor xcb-util-image xcb-util-keysyms \
+      xcb-util-renderutil xcb-util-wm
+    cd /tmp
+    curl --fail --location --silent --show-error \
+      --output "Python-$PYTHON_VERSION.tgz" \
+      "https://www.python.org/ftp/python/$PYTHON_VERSION/Python-$PYTHON_VERSION.tgz"
+    echo "$PYTHON_SHA256  Python-$PYTHON_VERSION.tgz" | sha256sum --check --strict
+    tar -xzf "Python-$PYTHON_VERSION.tgz"
+    cd "Python-$PYTHON_VERSION"
+    ./configure --prefix="$PYTHON_PREFIX" --enable-shared --with-ensurepip=install
+    make -j"$ATLAS_MAKE_JOBS"
+    make install
+    export LD_LIBRARY_PATH="$PYTHON_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    PYTHON="$PYTHON_PREFIX/bin/python3.12"
+    "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 12); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
+    cd /workspace
+    VENV=/workspace/desktop/.build/linux-compat-venv
+    "$PYTHON" -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --disable-pip-version-check \
+      -r desktop/build/requirements.txt
+    "$VENV/bin/python" desktop/build/build.py
+    INTERNAL="desktop/dist/app/CartoVox/_internal"
+    for LIBRARY in \
+      libxcb-cursor.so.0 \
+      libxcb-icccm.so.4 \
+      libxcb-image.so.0 \
+      libxcb-keysyms.so.1 \
+      libxcb-render-util.so.0 \
+      libxcb-util.so.1 \
+      libxkbcommon-x11.so.0; do
+      cp -L "/usr/lib64/$LIBRARY" "$INTERNAL/"
+    done
+    "$VENV/bin/python" desktop/build/build.py --linux-portable --skip-freeze
+    test -f "desktop/dist/app/CartoVox/_internal/libpython3.12.so.1.0"
+  '
+
+if [[ "$SKIP_VERIFY" -eq 1 ]]; then
+  echo "==> Stage 2/2 skipped (--skip-verify)"
+  ls -la desktop/dist/installers/*-glibc2.28-portable.tar.gz
+  exit 0
+fi
+
+echo "==> Stage 2/2: verifying ABI, archive and graphical startup in a Linux userland"
+# The hosted job ran this on the Ubuntu runner itself. macOS cannot execute
+# the bundle it just built, so the Linux host becomes a container too. The
+# library list is the runner's, unchanged -- it is what the frozen Qt
+# application asks of a desktop Linux system, and dropping any of it would
+# weaken the check rather than speed it up.
+docker run --rm --platform linux/amd64 \
+  --env ATLAS_HOST_UID="$(id -u)" \
+  --env ATLAS_HOST_GID="$(id -g)" \
+  --env DEBIAN_FRONTEND=noninteractive \
+  --volume "$ROOT:/workspace" \
+  --workdir /workspace \
+  "$UBUNTU" \
+  /bin/bash -lc '
+    set -euo pipefail
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends \
+      python3 \
+      libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libfreetype6 \
+      libgbm1 libgl1 libgl1-mesa-dri libglib2.0-0t64 libice6 libnspr4 libnss3 \
+      libpulse0 libsm6 \
+      libx11-xcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 \
+      libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render0 \
+      libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
+      libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 \
+      libxcomposite1 libxdamage1 libxi6 libxkbfile1 libxrandr2 \
+      libxshmfence1 libxtst6 libwayland-server0 libxkbcommon-x11-0 \
+      libxrender1 xauth xvfb >/dev/null
+
+    python3 desktop/build/verify_linux_compat.py \
+      "desktop/dist/app/CartoVox" --max-glibc 2.28
+
+    ARCHIVES=(desktop/dist/installers/*-glibc2.28-portable.tar.gz)
+    ARCHIVE="${ARCHIVES[0]}"
+    test -f "$ARCHIVE"
+    EXTRACTED=/tmp/atlas-linux-portable
+    mkdir -p "$EXTRACTED"
+    tar -xzf "$ARCHIVE" -C "$EXTRACTED"
+    BUNDLES=("$EXTRACTED"/*)
+    BUNDLE="${BUNDLES[0]}"
+    test -x "$BUNDLE/run-cartovox"
+    "$BUNDLE/check-runtime.sh"
+    python3 -c "import sys; from pathlib import Path; from desktop.build.build_provenance import verify_build_provenance; verify_build_provenance(Path(sys.argv[1]))" \
+      "$BUNDLE/CartoVox/_internal/build-provenance"
+    python3 desktop/build/smoke_frozen_app.py \
+      --executable "$BUNDLE/CartoVox/CartoVox"
+
+    # The application passing is the application *still running* when the
+    # clock runs out: status 124 is timeout reporting that it had to stop a
+    # window that was still open. Any other status is an application that
+    # closed itself, which is the failure this step exists to catch.
+    set +e
+    LANG=C.UTF-8 \
+      LC_ALL=C.UTF-8 \
+      QT_QUICK_BACKEND=software \
+      QT_XCB_GL_INTEGRATION=none \
+      QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu \
+      CARTOVOX_DATA_DIR=/tmp/atlas-portable-smoke \
+      timeout --signal=TERM --kill-after=5s 15s xvfb-run -a \
+      "$BUNDLE/run-cartovox"
+    STATUS=$?
+    set -e
+    if [[ "$STATUS" -ne 124 ]]; then
+      echo "Portable application exited before its beta window remained open (status $STATUS)."
+      exit 1
+    fi
+    echo "Graphical startup held its window open."
+  '
+
+echo
+echo "==> Portable bundle ready:"
+ls -la desktop/dist/installers/*-glibc2.28-portable.tar.gz
