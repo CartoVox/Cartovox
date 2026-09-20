@@ -465,13 +465,28 @@
       return `<div class="ms-stat"><span class="ms-stat-value">${escapeHtml(value)}</span><span class="ms-stat-label">${escapeHtml(label)}</span>${detail ? `<span class="ms-stat-detail">${escapeHtml(detail)}</span>` : ''}</div>`;
     }
 
+    /* Cells are text, never markup: a row that wants an aside beside its
+       label passes `{ text, note }` and both halves are escaped here. Rows
+       used to smuggle an <em> into the string instead, and every one of its
+       angle brackets was shown to the reader. */
+    function cellValue(cell) {
+      return cell && typeof cell === 'object' ? cell.text : cell;
+    }
+
+    function cellHtml(cell) {
+      const value = cellValue(cell);
+      const text = escapeHtml(typeof value === 'number' ? num(value, 2) : value);
+      const note = cell && typeof cell === 'object' ? cell.note : '';
+      return note ? `${text} <em class="ms-cell-note">${escapeHtml(note)}</em>` : text;
+    }
+
     function table(head, rows, { className = '' } = {}) {
       if (!rows.length) return '<p class="ms-insights-empty">Nothing to show yet.</p>';
       // A column is numeric when every cell in it reads as a number.
-      const numeric = head.map((_, index) => index > 0 && rows.every(row => typeof row[index] === 'number' || /^[\d.,\s%]+$/.test(String(row[index] ?? ''))));
+      const numeric = head.map((_, index) => index > 0 && rows.every(row => typeof cellValue(row[index]) === 'number' || /^[\d.,\s%]+$/.test(String(cellValue(row[index]) ?? ''))));
       const cls = index => (numeric[index] ? ' class="num"' : '');
       return `<table class="ms-table ${className}"><thead><tr>${head.map((cell, index) => `<th${cls(index)}>${escapeHtml(cell)}</th>`).join('')}</tr></thead><tbody>`
-        + rows.map(row => `<tr>${row.map((cell, index) => `<td${cls(index)}>${escapeHtml(typeof cell === 'number' ? num(cell, 2) : cell)}</td>`).join('')}</tr>`).join('')
+        + rows.map(row => `<tr>${row.map((cell, index) => `<td${cls(index)}>${cellHtml(cell)}</td>`).join('')}</tr>`).join('')
         + '</tbody></table>';
     }
 
@@ -520,7 +535,7 @@
       const heads = (data.columns || []).map(column => column.title);
       const col = pick => (data.columns || []).map(column => pick(column.summary));
       const scores = table(['Measure', 'This ' + data.scope, ...heads], [
-        [`Flesch Reading Ease <em>${escapeHtml(read.easeBand)} — ${escapeHtml(read.easeNote)}</em>`,
+        [{ text: 'Flesch Reading Ease', note: `${read.easeBand} — ${read.easeNote}` },
           num(read.ease, 1), ...col(s => num(s.readability.ease, 1))],
         ['Flesch–Kincaid Grade', num(read.grade, 1), ...col(s => num(s.readability.grade, 1))],
         ['Automated Readability Index', num(read.ari, 1), ...col(s => num(s.readability.ari, 1))],

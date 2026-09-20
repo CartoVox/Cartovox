@@ -33,6 +33,9 @@
 .ms-table th { color: var(--ink-3); font-weight: 600; font-size: 0.7rem; letter-spacing: 0.02em; text-transform: uppercase; }
 .ms-table td.num, .ms-table th.num { text-align: right; }
 .ms-table tbody tr:hover { background: var(--bg-hover); }
+/* An aside beside a row's label: the band a score falls in, and what it
+   means. It reads under the label rather than pushing the column wide. */
+.ms-table .ms-cell-note { display: block; color: var(--ink-3); font-size: 0.9em; font-style: italic; }
 .manuscript-side-insights .ms-table td:first-child { max-width: 160px; overflow-wrap: anywhere; }
 
 /* Charts: one series in the accent hue, recessive grid, ink text. */

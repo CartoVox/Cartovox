@@ -509,3 +509,83 @@ def test_manuscript_removal_confirmation_cancel_and_undo(atlas_page):
         page.locator('#manuscript-status').filter(has_text='Saved').wait_for(state='visible')
     finally:
         _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_insights_tables_show_prose_not_markup(atlas_page):
+    """Every Insights cell is text the author can read.
+
+    The readability table wants an aside beside one of its labels, and the
+    row used to carry an <em> inside the string it handed the shared table
+    helper — which escapes every cell, so the angle brackets were printed
+    to the reader. A cell that reads as a tag is that bug returning,
+    whichever row grew the markup. A bare < is not the test: the sentence
+    tiers are honestly named "<5 (1–4)".
+    """
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Insights book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'The Reading',
+             'markdown': ('Mara walked the drowned gate while the tide went out, and the '
+                          'bells answered her slowly from the far shore.\n\n'
+                          '"Go now," she said. "The water was lifted by the moon, and it '
+                          'will be taken back again before morning."\n\n'
+                          'He looked at the salt line. The road ran east. Nothing was said '
+                          'by either of them for a long while.\n')})
+
+    # Escaped markup reaches inner_text as a tag again, so one pattern
+    # catches both the <em> that started this and any entity smuggled in.
+    tag = re.compile(r'</?[a-zA-Z][^<>]*>|&[a-z]+;')
+
+    def assert_cells_read_as_prose(scope):
+        cells = page.locator(f'{scope} .ms-table td')
+        expect(cells.first).to_be_visible()
+        texts = cells.all_inner_texts()
+        for text in texts:
+            assert not tag.search(text), f'{scope}: {text!r}'
+        return texts
+
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+
+        # The side panel renders the short tables from the same helper.
+        open_panel(page, 'insights')
+        page.locator('#manuscript-side-insights').wait_for(state='visible')
+        assert_cells_read_as_prose('#manuscript-side-insights')
+
+        # The full view at chapter scope is where Readability & voice lives.
+        open_book_menu(page)
+        page.locator('#manuscript-insights-toggle').click()
+        view = page.locator('#manuscript-insights-view')
+        view.locator('.ms-table').first.wait_for(state='visible', timeout=30_000)
+        assert page.locator(
+            '#manuscript-insights-scope-view [data-insights-scope="chapter"]'
+        ).get_attribute('aria-pressed') == 'true'
+        expect(view).to_contain_text('Flesch Reading Ease')
+        assert len(assert_cells_read_as_prose('#manuscript-insights-view')) > 20
+
+        # The aside is real markup, not a string the helper had to escape,
+        # and it says which band the score fell in.
+        note = view.locator('.ms-table td .ms-cell-note').first
+        expect(note).to_be_visible()
+        band = note.inner_text().strip()
+        assert ' — ' in band and not tag.search(band), band
+        label = view.locator('.ms-table td', has=page.locator('.ms-cell-note')).first
+        assert label.inner_text().startswith('Flesch Reading Ease'), label.inner_text()
+        page.locator('#manuscript-insights-close').click()
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)
