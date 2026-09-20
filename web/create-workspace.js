@@ -176,10 +176,12 @@
         }
         pendingPath = pathId;
         // One step, no questions: the segment already carries both answers.
-        if (typeof win.atlasSetCreateRoute === 'function') {
+        // app.js publishes this on its one bridge, not as a global of its own.
+        const answerRoute = win.AtlasEditorBridge?.answerCreateRoute;
+        if (typeof answerRoute === 'function') {
           beginSwitch(pathId);
           syncSegments();
-          win.atlasSetCreateRoute(pathId, purpose);
+          answerRoute(pathId, purpose);
           return;
         }
         syncSegments();
