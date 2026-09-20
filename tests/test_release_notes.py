@@ -1,13 +1,12 @@
 """The in-app archive must survive offline use, upgrades and frozen builds."""
 
-import io
-import json
 from pathlib import Path
 
 import pytest
 
 from desktop import release_notes as notes
-from studio_routes.registry import dispatch_exact_route
+from desktop.version import version_tuple
+from studio_routes.registry import EXACT_ROUTES, dispatch_exact_route
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,75 +26,62 @@ def archive(tmp_path, monkeypatch):
     return directory
 
 
-def published(version, **extra):
-    return {"tag_name": f"v{version}", "name": f"Release {version}",
-            "body": f"## New in {version}\n\n- Something useful.",
-            "published_at": "2026-09-04T12:00:00Z", **extra}
+def test_release_versions_are_strict_and_ordered():
+    assert version_tuple("v1.2.3") == (1, 2, 3)
+    assert version_tuple("1.2.3") == (1, 2, 3)
+    assert version_tuple(" v0.8.3 ") == (0, 8, 3)
+    for rejected in ("v1.2-beta", "1.2", "unreleased", ""):
+        with pytest.raises(ValueError):
+            version_tuple(rejected)
 
 
-def test_offline_archive_is_numeric_complete_and_labels_current_and_upcoming(archive, monkeypatch):
-    monkeypatch.setattr(notes, "trusted_urlopen", lambda *a, **k: pytest.fail("went online"))
+def test_offline_archive_is_numeric_complete_and_labels_current_and_upcoming(archive):
     result = dispatch_exact_route("GET", "/api/release-notes").body
     assert [note["version"] for note in result["releases"]] == [
         "unreleased", "0.10.0", "0.9.0", "0.8.0"]
     assert [note["status"] for note in result["releases"]] == [
         "upcoming", "newer", "current", "previous"]
-    assert not notes._cache_path().exists()
+    assert result["current_version"] == "0.9.0"
 
 
-def test_refresh_paginates_and_caches_new_versions_without_losing_bundled_history(archive, monkeypatch):
-    pages = [[published(f"1.0.{i}") for i in range(100)],
-             [published("2.0.0", prerelease=True), published("3.0.0", draft=True),
-              published("nonsense"), published("0.9.0", body=None)]]
-    requests = []
-
-    def fetch(request, **kwargs):
-        requests.append(request.full_url)
-        assert kwargs["timeout"] <= 6
-        return io.BytesIO(json.dumps(pages.pop(0)).encode())
-
-    monkeypatch.setattr(notes, "trusted_urlopen", fetch)
-    result = dispatch_exact_route("POST", "/api/release-notes/refresh").body
-    assert requests[0].endswith("per_page=100&page=1")
-    assert requests[1].endswith("per_page=100&page=2")
-    assert len(result["releases"]) == 105
-    assert result["releases"][1]["version"] == "2.0.0"
-    assert result["releases"][1]["prerelease"] is True
-    assert result["checked_at"] and not result["warning"]
-    monkeypatch.setattr(notes, "trusted_urlopen", lambda *a, **k: pytest.fail("went online"))
-    assert notes.release_history() == result
+def test_a_note_whose_filename_is_not_a_version_is_skipped_not_guessed_at(archive):
+    (archive / "draft-notes.txt").write_text("Scratch\n\nNot a release.")
+    (archive / "v0.9.txt").write_text("Two parts\n\nAlso not a release.")
+    (archive / "v0.7.0.txt").write_text("", encoding="utf-8")
+    versions = [note["version"] for note
+                in notes.release_history()["releases"]]
+    assert versions == ["unreleased", "0.10.0", "0.9.0", "0.8.0"]
 
 
-@pytest.mark.parametrize("body", [b"not JSON", b"{}", b"[]", b"x" * (notes.MAX_RESPONSE_BYTES + 1)])
-def test_failed_refresh_keeps_last_good_notes_and_timestamp(archive, monkeypatch, body):
-    cached = {"releases": [published("1.0.0")], "checked_at": "2026-09-01T00:00:00Z"}
-    notes._save_cache(cached)
-    monkeypatch.setattr(notes, "trusted_urlopen", lambda *a, **k: io.BytesIO(body))
-    result = notes.release_history(refresh=True)
-    assert result["warning"].startswith("Could not check GitHub")
-    assert result["checked_at"] == cached["checked_at"]
-    assert any(note["version"] == "1.0.0" for note in result["releases"])
-    assert json.loads(notes._cache_path().read_text()) == cached
+def test_the_reader_reaches_the_network_and_the_data_directory_never(
+    archive, tmp_path, monkeypatch,
+):
+    """The notes ship inside the build, so nothing can be polled or cached.
 
+    The GitHub portal this once refreshed from has been retired; the reader
+    must not have grown a replacement request or an on-disk cache.
+    """
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("the release reader must not open a connection")
 
-def test_connection_and_read_only_cache_failures_do_not_hide_history(archive, monkeypatch):
-    def offline(*args, **kwargs):
-        raise OSError("offline")
+    monkeypatch.setattr("urllib.request.urlopen", forbidden)
+    source = (ROOT / "desktop" / "release_notes.py").read_text(encoding="utf-8")
+    assert "urllib" not in source
+    assert "api.github.com" not in source
 
-    monkeypatch.setattr(notes, "trusted_urlopen", offline)
-    assert len(notes.release_history(refresh=True)["releases"]) == 4
-    monkeypatch.setattr(notes, "trusted_urlopen", lambda *a, **k: io.BytesIO(
-        json.dumps([published("2.0.0")]).encode()))
-    monkeypatch.setattr(notes, "_save_cache", offline)
-    result = notes.release_history(refresh=True)
-    assert len(result["releases"]) == 5
-    assert "could not be saved" in result["warning"]
-
-
-def test_corrupt_cache_falls_back_to_bundle(archive):
-    notes._cache_path().parent.mkdir(parents=True)
-    notes._cache_path().write_text("{broken")
     assert len(notes.release_history()["releases"]) == 4
+    assert not list((tmp_path / "data").rglob("*.json"))
+
+
+def test_only_the_read_only_route_remains_registered():
+    release_routes = {(route.method, route.path) for route in EXACT_ROUTES
+                      if "release-notes" in route.path}
+    assert release_routes == {("GET", "/api/release-notes")}
+
+
+def test_a_missing_notes_directory_is_an_empty_archive_not_a_crash(tmp_path, monkeypatch):
+    monkeypatch.setattr(notes, "resource_root", lambda: tmp_path / "absent")
+    assert notes.release_history()["releases"] == []
 
 
 def test_actual_bundle_contains_every_version_and_uses_frozen_resource_root(tmp_path, monkeypatch):

@@ -56,10 +56,6 @@ def get_release_notes() -> JsonResponse:
     return JsonResponse(release_history())
 
 
-def post_release_notes_refresh() -> JsonResponse:
-    return JsonResponse(release_history(refresh=True))
-
-
 def get_legal(query: QueryParams) -> JsonResponse:
     """Serve the licence terms this build was distributed under.
 

@@ -371,19 +371,6 @@
       <div class="context-nav-slot" data-extension-slot="workspace-tools"></div>
     </div>
 
-    <aside id="desktop-update-notice" class="update-notice hidden"
-           aria-live="polite" aria-labelledby="desktop-update-notice-title">
-      <button type="button" class="update-notice-close" data-update-dismiss
-              aria-label="Dismiss update notification">&times;</button>
-      <span class="eyebrow">Verified update available</span>
-      <strong id="desktop-update-notice-title">A newer CartoVox is ready</strong>
-      <p id="desktop-update-notice-text"></p>
-      <div class="update-notice-actions">
-        <button type="button" class="btn btn-primary btn-sm" data-update-action>Download &amp; verify</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-update-release>View release</button>
-      </div>
-    </aside>
-
     <aside id="capability-tour" class="capability-tour hidden"
            aria-labelledby="capability-tour-title" aria-hidden="true">
       <button type="button" id="capability-tour-dismiss"
@@ -830,9 +817,9 @@
             <h3 id="settings-heading-data">Data &amp; privacy</h3>
             <p class="settings-hint app-settings-callout">
               <strong>Everything stays on this computer.</strong> CartoVox sends no telemetry.
-              Worlds and authored content stay here. The
-              only network request it makes on its own is the update check
-              below, and that can be turned off.
+              Worlds and authored content stay here. It makes no network
+              request of its own at all: nothing is checked, fetched or
+              reported unless you ask for it.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
@@ -942,21 +929,6 @@
                    aria-labelledby="settings-heading-updates" hidden>
             <h3 id="settings-heading-updates">Updates &amp; support</h3>
 
-            <fieldset class="settings-field">
-              <legend>Check for updates automatically</legend>
-              <p class="settings-hint">CartoVox checks published GitHub Releases at
-                most once a day when it starts. Turning this off stops that
-                request; <strong>Check now</strong> keeps working either way.</p>
-              <div class="settings-options">
-                <label class="settings-option">
-                  <input type="radio" name="auto-updates" value="on"><span>On</span>
-                </label>
-                <label class="settings-option">
-                  <input type="radio" name="auto-updates" value="off"><span>Off</span>
-                </label>
-              </div>
-            </fieldset>
-
         <section id="desktop-support" class="manual-limits desktop-support hidden">
           <div class="desktop-support-head">
             <div>
@@ -973,15 +945,19 @@
             <span>Beta tester ID</span>
             <code id="desktop-beta-id"></code>
           </div>
+          <!-- CartoVox does not poll for updates. New builds are announced and
+               shared on the Discord server, which is also where bugs are
+               handled, so the app needs no release feed of its own. -->
           <div class="desktop-update-row">
             <div>
               <span class="eyebrow">Application updates</span>
-              <p id="desktop-update-summary">CartoVox checks published GitHub Releases at most once per day.</p>
+              <p id="desktop-update-summary">New builds are announced on the
+                CartoVox Discord, which is also where the installer is shared.
+                CartoVox never checks for updates by itself.</p>
             </div>
             <div class="desktop-update-actions">
-              <button type="button" id="btn-desktop-check-update" class="btn btn-ghost btn-sm">Check now</button>
-              <button type="button" class="btn btn-primary btn-sm hidden" data-update-action>Download &amp; verify</button>
-              <button type="button" class="btn btn-ghost btn-sm hidden" data-update-release>View release</button>
+              <button type="button" id="btn-desktop-updates-discord" class="btn btn-ghost btn-sm"
+                      title="Opens the CartoVox Discord, where new builds are announced">Open Discord</button>
             </div>
           </div>
           <div class="desktop-support-actions">
@@ -999,11 +975,11 @@
         </section>
 
             <p class="settings-hint" id="settings-updates-browser-note" hidden>
-              Update installation, folder shortcuts and the redacted app-log
-              archive are part of the installed app. In a browser tab CartoVox
-              cannot reach the file system or run an installer, so those actions
-              are not shown rather than shown broken. The optional browser-local
-              journal remains under Data &amp; privacy.
+              Folder shortcuts and the redacted app-log archive are part of the
+              installed app. In a browser tab CartoVox cannot reach the file
+              system, so those actions are not shown rather than shown broken.
+              The optional browser-local journal remains under Data &amp;
+              privacy.
             </p>
 
             <fieldset class="settings-field">
@@ -1063,9 +1039,9 @@
                    data-settings-panel="releases"
                    aria-labelledby="settings-heading-releases" hidden>
             <h3 id="settings-heading-releases">Release notes</h3>
-            <p class="settings-hint">Browse what changed in each version.
-              Saved notes work offline. Check GitHub to read notes for newer
-              versions as they are published.</p>
+            <p class="settings-hint">Browse what changed in each version. Every
+              version's notes ship inside this build, so they work offline and
+              need no connection.</p>
             <div class="release-notes-toolbar">
               <label for="release-notes-version">Version</label>
               <select id="release-notes-version" disabled>
@@ -1076,8 +1052,6 @@
                         class="btn btn-ghost btn-sm" disabled>Newer</button>
                 <button type="button" id="release-notes-older"
                         class="btn btn-ghost btn-sm" disabled>Older</button>
-                <button type="button" id="release-notes-refresh"
-                        class="btn btn-ghost btn-sm">Check for newer notes</button>
               </div>
             </div>
             <p id="release-notes-status" class="settings-hint"
@@ -5850,9 +5824,9 @@
 
           <section class="manual-limits">
             <h3>Installed app &amp; support</h3>
-            <p>Version, update checks, folders, diagnostics and bug reporting
-              live in App settings, so there is one place to fix rather than
-              two that drift apart.</p>
+            <p>Version, folders, diagnostics and bug reporting live in App
+              settings, so there is one place to fix rather than two that drift
+              apart.</p>
             <p><strong>The Discord server is where everything happens</strong> —
               bug reports, feature requests, questions, and what other testers
               are building. Post there rather than anywhere else; it is the only
@@ -5888,10 +5862,11 @@
                 next run and never alter a world you have already built.</li>
               <li><strong>Data &amp; privacy</strong> — where things are stored,
                 and what CartoVox does and does not send.</li>
-              <li><strong>Updates &amp; support</strong> — version, update
-                checks, folders, diagnostics, and reporting a bug.</li>
-              <li><strong>Release notes</strong> — previous and current changes,
-                upcoming notes, and a manual check for newer published notes.</li>
+              <li><strong>Updates &amp; support</strong> — version, folders,
+                diagnostics, reporting a bug, and where new builds are
+                announced.</li>
+              <li><strong>Release notes</strong> — previous, current and
+                upcoming changes, all bundled in this build.</li>
             </ul>
             <p><strong>Three kinds of memory, kept apart.</strong> App settings
               belong to this installation. Layout and remembered sections belong

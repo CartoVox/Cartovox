@@ -187,8 +187,13 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # vocabulary gained its GET, which prints the phrase tables the reading
     # is built from so authors stop reverse engineering them. 165 before a
     # drawn region gained its reading, which tells an author which words in
-    # their description were acted on and which were only kept.
-    assert len(actions) == 166
+    # their description were acted on and which were only kept. 166 while the
+    # release reader chose its URL with a ternary, which hid both of its calls
+    # from this contract; dropping the retired GitHub refresh left one literal
+    # the reader can be held to.
+    assert len(actions) == 167
+    assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
+        'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {

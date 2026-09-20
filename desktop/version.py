@@ -1,8 +1,24 @@
 """Version metadata shared by the launcher and platform installers."""
 
+import re
+
 APP_VERSION = "0.8.3"
 APP_DISPLAY_NAME = "CartoVox"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
+
+SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+
+def version_tuple(value: str) -> tuple[int, int, int]:
+    """Parse the strict three-part versions CartoVox releases under.
+
+    The release-notes reader sorts and labels bundled notes by this, so a
+    filename that is not a plain `vX.Y.Z` is rejected rather than guessed at.
+    """
+    match = SEMVER_RE.fullmatch(str(value).strip())
+    if not match:
+        raise ValueError(f"Unsupported release version: {value!r}")
+    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
 # The licence a tester accepts before the app will start.  Bump this whenever
 # EULA.md changes in a way that materially affects the user: the first-run gate

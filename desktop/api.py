@@ -15,7 +15,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import threading
 import urllib.request
 import webbrowser
 import zipfile
@@ -24,7 +23,6 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
-from desktop.updater import UpdateManager
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from world.import_limits import import_limit
 from world.paths import (
@@ -34,17 +32,12 @@ from world.paths import (
 
 PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
-CloseScheduler = Callable[[float, Callable[[], None]], None]
 FolderPicker = Callable[[], Optional[Path]]
 # Beta support is the Discord server and nothing else: one place testers are
-# actually read, rather than an issue tracker nobody watches.
+# actually read, rather than an issue tracker nobody watches.  It is also where
+# new builds are announced and shared, so CartoVox never has to poll a release
+# feed of its own.
 FEEDBACK_URL = "https://discord.gg/nGNatfuXe"
-
-
-def _schedule_close(delay: float, action: Callable[[], None]) -> None:
-    timer = threading.Timer(delay, action)
-    timer.daemon = True
-    timer.start()
 
 
 def _open_folder(path: Path) -> None:
@@ -80,9 +73,6 @@ class DesktopApi:
         *,
         path_opener: Optional[PathOpener] = None,
         url_opener: Optional[UrlOpener] = None,
-        update_manager: Optional[UpdateManager] = None,
-        window_closer: Optional[Callable[[], None]] = None,
-        close_scheduler: Optional[CloseScheduler] = None,
         folder_picker: Optional[FolderPicker] = None,
     ):
         # Keep the lifecycle object out of pywebview's recursively exposed JS
@@ -92,9 +82,6 @@ class DesktopApi:
         self._url_opener = url_opener or (
             lambda url: bool(webbrowser.open(url, new=2))
         )
-        self._updates = update_manager or UpdateManager(session.app_data_dir)
-        self._window_closer = window_closer
-        self._close_scheduler = close_scheduler or _schedule_close
         self._folder_picker = folder_picker or _pick_folder
 
     @property
@@ -143,7 +130,6 @@ class DesktopApi:
             "custom_data_path": bool(
                 getattr(sys, "frozen", False)
                 and folders["data"].resolve() != user_data_root().resolve()),
-            "updates_supported": self._updates.supported,
         }
 
     def change_data_folder(self) -> dict:
@@ -180,39 +166,6 @@ class DesktopApi:
             logging.getLogger(LOGGER_NAME).warning(
                 "Could not change CartoVox save folder: %s", exc)
             return {"ok": False, "error": str(exc)}
-
-    def check_for_updates(self, force: bool = False) -> dict:
-        """Check the allowlisted GitHub Releases feed, cached for daily startup."""
-        return self._updates.check(force=bool(force))
-
-    def download_update(self) -> dict:
-        """Download only the current platform installer and verify its SHA-256."""
-        return self._updates.download()
-
-    def open_downloaded_update(self) -> dict:
-        """Open a verified installer, then retire the old app process safely."""
-        jobs = self._session.active_jobs()
-        if jobs:
-            return {
-                "ok": False,
-                "error": (
-                    "A world operation is still running. Let it finish or cancel it "
-                    "before installing the update."
-                ),
-            }
-        result = self._updates.open_installer()
-        if result.get("ok") and self._window_closer is not None:
-            self._close_scheduler(0.4, self._window_closer)
-            result["closing"] = True
-            result["message"] = (
-                "Installer opened. CartoVox will now close so the old service "
-                "cannot remain underneath the updated dashboard."
-            )
-        return result
-
-    def open_update_release_page(self) -> dict:
-        """Open the project's validated GitHub release page in the default browser."""
-        return self._updates.open_release_page()
 
     def open_feedback_page(self) -> dict:
         """Open the one fixed support-server URL; arbitrary URLs are forbidden."""

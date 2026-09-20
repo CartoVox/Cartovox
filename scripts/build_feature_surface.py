@@ -36,6 +36,40 @@ BASELINE_PATH = (
 )
 SURFACE_SCHEMA_VERSION = 1
 
+#: Baseline identities deliberately retired rather than replaced, grouped by
+#: the summary count they belong to. The manifest is additive by design, so a
+#: capability may only leave the surface with a recorded reason; the identity
+#: guard in tests/test_feature_preservation.py reads this, and the release
+#: gate discounts it from the baseline counts. Anything absent from here is
+#: still a regression in both places.
+RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
+    # v0.8.5: the public beta repository was abandoned -- the installer is
+    # shared on Discord and release notes ship inside the build. An update
+    # check against a dead repository fails for every installed copy, so the
+    # poll, the installer download it fed, and the notification banner that
+    # announced its result are all gone. CartoVox now makes no network request
+    # of its own. The Updates row's one remaining action is recorded as a
+    # rename, not a retirement, because finding a newer build still works.
+    "controls": {
+        "data:button:data-update-action=|occurrence:1": "installer download",
+        "data:button:data-update-action=|occurrence:2": "installer download",
+        "data:button:data-update-release=|occurrence:1": "dead releases page",
+        "data:button:data-update-release=|occurrence:2": "dead releases page",
+        "data:button:data-update-dismiss=": "update banner",
+        "name:input:auto-updates|occurrence:1": "gated the retired poll",
+        "name:input:auto-updates|occurrence:2": "gated the retired poll",
+    },
+    "storage_keys": {
+        "cartovox.dismissedUpdateVersion": "remembered a dismissed banner",
+    },
+    "desktop_bridge_methods": {
+        "check_for_updates": "polled the retired repository",
+        "download_update": "downloaded from the retired repository",
+        "open_downloaded_update": "opened a downloaded installer",
+        "open_update_release_page": "opened the dead releases page",
+    },
+}
+
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

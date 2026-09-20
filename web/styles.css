@@ -4499,48 +4499,6 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .manual-foot { align-items: center; justify-content: space-between; gap: 16px; }
 .manual-foot > span { color: var(--ink-3); font-size: 0.65625rem; }
 
-.update-notice {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 140;
-  width: min(390px, calc(100vw - 40px));
-  padding: 18px;
-  border: 1px solid var(--accent-line);
-  border-radius: var(--r-lg);
-  background: rgba(25, 27, 31, .97);
-  box-shadow: var(--shadow-3);
-  backdrop-filter: blur(14px);
-}
-.update-notice > strong {
-  display: block;
-  margin: 5px 26px 5px 0;
-  color: var(--ink);
-  font-family: var(--display);
-  font-size: 1rem;
-  line-height: 1.3;
-}
-.update-notice > p {
-  color: var(--ink-2);
-  font-size: 0.71875rem;
-  line-height: 1.5;
-}
-.update-notice-close {
-  position: absolute;
-  top: 9px;
-  right: 10px;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 1.3125rem;
-  line-height: 1;
-  cursor: pointer;
-}
-.update-notice-close:hover { color: var(--ink); }
-.update-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
-
 .progress-bar-container {
   height: 4px;
   border-radius: 2px;
@@ -5750,8 +5708,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 
 .campaign-player-mode { grid-template-columns: minmax(0, 1fr); }
 .campaign-player-mode .campaign-author-tools { display: none; }
-body.campaign-player-presenting .app-header,
-body.campaign-player-presenting .desktop-update-notice { display: none; }
+body.campaign-player-presenting .app-header { display: none; }
 body.campaign-player-presenting #app { grid-template-rows: minmax(0, 1fr); padding: 0; }
 body.campaign-player-presenting .tab-view:not(#tab-campaign) { display: none !important; }
 body.campaign-player-presenting #tab-campaign { display: block !important; }
@@ -6649,7 +6606,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .desktop-update-actions .btn { flex: 1 1 auto; }
   .desktop-support-actions { flex-direction: column; }
   .desktop-support-actions .btn { width: 100%; }
-  .update-notice { right: 12px; bottom: 72px; width: calc(100vw - 24px); }
   .manual-foot { align-items: stretch; flex-direction: column; }
   .manual-foot .btn { width: 100%; }
 }
