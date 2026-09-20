@@ -215,10 +215,34 @@ class AtlasBrowserPage:
         """, timeout=10_000)
 
 
+def _remove_fixture_tree(fixture_path: Path) -> None:
+    """Delete the saved fixture, allowing for the server still writing to it.
+
+    The previous journey's page is gone but the server it talked to is not:
+    a request already in flight can still land a file inside this directory
+    while `rmtree` is part-way through walking it, and the directory it was
+    about to remove is then no longer empty. Under six parallel shards that
+    lost the race often enough to fail a run that had nothing wrong with it
+    -- `OSError: [Errno 66] Directory not empty` at *setup*, so the journey
+    reported as an error without ever having started.
+
+    Retrying is the whole fix. Whatever landed is written in milliseconds and
+    the next attempt sweeps it up.
+    """
+    for remaining in range(4, -1, -1):
+        try:
+            shutil.rmtree(fixture_path)
+            return
+        except OSError:
+            if not remaining:
+                raise
+            time.sleep(0.1)
+
+
 def _fixture_world(data_root: Path) -> Path:
     fixture_path = data_root / "worlds" / "world_professionalization"
     if fixture_path.exists():
-        shutil.rmtree(fixture_path)
+        _remove_fixture_tree(fixture_path)
     return _build_saved_fixture(
         "world_professionalization", "Meridian Test World",
         "Browser fixture baseline")
