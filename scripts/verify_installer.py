@@ -134,10 +134,24 @@ PROVENANCE_FILES = (BUILD_RECORD_FILENAME, SBOM_FILENAME)
 STARTUP_SECONDS = 15
 STARTUP_HELD_OPEN = 124
 
-#: The portable bundle starts on hosts with no GPU and no compositor worth
-#: the name, so its startup check asks Qt for the same software path its
-#: launcher asks for.
-PORTABLE_STARTUP_ENVIRONMENT = {
+#: What the startup check asks Qt for on a host that cannot draw.
+#:
+#: This describes the harness, not the artifact. The check runs under Xvfb --
+#: there is no GPU and no compositor by construction -- and on a machine with
+#: no working GL at all, Qt aborts in the renderer before it has said anything
+#: about whether the bundle is intact. That is the harness failing, not the
+#: application.
+#:
+#: It was the portable bundle's alone because a hosted runner happened to
+#: carry enough of mesa for the package check to survive without it. A build
+#: container does not, and neither does a headless build machine, so both
+#: Linux artifacts ask for the software path now.
+#:
+#: This does not soften the check. What it proves is that the application
+#: keeps a window open instead of exiting, which is what catches a broken
+#: platform plugin; that the runtime genuinely serves and works is proven
+#: separately, and harder, by the packaged smoke driving it over HTTP.
+HEADLESS_STARTUP_ENVIRONMENT = {
     "LANG": "C.UTF-8",
     "LC_ALL": "C.UTF-8",
     "QT_QUICK_BACKEND": "software",
@@ -591,6 +605,7 @@ def verify_linux_package(installer: Path, *, scratch: Path) -> Report:
         executable,
         scratch / "startup",
         label="The installed application",
+        extra_env=HEADLESS_STARTUP_ENVIRONMENT,
     )
     return report
 
@@ -647,7 +662,7 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
         launcher,
         scratch / "startup",
         label="The portable application",
-        extra_env=PORTABLE_STARTUP_ENVIRONMENT,
+        extra_env=HEADLESS_STARTUP_ENVIRONMENT,
     )
     return report
 

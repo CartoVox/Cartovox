@@ -53,6 +53,13 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
+# The archive this run is producing, by name. Old releases live in the same
+# directory on a machine that has cut one before.
+PORTABLE_NAME="$(python3 -c \
+  'from desktop.build.release_checksums import portable_linux_name
+print(portable_linux_name())')"
+PORTABLE_ARCHIVE="desktop/dist/installers/$PORTABLE_NAME"
+
 if [[ -n "$RELEASE_TAG" ]]; then
   echo "==> Validating release target $RELEASE_TAG"
   python3 desktop/build/build.py --check-release-tag "$RELEASE_TAG"
@@ -120,7 +127,7 @@ docker run --rm --platform linux/amd64 \
 
 if [[ "$SKIP_VERIFY" -eq 1 ]]; then
   echo "==> Stage 2/2 skipped (--skip-verify)"
-  ls -la desktop/dist/installers/*-glibc2.28-portable.tar.gz
+  ls -la "$PORTABLE_ARCHIVE"
   exit 0
 fi
 
@@ -146,8 +153,11 @@ docker run --rm --platform linux/amd64 \
   /bin/bash -lc '
     set -euo pipefail
     apt-get update -qq
+    # binutils carries readelf, which the glibc ceiling check runs. A hosted
+    # runner had it preinstalled and a clean container does not, so the check
+    # refused to run rather than passing without looking.
     apt-get install -y -qq --no-install-recommends \
-      python3 python3-venv \
+      python3 python3-venv binutils \
       libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libfreetype6 \
       libgbm1 libgl1 libgl1-mesa-dri libglib2.0-0t64 libice6 libnspr4 libnss3 \
       libpulse0 libsm6 \
@@ -168,10 +178,31 @@ docker run --rm --platform linux/amd64 \
     "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
       packaging -r requirements.txt
 
-    ARCHIVES=(desktop/dist/installers/*-glibc2.28-portable.tar.gz)
-    "$VENV/bin/python" scripts/verify_installer.py --portable "${ARCHIVES[0]}"
+    # Qt WebEngine is Chromium, and Chromium refuses to start as root unless
+    # its sandbox is disabled. The hosted runner was never root, so this
+    # never came up there; a container is root by default. Disabling the
+    # sandbox to get past it would be verifying a configuration no user runs,
+    # so the container grows a user instead.
+    useradd --create-home --uid 2000 atlas
+    install -d -o atlas -g atlas /tmp/atlas-home
+    chown -R atlas:atlas "$VENV"
+
+    # By name, not by glob. A runner had exactly one archive in this
+    # directory; a machine that has cut releases before has all of them, and
+    # the first one a glob returns is the oldest -- so this verified a
+    # bundle from a previous version and reported its age as a failure.
+    ARCHIVE="desktop/dist/installers/$("$VENV/bin/python" -c \
+      "from desktop.build.release_checksums import portable_linux_name
+print(portable_linux_name())")"
+    test -f "$ARCHIVE"
+    # The scratch tree is disposable and lives outside the mount: the user
+    # this runs as cannot write into the host-owned checkout, and the
+    # verifier rightly refuses to empty a directory it did not fill.
+    runuser -u atlas -- env HOME=/tmp/atlas-home \
+      "$VENV/bin/python" scripts/verify_installer.py --portable "$ARCHIVE" \
+      --scratch /tmp/atlas-verification
   '
 
 echo
 echo "==> Portable bundle ready:"
-ls -la desktop/dist/installers/*-glibc2.28-portable.tar.gz
+ls -la "$PORTABLE_ARCHIVE"
