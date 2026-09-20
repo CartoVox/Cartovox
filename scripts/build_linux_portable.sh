@@ -130,6 +130,12 @@ echo "==> Stage 2/2: verifying ABI, archive and graphical startup in a Linux use
 # library list is the runner's, unchanged -- it is what the frozen Qt
 # application asks of a desktop Linux system, and dropping any of it would
 # weaken the check rather than speed it up.
+#
+# What the container then runs is `scripts/verify_installer.py`, the same
+# verification every other artifact goes through. This bundle is the only one
+# whose freeze and verification cannot share a container, so it is the only
+# one that has to ask for its verification by hand; what gets asked for is not
+# a second, looser copy of the checks.
 docker run --rm --platform linux/amd64 \
   --env ATLAS_HOST_UID="$(id -u)" \
   --env ATLAS_HOST_GID="$(id -g)" \
@@ -141,7 +147,7 @@ docker run --rm --platform linux/amd64 \
     set -euo pipefail
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends \
-      python3 \
+      python3 python3-venv \
       libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libfreetype6 \
       libgbm1 libgl1 libgl1-mesa-dri libglib2.0-0t64 libice6 libnspr4 libnss3 \
       libpulse0 libsm6 \
@@ -153,44 +159,17 @@ docker run --rm --platform linux/amd64 \
       libxshmfence1 libxtst6 libwayland-server0 libxkbcommon-x11-0 \
       libxrender1 xauth xvfb >/dev/null
 
-    python3 desktop/build/verify_linux_compat.py \
-      "desktop/dist/app/CartoVox" --max-glibc 2.28
+    # The verification drives the application from outside it, but the world
+    # it opens has to be written first, and writing one needs the same
+    # numerical stack the application ships. A bare `python3` cannot import
+    # numpy, so the checks would stop before they started.
+    VENV=/tmp/atlas-verify-venv
+    python3 -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --disable-pip-version-check --quiet \
+      packaging -r requirements.txt
 
     ARCHIVES=(desktop/dist/installers/*-glibc2.28-portable.tar.gz)
-    ARCHIVE="${ARCHIVES[0]}"
-    test -f "$ARCHIVE"
-    EXTRACTED=/tmp/atlas-linux-portable
-    mkdir -p "$EXTRACTED"
-    tar -xzf "$ARCHIVE" -C "$EXTRACTED"
-    BUNDLES=("$EXTRACTED"/*)
-    BUNDLE="${BUNDLES[0]}"
-    test -x "$BUNDLE/run-cartovox"
-    "$BUNDLE/check-runtime.sh"
-    python3 -c "import sys; from pathlib import Path; from desktop.build.build_provenance import verify_build_provenance; verify_build_provenance(Path(sys.argv[1]))" \
-      "$BUNDLE/CartoVox/_internal/build-provenance"
-    python3 desktop/build/smoke_frozen_app.py \
-      --executable "$BUNDLE/CartoVox/CartoVox"
-
-    # The application passing is the application *still running* when the
-    # clock runs out: status 124 is timeout reporting that it had to stop a
-    # window that was still open. Any other status is an application that
-    # closed itself, which is the failure this step exists to catch.
-    set +e
-    LANG=C.UTF-8 \
-      LC_ALL=C.UTF-8 \
-      QT_QUICK_BACKEND=software \
-      QT_XCB_GL_INTEGRATION=none \
-      QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu \
-      CARTOVOX_DATA_DIR=/tmp/atlas-portable-smoke \
-      timeout --signal=TERM --kill-after=5s 15s xvfb-run -a \
-      "$BUNDLE/run-cartovox"
-    STATUS=$?
-    set -e
-    if [[ "$STATUS" -ne 124 ]]; then
-      echo "Portable application exited before its beta window remained open (status $STATUS)."
-      exit 1
-    fi
-    echo "Graphical startup held its window open."
+    "$VENV/bin/python" scripts/verify_installer.py --portable "${ARCHIVES[0]}"
   '
 
 echo

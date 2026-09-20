@@ -8,6 +8,10 @@ from urllib.request import Request
 
 import pytest
 
+from installer_fixtures import ROOT, installed_root, verification_run
+from scripts import verify_installer
+from scripts.verify_installer import BUNDLED_FONTS, VerificationError
+import desktop.build.release_orchestrator as release_orchestrator
 import desktop.build.build as desktop_build
 from desktop.build.build import (
     LINUX_PORTABLE_GLIBC,
@@ -589,100 +593,207 @@ def test_release_checksum_matrix_requires_every_native_and_portable_asset(tmp_pa
     require_matrix(release_assets(tmp_path), portable=True)
 
 
-def test_the_release_path_names_every_artifact_and_uses_versioned_notes():
-    """What the hosted release workflow guaranteed, read where it now lives.
+def test_building_an_installer_verifies_the_artifact_it_just_built(monkeypatch):
+    """The build path ends by opening what it produced.
 
-    The workflow was one file, so the old test read one file. The release
-    runs from this machine now and the same guarantees are spread across the
-    orchestrator that builds and publishes, the checksum tool that refuses a
-    half-built set, and the smoke that opens the frozen app -- so this reads
-    those. Nothing asserted here is weaker than what the workflow promised;
-    it is the same promises, kept somewhere else.
+    It did not, for as long as the hosted workflow existed: `build.py` froze
+    and packaged, and everything that then installed the package, started it
+    and took it off again lived in a YAML file nothing else called. Deleting
+    that file left a build that handed a tester the first copy anybody had
+    opened. So the last thing `--installer` does is verify, and this asserts
+    it by running `main` with the build and the verification faked out and
+    reading back what was handed to which.
     """
-    root = Path(__file__).resolve().parents[1]
-    orchestrator = (
-        root / "desktop" / "build" / "release_orchestrator.py"
-    ).read_text(encoding="utf-8")
+    built = Path("desktop/dist/installers/CartoVox-9.9.9-Test.dmg")
+    verified = []
+    with monkeypatch.context() as patch:
+        patch.setattr(desktop_build, "installer", lambda: built)
+        patch.setattr(desktop_build, "verify_installer_artifact", verified.append)
+        patch.setattr(
+            desktop_build, "freeze", lambda: pytest.fail("--skip-freeze froze"))
+        assert desktop_build.main(["--installer", "--skip-freeze"]) == 0
+    assert verified == [built], (
+        "the installer was built and then handed to nobody to check")
 
-    # Every artifact the release knows how to publish, Linux included.
-    from desktop.build.release_checksums import (
-        desktop_matrix_names, portable_linux_name)
-
-    names = desktop_matrix_names("9.9.9") | {portable_linux_name("9.9.9")}
-    platforms = {"macos", "windows", "linux"}
-    covered = {word for word in platforms
-               if any(word in name.lower() for name in names)}
-    assert covered == platforms, f"the release cannot publish for {platforms - covered}"
-    assert any("portable" in name.lower() for name in names), names
-    # The Intel mac runner was retired with the hosted matrix.
-    assert not any("15-intel" in name.lower() for name in names), names
-
-    # Release notes are versioned, and a tag without its own notes stops the
-    # release rather than shipping someone else's.
-    assert '.github" / "release-notes" / f"{context.tag}.txt"' in orchestrator
-    assert "Release notes are missing" in orchestrator
-    assert "The first release-notes line must identify CartoVox" in orchestrator
-
-    # A portable build is checked against the oldest glibc it claims.
-    assert "verify_linux_compat.py" in orchestrator
-    assert "--max-glibc" in orchestrator
-    assert "release_checksums" in orchestrator
-
-    # The frozen bundle carries its vendored libraries and licensed fonts.
-    # The workflow proved this by listing every file once per platform; the
-    # smoke that opens the packaged app proves the stronger thing, that they
-    # actually arrived. The full set is pinned by hash in
-    # `test_security_hardening.py`, so it is not restated here.
-    smoke = (root / "desktop" / "build" / "smoke_frozen_app.py").read_text(
-        encoding="utf-8")
-    assert "three.min.js" in smoke
-    assert "marked.min.js" in smoke
-    assert "vendor/fonts/" in smoke
+    # ...and the hand-off reaches the real verification, or the assertion
+    # above only proves that a function with the right name exists.
+    reached = []
+    monkeypatch.setattr(
+        verify_installer, "verify_installer", lambda artifact: reached.append(artifact))
+    desktop_build.verify_installer_artifact(built)
+    assert reached == [built]
 
 
-def test_portable_linux_build_enforces_old_glibc_and_publishes_checksums():
-    """The portable build moved from a hosted script to a script on this
-    machine. Every guarantee the script carried came with it, so this reads
-    the script instead of the file that used to hold them."""
-    root = Path(__file__).resolve().parents[1]
-    script = (root / "scripts" / "build_linux_portable.sh").read_text(
-        encoding="utf-8")
-    assert "manylinux_2_28_x86_64@sha256:" in script
-    assert "PYTHON_VERSION=3.12.14" in script
-    assert "PYTHON_SHA256=6c6df908d2c3fd24e6d76869e92542abd0f33aec9dfc18df8875f89660286d43" in script
-    assert "--enable-shared" in script
-    assert "libffi-devel" in script
-    assert "libxkbcommon-x11" in script
-    assert "openssl-devel" in script
-    assert "xcb-util-cursor" in script
-    assert "libxcb-cursor.so.0" in script
-    assert "QT_XCB_GL_INTEGRATION=none" in script
-    assert "QT_QUICK_BACKEND=software" in script
-    assert "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" in script
-    assert "libpython3.12.so.1.0" in script
-    assert "py3.13" not in script
-    assert "libwayland-server0" in script
-    assert "libglib2.0-0t64" in script
-    assert "libnss3" in script
-    assert "QTWEBENGINE_DISABLE_SANDBOX" not in script
-    assert "QT_QPA_PLATFORM=offscreen" not in script
-    assert "xvfb-run -a" in script
-    assert "smoke_frozen_app.py" in script
-    assert "--max-glibc 2.28" in script
-    assert "--linux-portable" in script
-    assert "check-runtime.sh" in script
+def test_verifying_the_linux_package_checks_what_a_user_installs(
+    tmp_path, monkeypatch
+):
+    """The Linux half of the deleted `Validate Linux artifacts` step.
 
-    # Publishing is the other half, and it did not move into the build
-    # script: the manifest and the refusal to publish a half-built set live
-    # in the checksum tool the release path calls.
-    checksums = (root / "desktop" / "build" / "release_checksums.py").read_text(
-        encoding="utf-8")
-    assert "SHA256SUMS" in checksums
-    assert "--require-portable" in checksums
-    orchestrator = (
-        root / "desktop" / "build" / "release_orchestrator.py"
-    ).read_text(encoding="utf-8")
-    assert "release_checksums" in orchestrator
+    The package's own metadata, the pinned interpreter, the menu entry, and
+    the thing that had actually broken Linux builds before: Qt's XCB plugin
+    arriving without the shared libraries it asks of the host.
+    """
+    report, shell = verification_run("linux", tmp_path, monkeypatch)
+
+    fields = [command[-1] for command in shell.ran("--field")]
+    assert fields == ["Package", "Version", "Architecture"], (
+        "the package was not asked what it claims to be")
+
+    (extracted,) = shell.ran("--extract")
+    assert Path(extracted[-1]).is_dir(), "nothing was unpacked to look inside"
+
+    assert shell.ran("libqxcb.so"), "Qt's platform plugin was never resolved"
+    assert shell.ran("desktop-file-validate"), "the menu entry was not validated"
+    assert any("libpython3.12.so.1.0" in check for check in report.checks), (
+        "the package was not held to the pinned CPython")
+
+    # The application is verified by still being there when the clock runs
+    # out; an application that closes itself is the failure being caught.
+    (startup,) = shell.ran("xvfb-run")
+    assert startup[0] == "timeout" and startup[-1].endswith("CartoVox")
+
+
+def test_a_linux_package_that_cannot_start_on_a_clean_desktop_is_refused(
+    tmp_path, monkeypatch
+):
+    """Two ways a `.deb` installs cleanly and then never opens a window."""
+    with pytest.raises(VerificationError, match="resolve every library"):
+        verification_run(
+            "linux", tmp_path / "missing-library", monkeypatch,
+            ldd_output="\tlibxcb-cursor.so.0 => not found\n")
+
+    with pytest.raises(VerificationError, match="exited before its window"):
+        verification_run(
+            "linux", tmp_path / "closes-itself", monkeypatch, startup_status=0)
+
+
+def test_a_package_built_for_another_version_is_refused(tmp_path, monkeypatch):
+    """A stale `.deb` beside a fresh one is how the wrong build ships."""
+    with pytest.raises(VerificationError, match="declares Version"):
+        verification_run(
+            "linux", tmp_path, monkeypatch,
+            package_fields={"Package": "cartovox", "Version": "0.0.1",
+                            "Architecture": linux_architecture_tags()[1]})
+
+
+def test_the_portable_bundle_is_held_to_its_advertised_glibc_ceiling(
+    tmp_path, monkeypatch
+):
+    """The bundle exists for hosts too old for the `.deb`; its ceiling is the
+    whole point of it, and it ships a runtime check its users can run."""
+    _report, shell = verification_run("portable", tmp_path, monkeypatch)
+
+    (compatibility,) = shell.ran("verify_linux_compat.py")
+    assert compatibility[compatibility.index("--max-glibc") + 1] == "2.28"
+    assert Path(compatibility[2]).name == APP_DISPLAY_NAME, (
+        "the ceiling was checked against the build tree, not the archive")
+    assert shell.ran("check-runtime.sh"), "the shipped runtime check never ran"
+    assert shell.ran("smoke_frozen_app.py")
+
+    (startup,) = shell.ran("run-cartovox")
+    assert startup[0] == "timeout"
+
+
+def test_an_artifact_that_dropped_a_bundled_file_is_refused(tmp_path, monkeypatch):
+    """Every artifact carries the same payload, so every artifact loses it
+    the same way: a font, a vendored library, or the licence itself."""
+    def drop(relative):
+        def damage(directory):
+            (installed_root(directory) / relative).unlink()
+        return damage
+
+    for kind in ("macos", "windows", "linux", "portable"):
+        with pytest.raises(VerificationError, match="missing bundled fonts"):
+            verification_run(kind, tmp_path / f"{kind}-font", monkeypatch,
+                             damage=drop("web/vendor/fonts/Archivo-Variable.ttf"))
+
+    with pytest.raises(VerificationError, match="vendored runtime"):
+        verification_run("windows", tmp_path / "viewer", monkeypatch,
+                         damage=drop("web/vendor/three.min.js"))
+    with pytest.raises(VerificationError, match="licence"):
+        verification_run("macos", tmp_path / "licence", monkeypatch,
+                         damage=drop("EULA.md"))
+    with pytest.raises(VerificationError, match="build-record.json"):
+        verification_run("linux", tmp_path / "provenance", monkeypatch,
+                         damage=drop("build-provenance/build-record.json"))
+
+
+def test_every_font_the_checkout_ships_is_required_of_every_artifact():
+    """The list above is written out, so it can fall behind the checkout.
+
+    A typeface added to `web/vendor/fonts` and not added there would ship
+    unchecked, and the first person to notice would be an author whose map
+    labels came out in a substitute font.
+    """
+    shipped = {
+        path.name for path in (ROOT / "web" / "vendor" / "fonts").iterdir()
+        if path.is_file() and path.suffix in {".ttf", ".woff2", ".txt"}
+    }
+    assert set(BUNDLED_FONTS) == shipped
+
+
+def test_a_signed_macos_build_must_carry_a_stapled_ticket(tmp_path, monkeypatch):
+    """Signing and notarizing are separate; only one of them is visible.
+
+    A signed DMG that never cleared Apple installs for the person who built
+    it and is refused on every other Mac. The identity `build.py` signs with
+    is what decides whether the ticket is required, so a build cannot be
+    signed and unchecked at the same time.
+    """
+    monkeypatch.delenv("ATLAS_MACOS_CODESIGN_IDENTITY", raising=False)
+    report, shell = verification_run("macos", tmp_path / "alpha", monkeypatch)
+    assert not shell.ran("stapler")
+    assert any("unsigned" in note for note in report.notes), (
+        "an unverifiable build passed without saying so")
+
+    monkeypatch.setenv("ATLAS_MACOS_CODESIGN_IDENTITY", "Developer ID: CartoVox")
+    _report, shell = verification_run("macos", tmp_path / "signed", monkeypatch)
+    (staple,) = shell.ran("stapler")
+    assert staple[:3] == ["xcrun", "stapler", "validate"]
+
+
+def test_a_machine_missing_a_tool_fails_rather_than_skipping_the_check(
+    tmp_path, monkeypatch
+):
+    """The failure this whole file exists to prevent, in miniature.
+
+    A verification that shrugs at a missing `xvfb-run` and reports success is
+    worse than no verification: it is the suite going green by running less
+    of itself, wearing the word "verified".
+    """
+    monkeypatch.setattr(
+        verify_installer.shutil, "which",
+        lambda name: None if name == "desktop-file-validate" else f"/usr/bin/{name}")
+    with pytest.raises(VerificationError, match="desktop-file-validate"):
+        verify_installer.verify_linux_package(
+            tmp_path / "package.deb", scratch=tmp_path / "scratch")
+
+
+def test_publishing_still_requires_notes_written_for_this_exact_version(
+    tmp_path, monkeypatch
+):
+    """What the deleted publish job guarded, where it lives now.
+
+    The workflow read `.github/release-notes/${TAG}.txt` and refused to
+    publish without it. `release_orchestrator` owns that now -- along with
+    the complete-matrix checksum requirement exercised above by
+    `require_matrix` -- so the contract is asserted against the orchestrator
+    rather than against a file that no longer exists.
+    """
+    monkeypatch.setattr(release_orchestrator, "ROOT", tmp_path)
+    notes = tmp_path / ".github" / "release-notes"
+    notes.mkdir(parents=True)
+    context = SimpleNamespace(tag="v9.9.9", version="9.9.9")
+
+    with pytest.raises(release_orchestrator.ReleaseError, match="missing"):
+        release_orchestrator.release_notes_source(context)
+
+    (notes / "v9.9.9.txt").write_text("CartoVox 9.9.8 — last release\n")
+    with pytest.raises(release_orchestrator.ReleaseError, match="first release-notes"):
+        release_orchestrator.release_notes_source(context)
+
+    (notes / "v9.9.9.txt").write_text("CartoVox 9.9.9 — this release\n")
+    assert release_orchestrator.release_notes_source(context).name == "v9.9.9.txt"
 
 
 def test_frozen_licence_document_verification_catches_a_missing_agreement(tmp_path):

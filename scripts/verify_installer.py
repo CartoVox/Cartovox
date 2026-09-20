@@ -1,0 +1,733 @@
+#!/usr/bin/env python3
+"""Open the artifact this machine just built and check it as a product.
+
+Every installer used to be verified by the hosted `Build desktop installers`
+workflow. It installed what it had just produced, started it, opened a world
+through the real routes, and took the application off the machine again. That
+workflow was also the only caller of `desktop/build/smoke_frozen_app.py` for
+the DMG, the Setup executable and the Debian package -- `build.py` and
+`release_orchestrator.py` never called it -- so retiring the workflow did not
+move those checks anywhere. It deleted them, and left a build path that
+produced an installer nobody had opened.
+
+So the checks come back to where the artifact is made, and `build.py
+--installer` ends here. Each machine verifies its own artifact and only its
+own: a Mac cannot install a `.deb`, and a verifier that pretends otherwise is
+decoration. The Debian package is built and verified inside one Linux
+container, as the hosted Linux runner did both on one runner; the portable
+bundle is the one artifact whose freeze and verification cannot share a
+container -- it is frozen on manylinux to hold its glibc baseline and has to
+be started somewhere with a desktop userland -- so `build_linux_portable.sh`
+calls this script itself for its second stage.
+
+What each artifact has to prove, in the order it proves it:
+
+  macOS    the app bundle's signature and the disk image both verify; the
+           bundle still carries every web asset, font, licence document and
+           provenance file; and, when this build was signed, the
+           notarization ticket is stapled to the image. Then the frozen
+           runtime passes the packaged smoke and its world library is still
+           there afterwards.
+  Windows  the installer is installed silently into a scratch directory and
+           the installed tree is checked the same way; the installed
+           executable passes the packaged smoke; then the uninstaller runs
+           and the library the smoke wrote has to survive it. That last one
+           has a person behind it: removing CartoVox must not remove an
+           author's worlds.
+  Linux    the package's own metadata names this version and architecture;
+           the extracted tree carries the pinned CPython, the assets and the
+           menu entry; Qt's XCB plugin resolves every library it asks for;
+           the binary passes the packaged smoke; and the application holds a
+           window open under Xvfb instead of exiting on its own.
+  portable the same, plus the glibc ceiling the bundle advertises and the
+           runtime check the bundle ships for its own users.
+
+Nothing here is optional. A check whose tool is missing fails with the tool
+named rather than quietly not running, because a verification that reports
+success having skipped half of itself is worse than no verification at all.
+
+Usage:
+  python3 scripts/verify_installer.py [ARTIFACT] [--portable] [--app PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from desktop.build.build import (
+    APP_DIST,
+    BUILD_ROOT,
+    INSTALLER_DIST,
+    LINUX_PORTABLE_GLIBC,
+    LINUX_PYTHON_VERSION,
+    linux_architecture_tags,
+    macos_architecture_tag,
+    verify_frozen_licence_documents,
+    verify_frozen_linux_python,
+    verify_frozen_web_assets,
+)
+from desktop.build.build_provenance import (
+    BUILD_RECORD_FILENAME,
+    SBOM_FILENAME,
+    verify_build_provenance,
+)
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+
+
+SMOKE = ROOT / "desktop" / "build" / "smoke_frozen_app.py"
+VERIFY_LINUX_COMPAT = ROOT / "desktop" / "build" / "verify_linux_compat.py"
+#: Wiped and re-created at the start of every verification, and deliberately
+#: left behind afterwards: when a check fails, the half-installed tree it
+#: failed on is the first thing worth looking at.
+DEFAULT_SCRATCH = BUILD_ROOT / "verification"
+
+#: The typefaces the dashboard loads and the licences they ship under. An
+#: artifact that drops one renders in a substitute font on a machine with no
+#: network to fetch the real one, which is every machine CartoVox runs on.
+BUNDLED_FONTS = (
+    "Archivo-Variable.ttf",
+    "Archivo-Italic-Variable.ttf",
+    "DMMono-Regular.ttf",
+    "DMMono-Medium.ttf",
+    "Newsreader-Variable.ttf",
+    "Newsreader-Italic-Variable.ttf",
+    "Cinzel-Variable.ttf",
+    "Archivo-Variable.woff2",
+    "Archivo-Italic-Variable.woff2",
+    "DMMono-Regular.woff2",
+    "DMMono-Medium.woff2",
+    "Newsreader-Variable.woff2",
+    "Newsreader-Italic-Variable.woff2",
+    "Cinzel-Variable.woff2",
+    "OFL-Archivo.txt",
+    "OFL-DMMono.txt",
+    "OFL-Newsreader.txt",
+    "OFL-Cinzel.txt",
+)
+
+#: Vendored libraries with no CDN fallback: the 3-D viewer and the Markdown
+#: renderer simply stop existing if the installer leaves them out.
+VENDORED_RUNTIME = (
+    "app.js",
+    "vendor/three.min.js",
+    "vendor/marked.min.js",
+    "vendor/atlas-editor.min.js",
+)
+
+PROVENANCE_FILES = (BUILD_RECORD_FILENAME, SBOM_FILENAME)
+
+#: How long the application has to keep a window open before the check is
+#: satisfied, and the status `timeout` reports when it had to stop one that
+#: was still up. A pass here is the run `timeout` had to interrupt.
+STARTUP_SECONDS = 15
+STARTUP_HELD_OPEN = 124
+
+#: The portable bundle starts on hosts with no GPU and no compositor worth
+#: the name, so its startup check asks Qt for the same software path its
+#: launcher asks for.
+PORTABLE_STARTUP_ENVIRONMENT = {
+    "LANG": "C.UTF-8",
+    "LC_ALL": "C.UTF-8",
+    "QT_QUICK_BACKEND": "software",
+    "QT_XCB_GL_INTEGRATION": "none",
+    "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu",
+}
+
+
+class VerificationError(RuntimeError):
+    """A built artifact failed a check a user would otherwise have hit."""
+
+
+@dataclass
+class Report:
+    """What was verified, in the order it was verified."""
+
+    artifact: Path
+    kind: str
+    checks: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    commands: list[list[str]] = field(default_factory=list)
+
+    def passed(self, check: str) -> None:
+        self.checks.append(check)
+        print(f"  ok   {check}", flush=True)
+
+    def note(self, text: str) -> None:
+        self.notes.append(text)
+        print(f"  --   {text}", flush=True)
+
+
+def run(
+    report: Report,
+    command: list,
+    *,
+    capture: bool = False,
+    check: bool = True,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess:
+    """Run one external command, recording it on the report."""
+    words = [str(part) for part in command]
+    report.commands.append(words)
+    print("  +    " + " ".join(words), flush=True)
+    environment = None
+    if extra_env:
+        environment = os.environ.copy()
+        environment.update(extra_env)
+    result = subprocess.run(
+        words,
+        cwd=ROOT,
+        env=environment,
+        capture_output=capture,
+        text=capture,
+        check=False,
+    )
+    if check and result.returncode != 0:
+        detail = ""
+        if capture and getattr(result, "stderr", None):
+            detail = f"\n{result.stderr.strip()}"
+        raise VerificationError(
+            f"{words[0]} failed with status {result.returncode}: "
+            f"{' '.join(words)}{detail}"
+        )
+    return result
+
+
+def require_tools(*names: str) -> None:
+    """Refuse to start a verification this machine cannot finish."""
+    missing = [name for name in names if shutil.which(name) is None]
+    if missing:
+        raise VerificationError(
+            "This machine cannot verify what it built: "
+            + ", ".join(missing)
+            + " not found on PATH. Install them and verify again. A check "
+            "that cannot run is a check that did not run, and an artifact "
+            "nobody opened is not a verified artifact."
+        )
+
+
+def default_artifact(portable: bool = False) -> Path:
+    """The installer this platform's build has just written."""
+    if portable:
+        architecture, _package = linux_architecture_tags()
+        return INSTALLER_DIST / (
+            f"CartoVox-{APP_VERSION}-Linux-{architecture}-"
+            f"glibc{LINUX_PORTABLE_GLIBC}-portable.tar.gz"
+        )
+    if sys.platform == "darwin":
+        return INSTALLER_DIST / (
+            f"CartoVox-{APP_VERSION}-macOS-{macos_architecture_tag()}.dmg"
+        )
+    if sys.platform.startswith("win"):
+        return INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Windows-Setup.exe"
+    if sys.platform.startswith("linux"):
+        architecture, _package = linux_architecture_tags()
+        return INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Linux-{architecture}.deb"
+    raise VerificationError(f"No CartoVox installer is built on {sys.platform}")
+
+
+@contextmanager
+def _as_verification_failure():
+    """Report a shared build check's refusal as this script's own failure.
+
+    `build.py` raises plain ``RuntimeError`` because it is checking a tree it
+    just wrote. Here the same functions are checking an installed copy, and a
+    caller catching one kind of failure should catch all of them.
+    """
+    try:
+        yield
+    except VerificationError:
+        raise
+    except RuntimeError as error:
+        raise VerificationError(str(error)) from error
+
+
+@contextmanager
+def scratch_directory(scratch: Path | None):
+    """An empty directory to install into, and the marker that it is ours.
+
+    Verifying starts by emptying this, so it will only ever empty a directory
+    a previous verification left behind. `--scratch ~/Desktop` is a mistake
+    somebody will make exactly once, and it must not cost them their desktop.
+    """
+    directory = Path(scratch) if scratch is not None else DEFAULT_SCRATCH
+    marker = directory / ".cartovox-verification"
+    if directory.exists():
+        if not marker.is_file():
+            raise VerificationError(
+                f"{directory} holds something other than a previous "
+                "verification, so it will not be emptied. Point --scratch at "
+                "a new or disposable directory."
+            )
+        shutil.rmtree(directory)
+    directory.mkdir(parents=True)
+    marker.write_text(
+        f"Scratch space for verifying CartoVox {APP_VERSION}. Deleted and "
+        "recreated by every run of scripts/verify_installer.py.\n",
+        encoding="utf-8",
+    )
+    yield directory
+
+
+# ---------------------------------------------------------------------------
+# Checks shared by every artifact
+# ---------------------------------------------------------------------------
+
+
+def verify_payload(report: Report, output: Path) -> Path:
+    """Everything an installed or extracted tree still has to carry.
+
+    ``output`` is the installed application the way a user would start it: the
+    ``.app`` bundle on macOS, the executable inside the installation directory
+    everywhere else. Both layouts are the ones `build.py` already knows how to
+    read, so the checks that guard the frozen build guard the installed copy
+    of it too -- which is the copy that can lose files to a packaging step.
+
+    The named files come first and the exhaustive comparison last, so the
+    message a person reads names the font or the viewer they are missing
+    rather than one line of a diff over the whole dashboard.
+    """
+    with _as_verification_failure():
+        internal = verify_frozen_licence_documents(output)
+    report.passed("the licence and third-party notices are installed unchanged")
+
+    bundled_web = internal / "web"
+    fonts = bundled_web / "vendor" / "fonts"
+    missing = [name for name in BUNDLED_FONTS if not (fonts / name).is_file()]
+    if missing:
+        raise VerificationError(
+            "The installed tree is missing bundled fonts: " + ", ".join(missing)
+        )
+    report.passed(f"all {len(BUNDLED_FONTS)} bundled font assets are installed")
+
+    missing = [
+        relative
+        for relative in VENDORED_RUNTIME
+        if not (bundled_web / relative).is_file()
+    ]
+    if missing:
+        raise VerificationError(
+            "The installed tree is missing vendored runtime files: "
+            + ", ".join(missing)
+        )
+    report.passed("the vendored viewer and Markdown runtime are installed")
+
+    provenance = internal / "build-provenance"
+    missing = [
+        name for name in PROVENANCE_FILES if not (provenance / name).is_file()
+    ]
+    if missing:
+        raise VerificationError(
+            f"The installed tree is missing {', '.join(missing)} under "
+            f"{provenance}"
+        )
+    with _as_verification_failure():
+        verify_build_provenance(provenance)
+    report.passed("the build record and its SBOM are installed and agree")
+
+    with _as_verification_failure():
+        verify_frozen_web_assets(output)
+    report.passed("every dashboard asset matches the checkout byte for byte")
+    return internal
+
+
+def run_packaged_smoke(
+    report: Report, executable: Path, *, keep_data: Path | None = None
+) -> None:
+    """Start the installed runtime and open a world through the real routes."""
+    command: list = [sys.executable, SMOKE, "--executable", executable]
+    if keep_data is not None:
+        command += ["--keep-data", keep_data]
+    run(report, command)
+    report.passed("the installed runtime passed the packaged smoke")
+
+
+def require_library_survived(report: Report, keep_data: Path, what: str) -> Path:
+    """The world the smoke wrote is still on disk after ``what`` happened."""
+    survivors = sorted(Path(keep_data).rglob("world.json"))
+    if not survivors:
+        raise VerificationError(
+            f"{what} removed the world library the packaged smoke wrote under "
+            f"{keep_data}. An author's worlds must outlive the application."
+        )
+    report.passed(f"the world library survived {what.lower()}")
+    return survivors[0]
+
+
+def verify_graphical_startup(
+    report: Report,
+    executable: Path,
+    data_root: Path,
+    *,
+    label: str,
+    extra_env: dict[str, str] | None = None,
+) -> None:
+    """The application keeps a window open rather than closing itself.
+
+    A frozen Qt application with a broken platform plugin exits in a second
+    with a status nobody looks at. The pass condition is therefore inverted:
+    the run that succeeds is the one ``timeout`` has to interrupt.
+    """
+    require_tools("timeout", "xvfb-run")
+    environment = {"CARTOVOX_DATA_DIR": str(data_root)}
+    environment.update(extra_env or {})
+    result = run(
+        report,
+        [
+            "timeout",
+            "--signal=TERM",
+            "--kill-after=5s",
+            f"{STARTUP_SECONDS}s",
+            "xvfb-run",
+            "-a",
+            executable,
+        ],
+        check=False,
+        extra_env=environment,
+    )
+    if result.returncode != STARTUP_HELD_OPEN:
+        raise VerificationError(
+            f"{label} exited before its window had stayed open (status "
+            f"{result.returncode}). A passing startup is the one timeout had "
+            f"to stop after {STARTUP_SECONDS}s."
+        )
+    report.passed(f"{label} held its window open under Xvfb")
+
+
+# ---------------------------------------------------------------------------
+# macOS
+# ---------------------------------------------------------------------------
+
+
+def verify_macos(installer: Path, *, app: Path | None, scratch: Path) -> Report:
+    require_tools("codesign", "hdiutil")
+    report = Report(installer, "macOS disk image")
+    app = Path(app) if app is not None else APP_DIST / f"{APP_DISPLAY_NAME}.app"
+    if not app.is_dir():
+        raise VerificationError(f"There is no application bundle to verify: {app}")
+
+    run(report, ["codesign", "--verify", "--deep", "--strict", "--verbose=2", app])
+    report.passed("the application bundle's signature verifies")
+    run(report, ["hdiutil", "verify", installer])
+    report.passed("the disk image verifies")
+
+    verify_payload(report, app)
+
+    # The hosted job notarized and stapled only when a signing certificate was
+    # configured, and validated the ticket in the same step. The same env var
+    # `build.py` signs with decides it here, so a signed build that never made
+    # it past Apple is refused and an unsigned technical alpha says so out loud
+    # rather than appearing to have been checked.
+    if os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY", "").strip():
+        run(report, ["xcrun", "stapler", "validate", installer])
+        report.passed("the notarization ticket is stapled to the disk image")
+    else:
+        report.note(
+            "unsigned technical-alpha build: there is no notarization ticket "
+            "to staple or validate"
+        )
+
+    keep_data = scratch / "smoke-keep"
+    run_packaged_smoke(
+        report, app / "Contents" / "MacOS" / APP_DISPLAY_NAME, keep_data=keep_data
+    )
+    require_library_survived(report, keep_data, "Shutting the application down")
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Windows
+# ---------------------------------------------------------------------------
+
+
+def verify_windows(installer: Path, *, scratch: Path) -> Report:
+    require_tools("powershell")
+    report = Report(installer, "Windows installer")
+
+    thumbprint = os.environ.get("ATLAS_WINDOWS_CERT_THUMBPRINT", "").strip()
+    if thumbprint:
+        run(
+            report,
+            [
+                "powershell",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                f"if ((Get-AuthenticodeSignature '{installer}').Status "
+                "-ne 'Valid') { exit 1 }",
+            ],
+        )
+        report.passed("the installer carries a valid Authenticode signature")
+    else:
+        report.note(
+            "unsigned technical-alpha build: there is no Authenticode "
+            "signature to validate"
+        )
+
+    install_dir = scratch / "atlas-install-check"
+    if " " in str(install_dir):
+        raise VerificationError(
+            f"NSIS takes /D= as the unquoted rest of the command line, so the "
+            f"test installation cannot go somewhere with a space in its path: "
+            f"{install_dir}. Pass --scratch a path without one."
+        )
+    run(report, [installer, "/S", f"/D={install_dir}"])
+    executable = install_dir / f"{APP_DISPLAY_NAME}.exe"
+    if not executable.is_file():
+        raise VerificationError(
+            f"A silent install produced no {executable.name} under {install_dir}"
+        )
+    report.passed("a silent install produced a complete installation")
+
+    verify_payload(report, executable)
+
+    keep_data = scratch / "smoke-keep"
+    run_packaged_smoke(report, executable, keep_data=keep_data)
+
+    uninstaller = install_dir / f"Uninstall {APP_DISPLAY_NAME}.exe"
+    if not uninstaller.is_file():
+        raise VerificationError(f"The installation carries no {uninstaller.name}")
+    run(report, [uninstaller, "/S"])
+    report.passed("the uninstaller removed the installation")
+    require_library_survived(report, keep_data, "Uninstalling CartoVox")
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Linux: Debian package
+# ---------------------------------------------------------------------------
+
+
+def verify_linux_package(installer: Path, *, scratch: Path) -> Report:
+    require_tools("dpkg-deb", "desktop-file-validate", "ldd", "timeout", "xvfb-run")
+    report = Report(installer, "Debian package")
+    _release_arch, package_arch = linux_architecture_tags()
+
+    for field_name, expected in (
+        ("Package", "cartovox"),
+        ("Version", APP_VERSION),
+        ("Architecture", package_arch),
+    ):
+        actual = run(
+            report,
+            ["dpkg-deb", "--field", installer, field_name],
+            capture=True,
+        ).stdout.strip()
+        if actual != expected:
+            raise VerificationError(
+                f"The package declares {field_name} {actual!r}, not {expected!r}"
+            )
+    report.passed(
+        f"the package declares cartovox {APP_VERSION} for {package_arch}"
+    )
+
+    extracted = scratch / "package"
+    run(report, ["dpkg-deb", "--extract", installer, extracted])
+    payload = extracted / "opt" / "cartovox"
+    executable = payload / APP_DISPLAY_NAME
+    launcher = extracted / "usr" / "bin" / "cartovox"
+    for path in (executable, launcher):
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise VerificationError(
+                f"The installed tree has no executable at {path}"
+            )
+    report.passed("the package installs both the application and its launcher")
+
+    with _as_verification_failure():
+        runtime = verify_frozen_linux_python(executable)
+    expected_runtime = (
+        f"libpython{LINUX_PYTHON_VERSION[0]}.{LINUX_PYTHON_VERSION[1]}.so.1.0"
+    )
+    if runtime.name != expected_runtime:
+        raise VerificationError(
+            f"The package ships {runtime.name}, not the pinned "
+            f"{expected_runtime}"
+        )
+    report.passed(f"the package ships the pinned {expected_runtime}")
+
+    verify_payload(report, executable)
+
+    run(
+        report,
+        [
+            "desktop-file-validate",
+            extracted / "usr" / "share" / "applications" / "cartovox.desktop",
+        ],
+    )
+    report.passed("the Applications-menu entry is valid")
+
+    plugins = sorted(payload.rglob("platforms/libqxcb.so"))
+    if not plugins:
+        raise VerificationError(
+            "Qt's XCB platform plugin is not in the package; the application "
+            "cannot open a window without it"
+        )
+    listing = run(report, ["ldd", plugins[0]], capture=True).stdout
+    unresolved = [
+        line.strip() for line in listing.splitlines() if "not found" in line
+    ]
+    if unresolved:
+        raise VerificationError(
+            "Qt's XCB platform plugin cannot resolve every library it needs, "
+            "so the application will not start on a clean desktop:\n  "
+            + "\n  ".join(unresolved)
+        )
+    report.passed("Qt's XCB platform plugin resolves every library it needs")
+
+    run_packaged_smoke(report, executable)
+    verify_graphical_startup(
+        report,
+        executable,
+        scratch / "startup",
+        label="The installed application",
+    )
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Linux: portable compatibility bundle
+# ---------------------------------------------------------------------------
+
+
+def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
+    require_tools("tar", "timeout", "xvfb-run")
+    report = Report(archive, "portable Linux bundle")
+
+    extracted = scratch / "portable"
+    extracted.mkdir(parents=True, exist_ok=True)
+    run(report, ["tar", "-xzf", archive, "-C", extracted])
+    bundles = sorted(path for path in extracted.iterdir() if path.is_dir())
+    if len(bundles) != 1:
+        raise VerificationError(
+            f"The portable archive unpacked to {len(bundles)} directories; "
+            "it must unpack to exactly one named bundle"
+        )
+    bundle = bundles[0]
+
+    launcher = bundle / "run-cartovox"
+    if not launcher.is_file() or not os.access(launcher, os.X_OK):
+        raise VerificationError(f"The bundle has no executable {launcher.name}")
+    report.passed("the archive unpacked to one bundle with its launcher")
+
+    # The glibc ceiling is checked against what shipped, not against the build
+    # tree it came from: the archive is the thing a Slackware desktop unpacks.
+    run(
+        report,
+        [
+            sys.executable,
+            VERIFY_LINUX_COMPAT,
+            bundle / APP_DISPLAY_NAME,
+            "--max-glibc",
+            LINUX_PORTABLE_GLIBC,
+        ],
+    )
+    report.passed(
+        f"nothing in the bundle needs glibc newer than {LINUX_PORTABLE_GLIBC}"
+    )
+
+    run(report, [bundle / "check-runtime.sh"])
+    report.passed("the bundle's own runtime check passes on this host")
+
+    executable = bundle / APP_DISPLAY_NAME / APP_DISPLAY_NAME
+    verify_payload(report, executable)
+    run_packaged_smoke(report, executable)
+    verify_graphical_startup(
+        report,
+        launcher,
+        scratch / "startup",
+        label="The portable application",
+        extra_env=PORTABLE_STARTUP_ENVIRONMENT,
+    )
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Dispatch
+# ---------------------------------------------------------------------------
+
+
+def verify_installer(
+    artifact: Path | None = None,
+    *,
+    app: Path | None = None,
+    portable: bool = False,
+    scratch: Path | None = None,
+) -> Report:
+    """Verify one built artifact on the platform that built it."""
+    artifact = Path(artifact) if artifact is not None else default_artifact(portable)
+    if not artifact.is_file():
+        raise VerificationError(f"There is no artifact to verify: {artifact}")
+
+    with scratch_directory(scratch) as workspace:
+        if portable:
+            if not sys.platform.startswith("linux"):
+                raise VerificationError(
+                    "The portable Linux bundle is verified on Linux; "
+                    "scripts/build_linux_portable.sh runs a container for it"
+                )
+            report = verify_linux_portable(artifact, scratch=workspace)
+        elif sys.platform == "darwin":
+            report = verify_macos(artifact, app=app, scratch=workspace)
+        elif sys.platform.startswith("win"):
+            report = verify_windows(artifact, scratch=workspace)
+        elif sys.platform.startswith("linux"):
+            report = verify_linux_package(artifact, scratch=workspace)
+        else:
+            raise VerificationError(
+                f"CartoVox builds no installer on {sys.platform}, so there is "
+                "nothing here to verify"
+            )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "artifact", nargs="?", type=Path,
+        help="the installer to verify (default: the one this platform builds)",
+    )
+    parser.add_argument(
+        "--portable", action="store_true",
+        help="verify the portable Linux compatibility bundle",
+    )
+    parser.add_argument(
+        "--app", type=Path,
+        help="the macOS application bundle the disk image was built from",
+    )
+    parser.add_argument(
+        "--scratch", type=Path, default=None,
+        help=f"where to install and unpack while checking (default: "
+             f"{DEFAULT_SCRATCH.relative_to(ROOT)})",
+    )
+    args = parser.parse_args(argv)
+
+    artifact = args.artifact or default_artifact(args.portable)
+    print(f"Verifying {artifact.name}", flush=True)
+    try:
+        report = verify_installer(
+            artifact, app=args.app, portable=args.portable, scratch=args.scratch
+        )
+    except VerificationError as failure:
+        print(f"\nFAILED  {artifact.name}\n  {failure}", flush=True)
+        return 1
+    print(
+        f"\n{report.artifact.name}: {len(report.checks)} checks passed on this "
+        f"{report.kind} after {len(report.commands)} commands",
+        flush=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

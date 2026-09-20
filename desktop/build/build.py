@@ -615,7 +615,25 @@ def installer() -> Path:
     raise RuntimeError("Installers are supported on macOS, Windows, and Linux")
 
 
-def main() -> int:
+def verify_installer_artifact(artifact: Path) -> None:
+    """Install what was just built, start it, and take it off again.
+
+    Freezing verifies the *bundle*: every check above this line reads the tree
+    PyInstaller wrote. Nothing here had ever opened the DMG, run the Setup
+    executable or unpacked the Debian package -- the hosted workflow did that,
+    and was the only caller of the packaged smoke for all three. So the build
+    ends by verifying its own artifact, on the machine that made it, rather
+    than handing a tester the first copy anyone opens.
+
+    Imported at call time because `scripts.verify_installer` imports this
+    module for the layout helpers it shares.
+    """
+    from scripts.verify_installer import verify_installer
+
+    verify_installer(artifact)
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--installer", action="store_true",
@@ -637,7 +655,7 @@ def main() -> int:
         metavar="TAG",
         help="validate TAG against APP_VERSION, then exit without building",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.check_release_tag:
         validate_release_tag(args.check_release_tag)
@@ -650,9 +668,15 @@ def main() -> int:
     if args.installer:
         artifact = installer()
         print(f"Built installer: {artifact}")
+        verify_installer_artifact(artifact)
     if args.linux_portable:
         artifact = _linux_portable()
         print(f"Built portable Linux bundle: {artifact}")
+        # The one artifact whose freeze and verification cannot share a
+        # container: it is frozen on manylinux to hold its glibc baseline,
+        # which has no desktop userland to start it in.
+        # `scripts/build_linux_portable.sh` verifies it in a second container.
+        print("Verify it with: scripts/verify_installer.py --portable")
     return 0
 
 

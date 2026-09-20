@@ -189,12 +189,16 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     # Every build path verifies the provenance record it just embedded. This
     # used to be counted across the hosted build workflows; the builds now
     # run on the machines themselves, so it is asserted of the scripts that
-    # do the building. `build.py` covers the installer on each platform, and
-    # the portable Linux bundle -- which is assembled in a container and
-    # unpacked in another -- verifies the copy that comes back out.
+    # do the building. `build.py` covers the frozen bundle on each platform,
+    # and `scripts/verify_installer.py` covers the copy that comes back out
+    # of every artifact -- which is where the record can go missing.
+    verification_script = (root / "scripts/verify_installer.py").read_text()
     assert "verify_build_provenance" in build_script
-    assert "from desktop.build.build_provenance import" in portable_script
-    assert "verify_build_provenance" in portable_script
+    assert "verify_build_provenance" in verification_script
+    # The portable bundle is assembled in one container and unpacked in
+    # another, so it is the one artifact that has to ask for its verification
+    # by name. What it asks for is that same script, not a looser copy.
+    assert "scripts/verify_installer.py --portable" in portable_script
     # The release-dependency review policy lives in the installing reference,
     # which is where install and build detail moved when the README was cut
     # back to a product front door. The user-facing half of the same promise
