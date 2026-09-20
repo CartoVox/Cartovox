@@ -7,13 +7,24 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+#: Directories under `desktop/` that hold something other than our source.
+#:
+#: `dist` is where a freeze lands, and a frozen bundle contains every
+#: dependency's Python as well as ours -- cv2 alone reads a config file
+#: without an encoding. Scanning it made this test fail for anyone who had
+#: built the app, and pass for everyone who had not, while saying nothing
+#: either way about the code that ships. Whether a vendored library declares
+#: its encodings is not ours to assert here; what we ship is.
+_NOT_OUR_SOURCE = {".build", "dist", "__pycache__"}
+
 RUNTIME_SOURCES = (
     *PROJECT_ROOT.glob("*.py"),
     *(PROJECT_ROOT / "world").rglob("*.py"),
     *(
         path
         for path in (PROJECT_ROOT / "desktop").rglob("*.py")
-        if ".build" not in path.parts and "__pycache__" not in path.parts
+        if not _NOT_OUR_SOURCE.intersection(path.parts)
     ),
 )
 
