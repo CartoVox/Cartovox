@@ -59,11 +59,13 @@ so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
 never install CartoVox from a mirror or a third-party link.
 
-**Updates are always your decision.** CartoVox can check whether a newer version
-exists, at most once a day, and it will tell you when one does — but installing
-it is a button you press. The application never silently replaces itself, and
-the check sends no world or author data. You can turn the check off entirely and
-still ask for one on demand.
+**CartoVox makes no network request of its own.** It does not check for
+updates: it used to poll a public repository once a day, that repository has
+been retired, and a check that can only fail is worse than none. New builds are
+announced in the Discord server, and **App settings → Updates & support** says
+so. The only address the application opens is the loopback dashboard it started
+itself, and installing a new version is what it always was — something you
+choose to do.
 
 Running from source is also possible and is documented in
 [installing](docs/reference/installing.md), together with the native desktop
