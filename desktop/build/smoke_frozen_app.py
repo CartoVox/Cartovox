@@ -290,9 +290,14 @@ def verify_fixture_journeys(base_url: str, html: bytes,
 
 def prepare_fixture_world(data_root: Path) -> Path:
     """Write the compact fixture into the data root before the app starts."""
-    tests_root = ROOT / "tests"
-    if str(tests_root) not in sys.path:
-        sys.path.insert(0, str(tests_root))
+    # The fixture builder lives under `tests/` and imports `world` on the way
+    # in, so both have to be importable. Under pytest the checkout is already
+    # on the path and only `tests/` is missing; run as a script -- which is
+    # how the installer verifier runs it -- `sys.path[0]` is this file's own
+    # directory and neither is there.
+    for entry in (ROOT / "tests", ROOT):
+        if str(entry) not in sys.path:
+            sys.path.insert(0, str(entry))
     from professionalization_world import build_professionalization_world
     from world.manifest import read_json, record_revision
 

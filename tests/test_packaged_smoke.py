@@ -128,3 +128,40 @@ def test_the_two_artifacts_a_user_installs_prove_their_library_survives(
                            match="removed the world library"):
             verification_run("windows", tmp_path / "hostile", patch,
                              uninstall_keeps_library=False)
+
+
+def test_the_fixture_builds_when_the_smoke_is_run_as_a_script(tmp_path):
+    """The way the installer verifier actually invokes it.
+
+    Under pytest the checkout is already importable, so `prepare_fixture_world`
+    only had to add `tests/` for the fixture builder -- and that is the only
+    way this had ever been exercised. Run as a script, `sys.path[0]` is
+    `desktop/build/`, the checkout is on the path nowhere, and the builder's
+    own `from world.biomes import ...` raised ModuleNotFoundError. Every
+    artifact verification failed at the smoke, on every platform.
+
+    So this runs it the way `verify_installer.run_packaged_smoke` does: a
+    fresh interpreter, no inherited path, cwd somewhere else entirely.
+    """
+    import subprocess
+    import sys
+
+    script = Path(__file__).resolve().parents[1] / "desktop" / "build" / \
+        "smoke_frozen_app.py"
+    environment = dict(os.environ)
+    # A stray PYTHONPATH would hide the failure this guards against.
+    environment.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "import runpy, sys; "
+         f"sys.argv = ['smoke', '--executable', {str(tmp_path / 'absent')!r}]; "
+         f"mod = runpy.run_path({str(script)!r}); "
+         "mod['prepare_fixture_world'](sys.argv and __import__('pathlib')"
+         f".Path({str(tmp_path / 'data')!r}))"],
+        cwd=tmp_path, env=environment, capture_output=True, text=True)
+
+    assert "ModuleNotFoundError" not in result.stderr, (
+        "the packaged smoke cannot import the checkout when run as a script, "
+        f"so every installer verification fails at it:\n{result.stderr[-800:]}")
+    assert result.returncode == 0, result.stderr[-800:]
+    assert (tmp_path / "data" / "worlds").is_dir()
