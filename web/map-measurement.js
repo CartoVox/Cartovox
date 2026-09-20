@@ -460,6 +460,9 @@
         else if (button.id === 'btn-measure-clear') clearPoints();
         else if (button.id === 'btn-measure-close') closeShape();
         else if (button.id === 'btn-measure-finish') finishPath();
+        // The measure panel's own way off the map. The Tools button that
+        // opened it is the same switch, but nothing on the panel said so.
+        else if (button.id === 'btn-measure-done') setEnabled(false);
       }
 
       function undoLastPoint() {

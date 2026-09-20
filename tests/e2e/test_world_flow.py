@@ -232,6 +232,14 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
         "element => element.style.transform") == focused_transform
     assert not library.is_visible()
 
+    # The panel's own way off the map. Its handler is delegated from the
+    # document rather than bound to the button, because the HUD is rehomed by
+    # layout rediscovery and a listener bound once at load does not survive
+    # that -- which is exactly what Focus did to it a few lines above.
+    page.locator("#btn-measure-done").click()
+    assert measure.get_attribute("aria-pressed") == "false"
+    assert not page.locator("#map-measure-panel").is_visible()
+
 
 def test_focus_map_preference_survives_reload_and_can_be_restored(atlas_page):
     page = atlas_page.page
