@@ -179,9 +179,9 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
             # In CI a missing baseline is a hole in the gate, not a first
             # run: the screen would be recorded and skipped on every build.
             pytest.fail(
-                f"no recorded baseline at {baseline}. Run the "
-                "record-visual-baselines workflow on this platform, review "
-                "the images, and commit them.")
+                f"no recorded baseline at {baseline}. Run "
+                "`scripts/run_local_ci.py --record-baselines` on this "
+                "platform, review the images, and commit them.")
         baseline.parent.mkdir(parents=True, exist_ok=True)
         baseline.write_bytes(actual)
         if not update:

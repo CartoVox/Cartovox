@@ -41,14 +41,28 @@ VIEWPORTS = (
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Make the browser suite opt-in instead of surprising unit-test runs."""
-    if E2E_ENABLED:
+    """Make the browser suite opt-in, and divisible across CI jobs."""
+    if not E2E_ENABLED:
+        reason = "set ATLAS_E2E=1 to run the real-browser suite"
+        skip = pytest.mark.skip(reason=reason)
+        for item in items:
+            if item.get_closest_marker("e2e"):
+                item.add_marker(skip)
         return
-    reason = "set ATLAS_E2E=1 to run the real-browser suite"
-    skip = pytest.mark.skip(reason=reason)
-    for item in items:
-        if item.get_closest_marker("e2e"):
-            item.add_marker(skip)
+
+    # One job cannot finish eight hundred journeys inside a runner's patience,
+    # so CI runs several and each keeps its own share. Every job collects the
+    # whole suite and divides it the same way, which is what makes the shares
+    # add back up to exactly the suite.
+    from e2e.shard import selection
+
+    browser = [item for item in items if item.get_closest_marker("e2e")]
+    mine = selection([item.nodeid for item in browser])
+    if mine is None:
+        return
+    keep = set(mine)
+    items[:] = [item for item in items
+                if not item.get_closest_marker("e2e") or item.nodeid in keep]
 
 
 @pytest.hookimpl(hookwrapper=True)

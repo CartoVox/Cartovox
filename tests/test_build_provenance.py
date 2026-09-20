@@ -170,11 +170,9 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     requirements = (root / "desktop/build/requirements.txt").read_text()
     runtime_requirements = (root / "requirements.txt").read_text()
     constraints = (root / "desktop/build/constraints-py312.txt").read_text()
-    dependabot = (root / ".github/dependabot.yml").read_text()
     spec = (root / "desktop/build/cartovox.spec").read_text()
-    desktop_workflow = (root / ".github/workflows/build-desktop.yml").read_text()
-    portable_workflow = (
-        root / ".github/workflows/build-linux-portable.yml").read_text()
+    build_script = (root / "desktop/build/build.py").read_text()
+    portable_script = (root / "scripts/build_linux_portable.sh").read_text()
     readme = (root / "README.md").read_text()
 
     assert "-c constraints-py312.txt" in requirements
@@ -187,12 +185,16 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     ):
         assert any(line.startswith(f"{dependency}==")
                    for line in constraints.splitlines())
-    assert "interval: weekly" in dependabot
-    assert "atlas-python-release" in dependabot
     assert '"build-provenance"' in spec
-    assert desktop_workflow.count("from desktop.build.build_provenance import") == 3
-    assert portable_workflow.count(
-        "from desktop.build.build_provenance import") == 1
+    # Every build path verifies the provenance record it just embedded. This
+    # used to be counted across the hosted build workflows; the builds now
+    # run on the machines themselves, so it is asserted of the scripts that
+    # do the building. `build.py` covers the installer on each platform, and
+    # the portable Linux bundle -- which is assembled in a container and
+    # unpacked in another -- verifies the copy that comes back out.
+    assert "verify_build_provenance" in build_script
+    assert "from desktop.build.build_provenance import" in portable_script
+    assert "verify_build_provenance" in portable_script
     # The release-dependency review policy lives in the installing reference,
     # which is where install and build detail moved when the README was cut
     # back to a product front door. The user-facing half of the same promise

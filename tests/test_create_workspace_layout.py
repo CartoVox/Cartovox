@@ -424,8 +424,11 @@ def test_workspace_assets_load_after_the_controllers_they_rehome():
     routing = (WEB / "create-routing.js").read_text(encoding="utf-8")
     assert "context.claimCreateNextAction?.(next, resolved) === true" in routing
     # A segment answers the route in one step rather than driving the
-    # chooser's buttons, which re-rendered its cards mid-switch.
+    # chooser's buttons, which re-rendered its cards mid-switch. The shell
+    # reaches that step through app.js's one published bridge -- a global of
+    # its own would widen the surface test_browser_compatibility_surface pins.
     app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "window.atlasSetCreateRoute = (path, purpose) =>" in app
+    assert "function answerCreateRoute(path, purpose) {" in app
+    assert "window.atlasSetCreateRoute" not in app
     shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
-    assert "typeof win.atlasSetCreateRoute === 'function'" in shell
+    assert "win.AtlasEditorBridge?.answerCreateRoute" in shell

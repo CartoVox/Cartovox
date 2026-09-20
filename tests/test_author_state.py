@@ -355,7 +355,10 @@ class SideEffectProtectionTests(unittest.TestCase):
         start = EDITOR.index("async applyAndResimulate()")
         apply = strip_comments(EDITOR[start:EDITOR.index(
             "// Instantiate on load", start)])
-        confirm_at = apply.index("A new restorable revision will be recorded")
+        # Anchored on the confirmation gate itself rather than on the words
+        # inside it: this test is about the order of operations, and a copy
+        # edit to the dialog's prose should not be able to fail it.
+        confirm_at = apply.index("app.requestConfirmation?.({")
         request_at = apply.index("fetch(`/api/worlds/${worldId}/resimulate`")
         success_at = apply.index("onComplete:")
         clear_at = apply.index("window.mapEditor.clearPersisted();")

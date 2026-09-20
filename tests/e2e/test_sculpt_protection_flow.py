@@ -1,5 +1,7 @@
 """Real controls and authoritative protection preview on disposable worlds."""
 import json
+from pathlib import Path
+
 import pytest
 
 pytestmark = pytest.mark.e2e
@@ -66,7 +68,9 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     page.locator('[data-tool="mountain"]').click()
     place(page)
     protected = page.evaluate('window.mapEditor.cumulativePreview.summary.affected_cells')
-    page.screenshot(path=f'/private/tmp/atlas-protection-{atlas_page.viewport["name"]}.png')
+    artifact = Path('out/test-artifacts/protection')
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(artifact / f'protection-{atlas_page.viewport["name"]}.png'))
     assert protected > 0  # the larger brush falloff still affects surrounding cells
     page.locator('#btn-undo-edit').click()
     page.locator('#btn-undo-edit').click()

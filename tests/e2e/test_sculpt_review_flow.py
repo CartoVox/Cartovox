@@ -1,5 +1,7 @@
 """Review the actual saved world before submitting a sculpt rebuild."""
 import json
+from pathlib import Path
+
 import pytest
 from world.manifest import load_manifest
 from test_sculpt_protection_flow import open_sculpt, place
@@ -35,7 +37,9 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     assert 'Boundary evidence local_' in text
     assert 'full world rebuild' in text
     assert 'after a successful rebuild' in text
-    page.screenshot(path=f'/private/tmp/atlas-rebuild-review-{atlas_page.viewport["name"]}.png')
+    artifact = Path('out/test-artifacts/sculpt-review')
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(artifact / f'rebuild-review-{atlas_page.viewport["name"]}.png'))
     page.locator('#text-input-modal .modal-foot').get_by_role('button',name='Cancel',exact=True).click()
     boundary=page.locator('#editor-edit-plan .local-regeneration-review')
     boundary.locator(':scope > summary').click()
@@ -55,7 +59,9 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
         str(atlas_page.server.world_dir))['active_revision']
     assert evidence['requested_footprint']['cells']>0
     assert boundary.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-    page.screenshot(path=f'/private/tmp/atlas-local-boundary-{atlas_page.viewport["name"]}.png')
+    artifact = Path('out/test-artifacts/sculpt-review')
+    artifact.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(artifact / f'local-boundary-{atlas_page.viewport["name"]}.png'))
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')==2
     assert not page.locator('#btn-apply-resimulate').is_disabled()
     assert launches==[]
