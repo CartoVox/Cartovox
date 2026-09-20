@@ -3338,6 +3338,12 @@ async function pollGenerationLogs(worldId, opts) {
 // editor.js is loaded before this file, so its app dependencies are resolved
 // lazily through one explicit bridge rather than a collection of ad-hoc
 // globals. The state reference stays live; the compatibility contract does not.
+//
+// It kept the editor's name because the editor was the first caller, but it is
+// the one published surface now: app-settings.js, rebuild-drafts.js and
+// create-workspace.js reach app services through it too. Anything a sibling
+// script needs belongs here, not in a global of its own — a second global is
+// how the ad-hoc collection this replaced grew back.
 window.AtlasEditorBridge = Object.freeze({
   state,
   // The editor reads a drawn region's description through the server rather
@@ -3350,6 +3356,7 @@ window.AtlasEditorBridge = Object.freeze({
   renameCanonicalName: renameCanonicalNameFromMap,
   notify: announceInteraction,
   pollGenerationLogs,
+  answerCreateRoute,
 });
 
 // ==========================================================================
@@ -4109,18 +4116,21 @@ async function applyCreateRoute(options = {}) {
   return createRoutingDomain.applyCreateRoute(options);
 }
 
-/* Set the route in one step, without asking its questions again.
+/* Answer the route in one step, without asking its questions again.
 
    The Create strip's segments already know the answer, and driving the
    chooser's own buttons made it re-render its cards for the frames between
-   the click and the server's reply. */
-window.atlasSetCreateRoute = (path, purpose) => {
+   the click and the server's reply.
+
+   create-workspace.js calls this through window.AtlasEditorBridge rather than
+   a global of its own; see the bridge above. */
+function answerCreateRoute(path, purpose) {
   if (!path) return null;
   createRoute.path = String(path);
   createRoute.purpose = purpose == null ? null : String(purpose);
   createRoute.stage = 'path';
   return createRoutingDomain.applyCreateRoute();
-};
+}
 
 // Take the author to a control, not to the tab that contains it.
 //
