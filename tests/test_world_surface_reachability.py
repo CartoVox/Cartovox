@@ -143,6 +143,7 @@ HOME = {
     "btn-open-voxels": PERSISTENT,
     "btn-open-render": PERSISTENT,
     "btn-close-sculptor": "NESTED:btn-open-sculptor",
+    "btn-minimize-sculptor": "NESTED:btn-open-sculptor",
     "btn-close-render-studio": "NESTED:btn-open-render",
     "editor-toolbar": "MODE:sculpt",
     "editor-paint-toggle": "MODE:sculpt",
