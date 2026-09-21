@@ -100,6 +100,12 @@ def test_edit_plan_validates_shapes_and_import_inspect_uses_limits(tmp_path):
     assert plan.call_args.kwargs["tier"] == "quick"
     assert plan.call_args.kwargs["width"] == 720
 
+    bad = _action("/api/edit-plan", {
+        "edits": {"future_bucket": [{"id": "edit_future_123456"}]},
+    })
+    assert bad.status == 400
+    assert "does not recognise" in bad.body["error"]
+
     bad = _action("/api/import-workshop/inspect", {"data_url": "data:x,%%%"},
                   worlds_root=lambda: str(tmp_path))
     assert bad.status in (200, 400)

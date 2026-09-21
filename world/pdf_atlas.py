@@ -155,9 +155,23 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
     plates = plate_sequence(world_dir, labelled=labelled)
     facts = _world_facts(world_dir)
     source_bytes = 0
+    density = []
+    from PIL import Image
     for plate in plates:
         try:
             source_bytes += os.path.getsize(plate["path"])
+            with Image.open(plate["path"]) as image:
+                pixel_width, pixel_height = image.size
+            placement = _plate_placement(
+                page, pixel_width, pixel_height)
+            density.append({
+                "file": plate["file"],
+                "title": plate["title"],
+                "pixels": [pixel_width, pixel_height],
+                "dpi": placement["dpi"],
+                "native_dpi": placement["native_dpi"],
+                "reduced": placement["reduced"],
+            })
         except OSError:
             continue
     # Title, contents and colophon, plus one page a plate.
@@ -177,6 +191,17 @@ def atlas_plan(world_dir: str, *, page: str = DEFAULT_PAGE,
         # The PDF embeds the PNGs rather than re-encoding them, so the file
         # lands close to the artwork it carries.
         "estimated_bytes": int(source_bytes * 1.05) + 120_000,
+        "density": {
+            "minimum_dpi": min((row["dpi"] for row in density), default=0),
+            "maximum_dpi": max((row["dpi"] for row in density), default=0),
+            "ceiling_dpi": MAX_PAGE_DPI,
+            "reduced_plates": sum(1 for row in density if row["reduced"]),
+            "plates": density,
+        },
+        "limitations": [
+            "Plates keep their saved pixels up to the PDF's 600 DPI page ceiling.",
+            "The document is sRGB and does not add CMYK separation, bleed, or crop marks.",
+        ],
         "ready": bool(plates),
     }
 
@@ -185,6 +210,30 @@ def _page_inches(page: str, landscape: bool) -> Tuple[float, float]:
     short_mm, long_mm = PAGE_SIZES_MM[page]
     width, height = (long_mm, short_mm) if landscape else (short_mm, long_mm)
     return _mm_to_inch(width), _mm_to_inch(height)
+
+
+def _plate_placement(page: str, pixel_width: int,
+                     pixel_height: int) -> Dict[str, Any]:
+    """Physical size and density shared by planning and PDF rendering."""
+    landscape = pixel_width >= pixel_height
+    width, height = _page_inches(page, landscape)
+    caption = 0.32
+    margin = _mm_to_inch(MARGIN_MM)
+    frame_w = width - margin * 2
+    frame_h = height - margin * 2 - caption
+    scale = min(frame_w / pixel_width, frame_h / pixel_height)
+    drawn_w, drawn_h = pixel_width * scale, pixel_height * scale
+    native_dpi = pixel_width / max(drawn_w, 1e-6)
+    page_dpi = min(native_dpi, MAX_PAGE_DPI)
+    return {
+        "landscape": landscape,
+        "page_inches": [width, height],
+        "caption_inches": caption,
+        "printed_inches": [drawn_w, drawn_h],
+        "dpi": int(round(page_dpi)),
+        "native_dpi": int(round(native_dpi)),
+        "reduced": bool(native_dpi > MAX_PAGE_DPI),
+    }
 
 
 def _font_properties():
@@ -333,20 +382,11 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str
         handle.load()
         image = handle.convert("RGB")
     pixel_width, pixel_height = image.size
-    landscape = pixel_width >= pixel_height
-    width, height = _page_inches(page, landscape)
-
-    # Room for the plate's own caption under it.
-    caption = 0.32
-    frame_w = width - margin * 2
-    frame_h = height - margin * 2 - caption
-    scale = min(frame_w / pixel_width, frame_h / pixel_height)
-    drawn_w, drawn_h = pixel_width * scale, pixel_height * scale
-
-    # Render the page at the plate's own density, so every pixel the renderer
-    # drew survives into the file rather than being resampled away.
-    native_dpi = pixel_width / max(drawn_w, 1e-6)
-    page_dpi = min(native_dpi, MAX_PAGE_DPI)
+    placement = _plate_placement(page, pixel_width, pixel_height)
+    width, height = placement["page_inches"]
+    caption = placement["caption_inches"]
+    drawn_w, drawn_h = placement["printed_inches"]
+    page_dpi = placement["dpi"]
 
     figure = plt.figure(figsize=(width, height), dpi=page_dpi)
     try:
@@ -377,9 +417,9 @@ def _plate_page(pdf, page, plate, faces, margin, Image, page_number) -> Dict[str
             "printed_inches": [round(drawn_w, 3), round(drawn_h, 3)],
             # The density actually written, not the one the plate could have
             # supported: a page held at the ceiling prints at the ceiling.
-            "dpi": int(round(page_dpi)),
-            "native_dpi": int(round(native_dpi)),
-            "reduced": bool(native_dpi > MAX_PAGE_DPI)}
+            "dpi": placement["dpi"],
+            "native_dpi": placement["native_dpi"],
+            "reduced": placement["reduced"]}
 
 
 def _colophon_page(pdf, page, facts, faces, plan, effective, margin) -> None:

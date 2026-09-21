@@ -20,7 +20,7 @@ def _run(script):
       const exportsModule=require({json.dumps(module)});
       function control(id){{const listeners=new Map(),classes=new Set(['hidden']);
         const attributes=new Map();
-        return {{id,listeners,classes,attributes,files:[],value:'',disabled:false,textContent:'',
+        return {{id,listeners,classes,attributes,files:[],value:'',disabled:false,textContent:'',dataset:{{}},
           classList:{{add:n=>classes.add(n),remove:n=>classes.delete(n),contains:n=>classes.has(n),toggle:n=>classes.has(n)?classes.delete(n):classes.add(n)}},
           setAttribute(name,value){{attributes.set(name,String(value));}},
           getAttribute(name){{return attributes.get(name)??null;}},
@@ -31,7 +31,12 @@ def _run(script):
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
-        'btn-dl-geojson','btn-dl-stl','btn-dl-obj','btn-dl-vector-zip','btn-dl-scientific-zip',
+        'btn-dl-geojson','btn-dl-stl','btn-dl-obj','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
+        'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-plan-title',
+        'atlas-pdf-plan-summary','atlas-pdf-plan-sheets','atlas-pdf-plan-size',
+        'atlas-pdf-plan-density','atlas-pdf-limitations','atlas-pdf-status',
+        'btn-atlas-pdf-export','btn-atlas-pdf-close','btn-atlas-pdf-cancel',
+        'btn-dl-vector-zip','btn-dl-scientific-zip',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
       const created=[];let lastBlob=null;
@@ -65,7 +70,7 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 20, "after": 0, "calls": [["catalog"]],
+        "before": 27, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -125,6 +130,82 @@ def test_named_projection_exports_keep_the_selected_supported_map():
         ["open", "/api/worlds/world-a/export/projection?projection=robinson&source=relief", "_blank"],
         ["open", "/api/worlds/world-a/export/projection?projection=gott&source=relief", "_blank"],
     ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_pdf_setup_uses_the_plan_then_downloads_the_reviewed_options():
+    result = _run("""
+      const requests=[];
+      const plan={page:'a3',page_mm:[297,420],labelled:false,plates:4,pages:7,
+        world:'Hanahara',counts:{world:1,continent:1,region:2},estimated_bytes:2500000,
+        density:{minimum_dpi:240,maximum_dpi:600,ceiling_dpi:600,reduced_plates:1},
+        limitations:['Saved pixels up to 600 DPI.','sRGB; no bleed or crop marks.'],ready:true};
+      const blob={size:2400000};
+      const fetch=async url=>{requests.push(url);return {ok:true,
+        json:async()=>plan,blob:async()=>blob};};
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      nodes.get('atlas-pdf-page').value='a3';
+      nodes.get('atlas-pdf-labels').value='unlabelled';
+      await controller.exportPdfAtlas({preventDefault(){}});
+      const planned={
+        modal:nodes.get('atlas-pdf-modal').classes.has('hidden'),
+        title:nodes.get('atlas-pdf-plan-title').textContent,
+        summary:nodes.get('atlas-pdf-plan-summary').textContent,
+        sheets:nodes.get('atlas-pdf-plan-sheets').textContent,
+        density:nodes.get('atlas-pdf-plan-density').textContent,
+        limits:nodes.get('atlas-pdf-limitations').textContent,
+        disabled:nodes.get('btn-atlas-pdf-export').disabled};
+      await controller.startConfiguredPdf({preventDefault(){}});
+      process.stdout.write(JSON.stringify({requests,planned,
+        download:created.at(-1).download,clicked:created.at(-1).clicked,
+        status:nodes.get('atlas-pdf-status').textContent,
+        interaction:nodes.get('atlas-pdf-modal').dataset.interactionState,
+        calls}));
+    """)
+    assert result["requests"] == [
+        "/api/worlds/world-a/export/atlas_pdf/plan?page=a3&labels=unlabelled",
+        "/api/worlds/world-a/export/atlas_pdf?page=a3&labels=unlabelled",
+    ]
+    assert result["planned"]["modal"] is False
+    assert "Hanahara · A3" in result["planned"]["title"]
+    assert "7 pages" in result["planned"]["summary"]
+    assert result["planned"]["sheets"] == \
+        "1 world · 1 continent · 2 regional · without labels"
+    assert "Lowest plate 240 DPI" in result["planned"]["density"]
+    assert "no bleed" in result["planned"]["limits"]
+    assert result["planned"]["disabled"] is False
+    assert result["download"] == "world-a_atlas_a3-unlabelled.pdf"
+    assert result["clicked"] is True
+    assert "Downloaded world-a_atlas_a3-unlabelled.pdf" in result["status"]
+    assert result["interaction"] == "completed"
+    assert result["calls"][-1][:3] == [
+        "announce", "completed", "Atlas PDF downloaded"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_quick_pdf_is_one_click_but_still_shows_plan_and_progress():
+    result = _run("""
+      const requests=[];const blob={size:1024};
+      const fetch=async url=>{requests.push(url);return {ok:true,
+        json:async()=>({page:'a4',page_mm:[210,297],labelled:true,plates:1,pages:4,
+          world:'Hanahara',counts:{world:1,continent:0,region:0},estimated_bytes:1024,
+          density:{minimum_dpi:300,maximum_dpi:300,ceiling_dpi:600,reduced_plates:0},
+          limitations:[],ready:true}),blob:async()=>blob};};
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      const value=await controller.exportPdfAtlasQuick({preventDefault(){}});
+      process.stdout.write(JSON.stringify({value,requests,
+        download:created.at(-1).download,
+        modal:nodes.get('atlas-pdf-modal').classes.has('hidden')}));
+    """)
+    assert result == {
+        "value": True,
+        "requests": [
+            "/api/worlds/world-a/export/atlas_pdf/plan?page=a4&labels=named",
+            "/api/worlds/world-a/export/atlas_pdf?page=a4&labels=named",
+        ],
+        "download": "world-a_atlas_a4.pdf",
+        "modal": False,
+    }
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

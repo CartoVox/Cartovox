@@ -61,9 +61,11 @@
     operation.enabled = operation.enabled !== false;
     operation.domain = operation.domain
       || (bucket === 'custom_pois' ? 'story'
+        : bucket === 'region_briefs' ? 'story'
         : bucket === 'feature_removals' ? 'world' : 'terrain');
     operation.action = operation.action
       || (bucket === 'custom_pois' ? 'add'
+        : bucket === 'region_briefs' ? 'describe'
         : bucket === 'feature_removals' ? 'remove' : 'reshape');
     if (!operation.geometry && Number.isFinite(Number(operation.lat))
         && Number.isFinite(Number(operation.lon))) {
@@ -81,7 +83,9 @@
 
   function replacementOverrides(template, appliedOperations, pendingEdits) {
     const result = { ...(template || {}) };
-    const buckets = ['elevation_nudges', 'feature_removals', 'custom_pois'];
+    const buckets = [
+      'elevation_nudges', 'feature_removals', 'custom_pois', 'region_briefs',
+    ];
     buckets.forEach(bucket => { result[bucket] = []; });
     (appliedOperations || []).forEach(operation => {
       const bucket = operation?.bucket;

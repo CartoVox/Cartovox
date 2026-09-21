@@ -165,12 +165,16 @@ def post_edit_plan(body: Body, _params: Mapping[str, str],
         return JsonResponse({"error": "Settings fields must be a list"}, 400)
     tier = str(body.get("tier") or "full")
     grid = studio_grid(CONFIG, tier)
-    return JsonResponse(edit_plan(
-        edits or {},
-        settings_fields=[str(f) for f in (fields or [])],
-        history=load_build_history(),
-        width=grid[0], height=grid[1],
-        tier=tier, atlas=bool(body.get("atlas"))))
+    try:
+        result = edit_plan(
+            edits or {},
+            settings_fields=[str(f) for f in (fields or [])],
+            history=load_build_history(),
+            width=grid[0], height=grid[1],
+            tier=tier, atlas=bool(body.get("atlas")))
+    except (KeyError, TypeError, ValueError) as exc:
+        return JsonResponse({"error": str(exc)}, 400)
+    return JsonResponse(result)
 
 
 def post_recipe_inspect(body: Body, _params: Mapping[str, str],

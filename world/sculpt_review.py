@@ -11,6 +11,7 @@ from .edit_plan import plan
 from .build_history import load as load_build_history
 from .generation_quality import tier_for_grid
 from .local_regeneration import review_boundary
+from .region_briefs import terrain_operations
 
 
 def _revision(world_dir):
@@ -81,7 +82,12 @@ def review_world(world_dir, world_id, overrides, strategy, expected_revision):
     previous = stored["elevation_nudges"]
     desired = effective["elevation_nudges"]
     replay = desired[:len(previous)] != previous
-    pending = [] if replay else desired[len(previous):]
+    previous_regions = stored["region_briefs"]
+    desired_regions = effective["region_briefs"]
+    replay = replay or desired_regions[:len(previous_regions)] != previous_regions
+    pending = [] if replay else (
+        desired[len(previous):]
+        + terrain_operations(desired_regions[len(previous_regions):]))
     grid, elevation, delta = calculate_delta(world_dir, pending)
     zeros = np.zeros(elevation.shape, dtype=bool)
     def coverage(operations, scope):

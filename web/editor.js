@@ -2408,6 +2408,8 @@ class MapEditor {
     const statement = document.getElementById('sculpt-preview-statement');
     if (!panel || !summary || !statement) return;
     const terrainCount = (this.pendingEdits.elevation_nudges || []).length;
+    const regionCount = (this.pendingEdits.region_briefs || []).length;
+    const previewCount = terrainCount + regionCount;
     const prospective = Boolean(this.operationForActiveTool() && this.pointerCoordinate);
     const currentButton = document.getElementById('sculpt-preview-current');
     const resultButton = document.getElementById('sculpt-preview-result');
@@ -2422,17 +2424,17 @@ class MapEditor {
     }
     if (legend) legend.classList.toggle(
       'is-terrain-result', this.previewMode === 'result' && hasResult);
-    panel.classList.toggle('hidden', !terrainCount && !prospective
+    panel.classList.toggle('hidden', !previewCount && !prospective
       && this.previewStatus !== 'protection-draft');
     panel.classList.toggle('is-applying', this.previewApplying);
     statement.textContent = this.cumulativePreview?.statement
       || 'Terrain-only preview; dependent world systems update after re-simulation.';
     if (this.previewApplying) {
-      summary.textContent = `Applying ${terrainCount} terrain edit${terrainCount === 1 ? '' : 's'}… preview retained until success.`;
+      summary.textContent = `Applying ${previewCount} reviewed change${previewCount === 1 ? '' : 's'}… preview retained until success.`;
       return;
     }
-    if (!this.previewVisible && terrainCount) {
-      summary.textContent = `${terrainCount} pending terrain edit${terrainCount === 1 ? '' : 's'} hidden.`;
+    if (!this.previewVisible && previewCount) {
+      summary.textContent = `${previewCount} pending preview${previewCount === 1 ? '' : 's'} hidden.`;
       return;
     }
     if (this.previewStatus === 'protection-draft') {
@@ -2440,7 +2442,7 @@ class MapEditor {
       return;
     }
     if (this.previewStatus === 'loading') {
-      summary.textContent = `Calculating the cumulative effect of ${terrainCount} terrain edit${terrainCount === 1 ? '' : 's'}…`;
+      summary.textContent = `Calculating the terrain effect of ${previewCount} pending change${previewCount === 1 ? '' : 's'}…`;
       return;
     }
     if (this.previewStatus === 'error') {
@@ -2448,7 +2450,12 @@ class MapEditor {
       return;
     }
     const measured = this.cumulativePreview?.summary;
-    if (measured && terrainCount) {
+    if (measured && regionCount
+        && Number(this.cumulativePreview?.operation_count || 0) === 0) {
+      summary.textContent = 'This description does not move terrain. Its region, lore, and map effects appear after the full rebuild.';
+      return;
+    }
+    if (measured && Number(this.cumulativePreview?.operation_count || 0) > 0) {
       const crossings = Number(measured.sea_to_land_cells || 0)
         + Number(measured.land_to_sea_cells || 0);
       const signed = value => editorDisplayUnit(
@@ -2499,7 +2506,11 @@ class MapEditor {
     this._previewAbort?.abort();
     this._previewAbort = null;
     const sequence = ++this._previewSequence;
-    const operations = structuredClone(this.pendingEdits.elevation_nudges || []);
+    const operations = {
+      elevation_nudges: structuredClone(
+        this.pendingEdits.elevation_nudges || []),
+      region_briefs: structuredClone(this.pendingEdits.region_briefs || []),
+    };
     const worldId = this.currentWorldId;
     const revision = this.currentRevision();
     const protectionDraftChanged = window.AtlasSculptPreview?.appliedEditsChanged(
@@ -2511,7 +2522,8 @@ class MapEditor {
       this.renderPreviewOverlays();
       return;
     }
-    if (!worldId || !operations.length) {
+    if (!worldId || (!operations.elevation_nudges.length
+        && !operations.region_briefs.length)) {
       this.cumulativePreview = null;
       this.previewStatus = 'idle';
       const delta = document.getElementById('sculpt-delta-overlay');
@@ -2550,12 +2562,15 @@ class MapEditor {
             signal: controller.signal,
             body: JSON.stringify({
               active_revision: revision,
-              elevation_nudges: operations,
+              ...operations,
             }),
           });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'preview failed');
-        const currentOperations = this.pendingEdits.elevation_nudges || [];
+        const currentOperations = {
+          elevation_nudges: this.pendingEdits.elevation_nudges || [],
+          region_briefs: this.pendingEdits.region_briefs || [],
+        };
         const currentRevision = this.currentRevision();
         if (sequence !== this._previewSequence
             || !window.AtlasSculptPreview.responseMatches(
@@ -2745,6 +2760,8 @@ class MapEditor {
         if (removalCount) parts.push(
           `${removalCount} generated-feature change${removalCount === 1 ? '' : 's'}`);
         if (pinCount) parts.push(`${pinCount} story pin${pinCount === 1 ? '' : 's'}`);
+        if (regionCount) parts.push(
+          `${regionCount} described region${regionCount === 1 ? '' : 's'}`);
         if (appliedChanges) parts.push(
           `${appliedChanges} applied edit change${appliedChanges === 1 ? '' : 's'}`);
         preview.textContent = `${parts.join(' and ')} pending.`
@@ -2772,9 +2789,10 @@ class MapEditor {
       elevation_nudges: this.pendingEdits.elevation_nudges || [],
       feature_removals: this.pendingEdits.feature_removals || [],
       custom_pois: this.pendingEdits.custom_pois || [],
+      region_briefs: this.pendingEdits.region_briefs || [],
     };
     if (!edits.elevation_nudges.length && !edits.feature_removals.length
-        && !edits.custom_pois.length) {
+        && !edits.custom_pois.length && !edits.region_briefs.length) {
       host.textContent = this.appliedChangeCount()
         ? 'Applied edits changed. Review the rebuild to inspect released areas and downstream scope.' : '';
       return;

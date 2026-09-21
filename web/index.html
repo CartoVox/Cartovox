@@ -3637,7 +3637,8 @@
                       <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
-                      <a href="#" id="btn-dl-atlas-pdf">Bound atlas, print-ready (PDF)</a>
+                      <a href="#" id="btn-dl-atlas-pdf-quick">Bound atlas — quick A4 with labels (PDF)</a>
+                      <a href="#" id="btn-dl-atlas-pdf">Set up bound atlas (PDF)…</a>
                       <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
                       <a href="#" id="btn-dl-scientific-zip">Scientific rasters + metadata (.zip)</a>
                       <a href="#" id="btn-dl-project-backup">Complete project backup (.cartovox)</a>
@@ -5074,6 +5075,61 @@
         This keeps running while you work elsewhere. Moving around CartoVox will
         not stop it — only Cancel run does.
       </p>
+    </div>
+
+    <!-- The existing PDF plan is shown before the expensive file request.
+         Quick export reaches the same progress surface but starts the A4,
+         labelled default immediately. -->
+    <div id="atlas-pdf-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="atlas-pdf-title" data-interaction-state="idle">
+      <div class="modal-content atlas-pdf-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Map deliverable</span>
+            <h2 id="atlas-pdf-title">Bind the illustrated atlas</h2>
+          </div>
+          <button type="button" id="btn-atlas-pdf-close" class="close-modal"
+                  aria-label="Close PDF setup">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <div class="atlas-pdf-fields">
+            <label><span>Format</span><output>PDF document</output></label>
+            <label><span>Paper</span>
+              <select id="atlas-pdf-page">
+                <option value="a5">A5</option>
+                <option value="a4" selected>A4</option>
+                <option value="a3">A3</option>
+                <option value="letter">US Letter</option>
+                <option value="tabloid">US Tabloid</option>
+              </select>
+            </label>
+            <label><span>Map lettering</span>
+              <select id="atlas-pdf-labels">
+                <option value="named" selected>Use named plates</option>
+                <option value="unlabelled">Use plates without labels</option>
+              </select>
+            </label>
+          </div>
+          <section id="atlas-pdf-plan" class="atlas-pdf-plan" aria-live="polite">
+            <strong id="atlas-pdf-plan-title">Reading the saved plates…</strong>
+            <p id="atlas-pdf-plan-summary"></p>
+            <dl>
+              <div><dt>Included sheets</dt><dd id="atlas-pdf-plan-sheets">—</dd></div>
+              <div><dt>Expected file</dt><dd id="atlas-pdf-plan-size">—</dd></div>
+              <div><dt>Print density</dt><dd id="atlas-pdf-plan-density">—</dd></div>
+            </dl>
+            <p id="atlas-pdf-limitations" class="side-note"></p>
+          </section>
+          <p id="atlas-pdf-status" class="atlas-pdf-status" role="status"
+             aria-live="polite"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled>
+            Download PDF
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- ================================================ Generation ==== -->

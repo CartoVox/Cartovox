@@ -81,6 +81,11 @@ def test_the_plan_reports_the_cost_before_anyone_waits(tmp_path):
     assert plan["counts"] == {"world": 1, "continent": 1, "region": 1}
     assert plan["estimated_bytes"] > plan["source_bytes"] * 0.5
     assert plan["page_mm"] == list(PAGE_SIZES_MM["a3"])
+    assert plan["density"]["minimum_dpi"] > 0
+    assert plan["density"]["maximum_dpi"] >= plan["density"]["minimum_dpi"]
+    assert plan["density"]["ceiling_dpi"] == MAX_PAGE_DPI
+    assert len(plan["density"]["plates"]) == 3
+    assert "sRGB" in " ".join(plan["limitations"])
 
 
 def test_an_unknown_paper_size_is_refused_by_name(tmp_path):

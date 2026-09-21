@@ -60,6 +60,30 @@ def test_a_story_pin_cannot_move_a_settlement():
     assert {"tectonics", "climate", "civilization", "settlement"} <= untouched
 
 
+def test_a_terrain_region_uses_the_same_interpreter_as_execution():
+    planned = ep.plan({"region_briefs": [{
+        "id": "edit_region_cave", "shape": "circle", "lat": 8.79,
+        "lon": -5.49, "radius_km": 250, "text": "cave system",
+        "name": "Lantern Caves",
+    }]})
+    assert planned["total"] == 1
+    assert planned["edits"][0]["kind"] == "region_briefs"
+    assert planned["needs"]["stage"] == "climate"
+    assert planned["applied_via"] == "resimulation"
+    assert planned["cost"]["id"] == "full"
+    assert "nothing is re-simulated" not in planned["estimate"]["text"]
+
+
+def test_a_prose_only_region_still_reports_the_rebuild_it_uses_today():
+    planned = ep.plan({"region_briefs": [{
+        "shape": "circle", "lat": 0, "lon": 0, "radius_km": 100,
+        "text": "ancient meeting place",
+    }]})
+    assert planned["needs"]["stage"] == "fantasy"
+    assert planned["applied_via"] == "resimulation"
+    assert planned["cost"]["id"] == "full"
+
+
 def test_generated_feature_removal_enters_at_hydrology():
     assert ep.entry_stage("feature_removals") == "hydrology"
     plan = ep.plan({"feature_removals": [{"feature_type": "river"}]})
@@ -190,12 +214,9 @@ def test_the_removed_edit_kind_is_gone_from_the_file_shape():
         assert "custom_realms" not in _source(name), name
 
 
-def test_an_unknown_edit_kind_is_never_priced():
-    """A key nothing declares costs nothing, rather than costing a rebuild."""
-    plan = ep.plan({"custom_realms": [{}, {}]})
-    assert plan["total"] == 0
-    assert plan["applied_via"] == "immediate"
-    assert plan["cost"]["id"] == "none"
+def test_an_unknown_edit_kind_fails_closed_instead_of_quoting_zero_cost():
+    with pytest.raises(ValueError, match="does not recognise.*custom_realms"):
+        ep.plan({"custom_realms": [{}, {}]})
 
 
 def test_an_old_overrides_file_still_carrying_the_key_survives_a_merge():

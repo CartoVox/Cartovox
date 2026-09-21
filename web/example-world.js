@@ -34,6 +34,8 @@
       const doc = context.document || {};
       const request = context.fetch;
       const openWorld = context.openWorld || (() => {});
+      const startJob = context.startJob || null;
+      const reviewUnusable = context.reviewUnusable || (() => {});
       const setTimer = context.setTimeout || (() => 0);
       const clearTimer = context.clearTimeout || (() => {});
 
@@ -68,10 +70,10 @@
           disabled: false,
         },
         unusable: {
-          label: 'Example world unavailable',
-          note: 'An earlier attempt did not finish. Remove it from the Library '
-            + 'and the offer comes back.',
-          disabled: true,
+          label: 'Review the incomplete example',
+          note: 'An earlier attempt did not finish. Open it in the Library, '
+            + 'move it to Trash, then return here to build a fresh example.',
+          disabled: false,
         },
       };
 
@@ -137,6 +139,10 @@
           openWorld(state.world_id);
           return;
         }
+        if (state?.status === 'unusable' && state.world_id) {
+          reviewUnusable(state.world_id);
+          return;
+        }
         if (state?.status === 'building') return;
         startedAt = Date.now();
         buttons().forEach(action => {
@@ -158,6 +164,31 @@
                 || 'The example world could not be started just now.';
             });
             return;
+          }
+          if (!body.world_id) {
+            startedAt = 0;
+            await refresh();
+            notes().forEach(message => {
+              message.textContent =
+                'The server accepted the request without identifying its job.';
+            });
+            return;
+          }
+          render({ ...body, status: 'building' });
+          try {
+            startJob?.(body.world_id, {
+              kind: 'generation',
+              startText: 'Starting the example world…',
+              subtitle: 'Example world · Quick simulation · Publication atlas',
+              doneText: 'Example world ready — maps, illustrated plates, dossier, and lore vault are saved.',
+              onComplete: () => refresh(),
+              onFailure: () => refresh(),
+              onCancel: () => refresh(),
+            });
+          } catch (_error) {
+            /* The card's own status polling remains a safe fallback. The job
+               is already running, so a UI handoff failure must never invite
+               a duplicate server request. */
           }
         } catch (_error) {
           startedAt = 0;

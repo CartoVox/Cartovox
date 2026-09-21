@@ -376,13 +376,15 @@ def test_replacement_payload_preserves_unknown_keys_and_operation_state():
          radius_km:100,mode:'delta',delta_m:500,enabled:false},
         {bucket:'feature_removals',id:'edit_river_123456',lat:2,lon:3,
          domain:'hydrology',feature_type:'river'},
-        {bucket:'custom_pois',id:'edit_pin_123456',lat:3,lon:4,name:'Gate'}
+        {bucket:'custom_pois',id:'edit_pin_123456',lat:3,lon:4,name:'Gate'},
+        {bucket:'region_briefs',id:'edit_region_123456',lat:4,lon:5,
+         shape:'circle',radius_km:80,text:'cave system'}
       ];
-      const draft = [baseline[0], baseline[1]];
+      const draft = [baseline[0], baseline[1], baseline[3]];
       const payload = preview.replacementOverrides(
         {future_key:{preserved:true},schema_version:2}, draft,
         {elevation_nudges:[{id:'edit_new_12345678',lat:5,lon:6}],
-         feature_removals:[],custom_pois:[]});
+         feature_removals:[],custom_pois:[],region_briefs:[]});
       process.stdout.write(JSON.stringify({
         unchanged:preview.appliedEditsChanged(baseline, baseline),
         changed:preview.appliedEditsChanged(baseline, draft),
@@ -397,3 +399,4 @@ def test_replacement_payload_preserves_unknown_keys_and_operation_state():
     assert len(result["payload"]["elevation_nudges"]) == 2
     assert result["payload"]["feature_removals"][0]["feature_type"] == "river"
     assert result["payload"]["custom_pois"] == []
+    assert result["payload"]["region_briefs"][0]["text"] == "cave system"

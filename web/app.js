@@ -671,6 +671,11 @@ const exampleWorldDomain = window.CartoVoxExampleWorld.create({
   document,
   fetch: (...args) => window.fetch(...args),
   openWorld: worldId => loadWorldIntoStudio(worldId),
+  startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
+  reviewUnusable: () => {
+    switchTab('archive');
+    loadArchive();
+  },
   setTimeout: (...args) => window.setTimeout(...args),
   clearTimeout: (...args) => window.clearTimeout(...args),
 });
@@ -1359,6 +1364,9 @@ const mapExportsDomain = window.AtlasMapExports.create({
   fetch: (...args) => window.fetch(...args),
   openExternal: (url, target) => window.open(url, target),
   URL: window.URL,
+  formatBytes: bytes => Formatting.bytes(bytes),
+  setInterval: (...args) => window.setInterval(...args),
+  clearInterval: timer => window.clearInterval(timer),
   setupMapCatalog,
   announce: announceInteraction,
   loadArchive,

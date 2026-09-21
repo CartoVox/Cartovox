@@ -404,6 +404,67 @@
         }
       }
 
+      /* Adopt a job that another first-party route has already started.
+
+         The example-world route owns its fixed recipe and cost disclosure,
+         so it cannot use `start()` without duplicating that contract in the
+         browser. Once the server accepts it, however, it is an ordinary
+         generation job: the same modal, dock, cancellation, reload recovery,
+         logs and terminal-state handling must own it. */
+      function attach(worldId, options = {}) {
+        if (!initialized || !worldId) return false;
+        if (state.isGenerating && state.activeJobId
+            && state.activeJobId !== worldId) {
+          return false;
+        }
+
+        operationVersion += 1;
+        state.isGenerating = true;
+        state.activeJobId = worldId;
+        const kind = options.kind || 'generation';
+        const stepText = options.startText || 'Starting the simulation…';
+
+        hideLivePreview();
+        elements.generationModal?.classList?.remove('hidden');
+        presentJob({ kind, status: 'running', world_id: worldId });
+        if (elements.generationModal) {
+          elements.generationModal.dataset.interactionState = 'loading';
+        }
+        if (elements.generationProgressBar) {
+          elements.generationProgressBar.style.width = '0%';
+          elements.generationProgressBar.classList.add('working');
+          elements.generationProgressBar.classList.remove('failed');
+        }
+        if (elements.generationStepText) {
+          elements.generationStepText.textContent = stepText;
+        }
+        if (elements.generationSubtitle) {
+          elements.generationSubtitle.textContent = options.subtitle
+            || `Generation job ${worldId}`;
+        }
+        if (elements.generationClock) {
+          elements.generationClock.textContent = '0%  ·  elapsed 0s';
+        }
+        setHealth(null, false);
+        if (elements.generationLogTerminal) {
+          elements.generationLogTerminal.innerHTML = '';
+        }
+        elements.btnViewGeneratedWorld?.classList?.add('hidden');
+        setCancellationAvailable(true);
+
+        context.resetDockDismissal?.();
+        context.showDock?.({
+          kind,
+          world_id: worldId,
+          status: 'running',
+          progress: 0,
+          current_step: stepText,
+          elapsed: 0,
+          eta: null,
+        });
+        return poll(worldId, { ...options, kind });
+      }
+
       function poll(worldId, options = {}) {
         if (!initialized) return false;
         invalidatePoll();
@@ -627,6 +688,7 @@
         setCancellationAvailable,
         presentJob,
         start,
+        attach,
         poll,
         isInitialized: () => initialized,
       });

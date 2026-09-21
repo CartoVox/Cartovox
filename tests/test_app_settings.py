@@ -439,9 +439,13 @@ class FirstPaintBootstrapTests(unittest.TestCase):
 
     def setUp(self):
         self.index = (WEB / "index.html").read_text(encoding="utf-8")
+        self.scene = (WEB / "scene-studio.html").read_text(encoding="utf-8")
         self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         start = self.index.index("<script data-atlas-theme-bootstrap>")
         self.bootstrap = self.index[start:self.index.index("</script>", start)]
+        scene_start = self.scene.index("<script data-atlas-theme-bootstrap>")
+        self.scene_bootstrap = self.scene[
+            scene_start:self.scene.index("</script>", scene_start)]
 
     def test_the_bootstrap_runs_before_any_stylesheet_is_requested(self):
         # After the first stylesheet link it would be too late to prevent the
@@ -449,6 +453,17 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         self.assertLess(
             self.index.index("<script data-atlas-theme-bootstrap>"),
             self.index.index('<link rel="stylesheet"'))
+        self.assertLess(
+            self.scene.index("<script data-atlas-theme-bootstrap>"),
+            self.scene.index('<link rel="stylesheet"'))
+
+    def test_scene_studio_uses_the_same_first_paint_contract(self):
+        def body(source):
+            return textwrap.dedent(source[source.index(">") + 1:]).strip()
+
+        self.assertEqual(body(self.scene_bootstrap), body(self.bootstrap))
+        self.assertIn('<meta name="theme-color"', self.scene)
+        self.assertIn('href="survey-sheet.css"', self.scene)
 
     def test_the_bootstrap_is_inline_rather_than_a_blocking_request(self):
         self.assertNotIn("theme-bootstrap.js", self.index)

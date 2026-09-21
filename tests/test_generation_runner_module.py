@@ -130,6 +130,48 @@ def test_start_preserves_recipe_before_exact_request_and_hands_off_to_poller():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_already_started_job_is_adopted_by_the_complete_generation_ui():
+    result = _run("""
+      const docks=[];const stores=[];const resets=[];
+      const state={isGenerating:false,activeJobId:null};
+      const controller=generationRunner.create({document,state,elements,
+        fetch:async()=>({ok:true,json:async()=>({status:'running',logs:[]})}),
+        sessionStorage:{setItem:(key,value)=>stores.push([key,value])},
+        interactionState:{setDisabled:(button,disabled)=>button.disabled=disabled},
+        setInterval,clearInterval,showDock:job=>docks.push(job),
+        resetDockDismissal:()=>resets.push('reset')});
+      controller.init();
+      const attached=controller.attach('world-example',{
+        kind:'generation',startText:'Starting the example world…',
+        subtitle:'Example world · Quick simulation'});
+      process.stdout.write(JSON.stringify({attached,state,docks,stores,resets,
+        modalHidden:elements.generationModal.classList.contains('hidden'),
+        interaction:elements.generationModal.dataset.interactionState,
+        progress:elements.generationProgressBar.style.width,
+        working:elements.generationProgressBar.classList.contains('working'),
+        step:elements.generationStepText.textContent,
+        subtitle:elements.generationSubtitle.textContent,
+        cancelHidden:elements.btnCancelGeneration.hidden,
+        timerCount:timerCallbacks.size}));
+    """)
+    assert result["attached"] is True
+    assert result["state"]["isGenerating"] is True
+    assert result["state"]["activeJobId"] == "world-example"
+    assert result["docks"][0]["world_id"] == "world-example"
+    assert result["docks"][0]["status"] == "running"
+    assert result["stores"] == [["cartovox.lastJob", "world-example"]]
+    assert result["resets"] == ["reset", "reset"]
+    assert result["modalHidden"] is False
+    assert result["interaction"] == "loading"
+    assert result["progress"] == "0%"
+    assert result["working"] is True
+    assert result["step"] == "Starting the example world…"
+    assert result["subtitle"] == "Example world · Quick simulation"
+    assert result["cancelHidden"] is False
+    assert result["timerCount"] == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
     result = _run("""
       const calls={dock:[],archive:0,open:[],complete:[],disabled:[],errors:[]};

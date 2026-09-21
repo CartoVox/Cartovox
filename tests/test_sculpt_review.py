@@ -80,6 +80,26 @@ def test_existing_protection_and_story_only_review(tmp_path):
     assert not result['local_regeneration']['requested_footprint']['geometry_complete']
 
 
+def test_cave_region_review_measures_the_terrain_execution_will_apply(tmp_path):
+    world = _world(tmp_path)
+    brief = {
+        'id': 'edit_region_cave', 'shape': 'circle', 'lat': 8.79,
+        'lon': -5.49, 'radius_km': 250, 'text': 'cave system',
+        'name': 'Lantern Caves',
+    }
+    result = review_world(
+        str(world), world.name, {'region_briefs': [brief]},
+        'append', 'r0003')
+    assert result['changes'] == dict(added=1, changed=0, removed=0)
+    assert result['terrain']['measured'] is True
+    assert result['terrain']['summary']['affected_cells'] > 0
+    assert result['plan']['needs']['stage'] == 'climate'
+    assert result['plan']['cost']['id'] == 'full'
+    assert 'nothing is re-simulated' not in result['plan']['estimate']['text']
+    boundary = result['local_regeneration']['requested_footprint']
+    assert boundary['cells'] >= result['terrain']['summary']['affected_cells']
+
+
 @pytest.mark.parametrize('payload',[
     {}, {'active_revision':'r0001','overrides':{}},
     {'active_revision':'r0003','overrides':[], 'override_strategy':'append'},

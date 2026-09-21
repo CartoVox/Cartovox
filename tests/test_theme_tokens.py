@@ -116,6 +116,10 @@ REQUIRED_TOKENS = {
     "accent": ["--accent", "--accent-hi", "--accent-dim", "--accent-line"],
     "status": ["--danger", "--warning", "--info", "--ok", "--success"],
     "focus": ["--focus-ring", "--focus-width", "--focus-offset"],
+    "controls": ["--control-bg", "--control-bg-disabled",
+                 "--control-bg-selected", "--control-ink",
+                 "--control-ink-muted", "--control-border",
+                 "--control-focus"],
     "elevation": ["--shadow-1", "--shadow-2", "--shadow-3"],
     "typography": ["--sans", "--serif", "--display", "--mono", "--text-scale"],
     "geometry": ["--r-sm", "--r", "--r-lg", "--r-pill", "--header-h",
@@ -287,6 +291,17 @@ class ContrastTests(unittest.TestCase):
             for surface in SURFACE_TOKENS:
                 ratio = _contrast(ring, _rgb(tokens[surface], tokens))
                 self.assertGreaterEqual(ratio, 3.0, f"{theme}: ring on {surface}")
+
+    def test_shared_fields_resolve_to_readable_theme_pairs(self):
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            for ink in ("--control-ink", "--control-ink-muted"):
+                for surface in ("--control-bg", "--control-bg-disabled",
+                                "--control-bg-selected"):
+                    ratio = _contrast(_rgb(tokens[ink], tokens),
+                                      _rgb(tokens[surface], tokens))
+                    self.assertGreaterEqual(
+                        ratio, 4.5, f"{theme}: {ink} on {surface}")
 
 
 class ParchmentLightTests(unittest.TestCase):
@@ -486,6 +501,21 @@ class MapDockContrastTests(unittest.TestCase):
         """
         _selector, body = _dock_block()
         self.assertIn("color-scheme: dark", body)
+
+    def test_shared_fields_take_the_complete_dock_palette(self):
+        _selector, body = _dock_block()
+        expected = {
+            "--control-bg": "--dock-bg-sunken",
+            "--control-bg-disabled": "--dock-bg-panel",
+            "--control-bg-selected": "--dock-bg-active",
+            "--control-ink": "--dock-ink",
+            "--control-ink-muted": "--dock-ink-3",
+            "--control-border": "--dock-line-strong",
+            "--control-focus": "--dock-accent",
+        }
+        for control, dock in expected.items():
+            self.assertIn(f"{control}:", body)
+            self.assertIn(f"var({dock})", body)
 
     def test_the_dock_ramp_is_the_dark_ramp_exactly(self):
         """Aliasing must not be a redesign: CartoVox Dark has to be unchanged."""

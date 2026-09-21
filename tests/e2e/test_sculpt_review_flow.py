@@ -1,5 +1,6 @@
 """Review the actual saved world before submitting a sculpt rebuild."""
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,122 @@ def test_measured_review_cancel_leaves_the_world_and_draft(atlas_page,tmp_path):
     assert not page.locator('#btn-apply-resimulate').is_disabled()
     assert launches==[]
     assert authored_bytes(atlas_page.server.world_dir)==before
+
+
+def test_described_cave_has_one_truthful_preview_plan_and_review(atlas_page):
+    page = open_sculpt(atlas_page)
+    page.evaluate("""
+      window.mapEditor.recordOperation('region_briefs', {
+        id:'edit_region_cave_review', shape:'circle', lat:8.79, lon:-5.49,
+        radius_km:250, text:'cave system', name:'Lantern Caves'
+      })
+    """)
+    page.wait_for_function(
+        "window.mapEditor.cumulativePreview?.operation_count === 1")
+    assert page.evaluate(
+        "window.mapEditor.cumulativePreview.summary.affected_cells") > 0
+    preview = page.locator('#sculpt-preview-summary').inner_text()
+    assert 'affected' in preview
+    assert ('Exact pending change' in preview or 'Terrain result' in preview)
+    plan = page.locator('#editor-edit-plan')
+    plan.get_by_text('1 × Described region', exact=False).wait_for()
+    plan_text = plan.inner_text()
+    assert 'The whole world' in plan_text
+    assert 'nothing is re-simulated' not in plan_text
+
+    page.locator('#btn-apply-resimulate').click()
+    review_text = wait_review(page)
+    assert 'Measured sculpt change:' in review_text
+    assert 'Re-simulating runs the same cascade' in review_text
+    assert 'nothing is re-simulated' not in review_text
+    page.locator('#text-input-modal .modal-foot').get_by_role(
+        'button', name='Cancel', exact=True).click()
+
+
+def test_described_region_control_stays_readable_in_every_appearance(atlas_page):
+    page = open_sculpt(atlas_page)
+    page.locator('[data-tool="region"]').click()
+    shape = page.locator('#editor-region-shape')
+    shape.wait_for(state='visible')
+
+    def colours(disabled=False):
+        shape.evaluate('(field, disabled) => { field.disabled = disabled; }',
+                       disabled)
+        if not disabled:
+            shape.focus()
+        return shape.evaluate("""field => {
+          const css = getComputedStyle(field);
+          const rgb = value => (value.match(/[\\d.]+/g) || [])
+            .slice(0, 3).map(Number);
+          const luminance = value => {
+            const channels = rgb(value).map(channel => {
+              channel /= 255;
+              return channel <= .04045 ? channel / 12.92
+                : Math.pow((channel + .055) / 1.055, 2.4);
+            });
+            return .2126 * channels[0] + .7152 * channels[1]
+              + .0722 * channels[2];
+          };
+          const contrast = (a, b) => {
+            const first = luminance(a), second = luminance(b);
+            return (Math.max(first, second) + .05)
+              / (Math.min(first, second) + .05);
+          };
+          return { colour: css.color, background: css.backgroundColor,
+            border: css.borderTopColor, scheme: css.colorScheme,
+            fontSize: parseFloat(css.fontSize),
+            textContrast: contrast(css.color, css.backgroundColor),
+            focusContrast: contrast(css.borderTopColor, css.backgroundColor) };
+        }""")
+
+    root = page.locator('html')
+    base_size = None
+    for appearance in ('cartovox-dark', 'parchment-light', 'custom-light'):
+        page.evaluate("""appearance => {
+          const root = document.documentElement;
+          ['--bg-sunken', '--bg-raised', '--bg-active', '--ink', '--ink-3',
+           '--line-strong', '--focus-ring'].forEach(key =>
+             root.style.removeProperty(key));
+          root.setAttribute('data-app-theme', appearance === 'cartovox-dark'
+            ? 'cartovox-dark' : 'parchment-light');
+          if (appearance === 'custom-light') {
+            root.style.setProperty('--bg-sunken', '#f7f0e4');
+            root.style.setProperty('--bg-raised', '#efe5d5');
+            root.style.setProperty('--bg-active', '#e5d7c1');
+            root.style.setProperty('--ink', '#211b14');
+            root.style.setProperty('--ink-3', '#574c3c');
+            root.style.setProperty('--line-strong', '#71634e');
+            root.style.setProperty('--focus-ring', '#694c0b');
+          }
+        }""", appearance)
+        shape.select_option('rect')
+        normal = colours()
+        disabled = colours(True)
+        shape.evaluate('field => { field.disabled = false; }')
+        assert normal['textContrast'] >= 4.5, (appearance, normal)
+        assert normal['focusContrast'] >= 3, (appearance, normal)
+        assert disabled['textContrast'] >= 4.5, (appearance, disabled)
+        assert normal['scheme'] == 'dark'
+        # The fixed-dark instrument must not inherit the parchment/custom
+        # field background that caused white text on cream.
+        assert max(float(value) for value in re.findall(
+            r'[\d.]+', normal['background'])[:3]) < 80
+        base_size = base_size or normal['fontSize']
+
+    root.evaluate("el => el.setAttribute('data-text-scale', '1.25')")
+    enlarged = colours()
+    assert enlarged['fontSize'] >= base_size * 1.2
+    assert enlarged['textContrast'] >= 4.5
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    page.evaluate("""() => {
+      const root = document.documentElement;
+      root.setAttribute('data-app-theme', 'cartovox-dark');
+      root.setAttribute('data-text-scale', '1');
+      ['--bg-sunken', '--bg-raised', '--bg-active', '--ink', '--ink-3',
+       '--line-strong', '--focus-ring'].forEach(key =>
+         root.style.removeProperty(key));
+    }""")
 
 
 def test_applied_removal_reviews_released_area_without_fake_delta(atlas_page):

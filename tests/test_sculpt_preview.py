@@ -171,3 +171,32 @@ def test_story_pins_are_not_part_of_the_terrain_preview_contract(tmp_path):
                              expected_revision="r0003")
     assert response["operation_count"] == 0
     assert response["summary"]["affected_cells"] == 0
+
+
+def test_a_cave_region_uses_its_execution_operation_in_the_preview(tmp_path):
+    world = _world(tmp_path)
+    regions = [{
+        "id": "edit_region_cave", "shape": "circle", "lat": 8.79,
+        "lon": -5.49, "radius_km": 250, "text": "cave system",
+        "name": "Lantern Caves",
+    }]
+    identity = {"elevation_nudges": [], "region_briefs": regions}
+    response = preview_world(
+        str(world), world.name, [], expected_revision="r0003",
+        region_briefs=regions)
+    assert response["pending_digest"] == pending_digest(identity)
+    assert response["operation_count"] == 1
+    assert response["summary"]["affected_cells"] > 0
+
+
+def test_a_prose_only_region_truthfully_previews_no_terrain_change(tmp_path):
+    world = _world(tmp_path)
+    regions = [{
+        "id": "edit_region_meeting", "shape": "circle", "lat": 0,
+        "lon": 0, "radius_km": 100, "text": "ancient meeting place",
+    }]
+    response = preview_world(
+        str(world), world.name, [], expected_revision="r0003",
+        region_briefs=regions)
+    assert response["operation_count"] == 0
+    assert response["summary"]["affected_cells"] == 0

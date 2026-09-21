@@ -126,6 +126,19 @@ EDIT_KINDS: Tuple[Dict[str, Any], ...] = (
                     "were already decided when it arrives.",
     },
     {
+        "id": "region_briefs",
+        "name": "Described region",
+        "summary": "An authored shape whose words can move terrain, paint a region, and add it to the written world.",
+        "needs": "fantasy",
+        "applied_via": "resimulation",
+        "evidence": "region_briefs.terrain_operations compiles terrain words "
+                    "into the same elevation operations override.py applies "
+                    "before climate. Briefs without a terrain instruction "
+                    "are painted after Fantasy.run(), then enter names, lore "
+                    "and maps. The current Apply action re-simulates either "
+                    "kind through the full rebuild path.",
+    },
+    {
         "id": "renames",
         "name": "Renaming a place",
         "summary": "A locked name for a realm, settlement or feature.",
@@ -257,6 +270,13 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
     dictionary the editor already keeps — plus any settings the author changed.
     """
     edits = dict(edits or {})
+    unknown = sorted(
+        str(kind) for kind, value in edits.items()
+        if kind not in EDIT_INDEX and kind != "settings" and bool(value))
+    if unknown:
+        raise ValueError(
+            "The rebuild planner does not recognise edit bucket"
+            f"{'s' if len(unknown) != 1 else ''}: {', '.join(unknown)}")
     present = []
     for kind, row in EDIT_INDEX.items():
         if kind == "settings":
@@ -287,6 +307,13 @@ def plan(edits: Optional[Mapping[str, Any]] = None, *,
             ]
             if operation_stages:
                 stage = min(operation_stages, key=lambda item: order[item])
+        elif kind == "region_briefs":
+            # The exact interpreter used by override.py decides whether these
+            # words move terrain. This keeps the plan and execution from
+            # silently assigning different consequences to the same prose.
+            from world.region_briefs import terrain_operations
+            if terrain_operations(edits.get(kind) or []):
+                stage = "climate"
         entries.append({
             "kind": kind,
             "name": EDIT_INDEX[kind]["name"],

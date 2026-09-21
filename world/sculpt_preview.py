@@ -42,10 +42,12 @@ def _canonical_json(value: Any) -> str:
         allow_nan=False)
 
 
-def pending_digest(operations: Sequence[Mapping[str, Any]]) -> str:
+def pending_digest(operations: Any) -> str:
     """Stable small digest for rejecting late responses in the dashboard."""
+    value = dict(operations) if isinstance(operations, Mapping) \
+        else list(operations)
     digest = 2166136261
-    for byte in _canonical_json(list(operations)).encode("utf-8"):
+    for byte in _canonical_json(value).encode("utf-8"):
         digest ^= byte
         digest = (digest * 16777619) & 0xFFFFFFFF
     return f"{digest:08x}"
@@ -216,9 +218,24 @@ def preview_world(
         operations: Any,
         *,
         expected_revision: str | None = None,
+        region_briefs: Any = None,
 ) -> Dict[str, Any]:
     """Build a bounded preview response without changing project state."""
     edits = _validated_operations(operations)
+    identity: Any = edits
+    if region_briefs is not None:
+        if not isinstance(region_briefs, list):
+            raise ValueError("Described regions must be a list")
+        if len(edits) + len(region_briefs) > MAX_PREVIEW_OPERATIONS:
+            raise ValueError(
+                f"A sculpt preview is limited to {MAX_PREVIEW_OPERATIONS} edits")
+        from .region_briefs import terrain_operations
+        identity = {
+            "elevation_nudges": edits,
+            "region_briefs": list(region_briefs),
+        }
+        edits = edits + _validated_operations(
+            terrain_operations(region_briefs))
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get("active_revision") or "legacy")
     if expected_revision and str(expected_revision) != revision:
@@ -230,7 +247,7 @@ def preview_world(
         "schema_version": 2,
         "world_id": str(world_id),
         "active_revision": revision,
-        "pending_digest": pending_digest(edits),
+        "pending_digest": pending_digest(identity),
         "operation_count": len(edits),
         "terrain_only": True,
         "overlay": _overlay_data_url(delta),

@@ -68,6 +68,18 @@ def _point_mask(grid, latitude: Any, longitude: Any,
 def _mask_for_operation(world_dir: str, grid, operation: Mapping[str, Any]
                         ) -> tuple[np.ndarray, str, bool]:
     """Return a conservative saved-grid footprint and its evidence quality."""
+    if (str(operation.get("action") or "") == "describe"
+            and operation.get("shape") in {"circle", "rect"}):
+        # A terrain-producing brief uses the sculpt engine's falloff, which
+        # can extend beyond the author's nominal shape. Non-terrain prose
+        # affects exactly the region the author drew.
+        from .region_briefs import region_mask, terrain_operations
+        derived = terrain_operations([operation])
+        if derived:
+            mask, evidence, exact = _mask_for_operation(
+                world_dir, grid, derived[0])
+            return mask, f"described region; {evidence}", exact
+        return region_mask(grid, operation), "authored region shape", True
     footprint = operation.get("footprint")
     if isinstance(footprint, Mapping):
         return (decode_mask(footprint, (grid.h, grid.w)),

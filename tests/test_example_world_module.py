@@ -75,12 +75,16 @@ def _run(script):
         }};
 
         const opened = [];
+        const startedJobs = [];
+        const reviewed = [];
         const timers = [];
         let now = 1000;
         const controller = exampleWorld.create({{
           document,
           fetch: fetchStub,
           openWorld: id => opened.push(id),
+          startJob: (id, options) => {{ startedJobs.push({{ id, options }}); return true; }},
+          reviewUnusable: id => reviewed.push(id),
           setTimeout: (callback) => {{ timers.push(callback); return timers.length; }},
           clearTimeout: () => {{}},
         }});
@@ -193,6 +197,55 @@ def test_a_ready_example_opens_instead_of_building_a_second_one():
         opened, methods: requests.map(row => row.method) }));
     """)
     assert result["opened"] == ["world_x"]
+    assert "POST" not in result["methods"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_accepted_build_joins_the_standard_generation_job_ui():
+    result = _run("""
+      answers = [
+        { ok: true, body: { status: 'absent' } },
+        { ok: true, body: { status: 'started', world_id: 'world_x' } },
+        { ok: true, body: { status: 'building', world_id: 'world_x' } },
+      ];
+      await controller.refresh();
+      await controller.activate();
+      const job = startedJobs[0];
+      process.stdout.write(JSON.stringify({
+        count: startedJobs.length, id: job.id,
+        kind: job.options.kind, startText: job.options.startText,
+        subtitle: job.options.subtitle, doneText: job.options.doneText,
+        labels: labels(), hooks: {
+          complete: typeof job.options.onComplete,
+          failure: typeof job.options.onFailure,
+          cancel: typeof job.options.onCancel,
+        },
+      }));
+    """)
+    assert result["count"] == 1
+    assert result["id"] == "world_x"
+    assert result["kind"] == "generation"
+    assert result["startText"] == "Starting the example world…"
+    assert "Publication atlas" in result["subtitle"]
+    assert "Example world ready" in result["doneText"]
+    assert result["labels"] == ["Building the example world…"] * 2
+    assert result["hooks"] == {
+        "complete": "function", "failure": "function", "cancel": "function"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_incomplete_example_opens_its_library_recovery_path():
+    result = _run("""
+      await controller.render({ status: 'unusable', world_id: 'world_broken' });
+      await controller.activate();
+      process.stdout.write(JSON.stringify({
+        reviewed, labels: labels(), notes: notes(),
+        methods: requests.map(row => row.method),
+      }));
+    """)
+    assert result["reviewed"] == ["world_broken"]
+    assert result["labels"] == ["Review the incomplete example"] * 2
+    assert all("move it to Trash" in note for note in result["notes"])
     assert "POST" not in result["methods"]
 
 

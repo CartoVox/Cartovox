@@ -316,6 +316,8 @@ def test_the_browser_reads_a_description_through_the_server():
     editor = (web / "editor.js").read_text(encoding="utf-8")
     assert "/api/region-brief/reading" in editor
     assert "promptRegionBrief" in editor
+    assert "region_briefs: this.pendingEdits.region_briefs" in editor
+    assert "described region" in editor
     # No second word list in the browser.
     assert "firelands" not in editor and "frostbound" not in editor
     registry = (Path(__file__).resolve().parents[1] / "studio_routes"

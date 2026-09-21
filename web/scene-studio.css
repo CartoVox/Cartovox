@@ -1,11 +1,17 @@
-.scene-page { overflow: auto; }
-.scene-page main { max-width: 1480px; margin: 0 auto; padding: 24px; }
+.scene-page { overflow: auto; background: var(--desk) var(--desk-tile); }
+.scene-page main { max-width: 1480px; min-height: 100%; margin: 0 auto; padding: 24px; background: var(--sheet); border-inline: 1px solid var(--rule); box-shadow: var(--shadow-sheet); }
+.scene-page h1, .scene-page h2 { font-family: var(--serif); font-weight: 500; font-optical-sizing: auto; }
+.scene-page h1 { font-size: 1.5rem; }
+.scene-page h2 { font-size: 1.25rem; }
 .scene-header, .scene-create { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.scene-page > main > .scene-header { padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .scene-create label { display: grid; gap: 6px; }
 .scene-create input, .scene-create select { max-width: 100%; }
-.scene-page input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="color"]), .scene-page select { min-width: 0; max-width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 0; background: var(--bg-sunken); color: var(--ink); font: inherit; }
+.scene-page input:not([type="checkbox"]):not([type="range"]):not([type="file"]):not([type="color"]), .scene-page select { min-width: 0; max-width: 100%; min-height: 30px; padding: 4px 7px; border: 1px solid var(--control-border); border-radius: 0; background: var(--control-bg); color: var(--control-ink); font: inherit; }
+.scene-page input:disabled, .scene-page select:disabled { background: var(--control-bg-disabled); color: var(--control-ink-muted); }
+.scene-page input:focus-visible, .scene-page select:focus-visible { border-color: var(--control-focus); }
 .scene-list { display: grid; gap: 12px; margin: 20px 0; }
-.scene-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); padding: 14px; border-radius: 0; }
+.scene-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--rule); padding: 14px; border-radius: 0; background: var(--sheet-2); }
 .scene-page #render-studio { width: 100%; margin: 0; }
 .scene-page #scene-context { margin-bottom: 20px; padding: 12px; border: 1px solid var(--line); border-radius: 0; }
 .scene-page #scene-link-fields { margin: 12px 0; padding: 0; border: 0; align-items: end; }
@@ -15,7 +21,19 @@
 .scene-page #scene-output { display: block; max-width: 100%; max-height: 80vh; margin: 20px auto; object-fit: contain; }
 .scene-page [hidden] { display: none !important; }
 .scene-page dialog { max-width: min(480px, 90vw); background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line); padding: 24px; }
-@media (max-width: 600px) { .scene-page main { padding: 12px; } .scene-create label { width: 100%; } }
+@media (max-width: 600px) { .scene-page main { padding: 12px; border-inline: 0; } .scene-create label { width: 100%; } }
+
+/* Once a scene is open, keep its title and canvas ahead of page-level chrome.
+   Connections and backups remain in the existing contextual task panels. */
+.scene-page:has(#scene-editor:not([hidden])) main { padding-top: 12px; }
+.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header { margin-bottom: 8px; padding-bottom: 8px; }
+.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header h1 { font-family: var(--sans); font-size: .9rem; font-weight: 650; }
+.scene-page:has(#scene-editor:not([hidden])) > main > .scene-header p { display: none; }
+.scene-page:has(#scene-editor:not([hidden])) #scene-status { min-height: 1.25em; margin-bottom: 6px; color: var(--ink-3); }
+.scene-page:has(#scene-editor:not([hidden])) #scene-editor > .scene-header { margin-bottom: 8px; }
+.scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder { margin-bottom: 10px; padding: 10px 12px; }
+.scene-page:has(#scene-editor:not([hidden])) .scene-tool-finder > label,
+.scene-page:has(#scene-editor:not([hidden])) #scene-search-help { display: none; }
 
 .scene-context-actions { flex-wrap: wrap; }
 .scene-context-actions .btn { white-space: normal; }

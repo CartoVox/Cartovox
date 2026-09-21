@@ -252,6 +252,50 @@ def test_manuscript_desk_plans_finds_recovers_and_persists(atlas_page):
         page.locator("#manuscript-status").filter(
             has_text="Saved").wait_for(state="visible", timeout=10_000)
 
+        # Collapsing chapters must give its dimension to the writing desk.
+        # Exercise both supported text sizes while a real caret and saved
+        # status are present; the old compact grid left its 34vh rail track
+        # allocated and reduced the prose area instead of enlarging it.
+        for text_scale in ("1", "1.25"):
+            page.locator('html').evaluate(
+                "(root, scale) => root.setAttribute('data-text-scale', scale)",
+                text_scale)
+            before_main = page.locator('#manuscript-main').bounding_box()
+            before_editor = page.locator(
+                '.manuscript-editor-pane').bounding_box()
+            editor.evaluate("""element => {
+              element.focus();
+              const selection = getSelection();
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              range.collapse(false);
+              selection.removeAllRanges();
+              selection.addRange(range);
+            }""")
+            rail_toggle.click()
+            page.locator('.manuscript-rail.is-panel-collapsed').wait_for()
+            after_main = page.locator('#manuscript-main').bounding_box()
+            after_editor = page.locator(
+                '.manuscript-editor-pane').bounding_box()
+            assert page.evaluate("""() => {
+              const editor = document.querySelector('.manuscript-prose');
+              const selection = getSelection();
+              return selection.rangeCount > 0
+                && editor.contains(selection.anchorNode);
+            }"""), f"caret was lost at {text_scale} text scale"
+            assert page.locator('#manuscript-status').is_visible()
+            assert after_editor['height'] >= before_editor['height'] - 1
+            if atlas_page.viewport['width'] <= 760:
+                assert after_main['height'] > before_main['height'] + 100
+            else:
+                assert after_main['width'] > before_main['width'] + 100
+            assert page.evaluate(
+                'document.documentElement.scrollWidth <= innerWidth')
+            rail_toggle.click()
+            page.locator('.manuscript-rail:not(.is-panel-collapsed)').wait_for()
+        page.locator('html').evaluate(
+            "root => root.setAttribute('data-text-scale', '1')")
+
         open_panel(page, "plan")
         page.locator("#manuscript-side-plan").wait_for(state="visible")
         page.locator("#manuscript-plan-pov").fill("Mara Venn")

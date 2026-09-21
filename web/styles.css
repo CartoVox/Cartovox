@@ -202,6 +202,17 @@
   --focus-width:  2px;
   --focus-offset: 2px;
 
+  /* Native fields share one semantic contract. These resolve through the
+     themeable surface ramp so a validated custom theme reaches fields too;
+     fixed-dark map instruments replace the same seven names below. */
+  --control-bg:           var(--bg-sunken);
+  --control-bg-disabled:  var(--bg-raised);
+  --control-bg-selected:  var(--bg-active);
+  --control-ink:          var(--ink);
+  --control-ink-muted:    var(--ink-3);
+  --control-border:       var(--line-strong);
+  --control-focus:        var(--focus-ring);
+
   /* --- type scale ------------------------------------------------------- */
   /* Sizes are rem, so the single root value moves all of them at once. */
   --text-scale: 1;
@@ -3186,6 +3197,13 @@ input[type=range]::-moz-range-thumb {
   --bg-hover:    var(--dock-bg-hover);
   --bg-active:   var(--dock-bg-active);
   --line-strong: var(--dock-line-strong);
+  --control-bg:          var(--dock-bg-sunken);
+  --control-bg-disabled: var(--dock-bg-panel);
+  --control-bg-selected: var(--dock-bg-active);
+  --control-ink:         var(--dock-ink);
+  --control-ink-muted:   var(--dock-ink-3);
+  --control-border:      var(--dock-line-strong);
+  --control-focus:       var(--dock-accent);
   /* Stated here, not left to inheritance. Two of these panels set no colour
      of their own, so their body text was resolving --ink against the page
      rather than against the panel — the alias above cannot reach text that
@@ -8633,6 +8651,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
   .manuscript-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(150px, 34vh) minmax(0, 1fr);
+  }
+  /* The collapsed chapter rail moves below the desk. Its old 34vh track
+     remained allocated even though the rail itself was only one button,
+     leaving most of a phone-height window blank. Give the desk the flexible
+     track and size the recovery bar from its content. */
+  .manuscript-layout.has-collapsed-sidebar {
+    grid-template-rows: minmax(0, 1fr) auto;
   }
   .manuscript-rail {
     display: block; order: 0; max-height: none; border-right: 0; border-bottom: 1px solid var(--line);

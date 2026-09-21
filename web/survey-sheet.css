@@ -366,13 +366,29 @@ body {
 #app textarea,
 #app select[multiple] {
   border-radius: var(--r);
-  border-color: var(--rule-2);
-  background-color: var(--well);
+  border-color: var(--control-border);
+  background-color: var(--control-bg);
+  color: var(--control-ink);
   box-shadow: none;
 }
-#app :is(select, input, textarea):focus { border-color: var(--brass); box-shadow: 0 1px 0 var(--brass); }
-#app textarea::placeholder { color: var(--ink-4); font-family: var(--serif); font-style: italic; font-size: 0.875rem; }
-#app input::placeholder { color: var(--ink-4); }
+#app :is(select, input, textarea):focus { border-color: var(--control-focus); box-shadow: 0 1px 0 var(--control-focus); }
+#app :is(select, select[multiple]) option {
+  background-color: var(--control-bg);
+  color: var(--control-ink);
+}
+#app :is(select, select[multiple]) option:checked {
+  background-color: var(--control-bg-selected);
+  color: var(--control-ink);
+}
+#app :is(select, input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea):disabled {
+  border-color: var(--control-border);
+  background-color: var(--control-bg-disabled);
+  color: var(--control-ink-muted);
+  opacity: 1;
+  cursor: not-allowed;
+}
+#app textarea::placeholder { color: var(--control-ink-muted); font-family: var(--serif); font-style: italic; font-size: 0.875rem; }
+#app input::placeholder { color: var(--control-ink-muted); }
 input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 
 /* Stamps: the choice chips. Square, a marker square, brass when chosen. */
@@ -540,6 +556,25 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 }
 #app .modal-head h2, .modal-head h2 { font-family: var(--serif); font-weight: 500; font-size: 1.0625rem; letter-spacing: 0; }
 #app .modal-foot, .modal-foot { border-top: 1px solid var(--rule); }
+
+.atlas-pdf-content { width: min(680px, calc(100vw - 28px)); }
+.atlas-pdf-body { display: grid; gap: 16px; }
+.atlas-pdf-fields { display: grid; grid-template-columns: .8fr 1fr 1.35fr; gap: 10px; }
+.atlas-pdf-fields label { display: grid; gap: 5px; color: var(--ink-3); font-size: .71875rem; }
+.atlas-pdf-fields output { min-height: var(--control-h); display: flex; align-items: center; color: var(--ink); }
+.atlas-pdf-plan { display: grid; gap: 8px; padding: 14px; background: var(--well); border-top: 1px solid var(--rule-2); }
+.atlas-pdf-plan > strong { font-family: var(--serif); font-size: 1rem; font-weight: 500; }
+.atlas-pdf-plan > p { margin: 0; color: var(--ink-2); }
+.atlas-pdf-plan dl { display: grid; gap: 6px; margin: 0; }
+.atlas-pdf-plan dl > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 10px; padding-top: 6px; border-top: 1px solid var(--rule); }
+.atlas-pdf-plan dt { color: var(--ink-3); font-size: .6875rem; }
+.atlas-pdf-plan dd { margin: 0; color: var(--ink); font-size: .75rem; }
+.atlas-pdf-status { min-height: 1.5em; margin: 0; color: var(--ink-2); }
+.atlas-pdf-status.is-error { color: var(--danger); }
+@media (max-width: 620px) {
+  .atlas-pdf-fields { grid-template-columns: minmax(0, 1fr); }
+  .atlas-pdf-plan dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
 
 /* ========================================================= command palette */
 .cmdk-box { border-radius: 0; border: 1px solid var(--rule-2); background: var(--sheet); box-shadow: var(--shadow-sheet); }

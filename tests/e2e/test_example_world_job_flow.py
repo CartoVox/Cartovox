@@ -1,0 +1,92 @@
+"""The starter world uses the same durable job surface as every other build."""
+
+import pytest
+
+
+pytestmark = pytest.mark.e2e
+
+
+def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
+        atlas_page):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    started = {"value": False}
+    world_id = "world_example_browser"
+
+    page.route("**/api/worlds", lambda route: route.fulfill(
+        json={"worlds": []}))
+
+    def example(route):
+        if route.request.method == "POST":
+            started["value"] = True
+            route.fulfill(json={"status": "started", "world_id": world_id})
+            return
+        route.fulfill(json={
+            "status": "building" if started["value"] else "absent",
+            "world_id": world_id if started["value"] else None,
+            "cost": {"text": "about a minute and a half"},
+        })
+
+    def active(route):
+        running = []
+        if started["value"]:
+            running.append({
+                "kind": "generation", "world_id": world_id,
+                "status": "running", "progress": 12,
+                "current_step": "Carving example coastlines",
+                "elapsed": 4, "eta": 80,
+            })
+        route.fulfill(json={"running": running, "finished": []})
+
+    page.route("**/api/example-world", example)
+    page.route("**/api/generate/active", active)
+    page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
+        "kind": "generation", "world_id": world_id,
+        "status": "running", "cancellable": True,
+        "progress": 12, "current_step": "Carving example coastlines",
+        "elapsed": 4, "eta": 80, "logs": ["Example recipe accepted"],
+        "log_from": 0, "log_total": 1,
+    }))
+
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        page.reload(wait_until="domcontentloaded")
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    page.locator("#tab-archive.active").wait_for(state="visible")
+    offer = page.locator("#archive-grid [data-example-world-action]")
+    offer.wait_for(state="visible")
+    expect(offer).to_have_text("Build the example world")
+    offer.click()
+
+    expect(page.locator("#generation-modal")).to_be_visible()
+    expect(page.locator("#generation-dock")).to_be_visible()
+    expect(page.locator("#generation-subtitle")).to_contain_text(
+        "Example world")
+    expect(page.locator("#generation-step-text")).to_have_text(
+        "Carving example coastlines", timeout=5_000)
+    expect(page.locator("#dock-step")).to_have_text(
+        "Carving example coastlines")
+    expect(page.locator("#btn-cancel-generation")).to_be_visible()
+    assert page.evaluate(
+        "sessionStorage.getItem('cartovox.lastJob')") == world_id
+
+    page.locator("#btn-work-elsewhere").click()
+    expect(page.locator("#generation-modal")).to_be_hidden()
+    expect(page.locator("#generation-dock")).to_be_visible()
+
+    # A reload must rediscover and reattach the same server-owned job rather
+    # than falling back to a disabled card with no progress surface.
+    atlas_page.failures.ignore_navigation_aborts = True
+    try:
+        page.reload(wait_until="domcontentloaded")
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    page.locator("#tab-archive.active").wait_for(state="visible")
+    expect(page.locator("#generation-dock")).to_be_visible(timeout=5_000)
+    expect(page.locator("#dock-step")).to_have_text(
+        "Carving example coastlines")
+    expect(page.locator("#archive-grid [data-example-world-action]")).to_have_text(
+        "Building the example world…")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

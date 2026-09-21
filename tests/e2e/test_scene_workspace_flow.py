@@ -31,17 +31,33 @@ def test_scene_tasks_help_and_search(atlas_page, tmp_path):
     shutil.rmtree(atlas_page.server.data_root / "scenes", ignore_errors=True)
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
+    page.goto(atlas_page.server.url.rstrip('/') + '/')
+    page.evaluate("""localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({
+      version: 1,
+      appearance: {theme: 'parchment-light', density: 'compact', textScale: 1.25,
+                   motion: 'reduced', units: 'imperial', explanations: 'folded'}
+    }))""")
     page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.', exact=True).wait_for()
     page.locator('#scene-name').fill('Workspace usability check')
     page.get_by_role('button', name='Create scene', exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    assert page.locator('html').get_attribute('data-app-theme') == 'parchment-light'
+    assert page.locator('html').get_attribute('data-ui-density') == 'compact'
+    assert page.locator('html').get_attribute('data-text-scale') == '1.25'
     assert page.locator('#scene-canvas-settings').evaluate('el => el.open')
     for key in ['scene-draw','scene-look','scene-connections','scene-export']:
         assert not page.locator('#'+key).evaluate('el => el.open')
+    assert page.locator('#scene-authoring-workspace').is_visible()
+    canvas_box = page.locator('#render-object-viewport').bounding_box()
+    assert canvas_box and canvas_box['height'] >= 260
+    assert canvas_box['y'] < page.viewport_size['height']
+    assert page.locator('#scene-connections').evaluate(
+        "el => el.compareDocumentPosition(document.querySelector('#scene-authoring-workspace')) & Node.DOCUMENT_POSITION_PRECEDING")
     assert page.locator('#btn-render-preview').is_visible()
     assert page.locator('#btn-map-document-save').is_visible()
     page.screenshot(path=str(tmp_path / 'scene-workspace-initial.png'), full_page=True)
+    page.get_by_role('button', name='Canvas & grid', exact=True).click()
     help_summary = page.locator('summary[aria-label="Help: Grid columns across canvas"]')
     help_summary.focus(); page.keyboard.press('Enter')
     assert page.locator('#render-scene-columns-help').is_visible()

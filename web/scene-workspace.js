@@ -72,7 +72,11 @@ window.AtlasSceneWorkspace = {init() {
   // Stable workflow order, independent of the world editor's layout.
   for (const item of [scene, objects, caption, look, navigation, exportPanel]) composition.insertBefore(item, previewBar);
   for (const panel of [scene, objects, caption, look, navigation, exportPanel]) panel.classList.add('scene-task');
+  // A scene is a visual workspace, so opening one should reveal the drawing
+  // rather than a setup form. Canvas and grid remain one click away in the
+  // task bar, while the existing authoring controls and storage stay intact.
   scene.open = true;
+  objects.open = false;
 
   const helpText = {
     'render-scene-columns': ['Grid columns across canvas', 'More columns make smaller cells. Rows follow the canvas proportions.'],
@@ -276,6 +280,10 @@ window.AtlasSceneWorkspace = {init() {
     <nav aria-label="Scene tasks" class="btn-row"></nav>
     <p id="scene-search-status" role="status"></p><div id="scene-search-results"></div>`;
   node('render-studio').before(finder);
+  // The canvas is the scene editor's primary surface. Keep it inside Render
+  // Studio's event boundary (canvas keyboard shortcuts delegate there), while
+  // moving it ahead of document metadata and the less frequent task panels.
+  node('render-studio').querySelector('.render-studio-body').prepend(authoring);
   const backToTools = document.createElement('button'); backToTools.type = 'button';
   backToTools.className = 'btn btn-ghost'; backToTools.textContent = 'Back to scene tools';
   node('render-preview-img').closest('.hotspot-stage').after(backToTools);
@@ -293,7 +301,7 @@ window.AtlasSceneWorkspace = {init() {
     if (!focus.matches('input,select,button,a,summary')) focus.tabIndex = -1;
     focus.focus(); focus.scrollIntoView({block:'center'});
   }
-  for (const [title, target] of [['Canvas & grid',scene],['Draw & arrange',objects],['Text',caption],['Layers & style',look],['Connect scenes',navigation],['Export',exportPanel]]) {
+  for (const [title, target] of [['Canvas & grid',scene],['Draw & arrange',authoring],['Text',caption],['Layers & style',look],['Connect scenes',navigation],['Export',exportPanel]]) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost'; button.textContent = title;
     button.addEventListener('click', () => reveal(target)); finder.querySelector('nav').append(button);
   }
@@ -316,5 +324,13 @@ window.AtlasSceneWorkspace = {init() {
   }
   node('scene-tool-search').addEventListener('input', search);
   node('scene-tool-search').addEventListener('keydown', event => { if (event.key === 'Escape') {event.target.value = ''; search();} });
-  return {refresh() {previewRequested = false; toolHelp(); activateInspector('selection'); syncAuthoringContext(); node('scene-tool-search').value = ''; search();}};
+  return {refresh() {
+    previewRequested = false;
+    // Keep any task the author deliberately opened visible while moving among
+    // parent and child scenes. Initial disclosure is established above; a
+    // scene switch must not erase that working context.
+    scene.open = true;
+    toolHelp(); activateInspector('selection'); syncAuthoringContext();
+    node('scene-tool-search').value = ''; search();
+  }};
 }};
