@@ -169,6 +169,38 @@ def test_timestamp_blind_mid_read_rewrite_is_detected_by_content(tmp_path, monke
     assert cell_data.cache_info()['entries'] == 0
 
 
+def test_path_and_handle_metadata_are_checked_separately(tmp_path, monkeypatch):
+    path = tmp_path / 'world_data.npz'
+    expected = write(path, 12)
+    actual_path_stamp = cell_data._path_stamp
+    # Simulate a Windows filesystem where pathname stat differs consistently
+    # from descriptor stat for the same file, without changing its contents.
+    monkeypatch.setattr(cell_data, '_path_stamp',
+                        lambda p: ('path-only', *actual_path_stamp(p)))
+    with cell_data.open_cell_data(path) as data:
+        assert data['elevation'][1, 1] == expected['elevation'][1, 1]
+    assert cell_data.cache_info()['entries'] > 0
+
+
+def test_path_replacement_still_aborts_read(tmp_path, monkeypatch):
+    path = tmp_path / 'world_data.npz'
+    write(path)
+    actual_path_stamp = cell_data._path_stamp
+    calls = 0
+
+    def changed_path_stamp(p):
+        nonlocal calls
+        calls += 1
+        return (calls, *actual_path_stamp(p))
+
+    monkeypatch.setattr(cell_data, '_path_stamp', changed_path_stamp)
+    with pytest.raises(cell_data.WorldChangedError):
+        with cell_data.open_cell_data(path) as data:
+            data['elevation'][1, 1]
+    assert calls == 2
+    assert cell_data.cache_info()['entries'] == 0
+
+
 def test_linked_archive_uses_selected_world_revision(tmp_path):
     source=tmp_path/'source';source.mkdir()
     world=tmp_path/'world';world.mkdir()

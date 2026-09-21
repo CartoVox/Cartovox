@@ -56,6 +56,7 @@ def test_source_server_passes_every_packaged_check(source_server):
     assert result["app_info"]["version"] == APP_VERSION
     journeys = result["journeys"]
     assert journeys["views"] > 0 and journeys["available_views"] > 0
+    assert journeys["cell_inspected"] is True
     assert journeys["places"] > 0
     assert journeys["backup_bytes"] > 0
     smoke.verify_library_survives(world_dir)

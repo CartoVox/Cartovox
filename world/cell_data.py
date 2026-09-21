@@ -68,6 +68,10 @@ def _stamp(stat):
     return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
 
 
+def _path_stamp(path):
+    return _stamp(os.stat(path))
+
+
 def _digest(stream):
     stream.seek(0)
     hasher = hashlib.sha256()
@@ -163,6 +167,11 @@ def open_cell_data(path):
     # Preserve the selected world's metadata location even for linked archives.
     path = os.path.abspath(path)
     revision = _revision_token(path)
+    # Compare each kind of stat with itself. Windows may report different file
+    # metadata through a pathname and an open descriptor even for the same
+    # unchanged file; cross-comparing os.stat(path) with os.fstat(fd) would
+    # reject every cell read, and retries cannot make that mismatch settle.
+    path_before = _path_stamp(path)
     # A buffered reader may satisfy the second digest from bytes retained before
     # an in-place rewrite, especially for small archives. Always reread the file.
     with open(path, 'rb', buffering=0) as stream:
@@ -180,7 +189,7 @@ def open_cell_data(path):
         try:
             unchanged = (content_unchanged
                          and _stamp(os.fstat(stream.fileno())) == before
-                         and _stamp(os.stat(path)) == before
+                         and _path_stamp(path) == path_before
                          and _revision_token(path) == revision)
         except FileNotFoundError:
             unchanged = False

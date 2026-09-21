@@ -7,8 +7,8 @@ exactly as an author would launch it, with an isolated data root:
 * local server/bridge health, bundled web assets, app version, offline
   startup, writable data root, and clean shutdown;
 * the compact professionalization fixture opened through the real routes:
-  map catalog, Travel places, Campaign, Chronicle, Codex, a project backup,
-  and a GeoJSON export;
+  map catalog, exact saved-cell inspection, Travel places, Campaign,
+  Chronicle, Codex, a project backup, and a GeoJSON export;
 * the world library survives the process exiting, and a non-ASCII data
   path (with an optional Windows long path) is honoured.
 
@@ -254,6 +254,15 @@ def verify_fixture_journeys(base_url: str, html: bytes,
     available = [row for row in views if row.get("available")]
     if not available:
         raise RuntimeError("Map catalog has no available view")
+    # This runs against the installed Windows executable too. Previous
+    # packaged checks did not exercise the cell route that users reported.
+    for _ in range(2):
+        cell = fetch_json(
+            base_url, f"api/worlds/{world_id}/cell?lat=10.27&lon=29.40")
+        if (cell.get("coordinates", {}).get("latitude") != 10.27
+                or not isinstance(cell.get("surface", {}).get("elevation_m"),
+                                  (int, float))):
+            raise RuntimeError("Saved-cell inspection returned no cell data")
     places = fetch_json(base_url, f"api/worlds/{world_id}/travel/places")
     if not places.get("places"):
         raise RuntimeError("Travel returned no places")
@@ -285,6 +294,7 @@ def verify_fixture_journeys(base_url: str, html: bytes,
     if "entry_count" not in preview:
         raise RuntimeError("Storage cleanup preview is incomplete")
     return {"views": len(views), "available_views": len(available),
+            "cell_inspected": True,
             "places": len(places["places"]), "backup_bytes": len(backup)}
 
 
