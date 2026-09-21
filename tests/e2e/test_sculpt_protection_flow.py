@@ -80,12 +80,22 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     # finish before reloading; otherwise navigation intentionally aborts the
     # request and the browser failure collector reports that cancellation as
     # an unrelated network error.
-    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
+    page.wait_for_function(
+        "window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     atlas_page.reload()
     atlas_page.open_fixture_world()
     page.wait_for_function("window.mapEditor?.pendingEdits.elevation_nudges.length === 1")
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[0].mode') == 'protect'
-    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
+    # World activation restores the local draft immediately, then loads the
+    # saved applied-edit baseline.  That second read can reschedule the exact
+    # preview, so wait for its revision before declaring the restored preview
+    # settled.
+    page.wait_for_function("""() =>
+      window.mapEditor?.appliedRevision === String(
+        window.AtlasEditorBridge?.state?.activeWorldData?.active_revision || '')
+    """)
+    page.wait_for_function(
+        "window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
 
 
 @pytest.mark.parametrize("scope", ["sculpt", "terrain"])
