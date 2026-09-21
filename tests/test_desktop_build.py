@@ -619,9 +619,96 @@ def test_building_an_installer_verifies_the_artifact_it_just_built(monkeypatch):
     # above only proves that a function with the right name exists.
     reached = []
     monkeypatch.setattr(
-        verify_installer, "verify_installer", lambda artifact: reached.append(artifact))
+        verify_installer,
+        "verify_installer",
+        lambda artifact, **options: reached.append((artifact, options)),
+    )
     desktop_build.verify_installer_artifact(built)
-    assert reached == [built]
+    assert reached == [(
+        built,
+        {"report_path": verify_installer.verification_report_path(built)},
+    )]
+
+
+def test_installer_verification_report_binds_artifact_source_and_build(
+    tmp_path, monkeypatch
+):
+    report, _shell = verification_run("linux", tmp_path, monkeypatch)
+    source = {
+        "commit": "a" * 40,
+        "tree": "b" * 40,
+        "branch": "main",
+        "dirty": False,
+        "changes": [],
+        "upstream": "origin/main",
+        "upstream_commit": "a" * 40,
+        "tag": f"v{APP_VERSION}",
+        "tag_commit": "a" * 40,
+        "tag_object_type": "tag",
+    }
+    destination = tmp_path / "artifact-verification.json"
+
+    verify_installer.write_verification_report(
+        report, destination, source=source)
+
+    payload = json.loads(destination.read_text(encoding="utf-8"))
+    assert payload["passed"] is True
+    assert payload["source"] == source
+    assert payload["artifact"]["name"] == report.artifact.name
+    assert payload["artifact"]["bytes"] == report.artifact.stat().st_size
+    assert len(payload["artifact"]["sha256"]) == 64
+    assert payload["build_record"]["application"]["version"] == APP_VERSION
+    assert payload["verification"]["checks"] == report.checks
+
+
+def test_installer_report_uses_bundled_source_when_verifier_has_no_git(
+    tmp_path, monkeypatch
+):
+    report, _shell = verification_run("portable", tmp_path, monkeypatch)
+    report.build_record["source"] = {
+        "commit": "a" * 40,
+        "tree": "b" * 40,
+        "dirty": False,
+    }
+    monkeypatch.setattr(
+        verify_installer,
+        "source_snapshot",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            verify_installer.EvidenceError("git is unavailable")),
+    )
+    destination = tmp_path / "portable-verification.json"
+
+    verify_installer.write_verification_report(report, destination)
+
+    payload = json.loads(destination.read_text(encoding="utf-8"))
+    assert payload["source"]["commit"] == report.build_record["source"]["commit"]
+    assert payload["source"]["tree"] == report.build_record["source"]["tree"]
+    assert payload["source"]["dirty"] == report.build_record["source"]["dirty"]
+
+
+def test_failed_reverification_removes_an_older_passing_report(
+    tmp_path, monkeypatch
+):
+    artifact = tmp_path / "CartoVox-test.deb"
+    artifact.write_bytes(b"candidate")
+    destination = verify_installer.verification_report_path(artifact)
+    destination.write_text('{"passed": true}\n', encoding="utf-8")
+    monkeypatch.setattr(verify_installer.sys, "platform", "linux")
+    monkeypatch.setattr(
+        verify_installer,
+        "verify_linux_package",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            VerificationError("native check failed")),
+    )
+
+    with pytest.raises(VerificationError, match="native check failed"):
+        verify_installer.verify_installer(
+            artifact,
+            scratch=tmp_path / "scratch",
+            report_path=destination,
+        )
+
+    assert not destination.exists()
 
 
 def test_verifying_the_linux_package_checks_what_a_user_installs(

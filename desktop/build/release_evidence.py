@@ -1,0 +1,414 @@
+"""Bind CartoVox release evidence to one exact source candidate.
+
+The source gate, browser run, scientific review and native package checks are
+useful independently.  A release decision needs the stronger statement that
+all of them describe the same clean commit and tree, and that none of the
+mandatory phases or supported artifacts is merely absent.  This module builds
+that review document without publishing, tagging or modifying release state.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+import platform
+from pathlib import Path
+import re
+import subprocess
+from typing import Any
+
+from desktop.build.release_checksums import (
+    desktop_matrix_names,
+    portable_linux_name,
+)
+from desktop.version import APP_VERSION
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_VERSION = 1
+VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+
+SOURCE_REPORTS = (
+    Path("out/release-gate/release-start.json"),
+    Path("out/local-ci/source-validation.json"),
+)
+BROWSER_REPORT = Path("out/local-ci/local-ci.json")
+MANUAL_GATE_REPORTS = {
+    "production_science": (
+        "production-science.json",
+        "cartovox-production-science",
+    ),
+    "recovery_and_upgrade": (
+        "recovery-and-upgrade.json",
+        "cartovox-recovery-and-upgrade",
+    ),
+    "destination_interoperability": (
+        "destination-interoperability.json",
+        "cartovox-destination-interoperability",
+    ),
+    "distribution_decisions": (
+        "distribution-decisions.json",
+        "cartovox-distribution-decisions",
+    ),
+}
+DEPENDENCY_INPUTS = (
+    Path("requirements.txt"),
+    Path("requirements-test.txt"),
+    Path("desktop/requirements.txt"),
+    Path("desktop/build/requirements.txt"),
+    Path("desktop/build/constraints-py312.txt"),
+    Path("tools/atlas-editor/package-lock.json"),
+)
+
+
+class EvidenceError(RuntimeError):
+    """Candidate evidence could not be read safely."""
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _git(root: Path, *arguments: str, required: bool = True) -> str | None:
+    result = subprocess.run(
+        ["git", *arguments], cwd=root, capture_output=True, text=True,
+        check=False,
+    )
+    value = (result.stdout or "").strip()
+    if result.returncode == 0:
+        return value
+    if required:
+        detail = (result.stderr or "").strip()
+        raise EvidenceError(
+            f"git {' '.join(arguments)} failed"
+            + (f": {detail}" if detail else ""))
+    return None
+
+
+def source_snapshot(root: Path = ROOT, *, tag: str | None = None) -> dict:
+    """Return the source identity every release report must carry."""
+    root = Path(root)
+    status = _git(root, "status", "--porcelain", "--untracked-files=all") or ""
+    upstream = _git(
+        root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}",
+        required=False,
+    )
+    tag_commit = None
+    tag_object_type = None
+    if tag:
+        tag_commit = _git(root, "rev-parse", "--verify", f"{tag}^{{}}",
+                          required=False)
+        tag_object_type = _git(root, "cat-file", "-t", tag, required=False)
+    return {
+        "commit": _git(root, "rev-parse", "HEAD"),
+        "tree": _git(root, "rev-parse", "HEAD^{tree}"),
+        "branch": _git(root, "branch", "--show-current") or "",
+        "dirty": bool(status),
+        "changes": status.splitlines(),
+        "upstream": upstream,
+        "upstream_commit": (
+            _git(root, "rev-parse", upstream, required=False)
+            if upstream else None),
+        "tag": tag,
+        "tag_commit": tag_commit,
+        "tag_object_type": tag_object_type,
+    }
+
+
+def _path_record(root: Path, path: Path) -> dict:
+    target = root / path
+    if not target.is_file() or target.is_symlink():
+        return {"path": path.as_posix(), "status": "missing"}
+    return {
+        "path": path.as_posix(),
+        "status": "present",
+        "bytes": target.stat().st_size,
+        "sha256": file_sha256(target),
+    }
+
+
+def _source_matches(payload: dict, source: dict) -> tuple[bool, str]:
+    recorded = payload.get("source")
+    if not isinstance(recorded, dict):
+        return False, "report does not record its source identity"
+    if recorded.get("commit") != source["commit"]:
+        return False, "report belongs to another commit"
+    if recorded.get("tree") != source["tree"]:
+        return False, "report belongs to another source tree"
+    if recorded.get("dirty") is not False:
+        return False, "report was produced from a dirty source tree"
+    return True, ""
+
+
+def _load_report(root: Path, relative: Path, source: dict) -> tuple[dict | None, str]:
+    target = root / relative
+    if not target.is_file() or target.is_symlink():
+        return None, "report is missing"
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, f"report is unreadable: {exc}"
+    if not isinstance(payload, dict):
+        return None, "report root is not an object"
+    matches, detail = _source_matches(payload, source)
+    if not matches:
+        return None, detail
+    return payload, ""
+
+
+def _gate_record(root: Path, relative: Path, *, status: str,
+                 detail: str = "", payload: dict | None = None) -> dict:
+    record = {"report": relative.as_posix(), "status": status}
+    target = root / relative
+    if target.is_file() and not target.is_symlink():
+        record.update({
+            "bytes": target.stat().st_size,
+            "sha256": file_sha256(target),
+        })
+    if payload:
+        record["generated_at"] = payload.get("generated_at")
+    if detail:
+        record["detail"] = detail
+    return record
+
+
+def _source_gate(root: Path, source: dict) -> dict:
+    failures = []
+    for relative in SOURCE_REPORTS:
+        payload, detail = _load_report(root, relative, source)
+        if payload is None:
+            failures.append(f"{relative}: {detail}")
+            continue
+        valid = (payload.get("kind") == "atlas-professionalization-source-gate"
+                 and payload.get("mode") == "full"
+                 and payload.get("passed") is True)
+        if valid:
+            return _gate_record(
+                root, relative, status="passed", payload=payload)
+        failures.append(f"{relative}: full source gate did not pass")
+    return {
+        "status": "missing" if all("missing" in row for row in failures)
+        else "failed",
+        "reports": [path.as_posix() for path in SOURCE_REPORTS],
+        "detail": "; ".join(failures),
+    }
+
+
+def _browser_gate(root: Path, source: dict) -> dict:
+    payload, detail = _load_report(root, BROWSER_REPORT, source)
+    if payload is None:
+        return _gate_record(
+            root, BROWSER_REPORT,
+            status="missing" if detail == "report is missing" else "failed",
+            detail=detail,
+        )
+    phases = payload.get("phases") or []
+    browser = next((row for row in phases if row.get("label") == "browser"), None)
+    valid = (payload.get("kind") == "cartovox-local-ci"
+             and payload.get("passed") is True
+             and isinstance(browser, dict)
+             and browser.get("status") == "passed"
+             and browser.get("exit_code") == 0)
+    return _gate_record(
+        root, BROWSER_REPORT, status="passed" if valid else "failed",
+        detail="" if valid else "complete browser phase did not pass",
+        payload=payload,
+    )
+
+
+def _manual_gate(root: Path, relative: Path, kind: str, source: dict) -> dict:
+    payload, detail = _load_report(root, relative, source)
+    if payload is None:
+        return _gate_record(
+            root, relative,
+            status="missing" if detail == "report is missing" else "failed",
+            detail=detail,
+        )
+    valid = payload.get("kind") == kind and payload.get("passed") is True
+    return _gate_record(
+        root, relative, status="passed" if valid else "failed",
+        detail="" if valid else f"expected a passing {kind} report",
+        payload=payload,
+    )
+
+
+def _control(status: bool, passed: str, failed: str) -> dict:
+    return {"status": "passed" if status else "failed",
+            "detail": passed if status else failed}
+
+
+def expected_artifact_names(version: str) -> list[str]:
+    names = desktop_matrix_names(version)
+    names.add(portable_linux_name(version))
+    return sorted(names)
+
+
+def candidate_manifest_path(root: Path, version: str) -> Path:
+    return (Path(root) / "desktop" / "dist" / "releases" / f"v{version}"
+            / "candidate-manifest.json")
+
+
+def manual_gate_report_paths(version: str) -> dict[str, tuple[Path, str]]:
+    evidence_dir = (Path("desktop") / "dist" / "releases" / f"v{version}"
+                    / "evidence")
+    return {
+        identifier: (evidence_dir / filename, kind)
+        for identifier, (filename, kind) in MANUAL_GATE_REPORTS.items()
+    }
+
+
+def _artifact_verification(root: Path, report_path: Path, artifact: dict,
+                           version: str, source: dict) -> dict:
+    payload, detail = _load_report(root, report_path, source)
+    if payload is None:
+        return _gate_record(
+            root, report_path,
+            status="missing" if detail == "report is missing" else "failed",
+            detail=detail,
+        )
+    recorded_artifact = payload.get("artifact") or {}
+    build_record = payload.get("build_record") or {}
+    build_source = build_record.get("source") or {}
+    valid = (
+        payload.get("kind") == "cartovox-artifact-verification"
+        and payload.get("passed") is True
+        and recorded_artifact.get("name") == artifact["name"]
+        and recorded_artifact.get("sha256") == artifact.get("sha256")
+        and recorded_artifact.get("bytes") == artifact.get("bytes")
+        and (build_record.get("application") or {}).get("version") == version
+        and build_source.get("commit") == source["commit"]
+        and build_source.get("tree") == source["tree"]
+        and build_source.get("dirty") is False
+        and bool((build_record.get("builder") or {}).get("python"))
+        and isinstance(build_record.get("dependencies"), list)
+    )
+    record = _gate_record(
+        root, report_path, status="passed" if valid else "failed",
+        detail="" if valid else (
+            "artifact verification, digest, runtime provenance, or source does "
+            "not match the candidate"),
+        payload=payload,
+    )
+    if valid:
+        record["build_record"] = build_record
+    return record
+
+
+def build_candidate_manifest(version: str, *, root: Path = ROOT,
+                             snapshot: dict | None = None) -> dict:
+    """Build a truthful, incomplete-until-proven release certificate."""
+    if not VERSION_RE.fullmatch(version):
+        raise EvidenceError(f"Invalid candidate version: {version!r}")
+    root = Path(root)
+    tag = f"v{version}"
+    source = snapshot or source_snapshot(root, tag=tag)
+    controls = {
+        "version_metadata": _control(
+            version == APP_VERSION,
+            f"APP_VERSION is {version}",
+            f"candidate is {version}, but APP_VERSION is {APP_VERSION}",
+        ),
+        "main_branch": _control(
+            source.get("branch") == "main", "candidate is on main",
+            f"candidate is on {source.get('branch') or 'a detached HEAD'}",
+        ),
+        "clean_tree": _control(
+            source.get("dirty") is False, "working tree is clean",
+            "working tree contains uncommitted or untracked files",
+        ),
+        "synchronized_upstream": _control(
+            bool(source.get("upstream"))
+            and source.get("upstream_commit") == source.get("commit"),
+            f"candidate matches {source.get('upstream')}",
+            "candidate is not synchronized with its upstream",
+        ),
+        "annotated_exact_tag": _control(
+            source.get("tag_commit") == source.get("commit")
+            and source.get("tag_object_type") == "tag",
+            f"annotated {tag} resolves to the candidate",
+            f"annotated {tag} does not resolve to the candidate",
+        ),
+    }
+    gates = {
+        "source_full": _source_gate(root, source),
+        "browser_full": _browser_gate(root, source),
+    }
+    for identifier, (relative, kind) in manual_gate_report_paths(version).items():
+        gates[identifier] = _manual_gate(root, relative, kind, source)
+
+    release_dir = root / "desktop" / "dist" / "releases" / tag
+    artifacts = []
+    for name in expected_artifact_names(version):
+        path = release_dir / "assets" / name
+        record = {"name": name, "status": "missing"}
+        if path.is_file() and not path.is_symlink():
+            record.update({
+                "status": "present", "bytes": path.stat().st_size,
+                "sha256": file_sha256(path),
+            })
+        report_name = re.sub(r"[^A-Za-z0-9_.-]+", "-", name)
+        record["verification"] = _artifact_verification(
+            root,
+            Path("desktop/dist/releases") / tag / "evidence"
+            / f"{report_name}.verification.json",
+            record, version, source,
+        )
+        artifacts.append(record)
+
+    inputs = [_path_record(root, path) for path in DEPENDENCY_INPUTS]
+    complete = (
+        all(row["status"] == "passed" for row in controls.values())
+        and all(row["status"] == "passed" for row in gates.values())
+        and all(row["status"] == "present"
+                and row["verification"]["status"] == "passed"
+                for row in artifacts)
+        and all(row["status"] == "present" for row in inputs)
+    )
+    missing = [
+        *[f"control:{name}" for name, row in controls.items()
+          if row["status"] != "passed"],
+        *[f"gate:{name}" for name, row in gates.items()
+          if row["status"] != "passed"],
+        *[f"artifact:{row['name']}" for row in artifacts
+          if row["status"] != "present"],
+        *[f"artifact-verification:{row['name']}" for row in artifacts
+          if row["verification"]["status"] != "passed"],
+        *[f"input:{row['path']}" for row in inputs
+          if row["status"] != "present"],
+    ]
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "kind": "cartovox-release-candidate",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "version": version,
+        "tag": tag,
+        "source": source,
+        "review_runtime": {
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "python_implementation": platform.python_implementation(),
+        },
+        "dependency_inputs": inputs,
+        "controls": controls,
+        "gates": gates,
+        "artifacts": artifacts,
+        "complete": complete,
+        "missing_or_failed": missing,
+    }
+
+
+def write_candidate_manifest(path: Path, manifest: dict) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+    return path

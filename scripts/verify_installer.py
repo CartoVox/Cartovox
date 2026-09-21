@@ -55,8 +55,11 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -82,6 +85,11 @@ from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
     SBOM_FILENAME,
     verify_build_provenance,
+)
+from desktop.build.release_evidence import (
+    EvidenceError,
+    file_sha256,
+    source_snapshot,
 )
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 
@@ -173,6 +181,7 @@ class Report:
     checks: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     commands: list[list[str]] = field(default_factory=list)
+    build_record: dict | None = None
 
     def passed(self, check: str) -> None:
         self.checks.append(check)
@@ -249,6 +258,82 @@ def default_artifact(portable: bool = False) -> Path:
         architecture, _package = linux_architecture_tags()
         return INSTALLER_DIST / f"CartoVox-{APP_VERSION}-Linux-{architecture}.deb"
     raise VerificationError(f"No CartoVox installer is built on {sys.platform}")
+
+
+def verification_report_path(artifact: Path) -> Path:
+    """Keep an artifact's machine-verification evidence beside the build."""
+    artifact = Path(artifact)
+    return artifact.with_name(f"{artifact.name}.verification.json")
+
+
+def write_verification_report(
+    report: Report,
+    destination: Path,
+    *,
+    source: dict | None = None,
+) -> Path:
+    """Persist a passing native verification as exact-candidate evidence."""
+    if report.build_record is None:
+        raise VerificationError(
+            "The installed artifact did not expose a verified build record"
+        )
+    artifact = Path(report.artifact)
+    if source is None:
+        try:
+            source = source_snapshot(ROOT)
+        except EvidenceError:
+            build_source = report.build_record.get("source") or {}
+            if not all(build_source.get(key) not in {None, "", "unknown"}
+                       for key in ("commit", "tree", "dirty")):
+                raise VerificationError(
+                    "Neither the verification checkout nor the installed "
+                    "build record identifies an exact source tree"
+                )
+            source = {
+                "commit": build_source["commit"],
+                "tree": build_source["tree"],
+                "branch": "",
+                "dirty": build_source["dirty"],
+                "changes": [],
+                "upstream": None,
+                "upstream_commit": None,
+                "tag": None,
+                "tag_commit": None,
+                "tag_object_type": None,
+            }
+    payload = {
+        "schema_version": 1,
+        "kind": "cartovox-artifact-verification",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "passed": True,
+        "source": source,
+        "artifact": {
+            "name": artifact.name,
+            "bytes": artifact.stat().st_size,
+            "sha256": file_sha256(artifact),
+        },
+        "verification_host": {
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "python_implementation": platform.python_implementation(),
+        },
+        "verification": {
+            "kind": report.kind,
+            "checks": report.checks,
+            "notes": report.notes,
+            "commands": report.commands,
+        },
+        "build_record": report.build_record,
+    }
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    temporary.write_text(
+        json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(destination)
+    return destination
 
 
 @contextmanager
@@ -347,7 +432,8 @@ def verify_payload(report: Report, output: Path) -> Path:
             f"{provenance}"
         )
     with _as_verification_failure():
-        verify_build_provenance(provenance)
+        verified_provenance = verify_build_provenance(provenance)
+    report.build_record = verified_provenance["record"]
     report.passed("the build record and its SBOM are installed and agree")
 
     with _as_verification_failure():
@@ -678,11 +764,15 @@ def verify_installer(
     app: Path | None = None,
     portable: bool = False,
     scratch: Path | None = None,
+    report_path: Path | None = None,
 ) -> Report:
     """Verify one built artifact on the platform that built it."""
     artifact = Path(artifact) if artifact is not None else default_artifact(portable)
     if not artifact.is_file():
         raise VerificationError(f"There is no artifact to verify: {artifact}")
+
+    if report_path is not None:
+        Path(report_path).unlink(missing_ok=True)
 
     with scratch_directory(scratch) as workspace:
         if portable:
@@ -703,6 +793,8 @@ def verify_installer(
                 f"CartoVox builds no installer on {sys.platform}, so there is "
                 "nothing here to verify"
             )
+    if report_path is not None:
+        write_verification_report(report, report_path)
     return report
 
 
@@ -725,13 +817,23 @@ def main(argv: list[str] | None = None) -> int:
         help=f"where to install and unpack while checking (default: "
              f"{DEFAULT_SCRATCH.relative_to(ROOT)})",
     )
+    parser.add_argument(
+        "--report", type=Path,
+        help=("write exact-source JSON evidence (default: beside the "
+              "verified artifact)"),
+    )
     args = parser.parse_args(argv)
 
     artifact = args.artifact or default_artifact(args.portable)
+    report_path = args.report or verification_report_path(artifact)
     print(f"Verifying {artifact.name}", flush=True)
     try:
         report = verify_installer(
-            artifact, app=args.app, portable=args.portable, scratch=args.scratch
+            artifact,
+            app=args.app,
+            portable=args.portable,
+            scratch=args.scratch,
+            report_path=report_path,
         )
     except VerificationError as failure:
         print(f"\nFAILED  {artifact.name}\n  {failure}", flush=True)
@@ -741,6 +843,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{report.kind} after {len(report.commands)} commands",
         flush=True,
     )
+    print(f"Evidence: {report_path}", flush=True)
     return 0
 
 

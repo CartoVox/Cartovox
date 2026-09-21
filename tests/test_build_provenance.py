@@ -89,6 +89,7 @@ def _deterministic_sources(monkeypatch):
     }]
     monkeypatch.setattr(provenance, "dependency_inventory", lambda **_kwargs: dependencies)
     monkeypatch.setattr(provenance, "_source_commit", lambda: "1" * 40)
+    monkeypatch.setattr(provenance, "_source_tree", lambda _commit: "2" * 40)
     monkeypatch.setattr(provenance, "_source_dirty", lambda: False)
     monkeypatch.setattr(provenance, "_build_timestamp", lambda _commit: (
         1_700_000_000, "2023-11-14T22:13:20Z"))
@@ -106,7 +107,11 @@ def test_build_documents_are_deterministic_and_link_the_complete_sbom(monkeypatc
     assert sbom["bomFormat"] == "CycloneDX"
     assert sbom["specVersion"] == "1.5"
     assert sbom["components"][0]["version"] == "1.2.3"
-    assert record["source"] == {"commit": "1" * 40, "dirty": False}
+    assert record["source"] == {
+        "commit": "1" * 40,
+        "tree": "2" * 40,
+        "dirty": False,
+    }
     assert record["builder"]["node"] == "v24.0.0"
     assert record["expected_artifacts"] == [
         f"CartoVox-{APP_VERSION}-Windows-Setup.exe"]

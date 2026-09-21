@@ -55,7 +55,15 @@ def _source_commit() -> str:
     return override or _command("git", "rev-parse", "HEAD") or "unknown"
 
 
+def _source_tree(commit: str) -> str:
+    override = os.environ.get("ATLAS_BUILD_SOURCE_TREE", "").strip()
+    return override or _command("git", "rev-parse", f"{commit}^{{tree}}") or "unknown"
+
+
 def _source_dirty() -> bool | None:
+    override = os.environ.get("ATLAS_BUILD_SOURCE_DIRTY", "").strip().lower()
+    if override in {"true", "false"}:
+        return override == "true"
     result = _command("git", "status", "--porcelain", "--untracked-files=all")
     if result is None:
         # `_command` cannot distinguish an empty successful stdout. Ask git for
@@ -216,6 +224,7 @@ def build_documents(*, system: str | None = None,
     system = system or platform.system()
     machine = machine or platform.machine()
     commit = _source_commit()
+    tree = _source_tree(commit)
     epoch, timestamp = _build_timestamp(commit)
     dependencies = dependency_inventory(
         system=system, require_installed=require_installed)
@@ -295,6 +304,7 @@ def build_documents(*, system: str | None = None,
         "application": {"name": APP_DISPLAY_NAME, "version": APP_VERSION},
         "source": {
             "commit": commit,
+            "tree": tree,
             "dirty": _source_dirty(),
         },
         "builder": {

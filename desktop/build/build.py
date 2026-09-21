@@ -628,9 +628,12 @@ def verify_installer_artifact(artifact: Path) -> None:
     Imported at call time because `scripts.verify_installer` imports this
     module for the layout helpers it shares.
     """
-    from scripts.verify_installer import verify_installer
+    from scripts.verify_installer import (
+        verification_report_path,
+        verify_installer,
+    )
 
-    verify_installer(artifact)
+    verify_installer(artifact, report_path=verification_report_path(artifact))
 
 
 def main(argv: list[str] | None = None) -> int:

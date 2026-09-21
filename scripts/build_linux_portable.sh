@@ -59,6 +59,13 @@ PORTABLE_NAME="$(python3 -c \
   'from desktop.build.release_checksums import portable_linux_name
 print(portable_linux_name())')"
 PORTABLE_ARCHIVE="desktop/dist/installers/$PORTABLE_NAME"
+CARTOVOX_SOURCE_COMMIT="$(git rev-parse HEAD)"
+CARTOVOX_SOURCE_TREE="$(git rev-parse 'HEAD^{tree}')"
+if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+  CARTOVOX_SOURCE_DIRTY=true
+else
+  CARTOVOX_SOURCE_DIRTY=false
+fi
 
 if [[ -n "$RELEASE_TAG" ]]; then
   echo "==> Validating release target $RELEASE_TAG"
@@ -71,6 +78,9 @@ docker run --rm --platform linux/amd64 \
   --env ATLAS_HOST_UID="$(id -u)" \
   --env ATLAS_HOST_GID="$(id -g)" \
   --env ATLAS_MAKE_JOBS="$JOBS" \
+  --env ATLAS_BUILD_SOURCE_COMMIT="$CARTOVOX_SOURCE_COMMIT" \
+  --env ATLAS_BUILD_SOURCE_TREE="$CARTOVOX_SOURCE_TREE" \
+  --env ATLAS_BUILD_SOURCE_DIRTY="$CARTOVOX_SOURCE_DIRTY" \
   --env PYTHON_VERSION="$PYTHON_VERSION" \
   --env PYTHON_SHA256="$PYTHON_SHA256" \
   --volume "$ROOT:/workspace" \
@@ -195,12 +205,14 @@ docker run --rm --platform linux/amd64 \
       "from desktop.build.release_checksums import portable_linux_name
 print(portable_linux_name())")"
     test -f "$ARCHIVE"
+    REPORT="/tmp/$(basename "$ARCHIVE").verification.json"
     # The scratch tree is disposable and lives outside the mount: the user
     # this runs as cannot write into the host-owned checkout, and the
     # verifier rightly refuses to empty a directory it did not fill.
     runuser -u atlas -- env HOME=/tmp/atlas-home \
       "$VENV/bin/python" scripts/verify_installer.py --portable "$ARCHIVE" \
-      --scratch /tmp/atlas-verification
+      --scratch /tmp/atlas-verification --report "$REPORT"
+    cp "$REPORT" "desktop/dist/installers/$(basename "$ARCHIVE").verification.json"
   '
 
 echo

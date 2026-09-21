@@ -37,6 +37,11 @@ from desktop.build.release_checksums import (
     verify_manifest,
     write_manifest,
 )
+from desktop.build.release_evidence import (
+    build_candidate_manifest,
+    candidate_manifest_path,
+    write_candidate_manifest,
+)
 from desktop.version import APP_VERSION
 
 
@@ -488,15 +493,27 @@ def stage_asset(
         )
     context.asset_dir.mkdir(parents=True, exist_ok=True)
     destination = context.asset_dir / source.name
+    same_artifact = False
     if destination.exists():
         if file_sha256(destination) == file_sha256(source):
-            return destination
+            same_artifact = True
         if not replace:
-            raise ReleaseError(
-                f"A different staged asset already exists: {destination}. "
-                "Use --replace only after rebuilding it deliberately."
-            )
-    shutil.copy2(source, destination)
+            if not same_artifact:
+                raise ReleaseError(
+                    f"A different staged asset already exists: {destination}. "
+                    "Use --replace only after rebuilding it deliberately."
+                )
+    if not same_artifact:
+        shutil.copy2(source, destination)
+
+    source_evidence = source.with_name(f"{source.name}.verification.json")
+    evidence_dir = context.release_dir / "evidence"
+    staged_evidence = evidence_dir / source_evidence.name
+    if source_evidence.is_file() and not source_evidence.is_symlink():
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_evidence, staged_evidence)
+    elif not same_artifact:
+        staged_evidence.unlink(missing_ok=True)
     return destination
 
 
@@ -696,6 +713,19 @@ def previous_release_tag(current_tag: str, releases: Iterable[dict]) -> str | No
     return max(candidates)[1] if candidates else None
 
 
+def require_candidate_certificate(context: ReleaseContext) -> dict:
+    """Refuse publication unless every mandatory proof belongs to this source."""
+    manifest = build_candidate_manifest(context.version, root=ROOT)
+    output = candidate_manifest_path(ROOT, context.version)
+    write_candidate_manifest(output, manifest)
+    if not manifest["complete"]:
+        missing = ", ".join(manifest["missing_or_failed"])
+        raise ReleaseError(
+            f"Candidate certificate is incomplete ({missing}). Review {output}"
+        )
+    return manifest
+
+
 def finalize_release(
     context: ReleaseContext,
     runner: Runner,
@@ -710,6 +740,7 @@ def finalize_release(
         require_head_at_tag=False,
         require_synced=False,
     )
+    require_candidate_certificate(context)
     state = ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
@@ -909,6 +940,14 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("upload", help="upload every locally staged installer")
     subparsers.add_parser("status", help="show local and GitHub release state")
 
+    certify = subparsers.add_parser(
+        "certify", help="account for every exact-candidate release gate"
+    )
+    certify.add_argument(
+        "--allow-incomplete", action="store_true",
+        help="write the truthful partial manifest without returning failure",
+    )
+
     finalize = subparsers.add_parser(
         "finalize", help="verify, checksum, publish, and supersede the prior release"
     )
@@ -990,6 +1029,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             upload_assets(context, runner, staged_installer_assets(context))
         elif args.command == "status":
             print_status(context, runner)
+        elif args.command == "certify":
+            manifest = build_candidate_manifest(context.version, root=ROOT)
+            output = candidate_manifest_path(ROOT, context.version)
+            write_candidate_manifest(output, manifest)
+            state = "COMPLETE" if manifest["complete"] else "INCOMPLETE"
+            print(f"{state}: CartoVox {context.version} candidate evidence")
+            for item in manifest["missing_or_failed"]:
+                print(f"  - {item}")
+            print("Manifest:", output)
+            if not manifest["complete"] and not args.allow_incomplete:
+                return 1
         elif args.command == "finalize":
             published = finalize_release(
                 context,
