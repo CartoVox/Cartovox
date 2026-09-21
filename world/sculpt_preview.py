@@ -156,7 +156,20 @@ def _summary(grid: Grid, elevation: np.ndarray, delta: np.ndarray) -> Dict[str, 
     }
 
 
-def _overlay_data_url(delta: np.ndarray) -> str:
+def _png_data_url(image: Image.Image) -> str:
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    return f"data:image/png;base64,{base64.b64encode(stream.getvalue()).decode('ascii')}"
+
+
+def _present_image(image: Image.Image, projection: str) -> Image.Image:
+    if projection == "equirectangular":
+        return image
+    from .presentation import project_image
+    return project_image(image, projection)
+
+
+def _overlay_data_url(delta: np.ndarray, projection: str = "equirectangular") -> str:
     magnitude = np.abs(delta)
     affected = magnitude > CHANGE_EPSILON_M
     pixels = np.zeros((*delta.shape, 4), dtype=np.uint8)
@@ -178,13 +191,11 @@ def _overlay_data_url(delta: np.ndarray) -> str:
     if image.width > MAX_OVERLAY_WIDTH:
         height = max(1, round(image.height * MAX_OVERLAY_WIDTH / image.width))
         image = image.resize((MAX_OVERLAY_WIDTH, height), Image.Resampling.BOX)
-    stream = io.BytesIO()
-    image.save(stream, format="PNG", optimize=True)
-    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
+    return _png_data_url(_present_image(image, projection))
 
 
-def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray) -> str:
+def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray,
+                              projection: str = "equirectangular") -> str:
     """Render the pending elevation as a bounded, map-like relief image.
 
     The delta overlay answers *where and by how much* a brush acts.  It does
@@ -206,10 +217,7 @@ def _terrain_preview_data_url(grid: Grid, elevation: np.ndarray) -> str:
 
     image = render_fast_relief(
         preview_grid, preview_elevation, preview_elevation >= 0.0)
-    stream = io.BytesIO()
-    image.save(stream, format="PNG", optimize=True)
-    encoded = base64.b64encode(stream.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
+    return _png_data_url(_present_image(image, projection))
 
 
 def preview_world(
@@ -219,8 +227,12 @@ def preview_world(
         *,
         expected_revision: str | None = None,
         region_briefs: Any = None,
+        projection: str = "equirectangular",
 ) -> Dict[str, Any]:
     """Build a bounded preview response without changing project state."""
+    from .presentation import PROJECTIONS, sheet_aspect
+    if not isinstance(projection, str) or projection not in PROJECTIONS:
+        raise ValueError("Unknown sculpt preview projection")
     edits = _validated_operations(operations)
     identity: Any = edits
     if region_briefs is not None:
@@ -243,20 +255,22 @@ def preview_world(
             f"The active revision changed from {expected_revision} to {revision}")
     grid, elevation, delta = calculate_delta(world_dir, edits)
     result = elevation + delta
+    overlay_width = min(delta.shape[1], MAX_OVERLAY_WIDTH)
+    overlay_height = (max(2, round(overlay_width / sheet_aspect(projection)))
+                      if projection != "equirectangular" else
+                      max(1, round(delta.shape[0] * overlay_width / delta.shape[1])))
     return {
         "schema_version": 2,
         "world_id": str(world_id),
         "active_revision": revision,
         "pending_digest": pending_digest(identity),
+        "projection": projection,
         "operation_count": len(edits),
         "terrain_only": True,
-        "overlay": _overlay_data_url(delta),
-        "terrain_preview": _terrain_preview_data_url(grid, result),
-        "overlay_width": min(delta.shape[1], MAX_OVERLAY_WIDTH),
-        "overlay_height": min(
-            delta.shape[0],
-            max(1, round(delta.shape[0] * MAX_OVERLAY_WIDTH / delta.shape[1]))
-            if delta.shape[1] > MAX_OVERLAY_WIDTH else delta.shape[0]),
+        "overlay": _overlay_data_url(delta, projection),
+        "terrain_preview": _terrain_preview_data_url(grid, result, projection),
+        "overlay_width": overlay_width,
+        "overlay_height": overlay_height,
         "summary": _summary(grid, elevation, delta),
         "statement": (
             "Terrain-only preview; dependent world systems update after "

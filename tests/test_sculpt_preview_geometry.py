@@ -359,7 +359,10 @@ def test_request_identity_rejects_stale_world_revision_and_edit_stack():
         current:preview.responseMatches(response,'w1','r2',operations),
         world:preview.responseMatches(response,'w2','r2',operations),
         revision:preview.responseMatches(response,'w1','r3',operations),
-        edits:preview.responseMatches(response,'w1','r2',[...operations,{{lat:0}}])
+        edits:preview.responseMatches(response,'w1','r2',[...operations,{{lat:0}}]),
+        projection:preview.responseMatches(response,'w1','r2',operations,'gott'),
+        distinctKey:preview.previewKey('w1','r2',operations,'gott') !==
+          preview.previewKey('w1','r2',operations)
       }}));
     """)
     assert result["digest"] == pending_digest(operations)
@@ -367,6 +370,8 @@ def test_request_identity_rejects_stale_world_revision_and_edit_stack():
     assert result["world"] is False
     assert result["revision"] is False
     assert result["edits"] is False
+    assert result["projection"] is False
+    assert result["distinctKey"] is True
 
 
 def test_replacement_payload_preserves_unknown_keys_and_operation_state():

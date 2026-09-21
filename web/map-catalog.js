@@ -756,6 +756,7 @@
         renderActiveMapEvidence(view);
         // Every overlay and pointer reading follows the sheet's projection.
         win.AtlasMapProjection?.setActive?.(view?.projection?.id || 'equirectangular');
+        context.syncEditorProjection?.();
         if (elements.btnDownloadMapProvenance) {
           elements.btnDownloadMapProvenance.disabled = !mapEvidence(view);
         }

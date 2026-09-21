@@ -47,12 +47,15 @@ announced with its supported operating systems and processor architecture.
 Controlled beta installers ask for an access key on first launch; the project
 owner sends one key to each invited tester, and the key is personal to you.
 
+The latest distributed version is **0.9.0**. These are the planned names for
+the next 0.9.1 installers; they are not downloads yet.
+
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-0.9.3-macOS-arm64.dmg` |
-| Windows x64 | `CartoVox-0.9.3-Windows-Setup.exe` |
-| Debian / Ubuntu x64 | `CartoVox-0.9.3-Linux-x64.deb` |
-| Other glibc 2.28 x86-64 | `CartoVox-0.9.3-Linux-x64-glibc2.28-portable.tar.gz` |
+| macOS (Apple Silicon) | `CartoVox-0.9.1-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `CartoVox-0.9.1-Windows-Setup.exe` (upcoming) |
+| Debian / Ubuntu x64 | `CartoVox-0.9.1-Linux-x64.deb` (upcoming) |
+| Other glibc 2.28 x86-64 | `CartoVox-0.9.1-Linux-x64-glibc2.28-portable.tar.gz` (upcoming) |
 
 Intel (`x64`) macOS is not a supported target. Installers are currently unsigned,
 so macOS Gatekeeper and Windows SmartScreen will warn you. Each release

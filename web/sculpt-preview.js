@@ -32,14 +32,16 @@
     return digest.toString(16).padStart(8, '0');
   }
 
-  function previewKey(worldId, revision, operations) {
-    return `${worldId || ''}:${revision || 'legacy'}:${pendingDigest(operations)}`;
+  function previewKey(worldId, revision, operations, projection = 'equirectangular') {
+    return `${worldId || ''}:${revision || 'legacy'}:${projection}:${pendingDigest(operations)}`;
   }
 
-  function responseMatches(response, worldId, revision, operations) {
+  function responseMatches(response, worldId, revision, operations,
+                           projection = 'equirectangular') {
     return Boolean(response
       && response.world_id === worldId
       && String(response.active_revision || 'legacy') === String(revision || 'legacy')
+      && (response.projection || 'equirectangular') === projection
       && response.pending_digest === pendingDigest(operations));
   }
 

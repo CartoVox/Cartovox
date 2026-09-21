@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** 0.9.3
+**CartoVox version:** 0.9.1 (upcoming)
 **Inventory generated:** 21 September 2026
 
 ---
@@ -28,12 +28,12 @@ relicense, or sublicense any of them.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| NumPy | 1.26 or later (2.5.2 in the 0.9.3 build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
-| Pillow | 10.0 or later (12.3.0 in the 0.9.3 build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
-| Matplotlib | 3.8 or later (3.11.1 in the 0.9.3 build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
+| NumPy | 1.26 or later (2.5.2 in the 0.9.1 build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| Pillow | 10.0 or later (12.3.0 in the 0.9.1 build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
+| Matplotlib | 3.8 or later (3.11.1 in the 0.9.1 build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| pypdf | 5.x–6.x (6.18.0 in the 0.9.3 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
-| pywebview | 5.4–6.x (6.2.1 in the 0.9.3 build inputs) | BSD-3-Clause | `_internal/webview/` |
+| pypdf | 5.x–6.x (6.18.0 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
+| pywebview | 5.4–6.x (6.2.1 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/webview/` |
 | CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
 
 `requirements.txt` uses open-ended ranges, so each build resolves its own versions.

@@ -1340,6 +1340,7 @@ const mapCatalogDomain = window.AtlasMapCatalog.create({
   // Showing a sheet puts the world back at its own meridian, alongside the
   // zoom and the pan the catalogue already resets.
   resetMapTurn: () => mapInteractionsDomain.resetTurn(),
+  syncEditorProjection: () => window.mapEditor?.projectionChanged(),
   refreshLoreOverlayVisibility,
   refreshMapMeasurementVisibility,
   setGenerationCancellationAvailable,

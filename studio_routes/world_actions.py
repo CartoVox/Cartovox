@@ -645,7 +645,7 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
     # and answered 200, so a mistyped field looked exactly like a world the
     # brushes did not touch. An empty body still means "no pending edits",
     # which is how the editor clears the overlay.
-    allowed = {"active_revision", "elevation_nudges", "region_briefs"}
+    allowed = {"active_revision", "elevation_nudges", "region_briefs", "projection"}
     if any(key not in allowed for key in body):
         return JsonResponse({
             "error": ("Pending terrain edits must be sent as "
@@ -659,6 +659,7 @@ def post_sculpt_preview(world_id: str, world_dir: str, body: Body,
             world_id,
             body.get("elevation_nudges", []),
             expected_revision=body.get("active_revision"),
+            projection=body.get("projection", "equirectangular"),
             region_briefs=(body.get("region_briefs")
                            if "region_briefs" in body else None),
         )

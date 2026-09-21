@@ -826,8 +826,17 @@ def get_feature_selection(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> JsonResponse:
     try:
         from world.feature_selection import render_feature_selection
-        return JsonResponse(render_feature_selection(
-            world_dir, query_value(query, "feature_id", "") or ""))
+        result = render_feature_selection(
+            world_dir, query_value(query, "feature_id", "") or "")
+        projection = _requested_projection(query, world_dir)
+        if projection != "equirectangular" and result.get("overlay"):
+            import base64
+            from world.presentation import project_png_bytes
+            encoded = result["overlay"].split(",", 1)[1]
+            projected = project_png_bytes(base64.b64decode(encoded), projection)
+            result["overlay"] = ("data:image/png;base64,"
+                                 + base64.b64encode(projected).decode("ascii"))
+        return JsonResponse(result)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

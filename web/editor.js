@@ -129,6 +129,13 @@ class MapEditor {
     toolbar?.addEventListener('toggle', () => {
       if (!toolbar.open) this.standDown();
     });
+    document.getElementById('btn-minimize-sculptor')?.addEventListener(
+      'click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        toolbar?.classList.toggle('is-minimized');
+        this.updateToolControls();
+      });
 
     // Tool buttons
     const toolButtons = document.querySelectorAll(
@@ -242,7 +249,10 @@ class MapEditor {
       img.addEventListener('mousedown', e => this.handleMapPointerDown(e));
       window.addEventListener('mousemove', e => this.handleGestureMove(e));
       window.addEventListener('mouseup', e => this.handleGestureRelease(e));
-      window.addEventListener('keydown', e => this.handleGestureKey(e));
+      window.addEventListener('keydown', e => {
+        this.handleGestureKey(e);
+        this.handleSculptShortcut(e);
+      });
       img.addEventListener('click', (e) => {
         if (this._suppressMapClick && Date.now() < this._suppressMapClick) {
           this._suppressMapClick = 0;
@@ -469,6 +479,13 @@ class MapEditor {
     if (name) name.textContent = profile.name;
     if (description) description.textContent = profile.description;
     if (instruction) instruction.textContent = profile.instruction;
+    const minimize = document.getElementById('btn-minimize-sculptor');
+    if (minimize) {
+      const minimized = document.getElementById('editor-toolbar')?.classList
+        .contains('is-minimized');
+      minimize.textContent = minimized ? `Show controls · ${profile.name}` : 'Hide controls';
+      minimize.setAttribute('aria-pressed', String(Boolean(minimized)));
+    }
     if (intensityLabel) intensityLabel.textContent = profile.intensityLabel || 'Height';
     // One line that is either the tool's pointer grammar or, mid-gesture,
     // the numbers the pointer is currently stating.
@@ -620,6 +637,7 @@ class MapEditor {
       phase: 'paint',
       anchor: { lat: point.lat, lon: point.lon },
       last: null,
+      historyStart: this.history.length,
       painted: 0,
       truncated: false,
     };
@@ -653,6 +671,14 @@ class MapEditor {
     this.gesture = null;
     this.suppressNextMapClick();
     if (!gesture || !stroke) return;
+    // One hand movement is one undo step, even when spacing required many
+    // stamps. Keep every saved operation intact for preview and rebuild.
+    const stamps = this.history.splice(gesture.historyStart);
+    if (stamps.length) {
+      this.history.push({ type: 'paint-stroke', bucket: 'elevation_nudges',
+        values: stamps.map(item => item.value) });
+      this.updateEditsBadge();
+    }
     this.flashFeedback(stroke.summarise(gesture.painted,
                                         { truncated: gesture.truncated }));
     this.updateToolControls();
@@ -661,6 +687,17 @@ class MapEditor {
 
   handleMapPointerDown(event) {
     if (event.button !== 0) return;
+    if (this.activeTool === 'select') {
+      // Selection belongs to the Sculptor. A drag must not move the sheet
+      // underneath the feature being chosen, and an earlier pan must not
+      // leave mapWasDragged set for this click.
+      event.stopPropagation();
+      const state = editorAppBridge().state;
+      if (state) state.mapWasDragged = false;
+      this._selectionPointerStart = { x: event.clientX, y: event.clientY,
+        moved: false };
+      return;
+    }
     if (this.canPaintActiveTool()) {
       if (editorAppBridge().state?.mapMeasureEnabled) return;
       const start = this.mapCoordinate(event, true);
@@ -776,6 +813,11 @@ class MapEditor {
   }
 
   handleGestureMove(event) {
+    if (this._selectionPointerStart && Math.hypot(
+        event.clientX - this._selectionPointerStart.x,
+        event.clientY - this._selectionPointerStart.y) > GESTURE_MOVE_PX) {
+      this._selectionPointerStart.moved = true;
+    }
     const gesture = this.gesture;
     if (!gesture) return;
     this._pointerClient = { x: event.clientX, y: event.clientY };
@@ -828,6 +870,10 @@ class MapEditor {
   }
 
   handleGestureRelease(event) {
+    if (this._selectionPointerStart && (!event || event.button === 0)) {
+      if (this._selectionPointerStart.moved) this.suppressNextMapClick();
+      this._selectionPointerStart = null;
+    }
     const gesture = this.gesture;
     if (!gesture || (event && event.button !== 0)) return;
     if (gesture.phase === 'paint') {
@@ -910,6 +956,20 @@ class MapEditor {
       if (!this.gesture.nodes.length) this.cancelGesture('Cancelled the range');
       else this.refreshImmediatePreview();
     }
+  }
+
+  handleSculptShortcut(event) {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey
+        || !['z', 'y'].includes(event.key.toLowerCase())
+        || event.defaultPrevented || this.gesture) return;
+    if (!document.getElementById('editor-toolbar')?.open
+        || !document.getElementById('tab-studio')?.classList.contains('active')
+        || document.querySelector('.modal:not(.hidden), .cmdk:not([hidden])')) return;
+    if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+    const redo = event.key.toLowerCase() === 'y' || event.shiftKey;
+    if (!(redo ? this.redoStack.length : this.history.length)) return;
+    event.preventDefault();
+    if (redo) this.redo(); else this.undo();
   }
 
   cancelGesture(message) {
@@ -1202,12 +1262,14 @@ class MapEditor {
     this.syncPreviewOverlay();
     if (!feature?.id || !worldId) return;
     try {
+      const projection = window.AtlasMapProjection?.activeId?.() || 'equirectangular';
       const response = await fetch(
-        `/api/worlds/${encodeURIComponent(worldId)}/feature-selection?feature_id=${encodeURIComponent(feature.id)}`);
+        `/api/worlds/${encodeURIComponent(worldId)}/feature-selection?feature_id=${encodeURIComponent(feature.id)}&projection=${encodeURIComponent(projection)}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'feature highlight failed');
       if (sequence !== this._featureSelectionSequence
           || worldId !== this.currentWorldId
+          || projection !== (window.AtlasMapProjection?.activeId?.() || 'equirectangular')
           || feature.id !== this.selectedFeature?.id) return;
       this.selectedFeatureOverlay = data.overlay || null;
       this.syncPreviewOverlay();
@@ -2043,6 +2105,10 @@ class MapEditor {
         this.selectedAppliedEditId = null;
       }
       this.renderAppliedEdits();
+    } else if (operation.type === 'paint-stroke') {
+      const ids = new Set(operation.values.map(value => value.id));
+      this.pendingEdits[operation.bucket] = this.pendingEdits[operation.bucket]
+        .filter(value => !ids.has(value.id));
     } else {
       const bucket = this.pendingEdits[operation.bucket] || [];
       const id = operation.value?.id;
@@ -2063,6 +2129,9 @@ class MapEditor {
     if (operation.type === 'applied-change') {
       this.appliedEdits = structuredClone(operation.after);
       this.renderAppliedEdits();
+    } else if (operation.type === 'paint-stroke') {
+      this.pendingEdits[operation.bucket].push(
+        ...structuredClone(operation.values));
     } else {
       this.pendingEdits[operation.bucket].push(structuredClone(operation.value));
     }
@@ -2501,6 +2570,28 @@ class MapEditor {
     this.updateWorkflow();
   }
 
+  projectionChanged() {
+    if (!this.currentWorldId) return;
+    const projection = window.AtlasMapProjection?.activeId?.() || 'equirectangular';
+    const identity = `${this.currentWorldId}:${projection}`;
+    if (identity === this._previewProjectionIdentity) return;
+    this._previewProjectionIdentity = identity;
+    // The raster returned for another lens must disappear before the new
+    // sheet loads. The pending operations themselves stay in world degrees.
+    this.cumulativePreview = null;
+    this._lastPreviewKey = null;
+    for (const id of ['sculpt-delta-overlay', 'sculpt-result-overlay']) {
+      const image = document.getElementById(id);
+      image?.removeAttribute('src');
+      image?.classList.add('hidden');
+    }
+    this.selectedFeatureOverlay = null;
+    this.featureActionOverlay = null;
+    this.syncPreviewOverlay();
+    this.scheduleCumulativePreview(0);
+    if (this.selectedFeature) this.loadFeatureHighlight();
+  }
+
   scheduleCumulativePreview(delay = 260) {
     clearTimeout(this._previewTimer);
     this._previewAbort?.abort();
@@ -2513,6 +2604,7 @@ class MapEditor {
     };
     const worldId = this.currentWorldId;
     const revision = this.currentRevision();
+    const projection = window.AtlasMapProjection?.activeId?.() || 'equirectangular';
     const protectionDraftChanged = window.AtlasSculptPreview?.appliedEditsChanged(
       this.appliedBaseline.filter(op => op.mode === 'protect'),
       this.appliedEdits.filter(op => op.mode === 'protect'));
@@ -2544,7 +2636,7 @@ class MapEditor {
       return;
     }
     const key = window.AtlasSculptPreview.previewKey(
-      worldId, revision, operations);
+      worldId, revision, operations, projection);
     if (this.cumulativePreview && this._lastPreviewKey === key) {
       this.renderPreviewOverlays();
       return;
@@ -2562,6 +2654,7 @@ class MapEditor {
             signal: controller.signal,
             body: JSON.stringify({
               active_revision: revision,
+              projection,
               ...operations,
             }),
           });
@@ -2574,7 +2667,8 @@ class MapEditor {
         const currentRevision = this.currentRevision();
         if (sequence !== this._previewSequence
             || !window.AtlasSculptPreview.responseMatches(
-              data, this.currentWorldId, currentRevision, currentOperations)) return;
+              data, this.currentWorldId, currentRevision, currentOperations,
+              window.AtlasMapProjection?.activeId?.() || 'equirectangular')) return;
         this.cumulativePreview = data;
         this._lastPreviewKey = key;
         this.previewStatus = 'ready';

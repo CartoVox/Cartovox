@@ -1,4 +1,5 @@
 CartoVox — in development
 
-Nothing has landed since 0.9.3 yet. This file is the running record of what
-the next release will contain, kept current as work lands.
+The next release is 0.9.1 after the published 0.9.0. Work is collected in
+v0.9.1.txt until all four installers pass exact-candidate checks and the
+release is actually shared.

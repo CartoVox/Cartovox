@@ -146,6 +146,26 @@ def test_response_measures_delta_and_returns_change_and_result_maps(tmp_path):
         assert pixels.std() > 0
 
 
+def test_polar_sculpt_preview_uses_the_same_two_disks_as_the_map(tmp_path):
+    world = _world(tmp_path)
+    operation = {"lat": 86, "lon": 30, "radius_km": 500,
+                 "delta_m": 1600, "mode": "delta"}
+    result = preview_world(str(world), world.name, [operation],
+                           expected_revision="r0003", projection="gott")
+    assert result["projection"] == "gott"
+    assert result["summary"]["affected_cells"] > 0
+    for field in ("overlay", "terrain_preview"):
+        with Image.open(io.BytesIO(base64.b64decode(
+                result[field].split(",", 1)[1]))) as image:
+            assert image.mode == "RGBA"
+            assert image.size == (result["overlay_width"], result["overlay_height"])
+            pixels = np.asarray(image)
+            assert pixels[0, 0, 3] == 0  # sky outside both hemispheres
+            assert pixels[image.height // 2, image.width // 4, 3] > 0
+    with pytest.raises(ValueError, match="projection"):
+        preview_world(str(world), world.name, [], projection="unknown")
+
+
 def test_preview_does_not_write_or_touch_any_world_file(tmp_path):
     world = _world(tmp_path)
     before = _fingerprints(world)

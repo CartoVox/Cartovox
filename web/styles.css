@@ -2298,6 +2298,15 @@ a { color: inherit; text-decoration: none; }
 .sculptor[open] > summary { color: var(--ink); }
 .sculptor[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
 .sculptor > summary:hover { color: var(--ink); }
+.sculptor > summary #btn-minimize-sculptor { margin-left: auto; white-space: nowrap; }
+.sculptor.is-minimized .sculptor-body { display: none !important; }
+#app #editor-toolbar.is-minimized {
+  bottom: auto !important;
+  height: auto !important;
+  max-height: 56px !important;
+  width: min(300px, 82vw);
+  overflow: visible;
+}
 
 .sculptor-body {
   display: grid; gap: 12px;
@@ -8284,6 +8293,12 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     overflow: auto;
     overscroll-behavior: contain;
   }
+  #tab-studio > .studio-layout .sculptor.is-minimized {
+    bottom: auto;
+    width: min(300px, 82vw);
+    max-height: 56px;
+    overflow: visible;
+  }
   /* Closed is gone, not a stub: the head button is the handle. */
   #tab-studio > .studio-layout .sculptor:not([open]),
   #tab-studio > .studio-layout #render-studio:not([open]) { display: none; }
@@ -8296,7 +8311,7 @@ body.campaign-player-blocked .campaign-author-tools { display: none !important; 
     border-bottom: 1px solid var(--line);
   }
   /* While one is open the head steps aside, as it does for the library. */
-  #tab-studio .studio-layout:has(.sculptor[open]) .map-panel > .map-head,
+  #tab-studio .studio-layout:has(.sculptor[open]:not(.is-minimized)) .map-panel > .map-head,
   #tab-studio .studio-layout:has(#render-studio[open]) .map-panel > .map-head {
     right: min(404px, calc(82vw + 12px));
   }

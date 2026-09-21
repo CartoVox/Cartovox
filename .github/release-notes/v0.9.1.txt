@@ -112,3 +112,31 @@ the same places, and lead to a result an author can use.
   require their exact-candidate platform verification reports.
 - Installers remain local release artifacts for the controlled beta. Source,
   tag and release notes have their own publication boundary.
+
+
+## Tester fixes collected before release
+
+- Windows map cell inspection waits through a short, bounded replacement
+  window when a saved-world read overlaps an edit. Only the known revision
+  race is retried; malformed coordinates and unrelated failures return
+  immediately. This addresses a v0.9.0 Windows report and still needs a
+  native Windows installer check.
+- Select feature now owns its map press rather than panning the map. It
+  inspects an existing feature; Build, Carve and Refine tools place terrain
+  strokes. Dragging while selecting does not place a feature accidentally.
+- Sculpt controls can be minimized while a tool stays active, exposing the
+  polar caps beneath the panel. Pending terrain and change rasters use the
+  chosen projection, including the two-hemisphere disk, and selection
+  highlights follow it too. Changing projection discards an old preview and
+  requests a fresh one without moving the authored coordinates.
+- Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z undo and redo pending Sculpt edits while
+  Sculpt is active and no text field has focus. A painted stroke is one
+  undo step even if it placed several stamps.
+- Linux packages include the exact reviewed LGPL 3.0 and GPL 3.0 texts,
+  verify those bytes in frozen and installed payloads, and clear the
+  compatibility build environment before resolving pinned dependencies.
+  A shell quoting regression is covered by a focused build-script check.
+
+Earlier local packaging attempts stopped on missing upstream licence texts
+and a shell quoting error. They were not distributed. The upcoming v0.9.1
+requires fresh native verification of all four installers before release.

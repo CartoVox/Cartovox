@@ -207,7 +207,7 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     assert "scripts/verify_installer.py --portable" in portable_script
     assert '"$PYTHON" -m venv --clear "$VENV"' in portable_script
     # Docker receives this as one single-quoted shell argument. An apostrophe
-    # inside a comment ended that argument in v0.9.2 and expanded $PYTHON on
+    # inside a comment ended that argument in an unreleased attempt and expanded $PYTHON on
     # the host before the container ever reached the freeze.
     freeze_payload = portable_script.split("/bin/bash -lc '", 1)[1].split(
         "\n  '", 1

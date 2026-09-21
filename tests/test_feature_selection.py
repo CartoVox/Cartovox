@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 
 from world.feature_selection import render_feature_selection
+from studio_routes.world_read import get_feature_selection
 
 
 def _world(tmp_path):
@@ -86,3 +87,16 @@ def test_unknown_or_stale_feature_is_rejected(tmp_path):
         render_feature_selection(str(tmp_path), "civilization:realm:2")
     with pytest.raises(ValueError, match="no longer present"):
         render_feature_selection(str(tmp_path), "hydrology:lake:99")
+
+
+def test_polar_feature_highlight_follows_the_selected_map_projection(tmp_path):
+    _world(tmp_path)
+    response = get_feature_selection("world", str(tmp_path), {
+        "feature_id": ["terrain:region:phys_0000"],
+        "projection": ["gott"],
+    }, {})
+    assert response.status == 200
+    pixels = _pixels(response.body["overlay"])
+    assert pixels.shape == (4, 8, 4)
+    assert pixels[0, 0, 3] == 0
+    assert np.count_nonzero(pixels[:, :, 3]) > 0
