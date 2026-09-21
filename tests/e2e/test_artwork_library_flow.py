@@ -157,7 +157,10 @@ def test_late_add_does_not_cross_maps_and_library_works_in_world_editor(atlas_pa
     page.locator('#scene-back').click();page.locator('#scene-name').fill('Late-load destination')
     page.get_by_role('button',name='Create scene',exact=True).click()
     page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
-    pending[0].continue_();status(page,'Map or selection changed during loading')
+    pending[0].continue_()
+    # Creating the destination returns the inspector to its default tab. Reopen
+    # the library before requiring its retained stale-load warning to be visible.
+    open_library(page);status(page,'Map or selection changed during loading')
     page.unroute('**/api/artwork-library?id=*')
     assert page.locator('#render-art-list option').count()==0
     from test_cartography_flow import _open_render
