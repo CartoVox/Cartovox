@@ -98,10 +98,16 @@ def file_sha256(path: Path) -> str:
 
 
 def _git(root: Path, *arguments: str, required: bool = True) -> str | None:
-    result = subprocess.run(
-        ["git", *arguments], cwd=root, capture_output=True, text=True,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", *arguments], cwd=root, capture_output=True, text=True,
+            check=False,
+        )
+    except OSError as exc:
+        if required:
+            raise EvidenceError(
+                f"git {' '.join(arguments)} could not run: {exc}") from exc
+        return None
     value = (result.stdout or "").strip()
     if result.returncode == 0:
         return value
