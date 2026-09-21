@@ -190,8 +190,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # their description were acted on and which were only kept. 166 while the
     # release reader chose its URL with a ternary, which hid both of its calls
     # from this contract; dropping the retired GitHub refresh left one literal
-    # the reader can be held to.
-    assert len(actions) == 167
+    # the reader can be held to. 167 before the direct quick-A4 atlas export
+    # exposed its bound endpoint to the same inventory.
+    assert len(actions) == 168
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
