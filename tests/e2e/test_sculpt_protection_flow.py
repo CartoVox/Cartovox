@@ -76,6 +76,11 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     page.locator('#btn-undo-edit').click()
     page.locator('#btn-redo-edit').click()
     assert page.locator('#sculpt-pending-list').inner_text().count('protect') == 1
+    # Redo schedules an authoritative preview after the debounce.  Let it
+    # finish before reloading; otherwise navigation intentionally aborts the
+    # request and the browser failure collector reports that cancellation as
+    # an unrelated network error.
+    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
     atlas_page.reload()
     atlas_page.open_fixture_world()
     page.wait_for_function("window.mapEditor?.pendingEdits.elevation_nudges.length === 1")
