@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import ImageColor
 
-APPEARANCE_VERSION = 1
+APPEARANCE_VERSION = 2
 DEFAULT_MAP_STYLE = "natural"
 
 LAND_RAMP_STOPS = (
@@ -49,6 +49,13 @@ MAP_STYLES = {
         "label": "Verdant", "note": "Forest greens, golden uplands and luminous blue water.",
         "land": ["#477e68", "#75a17c", "#a6bd86", "#ced29e", "#d4bc89", "#b49c76", "#96968b", "#bfc9c0", "#e6efe8", "#f8fcf9"],
         "sea": ["#10293f", "#18445f", "#236582", "#328aa0", "#56acb6", "#80c7c6", "#b1ddcf", "#d6ecdc"],
+    },
+    "graphical": {
+        "label": "Graphical relief",
+        "note": "Rich landcover, carved terrain, dark ocean and luminous coasts from saved world fields.",
+        "land": ["#315f37", "#527545", "#7c8750", "#a29264", "#a28368", "#887263", "#716b68", "#999a96", "#e3e5e3", "#fbfcfb"],
+        "sea": ["#061426", "#08243d", "#0a3555", "#0c4c70", "#126c8c", "#2b91ad", "#68bac4", "#afe3d8"],
+        "lake": "#41b9c4", "river": "#56c8cf", "river_casing": "#185f72",
     },
     "parchment": {
         "label": "Parchment", "note": "Warm paper, olive plains and muted ink-blue seas.",
@@ -131,9 +138,12 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         return colors.copy()
     # Vibrant styles use more chroma with much less of the pale paper wash.
     # Keep the existing styles' grading unchanged for saved worlds.
-    paper_mix = .025 if style in {"tropical", "ember", "aurora", "illustrated"} else .12
+    paper_mix = .025 if style in {
+        "tropical", "ember", "aurora", "illustrated", "graphical"
+    } else .12
     paper, saturation, ink = {
         "verdant": ((232, 247, 227), .94, (0, 4, 1)),
+        "graphical": ((222, 244, 222), 1.12, (-6, 0, -2)),
         "parchment": ((237, 219, 185), .74, (8, 1, -6)),
         "dusk": ((210, 216, 241), .83, (2, -1, 9)),
         "tropical": ((222, 255, 232), 1.24, (-3, 4, 1)),

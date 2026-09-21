@@ -3,14 +3,19 @@ from __future__ import annotations
 
 import hashlib
 import io
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from world.map_appearance import MAP_STYLES, grade_hex, ramp_stops
+from world.config import CONFIG
+from world.map_appearance import MAP_STYLES, grade_hex, ramp_stops, style_options
 from world.presentation import load_presentation, save_presentation
+from world.render import render_relief
+from world.sphere import Grid
 from tests.test_dynamic_maps import _saved_world
 
 
@@ -28,6 +33,70 @@ def test_style_patch_preserves_projection_and_rejects_unknown_style(tmp_path):
     assert (tmp_path / 'presentation.json').read_bytes() == before
     save_presentation(str(tmp_path), {"projection": "mollweide"})
     assert load_presentation(str(tmp_path))["map_style"] == "parchment"
+
+
+def test_graphical_relief_is_offered_as_a_saved_world_view_option():
+    option = next(row for row in style_options() if row["id"] == "graphical")
+    assert option["label"] == "Graphical relief"
+    assert "landcover" in option["note"] and "luminous coasts" in option["note"]
+    assert len(option["swatches"]) >= 5
+
+
+def test_graphical_relief_combines_landcover_terrain_and_coastal_light(tmp_path):
+    from world.biomes import BIOME_INDEX
+
+    grid = Grid(48, 24, 6371.0)
+    elevation = np.full((24, 48), -4800.0)
+    land = np.zeros(elevation.shape, dtype=bool)
+    land[4:20, 10:38] = True
+    elevation[land] = 260.0
+    # A real terrain ridge, rather than random texture, supplies the relief.
+    elevation[7:17, 23:26] = np.linspace(900.0, 3600.0, 10)[:, None]
+    elevation[4:20, 9] = -75.0
+    elevation[4:20, 38] = -75.0
+
+    biome = np.full(elevation.shape, BIOME_INDEX["ocean"], dtype=np.int16)
+    biome[land] = BIOME_INDEX["hot_desert"]
+    biome[4:20, 10:22] = BIOME_INDEX["temperate_rain"]
+    canopy = np.zeros(elevation.shape, dtype=np.float32)
+    canopy[4:20, 10:22] = .9
+    blank = np.zeros(elevation.shape, dtype=bool)
+    hydro = SimpleNamespace(
+        lake=blank.copy(), salt_pan=blank.copy(),
+        lake_id=np.full(elevation.shape, -1, dtype=np.int32),
+        lake_regime_id=np.zeros(elevation.shape, dtype=np.int8),
+        lake_depth_m=np.zeros(elevation.shape, dtype=np.float32),
+        lake_outlet=blank.copy(), lake_nodes=[],
+        is_river=blank.copy(), drainage_km2=np.zeros(elevation.shape),
+        river_reaches=[], rivers=[], deltas=[], land=land,
+    )
+    cfg = replace(
+        CONFIG, draw_graticule=False, draw_titles=False,
+        data_map_detail_scale=1, data_map_coast_detail=0.0,
+    )
+    before = (elevation.tobytes(), land.tobytes(), biome.tobytes(), canopy.tobytes())
+    rich_path = tmp_path / "graphical.png"
+    fallback_path = tmp_path / "graphical-without-landcover.png"
+    render_relief(
+        grid, cfg, elevation, land, hydro, rich_path,
+        map_style="graphical", biome_id=biome, canopy=canopy,
+    )
+    render_relief(
+        grid, cfg, elevation, land, hydro, fallback_path,
+        map_style="graphical",
+    )
+    rich = np.asarray(Image.open(rich_path).convert("RGB"))
+    fallback = np.asarray(Image.open(fallback_path).convert("RGB"))
+
+    forest, desert = rich[12, 15], rich[12, 32]
+    assert int(forest[1]) > int(forest[0])
+    assert int(desert[0]) > int(desert[1])
+    assert np.abs(forest.astype(int) - desert.astype(int)).sum() > 45
+    assert not np.array_equal(rich, fallback)
+    # The saved coast produces a bright shelf edge against the abyssal ocean.
+    assert int(rich[12, 9].sum()) > int(rich[12, 2].sum()) + 45
+    assert before == (
+        elevation.tobytes(), land.tobytes(), biome.tobytes(), canopy.tobytes())
 
 
 @pytest.mark.parametrize('style', MAP_STYLES)
@@ -68,6 +137,21 @@ def test_switching_styles_invalidates_all_drawing_caches_and_preserves_data(tmp_
     assert dynamic[0] != dynamic[1] and dynamic[0] == dynamic[2]
     assert gradients[0] != gradients[1] and gradients[0] == gradients[2]
     assert (tmp_path / 'world_data.npz').read_bytes() == numeric
+
+
+def test_scaled_graphical_relief_reads_saved_landcover_without_resimulation(tmp_path):
+    from world.upsample import render_scaled_source
+
+    _saved_world(str(tmp_path))
+    archive = tmp_path / "world_data.npz"
+    before = hashlib.sha256(archive.read_bytes()).digest()
+    save_presentation(str(tmp_path), {"map_style": "graphical"})
+    output = Path(render_scaled_source(str(tmp_path), "relief", 1))
+    pixels = np.asarray(Image.open(output).convert("RGB"))
+
+    assert pixels.shape == (12, 24, 3)
+    assert len(np.unique(pixels.reshape(-1, 3), axis=0)) > 8
+    assert hashlib.sha256(archive.read_bytes()).digest() == before
 
 
 def test_card_globe_and_projection_export_follow_saved_style(tmp_path):

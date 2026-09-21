@@ -572,7 +572,8 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
                                   title="Physical relief, rivers and lakes",
-                                  names=named)
+                                  names=named, biome_id=biome_id,
+                                  canopy=canopy)
     biome_img = render.render_biomes(grid, cfg, elev, land, hyd, biome_id, canopy,
                                      f"{o}/02_biomes.png", title="Biomes and vegetation")
     projection_sources = os.path.join(o, "projection_sources")

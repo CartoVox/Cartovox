@@ -174,9 +174,11 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
             land=land,
         )
         biome_id = (np.asarray(data["biome_id"], dtype=np.int64)
-                    if source_key == "biomes" else None)
+                    if "biome_id" in data.files else None)
         canopy = (np.asarray(data["canopy"], dtype=float)
-                  if source_key == "biomes" else None)
+                  if "canopy" in data.files else None)
+        if source_key == "biomes" and biome_id is None:
+            raise ValueError("saved world is missing biome fields")
 
     grid = Grid(elevation.shape[1], elevation.shape[0],
                 float(saved_config.get("radius_km", cfg.radius_km)))
@@ -184,12 +186,16 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     os.makedirs(source_dir, exist_ok=True)
     filename = "01_relief.png" if source_key == "relief" else "02_biomes.png"
     output_path = os.path.join(source_dir, filename)
+    from .presentation import load_presentation
+    map_style = load_presentation(world_dir)["map_style"]
     if source_key == "relief":
         render_relief(grid, cfg, elevation, land, hydro, output_path,
-                      names=hydro.names)
+                      names=hydro.names, map_style=map_style,
+                      biome_id=biome_id, canopy=canopy)
     else:
         render_biomes(
-            grid, cfg, elevation, land, hydro, biome_id, canopy, output_path)
+            grid, cfg, elevation, land, hydro, biome_id, canopy, output_path,
+            map_style=map_style)
     return output_path
 
 

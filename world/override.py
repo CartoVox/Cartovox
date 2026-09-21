@@ -915,7 +915,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     relief = render.render_relief(grid, cfg, elev, land, hyd,
                                   f"{o}/01_relief.png",
                                   title="Physical relief, rivers and lakes",
-                                  names=named)
+                                  names=named, biome_id=biome_id,
+                                  canopy=canopy)
     biome_img = render.render_biomes(
         grid, cfg, elev, land, hyd, biome_id, canopy,
         f"{o}/02_biomes.png", title="Biomes and vegetation")

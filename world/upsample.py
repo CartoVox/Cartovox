@@ -53,7 +53,7 @@ SUPPORTED_SCALES = (1, 2, 3, 4)
 MAX_SCALE = SUPPORTED_SCALES[-1]
 RESOLUTION_CONTRACT_SCHEMA_VERSION = 1
 SCALED_RENDER_CACHE_SCHEMA_VERSION = 3
-SCALED_RENDER_VERSION = 19
+SCALED_RENDER_VERSION = 20
 SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
@@ -1535,6 +1535,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 return output_path
 
             renderer = str(view_spec["renderer"])
+            from .presentation import load_presentation
+            map_style = load_presentation(world_dir)["map_style"]
             if renderer == "dynamic":
                 cfg, saved = load_saved_config(world_dir)
                 with np.load(os.path.join(world_dir, "world_data.npz"),
@@ -1546,8 +1548,15 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     float(saved.get("radius_km", cfg.radius_km)))
                 elevation = land = hydro = biome_id = canopy = None
             else:
+                wants_landcover = renderer == "relief" and map_style == "graphical"
+                has_landcover = False
+                if wants_landcover:
+                    with np.load(os.path.join(world_dir, "world_data.npz"),
+                                 allow_pickle=False) as data:
+                        has_landcover = "biome_id" in data.files
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
-                    world_dir, scale, need_biomes=(renderer == "biomes"))
+                    world_dir, scale,
+                    need_biomes=(renderer == "biomes" or has_landcover))
 
                 # A graticule drawn at 1x line weight looks like hairline noise
                 # once the sheet is four times larger, and the lens crops it
@@ -1564,8 +1573,6 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 )
 
             from .render import render_biomes, render_relief
-            from .presentation import load_presentation
-            map_style = load_presentation(world_dir)["map_style"]
             from .render_studio import honesty, honesty_png_metadata
 
             honesty_report = honesty(
@@ -1590,7 +1597,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                 if renderer == "relief":
                     render_relief(
                         grid, cfg, elevation, land, hydro, temporary_path,
-                        names=hydro.names, pnginfo=png_metadata, map_style=map_style)
+                        names=hydro.names, pnginfo=png_metadata,
+                        map_style=map_style, biome_id=biome_id, canopy=canopy)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
