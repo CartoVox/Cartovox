@@ -164,6 +164,12 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
         .forEach(node => { if (node.scrollTop) node.scrollTop = 0; });
     }""")
     page.wait_for_timeout(200)
+    # The publication and storage notices intentionally remove themselves
+    # after a short reading interval.  A screen captured while that timer is
+    # expiring compares browser scheduling rather than the persistent layout;
+    # their content and interaction have focused coverage elsewhere.
+    page.add_style_tag(content=(
+        ".preflight-notice { display: none !important; }"))
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
     page.add_style_tag(content=(

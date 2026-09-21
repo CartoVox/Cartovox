@@ -80,6 +80,7 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     atlas_page.open_fixture_world()
     page.wait_for_function("window.mapEditor?.pendingEdits.elevation_nudges.length === 1")
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges[0].mode') == 'protect'
+    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
 
 
 @pytest.mark.parametrize("scope", ["sculpt", "terrain"])
@@ -100,6 +101,11 @@ def test_saved_protection_preview_and_disable(atlas_page, scope):
     assert 'preview is paused' in page.locator('#sculpt-preview-summary').inner_text()
 
     page.locator('#btn-undo-edit').click()  # restore the applied protection
+    # Let the restored state finish its authoritative preview before the next
+    # history step supersedes it.  Otherwise a loaded release-gate shard can
+    # start the debounced request between clicks and teardown sees the app's
+    # intentional AbortController cancellation as a network failure.
+    page.wait_for_function("window.mapEditor.previewStatus === 'ready'")
     page.locator('#btn-undo-edit').click()  # remove the pending peak
     page.locator('[data-applied-action="toggle"][data-applied-id="edit_qa_protection"]').click()
     page.wait_for_function("window.mapEditor.previewStatus === 'protection-draft'")

@@ -154,9 +154,13 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#header-seed-input").fill("60613")
     page.get_by_role("button", name="Preview this seed", exact=True).click()
     page.locator("#tab-studio.active").wait_for(state="visible")
+    # Preview generation now includes the graphical physical-map pass.  Eight
+    # release-gate shards can keep every performance core busy, so keep this a
+    # bounded product wait without treating the old 30-second machine timing
+    # as part of the user-facing contract.
     page.locator("#candidate-preview-status").filter(
         has_text="Approximate preview ready.").wait_for(
-            state="visible", timeout=30_000)
+            state="visible", timeout=90_000)
     assert page.locator("#candidate-preview-title").inner_text() == (
         "Candidate #60613 · not saved")
     assert page.locator("#active-world-badge").inner_text() == (
