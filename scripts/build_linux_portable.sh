@@ -116,7 +116,10 @@ docker run --rm --platform linux/amd64 \
     "$PYTHON" -c "import ssl, sys, sysconfig; assert sys.version_info[:2] == (3, 12); assert sysconfig.get_config_var(\"Py_ENABLE_SHARED\") == 1"
     cd /workspace
     VENV=/workspace/desktop/.build/linux-compat-venv
-    "$PYTHON" -m venv "$VENV"
+    # A release build must resolve only the current pinned inputs. Reusing an
+    # existing venv can leave a removed Qt binding installed, which changes
+    # PyInstaller's hook selection even after pip installs the current pins.
+    "$PYTHON" -m venv --clear "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check \
       -r desktop/build/requirements.txt
     "$VENV/bin/python" desktop/build/build.py

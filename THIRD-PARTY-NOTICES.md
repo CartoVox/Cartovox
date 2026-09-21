@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** 0.9.1
+**CartoVox version:** 0.9.2
 **Inventory generated:** 21 September 2026
 
 ---
@@ -28,12 +28,12 @@ relicense, or sublicense any of them.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| NumPy | 1.26 or later (2.5.2 in the 0.9.1 build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
-| Pillow | 10.0 or later (12.3.0 in the 0.9.1 build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
-| Matplotlib | 3.8 or later (3.11.1 in the 0.9.1 build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
+| NumPy | 1.26 or later (2.5.2 in the 0.9.2 build inputs) | BSD-3-Clause (bundles 0BSD, MIT, Zlib, CC0-1.0 components) | `_internal/numpy/` |
+| Pillow | 10.0 or later (12.3.0 in the 0.9.2 build inputs) | MIT-CMU (HPND) | `_internal/PIL/` |
+| Matplotlib | 3.8 or later (3.11.1 in the 0.9.2 build inputs) | Matplotlib licence (BSD-style, 1.3.0 and later) | `_internal/matplotlib/` |
 | opencv-python-headless | 4.14.0.94 (pinned) | Apache-2.0 | `_internal/cv2/` |
-| pypdf | 5.x–6.x (6.18.0 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
-| pywebview | 5.4–6.x (6.2.1 in the 0.9.1 build inputs) | BSD-3-Clause | `_internal/webview/` |
+| pypdf | 5.x–6.x (6.18.0 in the 0.9.2 build inputs) | BSD-3-Clause | `_internal/pypdf/` |
+| pywebview | 5.4–6.x (6.2.1 in the 0.9.2 build inputs) | BSD-3-Clause | `_internal/webview/` |
 | CPython standard library | 3.12 on Linux; the release Python on macOS and Windows | PSF-2.0 | `_internal/` |
 
 `requirements.txt` uses open-ended ranges, so each build resolves its own versions.
@@ -85,9 +85,11 @@ binding; CartoVox does not statically link, patch or rename them. Chromium mater
 inside Qt WebEngine remains under the licences recorded by Qt in its bundled
 third-party notices.
 
-The complete LGPL-3.0 and GPL-3.0 texts, PySide distribution metadata and Qt's
-third-party licence inventory ship in the Linux application. They are retained from
-the official wheels under `_internal/*.dist-info/` and `_internal/PySide6/`.
+The complete LGPL-3.0 and GPL-3.0 texts ship under
+`_internal/third-party-licenses/qt/` from the reviewed, unmodified copies in
+`desktop/legal/qt/`. PySide distribution metadata remains under
+`_internal/*.dist-info/`, and Qt's third-party licence inventory remains under
+`_internal/PySide6/`.
 
 ### 3.2 Replacement and relinking
 
@@ -258,7 +260,7 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
-| LGPL-3.0-only and GPL-3.0-only | PySide6 and Qt 6 (Linux builds only) | `_internal/PySide6/` and matching `_internal/*.dist-info/licenses/` |
+| LGPL-3.0-only and GPL-3.0-only | PySide6 and Qt 6 (Linux builds only) | `_internal/third-party-licenses/qt/` |
 | BSD and other Chromium notices | Qt WebEngine (Linux builds only) | `_internal/PySide6/Qt/resources/` and matching distribution metadata |
 
 ---

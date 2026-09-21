@@ -59,15 +59,9 @@ def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
         shutil.copy2(ROOT / name, internal / name)
     if linux_qt:
         (internal / "PySide6").mkdir()
-        licences = (
-            internal / "PySide6_Essentials-6.9.1.dist-info" / "licenses"
-        )
-        licences.mkdir(parents=True)
-        (licences / "LGPL-3.0-only.txt").write_text(
-            "GNU LESSER GENERAL PUBLIC LICENSE", encoding="utf-8"
-        )
-        (licences / "GPL-3.0-only.txt").write_text(
-            "GNU GENERAL PUBLIC LICENSE", encoding="utf-8"
+        shutil.copytree(
+            ROOT / "desktop" / "legal" / "qt",
+            internal / "third-party-licenses" / "qt",
         )
     write_build_provenance(internal / "build-provenance")
     return internal

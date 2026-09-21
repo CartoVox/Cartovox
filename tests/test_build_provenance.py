@@ -205,6 +205,7 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     # another, so it is the one artifact that has to ask for its verification
     # by name. What it asks for is that same script, not a looser copy.
     assert "scripts/verify_installer.py --portable" in portable_script
+    assert '"$PYTHON" -m venv --clear "$VENV"' in portable_script
     # The release-dependency review policy lives in the installing reference,
     # which is where install and build detail moved when the README was cut
     # back to a product front door.

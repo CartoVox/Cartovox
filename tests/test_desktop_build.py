@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 from types import SimpleNamespace
 from urllib.error import URLError
@@ -355,6 +356,10 @@ def test_linux_freeze_uses_bundled_qt_backend():
         assert f'{package}==6.9.1; sys_platform == "linux"' in constraints
     assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
     assert 'PLATFORM_DATA += copy_metadata(distribution)' in spec
+    assert '"third-party-licenses/qt"' in spec
+    for name in desktop_build.QT_LICENSE_FILES:
+        text = (desktop_build.QT_LICENSE_ROOT / name).read_text(encoding="utf-8")
+        assert "GENERAL PUBLIC LICENSE" in text
     assert 'return {"gui": "qt"} if sys.platform.startswith("linux") else {}' in launcher
 
 
@@ -362,17 +367,19 @@ def test_frozen_qt_binding_enforces_platform_and_licence_policy(tmp_path):
     executable = tmp_path / "bundle" / "CartoVox" / "CartoVox"
     internal = executable.parent / "_internal"
     pyside = internal / "PySide6"
-    licences = internal / "PySide6_Essentials-6.9.1.dist-info" / "licenses"
     pyside.mkdir(parents=True)
-    licences.mkdir(parents=True)
-    (licences / "LGPL-3.0-only.txt").write_text(
-        "GNU LESSER GENERAL PUBLIC LICENSE", encoding="utf-8"
-    )
-    (licences / "GPL-3.0-only.txt").write_text(
-        "GNU GENERAL PUBLIC LICENSE", encoding="utf-8"
+    shutil.copytree(
+        desktop_build.QT_LICENSE_ROOT,
+        internal / "third-party-licenses" / "qt",
     )
 
     assert verify_frozen_qt_binding(executable, "linux") == internal
+
+    (internal / "third-party-licenses" / "qt" / "GPL-3.0.txt").write_text(
+        "changed", encoding="utf-8"
+    )
+    with pytest.raises(RuntimeError, match=r"changed: GPL-3.0.txt"):
+        verify_frozen_qt_binding(executable, "linux")
 
     (internal / "PyQt6").mkdir()
     with pytest.raises(RuntimeError, match="PyQt6 is bundled"):

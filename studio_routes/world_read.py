@@ -503,18 +503,26 @@ def get_climate_why(_world_id: str, world_dir: str, query: Query,
 
 def get_cell(_world_id: str, world_dir: str, query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
+    import time
+
     from world.cell_data import WorldChangedError
     from world.cell_inspector import inspect_world_cell
 
     try:
         latitude = float(query_value(query, "lat", ""))
         longitude = float(query_value(query, "lon", ""))
-        try:
-            cell = inspect_world_cell(world_dir, latitude, longitude)
-        except WorldChangedError:
-            # A completed edit may overlap the first read. Start a fresh read;
-            # never return the discarded values or retry unrelated failures.
-            cell = inspect_world_cell(world_dir, latitude, longitude)
+        for delay in (0.0, 0.025, 0.075, 0.15):
+            if delay:
+                time.sleep(delay)
+            try:
+                cell = inspect_world_cell(world_dir, latitude, longitude)
+                break
+            except WorldChangedError:
+                if delay == 0.15:
+                    raise
+                # Windows can keep the replacement window open beyond one
+                # immediate retry. Wait briefly for the completed edit, then
+                # start a fresh read without retrying unrelated failures.
         return JsonResponse(cell)
     except (TypeError, ValueError) as exc:
         return JsonResponse({"error": str(exc)}, 400)

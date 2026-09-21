@@ -90,23 +90,38 @@ def test_every_registered_world_read_pattern_matches_its_example_path():
         assert route.expression.fullmatch(path), route.pattern
 
 
-def test_cell_retries_only_a_source_change_once(tmp_path):
+def test_cell_retries_only_a_source_change_with_a_bounded_settle_window(tmp_path):
     from world.cell_data import WorldChangedError
     build_professionalization_world(tmp_path)
     query = {"lat": ["0"], "lon": ["0"]}
-    with patch("world.cell_inspector.inspect_world_cell",
-               side_effect=[WorldChangedError(), {"fresh": True}]) as inspect:
+    with (
+        patch("world.cell_inspector.inspect_world_cell", side_effect=[
+            WorldChangedError(), WorldChangedError(), {"fresh": True}
+        ]) as inspect,
+        patch("time.sleep") as sleep,
+    ):
         response = _dispatch(tmp_path, "cell", query)
         assert response.status == 200 and response.body == {"fresh": True}
-        assert inspect.call_count == 2
-    with patch("world.cell_inspector.inspect_world_cell",
-               side_effect=WorldChangedError()) as inspect:
+        assert inspect.call_count == 3
+        assert [call.args for call in sleep.call_args_list] == [(0.025,), (0.075,)]
+    with (
+        patch("world.cell_inspector.inspect_world_cell",
+              side_effect=WorldChangedError()) as inspect,
+        patch("time.sleep") as sleep,
+    ):
         assert _dispatch(tmp_path, "cell", query).status == 400
-        assert inspect.call_count == 2
-    with patch("world.cell_inspector.inspect_world_cell",
-               side_effect=ValueError("invalid coordinates")) as inspect:
+        assert inspect.call_count == 4
+        assert [call.args for call in sleep.call_args_list] == [
+            (0.025,), (0.075,), (0.15,)
+        ]
+    with (
+        patch("world.cell_inspector.inspect_world_cell",
+              side_effect=ValueError("invalid coordinates")) as inspect,
+        patch("time.sleep") as sleep,
+    ):
         assert _dispatch(tmp_path, "cell", query).status == 400
         assert inspect.call_count == 1
+        sleep.assert_not_called()
 
 
 def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):

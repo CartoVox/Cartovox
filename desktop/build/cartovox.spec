@@ -29,12 +29,16 @@ PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = []
 if IS_LINUX:
     # PyInstaller's Qt hooks collect the binding and shared libraries. Keep
-    # the distribution metadata too: the PySide wheels retain the LGPL/GPL
-    # texts there, and every installed Linux copy must carry those terms.
+    # the distribution metadata plus the reviewed full LGPL/GPL texts; every
+    # installed Linux copy must carry both the declarations and full terms.
     for distribution in (
         "PySide6", "PySide6-Addons", "PySide6-Essentials", "shiboken6"
     ):
         PLATFORM_DATA += copy_metadata(distribution)
+    PLATFORM_DATA.append((
+        str(DESKTOP / "legal" / "qt" / "*.txt"),
+        "third-party-licenses/qt",
+    ))
 # Windows builds require the NumPy buffer cache; other platforms may omit it.
 try:
     import atlas_alloc  # noqa: F401

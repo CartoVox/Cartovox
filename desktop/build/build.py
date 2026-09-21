@@ -26,6 +26,8 @@ NSIS_SCRIPT = DESKTOP / "installer" / "windows" / "cartovox.nsi"
 LINUX_INSTALLER = DESKTOP / "installer" / "linux"
 LINUX_PORTABLE_GLIBC = "2.28"
 LINUX_PYTHON_VERSION = (3, 12)
+QT_LICENSE_ROOT = DESKTOP / "legal" / "qt"
+QT_LICENSE_FILES = ("GPL-3.0.txt", "LGPL-3.0.txt")
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -305,27 +307,40 @@ def verify_frozen_qt_binding(
                 "Frozen Linux Qt verification failed: PyQt6 is bundled; "
                 "the reviewed Linux binding is PySide6"
             )
-        metadata = [
-            path for path in bundled_root.glob("*.dist-info")
-            if path.name.lower().startswith(("pyside6", "shiboken6"))
-        ]
-        licence_files = [
-            path
-            for directory in metadata
-            for path in directory.rglob("*")
-            if path.is_file() and "license" in path.as_posix().lower()
-        ]
+        licence_root = bundled_root / "third-party-licenses" / "qt"
+        missing = []
+        changed = []
+        licence_files = []
+        for name in QT_LICENSE_FILES:
+            source = QT_LICENSE_ROOT / name
+            bundled = licence_root / name
+            if not source.is_file() or not bundled.is_file():
+                missing.append(name)
+                continue
+            if hashlib.sha256(source.read_bytes()).digest() != hashlib.sha256(
+                    bundled.read_bytes()).digest():
+                changed.append(name)
+                continue
+            licence_files.append(bundled)
         licence_text = "\n".join(
             path.read_text(encoding="utf-8", errors="ignore")
             for path in licence_files
         )
         if (
-            "GNU LESSER GENERAL PUBLIC LICENSE" not in licence_text
+            missing
+            or changed
+            or "GNU LESSER GENERAL PUBLIC LICENSE" not in licence_text
             or "GNU GENERAL PUBLIC LICENSE" not in licence_text
         ):
+            details = []
+            if missing:
+                details.append("missing: " + ", ".join(missing))
+            if changed:
+                details.append("changed: " + ", ".join(changed))
             raise RuntimeError(
                 "Frozen Linux Qt verification failed: the PySide6 LGPL and "
-                "GPL licence texts are not retained in distribution metadata"
+                "GPL licence texts are not retained unchanged"
+                + (" (" + "; ".join(details) + ")" if details else "")
             )
     elif pyside.exists() or pyqt.exists():
         bundled = ", ".join(
