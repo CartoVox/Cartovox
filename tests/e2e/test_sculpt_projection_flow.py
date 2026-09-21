@@ -84,12 +84,18 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     page.locator('#btn-minimize-sculptor').focus()
     page.keyboard.press('Meta+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 0
+    page.wait_for_function("""() => window.mapEditor.previewStatus === 'idle'
+        && !window.mapEditor._previewAbort""")
     page.keyboard.press('Meta+Shift+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
+    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
+        && !window.mapEditor._previewAbort""")
     assert page.evaluate('window.AtlasMapProjection.activeId()') == 'gott'
 
     page.mouse.click(*north)
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.at(-1).lat') > 60
+    page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
+        && !window.mapEditor._previewAbort""")
     page.keyboard.press('Meta+z')
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
     page.wait_for_function("""() => window.mapEditor.previewStatus === 'ready'
@@ -99,10 +105,12 @@ def test_select_paint_and_undo_on_two_hemispheres(atlas_page):
     page.locator('#map-projection-select').select_option('equirectangular')
     page.wait_for_function("""() => window.mapEditor.cumulativePreview
         ?.projection === 'equirectangular'
-        && window.AtlasMapProjection.activeId() === 'equirectangular'""")
+        && window.AtlasMapProjection.activeId() === 'equirectangular'
+        && !window.mapEditor._previewAbort""")
     page.locator('#map-projection-select').select_option('gott')
     page.wait_for_function("""() => window.mapEditor.cumulativePreview
-        ?.projection === 'gott' && window.AtlasMapProjection.activeId() === 'gott'""")
+        ?.projection === 'gott' && window.AtlasMapProjection.activeId() === 'gott'
+        && !window.mapEditor._previewAbort""")
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == stamps
     if page.locator('#map-view-menu').evaluate('element => element.open'):
         page.locator('#map-view-menu > summary').click()
