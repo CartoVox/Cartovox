@@ -28,9 +28,10 @@ licences. See THIRD-PARTY-NOTICES.md, which is incorporated into EULA.md by
 reference. Nothing in this notice restricts any right you hold under a
 third-party component's own licence in respect of that component.
 
-Note for Linux builds: PyQt6 and Qt are licensed under GPL-3.0-only or a
-commercial licence. See THIRD-PARTY-NOTICES.md section 3, which states the
-consequences in full.
+Note for Linux builds: PySide6 and Qt are distributed under the LGPL-3.0-only
+option, with replaceable shared libraries and the upstream licence metadata.
+See THIRD-PARTY-NOTICES.md section 3 for the component rights and relinking
+path preserved by EULA.md section 8.3.
 
   EULA.md                        the complete licence terms
   THIRD-PARTY-NOTICES.md         third-party components and their licences

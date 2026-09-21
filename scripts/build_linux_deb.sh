@@ -95,7 +95,7 @@ docker run --rm --platform linux/amd64 \
     # runner with hundreds of libraries already on it, so its list named only
     # what the image happened to lack; a bare container has nothing. Qt
     # WebEngine is Chromium, and without libnss3, libgbm1 and the rest of
-    # these PyQt6 will not import at all -- pywebview then reports that no
+    # these PySide6 will not import at all -- pywebview then reports that no
     # GUI toolkit is installed, which is true and deeply misleading.
     apt-get install -y -qq --no-install-recommends \
       python3.12 python3.12-venv dpkg-dev binutils desktop-file-utils \

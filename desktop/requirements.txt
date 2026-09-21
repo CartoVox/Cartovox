@@ -1,8 +1,7 @@
 -r ../requirements.txt
 pywebview>=5.4,<7; sys_platform != "linux"
-pywebview[qt]>=5.4,<7; sys_platform == "linux"
-# PyQt 6.10+ moved its Linux wheel baseline beyond glibc 2.28. Keep the
-# desktop bundle on the newest line that publishes an official manylinux_2_28
-# wheel so the portable build remains usable on Slackware 15.0.
-PyQt6==6.9.1; sys_platform == "linux"
-PyQt6-WebEngine==6.9.0; sys_platform == "linux"
+pywebview[pyside6]>=5.4,<7; sys_platform == "linux"
+# PySide6 6.9.1 publishes x86_64 manylinux_2_28 wheels for the binding,
+# Essentials, Addons and shiboken6. Keep the Linux shell on that reviewed
+# LGPL-compatible line so the portable bundle preserves its glibc 2.28 floor.
+PySide6==6.9.1; sys_platform == "linux"

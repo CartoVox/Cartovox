@@ -51,23 +51,37 @@ PORTABLE_BUNDLE_NAME = ARTIFACT_NAMES["portable"].removesuffix(".tar.gz")
 PINNED_LINUX_RUNTIME = "libpython3.12.so.1.0"
 
 
-def bundled_payload(internal: Path) -> Path:
+def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
     """Everything an installed tree carries beside the executable."""
     internal.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "web", internal / "web", dirs_exist_ok=True)
     for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
         shutil.copy2(ROOT / name, internal / name)
+    if linux_qt:
+        (internal / "PySide6").mkdir()
+        licences = (
+            internal / "PySide6_Essentials-6.9.1.dist-info" / "licenses"
+        )
+        licences.mkdir(parents=True)
+        (licences / "LGPL-3.0-only.txt").write_text(
+            "GNU LESSER GENERAL PUBLIC LICENSE", encoding="utf-8"
+        )
+        (licences / "GPL-3.0-only.txt").write_text(
+            "GNU GENERAL PUBLIC LICENSE", encoding="utf-8"
+        )
     write_build_provenance(internal / "build-provenance")
     return internal
 
 
-def one_folder_installation(directory: Path, executable_name: str) -> Path:
+def one_folder_installation(
+    directory: Path, executable_name: str, *, linux_qt: bool = False
+) -> Path:
     """The layout PyInstaller writes and both installers copy."""
     directory.mkdir(parents=True, exist_ok=True)
     executable = directory / executable_name
     executable.write_bytes(b"frozen application")
     executable.chmod(0o755)
-    bundled_payload(directory / "_internal")
+    bundled_payload(directory / "_internal", linux_qt=linux_qt)
     return executable
 
 
@@ -85,7 +99,9 @@ def macos_application(directory: Path) -> Path:
 def debian_tree(destination: Path) -> Path:
     """What `dpkg-deb --extract` leaves behind."""
     payload = destination / "opt" / "cartovox"
-    executable = one_folder_installation(payload, APP_DISPLAY_NAME)
+    executable = one_folder_installation(
+        payload, APP_DISPLAY_NAME, linux_qt=True
+    )
     internal = payload / "_internal"
     (internal / PINNED_LINUX_RUNTIME).write_bytes(b"cpython")
     platforms = internal / "PySide6" / "Qt" / "plugins" / "platforms"
@@ -106,7 +122,9 @@ def debian_tree(destination: Path) -> Path:
 def portable_bundle(destination: Path, name: str = PORTABLE_BUNDLE_NAME) -> Path:
     """What unpacking the portable archive leaves behind."""
     bundle = destination / name
-    one_folder_installation(bundle / APP_DISPLAY_NAME, APP_DISPLAY_NAME)
+    one_folder_installation(
+        bundle / APP_DISPLAY_NAME, APP_DISPLAY_NAME, linux_qt=True
+    )
     for script in ("run-cartovox", "check-runtime.sh"):
         path = bundle / script
         path.write_text("#!/bin/sh\n")

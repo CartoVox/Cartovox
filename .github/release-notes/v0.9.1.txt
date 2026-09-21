@@ -106,7 +106,9 @@ the same places, and lead to a result an author can use.
   numerical-library versions, saved-field hashes, invariant results, runtime
   and memory. The current run restores Hack's exponent to its production-scale
   reference band while retaining the known branching and uphill-reach warnings.
-  Native Windows verification and the Linux PyQt distribution decision remain
-  explicit release gates.
+  Linux now uses pywebview's supported PySide6 backend under the LGPL option,
+  retains the binding's licence metadata, and verifies that the shared Qt
+  libraries remain replaceable. Native Windows and both Linux artifacts still
+  require their exact-candidate platform verification reports.
 - Installers remain local release artifacts for the controlled beta. Source,
   tag and release notes have their own publication boundary.

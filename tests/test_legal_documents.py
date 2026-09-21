@@ -168,8 +168,7 @@ def test_every_declared_dependency_appears_in_the_notices():
         "numpy": "numpy",
         "pillow": "pillow",
         "matplotlib": "matplotlib",
-        "pyqt6": "pyqt6",
-        "pyqt6-webengine": "pyqt6-webengine",
+        "pyside6": "pyside6",
     }
     missing = [
         name for name in sorted(declared)
@@ -178,13 +177,15 @@ def test_every_declared_dependency_appears_in_the_notices():
     assert missing == [], f"not listed in THIRD-PARTY-NOTICES.md: {missing}"
 
 
-def test_the_notices_name_the_gpl_components_and_their_consequence():
-    """Shipping GPL Qt under a proprietary EULA has to be stated, not hidden."""
+def test_the_notices_explain_the_linux_lgpl_choice_and_relinking_path():
+    """The proprietary build must retain the rights its LGPL shell requires."""
     notices = collapsed(notices_markdown())
+    assert "LGPL-3.0-only" in notices
     assert "GPL-3.0-only" in notices
-    assert "PyQt6" in notices
-    assert "cannot lawfully restrict those GPL rights" in notices
-    assert "PySide6" in notices  # the LGPL remedy is named
+    assert "PySide6" in notices
+    assert "replace those LGPL libraries" in notices
+    assert "EULA section 8.3" in notices
+    assert "unverified installer" in notices
 
 
 def test_the_repository_licence_is_proprietary_and_points_at_the_eula():

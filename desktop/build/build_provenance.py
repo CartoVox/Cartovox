@@ -33,8 +33,7 @@ DEPENDENCIES = (
     ("opencv-python-headless", "runtime"),
     ("pypdf", "runtime"),
     ("pywebview", "runtime"),
-    ("PyQt6", "runtime-linux"),
-    ("PyQt6-WebEngine", "runtime-linux"),
+    ("PySide6", "runtime-linux"),
     ("pyinstaller", "build"),
 )
 

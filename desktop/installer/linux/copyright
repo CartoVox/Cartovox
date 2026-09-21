@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: CartoVox
-Source: https://github.com/harsit14/FantasyMapGenerator-Beta
+Source: https://github.com/CartoVox/Cartovox
 
 Files: *
 Copyright: 2026 Harsit Upadhya
@@ -21,26 +21,25 @@ License: Proprietary
  the application, or use it or its bundled assets as machine-learning
  training data.
  .
- On Debian systems the complete text of the GNU General Public License
- version 3 is available at /usr/share/common-licenses/GPL-3.
+ On Debian systems the complete texts of the GNU Lesser General Public
+ License version 3 and GNU General Public License versions 2 and 3 are
+ available at /usr/share/common-licenses/LGPL-3,
+ /usr/share/common-licenses/GPL-2 and /usr/share/common-licenses/GPL-3.
 
-Files: opt/cartovox/_internal/PyQt6/*
-Copyright: Riverbank Computing Limited
-License: GPL-3.0-only
- This package bundles PyQt6 and PyQt6-WebEngine, which Riverbank Computing
- Limited licenses under the GNU General Public License version 3 only, or
- under a commercial licence. They are not offered under the LGPL.
+Files: opt/cartovox/_internal/PySide6/*
+ opt/cartovox/_internal/PySide6*.dist-info/*
+ opt/cartovox/_internal/shiboken6*.dist-info/*
+Copyright: The Qt Company Ltd. and contributors
+License: LGPL-3.0-only or GPL-2.0-only or GPL-3.0-only
+ CartoVox elects the LGPL-3.0-only option for PySide6 and the Qt-specific
+ parts of Qt WebEngine. The libraries remain dynamically linked and
+ replaceable under opt/cartovox/_internal/PySide6. Complete licence texts
+ and the upstream metadata ship in the matching dist-info directories.
  .
- This package also bundles Qt 6, which The Qt Company licenses under
- LGPL-3.0-only, GPL-3.0-only, or a commercial licence.
- .
- IMPORTANT: because these components are GPL-3.0-only, the recipients of
- this binary are entitled to the complete corresponding source of the
- combined work under the terms of the GPL, and no additional restriction may
- be placed on those rights. The CartoVox End User License Agreement
- cannot restrict redistribution or reverse engineering of this package to
- the extent the GPL applies to it. See THIRD-PARTY-NOTICES.md section 3 in
- the installed application.
+ Qt WebEngine also contains Chromium material under BSD and other licences;
+ Qt's third-party inventory ships with the component. See
+ THIRD-PARTY-NOTICES.md section 3 in the installed application for source,
+ replacement and relinking information.
 
 Files: opt/cartovox/_internal/numpy/*
 Copyright: 2005-2025, NumPy Developers

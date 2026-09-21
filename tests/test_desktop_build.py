@@ -25,6 +25,7 @@ from desktop.build.build import (
     verify_frozen_analysis_sources,
     verify_frozen_licence_documents,
     verify_frozen_linux_python,
+    verify_frozen_qt_binding,
     verify_frozen_web_assets,
     windows_license_text,
     write_windows_version_info,
@@ -344,11 +345,48 @@ def test_linux_freeze_uses_bundled_qt_backend():
         encoding="utf-8"
     )
     launcher = (root / "desktop" / "launcher.py").read_text(encoding="utf-8")
-    assert 'pywebview[qt]>=5.4,<7; sys_platform == "linux"' in requirements
-    assert 'PyQt6==6.9.1; sys_platform == "linux"' in requirements
-    assert 'PyQt6-WebEngine==6.9.0; sys_platform == "linux"' in requirements
+    constraints = (root / "desktop" / "build" / "constraints-py312.txt").read_text(
+        encoding="utf-8"
+    )
+    assert 'pywebview[pyside6]>=5.4,<7; sys_platform == "linux"' in requirements
+    assert 'PySide6==6.9.1; sys_platform == "linux"' in requirements
+    assert "PyQt6" not in requirements
+    for package in ("PySide6", "PySide6-Addons", "PySide6-Essentials", "shiboken6"):
+        assert f'{package}==6.9.1; sys_platform == "linux"' in constraints
     assert 'PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []' in spec
+    assert 'PLATFORM_DATA += copy_metadata(distribution)' in spec
     assert 'return {"gui": "qt"} if sys.platform.startswith("linux") else {}' in launcher
+
+
+def test_frozen_qt_binding_enforces_platform_and_licence_policy(tmp_path):
+    executable = tmp_path / "bundle" / "CartoVox" / "CartoVox"
+    internal = executable.parent / "_internal"
+    pyside = internal / "PySide6"
+    licences = internal / "PySide6_Essentials-6.9.1.dist-info" / "licenses"
+    pyside.mkdir(parents=True)
+    licences.mkdir(parents=True)
+    (licences / "LGPL-3.0-only.txt").write_text(
+        "GNU LESSER GENERAL PUBLIC LICENSE", encoding="utf-8"
+    )
+    (licences / "GPL-3.0-only.txt").write_text(
+        "GNU GENERAL PUBLIC LICENSE", encoding="utf-8"
+    )
+
+    assert verify_frozen_qt_binding(executable, "linux") == internal
+
+    (internal / "PyQt6").mkdir()
+    with pytest.raises(RuntimeError, match="PyQt6 is bundled"):
+        verify_frozen_qt_binding(executable, "linux")
+    with pytest.raises(RuntimeError, match="system web view"):
+        verify_frozen_qt_binding(executable, "win32")
+
+
+def test_frozen_linux_qt_binding_requires_licence_texts(tmp_path):
+    executable = tmp_path / "bundle" / "CartoVox" / "CartoVox"
+    (executable.parent / "_internal" / "PySide6").mkdir(parents=True)
+
+    with pytest.raises(RuntimeError, match="licence texts"):
+        verify_frozen_qt_binding(executable, "linux")
 
 
 def test_frozen_app_collects_the_pdf_import_runtime():
@@ -963,6 +1001,8 @@ def test_the_debian_package_ships_the_copyright_file():
                       / "copyright").read_text(encoding="utf-8")
     assert copyright_text.startswith("Format: https://www.debian.org/doc/")
     assert "License: Proprietary" in copyright_text
-    # The Qt components are GPL-3.0-only, and a package must say so.
-    assert "GPL-3.0-only" in copyright_text
-    assert "PyQt6" in copyright_text
+    assert "LGPL-3.0-only" in copyright_text
+    assert "PySide6" in copyright_text
+    assert "PyQt6" not in copyright_text
+    assert "replaceable" in copyright_text
+    assert "https://github.com/CartoVox/Cartovox" in copyright_text

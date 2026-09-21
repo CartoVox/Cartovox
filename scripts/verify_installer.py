@@ -78,6 +78,7 @@ from desktop.build.build import (
     linux_architecture_tags,
     macos_architecture_tag,
     verify_frozen_licence_documents,
+    verify_frozen_qt_binding,
     verify_frozen_linux_python,
     verify_frozen_web_assets,
 )
@@ -400,6 +401,15 @@ def verify_payload(report: Report, output: Path) -> Path:
     with _as_verification_failure():
         internal = verify_frozen_licence_documents(output)
     report.passed("the licence and third-party notices are installed unchanged")
+
+    payload_platform = (
+        "darwin" if output.suffix.lower() == ".app"
+        else "win32" if output.suffix.lower() == ".exe"
+        else "linux"
+    )
+    with _as_verification_failure():
+        verify_frozen_qt_binding(output, payload_platform)
+    report.passed("the installed desktop binding matches the platform policy")
 
     bundled_web = internal / "web"
     fonts = bundled_web / "vendor" / "fonts"

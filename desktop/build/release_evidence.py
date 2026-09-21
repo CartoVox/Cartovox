@@ -67,6 +67,14 @@ INTEROPERABILITY_DESTINATIONS = frozenset({
     "terrain_stl",
     "universal_vtt",
 })
+DISTRIBUTION_DECISIONS = frozenset({
+    "artifact_matrix",
+    "linux_delivery_modes",
+    "linux_qt_licensing",
+    "native_platform_verification",
+    "publication_boundary",
+    "signing_and_architecture",
+})
 DEPENDENCY_INPUTS = (
     Path("requirements.txt"),
     Path("requirements-test.txt"),
@@ -330,6 +338,29 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
             and probe_source.get("commit") == source["commit"]
             and probe_source.get("tree") == source["tree"]
             and probe_source.get("dirty") is False
+        )
+    if valid and kind == "cartovox-distribution-decisions":
+        decisions = payload.get("decisions")
+        identifiers = {
+            row.get("id") for row in decisions
+            if isinstance(row, dict)
+        } if isinstance(decisions, list) else set()
+        policy = payload.get("artifact_policy") or {}
+        valid = (
+            identifiers == set(DISTRIBUTION_DECISIONS)
+            and len(decisions) == len(DISTRIBUTION_DECISIONS)
+            and all(
+                isinstance(row, dict)
+                and row.get("status") == "accepted"
+                and bool(row.get("choice"))
+                and bool(row.get("evidence"))
+                for row in decisions
+            )
+            and sorted(policy.get("required_artifacts") or [])
+            == expected_artifact_names(version)
+            and policy.get("windows_verification") == "required_on_native_host"
+            and policy.get("installer_channel") == "local_controlled_beta"
+            and policy.get("source_host") == "git"
         )
     return _gate_record(
         root, relative, status="passed" if valid else "failed",

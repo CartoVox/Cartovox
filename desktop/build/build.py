@@ -275,6 +275,70 @@ def verify_frozen_licence_documents(
     return bundled_root
 
 
+def verify_frozen_qt_binding(
+    output: Path, platform_name: str | None = None,
+) -> Path:
+    """Enforce the reviewed desktop binding and its retained licence texts.
+
+    Linux deliberately uses PySide6 so CartoVox can keep its proprietary
+    application licence while respecting Qt's LGPL terms. macOS and Windows
+    use their operating-system web views and must not acquire either Python
+    Qt binding accidentally. The installed-artifact verifier repeats this
+    check after packaging.
+    """
+    output = Path(output)
+    platform_name = platform_name or sys.platform
+    if output.suffix.lower() == ".app":
+        bundled_root = output / "Contents" / "Resources"
+    else:
+        bundled_root = output.parent / "_internal"
+
+    pyside = bundled_root / "PySide6"
+    pyqt = bundled_root / "PyQt6"
+    if platform_name.startswith("linux"):
+        if not pyside.is_dir():
+            raise RuntimeError(
+                "Frozen Linux Qt verification failed: PySide6 is missing"
+            )
+        if pyqt.exists():
+            raise RuntimeError(
+                "Frozen Linux Qt verification failed: PyQt6 is bundled; "
+                "the reviewed Linux binding is PySide6"
+            )
+        metadata = [
+            path for path in bundled_root.glob("*.dist-info")
+            if path.name.lower().startswith(("pyside6", "shiboken6"))
+        ]
+        licence_files = [
+            path
+            for directory in metadata
+            for path in directory.rglob("*")
+            if path.is_file() and "license" in path.as_posix().lower()
+        ]
+        licence_text = "\n".join(
+            path.read_text(encoding="utf-8", errors="ignore")
+            for path in licence_files
+        )
+        if (
+            "GNU LESSER GENERAL PUBLIC LICENSE" not in licence_text
+            or "GNU GENERAL PUBLIC LICENSE" not in licence_text
+        ):
+            raise RuntimeError(
+                "Frozen Linux Qt verification failed: the PySide6 LGPL and "
+                "GPL licence texts are not retained in distribution metadata"
+            )
+    elif pyside.exists() or pyqt.exists():
+        bundled = ", ".join(
+            name for name, path in (("PySide6", pyside), ("PyQt6", pyqt))
+            if path.exists()
+        )
+        raise RuntimeError(
+            f"Frozen {platform_name} Qt verification failed: {bundled} is "
+            "bundled even though this platform uses its system web view"
+        )
+    return bundled_root
+
+
 def verify_frozen_build_provenance(
     output: Path, source: Path = PROVENANCE_BUILD_DIR,
 ) -> Path:
@@ -365,6 +429,7 @@ def freeze() -> Path:
     verify_frozen_web_assets(output)
     verify_frozen_analysis_sources(output)
     verify_frozen_licence_documents(output)
+    verify_frozen_qt_binding(output)
     verify_frozen_build_provenance(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)

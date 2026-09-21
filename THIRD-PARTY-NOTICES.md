@@ -69,45 +69,45 @@ build compiled without FFmpeg.
 
 | Component | Version | Licence | Where |
 |---|---|---|---|
-| PyQt6 | 6.9.1 | **GPL-3.0-only, or commercial from Riverbank Computing** | `_internal/PyQt6/` |
-| PyQt6-WebEngine | 6.9.0 | **GPL-3.0-only, or commercial from Riverbank Computing** | `_internal/PyQt6/` |
-| Qt 6 | 6.9.x | LGPL-3.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PyQt6/Qt6/` |
+| PySide6, Essentials, Addons and shiboken6 | 6.9.1 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/` and matching `_internal/*.dist-info/` |
+| Qt 6 | 6.9.1 | LGPL-3.0-only, GPL-2.0-only, GPL-3.0-only, or commercial from The Qt Company | `_internal/PySide6/Qt/` |
+| Qt WebEngine's Chromium code | Qt 6.9.1 bundle | BSD and other licences; the most restrictive bundled Chromium component is LGPL-2.1 | `_internal/PySide6/Qt/` |
 
 macOS and Windows builds use the operating system's own web view and do **not**
-include PyQt6 or Qt.
+include PySide6, PyQt6 or Qt. The frozen-build and installed-artifact checks reject
+either Python Qt binding on those platforms.
 
-### 3.1 What this means, stated plainly
+### 3.1 The licence choice used by CartoVox
 
-PyQt6 is offered by its vendor under the GNU General Public License version 3 **or** a
-paid commercial licence. It is not offered under the LGPL.
+CartoVox uses the **LGPL-3.0-only** option for PySide6 and the Qt-specific portions of
+Qt WebEngine. These components are separate shared libraries loaded by the Python
+binding; CartoVox does not statically link, patch or rename them. Chromium material
+inside Qt WebEngine remains under the licences recorded by Qt in its bundled
+third-party notices.
 
-The GPL-3.0 requires that recipients of a binary be able to obtain the complete
-corresponding source of the combined work under the GPL, and that no further
-restrictions be placed on their GPL rights. **The CartoVox End User License
-Agreement's prohibitions on redistribution, resale, and reverse engineering cannot
-lawfully restrict those GPL rights in respect of a Linux build that contains PyQt6.**
+The complete LGPL-3.0 and GPL-3.0 texts, PySide distribution metadata and Qt's
+third-party licence inventory ship in the Linux application. They are retained from
+the official wheels under `_internal/*.dist-info/` and `_internal/PySide6/`.
 
-Two consequences follow:
+### 3.2 Replacement and relinking
 
-1. The Linux build cannot currently be distributed under a proprietary EULA that
-   prohibits redistribution.
-2. The full source corresponding to the Qt-linked work must be made available to
-   recipients of the Linux binary, or a commercial Qt/PyQt licence must be purchased.
+The installed Debian application stores its replaceable Qt libraries under
+`/opt/cartovox/_internal/PySide6/`; the portable build stores the same directory under
+`CartoVox/_internal/PySide6/`. A recipient may copy the bundle, replace those LGPL
+libraries with a compatible modified build, and run the resulting copy for the purpose
+of debugging those modifications. CartoVox does not use integrity checks or access-key
+logic to prevent that replacement. Back up the original bundle first because a
+different ABI may fail to start and modified Qt builds are outside CartoVox support.
 
-The Licensor has deferred the choice between the three lawful resolutions until the
-1.0 launch; it does not affect the beta programme. They are:
+Source for the exact PySide6 and Qt release can be obtained from the Qt for Python
+repository identified in the wheel metadata and from The Qt Company's Qt source
+archives. EULA section 8.3 controls any conflict: the third-party terms prevail for
+those components, including the rights to inspect, modify and relink the LGPL-covered
+libraries. The proprietary EULA continues to govern CartoVox's own code and assets.
 
-- **Purchase a Riverbank PyQt6 commercial licence** (and a Qt commercial licence if
-  required by the deployment), and record it in `docs/reference/licensing.md`.
-- **Replace PyQt6 with PySide6**, which The Qt Company licenses under **LGPL-3.0** and
-  which `pywebview` supports as an alternative Qt backend. This preserves closed-source
-  distribution with dynamic linking and the usual LGPL relinking obligation.
-- **Ship the Linux build under GPL-3.0** with complete corresponding source, and license
-  macOS and Windows builds under the proprietary EULA.
-
-Until one of these is done, `EULA.md` section 8.3 governs: the third-party licence
-prevails for that component, and nothing in the Agreement restricts the rights the GPL
-gives you in respect of the Linux build.
+The candidate release still requires native verification of both Linux artifacts and
+the Windows installer. This notice describes the selected source policy; it is not a
+claim that an unverified installer passed those platform checks.
 
 ---
 
@@ -258,7 +258,8 @@ is a permissive, non-copyleft licence except where noted in section 3.
 | SIL OFL 1.1 | Archivo, DM Mono, Newsreader, Cinzel, STIX, Computer Modern | `web/vendor/fonts/OFL-*.txt` |
 | Qhull | Matplotlib | `_internal/matplotlib/LICENSE/LICENSE_QHULL` |
 | CC0-1.0 | ResizeObserver polyfill | `_internal/matplotlib/LICENSE/` |
-| **GPL-3.0-only** | **PyQt6, PyQt6-WebEngine, Qt 6 (Linux builds only)** | `_internal/PyQt6/Qt6/` |
+| LGPL-3.0-only and GPL-3.0-only | PySide6 and Qt 6 (Linux builds only) | `_internal/PySide6/` and matching `_internal/*.dist-info/licenses/` |
+| BSD and other Chromium notices | Qt WebEngine (Linux builds only) | `_internal/PySide6/Qt/resources/` and matching distribution metadata |
 
 ---
 

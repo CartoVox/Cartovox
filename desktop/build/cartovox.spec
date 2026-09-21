@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
 
 ROOT = Path(SPEC).resolve().parents[2]
@@ -26,6 +26,15 @@ ICON = ICON_DIR / (
 WINDOWS_VERSION = DESKTOP / ".build" / "windows_version_info.txt"
 MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or None
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
+PLATFORM_DATA = []
+if IS_LINUX:
+    # PyInstaller's Qt hooks collect the binding and shared libraries. Keep
+    # the distribution metadata too: the PySide wheels retain the LGPL/GPL
+    # texts there, and every installed Linux copy must carry those terms.
+    for distribution in (
+        "PySide6", "PySide6-Addons", "PySide6-Essentials", "shiboken6"
+    ):
+        PLATFORM_DATA += copy_metadata(distribution)
 # Windows builds require the NumPy buffer cache; other platforms may omit it.
 try:
     import atlas_alloc  # noqa: F401
@@ -66,7 +75,7 @@ analysis = Analysis(
             str(DESKTOP / "beta_access" / "public_key.json"),
             "desktop/beta_access",
         ),
-    ],
+    ] + PLATFORM_DATA,
     hiddenimports=(collect_submodules("world") + collect_submodules("pypdf")
                    + PLATFORM_IMPORTS),
     hookspath=[],
