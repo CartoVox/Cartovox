@@ -92,7 +92,7 @@
 <section id="scene-library" aria-label="Scene library">
 <form id="scene-create" class="scene-create"><label>Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
 <label>Canvas<select id="scene-canvas"><option value="square">Square 1:1</option><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
-<button type="submit" class="btn btn-primary">Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled>Create scene</button><label class="btn btn-ghost">Import scene backup<input id="scene-import" type="file" accept=".atlas-scene,.zip" hidden></label><label class="btn btn-ghost">Import scene tree<input id="scene-tree-import" type="file" accept=".atlas-scene-tree,.zip" hidden></label></form>
 <p><a class="btn btn-ghost" href="/settlement-import.html">Create or import settlement</a></p>
 <div id="scene-list" class="scene-list"></div><details><summary>Scene trash</summary><p class="side-note">Moved scenes remain here until restored. Their files are kept.</p><div id="scene-trash" class="scene-list"></div></details>
 </section>

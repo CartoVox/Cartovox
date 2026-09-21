@@ -3454,6 +3454,13 @@ async function loadWorldIntoStudio(worldId, options = {}) {
     await loadCampaigns({ force: true });
     await loadRegionalProjects({ force: true });
     await loadHistoricalMap({ force: true });
+    // Startup restores the last world asynchronously. An author can reach
+    // Manuscript before that request completes; its first load then correctly
+    // sees no world, but without this handoff it stays empty after the world
+    // arrives. Refresh only when that desk is actually open.
+    if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
+      await loadManuscript({ force: true });
+    }
     renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
     renderWorldDashboard(world);
     loadSimulationHealth(world);

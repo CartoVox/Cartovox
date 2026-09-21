@@ -52,15 +52,20 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.locator("#render-showcase-notes").fill(note)
     page.locator("#render-resolution").select_option("1k")
     page.locator("#btn-render-showcase-retain").click()
-    assert "retain coastal region and journey review" in page.locator("#btn-object-undo").inner_text().lower()
-    page.locator("#btn-object-undo").click()
-    assert "redo retain coastal region and journey review" in page.locator("#btn-object-redo").inner_text().lower()
-    page.locator("#btn-object-redo").click()
+    # Retaining starts a real bundle. Its completion deliberately shows the
+    # finished sheet and closes the workbench, so finish that transition before
+    # exercising the retained settings in command history.
     page.wait_for_function(
         "document.querySelector('#render-progress').textContent.includes('Written to renders/')",
         timeout=60_000)
     page.wait_for_function(
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
+    atlas_page.open_world_tool('#btn-open-render')
+    page.locator("#btn-object-undo").wait_for(state="visible")
+    assert "retain coastal region and journey review" in page.locator("#btn-object-undo").inner_text().lower()
+    page.locator("#btn-object-undo").click()
+    assert "redo retain coastal region and journey review" in page.locator("#btn-object-redo").inner_text().lower()
+    page.locator("#btn-object-redo").click()
 
     manifest_path = max(
         (atlas_page.server.world_dir / "renders").glob("*/render_manifest.json"),

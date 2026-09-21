@@ -415,7 +415,12 @@ let renderStudioDomain;
         const result = await json('/api/scenes/import', {archive}); await refresh(); await openScene(result.scene);
       } catch (e) { status(e.message); } finally { event.target.value = ''; }
     });
+    // The library filter is part of bootstrap. Keep the native submit action
+    // unavailable until its handler is installed and that first read settles;
+    // otherwise a fast click submits the bare HTML form and drops the world or
+    // regional context from the URL.
     await refresh();
+    node('scene-create-submit').disabled = false;
     if(scope.get('scene')){const data=await json('/api/scenes');const scene=data.scenes.find(row=>row.id===scope.get('scene'));if(!scene)throw Error('This scene is missing or in trash.');await openScene(scene);}
   } catch (error) { status(error.message + '. Reload to retry.'); }
 }());
