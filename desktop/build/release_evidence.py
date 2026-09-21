@@ -242,10 +242,24 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
             for check in checks
         )
         and (
-            kind != "cartovox-recovery-and-upgrade"
+            kind not in {
+                "cartovox-recovery-and-upgrade",
+                "cartovox-production-science",
+            }
             or (payload.get("runtime") or {}).get("matches_release") is True
         )
     )
+    if valid and kind == "cartovox-production-science":
+        production = payload.get("production_world") or {}
+        generated_source = production.get("source") or {}
+        valid = (
+            production.get("passed") is True
+            and production.get("grid") == [1440, 720]
+            and generated_source.get("commit") == source["commit"]
+            and generated_source.get("tree") == source["tree"]
+            and generated_source.get("dirty") is False
+            and bool(production.get("simulation_state_sha256"))
+        )
     return _gate_record(
         root, relative, status="passed" if valid else "failed",
         detail="" if valid else (

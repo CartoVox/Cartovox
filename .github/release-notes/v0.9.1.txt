@@ -98,9 +98,11 @@ the same places, and lead to a result an author can use.
 - Existing worlds, manuscripts and scenes keep their current file formats;
   this release changes workflow integration and release proof rather than
   forcing a project migration.
-- The unresolved production-resolution science review, native Windows
-  verification and Linux PyQt distribution decision remain explicit release
-  gates. Their presence in the certificate is not a claim that they have
-  already passed.
+- Production science now has a fixed 1440×720 candidate gate with exact
+  numerical-library versions, saved-field hashes, invariant results, runtime
+  and memory. The current run restores Hack's exponent to its production-scale
+  reference band while retaining the known branching and uphill-reach warnings.
+  Native Windows verification and the Linux PyQt distribution decision remain
+  explicit release gates.
 - Installers remain local release artifacts for the controlled beta. Source,
   tag and release notes have their own publication boundary.
