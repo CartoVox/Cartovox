@@ -1,0 +1,39 @@
+CartoVox 0.9.3 — Windows cell inspection and complete Linux packaging
+
+0.9.3 carries the completed v0.9 workflow integration and the corrections
+prepared in 0.9.1 and 0.9.2. Neither earlier candidate was shared as a
+four-installer release.
+
+
+## Windows map cell inspection
+
+- Map cell reports now wait through a short, bounded replacement window when
+  a saved-world read overlaps an edit. Each retry starts a fresh consistent
+  read, addressing the Windows v0.9.0 report that exhausted one immediate
+  retry while the same workflow worked on macOS.
+- Only the known world-revision race is retried. Invalid coordinates, missing
+  data, and unrelated failures return immediately. A continuously changing
+  world still returns the actionable error.
+
+
+## Linux package correction
+
+- Linux uses the pinned PySide6 backend and includes reviewed full LGPL 3.0
+  and GPL 3.0 texts from the tagged source, alongside upstream distribution
+  metadata and replaceable shared Qt libraries.
+- Frozen and installed-package verification compares those texts byte for
+  byte with the source copies and rejects missing or changed terms or a
+  retired PyQt6 binding.
+- The manylinux build clears its ignored virtual environment before resolving
+  current pins. Its quoted Docker command now has a regression check after a
+  shell-comment apostrophe stopped the v0.9.2 build before freezing.
+
+
+## Candidate boundary
+
+- v0.9.1 stopped at the missing Linux licence text check; v0.9.2 stopped at
+  the Linux shell quoting error. Their macOS artifacts remain local build
+  evidence only.
+- Each supported 0.9.3 installer requires its own native verification report
+  before the exact-candidate certificate can pass. Installers stay local for
+  controlled Discord distribution.

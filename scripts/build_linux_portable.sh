@@ -118,7 +118,7 @@ docker run --rm --platform linux/amd64 \
     VENV=/workspace/desktop/.build/linux-compat-venv
     # A release build must resolve only the current pinned inputs. Reusing an
     # existing venv can leave a removed Qt binding installed, which changes
-    # PyInstaller's hook selection even after pip installs the current pins.
+    # PyInstaller hook selection even after pip installs the current pins.
     "$PYTHON" -m venv --clear "$VENV"
     "$VENV/bin/python" -m pip install --disable-pip-version-check \
       -r desktop/build/requirements.txt

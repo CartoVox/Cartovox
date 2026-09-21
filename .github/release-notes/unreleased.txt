@@ -1,4 +1,4 @@
 CartoVox — in development
 
-Nothing has landed since 0.9.2 yet. This file is the running record of what
+Nothing has landed since 0.9.3 yet. This file is the running record of what
 the next release will contain, kept current as work lands.

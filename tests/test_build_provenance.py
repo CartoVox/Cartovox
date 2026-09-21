@@ -206,6 +206,14 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     # by name. What it asks for is that same script, not a looser copy.
     assert "scripts/verify_installer.py --portable" in portable_script
     assert '"$PYTHON" -m venv --clear "$VENV"' in portable_script
+    # Docker receives this as one single-quoted shell argument. An apostrophe
+    # inside a comment ended that argument in v0.9.2 and expanded $PYTHON on
+    # the host before the container ever reached the freeze.
+    freeze_payload = portable_script.split("/bin/bash -lc '", 1)[1].split(
+        "\n  '", 1
+    )[0]
+    assert '"$PYTHON" -m venv --clear "$VENV"' in freeze_payload
+    assert "'" not in freeze_payload
     # The release-dependency review policy lives in the installing reference,
     # which is where install and build detail moved when the README was cut
     # back to a product front door.
