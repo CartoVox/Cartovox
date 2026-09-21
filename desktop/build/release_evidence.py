@@ -221,7 +221,8 @@ def _browser_gate(root: Path, source: dict) -> dict:
     )
 
 
-def _manual_gate(root: Path, relative: Path, kind: str, source: dict) -> dict:
+def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
+                 version: str) -> dict:
     payload, detail = _load_report(root, relative, source)
     if payload is None:
         return _gate_record(
@@ -229,10 +230,27 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict) -> dict:
             status="missing" if detail == "report is missing" else "failed",
             detail=detail,
         )
-    valid = payload.get("kind") == kind and payload.get("passed") is True
+    checks = payload.get("checks")
+    valid = (
+        payload.get("kind") == kind
+        and payload.get("version") == version
+        and payload.get("passed") is True
+        and isinstance(checks, list)
+        and bool(checks)
+        and all(
+            isinstance(check, dict) and check.get("status") == "passed"
+            for check in checks
+        )
+        and (
+            kind != "cartovox-recovery-and-upgrade"
+            or (payload.get("runtime") or {}).get("matches_release") is True
+        )
+    )
     return _gate_record(
         root, relative, status="passed" if valid else "failed",
-        detail="" if valid else f"expected a passing {kind} report",
+        detail="" if valid else (
+            f"expected a version-matched passing {kind} report with explicit "
+            "passing checks and any required runtime proof"),
         payload=payload,
     )
 
@@ -339,7 +357,7 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         "browser_full": _browser_gate(root, source),
     }
     for identifier, (relative, kind) in manual_gate_report_paths(version).items():
-        gates[identifier] = _manual_gate(root, relative, kind, source)
+        gates[identifier] = _manual_gate(root, relative, kind, source, version)
 
     release_dir = root / "desktop" / "dist" / "releases" / tag
     artifacts = []

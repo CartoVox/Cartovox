@@ -1,0 +1,106 @@
+CartoVox 0.9.1 — The workflows meet
+
+0.9.1 is the integration release after the v0.9 interface overhaul. It does
+not add another collection of disconnected tools. It makes the paths already
+on the new survey sheet agree about what they will do, show their progress in
+the same places, and lead to a result an author can use.
+
+
+## A described region now has one meaning
+
+- **Planning, preview, review and execution now use the same terrain
+  operations.** A brief for volcanic ground, highlands, a drowned region or a
+  cave landscape no longer looks free in review and then begins a broad
+  rebuild after Apply. The measured cells, affected systems and cost class
+  come from the operations that execution will actually run.
+- **Lore-only descriptions stay immediate.** Naming and describing a place
+  without asking CartoVox to alter the ground does not acquire a simulation
+  cost merely because terrain words exist elsewhere in the feature.
+- **Unknown edit buckets fail closed.** A future edit type cannot quietly
+  appear as zero work simply because the planner has not learned it yet.
+- **The affected footprint is shared too.** Preservation masks and local
+  regeneration records now describe the same cells shown before Apply.
+
+
+## One progress handoff for an example world
+
+- **Starting the example enters the normal generation runner immediately.**
+  Progress, elapsed time and the current stage appear in the same generation
+  dock used by an ordinary build.
+- **Cancel, failure and retry are visible where the work is happening.** The
+  example button is no longer the only sign that a several-minute task is
+  running.
+- **Reloading or navigating does not lose ownership of the job.** A restored
+  session reconnects to the active build, and a completed example opens as a
+  real saved world.
+
+
+## PDF export has a setup, not a guess
+
+- **Quick PDF remains one action.** It produces the familiar A4 atlas without
+  making a routine export slower.
+- **Planned PDF exposes the choices the exporter already supported:** PDF or
+  ZIP delivery, A4 or A3 paper, lettering, which sheets are included, the
+  expected page count and effective drawing density.
+- **Limitations are shown before the expensive work starts.** The setup uses
+  the real atlas plan rather than estimating again in the browser.
+- **Progress ends at the named file.** A successful export presents the
+  generated download instead of leaving the author to infer whether anything
+  happened.
+
+
+## The writing and scene workspaces keep the room they are given
+
+- **Hiding chapters on a compact screen now gives the height back to the
+  manuscript.** The editor no longer remains trapped in the short first row
+  while an empty second row occupies most of the viewport.
+- **The live writing state survives the layout change.** Caret, save status,
+  panel controls and focus behavior remain available when chapters are
+  collapsed or restored.
+- **Nested controls use the surface they are actually on.** Light sheets and
+  fixed-dark map instruments now provide their own field text, selection,
+  disabled and focus colors, fixing pale text on a pale control without
+  flattening the intended dark instruments.
+- **Scene Studio joins the saved appearance system.** Theme, text scale and
+  density apply before first paint, and the canvas and inspector arrive ahead
+  of infrequent linking and backup details. Existing scene files, world links,
+  hierarchy, keyboard history and backup behavior remain in place.
+- **Reading-ease bands render as prose again.** Manuscript insight labels no
+  longer expose escaped markup as part of the score.
+
+
+## Release evidence belongs to the exact candidate
+
+- **Full source and browser reports record their commit, Git tree and clean or
+  dirty state.** A passing report from a different checkout cannot certify a
+  later build.
+- **Native verification writes a machine-readable report beside each
+  installer.** It records the artifact size and SHA-256, the host that ran the
+  checks, the install/start/uninstall commands, and the build record read back
+  from the installed payload.
+- **Build records now include the Git tree as well as the commit.** The Linux
+  compatibility build carries this identity into its container instead of
+  depending on Git being installed there.
+- **Local staging carries verification evidence with the artifact.** Replacing
+  an installer cannot leave an older passing report attached to new bytes.
+- **`release.py certify` accounts for every mandatory proof.** It requires the
+  exact version, clean synchronized source, annotated tag, full source and
+  browser runs, production-resolution science review, recovery and upgrade
+  review, destination interoperability, distribution decisions, dependency
+  inputs and all four verified artifacts. A partial run says it is partial.
+- **Publication fails while that certificate is incomplete.** Existing v0.9
+  packages and reports remain historical evidence; they are not silently
+  reused for 0.9.1.
+
+
+## Compatibility and boundaries
+
+- Existing worlds, manuscripts and scenes keep their current file formats;
+  this release changes workflow integration and release proof rather than
+  forcing a project migration.
+- The unresolved production-resolution science review, native Windows
+  verification and Linux PyQt distribution decision remain explicit release
+  gates. Their presence in the certificate is not a claim that they have
+  already passed.
+- Installers remain local release artifacts for the controlled beta. Source,
+  tag and release notes have their own publication boundary.
