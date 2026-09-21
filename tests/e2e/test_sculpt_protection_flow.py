@@ -73,7 +73,14 @@ def test_protect_place_overlap_undo_redo_and_reload(atlas_page):
     page.screenshot(path=str(artifact / f'protection-{atlas_page.viewport["name"]}.png'))
     assert protected > 0  # the larger brush falloff still affects surrounding cells
     page.locator('#btn-undo-edit').click()
+    # A loaded shard can spend longer than the 260 ms preview debounce between
+    # clicks.  Complete each history state so the next click does not cancel a
+    # request that has already reached the server.
+    page.wait_for_function(
+        "window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     page.locator('#btn-undo-edit').click()
+    page.wait_for_function(
+        "window.mapEditor.previewStatus === 'idle' && !window.mapEditor._previewAbort")
     page.locator('#btn-redo-edit').click()
     assert page.locator('#sculpt-pending-list').inner_text().count('protect') == 1
     # Redo schedules an authoritative preview after the debounce.  Let it
