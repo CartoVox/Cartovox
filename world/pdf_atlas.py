@@ -237,22 +237,24 @@ def _plate_placement(page: str, pixel_width: int,
 
 
 def _font_properties():
-    """The faces the plates themselves letter with, so the book matches."""
+    """Static print faces whose embedded text remains searchable.
+
+    The on-screen atlas uses bundled variable fonts. Matplotlib 3.11 can embed
+    those in a PDF, but their variable advance widths make current PDF readers
+    insert spaces inside some words (for example, ``T onoshima``). The static
+    faces bundled with Matplotlib preserve exact extraction on every supported
+    platform while retaining the atlas's serif print treatment.
+    """
+    import matplotlib
     from matplotlib import font_manager
 
-    from .atlas import _face_path
-
-    faces = {}
-    for style, fallback in (("display", "serif"), ("body", "serif")):
-        path = _face_path(style)
-        if path:
-            try:
-                faces[style] = font_manager.FontProperties(fname=path)
-                continue
-            except Exception:
-                pass
-        faces[style] = font_manager.FontProperties(family=fallback)
-    return faces
+    font_dir = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
+    return {
+        "display": font_manager.FontProperties(
+            fname=os.path.join(font_dir, "DejaVuSerif.ttf")),
+        "body": font_manager.FontProperties(
+            fname=os.path.join(font_dir, "STIXGeneral.ttf")),
+    }
 
 
 def _text_page(pdf, page: str, draw) -> None:

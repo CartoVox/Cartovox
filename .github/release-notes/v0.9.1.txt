@@ -91,6 +91,10 @@ the same places, and lead to a result an author can use.
 - **Publication fails while that certificate is incomplete.** Existing v0.9
   packages and reports remain historical evidence; they are not silently
   reused for 0.9.1.
+- **Destination proof opens the files it certifies.** The release gate retains
+  hashed PDF, writing, vault, map, mesh, tabletop and project/scene archive
+  samples, then parses or re-imports each one on the exact candidate. A list of
+  export tests alone cannot stand in for files that another tool can read.
 
 
 ## Compatibility and boundaries

@@ -52,6 +52,21 @@ MANUAL_GATE_REPORTS = {
         "cartovox-distribution-decisions",
     ),
 }
+
+INTEROPERABILITY_DESTINATIONS = frozenset({
+    "ellipsus_transfer",
+    "foundry_vtt",
+    "geojson_map",
+    "obsidian_vault",
+    "pdf_atlas",
+    "project_backup",
+    "scene_tree",
+    "scrivener_transfer",
+    "svg_map",
+    "terrain_obj",
+    "terrain_stl",
+    "universal_vtt",
+})
 DEPENDENCY_INPUTS = (
     Path("requirements.txt"),
     Path("requirements-test.txt"),
@@ -143,6 +158,23 @@ def _source_matches(payload: dict, source: dict) -> tuple[bool, str]:
     if recorded.get("dirty") is not False:
         return False, "report was produced from a dirty source tree"
     return True, ""
+
+
+def _reported_artifact_matches(root: Path, artifact: dict) -> bool:
+    """Confirm a report still describes the retained regular file it opened."""
+    relative = artifact.get("path")
+    if not isinstance(relative, str) or not relative:
+        return False
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts:
+        return False
+    target = root / path
+    return (
+        target.is_file()
+        and not target.is_symlink()
+        and artifact.get("bytes") == target.stat().st_size
+        and artifact.get("sha256") == file_sha256(target)
+    )
 
 
 def _load_report(root: Path, relative: Path, source: dict) -> tuple[dict | None, str]:
@@ -245,6 +277,7 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
             kind not in {
                 "cartovox-recovery-and-upgrade",
                 "cartovox-production-science",
+                "cartovox-destination-interoperability",
             }
             or (payload.get("runtime") or {}).get("matches_release") is True
         )
@@ -260,11 +293,50 @@ def _manual_gate(root: Path, relative: Path, kind: str, source: dict,
             and generated_source.get("dirty") is False
             and bool(production.get("simulation_state_sha256"))
         )
+    if valid and kind == "cartovox-destination-interoperability":
+        destinations = payload.get("destinations")
+        identifiers = {
+            row.get("id") for row in destinations
+            if isinstance(row, dict)
+        } if isinstance(destinations, list) else set()
+        artifacts = [
+            artifact
+            for row in destinations or []
+            if isinstance(row, dict)
+            for artifact in row.get("artifacts") or []
+        ] if isinstance(destinations, list) else []
+        probe = payload.get("artifact_probe") or {}
+        probe_source = probe.get("source") or {}
+        valid = (
+            identifiers == set(INTEROPERABILITY_DESTINATIONS)
+            and len(destinations) == len(INTEROPERABILITY_DESTINATIONS)
+            and all(
+                isinstance(row, dict)
+                and row.get("status") == "passed"
+                and bool(row.get("consumer_check"))
+                and bool(row.get("artifacts"))
+                for row in destinations
+            )
+            and artifacts
+            and all(
+                isinstance(artifact, dict)
+                and artifact.get("bytes", 0) > 0
+                and isinstance(artifact.get("sha256"), str)
+                and len(artifact["sha256"]) == 64
+                and _reported_artifact_matches(root, artifact)
+                for artifact in artifacts
+            )
+            and probe.get("passed") is True
+            and probe_source.get("commit") == source["commit"]
+            and probe_source.get("tree") == source["tree"]
+            and probe_source.get("dirty") is False
+        )
     return _gate_record(
         root, relative, status="passed" if valid else "failed",
         detail="" if valid else (
             f"expected a version-matched passing {kind} report with explicit "
-            "passing checks and any required runtime proof"),
+            "passing checks, required runtime proof, and complete specialized "
+            "evidence"),
         payload=payload,
     )
 
