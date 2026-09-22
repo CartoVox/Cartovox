@@ -27,7 +27,30 @@
       cursor: pointer;
     }
     #atlas-startup-error button:focus-visible { outline: 3px solid #e4efff; outline-offset: 3px; }
+    #scene-return-loading { display: none; }
+    html[data-scene-world-return="pending"] #app { visibility: hidden; }
+    html[data-scene-world-return="pending"] #scene-return-loading {
+      position: fixed; inset: 0; z-index: 1000;
+      display: grid; place-items: center;
+      background: #131417; color: #f3eee5;
+      font: 600 16px/1.5 system-ui, sans-serif;
+    }
+    html[data-app-theme="parchment-light"][data-scene-world-return="pending"] #scene-return-loading {
+      background: #f4ece0; color: #29231d;
+    }
   </style>
+  <script data-scene-return-bootstrap>
+    // The main document starts on Library while its saved world is restored.
+    // Mark a return from Scenes before first paint so Library never flashes.
+    (function () {
+      'use strict';
+      if (!new URLSearchParams(location.search).get('scene_world')) return;
+      document.documentElement.setAttribute('data-scene-world-return', 'pending');
+      window.addEventListener('atlas:ready', function () {
+        document.documentElement.removeAttribute('data-scene-world-return');
+      }, { once: true });
+    }());
+  </script>
   <script data-atlas-startup-guard>
     (function () {
       'use strict';
@@ -35,6 +58,7 @@
       function showFailure() {
         var dialog = document.getElementById('atlas-startup-error');
         if (!failed || !dialog || dialog.open) return;
+        document.documentElement.removeAttribute('data-scene-world-return');
         dialog.showModal();
         document.getElementById('atlas-startup-reload').focus();
       }
@@ -235,6 +259,8 @@
     <p>Reloading does not delete your saved worlds.</p>
     <button id="atlas-startup-reload" type="button" autofocus>Reload CartoVox</button>
   </dialog>
+
+  <div id="scene-return-loading" role="status" aria-live="polite">Opening world…</div>
 
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->

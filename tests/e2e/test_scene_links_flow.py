@@ -9,6 +9,32 @@ from test_standalone_scene_flow import navigating, open_scene_sections
 pytestmark = pytest.mark.e2e
 
 
+def test_return_from_scenes_shows_world_loading_without_library_flash(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    with navigating(atlas_page):
+        page.locator('#world-scenes').click()
+        page.wait_for_url('**/scene-studio.html?world_id=*')
+    page.locator('#scene-back-world').wait_for(state='visible')
+
+    # Hold the first bootstrap request so the intermediate paint is observable.
+    held = []
+    page.route('**/api/presets', lambda route: held.append(route))
+    with navigating(atlas_page):
+        page.locator('#scene-back-world').click()
+        page.wait_for_url('**/?scene_world=*')
+    page.wait_for_function('window.location.search.includes("scene_world") && document.querySelector("#scene-return-loading")')
+    page.locator('#scene-return-loading').wait_for(state='visible')
+    page.locator('#tab-archive').wait_for(state='hidden')
+    assert len(held) == 1
+
+    held[0].continue_()
+    page.locator('#tab-studio.active').wait_for(state='visible')
+    page.locator('#scene-return-loading').wait_for(state='hidden')
+    assert page.locator('#active-world-title').inner_text() == 'Meridian Test World'
+    assert 'scene_world' not in page.url
+
+
 def test_link_scene_to_world_region_and_place(atlas_page, tmp_path):
     page = atlas_page.page
     shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)

@@ -12,3 +12,8 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 - Generated dates on smaller world cards now use the full card width and wrap
   when the local date and time is long, so the time remains visible.
+
+## Scenes
+
+- Returning from a world's Scenes view now shows an opening state until that
+  world is restored, instead of briefly displaying the Library first.
