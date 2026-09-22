@@ -170,7 +170,8 @@ def test_a_drawn_border_makes_its_own_ground_cheap_and_a_rivals_dear():
     plain = Settlements(grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
                         hydrology, np.zeros(shape, dtype=np.int16), civilization)
     plain.build_realms()
-    bordered = Settlements(grid, config, np.zeros(shape), np.ones(shape, dtype=bool),
+    bordered = Settlements(grid, replace(config, drawn_realm_hold=0.75),
+                           np.zeros(shape), np.ones(shape, dtype=bool),
                            hydrology, np.zeros(shape, dtype=np.int16), civilization,
                            drawn_realms=drawn)
     bordered.build_realms()
@@ -195,6 +196,72 @@ def test_a_drawn_border_makes_its_own_ground_cheap_and_a_rivals_dear():
                       drawn_realms=drawn)
     off.build_realms()
     assert np.array_equal(off.realm, plain.realm)
+
+
+def test_full_strength_drawn_realms_keep_the_land_inside_their_borders():
+    """A traced realm is author canon at the default full border strength.
+
+    Five-realm imports can span much farther than the ordinary 4,000 km reach
+    ceiling. They used to return as small coloured islands surrounded by
+    wilderness even when every border had a pinned capital. Water inside a
+    polygon is irrelevant; every land cell inside belongs to the realm.
+    """
+    from world.drawn_rivers import evaluate_realms, polygon_mask
+
+    shape = (36, 72)
+    grid = Grid(shape[1], shape[0], 6371.0)
+    config = replace(CONFIG, build_realms=True, road_coarsen=2,
+                     n_minor_realms=0, wilderness_share=0.28,
+                     realm_reach_km=4000.0, drawn_realm_hold=1.0)
+    land = np.zeros(shape, dtype=bool)
+    land[12:24, 2:34] = True
+    land[12:24, 38:70] = True
+    land[15:18, 8:15] = False       # inland water inside the west border
+    land[18:22, 52:62] = False      # and inside the east border
+    realms = [
+        {"name": "West", "colour": "#e4b85f",
+         "points": [[-170, 80], [-5, 80], [-5, -80], [-170, -80]]},
+        {"name": "East", "colour": "#729ad1",
+         "points": [[5, 80], [170, 80], [170, -80], [5, -80]]},
+    ]
+    civilization = SimpleNamespace(
+        cradles=[
+            {"row": 18, "col": 12, "coast_distance_km": 9999.0,
+             "suitability": 1.0, "nation_realm_name": "West"},
+            {"row": 18, "col": 50, "coast_distance_km": 9999.0,
+             "suitability": 1.0, "nation_realm_name": "East"},
+        ],
+        secondary=[
+            {"row": row, "col": column, "coast_distance_km": 9999.0,
+             "suitability": 0.8 - index * 0.02}
+            for index, (row, column) in enumerate([
+                (8, 8), (8, 24), (8, 40), (8, 56),
+                (26, 8), (26, 24), (26, 40), (26, 56),
+            ])
+        ],
+        towns=[])
+    hydrology = SimpleNamespace(
+        max_slope=np.zeros(shape), is_river=np.zeros(shape, dtype=bool))
+    settlement = Settlements(
+        grid, config, np.zeros(shape), land, hydrology,
+        np.zeros(shape, dtype=np.int16), civilization, drawn_realms=realms)
+
+    settlement.build_realms()
+
+    assert len(settlement.realm_seats) == 2, (
+        "zero minor realms must not silently grow extra seats on a traced map")
+    for owner, realm in enumerate(realms):
+        mask = polygon_mask(realm["points"], grid.w, grid.h)
+        claimed_land = mask & land
+        assert claimed_land.any()
+        assert np.all(settlement.realm[claimed_land] == owner)
+    assert np.all(settlement.realm[~land] == -1)
+    assert settlement.realm_reach["drawn_border_mode"] == "fixed"
+    report = evaluate_realms(
+        realms, settlement.realm, {"C1": "West", "C2": "East"}, land=land)
+    assert report["honoured_count"] == 2
+    assert all(row["coverage_share"] == 1.0 for row in report["realms"])
+    assert all(row["wilderness_share"] == 0.0 for row in report["realms"])
 
 
 def test_realm_preview_and_replay_move_one_band_but_protect_places(tmp_path):

@@ -478,16 +478,15 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
         "honoured_count": sum(1 for row in rows if row["honoured"]),
         "threshold": REALM_COVERAGE_SHARE,
         "realms": rows,
-        "note": ("A drawn border seeds its realm and then makes its own ground "
-                 "cheap for that realm to hold and dear for anyone else. The "
-                 "territory still grows by travel cost from the hearths the "
-                 "world actually has, so a border is a price and not a line: "
-                 "`coverage_share` is how much of the ground you drew is "
-                 "yours, `rival_share` how much a neighbour holds, and "
-                 "`wilderness_share` how much the wilderness setting leaves "
-                 "outside anyone's writ. `ruled_share` asks the question a "
-                 "border asks -- of the ground anyone rules here, how much is "
-                 "yours -- and is what `honoured` tests. Nothing was forced."),
+        "note": ("At full drawn-border strength, every land cell inside an "
+                 "authored border belongs to that realm; enclosed water is "
+                 "ignored. At a lower strength the border is an influence "
+                 "rather than a fixed line: its own ground is cheaper to hold "
+                 "and a neighbour's is dearer. `coverage_share` is how much "
+                 "of the land you drew is yours, `rival_share` how much a "
+                 "neighbour holds, and `wilderness_share` how much nobody "
+                 "rules. `ruled_share` measures the share of ruled ground "
+                 "held by the named realm."),
     }
 
 
@@ -508,25 +507,33 @@ def evaluate_realms_from_recipe(world_dir: str, realm_grid: Any,
                            (names or {}).get("realms") or {}, land=land)
 
 
-def town_anchors(cities: Sequence[Mapping[str, Any]], ground) -> List[Dict[str, Any]]:
-    """Settlement anchors for every drawn city that is not a capital.
+def town_anchors(cities: Sequence[Mapping[str, Any]], ground,
+                 primary_capitals: Optional[Sequence[str]] = None,
+                 ) -> List[Dict[str, Any]]:
+    """Settlement anchors for drawn places not used as a realm's main seat.
 
-    A drawn capital already reaches the settlement model as its realm's
-    pinned homeland. A drawn *town* reached it as nothing at all: the name
-    travelled, was attached afterwards to whichever of the realm's simulated
-    settlements happened to lie nearest, and the place the author actually
-    chose was never built on. So a world came back with the author's names
-    scattered across the model's own towns — the right words in the wrong
-    places, which is worse than either.
+    A realm's first drawn capital already reaches the settlement model as its
+    pinned homeland. Drawn towns and any additional capitals reached it as
+    nothing at all: their names travelled, but the places the author actually
+    chose were never built. So a world came back with the right words in the
+    wrong places, or no place at all.
 
     Each one becomes a second-tier anchor on the land cell nearest where it
     was drawn. Second tier, not founding: the author marked a town, and a
     town that quietly outranked every hearth the model chose would be a
     different request from the one they made.
     """
+    primary = (None if primary_capitals is None else
+               {str(name).strip().lower() for name in primary_capitals
+                if str(name).strip()})
     out: List[Dict[str, Any]] = []
     for city in cities:
-        if str(city.get("kind") or "town") == "capital":
+        kind = str(city.get("kind") or "town")
+        key = str(city.get("name") or "").strip().lower()
+        # With no primary list, preserve the compatibility behaviour for
+        # callers that do not have the nation brief in hand. Generation and
+        # re-simulation pass the list and therefore retain co-capitals.
+        if kind == "capital" and (primary is None or key in primary):
             continue
         site = ground.nearest_land_site(city["lat"], city["lon"])
         if site is None:
@@ -803,4 +810,3 @@ def brief_from_drawing(realms: Sequence[Mapping[str, Any]],
         if len(rows) >= MAX_REALMS:
             break
     return rows
-

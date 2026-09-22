@@ -55,8 +55,9 @@ class Settlements:
         self.civ = civ
         self.fant = fantasy
         self.surface = surface
-        # Borders the author drew on the canvas, if any. They bias the realm
-        # flood; they do not draw the frontier. See `build_realms`.
+        # Borders the author drew on the canvas, if any. Full strength keeps
+        # their land as author canon; lower strengths bias the realm flood.
+        # See `build_realms`.
         self.drawn_realms = list(drawn_realms or [])
 
     @staticmethod
@@ -328,13 +329,28 @@ class Settlements:
         land_km2 = float(g.cell_area_km2[self.land].sum())
         ruled_km2 = land_km2 * (1.0 - float(np.clip(cfg.wilderness_share, 0.0, 0.9)))
         typical_km2 = np.pi * max(walk_km, 1.0) ** 2 * REALM_PACKING
-        # The author's floors: every landmass seat, and at least as many minor
-        # realms as they asked for.
-        floor = max(int(cfg.n_minor_realms),
-                    sum(1 for c in pool if c.get("landmass_seat", False)))
-        opening = int(np.clip(round(ruled_km2 / typical_km2) - len(cradles),
-                              floor, REALM_SEAT_CEILING))
-        return cradles, pool, opening
+        requested_minors = int(np.clip(
+            cfg.n_minor_realms, 0, REALM_SEAT_CEILING))
+        if self.drawn_realms:
+            # A traced political map already says how many principal realms
+            # it contains. In this mode the minor-realm control is a limit,
+            # not a floor the solver may silently exceed. Treating zero as
+            # "add as many as coverage needs" was especially destructive:
+            # the added seats were then absorbed by the drawn borders, so the
+            # map gained phantom realms in its lore without gaining coverage.
+            opening = requested_minors
+            minor_limit = requested_minors
+        else:
+            # Generated worlds remain self-sizing. Every otherwise empty
+            # substantial landmass gets a seat, and the opening count follows
+            # how much land the requested reach can plausibly rule.
+            floor = max(requested_minors,
+                        sum(1 for c in pool if c.get("landmass_seat", False)))
+            opening = int(np.clip(
+                round(ruled_km2 / typical_km2) - len(cradles),
+                floor, REALM_SEAT_CEILING))
+            minor_limit = REALM_SEAT_CEILING
+        return cradles, pool, opening, minor_limit
 
     def _cost_per_km(self, owner, dist, seeds, k, land_c, walk_km):
         """What a kilometre of ground costs each capital, on its own terrain.
@@ -403,7 +419,7 @@ class Settlements:
         h, w = cc.shape
         land_c = self._coarse(self.land.astype(float), k) > 0.4
         walk_km = float(cfg.realm_reach_km)
-        cradles, pool, opening = self._realm_candidates(walk_km)
+        cradles, pool, opening, minor_limit = self._realm_candidates(walk_km)
 
         # The flood runs on the coarsened grid, so two capitals inside one
         # coarse cell are one capital as far as it can tell: the second is
@@ -439,13 +455,12 @@ class Settlements:
         # step; every later seat is appended, so no index ever moves.
         self.realm_seats = [c for c, _ in seeds]
 
-        # A border drawn on the canvas, where the author has one. It does not
-        # draw the frontier: the flood still runs on travel cost from the same
-        # hearths, and a realm that cannot reach ground it was drawn still does
-        # not hold it. What the border changes is price. Ground inside your own
-        # drawn border is cheap to hold and ground inside somebody else's is
-        # dear, which is what a border *is* — not a line on the map but the
-        # reason the next valley is somebody else's problem.
+        # A border drawn on the canvas, where the author has one. At reduced
+        # strength it changes the flood's price: ground inside your own border
+        # is cheap to hold and ground inside somebody else's is dear. At the
+        # default full strength the land inside is author canon and is restored
+        # exactly after travel reach and wilderness have shaped everything
+        # outside it. Water inside the polygon never becomes territory.
         #
         # Without this the drawn border reached the solver only as the homeland
         # point its capital sat on, so a realm drawn across a continent was
@@ -455,6 +470,7 @@ class Settlements:
         # held the rest of it.
         hold = float(np.clip(getattr(cfg, "drawn_realm_hold", 1.0), 0.0, 1.0))
         claims = self._drawn_claims(k, (h, w)) if hold > 0.0 else None
+        fixed_claims = claims is not None and hold >= 1.0 - 1e-9
         mine_cost = 1.0 - 0.55 * hold
         theirs_cost = 1.0 + 2.4 * hold
 
@@ -575,7 +591,7 @@ class Settlements:
             owner, dist, absorbed = flood(reach)
             held = (owner >= 0) & land_c
             ruled = float(area_c[held].sum()) / max(land_area, 1e-9)
-            room = REALM_SEAT_CEILING - (len(seeds) - len(cradles))
+            room = minor_limit - (len(seeds) - len(cradles))
             if ruled >= ruled_target or len(seated) >= len(pool) or room <= 0:
                 break
             free = land_c & (owner < 0)
@@ -594,13 +610,6 @@ class Settlements:
                                walk_km * float(np.median(rates)))])
         self.realm_seats = [c for c, _ in seeds]
         self.absorbed_seats = absorbed
-        self.realm_reach = {
-            "reach_km": walk_km,
-            "seats": len(seeds),
-            "cradles": len(cradles),
-            "ruled_share": round(ruled, 4),
-            "requested_ruled_share": round(ruled_target, 4),
-        }
 
         # Wilderness.
         #
@@ -656,6 +665,37 @@ class Settlements:
         out = np.full((H, W), -1, np.int16)
         out[: full.shape[0], : full.shape[1]] = full[:H, :W]
         self.realm = np.where(self.land, out, -1).astype(np.int16)
+        fixed_realm_count = 0
+        if fixed_claims:
+            # Enforce against the full-resolution polygon rather than the
+            # route solver's coarse grid. Otherwise a four-cell stair-step can
+            # visibly leak wilderness or a neighbour across the line the
+            # author actually traced.
+            from .drawn_rivers import realm_claims
+            exact = realm_claims(
+                self.drawn_realms, self.realm_seats, self.land.shape)
+            if exact is not None:
+                authored_land = (exact >= 0) & self.land
+                fixed_realm_count = int(np.unique(exact[authored_land]).size)
+                self.realm = np.where(
+                    authored_land, exact, self.realm).astype(np.int16)
+
+        actual_ruled = float(
+            g.cell_area_km2[(self.realm >= 0) & self.land].sum()
+        ) / max(float(g.cell_area_km2[self.land].sum()), 1e-9)
+        self.realm_reach = {
+            "reach_km": walk_km,
+            "seats": len(seeds),
+            "cradles": len(cradles),
+            "ruled_share": round(actual_ruled, 4),
+            "requested_ruled_share": round(ruled_target, 4),
+        }
+        if claims is not None:
+            self.realm_reach["drawn_border_mode"] = (
+                "fixed" if fixed_claims else "influence")
+            self.realm_reach["drawn_realms"] = (
+                fixed_realm_count if fixed_claims
+                else int(np.unique(claims[claims >= 0]).size))
         return self.realm
 
     # ------------------------------------------------------------------

@@ -402,15 +402,18 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
             step(f"  nation brief: {len(_nation_brief['realms'])} realms described, "
                  f"{len(_brief_anchors)} homelands pinned")
         if _drawn_cities:
-            # A drawn capital is already its realm's pinned homeland, so only
-            # the towns need anchors of their own; adding the capital twice
-            # would spend a second-tier slot on the cell a hearth already has.
+            # Each realm's main capital is already its pinned homeland. Towns
+            # and additional capitals need anchors of their own; otherwise a
+            # co-capital the author placed is silently discarded.
             from world.drawn_rivers import town_anchors as _town_anchors
-            _drawn_anchors = _town_anchors(_drawn_cities, _ground)
+            _primary_capitals = [
+                realm.get("capital") for realm in (_nation_brief or {}).get("realms", [])
+                if realm.get("capital")]
+            _drawn_anchors = _town_anchors(
+                _drawn_cities, _ground, primary_capitals=_primary_capitals)
             _brief_anchors = _brief_anchors + _drawn_anchors
-            step(f"  drawn canvas: {len(_drawn_anchors)} of "
-                 f"{sum(1 for c in _drawn_cities if c['kind'] != 'capital')} "
-                 f"towns pinned where they were placed")
+            step(f"  drawn canvas: {len(_drawn_anchors)} additional cities and "
+                 "towns pinned where they were placed")
 
     step("civilisation: suitability and hearth selection", phase="civilisation")
     civ = Civilization(

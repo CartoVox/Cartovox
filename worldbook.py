@@ -804,17 +804,28 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
                      "of the land falls inside some realm's reach; the rest is beyond "
                      "anyone's writ.\n")
             reach = getattr(settle, "realm_reach", None) or {}
-            s.append(
-                f"\nNeither that share nor the size of a country is declared. "
-                f"A capital's writ runs about {cfg.realm_reach_km:,.0f} km across "
-                "ordinary ground, spent faster over broken highland and slower "
-                f"along a river plain, and {reach.get('seats', 0)} of them raised "
-                f"a flag — {reach.get('cradles', 0)} founding hearths and the "
-                "strongest cities and towns after them, as many as it took to "
-                f"rule the {1 - float(cfg.wilderness_share):.0%} of the land the "
-                "wilderness setting asked for. Counting a fixed number of "
-                "capitals instead, and giving each an unbounded reach, is what "
-                "used to divide a planet between seven empires.\n")
+            if reach.get("drawn_border_mode") == "fixed":
+                s.append(
+                    f"\n{reach.get('drawn_realms', 0)} authored realm borders are "
+                    "fixed on land: enclosed water does not count, and ordinary "
+                    "ruling reach or wilderness cannot punch holes through an "
+                    f"author's territory. {reach.get('seats', 0)} seats raised a "
+                    f"flag in total; on a traced political map the "
+                    f"`n_minor_realms` setting is an exact limit. Ground outside "
+                    "the traced borders still follows travel cost and the "
+                    "wilderness setting.\n")
+            else:
+                s.append(
+                    f"\nNeither that share nor the size of a country is declared. "
+                    f"A capital's writ runs about {cfg.realm_reach_km:,.0f} km across "
+                    "ordinary ground, spent faster over broken highland and slower "
+                    f"along a river plain, and {reach.get('seats', 0)} of them raised "
+                    f"a flag — {reach.get('cradles', 0)} founding hearths and the "
+                    "strongest cities and towns after them, as many as it took to "
+                    f"rule the {1 - float(cfg.wilderness_share):.0%} of the land the "
+                    "wilderness setting asked for. Counting a fixed number of "
+                    "capitals instead, and giving each an unbounded reach, is what "
+                    "used to divide a planet between seven empires.\n")
             stats["realm_reach"] = dict(reach)
 
     # ---- the impossible layer ------------------------------------------

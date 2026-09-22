@@ -189,9 +189,9 @@ class PlanetConfig:
 
     # How hard a border drawn on the canvas holds its ground. 0 ignores the
     # drawn borders entirely and the realm flood runs as it does on a world
-    # nobody drew; 1 makes your own drawn ground cheap to hold and somebody
-    # else's dear. It biases the flood, it does not draw the frontier: a realm
-    # that cannot reach ground it was drawn still does not hold it.
+    # nobody drew; values below 1 make your own drawn ground cheap to hold and
+    # somebody else's dear. At 1 the land inside the traced border is author
+    # canon, regardless of water share, ordinary ruling reach or wilderness.
     drawn_realm_hold: float = 1.0
 
     # Narrow, near-waterline land is broken into chains: the simulation does
@@ -538,7 +538,7 @@ class PlanetConfig:
     build_realms: bool = True                  # political regions around hearths
     realm_reach_km: float = 2600.0             # how far a capital's writ runs
     wilderness_share: float = 0.28             # share of land left unclaimed
-    n_minor_realms: int = 8                    # fewest extra polities beyond the hearths
+    n_minor_realms: int = 8                    # extra polities; exact on traced political maps
     # A keep goes where the road has to climb: the summit of a route that
     # crosses real relief is a pass, and a pass is worth holding.
     pass_min_elev_m: float = 900.0

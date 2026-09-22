@@ -821,6 +821,12 @@ DEFINITIONS: Dict[str, str] = {
                       "the wilderness share, so lowering this gives a world "
                       "more and smaller countries rather than more empty "
                       "ground.",
+    "n_minor_realms": "How many secondary centres may become additional "
+                      "realms. On a generated political map this is the "
+                      "minimum and CartoVox may add more to avoid a handful "
+                      "of continent-sized empires. When you traced realm "
+                      "borders, it is an exact limit: 0 means only the realms "
+                      "you drew raise flags of their own.",
 
     # --- the planet ---
     "gravity": "Surface gravitational acceleration. In the current model it "
@@ -870,16 +876,13 @@ DEFINITIONS: Dict[str, str] = {
                           "ground. Wider makes broad plateaux; narrower makes "
                           "a single sharp range.",
     "drawn_realm_hold": "How hard a border you drew on the canvas holds its "
-                        "ground. It changes the price, not the line: ground "
-                        "inside your border is cheap for that realm to hold "
-                        "and dear for anyone else, but territory still grows "
-                        "by travel cost from the hearths the world actually "
-                        "has, so a realm that cannot reach ground you drew "
-                        "for it still will not hold it. 0 ignores your "
-                        "borders and settles the world as if you had drawn "
-                        "none. The world report says, border by border, how "
-                        "much of your ground the realm took, how much a "
-                        "neighbour took, and how much nobody rules.",
+                        "ground. At 1, every land cell inside the traced "
+                        "border belongs to that realm; water inside it is "
+                        "ignored, and ruling distance or wilderness cannot "
+                        "punch holes through it. Lower values turn the line "
+                        "into an influence: its own ground is cheaper to hold "
+                        "and a neighbour's is dearer, while travel cost may "
+                        "move the final frontier. 0 ignores drawn borders.",
     "range_spacing_km": "How far apart the parallel ranges inside a mountain "
                         "belt sit — the Andes' three cordilleras, or the "
                         "ridges of a fold belt. Wider gives a belt two or "

@@ -636,16 +636,29 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     from .nation_brief import anchors as nation_anchors, load_brief
     from .biomes import BIOME_NAMES
     nation_brief = load_brief(out_dir)
+    from .drawn_rivers import (
+        drawn_cities_from_recipe, drawn_realms_from_recipe, town_anchors,
+    )
+    drawn_cities = drawn_cities_from_recipe(out_dir)
+    drawn_realms = drawn_realms_from_recipe(out_dir)
     brief_anchors = []
-    if nation_brief.get("realms"):
+    if nation_brief.get("realms") or drawn_cities:
         pre_civ = Civilization(
             grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
             surface=surface, resources=resources)
         pre_civ.score()
-        brief_anchors = nation_anchors(nation_brief, NationGround(
+        ground = NationGround(
             grid, land, suitability=pre_civ.suitability,
             biome_id=biome_id, biome_names=BIOME_NAMES,
-            resource=getattr(resources, "prospectivity", None)))
+            resource=getattr(resources, "prospectivity", None))
+        if nation_brief.get("realms"):
+            brief_anchors = nation_anchors(nation_brief, ground)
+        if drawn_cities:
+            primary_capitals = [
+                realm.get("capital") for realm in nation_brief.get("realms", [])
+                if realm.get("capital")]
+            brief_anchors += town_anchors(
+                drawn_cities, ground, primary_capitals=primary_capitals)
 
     # Wild crops, natural regions and aquifers.
     #
@@ -688,7 +701,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         grid, land, fant, feature_removals)
 
     settle = Settlements(grid, cfg, elev, land, hyd, biome_id, civ,
-                         fantasy=fant, surface=surface)
+                         fantasy=fant, surface=surface,
+                         drawn_realms=drawn_realms)
     configure_route_feature_changes(grid, settle, feature_removals)
     settle.run()
     feature_edit_report["settlement"] = (

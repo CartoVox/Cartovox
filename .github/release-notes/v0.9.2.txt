@@ -7,6 +7,14 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - A drawn realm border can cover land that remains entirely wilderness. The
   post-generation border report now records that result without crashing while
   choosing a dominant realm. This report step no longer stops generation.
+- Realm borders traced on the canvas now keep all land inside them at the
+  default full border strength, regardless of enclosed water, ordinary ruling
+  distance, or the global wilderness share. Setting minor realms to 0 on a
+  traced political map now means zero extra realm seats instead of allowing the
+  solver to add more, and additional drawn capitals remain pinned as centres.
+- Sculpting or re-simulating an imported world now reapplies its traced realm
+  borders and all additional drawn settlement anchors instead of dropping that
+  authored political layout during the rebuild.
 
 ## Library
 

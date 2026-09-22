@@ -117,7 +117,7 @@
         hint: 'Erase painted cover so the simulation decides what grows here.' }),
       realm: Object.freeze({
         label: 'Realm', key: 'k',
-        hint: 'Draw a kingdom\'s border: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. The realm is seeded inside its border and named; the dossier says how much of it the realm held.',
+        hint: 'Draw a kingdom\'s border: click for corners, drag for detail; Enter, a double-click, or clicking the first point closes it. Land inside belongs to that realm at the default full border strength; enclosed water is ignored.',
       }),
       city: Object.freeze({
         label: 'City', key: 'c',

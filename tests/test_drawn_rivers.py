@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -212,6 +213,29 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         described = dr.brief_from_drawing(realms, [])[0]
         self.assertFalse(described["homeland"]["pinned"])
 
+    def test_an_additional_drawn_capital_is_kept_as_a_pinned_centre(self):
+        from world.nation_brief import Ground
+        from world.sphere import Grid
+
+        grid = Grid(72, 36, 6371.0)
+        land = np.zeros((36, 72), dtype=bool)
+        land[12:24, 24:48] = True
+        ground = Ground(grid, land)
+        cities = [
+            {"name": "Aurum", "kind": "capital", "realm": "Vael",
+             "lon": -10.0, "lat": 5.0},
+            {"name": "Silver Seat", "kind": "capital", "realm": "Vael",
+             "lon": 20.0, "lat": -5.0},
+        ]
+
+        anchors = dr.town_anchors(
+            cities, ground, primary_capitals=["Aurum"])
+
+        self.assertEqual([row["name"] for row in anchors], ["Silver Seat"])
+        self.assertEqual(anchors[0]["tier"], "secondary")
+        self.assertEqual(anchors[0]["realm"], "Vael")
+        self.assertTrue(anchors[0]["pinned"])
+
     def test_a_drawn_town_anchors_the_cell_it_was_drawn_on(self):
         from world.nation_brief import Ground
         from world.sphere import Grid
@@ -263,6 +287,16 @@ class TerritoryFollowThroughTests(unittest.TestCase):
 
 
 class FollowThroughTests(unittest.TestCase):
+    def test_generation_and_resimulation_both_restore_drawn_political_inputs(self):
+        root = Path(__file__).resolve().parents[1]
+        generated = (root / "generate.py").read_text(encoding="utf-8")
+        rebuilt = (root / "world" / "override.py").read_text(encoding="utf-8")
+
+        self.assertIn("drawn_realms=_drawn_borders", generated)
+        self.assertIn("primary_capitals=_primary_capitals", generated)
+        self.assertIn("drawn_realms=drawn_realms", rebuilt)
+        self.assertIn("primary_capitals=primary_capitals", rebuilt)
+
     def test_river_cells_walk_every_cell_and_cross_the_seam_the_short_way(self):
         cells = dr.river_cells([[-179.0, 0.0], [179.0, 0.0]], width=36, height=18)
         self.assertEqual(cells[0], (9, 0))
