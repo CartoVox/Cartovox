@@ -1524,7 +1524,12 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
   text-transform: uppercase;
   font-stretch: 88%;
 }
-#app .world-card .figures > .figure:nth-child(5) { grid-column: 1 / -1; }
+/* Generated is the fourth fact; give its local date and time the whole card. */
+#app .world-card .figures > .figure:nth-child(4) { grid-column: 1 / -1; }
+#app .world-card .figures > .figure:nth-child(4) .figure-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* the purpose plates */
 @media (min-width: 821px) {
