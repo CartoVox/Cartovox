@@ -7,7 +7,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** 0.9.1 (upcoming)
+**CartoVox version:** 0.9.2 (upcoming)
 **Inventory generated:** 21 September 2026
 
 ---

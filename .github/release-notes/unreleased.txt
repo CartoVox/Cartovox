@@ -1,5 +1,5 @@
 CartoVox — in development
 
-The next release is 0.9.1 after the published 0.9.0. Work toward 0.9.1
-is collected in v0.9.1.txt until all four installers pass exact-candidate
+The next release is 0.9.2 after the published 0.9.1. Work toward 0.9.2
+is collected in v0.9.2.txt until all four installers pass exact-candidate
 checks and the release is actually shared.
