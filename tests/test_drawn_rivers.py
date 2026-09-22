@@ -162,6 +162,24 @@ class TerritoryFollowThroughTests(unittest.TestCase):
         self.assertAlmostEqual(row["ruled_share"], 2 / 3, places=3)
         self.assertTrue(row["honoured"])
 
+    def test_evaluate_realms_reports_border_with_only_wilderness(self):
+        realm_grid = np.full((36, 72), -1, dtype=np.int32)
+        land = np.zeros((36, 72), dtype=bool)
+        land[10:26, 20:44] = True
+        realms = [{"name": "Vael", "colour": "#e4b85f",
+                   "points": [[-80, 40], [40, 40], [40, -40], [-80, -40]]}]
+
+        report = dr.evaluate_realms(realms, realm_grid, {"C1": "Vael"}, land=land)
+        row = report["realms"][0]
+        self.assertEqual(row["land_cells"], int(land.sum()))
+        self.assertEqual(row["wilderness_cells"], row["land_cells"])
+        self.assertEqual(row["rival_cells"], 0)
+        self.assertEqual(row["held_cells"], 0)
+        self.assertEqual(row["wilderness_share"], 1.0)
+        self.assertEqual(row["ruled_share"], 0.0)
+        self.assertIsNone(row["dominant"])
+        self.assertFalse(row["honoured"])
+
     def test_realm_claims_follow_the_seat_that_carries_the_name(self):
         realms = [{"name": "Vael", "colour": "#e4b85f",
                    "points": [[-20, 10], [20, 10], [20, -10], [-20, -10]]},

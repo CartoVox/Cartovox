@@ -439,8 +439,9 @@ def evaluate_realms(realms: Sequence[Mapping[str, Any]], realm_grid: np.ndarray,
         land_cells = int(inside.size) if land is not None else int((inside >= 0).sum())
         held = int((inside == owner).sum()) if owner is not None else 0
         dominant = None
-        if land_cells:
-            values, counts = np.unique(inside[inside >= 0], return_counts=True)
+        ruled_inside = inside[inside >= 0]
+        if ruled_inside.size:
+            values, counts = np.unique(ruled_inside, return_counts=True)
             top = int(values[int(np.argmax(counts))])
             dominant = index_to_name.get(top, f"realm {top + 1}")
         share = held / land_cells if land_cells else 0.0
