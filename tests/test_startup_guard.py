@@ -71,6 +71,11 @@ const nodes = {'atlas-startup-error': dialog, 'atlas-startup-reload': reload};
 const window = new Target();
 const document = new Target();
 document.getElementById = id => nodes[id] || null;
+document.documentElement = {
+  attributes: {},
+  setAttribute(name, value) { this.attributes[name] = value; },
+  removeAttribute(name) { delete this.attributes[name]; },
+};
 globalThis.window = window;
 globalThis.document = document;
 globalThis.ErrorEvent = ErrorEvent;
