@@ -74,6 +74,10 @@ storage-policy.json
 .atlas-private/
 desktop/.build/
 desktop/dist/
+# pip's in-place Windows build of the native allocator writes these beside
+# setup.py; they are generated compiler metadata, not release source.
+native/atlas_alloc/*.egg-info/
+native/atlas_alloc/build/
 *.log
 *.tmp
 *.bak
