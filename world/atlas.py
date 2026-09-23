@@ -775,6 +775,31 @@ def _face_path(style):
     return None
 
 
+def lettering_faces():
+    """Which face letters each role on a plate drawn now, and where it came from.
+
+    Recorded with every named plate, so a sheet says whether it was lettered
+    with an author's own face, the faces bundled with CartoVox, the host's
+    library or Matplotlib's fallback -- the search order a machine without the
+    first two falls through silently.
+    """
+    mpl = _mpl_font_dir()
+    roots = ((_ASSET_FONT_DIR, "author assets"), (_VENDOR_FONT_DIR, "bundled"),
+             (mpl, "matplotlib"))
+    faces = {}
+    for style in ("display", "body", "italic"):
+        path = _face_path(style)
+        if not path:
+            faces[style] = {"file": None, "source": "Pillow default"}
+            continue
+        absolute = os.path.abspath(path)
+        source = next((label for root, label in roots
+                       if root and absolute.startswith(os.path.abspath(root) + os.sep)),
+                      "host")
+        faces[style] = {"file": os.path.basename(path), "source": source}
+    return faces
+
+
 def _font(size, style="body"):
     from PIL import ImageFont
     key = (int(size), style)
@@ -1200,6 +1225,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 ridge_skeleton=(getattr(tec, "ridge_skeleton_mask", None)
                                 if tec is not None else None))
             audit["label_mode"] = "full"
+            audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
             if audit and (audit.get("dropped_count", 0) or audit["clipped"]
                           or audit["overlaps"] or audit["misplaced"]):

@@ -315,3 +315,74 @@ def test_render_studio_module_loads_before_app_and_keeps_private_shims():
     assert "listener.target.removeEventListener?.(" in source
     assert "stopInterval(studio.polling)" in source
     assert ".innerHTML = `<strong>${entry.name}" not in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_bundle_button_is_held_until_the_render_finishes():
+    result = _run("""
+      const calls = [];
+      const control = id => ({id, value:'', textContent:'', disabled:false, attrs:{}, handlers:{},
+        addEventListener(type, handler){this.handlers[type]=handler;},
+        removeEventListener(){}, setAttribute(k,v){this.attrs[k]=v;},
+        removeAttribute(k){delete this.attrs[k];}});
+      const ids = ['render-studio','render-resolution','render-base',
+        'render-detail','btn-render-preview','btn-render-bundle',
+        'btn-render-map-detail','render-layers','render-textures','render-list',
+        'render-progress'];
+      const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
+      let tick = null, jobStatus = 'running';
+      const controller = renderStudio.create({
+        document:{getElementById:id => controls[id]},
+        state:{activeWorldId:'w1'},
+        setInterval(fn){tick = fn; return 1;}, clearInterval(){},
+        async fetch(url, options={}) {
+          calls.push(url);
+          if (url.endsWith('/render-studio/job')) return {ok:true, async json(){
+            return {status:jobStatus, progress:40, current_step:'Drawing', name:'bundle-1'};}};
+          return {ok:true, async json(){return url.endsWith('/renders') ? {renders:[]} : {};}};
+        }});
+      controller.init();
+      const button = controls['btn-render-bundle'];
+      return button.handlers.click({isTrusted:true}).then(async () => {
+        const whileRunning = {disabled: button.disabled, busy: button.attrs['aria-busy']};
+        await tick();
+        const afterTick = button.disabled;
+        jobStatus = 'completed';
+        await tick();
+        return {whileRunning, afterTick, afterDone: button.disabled,
+                busyAfter: button.attrs['aria-busy'] || null,
+                starts: calls.filter(url => url.endsWith('/render-studio/render')).length};
+      });
+    """)
+    assert result["whileRunning"] == {"disabled": True, "busy": "true"}
+    assert result["afterTick"] is True, "still running, still held"
+    assert result["afterDone"] is False and result["busyAfter"] is None
+    assert result["starts"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_empty_render_list_says_so_instead_of_staying_blank():
+    result = _run("""
+      const make = tag => ({tag, id:tag, value:'', className:'', textContent:'', children:[],
+        dataset:{}, handlers:{}, addEventListener(type, h){this.handlers[type]=h;},
+        removeEventListener(){}, appendChild(child){this.children.push(child); return child;},
+        append(...kids){this.children.push(...kids);}, setAttribute(){}, getAttribute(){return '';}});
+      const ids = ['render-studio','render-resolution','render-base',
+        'render-detail','btn-render-preview','btn-render-bundle',
+        'btn-render-map-detail','render-layers','render-textures','render-list',
+        'render-progress'];
+      const controls = Object.fromEntries(ids.map(id => [id, make(id)]));
+      const list = controls['render-list'];
+      const controller = renderStudio.create({
+        document:{getElementById:id => controls[id], createElement:make},
+        state:{activeWorldId:'w1'},
+        setInterval(){return 1;}, clearInterval(){},
+        async fetch() { return {ok:true, async json(){return {renders:[]};}}; }});
+      controller.init();
+      return controller.loadList('w1').then(rows => ({rows,
+        classes: list.children.map(child => child.className),
+        text: list.children[0]?.children[0]?.textContent}));
+    """)
+    assert result["rows"] == []
+    assert result["classes"] == ["empty-state"]
+    assert result["text"].startswith("No render bundles for this world yet.")

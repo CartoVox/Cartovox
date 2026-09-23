@@ -1,6 +1,7 @@
 """Phase 3.2 contracts for named and no-label illustrated world plates."""
 
 from dataclasses import replace
+import os
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -246,3 +247,30 @@ def test_plate_reset_and_project_backup_treat_companion_as_normal_output(tmp_pat
     reset_plate_dir(str(plates))
 
     assert not companion.exists()
+
+
+def test_a_named_plate_records_which_faces_lettered_it(tmp_path):
+    # AS-003: a sheet says whether its type came from the author's own faces,
+    # the bundled ones, the host or Matplotlib's fallback.
+    named = tmp_path / "00-world.png"
+    _render(named)
+    faces = atlas.PLATE_AUDITS[str(named)]["lettering_faces"]
+    assert set(faces) == {"display", "body", "italic"}
+    assert all(row["source"] in {"author assets", "bundled", "host", "matplotlib",
+                                 "Pillow default"} for row in faces.values())
+
+
+def test_the_face_source_is_named_by_where_the_file_was_found(tmp_path, monkeypatch):
+    found = {
+        "display": os.path.join(atlas._ASSET_FONT_DIR, "EBGaramond-SemiBold.ttf"),
+        "body": os.path.join(atlas._VENDOR_FONT_DIR, "Newsreader-Variable.ttf"),
+        "italic": "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+    }
+    monkeypatch.setattr(atlas, "_face_path", lambda style: found[style])
+    assert atlas.lettering_faces() == {
+        "display": {"file": "EBGaramond-SemiBold.ttf", "source": "author assets"},
+        "body": {"file": "Newsreader-Variable.ttf", "source": "bundled"},
+        "italic": {"file": "Georgia Italic.ttf", "source": "host"},
+    }
+    monkeypatch.setattr(atlas, "_face_path", lambda style: None)
+    assert atlas.lettering_faces()["body"] == {"file": None, "source": "Pillow default"}

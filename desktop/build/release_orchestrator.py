@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Build, stage, verify, and publish a CartoVox desktop release.
+"""Build, stage, certify and checksum a CartoVox desktop release on this machine.
 
-The orchestrator is deliberately resumable.  Each platform can build and upload
-its own native artifact from the same tagged source commit; any machine with the
-tagged checkout can then download the draft assets, create the shared checksum
-manifest, and publish the verified release.
+The orchestrator is deliberately resumable. Each native build machine builds
+and stages its own artifact from the same tagged source commit; any machine
+holding all four staged installers can then certify the candidate and write
+the checksum manifest that is shared with them. Distribution is by hand on
+the CartoVox Discord: there is no release portal to publish to, and nothing
+here reaches the network.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ from desktop.build.release_checksums import (
     MANIFEST_NAME,
     desktop_matrix_names,
     portable_linux_name,
-    release_assets,
     require_matrix,
     verify_manifest,
     write_manifest,
@@ -45,10 +46,10 @@ from desktop.build.release_evidence import (
 from desktop.version import APP_VERSION
 
 
-PUBLIC_RELEASE_REPOSITORY = "harsit14/FantasyMapGenerator-Beta"
 RELEASE_ROOT = ROOT / "desktop" / "dist" / "releases"
 VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
-STATE_SCHEMA_VERSION = 1
+# 2 dropped the repository and release URL of the retired public portal.
+STATE_SCHEMA_VERSION = 2
 
 
 class ReleaseError(RuntimeError):
@@ -60,19 +61,16 @@ class ReleaseState:
     schema_version: int
     version: str
     tag: str
-    repository: str
     source_commit: str
     status: str
     started_at: str
     updated_at: str
-    release_url: str = ""
 
 
 @dataclass(frozen=True)
 class ReleaseContext:
     version: str
     tag: str
-    repository: str
     release_dir: Path
     asset_dir: Path
     download_dir: Path
@@ -108,10 +106,7 @@ class Runner:
         )
 
 
-def release_context(
-    version: str = APP_VERSION,
-    repository: str = PUBLIC_RELEASE_REPOSITORY,
-) -> ReleaseContext:
+def release_context(version: str = APP_VERSION) -> ReleaseContext:
     if not VERSION_RE.fullmatch(version):
         raise ReleaseError(f"Invalid release version: {version!r}")
     if version != APP_VERSION:
@@ -123,7 +118,6 @@ def release_context(
     return ReleaseContext(
         version=version,
         tag=tag,
-        repository=repository,
         release_dir=release_dir,
         asset_dir=release_dir / "assets",
         download_dir=release_dir / "downloaded-assets",
@@ -244,17 +238,21 @@ def load_release_state(context: ReleaseContext) -> ReleaseState | None:
         return None
     try:
         payload = json.loads(context.state_file.read_text(encoding="utf-8"))
-        state = ReleaseState(**payload)
-    except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise ReleaseError(f"Unreadable release state: {context.state_file}") from exc
-    if state.schema_version != STATE_SCHEMA_VERSION:
+    schema = payload.get("schema_version") if isinstance(payload, dict) else None
+    if schema != STATE_SCHEMA_VERSION:
         raise ReleaseError(
-            f"Unsupported release-state schema {state.schema_version}"
+            f"Release state schema {schema} predates the local release flow. "
+            f"Remove {context.state_file} and run the release step again."
         )
+    try:
+        state = ReleaseState(**payload)
+    except TypeError as exc:
+        raise ReleaseError(f"Unreadable release state: {context.state_file}") from exc
     for expected, actual, label in (
         (context.version, state.version, "version"),
         (context.tag, state.tag, "tag"),
-        (context.repository, state.repository, "repository"),
     ):
         if expected != actual:
             raise ReleaseError(
@@ -282,7 +280,6 @@ def ensure_release_state(
         schema_version=STATE_SCHEMA_VERSION,
         version=context.version,
         tag=context.tag,
-        repository=context.repository,
         source_commit=source_commit,
         status="preparing",
         started_at=now,
@@ -312,87 +309,6 @@ def prepare_release_notes(
     return context.notes_file
 
 
-def _gh_json(
-    runner: Runner,
-    command: Sequence[str | Path],
-    *,
-    check: bool = True,
-) -> dict | list | None:
-    result = runner.run(command, capture=True, check=check, mutating=False)
-    if result.returncode != 0:
-        return None
-    try:
-        return json.loads(result.stdout or "null")
-    except json.JSONDecodeError as exc:
-        raise ReleaseError(f"GitHub CLI returned invalid JSON for {command[1]}") from exc
-
-
-def require_gh(runner: Runner) -> None:
-    if shutil.which("gh") is None and not runner.dry_run:
-        raise ReleaseError("GitHub CLI is required: https://cli.github.com/")
-    if runner.dry_run:
-        return
-    result = runner.run(
-        ["gh", "auth", "status", "--hostname", "github.com"],
-        capture=True,
-        check=False,
-        mutating=False,
-    )
-    if result.returncode != 0:
-        raise ReleaseError(
-            "GitHub CLI is not authenticated. Run `gh auth login --hostname github.com` "
-            "before starting or uploading a release."
-        )
-
-
-def release_info(
-    context: ReleaseContext,
-    runner: Runner,
-) -> dict | None:
-    command = [
-        "gh",
-        "release",
-        "view",
-        context.tag,
-        "--repo",
-        context.repository,
-        "--json",
-        "tagName,name,isDraft,isPrerelease,url,assets,targetCommitish",
-    ]
-    result = runner.run(
-        command,
-        capture=True,
-        check=False,
-        mutating=False,
-    )
-    if result.returncode != 0:
-        detail = (result.stderr or "").strip()
-        normalized = detail.lower()
-        if not detail or "release not found" in normalized or "http 404" in normalized:
-            return None
-        raise ReleaseError(
-            f"Could not inspect {context.tag} in {context.repository}: {detail}"
-        )
-    try:
-        payload = json.loads(result.stdout or "null")
-    except json.JSONDecodeError as exc:
-        raise ReleaseError("GitHub CLI returned invalid release JSON") from exc
-    return payload if isinstance(payload, dict) else None
-
-
-def ensure_remote_draft(context: ReleaseContext, runner: Runner) -> dict:
-    info = release_info(context, runner)
-    if info is None:
-        raise ReleaseError(
-            f"No {context.tag} draft exists in {context.repository}; run `start` first"
-        )
-    if not info.get("isDraft"):
-        raise ReleaseError(f"{context.tag} is already published; refusing to replace it")
-    if not info.get("isPrerelease"):
-        raise ReleaseError(f"{context.tag} draft must remain marked as a pre-release")
-    return info
-
-
 def run_release_tests(runner: Runner) -> None:
     runner.run(
         [
@@ -410,6 +326,7 @@ def start_release(
     *,
     skip_tests: bool,
 ) -> ReleaseState:
+    """Open a release on the tagged main checkout: gate it, record it, render notes."""
     source_commit = validate_source_checkout(
         context,
         runner,
@@ -419,59 +336,13 @@ def start_release(
     )
     if not skip_tests:
         run_release_tests(runner)
-    require_gh(runner)
     state = ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
-    notes = prepare_release_notes(
+    prepare_release_notes(
         context, source_commit, persist=not runner.dry_run
     )
-    title = f"CURRENT TESTER BUILD — CartoVox {context.tag}"
-    info = release_info(context, runner) if not runner.dry_run else None
-    if info is not None:
-        if not info.get("isDraft"):
-            raise ReleaseError(f"{context.tag} is already published")
-        runner.run(
-            [
-                "gh",
-                "release",
-                "edit",
-                context.tag,
-                "--repo",
-                context.repository,
-                "--title",
-                title,
-                "--notes-file",
-                notes,
-                "--draft",
-                "--prerelease",
-            ],
-            mutating=True,
-        )
-    else:
-        runner.run(
-            [
-                "gh",
-                "release",
-                "create",
-                context.tag,
-                "--repo",
-                context.repository,
-                "--target",
-                "main",
-                "--title",
-                title,
-                "--notes-file",
-                notes,
-                "--draft",
-                "--prerelease",
-            ],
-            mutating=True,
-        )
-    if not runner.dry_run:
-        info = ensure_remote_draft(context, runner)
-        state.release_url = str(info.get("url") or "")
-    state.status = "draft"
+    state.status = "started"
     if not runner.dry_run:
         write_release_state(context, state)
     return state
@@ -557,39 +428,12 @@ def current_platform_asset_names(
     raise ReleaseError(f"Unsupported release platform: {system}")
 
 
-def upload_assets(
-    context: ReleaseContext,
-    runner: Runner,
-    paths: Iterable[Path],
-) -> None:
-    require_gh(runner)
-    if not runner.dry_run:
-        ensure_remote_draft(context, runner)
-    assets = [Path(path) for path in paths]
-    if not assets:
-        raise ReleaseError("No staged assets are available to upload")
-    runner.run(
-        [
-            "gh",
-            "release",
-            "upload",
-            context.tag,
-            *assets,
-            "--repo",
-            context.repository,
-            "--clobber",
-        ],
-        mutating=True,
-    )
-
-
 def build_current_platform(
     context: ReleaseContext,
     runner: Runner,
     *,
     portable: bool,
     skip_freeze: bool,
-    upload: bool,
 ) -> list[Path]:
     source_commit = validate_source_checkout(
         context,
@@ -631,10 +475,7 @@ def build_current_platform(
             ],
             mutating=False,
         )
-    staged = stage_assets(context, built, replace=True)
-    if upload:
-        upload_assets(context, runner, staged)
-    return staged
+    return stage_assets(context, built, replace=True)
 
 
 def staged_installer_assets(context: ReleaseContext) -> list[Path]:
@@ -646,71 +487,6 @@ def staged_installer_assets(context: ReleaseContext) -> list[Path]:
         for path in context.asset_dir.iterdir()
         if path.name in allowed and path.is_file() and not path.is_symlink()
     )
-
-
-def remote_asset_digests(info: dict) -> dict[str, str]:
-    digests: dict[str, str] = {}
-    for asset in info.get("assets") or []:
-        name = str(asset.get("name") or "")
-        digest = str(asset.get("digest") or "")
-        if digest.startswith("sha256:"):
-            digest = digest.removeprefix("sha256:")
-        if name and digest:
-            digests[name] = digest
-    return digests
-
-
-def verify_remote_assets(
-    info: dict,
-    local_paths: Iterable[Path],
-    *,
-    expected_names: set[str],
-) -> None:
-    local = {Path(path).name: file_sha256(Path(path)) for path in local_paths}
-    actual_names = {str(asset.get("name") or "") for asset in info.get("assets") or []}
-    actual_names.discard("")
-    if actual_names != expected_names:
-        missing = sorted(expected_names - actual_names)
-        unexpected = sorted(actual_names - expected_names)
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unexpected:
-            details.append("unexpected: " + ", ".join(unexpected))
-        raise ReleaseError("Remote release asset matrix failed (" + "; ".join(details) + ")")
-    digests = remote_asset_digests(info)
-    missing_digests = sorted(expected_names - set(digests))
-    if missing_digests:
-        raise ReleaseError(
-            "GitHub did not report SHA-256 digests for: " + ", ".join(missing_digests)
-        )
-    for name in sorted(expected_names):
-        if name not in local:
-            raise ReleaseError(f"Local verification copy is missing: {name}")
-        if local[name] != digests[name]:
-            raise ReleaseError(f"GitHub SHA-256 mismatch: {name}")
-
-
-def _version_tuple(tag: str) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.([0-9]+)", tag)
-    if not match:
-        return None
-    return tuple(int(part) for part in match.groups())
-
-
-def previous_release_tag(current_tag: str, releases: Iterable[dict]) -> str | None:
-    current = _version_tuple(current_tag)
-    if current is None:
-        raise ReleaseError(f"Invalid current release tag: {current_tag}")
-    candidates: list[tuple[tuple[int, int, int], str]] = []
-    for release in releases:
-        if release.get("isDraft"):
-            continue
-        tag = str(release.get("tagName") or "")
-        version = _version_tuple(tag)
-        if version is not None and version < current:
-            candidates.append((version, tag))
-    return max(candidates)[1] if candidates else None
 
 
 def require_candidate_certificate(context: ReleaseContext) -> dict:
@@ -726,13 +502,16 @@ def require_candidate_certificate(context: ReleaseContext) -> dict:
     return manifest
 
 
-def finalize_release(
+def write_release_checksums(
     context: ReleaseContext,
     runner: Runner,
-    *,
-    previous_tag: str | None,
-    supersede_previous: bool,
-) -> dict:
+) -> Path:
+    """Write and verify SHA256SUMS.txt over the four staged installers.
+
+    The manifest is what testers check a download against, so it is written
+    only for a certified candidate whose four installers are all staged, and
+    read back against the files before anything is announced.
+    """
     source_commit = validate_source_checkout(
         context,
         runner,
@@ -744,179 +523,40 @@ def finalize_release(
     state = ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
-    notes = prepare_release_notes(
-        context, source_commit, persist=not runner.dry_run
-    )
-    require_gh(runner)
-    draft = ensure_remote_draft(context, runner) if not runner.dry_run else None
-    expected_installers = expected_asset_names(context.version)
-    if draft is not None:
-        remote_names = {
-            str(asset.get("name") or "") for asset in draft.get("assets") or []
-        }
-        remote_names.discard("")
-        allowed_before_manifest = expected_installers | {MANIFEST_NAME}
-        if not expected_installers.issubset(remote_names):
-            missing = sorted(expected_installers - remote_names)
-            raise ReleaseError(
-                "The draft is missing installers: " + ", ".join(missing)
-            )
-        unexpected = sorted(remote_names - allowed_before_manifest)
-        if unexpected:
-            raise ReleaseError(
-                "The draft contains unexpected assets: " + ", ".join(unexpected)
-            )
-
+    installers = staged_installer_assets(context)
+    try:
+        require_matrix(installers, version=context.version, portable=True)
+    except RuntimeError as exc:
+        raise ReleaseError(str(exc)) from exc
+    manifest = context.asset_dir / MANIFEST_NAME
     if runner.dry_run:
-        print("Would download and verify the four draft installers")
-        print("Would upload SHA256SUMS.txt and publish", context.tag)
-        return draft or {}
-
-    if context.download_dir.exists():
-        shutil.rmtree(context.download_dir)
-    context.download_dir.mkdir(parents=True)
-    runner.run(
-        [
-            "gh",
-            "release",
-            "download",
-            context.tag,
-            "--repo",
-            context.repository,
-            "--pattern",
-            "CartoVox-*",
-            "--dir",
-            context.download_dir,
-            "--clobber",
-        ],
-        mutating=True,
-    )
-    installers = release_assets(context.download_dir, version=context.version)
-    require_matrix(installers, version=context.version, portable=True)
-    manifest = write_manifest(context.download_dir, installers)
-    verify_manifest(context.download_dir, installers)
-
-    draft = ensure_remote_draft(context, runner)
-    verify_remote_assets(
-        draft,
-        installers,
-        expected_names=expected_installers,
-    )
-    upload_assets(context, runner, [manifest])
-    complete_assets = [*installers, manifest]
-    complete_names = expected_installers | {MANIFEST_NAME}
-    complete = ensure_remote_draft(context, runner)
-    verify_remote_assets(complete, complete_assets, expected_names=complete_names)
-
-    title = f"CURRENT TESTER BUILD — CartoVox {context.tag}"
-    runner.run(
-        [
-            "gh",
-            "release",
-            "edit",
-            context.tag,
-            "--repo",
-            context.repository,
-            "--draft=false",
-            "--prerelease",
-            "--title",
-            title,
-            "--notes-file",
-            notes,
-        ],
-        mutating=True,
-    )
-    published = release_info(context, runner)
-    if published is None or published.get("isDraft"):
-        raise ReleaseError("GitHub did not publish the release")
-    if not published.get("isPrerelease"):
-        raise ReleaseError("Published release lost its pre-release label")
-    verify_remote_assets(
-        published,
-        complete_assets,
-        expected_names=complete_names,
-    )
-
-    if supersede_previous:
-        resolved_previous = previous_tag
-        if not resolved_previous:
-            payload = _gh_json(
-                runner,
-                [
-                    "gh",
-                    "release",
-                    "list",
-                    "--repo",
-                    context.repository,
-                    "--limit",
-                    "100",
-                    "--json",
-                    "tagName,name,isDraft,publishedAt",
-                ],
-            )
-            resolved_previous = previous_release_tag(
-                context.tag, payload if isinstance(payload, list) else []
-            )
-        if resolved_previous:
-            runner.run(
-                [
-                    "gh",
-                    "release",
-                    "edit",
-                    resolved_previous,
-                    "--repo",
-                    context.repository,
-                    "--title",
-                    f"SUPERSEDED — CartoVox {resolved_previous}",
-                ],
-                mutating=True,
-            )
-
-    context.asset_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(manifest, context.asset_dir / MANIFEST_NAME)
-    state.status = "published"
-    state.release_url = str(published.get("url") or "")
+        print("Would write and verify", manifest)
+        return manifest
+    prepare_release_notes(context, source_commit, persist=True)
+    manifest = write_manifest(context.asset_dir, installers)
+    try:
+        verify_manifest(context.asset_dir, installers)
+    except RuntimeError as exc:
+        raise ReleaseError(str(exc)) from exc
+    state.status = "ready-to-share"
     write_release_state(context, state)
-    return published
+    return manifest
 
 
 def print_status(context: ReleaseContext, runner: Runner) -> None:
     state = load_release_state(context)
     print(f"CartoVox {context.version} ({context.tag})")
-    print(f"Repository: {context.repository}")
     print(f"Local state: {state.status if state else 'not started'}")
     local_names = {path.name for path in staged_installer_assets(context)}
     for name in sorted(expected_asset_names(context.version)):
         print(f"  {'ready' if name in local_names else 'missing':7} {name}")
-    if runner.dry_run:
-        return
-    if shutil.which("gh") is None:
-        print("Remote release: unavailable (GitHub CLI is not installed)")
-        return
-    try:
-        require_gh(runner)
-        info = release_info(context, runner)
-    except ReleaseError as exc:
-        print(f"Remote release: unavailable ({exc})")
-        return
-    if info is None:
-        print("Remote release: absent")
-        return
-    remote_names = sorted(str(asset.get("name") or "") for asset in info.get("assets") or [])
-    print(
-        "Remote release:",
-        "draft" if info.get("isDraft") else "published",
-        str(info.get("url") or ""),
-    )
-    for name in remote_names:
-        if name:
-            print("  uploaded", name)
+    manifest = context.asset_dir / MANIFEST_NAME
+    print(f"  {'ready' if manifest.is_file() else 'missing':7} {MANIFEST_NAME}")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release-version", default=APP_VERSION)
-    parser.add_argument("--repo", default=PUBLIC_RELEASE_REPOSITORY)
     parser.add_argument("--dry-run", action="store_true")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -924,21 +564,19 @@ def build_parser() -> argparse.ArgumentParser:
     preflight.add_argument("--require-main", action="store_true")
     preflight.add_argument("--require-synced", action="store_true")
 
-    start = subparsers.add_parser("start", help="test and create or refresh a draft")
+    start = subparsers.add_parser(
+        "start", help="gate the tagged main checkout and open the local release")
     start.add_argument("--skip-tests", action="store_true")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")
     build.add_argument("--portable", action="store_true")
     build.add_argument("--skip-freeze", action="store_true")
-    build.add_argument("--upload", action="store_true")
 
     stage = subparsers.add_parser("stage", help="copy existing installers into the release")
     stage.add_argument("assets", nargs="+", type=Path)
     stage.add_argument("--replace", action="store_true")
-    stage.add_argument("--upload", action="store_true")
 
-    subparsers.add_parser("upload", help="upload every locally staged installer")
-    subparsers.add_parser("status", help="show local and GitHub release state")
+    subparsers.add_parser("status", help="show the local installer matrix")
 
     certify = subparsers.add_parser(
         "certify", help="account for every exact-candidate release gate"
@@ -948,17 +586,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="write the truthful partial manifest without returning failure",
     )
 
-    finalize = subparsers.add_parser(
-        "finalize", help="verify, checksum, publish, and supersede the prior release"
+    subparsers.add_parser(
+        "checksums",
+        help="write and verify SHA256SUMS.txt for a certified four-installer candidate",
     )
-    finalize.add_argument("--previous-tag")
-    finalize.add_argument("--no-supersede", action="store_true")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    context = release_context(args.release_version, args.repo)
+    context = release_context(args.release_version)
     runner = Runner(dry_run=args.dry_run)
     try:
         if args.command == "preflight":
@@ -977,14 +614,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 runner,
                 skip_tests=args.skip_tests,
             )
-            print(f"Release draft ready: {state.release_url or context.tag}")
+            print(f"Release {context.tag} started locally ({state.status}); "
+                  f"notes at {context.notes_file}")
         elif args.command == "build":
             staged = build_current_platform(
                 context,
                 runner,
                 portable=args.portable,
                 skip_freeze=args.skip_freeze,
-                upload=args.upload,
             )
             for path in staged:
                 print("Staged:", path)
@@ -1011,22 +648,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.assets,
                     replace=args.replace,
                 )
-            if args.upload:
-                upload_assets(context, runner, staged or args.assets)
             for path in staged:
                 print("Staged:", path)
-        elif args.command == "upload":
-            commit = validate_source_checkout(
-                context,
-                runner,
-                require_main=False,
-                require_head_at_tag=False,
-                require_synced=False,
-            )
-            ensure_release_state(
-                context, commit, persist=not runner.dry_run
-            )
-            upload_assets(context, runner, staged_installer_assets(context))
         elif args.command == "status":
             print_status(context, runner)
         elif args.command == "certify":
@@ -1040,14 +663,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Manifest:", output)
             if not manifest["complete"] and not args.allow_incomplete:
                 return 1
-        elif args.command == "finalize":
-            published = finalize_release(
-                context,
-                runner,
-                previous_tag=args.previous_tag,
-                supersede_previous=not args.no_supersede,
-            )
-            print("Published:", published.get("url") or context.tag)
+        elif args.command == "checksums":
+            manifest = write_release_checksums(context, runner)
+            print("Checksums:", manifest)
+            print("Share the four installers and this file on Discord.")
         else:  # pragma: no cover - argparse enforces the command choices.
             raise ReleaseError(f"Unsupported command: {args.command}")
     except (ReleaseError, subprocess.CalledProcessError) as exc:

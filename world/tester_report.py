@@ -68,7 +68,7 @@ SECTIONS: Tuple[Dict[str, Any], ...] = (
      "note": "What would be needed to rebuild this world."},
     {"id": "settings", "label": "Settings that differ from the defaults",
      "default": True,
-     "note": "Only the changed ones. A dump of all 313 fields is not evidence."},
+     "note": "Only the changed ones. A dump of every setting is not evidence."},
     {"id": "cell", "label": "Measurements at the reported place", "default": True,
      "note": "The saved numbers for that cell — elevation, climate, hydrology."},
     {"id": "health", "label": "Health findings near the reported place",
@@ -282,8 +282,8 @@ def quality_tier(manifest: Mapping[str, Any],
 def changed_settings(resolved: Mapping[str, Any]) -> Dict[str, Any]:
     """Only the settings this world does not share with a default one.
 
-    Three hundred and thirteen fields is a dump, not evidence. The handful that
-    differ are the ones that could explain what the tester is looking at.
+    Every setting at once is a dump, not evidence. The handful that differ
+    are the ones that could explain what the tester is looking at.
     """
     from .config import CONFIG
     import dataclasses

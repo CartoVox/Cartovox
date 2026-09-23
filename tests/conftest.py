@@ -67,9 +67,32 @@ def playwright_browser():
 REAL_LIBRARY = _os.path.realpath(str(_Path(__file__).resolve().parents[1] / "worlds"))
 
 
+def _real_library_roots() -> tuple[str, ...]:
+    """Every folder a test must never write into or delete from.
+
+    A source checkout keeps its library beside the code: worlds, scenes and the
+    shared structure, artwork and style libraries all sit at the repository
+    root. An installed copy keeps them in the per-user data folder, which a
+    test run on a developer's machine can equally reach.
+    """
+    from world.paths import LIBRARY_FOLDERS, project_root, user_data_root
+    roots = []
+    for base in (project_root(), user_data_root()):
+        roots.extend(_os.path.realpath(str(_Path(base) / name))
+                     for name in LIBRARY_FOLDERS)
+    return tuple(dict.fromkeys(roots))
+
+
+REAL_LIBRARY_ROOTS = _real_library_roots()
+
+
 def _under_real_library(path) -> bool:
-    real = _os.path.realpath(str(path))
-    return real == REAL_LIBRARY or real.startswith(REAL_LIBRARY + _os.sep)
+    try:
+        real = _os.path.realpath(_os.fspath(path))
+    except TypeError:
+        return False
+    return any(real == root or real.startswith(root + _os.sep)
+               for root in REAL_LIBRARY_ROOTS)
 
 
 @_pytest.fixture(autouse=True)
@@ -111,6 +134,33 @@ def _no_writes_to_the_real_library(monkeypatch):
             refuse("manager.invalidate_search_index",
                    _os.path.join(root, search_index.INDEX_FILENAME))
         return real_invalidate(worlds_root)
+
+    # Deleting or moving out of the library is at least as destructive as
+    # writing into it: emptying the trash, a storage cleanup or a stray
+    # rmtree in a test would take an author's worlds with it.
+    import shutil as _shutil
+
+    def guard_removal(name, function, *path_arguments):
+        def guarded(*args, **kwargs):
+            # A name relative to an open directory (how rmtree removes the
+            # children of a folder it has already been allowed to remove)
+            # says nothing about the working directory; the call that opened
+            # that folder was checked.
+            if any(kwargs.get(key) is not None
+                   for key in ("dir_fd", "src_dir_fd", "dst_dir_fd")):
+                return function(*args, **kwargs)
+            for index in path_arguments:
+                if index < len(args) and _under_real_library(args[index]):
+                    refuse(name, args[index])
+            return function(*args, **kwargs)
+        return guarded
+
+    monkeypatch.setattr(_shutil, "rmtree", guard_removal("shutil.rmtree", _shutil.rmtree, 0))
+    monkeypatch.setattr(_shutil, "move", guard_removal("shutil.move", _shutil.move, 0))
+    for name in ("unlink", "remove", "rmdir"):
+        monkeypatch.setattr(_os, name, guard_removal(f"os.{name}", getattr(_os, name), 0))
+    for name in ("rename", "replace"):
+        monkeypatch.setattr(_os, name, guard_removal(f"os.{name}", getattr(_os, name), 0, 1))
 
     # Modules bind these names at import, so patch every binding that writes.
     monkeypatch.setattr(manager, "invalidate_search_index", guarded_invalidate)

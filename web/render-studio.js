@@ -480,12 +480,26 @@
         }
       }
 
+      /* A bundle takes seconds to minutes. The button used to stay live the
+         whole time, so a second press started a second render of the same
+         settings, or answered with a refusal that replaced the progress line
+         of the one already running. It is held from the press until the job
+         finishes, fails or the world changes. */
+      function bundleBusy(busy) {
+        const button = doc.getElementById?.('btn-render-bundle');
+        if (!button) return;
+        button.disabled = Boolean(busy);
+        if (busy) button.setAttribute?.('aria-busy', 'true');
+        else button.removeAttribute?.('aria-busy');
+      }
+
       async function startBundle(settingsOverride = null) {
         const progress = doc.getElementById?.('render-progress');
         const worldId = state.activeWorldId;
         if (!worldId || !progress) return;
         const version = ++renderVersion;
         progress.textContent = 'Starting…';
+        bundleBusy(true);
         try {
           const response = await request(
             `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
@@ -499,6 +513,7 @@
           pollJob(worldId);
           return data;
         } catch (error) {
+          bundleBusy(false);
           if (currentWorld(version, renderVersion, worldId)) {
             progress.textContent = error.message;
           }
@@ -520,6 +535,7 @@
         studio.polling = startInterval(async () => {
           if (!currentWorld(version, pollVersion, worldId)) {
             stopPolling();
+            bundleBusy(false);
             return;
           }
           try {
@@ -534,6 +550,7 @@
               return;
             }
             stopPolling();
+            bundleBusy(false);
             progress.textContent = job.status === 'completed'
               ? `${job.current_step}. Written to renders/${job.name} beside this world.`
               : (job.error || 'The render failed.');
@@ -545,6 +562,7 @@
           } catch (error) {
             if (!currentWorld(version, pollVersion, worldId)) return;
             stopPolling();
+            bundleBusy(false);
             progress.textContent = error.message;
           }
         }, 700);
@@ -616,6 +634,18 @@
             row.append(label, actions);
             host.appendChild(row);
           });
+          if (!renders.length) {
+            // An empty list used to be an empty box, which read the same as a
+            // list that had failed to load.
+            const empty = doc.createElement('div');
+            empty.className = 'empty-state';
+            const note = doc.createElement('p');
+            note.textContent = 'No render bundles for this world yet. '
+              + 'Create render bundle saves the current composition here, '
+              + 'with each layer as its own image.';
+            empty.appendChild(note);
+            host.appendChild(empty);
+          }
           return renders;
         } catch (error) {
           if (currentWorld(version, listVersion, worldId)) {

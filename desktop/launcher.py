@@ -19,20 +19,26 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from desktop.api import DesktopApi
+from desktop.api import DesktopApi, FEEDBACK_URL, _open_folder
 from desktop.beta_access import BetaLicenseManager, LicenseError, beta_gate_required
 from desktop.lifecycle import (
     AlreadyRunningError,
     DesktopSession,
     LOGGER_NAME,
+    WORKER_ENV,
     is_worker_process,
     run_server_worker,
+    worker_command,
 )
 from desktop.legal import UNAVAILABLE as EULA_UNAVAILABLE, read_document
-from desktop.version import EULA_EFFECTIVE_DATE, EULA_VERSION
+from desktop.version import APP_VERSION, EULA_EFFECTIVE_DATE, EULA_VERSION
 
 
 APP_TITLE = "CartoVox"
+#: What ``main`` returns when the author pressed Try again on the startup
+#: problem page. The process relaunches itself only after ``main`` has
+#: stopped its session and released the single-instance lock.
+RELAUNCH_EXIT_CODE = 75
 
 
 def _eula_text() -> str:
@@ -86,23 +92,184 @@ def _webview_start_options() -> dict:
 
 
 def _error_html(message: str, log_path: Optional[Path]) -> str:
+    """The page shown when CartoVox cannot start, with a way forward from it.
+
+    It used to show the message and a log path and nothing else, so the only
+    way on was to find the log by hand and start the app again. The buttons
+    call the small bridge in ``_StartupProblemApi``; each one says what it did.
+    """
     safe_message = html.escape(message)
     log_note = ""
+    log_button = ""
     if log_path is not None:
         log_note = (
             "<p class='path'>Diagnostic log:<br>"
             f"<code>{html.escape(str(log_path))}</code></p>"
         )
+        log_button = ("<button type='button' data-action='open_log_folder' disabled>"
+                      "Open log folder</button>")
     return f"""<!doctype html>
 <html><head><meta charset='utf-8'><style>
 body {{ background:#111317; color:#e9e4da; font:16px system-ui,sans-serif;
        margin:0; min-height:100vh; display:grid; place-items:center; }}
-main {{ max-width:540px; padding:42px; }}
+main {{ max-width:560px; padding:36px 42px; }}
 h1 {{ font:600 28px Georgia,serif; color:#e9c46a; }}
 p {{ line-height:1.55; color:#b7bdc9; }}
 .path {{ font-size:13px; }} code {{ overflow-wrap:anywhere; color:#d7dae0; }}
+.actions {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }}
+button {{ font:14px system-ui,sans-serif; color:#111317; background:#e9c46a;
+         border:0; padding:8px 14px; cursor:pointer; }}
+button + button {{ background:#2a2e36; color:#e9e4da; }}
+button:disabled {{ opacity:.5; cursor:default; }}
+button:focus-visible {{ outline:2px solid #e9c46a; outline-offset:2px; }}
+#status {{ min-height:1.5em; font-size:14px; }}
 </style></head><body><main><h1>CartoVox could not open</h1>
-<p>{safe_message}</p>{log_note}</main></body></html>"""
+<p id='message'>{safe_message}</p>{log_note}
+<div class='actions'>
+<button type='button' data-action='try_again' disabled>Try again</button>
+<button type='button' data-action='copy_details' disabled>Copy details</button>
+{log_button}
+<button type='button' data-action='open_support' disabled>Ask on Discord</button>
+</div>
+<p id='status' role='status' aria-live='polite'></p>
+</main><script>
+(function () {{
+  var status = document.getElementById('status');
+  var buttons = document.querySelectorAll('button[data-action]');
+  function selectDetails() {{
+    var range = document.createRange();
+    var message = document.getElementById('message');
+    range.setStartBefore(message);
+    range.setEndAfter(document.querySelector('.path') || message);
+    var selection = window.getSelection();
+    selection.removeAllRanges(); selection.addRange(range);
+  }}
+  function ready() {{
+    for (var i = 0; i < buttons.length; i++) {{
+      buttons[i].disabled = false;
+      buttons[i].addEventListener('click', function (event) {{
+        var action = event.currentTarget.getAttribute('data-action');
+        status.textContent = action === 'try_again' ? 'Starting CartoVox again…' : '';
+        window.pywebview.api[action]().then(function (result) {{
+          if (result && result.ok) {{
+            status.textContent = result.message || '';
+          }} else {{
+            if (action === 'copy_details') selectDetails();
+            status.textContent = (result && result.error) || 'That did not work.';
+          }}
+        }});
+      }});
+    }}
+  }}
+  if (window.pywebview && window.pywebview.api) ready();
+  else window.addEventListener('pywebviewready', ready);
+}})();
+</script></body></html>"""
+
+
+def _set_clipboard_text(text: str) -> None:
+    """Put text on the system clipboard using only what each OS ships."""
+    if os.name == "nt":
+        commands = [(["clip"], text.encode("utf-16"))]
+    elif sys.platform == "darwin":
+        commands = [(["pbcopy"], text.encode("utf-8"))]
+    else:
+        data = text.encode("utf-8")
+        commands = [(["wl-copy"], data),
+                    (["xclip", "-selection", "clipboard"], data),
+                    (["xsel", "--clipboard", "--input"], data)]
+    for command, data in commands:
+        try:
+            result = subprocess.run(
+                command, input=data, capture_output=True, timeout=5, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0:
+            return
+    raise OSError("No clipboard is available; the details are selected, "
+                  "so copy them with Ctrl+C or Cmd+C.")
+
+
+class _StartupProblemApi:
+    """The four things the startup problem page can ask for, and nothing else."""
+
+    def __init__(self, message: str, log_path: Optional[Path], *,
+                 clipboard=None, folder_opener=None, url_opener=None,
+                 close=None):
+        import platform
+        self.relaunch = False
+        self._log_path = log_path
+        self._details = "\n".join(filter(None, (
+            f"{APP_TITLE} {APP_VERSION} could not open.",
+            message,
+            f"Diagnostic log: {log_path}" if log_path is not None else "",
+            f"System: {platform.platform()}",
+        )))
+        self._clipboard = clipboard or _set_clipboard_text
+        self._folder_opener = folder_opener or _open_folder
+        if url_opener is None:
+            import webbrowser
+            url_opener = webbrowser.open
+        self._url_opener = url_opener
+        self._close = close or _close_startup_window
+
+    def copy_details(self) -> dict:
+        try:
+            self._clipboard(self._details)
+            return {"ok": True, "message": "Copied. Paste it into a message on Discord."}
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def open_log_folder(self) -> dict:
+        if self._log_path is None:
+            return {"ok": False, "error": "There is no log for this problem."}
+        try:
+            folder = Path(self._log_path).parent
+            folder.mkdir(parents=True, exist_ok=True)
+            self._folder_opener(folder)
+            return {"ok": True, "message": f"Opened {folder}."}
+        except OSError as exc:
+            return {"ok": False, "error": f"Could not open the log folder: {exc}"}
+
+    def open_support(self) -> dict:
+        try:
+            if not self._url_opener(FEEDBACK_URL):
+                raise OSError("the browser did not open")
+            return {"ok": True, "message": "Opened the CartoVox Discord in your browser."}
+        except OSError as exc:
+            return {"ok": False, "error": f"Could not open Discord ({exc}): {FEEDBACK_URL}"}
+
+    def try_again(self) -> dict:
+        self.relaunch = True
+        self._close()
+        return {"ok": True}
+
+
+def _close_startup_window() -> None:
+    import webview
+    for window in list(getattr(webview, "windows", ())):
+        window.destroy()
+
+
+def _relaunch_command() -> list[str]:
+    """This program again, as a window rather than as a server worker."""
+    return worker_command()
+
+
+def _relaunch() -> None:
+    env = {key: value for key, value in os.environ.items() if key != WORKER_ENV}
+    kwargs: dict = {"env": env, "close_fds": True}
+    if getattr(sys, "frozen", False):
+        kwargs["cwd"] = None
+    else:
+        kwargs["cwd"] = str(Path(__file__).resolve().parents[1])
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "DETACHED_PROCESS", 0)
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen(_relaunch_command(), **kwargs)
 
 
 MAX_CLIPBOARD_CHARS = 64 * 1024
@@ -518,17 +685,19 @@ def _show_error(message: str, log_path: Optional[Path] = None) -> int:
     except ImportError:
         return 2
 
+    api = _StartupProblemApi(message, log_path)
     webview.create_window(
         f"{APP_TITLE} — Startup problem",
         html=_error_html(message, log_path),
-        width=660,
-        height=390,
-        min_size=(520, 320),
+        js_api=api,
+        width=680,
+        height=440,
+        min_size=(520, 360),
         background_color="#111317",
         text_select=True,
     )
     webview.start(private_mode=True, **_webview_start_options())
-    return 1
+    return RELAUNCH_EXIT_CODE if api.relaunch else 1
 
 
 def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
@@ -701,5 +870,14 @@ def main() -> int:
         atexit.unregister(session.stop)
 
 
+def run() -> int:
+    """``main``, then the relaunch Try again asked for, once ``main`` has let go."""
+    code = main()
+    if code == RELAUNCH_EXIT_CODE:
+        _relaunch()
+        return 0
+    return code
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())

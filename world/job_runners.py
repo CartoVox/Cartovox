@@ -12,6 +12,7 @@ from collections.abc import Callable, Mapping
 import dataclasses
 from dataclasses import dataclass, field
 import os
+import tempfile
 import time
 from typing import Any
 
@@ -535,29 +536,68 @@ class ErosionAcceptSpec:
 
 
 def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
+    """Rebuild a world with accepted erosion settings, or leave it as it was.
+
+    The re-simulation reads its settings from ``world_config.json``, so the new
+    erosion values have to be written there first. Until the rebuild commits,
+    the saved world is still the old one, so a cancel or a failure before that
+    point puts the previous settings back: otherwise the next edit would
+    quietly rebuild with erosion values the author never saw applied.
+    """
     from .override import resimulate_with_overrides
 
     world_dir = spec.world_dir
+    config_path = os.path.join(world_dir, "world_config.json")
     started = time.time()
     try:
-        atomic_write_json(
-            os.path.join(world_dir, "world_config.json"),
-            dict(spec.updated_config))
+        with open(config_path, "rb") as handle_in:
+            previous_config = handle_in.read()
+    except OSError:
+        previous_config = None
+    _set_project_status(world_dir, "editing")
+    committed = False
+
+    def _commit() -> None:
+        nonlocal committed
+        committed = True
+        handle.protect(
+            "Writing the updated world; cancellation is no longer "
+            "offered so the maps and the archive cannot disagree.")
+
+    def _put_back_previous_settings() -> None:
+        if committed or previous_config is None:
+            return
+        fd, temporary = tempfile.mkstemp(prefix=".erosion-", dir=world_dir)
+        with os.fdopen(fd, "wb") as out:
+            out.write(previous_config)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, config_path)
+
+    try:
+        atomic_write_json(config_path, dict(spec.updated_config))
         resimulate_with_overrides(
             spec.world_id, spec.seed, spec.preset, {},
             log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel)
+            cancel_callback=handle.cancel, commit_callback=_commit)
         record_revision(
             world_dir, kind="erosion", label=spec.label,
             resolved_config=_saved_config(world_dir),
             brief=(load_manifest(world_dir) or {}).get("brief"),
             extra={"erosion_settings": dict(spec.settings)})
+        _set_project_status(world_dir, "completed")
         handle.complete(f"Finished in {time.time() - started:.1f}s",
                         eta=None, clear_atlas_phase=False)
     except GenerationCancelled as exc:
+        _put_back_previous_settings()
+        _set_project_status(world_dir, "completed")
         handle.cancelled(exc, "Erosion run cancelled",
-                         "[cancelled] Erosion run stopped at a safe boundary.")
+                         "[cancelled] Erosion run stopped at a safe boundary; "
+                         "the previous erosion settings are back in place.")
     except Exception as exc:
+        _put_back_previous_settings()
+        _set_project_status(
+            world_dir, "incomplete" if committed else "completed")
         handle.fail(exc)
 
 

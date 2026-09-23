@@ -528,3 +528,58 @@ def test_stage_progress_inside_a_plate_keeps_the_plate_clock():
     assert seen["after_stage"] == seen["started"]
     assert seen["active"] == 1
     assert len(seen["times"]) == 1 and seen["times"][0] >= 0.05
+
+
+def _erosion_spec(world):
+    return job_runners.ErosionAcceptSpec(
+        world_id="world_erode", world_dir=str(world), seed=5, preset="balanced",
+        label="Erosion: deeper valleys", settings={"erosion_passes": 4},
+        updated_config={"seed": 5, "erosion_passes": 4})
+
+
+def test_an_erosion_rebuild_that_never_commits_puts_the_previous_settings_back(
+        tmp_path):
+    _root, world = _resimulate_world(tmp_path, "world_erode")
+    previous = b'{"seed": 5, "erosion_passes": 2}'
+    (world / "world_config.json").write_bytes(previous)
+    seen = []
+
+    def fail_early(*_args, **_kwargs):
+        seen.append((load_manifest(str(world))["project_status"],
+                     json.loads((world / "world_config.json").read_text())["erosion_passes"]))
+        raise RuntimeError("stage blew up before writing anything")
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", fail_early):
+        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+    # The rebuild saw the new settings and an editing world ...
+    assert seen == [("editing", 4)]
+    # ... and because it never wrote the world, the old settings are back.
+    assert (world / "world_config.json").read_bytes() == previous
+    assert load_manifest(str(world))["project_status"] == "completed"
+    assert handle.failed is not None
+
+    def cancelled(*_args, **_kwargs):
+        raise GenerationCancelled("cancelled at a safe boundary")
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", cancelled):
+        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+    assert (world / "world_config.json").read_bytes() == previous
+
+
+def test_an_erosion_rebuild_that_commits_keeps_its_settings(tmp_path):
+    _root, world = _resimulate_world(tmp_path, "world_erode")
+    (world / "world_config.json").write_bytes(b'{"seed": 5, "erosion_passes": 2}')
+
+    def fail_after_commit(*_args, **kwargs):
+        kwargs["commit_callback"]()
+        raise RuntimeError("the maps never finished")
+
+    handle = _StubHandle()
+    with patch("world.override.resimulate_with_overrides", fail_after_commit):
+        job_runners.run_erosion_accept(handle, _erosion_spec(world))
+    # The archive now holds fields built with the new settings, so the new
+    # settings stay beside them, and the world says it is incomplete.
+    assert json.loads((world / "world_config.json").read_text())["erosion_passes"] == 4
+    assert load_manifest(str(world))["project_status"] == "incomplete"

@@ -1,0 +1,89 @@
+"""Revisions are whole or absent, and a restore is whole or refused."""
+import json
+import os
+
+import pytest
+
+from world import manifest as mf
+
+
+def _world(tmp_path):
+    world = tmp_path / "world"
+    world.mkdir()
+    (world / "world_config.json").write_text('{"seed": 1}', encoding="utf-8")
+    (world / "overrides.json").write_text('{"elevation_nudges": []}', encoding="utf-8")
+    (world / "world_summary.json").write_text('{"names": {}}', encoding="utf-8")
+    return world
+
+
+def test_a_revision_folder_the_manifest_never_recorded_does_not_wedge_the_next(tmp_path):
+    world = _world(tmp_path)
+    first = mf.record_revision(str(world), kind="generation")
+    # A crash after the snapshot was published but before the manifest named
+    # it leaves r0002 on disk. Every later revision used to fail on that name.
+    orphan = world / "revisions" / "r0002"
+    orphan.mkdir()
+    (orphan / "overrides.json").write_text("{}", encoding="utf-8")
+    second = mf.record_revision(str(world), kind="sculpt")
+    assert (first["id"], second["id"]) == ("r0001", "r0003")
+    assert orphan.exists(), "the orphan is left as evidence, not removed"
+    assert mf.load_manifest(str(world))["active_revision"] == "r0003"
+
+
+def test_a_failed_snapshot_leaves_no_revision_behind(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    mf.record_revision(str(world), kind="generation")
+
+    def short_copy(source, target):
+        with open(target, "wb") as handle:
+            handle.write(b"{")
+        raise OSError(f"Revision copy of {os.path.basename(source)} is incomplete")
+
+    monkeypatch.setattr(mf, "_copy_verified", short_copy)
+    with pytest.raises(OSError, match="incomplete"):
+        mf.record_revision(str(world), kind="sculpt")
+    assert sorted(os.listdir(world / "revisions")) == ["r0001"]
+    assert [row["id"] for row in mf.load_manifest(str(world))["revisions"]] == ["r0001"]
+
+
+def test_every_snapshot_file_is_synced_digested_and_kept_out_of_the_manifest(tmp_path):
+    world = _world(tmp_path)
+    record = mf.record_revision(str(world), kind="generation")
+    sidecar = json.loads((world / "revisions" / "r0001" / "revision.json").read_text())
+    assert set(sidecar["file_digests"]) == set(record["files"])
+    assert sidecar["file_digests"]["overrides.json"] == mf._file_digest(
+        str(world / "overrides.json"))
+    manifest = mf.load_manifest(str(world))
+    assert "file_digests" not in manifest["revisions"][0], "the manifest stays small"
+
+
+def test_a_snapshot_with_a_missing_or_changed_file_restores_nothing(tmp_path):
+    world = _world(tmp_path)
+    mf.record_revision(str(world), kind="generation")
+    (world / "overrides.json").write_text('{"elevation_nudges": [1]}', encoding="utf-8")
+    mf.record_revision(str(world), kind="sculpt")
+    current = (world / "overrides.json").read_bytes()
+
+    snapshot = world / "revisions" / "r0001"
+    (snapshot / "world_summary.json").unlink()
+    with pytest.raises(ValueError, match=r"world_summary.json is missing\); nothing was restored"):
+        mf.restore_revision_files(str(world), "r0001")
+    assert (world / "overrides.json").read_bytes() == current
+    assert (world / "world_summary.json").exists()
+
+    (snapshot / "world_summary.json").write_text('{"names": {}}', encoding="utf-8")
+    (snapshot / "overrides.json").write_text('{"tampered": true}', encoding="utf-8")
+    with pytest.raises(ValueError, match="overrides.json has changed"):
+        mf.restore_revision_files(str(world), "r0001")
+    assert (world / "overrides.json").read_bytes() == current
+
+
+def test_an_intact_snapshot_still_restores_exactly(tmp_path):
+    world = _world(tmp_path)
+    mf.record_revision(str(world), kind="generation")
+    original = (world / "overrides.json").read_bytes()
+    (world / "overrides.json").write_text('{"elevation_nudges": [1]}', encoding="utf-8")
+    mf.record_revision(str(world), kind="sculpt")
+    restored = mf.restore_revision_files(str(world), "r0001")
+    assert "overrides.json" in restored["files"]
+    assert (world / "overrides.json").read_bytes() == original

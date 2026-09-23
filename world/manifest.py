@@ -17,8 +17,10 @@ import json
 import math
 import os
 import re
+import hashlib
 import shutil
 import tempfile
+import threading
 import time
 import uuid
 from typing import Any, Dict, Iterable, Optional
@@ -280,69 +282,139 @@ def ensure_manifest(world_dir: str, *, world_id: Optional[str] = None,
     return data
 
 
-def _next_revision_id(manifest: Dict[str, Any]) -> str:
+#: One revision at a time per process: the id is chosen, the snapshot is
+#: published and the manifest is updated as one step.
+_REVISION_LOCK = threading.RLock()
+
+
+def _next_revision_id(manifest: Dict[str, Any], world_dir: Optional[str] = None) -> str:
+    """The next free revision id, counting folders the manifest never recorded.
+
+    A snapshot folder published just before a crash, but never written into
+    the manifest, used to take the id the manifest offered next, and every
+    later revision then failed on it for good. Its id is simply skipped: the
+    folder is left where it is, as evidence.
+    """
     nums = []
     for rev in manifest.get("revisions", []):
         match = re.fullmatch(r"r(\d+)", str(rev.get("id", "")))
         if match:
             nums.append(int(match.group(1)))
+    if world_dir is not None:
+        folder = os.path.join(world_dir, REVISION_DIR)
+        if os.path.isdir(folder):
+            for name in os.listdir(folder):
+                match = re.fullmatch(r"r(\d+)", name)
+                if match:
+                    nums.append(int(match.group(1)))
     return f"r{(max(nums, default=0) + 1):04d}"
+
+
+def _copy_verified(source: str, target: str) -> str:
+    """Copy one file durably and return its SHA-256, or raise if it came up short."""
+    digest = hashlib.sha256()
+    expected = os.path.getsize(source)
+    written = 0
+    with open(source, "rb") as src, open(target, "wb") as dst:
+        while True:
+            chunk = src.read(1024 * 1024)
+            if not chunk:
+                break
+            dst.write(chunk)
+            digest.update(chunk)
+            written += len(chunk)
+        dst.flush()
+        os.fsync(dst.fileno())
+    if written != expected or os.path.getsize(target) != expected:
+        raise OSError(f"Revision copy of {os.path.basename(source)} is incomplete")
+    return digest.hexdigest()
+
+
+def _file_digest(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def record_revision(world_dir: str, *, kind: str, label: str = "",
                     resolved_config: Any = None, brief: Optional[Dict[str, Any]] = None,
                     extra: Optional[Dict[str, Any]] = None,
                     files: Iterable[str] = AUTHORITATIVE_FILES) -> Dict[str, Any]:
-    """Capture an immutable, replayable revision of the active world data."""
+    """Capture an immutable, replayable revision of the active world data.
+
+    The snapshot is assembled in a staging folder, each file copied, synced
+    and checked against its source's size, and its SHA-256 recorded; only the
+    finished folder is renamed into place, and only then does the manifest
+    name it. A crash part-way leaves no folder that looks like a revision.
+    """
+    with _REVISION_LOCK:
+        return _record_revision(world_dir, kind=kind, label=label,
+                                resolved_config=resolved_config, brief=brief,
+                                extra=extra, files=files)
+
+
+def _record_revision(world_dir: str, *, kind: str, label: str,
+                     resolved_config: Any, brief: Optional[Dict[str, Any]],
+                     extra: Optional[Dict[str, Any]],
+                     files: Iterable[str]) -> Dict[str, Any]:
     manifest = ensure_manifest(world_dir, resolved_config=resolved_config,
                                brief=brief)
-    revision_id = _next_revision_id(manifest)
-    revision_dir = os.path.join(world_dir, REVISION_DIR, revision_id)
-    os.makedirs(revision_dir, exist_ok=False)
+    revision_id = _next_revision_id(manifest, world_dir)
+    revisions_root = os.path.join(world_dir, REVISION_DIR)
+    os.makedirs(revisions_root, exist_ok=True)
+    revision_dir = os.path.join(revisions_root, revision_id)
+    stage = tempfile.mkdtemp(prefix=".new-", dir=revisions_root)
+    os.chmod(stage, 0o755)  # mkdtemp is private; a revision folder is not
 
-    captured = []
-    for filename in files:
-        source = os.path.join(world_dir, filename)
-        if not os.path.isfile(source):
-            continue
-        target = os.path.join(revision_dir, filename)
-        with open(source, "rb") as src, open(target, "wb") as dst:
-            while True:
-                chunk = src.read(1024 * 1024)
-                if not chunk:
-                    break
-                dst.write(chunk)
-        captured.append(filename)
+    try:
+        captured = []
+        digests: Dict[str, str] = {}
+        for filename in files:
+            source = os.path.join(world_dir, filename)
+            if not os.path.isfile(source):
+                continue
+            digests[filename] = _copy_verified(
+                source, os.path.join(stage, filename))
+            captured.append(filename)
 
-    now = utc_timestamp()
-    record: Dict[str, Any] = {
-        "id": revision_id,
-        "parent": manifest.get("active_revision"),
-        "kind": kind,
-        "label": label or kind.replace("_", " ").title(),
-        "created_at": now,
-        "files": captured,
-    }
-    metadata = dict(extra or {})
-    health = read_json(os.path.join(world_dir, "simulation_health.json"), {}) or {}
-    if isinstance(health, dict) and isinstance(health.get("score"), (int, float)):
-        # A health report can remain current while the author edits lore or
-        # creates a checkpoint. Only simulation-producing revisions own its
-        # before/after delta and repair outcomes.
-        comparison = (health.get("comparison") or {}
-                      if kind in {"sculpt", "restore"} else {})
-        metadata["simulation_health"] = {
-            "score": int(health["score"]),
-            "status": health.get("status", "unknown"),
-            "counts": dict(health.get("counts") or {}),
-            "score_delta": comparison.get("score_delta"),
-            "resolved": len(comparison.get("resolved") or []),
-            "introduced": len(comparison.get("introduced") or []),
-            "attempted_repairs": list(comparison.get("attempted_repairs") or []),
+        now = utc_timestamp()
+        record: Dict[str, Any] = {
+            "id": revision_id,
+            "parent": manifest.get("active_revision"),
+            "kind": kind,
+            "label": label or kind.replace("_", " ").title(),
+            "created_at": now,
+            "files": captured,
         }
-    if metadata:
-        record["metadata"] = metadata
-    atomic_write_json(os.path.join(revision_dir, "revision.json"), record)
+        metadata = dict(extra or {})
+        health = read_json(os.path.join(world_dir, "simulation_health.json"), {}) or {}
+        if isinstance(health, dict) and isinstance(health.get("score"), (int, float)):
+            # A health report can remain current while the author edits lore or
+            # creates a checkpoint. Only simulation-producing revisions own its
+            # before/after delta and repair outcomes.
+            comparison = (health.get("comparison") or {}
+                          if kind in {"sculpt", "restore"} else {})
+            metadata["simulation_health"] = {
+                "score": int(health["score"]),
+                "status": health.get("status", "unknown"),
+                "counts": dict(health.get("counts") or {}),
+                "score_delta": comparison.get("score_delta"),
+                "resolved": len(comparison.get("resolved") or []),
+                "introduced": len(comparison.get("introduced") or []),
+                "attempted_repairs": list(comparison.get("attempted_repairs") or []),
+            }
+        if metadata:
+            record["metadata"] = metadata
+        # The digests live beside the snapshot rather than in the manifest,
+        # which is read on almost every request and would grow with each one.
+        atomic_write_json(os.path.join(stage, "revision.json"),
+                          {**record, "file_digests": digests})
+        os.replace(stage, revision_dir)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
 
     manifest.setdefault("revisions", []).append(record)
     manifest["active_revision"] = revision_id
@@ -376,6 +448,23 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
     restored = []
     captured = {name for name in record.get("files", [])
                 if name in AUTHORITATIVE_FILES}
+    # Check the whole snapshot before touching the working copy. Restoring
+    # part of a revision -- a file missing from the snapshot, or changed since
+    # it was taken -- mixed the old world with the new one and said nothing.
+    sidecar = read_json(os.path.join(revision_dir, "revision.json"), {}) or {}
+    digests = sidecar.get("file_digests") if isinstance(sidecar, dict) else None
+    digests = digests if isinstance(digests, dict) else {}
+    damaged = []
+    for filename in sorted(captured):
+        source = os.path.join(revision_dir, filename)
+        if not os.path.isfile(source):
+            damaged.append(f"{filename} is missing")
+        elif filename in digests and _file_digest(source) != digests[filename]:
+            damaged.append(f"{filename} has changed")
+    if damaged:
+        raise ValueError(
+            f"Revision {revision_id} is incomplete ({'; '.join(damaged)}); "
+            "nothing was restored")
     # Absence is part of a snapshot.  For example, restoring the initial
     # generation must remove terrain overrides that were authored later.
     for filename in AUTHORITATIVE_FILES:
@@ -386,8 +475,6 @@ def restore_revision_files(world_dir: str, revision_id: str) -> Dict[str, Any]:
         if filename not in AUTHORITATIVE_FILES:
             continue
         source = os.path.join(revision_dir, filename)
-        if not os.path.isfile(source):
-            continue
         fd, tmp = tempfile.mkstemp(prefix=".restore-", dir=world_dir)
         os.close(fd)
         try:

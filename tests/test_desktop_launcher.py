@@ -107,3 +107,75 @@ def test_native_close_waits_for_tracing_save_and_keeps_window_on_failure():
     window.callback(True)
     assert window.destroyed
     assert _close_with_saved_tracing(window, session) is True
+
+
+# --- The startup problem page ---------------------------------------------
+
+def test_the_startup_problem_page_offers_a_way_forward_and_escapes_the_message(tmp_path):
+    from desktop.launcher import _error_html
+    page = _error_html("port <8765> & friends", tmp_path / "logs" / "cartovox.log")
+    assert "port &lt;8765&gt; &amp; friends" in page
+    for action in ("try_again", "copy_details", "open_log_folder", "open_support"):
+        assert f"data-action='{action}'" in page
+    # Buttons wait for the bridge rather than failing silently before it exists.
+    assert page.count(" disabled>") == 4 and "pywebviewready" in page
+    assert "role='status'" in page
+    no_log = _error_html("another copy is running", None)
+    assert "open_log_folder" not in no_log
+
+
+def test_each_startup_action_does_one_thing_and_says_so(tmp_path):
+    from desktop.api import FEEDBACK_URL
+    from desktop.launcher import _StartupProblemApi
+    copied, opened, urls, closed = [], [], [], []
+    log = tmp_path / "logs" / "cartovox.log"
+    api = _StartupProblemApi(
+        "The local application service failed to start: port in use", log,
+        clipboard=copied.append, folder_opener=opened.append,
+        url_opener=lambda url: urls.append(url) or True, close=lambda: closed.append(True))
+    assert api.copy_details()["ok"] is True
+    assert "port in use" in copied[0] and str(log) in copied[0]
+    assert copied[0].startswith("CartoVox ")
+    assert api.open_log_folder()["ok"] is True and opened == [log.parent]
+    assert api.open_support()["ok"] is True and urls == [FEEDBACK_URL]
+    assert api.relaunch is False
+    assert api.try_again() == {"ok": True}
+    assert api.relaunch is True and closed == [True]
+
+
+def test_a_failed_copy_says_how_to_copy_by_hand():
+    from desktop.launcher import _StartupProblemApi
+
+    def no_clipboard(_text):
+        raise OSError("No clipboard is available; the details are selected, "
+                      "so copy them with Ctrl+C or Cmd+C.")
+
+    api = _StartupProblemApi("boom", None, clipboard=no_clipboard, close=lambda: None)
+    result = api.copy_details()
+    assert result["ok"] is False and "Ctrl+C" in result["error"]
+    assert api.open_log_folder()["ok"] is False
+
+
+def test_try_again_relaunches_only_after_main_has_let_go(monkeypatch):
+    import desktop.launcher as launcher
+    order = []
+    monkeypatch.setattr(launcher, "main", lambda: order.append("main") or launcher.RELAUNCH_EXIT_CODE)
+    monkeypatch.setattr(launcher, "_relaunch", lambda: order.append("relaunch"))
+    assert launcher.run() == 0
+    assert order == ["main", "relaunch"]
+    order.clear()
+    monkeypatch.setattr(launcher, "main", lambda: order.append("main") or 1)
+    assert launcher.run() == 1 and order == ["main"]
+
+
+def test_the_relaunch_is_a_window_process_not_a_server_worker(monkeypatch):
+    import desktop.launcher as launcher
+    from desktop.lifecycle import WORKER_ENV
+    started = []
+    monkeypatch.setenv(WORKER_ENV, "1")
+    monkeypatch.setattr(launcher.subprocess, "Popen",
+                        lambda command, **kwargs: started.append((command, kwargs)))
+    launcher._relaunch()
+    command, kwargs = started[0]
+    assert command == launcher._relaunch_command()
+    assert WORKER_ENV not in kwargs["env"]

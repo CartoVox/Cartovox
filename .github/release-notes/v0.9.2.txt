@@ -47,6 +47,26 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **A render bundle can only be started once.** The Create render bundle
+  button is held from the press until that render finishes, fails or the
+  world changes, so a second press no longer starts a duplicate or replaces
+  the progress line of the render already running.
+- **An empty render list says so.** A world with no render bundles yet shows
+  a sentence saying what the button above it makes, instead of an empty box
+  that looked the same as a list that had failed to load.
+- **Each named atlas plate records the faces that lettered it** — an author's
+  own, the ones bundled with CartoVox, the host's or Matplotlib's fallback —
+  so a sheet lettered on a machine missing the bundled faces is visible.
+
+## When the desktop app cannot start
+
+- **The startup problem page now offers a way forward.** It used to show the
+  error and a log path and nothing else. It now has **Try again**, which
+  starts CartoVox afresh once this attempt has let go of everything it held;
+  **Copy details**, which puts the error, log path, version and system on the
+  clipboard, or selects them to copy by hand where no clipboard is
+  available; **Open log folder**; and **Ask on Discord**. Each says what it
+  did.
 
 ## What a build costs, stated honestly
 
@@ -85,6 +105,21 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   was not found. It now reports what went wrong. A world with an older,
   cell-by-cell SVG still gets that file if the redraw fails, since it is the
   same world drawn less finely.
+- **A revision is whole or it is not there.** Each revision is now assembled
+  in a staging folder, every file synced and checked against its source, and
+  only the finished snapshot is renamed into place. A crash part-way used to
+  leave a numbered folder that the history never recorded, and every later
+  edit then failed on that name; such a folder is now skipped and kept as
+  evidence.
+- **Restoring a damaged revision restores nothing.** Each snapshot records a
+  SHA-256 for every file. A restore checks the whole snapshot first and
+  refuses, naming the file, if one is missing or has changed, instead of
+  mixing the old world with the new one.
+- **Accepting erosion settings no longer leaves them behind on a failed run.**
+  The world is marked as rebuilding while it runs, as sculpting already did.
+  If the rebuild is cancelled or fails before it writes the world, the
+  previous erosion settings are put back; after that point the world is
+  reported incomplete rather than finished.
 
 ## Writing
 
@@ -130,3 +165,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   channel tree, and the setting's comment still described that rule. Removing
   them changes no output; the channel tree was compared on 200 random graphs
   before and after.
+- **The release tooling is local only.** The `upload` and `finalize`
+  commands that drove the retired public GitHub portal are gone, and `start`
+  and `status` no longer call GitHub at all. `start` still runs the full
+  source gate and opens the release; a new `checksums` step writes and
+  verifies the
+  `SHA256SUMS.txt` shared with the installers, and refuses until the
+  candidate certificate is complete and all four installers are staged. The
+  Linux package's homepage is cartovox.org rather than the retired
+  repository.
+- **Tests may not touch the real library.** The guard that stopped tests
+  writing into `worlds/` now also covers scenes and the structure, artwork
+  and style libraries, both in a source checkout and in the installed app's
+  data folder, and refuses deletions and moves out of them as well as
+  writes.
