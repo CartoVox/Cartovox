@@ -192,9 +192,11 @@ def test_scene_checks_read_the_polar_sky_and_a_world_without_a_moon(tmp_path):
     assert "the sun does not rise" in daylight["s1"] and "the sun sets" in daylight["s2"]
     moon = _flags(world, markdown, metadata, "moon")
     assert set(moon) == {"s3"} and "this world has no moon" in moon["s3"]
-    # The scene card agrees: no moon to describe.
+    # The scene card agrees: no moon to describe, and no month to date by.
     card = scene_context(world, "cities:C1", day=winter)
     assert card["date"]["moon"] is None and not any("moon" in line for line in card["prose"])
+    assert card["date"]["moon_phase"] is None and card["date"]["month_index"] is None
+    assert card["date"]["label"] == f"Day {winter}"
 
 
 def test_scene_checks_flag_a_scene_set_before_a_character_is_born(tmp_path):

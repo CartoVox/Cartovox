@@ -159,5 +159,81 @@ class DateTests(unittest.TestCase):
         self.assertNotIn("month_index", date)
 
 
+class MoonlessTests(unittest.TestCase):
+    """A moon of no mass is a world without a moon.
+
+    That is what "moonless" in the world brief sets, and the settings clamp
+    the moon's orbital period to at least a tenth of a day, so the period
+    alone can never say there is no moon.
+    """
+
+    def test_no_mass_means_no_moon_and_a_missing_mass_means_the_default_moon(self):
+        for value in (0, 0.0, -1.0, "0"):
+            self.assertTrue(cal.is_moonless(value), value)
+        for value in (None, "", "heavy", 1.0, 0.01, 4.6):
+            self.assertFalse(cal.is_moonless(value), value)
+
+    def test_a_massless_moon_keeps_no_months_whatever_its_orbit(self):
+        calendar = cal.build_calendar(None, **EARTH, moon_mass_lunar=0.0)
+        self.assertIsNone(calendar["month"])
+        self.assertIsNone(calendar["week"])
+        self.assertIn("no moon", calendar["intercalation"]["note"])
+        self.assertNotIn("days_left_over", calendar["intercalation"])
+        # Everything the sun decides is untouched.
+        with_moon = cal.build_calendar(None, **EARTH)
+        for key in ("day", "year", "marks", "seasons", "season_inequality_days"):
+            self.assertEqual(calendar[key], with_moon[key], key)
+
+    def test_a_saved_moonless_world_has_no_months(self):
+        # Through the saved-settings path a real world takes, where the
+        # orbital period is clamped rather than zero.
+        from world.config import load_saved_config
+        cfg, _report = load_saved_config({"moon_mass_lunar": 0.0,
+                                          "moon_orbital_period_days": 0.0})
+        self.assertGreater(cfg.moon_orbital_period_days, 0.0)
+        calendar = cal.build_calendar(cfg)
+        self.assertIsNone(calendar["month"])
+        self.assertIsNone(calendar["week"])
+
+    def test_the_brief_word_moonless_is_what_the_calendar_reads(self):
+        import re
+        from world import brief
+        cue = next(row for row in brief.THESIS_SETTING_CUES
+                   if re.search(row[0], "a moonless world", re.I))
+        self.assertTrue(cal.is_moonless(cue[1]["moon_mass_lunar"]))
+
+    def test_a_moonless_date_has_a_season_but_no_month_week_or_phase(self):
+        calendar = cal.build_calendar(None, **EARTH, moon_mass_lunar=0.0)
+        for day in (0.0, 14.8, 123.0, 300.5):
+            date = cal.date_for_day(calendar, day)
+            self.assertIsNotNone(date["season"])
+            for key in ("month_index", "day_of_month", "moon_phase", "day_of_week"):
+                self.assertNotIn(key, date)
+
+    def test_a_moonless_description_speaks_of_no_moon(self):
+        lines = cal.describe(cal.build_calendar(None, **EARTH, moon_mass_lunar=0.0))
+        self.assertTrue(any("no moon" in line for line in lines), lines)
+        self.assertFalse(any(line.startswith("A month") for line in lines), lines)
+
+    def test_a_moon_locked_to_the_year_is_a_moon_with_one_phase(self):
+        calendar = cal.build_calendar(
+            None, year_length_days=365.0, day_length_hours=24.0,
+            moon_orbital_period_days=365.0)
+        self.assertIsNone(calendar["month"])
+        note = calendar["intercalation"]["note"]
+        self.assertNotIn("no moon", note)
+        self.assertIn("same phase all year", note)
+
+    def test_a_world_with_a_moon_is_unchanged(self):
+        # Neutrality: stating the default moon, or any real mass, gives the
+        # calendar a world that never mentions its moon's mass already had.
+        default = cal.build_calendar(None, **EARTH)
+        self.assertEqual(cal.build_calendar(None, **EARTH, moon_mass_lunar=1.0), default)
+        self.assertEqual(cal.build_calendar(None, **EARTH, moon_mass_lunar=0.01), default)
+        self.assertEqual(cal.build_calendar(CONFIG)["month"]["synodic_days"],
+                         round(cal.synodic_period_days(CONFIG.moon_orbital_period_days,
+                                                       CONFIG.year_length_days), 4))
+
+
 if __name__ == "__main__":
     unittest.main()

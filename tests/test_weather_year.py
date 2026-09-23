@@ -116,6 +116,24 @@ class CalendarPlacement(Fixture):
         self.assertAlmostEqual(step["blend"], 1.0 / 3.0, places=3)
         self.assertIn("month", step["label"])
 
+    def test_a_moonless_year_is_dated_without_months_or_phases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            path = os.path.join(directory, "world_config.json")
+            with open(path, encoding="utf-8") as handle:
+                config = json.load(handle)
+            config["moon_mass_lunar"] = 0.0
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(config, handle)
+            index = wy.year_index(directory, steps=12)
+        self.assertIsNone(index["calendar"]["month_days"])
+        for step in index["dates"]:
+            self.assertNotIn("month", step["label"])
+            self.assertIsNone(step["moon_phase"])
+            self.assertIsNone(step["month_index"])
+            self.assertIsNone(step["month_length_days"])
+            self.assertIsNotNone(step["northern_season"])
+
     def test_solar_longitude_helper_agrees_with_the_season_marks(self):
         for eccentricity, periapsis in ((0.0, 0.0), (0.25, 80.0)):
             marks = season_boundaries(365.25, eccentricity, periapsis)

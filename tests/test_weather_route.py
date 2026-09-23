@@ -11,7 +11,7 @@ What has to hold:
   the same seed always gives the same encounters;
 * the departure sweep covers the year and ranks its kindest departures;
 * tides at the ports follow the moon: springs at new and full, neaps at the
-  quarters;
+  quarters, and neither on a world without a moon;
 * bad input is refused by name and a world without seasons says so.
 """
 
@@ -220,7 +220,7 @@ class Tides(Fixture):
         self.assertEqual(wr._moon_state(0.75)[0], "neap tide")
         self.assertEqual(wr._moon_state(0.15)[0], "between springs and neaps")
         self.assertGreater(wr._moon_state(0.0)[1], wr._moon_state(0.25)[1])
-        self.assertEqual(wr._moon_state(None), ("unknown", 1.0))
+        self.assertEqual(wr._moon_state(None), ("no spring or neap tides", 1.0))
 
     def test_ports_report_their_range_and_the_next_spring_tide(self):
         # Leave from the northern coast of the continent (6 m coast) and
@@ -238,6 +238,26 @@ class Tides(Fixture):
                                          "between springs and neaps"))
             self.assertLessEqual(row["expected_range_m"], row["typical_range_m"])
             self.assertLessEqual(row["days_to_next_spring_tide"], 27.3 / 2 + 0.1)
+
+    def test_a_moonless_world_has_no_springs_or_neaps(self):
+        route = [[-60.0, 54.0], [-70.0, 40.0], [-70.0, 5.0], [-60.0, 10.0]]
+        with tempfile.TemporaryDirectory() as directory:
+            build_world(directory)
+            path = os.path.join(directory, "world_config.json")
+            with open(path, encoding="utf-8") as handle:
+                config = json.load(handle)
+            config["moon_mass_lunar"] = 0.0
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(config, handle)
+            result = wr.route_weather(directory, route, 12, mode="ship",
+                                      departure_day=0, seed=1, variability=0,
+                                      start_name="Northhaven", end_name="Southreach")
+        for row in result["tides"]:
+            self.assertEqual(row["state"], "no spring or neap tides")
+            self.assertIsNone(row["moon_phase"])
+            self.assertIsNone(row["days_to_next_spring_tide"])
+            self.assertEqual(row["expected_range_m"], row["typical_range_m"])
+        self.assertNotIn("month", result["chosen"]["timeline"][0]["date"])
 
 
 class Refusals(Fixture):

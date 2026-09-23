@@ -507,6 +507,26 @@ def test_every_other_kind_answers_with_its_own_first_section(world: Path):
     assert _facts(planet, "sky")["A month"]["status"] == "derived"
 
 
+def test_a_moonless_world_dossier_keeps_no_lunar_months(world: Path):
+    with_moon = _facts(build_gazetteer_entry(str(world), "world:world"), "sky")
+    assert with_moon["Tides turn"]["value"] == "twice in 12.4 hours; spring tides 1.30× the neaps"
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    config["moon_mass_lunar"] = 0.0
+    _write(world / "world_config.json", config)
+    # What the tide model saves for a moonless world: half a solar day, no ratio.
+    summary = json.loads((world / "world_summary.json").read_text(encoding="utf-8"))
+    summary["planet"]["tides"].update(semidiurnal_period_hours=12.0, spring_to_neap_range_ratio=None)
+    _write(world / "world_summary.json", summary)
+    sky = _facts(build_gazetteer_entry(str(world), "world:world"), "sky")
+    assert "no moon" in sky["A month"]["value"] and "full moon" not in sky["A month"]["value"]
+    assert sky["A month"]["status"] == "derived"
+    for label in ("A week", "Calendar drift", "The moon", "Eclipses"):
+        assert label not in sky, label
+    assert sky["A day"] and sky["A year"]
+    assert sky["Tides turn"]["value"] == \
+        "twice in 12.0 hours, raised by the star alone, with no spring or neap tides"
+
+
 def test_senses_are_prompts_that_follow_the_measurements(world: Path):
     senses = build_gazetteer_entry(str(world), "cities:C1")["senses"]
     assert "salt, weed and fish on the wind" in senses["smell"]

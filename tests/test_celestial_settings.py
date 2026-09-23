@@ -106,6 +106,22 @@ def test_disabling_tides_keeps_moon_facts_but_removes_tidal_output():
                for limit in summary["model_limits"])
 
 
+def test_a_moonless_world_has_a_solar_tide_twice_a_local_day():
+    from world.tides import semidiurnal_period_hours
+    values = {"day_length_hours": 30.0, "moon_orbital_period_days": 27.3217,
+              "moon_distance_km": 384400.0}
+    moonless = describe({**values, "moon_mass_lunar": 0.0})["satellite"]
+    assert moonless["semidiurnal_period_hours"] == 15.0
+    assert moonless["lunar_equilibrium_range_m"] == 0.0
+    assert moonless["stellar_equilibrium_range_m"] > 0.0
+    assert "no spring or neap tides" in moonless["effect"]
+    # The settings panel quotes the tide model's own period, moon or not.
+    with_moon = describe({**values, "moon_mass_lunar": 1.0})["satellite"]
+    assert with_moon["semidiurnal_period_hours"] == round(
+        semidiurnal_period_hours(30.0, 27.3217, 1.0), 4)
+    assert "spring or neap" not in with_moon["effect"]
+
+
 def test_route_adapter_validates_values_and_uses_the_config_contract(monkeypatch):
     calls = []
     resolved = object()

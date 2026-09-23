@@ -193,6 +193,22 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - **A world with no moon has no moon phase.** A world whose moon was given
   no mass — what "moonless" in a brief does — no longer has its scene card
   describe the moon, and any moon in the prose is flagged.
+- **A world with no moon keeps no lunar months.** Its calendar still counted
+  months and weeks from the moon's orbital period, so the world dossier gave
+  a month "from full moon to full moon", scene cards, the weather year and
+  journey timelines dated days by month and moon phase, and a port's tide was
+  called spring or neap. Such a world's calendar now has no months, weeks or
+  phases: the dossier says its year is divided by agreement rather than by
+  observation, dates give the day and season only, and ports report no spring
+  or neap tides. Worlds with a moon are unchanged.
+- **A world with no moon has only its star's tide.** The tide model still
+  timed such a world's tides by the moon's orbit and compared springs with
+  neaps, so the world dossier could say the tide turned twice in 12.4 hours,
+  with spring tides 1.00× the neaps. The tide now turns every half local day,
+  as the star's tide does; the world summary records no spring-to-neap
+  ratio; and the dossier and the planet settings say the tide is raised by
+  the star alone, with no spring or neap tides. Worlds with a moon are
+  unchanged.
 - **The writing guides match the Write shell.** The manuscript guides still
   sent writers to a Chapter panel, a formatting bar and a rail that the
   September Write shell replaced; they now name the strip, its More, Chapter

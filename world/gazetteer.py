@@ -1208,7 +1208,10 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
         facts.append(_fact("A week", f"{week['whole_days']} days, the moon quartered", DERIVED))
     intercalation = calendar.get("intercalation") or {}
     if intercalation.get("note"):
-        facts.append(_fact("Calendar drift", intercalation["note"], DERIVED))
+        # Without a moon's month nothing drifts; the note says why there are
+        # no months at all.
+        label = "Calendar drift" if month else "A month"
+        facts.append(_fact(label, intercalation["note"], DERIVED))
     moon_mass = _num(cfg.get("moon_mass_lunar"))
     moon_distance = _num(cfg.get("moon_distance_km"))
     if moon_mass and moon_distance:
@@ -1221,7 +1224,14 @@ def _sky(world: _World, lat: Any, cell: Optional[dict]) -> Optional[dict]:
             facts.append(_fact("Eclipses", "several a year" if _num(cfg.get("moon_inclination_deg")) < 2 else "a few a year, never in the same place twice running", DERIVED))
     tides = planet.get("tides") or {}
     if tides.get("enabled") and _num(tides.get("semidiurnal_period_hours")):
-        facts.append(_fact("Tides turn", f"twice in {_fmt(tides.get('semidiurnal_period_hours'), 1)} hours; spring tides {_fmt(tides.get('spring_to_neap_range_ratio'), 2)}× the neaps", DERIVED))
+        from .calendar import is_moonless
+        turns = f"twice in {_fmt(tides.get('semidiurnal_period_hours'), 1)} hours"
+        ratio = _num(tides.get("spring_to_neap_range_ratio"))
+        if is_moonless(cfg.get("moon_mass_lunar")):
+            turns += ", raised by the star alone, with no spring or neap tides"
+        elif ratio is not None:
+            turns += f"; spring tides {_fmt(ratio, 2)}× the neaps"
+        facts.append(_fact("Tides turn", turns, DERIVED))
     tilt = _num(planet.get("axial_tilt_deg")) or _num(cfg.get("axial_tilt_deg"))
     la = _num(lat)
     if tilt is not None and la is not None and abs(la) + tilt >= 90.0:
