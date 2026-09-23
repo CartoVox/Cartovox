@@ -237,11 +237,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
 
-    # A moon of no mass is how a world says it has none; its calendar still
-    # counts months by agreement, but there is no phase to describe.
-    moonless = gz._num(world.config.get("moon_mass_lunar")) == 0
-
-    # The date, its season as the locals name it, and the moon.
+    # The date, its season as the locals name it, and the moon. A moonless
+    # world's calendar has no months and no phase, so neither appears here.
     if day_number is not None:
         from ..calendar import date_for_day
         date = date_for_day(calendar, day_number - 1) if calendar else {"day_of_year": day_number - 1}
@@ -254,8 +251,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         out["date"] = {
             "day": int(day_number), "label": label, "season": season, "local_season": local,
             "month_index": date.get("month_index"), "day_of_month": date.get("day_of_month"),
-            "moon_phase": None if moonless else date.get("moon_phase"),
-            "moon": None if moonless else _moon_word(date.get("moon_phase")),
+            "moon_phase": date.get("moon_phase"), "moon": _moon_word(date.get("moon_phase")),
             "hour": hour_number,
         }
         if local:

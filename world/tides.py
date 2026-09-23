@@ -11,10 +11,34 @@ from __future__ import annotations
 
 import numpy as np
 
+from .calendar import is_moonless
 from .orbit import (AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM,
                     LUNAR_MASS_EARTH, SOLAR_MASS_EARTH,
                     fixed_orbital_state)
 from .sphere import jump_flood_distance, smoothstep
+
+
+def semidiurnal_period_hours(day_length_hours: float,
+                             moon_orbital_period_days: float,
+                             moon_mass_lunar: float) -> float:
+    """Hours from one high tide to the next.
+
+    With a moon, the moon's tide sets the rhythm: the ground turns a little
+    more than once to face the moon again, because the moon has moved along
+    its orbit meanwhile. A moonless world (a moon of no mass) has only its
+    star's tide. ``day_length_hours`` is the local solar day — the day the
+    calendar counts the year in, and Earth's 24 hours rather than its 23.93
+    hour sidereal turn — so the star crosses the meridian once a day and its
+    two bulges pass every half day, as Earth's solar tide does every 12 hours.
+    """
+    if is_moonless(moon_mass_lunar):
+        return float(day_length_hours) / 2.0
+    rotation_days = float(day_length_hours) / 24.0
+    orbit_days = max(float(moon_orbital_period_days), 1e-6)
+    relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
+    if relative_cycles_day < 1e-9:
+        return float("inf")
+    return 24.0 / (2.0 * relative_cycles_day)
 
 
 class Tides:
@@ -35,7 +59,7 @@ class Tides:
             * (radius_km / EARTH_RADIUS_KM) ** 2)
         planet_mass_earth = max(planet_mass_earth, 1e-9)
 
-        moon_mass = max(float(getattr(cfg, "moon_mass_lunar", 0.0)), 0.0)
+        moon_mass = self._moon_mass()
         moon_distance = max(float(getattr(cfg, "moon_distance_km", 384400.0)),
                             radius_km * 1.01)
         lunar_amplitude = (
@@ -58,14 +82,14 @@ class Tides:
         lunar_amplitude *= 0.75 + 0.25 * abs(np.cos(inclination))
         return float(2.0 * lunar_amplitude), float(2.0 * stellar_amplitude)
 
+    def _moon_mass(self):
+        return max(float(getattr(self.cfg, "moon_mass_lunar", 0.0)), 0.0)
+
     def _semidiurnal_period_hours(self):
-        rotation_days = float(self.cfg.day_length_hours) / 24.0
-        orbit_days = max(float(getattr(
-            self.cfg, "moon_orbital_period_days", 27.3217)), 1e-6)
-        relative_cycles_day = abs(1.0 / rotation_days - 1.0 / orbit_days)
-        if relative_cycles_day < 1e-9:
-            return float("inf")
-        return 24.0 / (2.0 * relative_cycles_day)
+        return semidiurnal_period_hours(
+            self.cfg.day_length_hours,
+            getattr(self.cfg, "moon_orbital_period_days", 27.3217),
+            self._moon_mass())
 
     def run(self):
         g, cfg = self.g, self.cfg
@@ -149,6 +173,15 @@ class Tides:
             median = p95 = maximum = macro_share = 0.0
         spring = lunar_range + stellar_range
         neap = abs(lunar_range - stellar_range)
+        if not self.enabled:
+            spring_to_neap = 0.0
+        elif is_moonless(self._moon_mass()):
+            # Springs and neaps are the moon's tide falling in and out of step
+            # with the star's; with no moon the range is the same every day,
+            # and there is no ratio to state.
+            spring_to_neap = None
+        else:
+            spring_to_neap = float(spring / max(neap, 1e-9))
         self.stats = {
             "enabled": self.enabled,
             "model": "equilibrium tide with shelf and coastal-funnel amplification",
@@ -157,8 +190,7 @@ class Tides:
             "stellar_equilibrium_range_m": stellar_range if self.enabled else 0.0,
             "equilibrium_range_m": equilibrium,
             "semidiurnal_period_hours": self._semidiurnal_period_hours(),
-            "spring_to_neap_range_ratio": float(
-                spring / max(neap, 1e-9)) if self.enabled else 0.0,
+            "spring_to_neap_range_ratio": spring_to_neap,
             "median_coastal_range_m": median,
             "p95_coastal_range_m": p95,
             "maximum_coastal_range_m": maximum,

@@ -13,7 +13,8 @@ What is derived here, and from what:
 * **The month** is the moon's synodic period — how long the moon takes to
   return to the same phase as seen from the ground, which is longer than its
   orbit because the planet has moved meanwhile. This is the *only* honest
-  basis for a month; a month is a moon.
+  basis for a month; a month is a moon. A moonless world (a moon of no mass)
+  has no months, no weeks and no phases, whatever its orbital period says.
 * **The year** is `year_length_days`, and it almost never divides evenly by
   the month. What is left over is the intercalation problem every real
   civilisation has had to solve, and the report states it rather than hiding
@@ -56,6 +57,20 @@ SEASON_SPANS = (
 #: A week is the moon quartered. Real weeks cluster around this because the
 #: quarters are what anybody can see without instruments.
 WEEK_QUARTERS = 4
+
+
+def is_moonless(moon_mass_lunar: Any) -> bool:
+    """Whether a world has no moon at all.
+
+    A moon of no mass is how a world says it has none — it is what
+    "moonless" in the world brief sets — while its orbital period keeps
+    whatever value the settings clamp it to. A missing or unreadable mass is
+    not moonless: the default world has Earth's moon.
+    """
+    try:
+        return float(moon_mass_lunar) <= 0.0
+    except (TypeError, ValueError):
+        return False
 
 
 def synodic_period_days(orbital_period_days: float,
@@ -164,12 +179,13 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     year = float(setting("year_length_days", 365.25))
     day_hours = float(setting("day_length_hours", 24.0))
     moon_orbit = float(setting("moon_orbital_period_days", 0.0))
+    moonless = is_moonless(setting("moon_mass_lunar", 1.0)) or moon_orbit <= 0.0
     eccentricity = float(setting("orbital_eccentricity", 0.0))
     periapsis = float(setting("periapsis_phase_deg", 0.0))
     tilt = float(setting("axial_tilt_deg", 23.4))
 
     synodic = synodic_period_days(moon_orbit, year)
-    has_moon = moon_orbit > 0.0 and math.isfinite(synodic) and synodic > 0.0
+    has_moon = not moonless and math.isfinite(synodic) and synodic > 0.0
 
     marks = season_boundaries(year, eccentricity, periapsis)
     seasons = season_lengths(marks, year)
@@ -195,8 +211,10 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
         calendar["month"] = None
         calendar["week"] = None
         calendar["intercalation"] = {
-            "note": ("This world has no moon to keep months by, so its year "
-                     "is divided by agreement rather than by observation."),
+            "note": (("This world has no moon to keep months by" if moonless
+                      else "This world's moon shows the same phase all year")
+                     + ", so its year is divided by agreement rather than "
+                     "by observation."),
         }
         calendar["season_inequality_days"] = round(
             max(row["length_days"] for row in seasons)

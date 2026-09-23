@@ -12,6 +12,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from .calendar import is_moonless
 from .config import CONFIG
 from .orbit import (
     AU_KM,
@@ -21,6 +22,7 @@ from .orbit import (
     REFERENCE_SOLAR_CONSTANT_WM2,
     SOLAR_MASS_EARTH,
 )
+from .tides import semidiurnal_period_hours
 
 
 SCHEMA_VERSION = 1
@@ -158,16 +160,14 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         * (EARTH_RADIUS_KM / EARTH_MOON_DISTANCE_KM) ** 3
         * (0.75 + 0.25 * abs(math.cos(math.radians(5.1))))
     )
-    rotation_days = day_hours / 24.0
-    relative_cycles_day = abs(1.0 / rotation_days - 1.0 / moon_period)
-    semidiurnal_hours = (
-        math.inf if relative_cycles_day < 1e-9
-        else 24.0 / (2.0 * relative_cycles_day)
-    )
+    # The tide model's own period, so the settings panel and the saved world
+    # agree: the moon's rhythm, or half a local day where there is no moon.
+    semidiurnal_hours = semidiurnal_period_hours(day_hours, moon_period, moon_mass)
     if not tides_enabled:
         tide_note = "Tides are disabled; moon facts remain visible but do not shape coasts."
-    elif moon_mass <= 0.0:
-        tide_note = "No lunar tide is present; the star still raises a smaller equilibrium tide."
+    elif is_moonless(moon_mass):
+        tide_note = ("No lunar tide is present; the star still raises a smaller "
+                     "equilibrium tide, twice a local day, with no spring or neap tides.")
     else:
         tide_note = (
             "Moon mass and distance set the equilibrium tide; shelves and funnel "

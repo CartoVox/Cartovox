@@ -898,6 +898,43 @@ class OrbitalAndTideTests(unittest.TestCase):
         self.assertGreater(earthlike.stats["intertidal_area_km2"], 0.0)
         self.assertTrue(np.isfinite(earthlike.intertidal_fraction).all())
 
+    def test_the_tide_period_is_the_moons_or_half_a_solar_day(self):
+        from world.tides import semidiurnal_period_hours
+        # Earth's lunar tide turns about every 12.4 hours. The same day with
+        # no moon turns every 12, which is Earth's own solar tide: the day
+        # length is the solar day the calendar counts.
+        self.assertAlmostEqual(semidiurnal_period_hours(24.0, 27.3217, 1.0), 12.42, delta=0.05)
+        self.assertEqual(semidiurnal_period_hours(24.0, 27.3217, 0.0), 12.0)
+        self.assertEqual(semidiurnal_period_hours(26.0, 0.1, 0.0), 13.0)
+        # A moon that keeps pace with the ground raises a tide that stands still.
+        self.assertEqual(semidiurnal_period_hours(24.0, 1.0, 1.0), float("inf"))
+
+    def test_a_moonless_world_has_the_stars_tide_alone(self):
+        grid = Grid(96, 48, CONFIG.radius_km)
+        land = grid.xyz[..., 0] > 0.12
+        elevation = np.where(land, 5.0, -80.0)
+        base = replace(CONFIG, width=96, height=48, max_tidal_range_m=18.0)
+        earthlike = Tides(grid, base, elevation, land).run()
+        moonless = Tides(grid, replace(base, moon_mass_lunar=0.0),
+                         elevation, land).run()
+        self.assertEqual(moonless.stats["lunar_equilibrium_range_m"], 0.0)
+        self.assertEqual(moonless.stats["stellar_equilibrium_range_m"],
+                         earthlike.stats["stellar_equilibrium_range_m"])
+        # Two highs a local day, and no springs or neaps to compare.
+        self.assertEqual(moonless.stats["semidiurnal_period_hours"],
+                         CONFIG.day_length_hours / 2.0)
+        self.assertIsNone(moonless.stats["spring_to_neap_range_ratio"])
+        self.assertLess(float(moonless.tidal_range_m.max()),
+                        float(earthlike.tidal_range_m.max()))
+        # A moon keeps its own rhythm and its springs; tides switched off
+        # still report no ratio at all, moon or not.
+        self.assertGreater(earthlike.stats["semidiurnal_period_hours"],
+                           CONFIG.day_length_hours / 2.0)
+        self.assertGreater(earthlike.stats["spring_to_neap_range_ratio"], 1.0)
+        off = Tides(grid, replace(base, moon_mass_lunar=0.0, tides_enabled=False),
+                    elevation, land).run()
+        self.assertEqual(off.stats["spring_to_neap_range_ratio"], 0.0)
+
     def test_orbital_provenance_records_forcing_and_model_scope(self):
         grid = Grid(64, 32, CONFIG.radius_km)
         land = grid.xyz[..., 0] > 0.15

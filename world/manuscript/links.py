@@ -196,7 +196,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
     (or a linked character's) stated birth year is flagged.
     """
     from .. import gazetteer as gz
-    from ..calendar import date_for_day
+    from ..calendar import date_for_day, is_moonless
     from .scenes import split_scenes
     issues: list[dict[str, Any]] = []
     located = [row for row in scenes if row.get("location_id") or row.get("day") is not None
@@ -215,8 +215,9 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
     planet = world.summary.get("planet") or {}
     tilt = gz._num(planet.get("axial_tilt_deg")) or gz._num(world.config.get("axial_tilt_deg")) or 23.4
     day_hours = gz._num(planet.get("day_length_hours")) or gz._num(world.config.get("day_length_hours")) or 24.0
-    # A moon of no mass is how a world says it has none ("moonless" in the brief).
-    moonless = gz._num(world.config.get("moon_mass_lunar")) == 0
+    # The calendar's own test, so a world these checks call moonless is one
+    # whose calendar keeps no months.
+    moonless = is_moonless(world.config.get("moon_mass_lunar"))
     try:
         people = _characters_by_name(world_dir)
     except Exception:  # noqa: BLE001 - character pages are optional

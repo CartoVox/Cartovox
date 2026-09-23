@@ -132,9 +132,14 @@ def _compass(u: float, v: float) -> str:
 
 
 def _moon_state(phase: Optional[float]) -> Tuple[str, float]:
-    """Spring or neap, and the share of the typical range the tide reaches."""
+    """Spring or neap, and the share of the typical range the tide reaches.
+
+    No phase means a calendar with no months: a world without a moon, whose
+    tide is its star's alone, or a moon that shows one phase all year. Either
+    way the tide reaches the same range every day.
+    """
     if phase is None:
-        return "unknown", 1.0
+        return "no spring or neap tides", 1.0
     value = float(phase) % 1.0
     # Range swells at new and full moon and shrinks at the quarters.
     factor = 0.72 + 0.28 * abs(math.cos(2.0 * math.pi * value))
