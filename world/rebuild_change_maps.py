@@ -13,6 +13,7 @@ LAND = "#616b76"
 INCREASE = "#f4b45f"
 DECREASE = "#63c8ee"
 MIXED = "#d98aff"
+PROTECTED = "#f2efe6"
 
 
 def _pool(mask, height, width):
@@ -22,7 +23,15 @@ def _pool(mask, height, width):
     return np.logical_or.reduceat(np.logical_or.reduceat(mask, rows, axis=0), cols, axis=1)
 
 
-def change_map(before, after, land, *, key, label, unit, tolerance):
+def _outline(mask):
+    """Cells of a mask that touch a cell outside it (east-west wrapping)."""
+    inside = mask.copy()
+    inside[1:-1] &= mask[:-2] & mask[2:]
+    inside &= np.roll(mask, 1, axis=1) & np.roll(mask, -1, axis=1)
+    return mask & ~inside
+
+
+def change_map(before, after, land, *, key, label, unit, tolerance, protected=None):
     source_height, source_width = before.shape
     scale = max(1, source_width / MAX_WIDTH, source_height / MAX_HEIGHT)
     width, height = math.ceil(source_width / scale), math.ceil(source_height / scale)
@@ -46,10 +55,19 @@ def change_map(before, after, land, *, key, label, unit, tolerance):
     pixels[_pool(land, height, width)] = rgb(LAND)
     pixels[up] = rgb(INCREASE); pixels[down] = rgb(DECREASE)
     pixels[up & down] = rgb(MIXED)
+    inside = None
+    if protected is not None and protected.shape == changed.shape and protected.any():
+        # The boundary is drawn over the change colours: it is the reference
+        # line the author compares against.
+        pixels[_outline(_pool(protected, height, width))] = rgb(PROTECTED)
+        inside = int((changed & protected).sum())
     legend = [{"color": INCREASE, "label": positive, "cells": int(increase.sum())}]
     if negative:
         legend.extend([{"color": DECREASE, "label": negative, "cells": int(decrease.sum())},
                        {"color": MIXED, "label": "Both directions in one preview pixel"}])
+    if inside is not None:
+        legend.append({"color": PROTECTED, "label": f"Edge of protected ground ({inside:,} changed cells inside it)",
+                       "cells": int(protected.sum())})
     legend.extend([{"color": LAND, "label": "No measured change / original land"},
                    {"color": OCEAN, "label": "No measured change / original sea"}])
     note = (f"Saved grid {source_width} × {source_height}; preview {width} × {height}. "
@@ -87,6 +105,7 @@ def change_map(before, after, land, *, key, label, unit, tolerance):
     return {"key": key, "label": label, "legend": legend, "note": note,
             "source_width": source_width, "source_height": source_height,
             "width": width, "height": height, "changed_cells": count,
+            "changed_inside_protection": inside,
             "percent": 100 * count / before.size,
             "preview_png": "data:image/png;base64," + base64.b64encode(preview.getvalue()).decode(),
             "png": "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()}

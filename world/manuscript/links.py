@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from typing import Any
+from typing import Any, Mapping
 from .base import SCHEMA_VERSION
 from .figures import is_figure_path
 from .metrics import count_words
@@ -115,17 +115,83 @@ def born_year(value: Any) -> int | None:
 
 
 def _characters_by_name(world_dir: str) -> dict[str, dict[str, Any]]:
-    """Character pages that state a birth year, by folded name and alias."""
+    """Character pages, by folded name and alias, with a stated birth year."""
     from .characters import list_characters
     out: dict[str, dict[str, Any]] = {}
     for person in list_characters(world_dir):
-        year = born_year((person.get("fields") or {}).get("born"))
-        if year is None:
-            continue
-        row = {"name": person["name"], "born": year}
+        row = {"name": person["name"], "born": born_year((person.get("fields") or {}).get("born")),
+               "fields": person.get("fields") or {}}
         for name in [person["id"], person["name"], *(person.get("aliases") or [])]:
             out.setdefault(str(name).strip().casefold(), row)
     return out
+
+
+def tongue_of(person_fields: Mapping[str, Any], specs: Mapping[str, Mapping[str, Any]],
+              world: Any, gazetteer_entries: list[dict[str, Any]]) -> str | None:
+    """The naming family a character's page points at, or None.
+
+    The ``tongue`` field is read first (a family's name, an authored tongue's
+    name, or its gazetteer id), then the ``realm`` and the ``culture`` through
+    the languages the world gave their realms. Nothing is inferred from the
+    name itself: a check that guesses the tongue would only confirm itself.
+    """
+    by_name = {}
+    for key, spec in specs.items():
+        by_name[str(key).casefold()] = key
+        if spec.get("label"):
+            by_name[str(spec["label"]).casefold()] = key
+    tongue = str(person_fields.get("tongue") or "").strip().casefold().removeprefix("tongues:")
+    if tongue and tongue in by_name:
+        return by_name[tongue]
+    names = getattr(world, "names", None) or {}
+    realms = names.get("realms") or {}
+    languages = names.get("languages") or {}
+    realm = str(person_fields.get("realm") or "").strip().casefold().removeprefix("realms:")
+    for fid, name in realms.items():
+        if realm and realm in (str(fid).casefold(), str(name).casefold()):
+            language = str(languages.get(fid) or "").casefold()
+            if language in by_name:
+                return by_name[language]
+    culture = str(person_fields.get("culture") or "").strip().casefold()
+    if culture:
+        match = next((row for row in gazetteer_entries if row.get("kind") == "cultures"
+                      and culture in (str(row["id"]).casefold(), str(row["name"]).casefold())), None)
+        if match:
+            fid = str(match["id"]).split(":", 1)[-1]
+            for realm_fid, lore in (getattr(world, "lore_realm_by_fid", None) or {}).items():
+                language = str(languages.get(realm_fid) or "").casefold()
+                if str(lore.get("culture_id")) == fid and language in by_name:
+                    return by_name[language]
+    return None
+
+
+_NAME_CONSONANTS = "bcdfghjklmnpqrstvwxz"
+
+
+def name_misfit(name: str, spec: Mapping[str, Any]) -> str | None:
+    """What in a name its tongue's generator would never write, if anything.
+
+    Only the generator's hard limits are applied -- a run of consonants as
+    long as its hard cluster, a fourth vowel in a row, an apostrophe in a
+    tongue that never writes one -- never its preferences, so a rare but
+    possible name is not flagged.
+    """
+    hard = int(spec.get("hard_cluster", 4))
+    for word in re.split(r"[\s-]+", str(name or "")):
+        letters = "".join(ch for ch in word.lower() if ch.isalpha())
+        run = next((m.group(0) for m in re.finditer(rf"[{_NAME_CONSONANTS}]+", letters) if len(m.group(0)) >= hard), None)
+        if run:
+            return f"“{run}” runs {len(run)} consonants together"
+        vowels = re.search(r"[aeiouy]{4,}", letters)
+        if vowels:
+            return f"“{vowels.group(0)}” runs {len(vowels.group(0))} vowels together"
+    if "'" in str(name or "") and float(spec.get("apostrophe", 0.0)) <= 0.2:
+        return "it is written with an apostrophe"
+    return None
+
+
+def _tongue_label(key: str, spec: Mapping[str, Any]) -> str:
+    return str(spec.get("label") or str(key).title())
 
 
 def _sky_issues(scene: dict[str, Any], label: str, text: str, entry: dict[str, Any],
@@ -200,8 +266,8 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
     from .scenes import split_scenes
     issues: list[dict[str, Any]] = []
     located = [row for row in scenes if row.get("location_id") or row.get("day") is not None
-               or row.get("year") is not None]
-    if not located:
+               or row.get("year") is not None or row.get("pov")]
+    if not located and "[[" not in markdown:
         return issues
     try:
         index = gz.build_gazetteer_index(world_dir)
@@ -221,6 +287,15 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
         people = _characters_by_name(world_dir)
     except Exception:  # noqa: BLE001 - character pages are optional
         people = {}
+    named: set[str] = set()  # each character's name is judged once per chapter
+    specs: dict[str, Any] = {}
+    if people:
+        try:
+            from .. import names as naming_families
+            from ..tongues import specs_from_world_dir
+            specs = {**naming_families.FAMILIES, **specs_from_world_dir(world_dir)}
+        except Exception:  # noqa: BLE001 - a world without naming data is not an error
+            specs = {}
     previous = None
     for scene in scenes:
         label = f"Scene {scene.get('index', 0) + 1}" + (f" · {scene['title']}" if scene.get("title") else "")
@@ -266,7 +341,7 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
         if day is not None and entry is not None and entry.get("lat") is not None and calendar:
             issues.extend(_sky_issues(scene, label, segments.get(scene["id"], ""), entry,
                                       calendar, year_days, tilt, day_hours, moonless))
-        if scene.get("year") is not None and people:
+        if people:
             names = [str(scene.get("pov") or "")]
             names += [match.group(2).split("#")[0].split("/")[-1]
                       for match in _WIKILINK_RE.finditer(segments.get(scene["id"], "")) if not match.group(1)]
@@ -276,6 +351,17 @@ def scene_checks(world_dir: str, markdown: str, scenes: list[dict[str, Any]]) ->
                 if person is None or person["name"] in seen:
                     continue
                 seen.add(person["name"])
+                if person["name"] not in named:
+                    named.add(person["name"])
+                    key = tongue_of(person["fields"], specs, world, index["entries"]) if specs else None
+                    misfit = name_misfit(person["name"], specs[key]) if key else None
+                    if misfit:
+                        tongue = _tongue_label(key, specs[key])
+                        issues.append({"scene": scene["id"], "label": label, "kind": "name",
+                                       "message": f"names {person['name']}, but {misfit}, which the "
+                                                  f"{tongue} tongue never does."})
+                if scene.get("year") is None or person["born"] is None:
+                    continue
                 if scene["year"] < person["born"]:
                     who = (f"its viewpoint character, {person['name']}, is" if name == names[0]
                            else f"it links {person['name']}, who is")
@@ -294,6 +380,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     by_title = {str(row["title"]).casefold(): row for row in targets}
     by_path = {str(row["path"]).casefold().removesuffix(".md"): row for row in targets}
     chapters = []
+    misfits: set[str] = set()
     totals = {"unresolved_links": 0, "below_target": 0, "scene_issues": 0}
     for row in manifest["chapters"]:
         path = os.path.join(book_dir, row["file"] + ".md")
@@ -324,6 +411,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             issues = scene_checks(world_dir, text, scene_rows(text, row.get("scenes")))
         except Exception:  # noqa: BLE001 - checks are suggestions, never a blocker
             issues = []
+        # A name that does not fit its tongue is said once for the book,
+        # at the first scene that names the character.
+        issues = [issue for issue in issues if issue["kind"] != "name" or issue["message"] not in misfits]
+        misfits.update(issue["message"] for issue in issues if issue["kind"] == "name")
         totals["unresolved_links"] += len(unresolved)
         totals["below_target"] += int(below)
         totals["scene_issues"] += len(issues)

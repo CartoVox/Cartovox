@@ -681,8 +681,10 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             notes.append("passed " + ", ".join(passed[:2]))
         previous_elev = float(elev[-1])
         mid = cells[len(cells) // 2]
-        lat = float(grid.lat2d[mid]) if hasattr(grid, "lat2d") else None
-        lon = float(grid.lon2d[mid]) if hasattr(grid, "lon2d") else None
+        # Degrees, like every other coordinate CartoVox hands out; this was
+        # radians, which nothing read until the journey became a CSV.
+        lat = round(float(grid.lat2d_deg[mid]), 4) if hasattr(grid, "lat2d_deg") else None
+        lon = round(float(grid.lon2d_deg[mid]), 4) if hasattr(grid, "lon2d_deg") else None
         title = (f"Day {first_day + 1}" if last_day - first_day == 1
                  else f"Days {first_day + 1}–{last_day}")
         entries.append({
@@ -690,6 +692,7 @@ def _journal(path: List[Tuple[int, int]], grid: Grid, *, mode: str,
             "text": "; ".join(notes[:1]).capitalize()
                     + ("; " + "; ".join(notes[1:]) if len(notes) > 1 else "") + ".",
             "ground": ground, "lat": lat, "lon": lon,
+            "distance_km": round(_route_distance(grid, cells), 1) if len(cells) > 1 else 0.0,
         })
     if entries:
         entries[-1]["text"] = entries[-1]["text"].rstrip(".") + "; journey's end."

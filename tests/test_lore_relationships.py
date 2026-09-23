@@ -93,3 +93,29 @@ def test_route_requires_review_and_rejects_cross_batch_targets(tmp_path):
     reviewed=call(action='relationship-preview',source='1',target='2',type='member_of');assert reviewed.status==200
     assert call(action='relationship',source='1',target='2',type='member_of',token=reviewed.body['token']).status==200
     assert call(action='relationship-preview',source='1',target='foreign_2',type='related_to').status in (400,409)
+
+
+@pytest.mark.parametrize('a,b,kind',[('2','3','rules'),('1','2','leads'),('1','2','allied_with'),('2','1','rival_of'),
+                                     ('1','5','caused'),('2','4','founded')])
+def test_the_wider_kinds_link_the_record_types_they_name(tmp_path,a,b,kind):
+    saved=batch(tmp_path)
+    result=link(tmp_path,saved,a,b,kind)
+    assert [row['type'] for row in result['relationship_records']]==[kind]
+
+
+@pytest.mark.parametrize('a,b,kind',[('3','2','rules'),('2','1','leads'),('3','2','allied_with'),('1','2','kin_of'),('5','3','caused')])
+def test_the_wider_kinds_refuse_the_types_they_do_not_name(tmp_path,a,b,kind):
+    saved=batch(tmp_path)
+    with pytest.raises(ValueError,match='do not support'):lr.preview(tmp_path,saved['report']['id'],saved['revision'],a,b,kind)
+
+
+def test_the_browser_offers_exactly_the_server_kinds():
+    import shutil,subprocess
+    from pathlib import Path
+    node=shutil.which('node')
+    if not node:pytest.skip('node is required')
+    module=(Path(__file__).resolve().parents[1]/'web'/'lore-relationships.js').as_posix()
+    out=subprocess.run([node,'-e',f"process.stdout.write(JSON.stringify(require({json.dumps(module)}).KINDS))"],capture_output=True,text=True,check=True).stdout
+    browser={key:(label,None if sources is None else set(sources),None if targets is None else set(targets))
+             for key,(label,sources,targets) in json.loads(out).items()}
+    assert browser==lr.TYPES

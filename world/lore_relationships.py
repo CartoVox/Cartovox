@@ -6,11 +6,21 @@ from . import lore_import as li
 from .map_documents import synchronized
 from .manifest import atomic_write_json
 
+_PEOPLE = {'character', 'faction'}
+#: Directed kinds: label, then the source and target record types each accepts
+#: (None means any). web/lore-relationships.js mirrors this table.
 TYPES = {
     'related_to': ('Related to', None, None),
     'member_of': ('Member of', {'character'}, {'faction'}),
     'located_in': ('Located in', None, {'place'}),
-    'participated_in': ('Participated in', {'character', 'faction'}, {'event'}),
+    'participated_in': ('Participated in', _PEOPLE, {'event'}),
+    'allied_with': ('Allied with', _PEOPLE, _PEOPLE),
+    'rival_of': ('Rival of', _PEOPLE, _PEOPLE),
+    'kin_of': ('Kin of', {'character'}, {'character'}),
+    'leads': ('Leads', {'character'}, {'faction'}),
+    'rules': ('Rules', _PEOPLE, {'place', 'faction'}),
+    'founded': ('Founded', _PEOPLE, {'place', 'faction'}),
+    'caused': ('Caused', {'character', 'faction', 'event'}, {'event'}),
 }
 MAX_LINKS = 500
 MAX_BYTES = 512 * 1024

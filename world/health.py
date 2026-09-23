@@ -597,6 +597,30 @@ def _climate_checks(report: _Report, grid: Grid,
             "No explicit ice percentage was requested; ice follows the simulated temperature field.")
 
 
+def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) -> None:
+    """How far from solved the ocean-current streamfunction stopped.
+
+    The solve runs a fixed number of sweeps. Its residual is reported, not
+    judged: there is no measured threshold past which the currents read
+    wrong, so this is information, as the solver note in the scope says.
+    """
+    if not solver:
+        return
+    residual = float(solver.get("relative_residual") or 0.0)
+    change = float(solver.get("last_step_relative_change") or 0.0)
+    report.add(
+        "climate.current_solver", "Climate", "info",
+        "Ocean-current solve residual",
+        (f"The wind-driven circulation stopped after {int(solver.get('iterations') or 0)} sweeps "
+         f"with a residual of {residual * 100:.1f}% of its forcing; the last sweep still moved "
+         f"the solution by {change * 100:.2f}%."),
+        evidence={key: (round(float(value), 6) if isinstance(value, float) else value)
+                  for key, value in solver.items()},
+        expectation=("A fixed sweep budget, not a tolerance: the gyres' shape settles long before the "
+                     "residual reaches zero. More current iterations lower it at the cost of time."),
+    )
+
+
 #: Earth's recorded extremes for the annual land fields, with where they are.
 #: A world past one is not wrong -- another sun, tilt or atmosphere can go
 #: further -- so crossing one is reported as information, never as a fault.
@@ -1174,6 +1198,7 @@ def build_simulation_health(
     }
     _tectonic_checks(report, grid, valid_fields, tectonic_provenance)
     _climate_checks(report, grid, valid_fields, cfg)
+    _current_solver_check(report, getattr(climate, "current_solver", None) if climate is not None else None)
     _ecology_checks(report, grid, valid_fields)
     _hydrology_checks(report, grid, valid_fields, hydrology)
     _hydrology_network_checks(

@@ -587,6 +587,8 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
                           'will be taken back again before morning."\n\n'
                           'He looked at the salt line. The road ran east. Nothing was said '
                           'by either of them for a long while.\n')})
+    command({'action': 'set_scene', 'book': book, 'chapter': 'The Reading', 'scene': 'open',
+             'details': {'pov': 'Mara'}})
 
     # Escaped markup reaches inner_text as a tag again, so one pattern
     # catches both the <em> that started this and any entity smuggled in.
@@ -630,6 +632,13 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
         assert ' — ' in band and not tag.search(band), band
         label = view.locator('.ms-table td', has=page.locator('.ms-cell-note')).first
         assert label.inner_text().startswith('Flesch Reading Ease'), label.inner_text()
+
+        # At book scope the Dialogue section reads the book by point of view.
+        page.locator('#manuscript-insights-scope-view [data-insights-scope="book"]').click()
+        expect(view).to_contain_text('By point of view', timeout=30_000)
+        row = view.locator('.ms-table tr', has=page.locator('td', has_text='Mara')).first
+        expect(row).to_be_visible()
+        assert_cells_read_as_prose('#manuscript-insights-view')
         page.locator('#manuscript-insights-close').click()
     finally:
         _remove_manuscript_fixture(atlas_page, book)

@@ -14,6 +14,27 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
 
+  /* One row per journal entry, in the order travelled: the days it covers,
+     its ground, where the traveller is at its middle, the distance it covers
+     and the journal's own sentence. A spreadsheet or a campaign tool can
+     read it; the first rows say which journey it is. */
+  function csvField(value) {
+    const text = value === null || value === undefined ? '' : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+  function journeyCsv(result) {
+    const rows = [
+      ['From', 'To', 'Mode', 'Season', 'Route', 'Distance (km)', 'Days'],
+      [result.start?.name, result.end?.name, result.mode_label, result.season_label,
+        result.profile_label || 'Balanced', result.distance_km, result.travel_days],
+      [],
+      ['First day', 'Last day', 'Entry', 'Ground', 'Latitude', 'Longitude', 'Distance (km)', 'Journal'],
+      ...(result.journal || []).map(row => [row.day, row.until, row.title, row.ground,
+        row.lat, row.lon, row.distance_km, row.text]),
+    ];
+    return rows.map(row => row.map(csvField).join(',')).join('\r\n') + '\r\n';
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const win = context.window || (typeof window !== 'undefined' ? window : null);
@@ -619,6 +640,18 @@
         button.classList.toggle('active', Number(button.dataset.travelChoice) === index));
     }
 
+    function downloadJourney() {
+      const result = state.travelResult;
+      if (!result?.journal?.length || !win?.URL?.createObjectURL) return;
+      const url = win.URL.createObjectURL(new win.Blob([journeyCsv(result)], { type: 'text/csv' }));
+      const link = doc.createElement('a');
+      const slug = value => String(value || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+      link.href = url;
+      link.download = `journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.csv`;
+      doc.body.append(link); link.click(); link.remove();
+      win.setTimeout?.(() => win.URL.revokeObjectURL(url), 1000);
+    }
+
     function renderTravelRoute(result) {
       const el = travelElements();
       state.travelResult = result;
@@ -653,6 +686,7 @@
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
             <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
           <p class="travel-journal-note">Written from the cells the route crosses: ground, climbs, fords, borders, roads, water and settlements passed. Rephrase it in the world's own voice.</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-csv>Download the journey (CSV)</button>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
@@ -766,6 +800,7 @@
       solve: () => solveTravelRoute(),
       saveCampaign: () => context.saveToCampaign(),
       results: event => {
+        if (event.target.closest('[data-travel-journal-csv]')) { downloadJourney(); return; }
         const button = event.target.closest('[data-travel-choice]');
         if (button) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
@@ -863,5 +898,5 @@
     return controller;
   }
 
-  return { create };
+  return { create, journeyCsv };
 }));

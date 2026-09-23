@@ -32,6 +32,27 @@
   const WATCH_LIMIT = 12;
   const WORKER_PATH = '/prose-analysis-worker.js';
 
+  /* The book per point of view: every scene told from one viewpoint,
+     merged and measured as one text. Scenes without a point of view are
+     left out rather than guessed. */
+  function viewpointRows(chapters) {
+    const groups = new Map();
+    for (const chapter of chapters || []) {
+      for (const entry of chapter.viewpoints || []) {
+        const key = entry.pov.toLocaleLowerCase();
+        if (!groups.has(key)) groups.set(key, { pov: entry.pov, scenes: 0, results: [] });
+        const group = groups.get(key);
+        group.scenes += 1;
+        group.results.push(entry.result);
+      }
+    }
+    return [...groups.values()].map(group => {
+      const summary = Prose.summarize(Prose.merge(group.results), { limit: 1 });
+      return { pov: group.pov, scenes: group.scenes, words: summary.overview.words,
+               dialogue: summary.dialogue.share, sentence: summary.overview.avgSentenceWords };
+    }).sort((a, b) => b.words - a.words || a.pov.localeCompare(b.pov));
+  }
+
   function create(ctx) {
     const { view, ids, hub, deps, el, listen, setHtml } = ctx;
     const { document, storage, escapeHtml, announceInteraction, schedule, cancel } = deps;
@@ -365,11 +386,19 @@
         return { ...row, markdown: open ? view.text : row.markdown, version: open ? `open:${view.text.length}:${hash(view.text)}` : row.version };
       });
       const todo = [];
+      // Scenes with a point of view are measured on their own as well, so the
+      // book can be read per viewpoint; cached by chapter version like the rest.
+      const viewpoints = row => (row.scenes || []).length
+        ? Text.chapterScenes(row.markdown, row.scenes).filter(scene => scene.pov.trim())
+        : [];
       for (const row of rows) {
         const key = `${worldId}/${book.id}/${row.file}`;
         const hit = cache.get(key);
         if (hit && hit.version === row.version && hit.options === options.key) continue;
         todo.push({ key, markdown: row.markdown, version: row.version });
+        for (const scene of viewpoints(row)) {
+          todo.push({ key: `${key}#${scene.id}`, markdown: row.markdown.slice(scene.start, scene.end), version: row.version });
+        }
       }
       if (todo.length) {
         const results = await analyzeMany(todo, options);
@@ -380,8 +409,13 @@
       return rows.map(row => ({
         file: row.file, title: row.title, status: row.status,
         result: cache.get(`${worldId}/${book.id}/${row.file}`)?.result || Prose.analyze('', options),
+        viewpoints: viewpoints(row).map(scene => ({
+          pov: scene.pov.trim(),
+          result: cache.get(`${worldId}/${book.id}/${row.file}#${scene.id}`)?.result,
+        })).filter(entry => entry.result),
       }));
     }
+
 
     function hash(text) {
       let value = 0;
@@ -422,6 +456,7 @@
           scope, title: scope === 'book' ? books[0].title : 'All books',
           summary: Prose.summarize(result, summaryOptions()), result,
           columns: scope === 'series' ? columns : [], chapters,
+          viewpoints: viewpointRows(chapters),
         };
       } catch (error) {
         if (sequence !== scopeSequence) return null;
@@ -627,7 +662,15 @@
         }).sort((a, b) => b.share - a.share);
         chapters = `<h4>Chapters by dialogue share</h4>${table(['Chapter', 'Dialogue', 'Words'], rows.map(row => [row.title, `${num(row.share, 1)}%`, row.words]))}`;
       }
-      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${chapters}`;
+      let viewpoints = '';
+      if (!compact && (data.viewpoints || []).length) {
+        const total = data.viewpoints.reduce((sum, row) => sum + row.words, 0) || 1;
+        viewpoints = `<h4>By point of view</h4>${table(['Point of view', 'Scenes', 'Words', 'Share', 'Dialogue', 'Words a sentence'],
+          data.viewpoints.map(row => [row.pov, row.scenes, row.words, `${num(row.words / total * 100, 1)}%`,
+            `${num(row.dialogue, 1)}%`, num(row.sentence, 1)]))}
+          <p class="ms-insights-note">From the scenes whose point of view is set in the Plan tab; share is of those scenes' words, and scenes without a point of view are not counted here.</p>`;
+      }
+      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${viewpoints}${chapters}`;
     }
 
     function tagsHtml(data, compact) {
@@ -773,6 +816,10 @@
 
     function reportFiles(data) {
       const tables = Prose.reportTables(data.summary, data.columns || []);
+      if ((data.viewpoints || []).length) {
+        tables['14 points of view'] = [['Point of view', 'Scenes', 'Words', 'Dialogue %', 'Words per sentence'],
+          ...data.viewpoints.map(row => [row.pov, row.scenes, row.words, row.dialogue, row.sentence])];
+      }
       const files = {};
       for (const [name, rows] of Object.entries(tables)) files[`${name}.csv`] = Prose.csv(rows);
       files['report.md'] = Prose.reportMarkdown(`${data.title} — prose insights`, tables);
@@ -852,5 +899,5 @@
     return insights;
   }
 
-  return Object.freeze({ create, LENS_KEY, LENSES, SCOPES });
+  return Object.freeze({ create, viewpointRows, LENS_KEY, LENSES, SCOPES });
 }));

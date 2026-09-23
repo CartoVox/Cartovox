@@ -120,3 +120,27 @@ def test_unreleased_preview_does_not_autosave_and_selection_change_cancels(atlas
     page.mouse.up();status(page,'Transform cancelled')
     assert read_recipe(page,tmp_path)['objects']==original
     assert page.locator('#render-object-list').input_value()=='two'
+
+
+def test_a_side_handle_snaps_to_a_neighbours_edge_with_snap_to_artwork_on(atlas_page,tmp_path):
+    # Close enough that the stretch stays inside the aspect limit.
+    objects=[item(id='box',kind='rectangle',x=30,y=40,size=6),item(id='wall',kind='rectangle',x=45,y=40,size=6)]
+    page,_=setup(atlas_page,tmp_path,objects)
+    reveal(page,'#render-object-art-snap');page.locator('#render-object-art-snap').check()
+    canvas=page.locator('#render-object-canvas');box=canvas.bounding_box()
+    from test_render_transforms import run
+    wall=run('process.stdout.write(JSON.stringify(api.bounds([items[1]],1500)))',objects)
+    x,y=begin(page,'e');box=canvas.bounding_box()
+    # The stretch follows pointer travel from where the grip was pressed, so
+    # aim the pointer where the stretched edge lands a unit past the wall.
+    start=(x-box['x'])*1000/box['width']
+    aim=270+(wall['left']+1-270)*(start-270)/60
+    page.mouse.move(box['x']+aim*box['width']/1000,y,steps=6)
+    # The preview redraws on the next frame; the guide shows while the edge is held there.
+    page.locator('[data-snap-guides] line').first.wait_for(state='attached',timeout=5000)
+    assert page.locator('[data-snap-guides] line').count()==1
+    page.mouse.up();status(page,'Selection transformed')
+    result=read_recipe(page,tmp_path)['objects']
+    stretched=run('process.stdout.write(JSON.stringify(api.bounds([items[0]],1500)))',result)
+    assert stretched['right']==pytest.approx(wall['left'],abs=1e-6)
+    assert page.locator('[data-snap-guides]').count()==0

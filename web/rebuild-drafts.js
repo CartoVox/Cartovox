@@ -82,7 +82,8 @@
     const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent='Download change map PNG'; section.append(download);
     function update() {
       const map=maps.find(item=>item.key===select.value) || maps[0];
-      status.textContent=`${map.label}: ${map.changed_cells.toLocaleString()} source cells changed (${map.percent.toFixed(2)}%).`;
+      status.textContent=`${map.label}: ${map.changed_cells.toLocaleString()} source cells changed (${map.percent.toFixed(2)}%)`
+        +(Number.isFinite(map.changed_inside_protection)?`, ${map.changed_inside_protection.toLocaleString()} of them inside protected ground.`:'.');
       img.src=map.preview_png || map.png; img.alt=`${map.label} change map, north at top. ${status.textContent} Full color legend follows.`;
       legend.replaceChildren();
       for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,`${item.label}${Number.isFinite(item.cells) ? `: ${item.cells.toLocaleString()} source cells` : ''}`); legend.append(li);}

@@ -211,3 +211,37 @@ def test_snap_uses_rotated_frames_and_stable_nearest_target():
       close(result.guides[0].at,550);close(result.guides[1].at,650);
       assert.deepEqual(api.snapTranslation([],[],1000,4,5,6),{dx:0,dy:0,guides:[]});
     """,[item(id='a',x=30,y=30,size=8,aspect=2,angle=45)])
+
+
+def test_a_drag_between_two_neighbours_settles_at_equal_gaps_with_two_markers():
+    run("""
+      const h=1000,box=api.bounds(items,h),w=box.right-box.left;
+      const left={left:100,right:200,cx:150,top:box.top,bottom:box.bottom,cy:box.cy};
+      const right={left:600,right:700,cx:650,top:box.top,bottom:box.bottom,cy:box.cy};
+      const even=(600+200-w)/2-box.left;                     // box.left after the move
+      const result=api.snapTranslation(items,[left,right],h,even+4,0,6);
+      close(result.dx,even);
+      const gaps=result.guides.filter(g=>g.kind==='gap');assert.equal(gaps.length,2);
+      close(gaps[0].to-gaps[0].from,gaps[1].to-gaps[1].from);
+      const far=api.snapTranslation(items,[left,right],h,even+20,0,6);close(far.dx,even+20);
+      const off=api.snapTranslation(items,[left,{...right,top:box.bottom+50,bottom:box.bottom+90}],h,even+4,0,6);
+      assert(!off.guides.some(g=>g.kind==='gap'),'a neighbour in another row does not count');
+    """,[item(id='a',x=30,y=50,size=6)])
+
+
+def test_a_side_handle_settles_on_a_neighbours_edge_and_corners_stay_free():
+    run("""
+      const frame={left:100,right:200,top:100,bottom:180,cx:150,cy:140,angle:0,stretchable:true};
+      const target={left:300,right:400,cx:350,top:0,bottom:60,cy:30};
+      const grip={x:200,y:140};
+      const east=api.snapHandle(frame,'e',grip,{x:303,y:140},[target],6);
+      close(east.point.x,300);close(east.point.y,140);assert.equal(east.guides.length,1);close(east.guides[0].at,300);
+      // Pressed 4 units outside the edge: the stretched edge, not the pointer, lands on the target.
+      const off=api.snapHandle(frame,'e',{x:204,y:140},{x:309,y:140},[target],6);
+      close(100+(off.point.x-100)*(200-100)/(204-100),300);
+      const south=api.snapHandle(frame,'s',{x:150,y:180},{x:150,y:57},[target],6);close(south.point.y,60);
+      assert.deepEqual(api.snapHandle(frame,'se',grip,{x:303,y:57},[target],6),{point:{x:303,y:57},guides:[]});
+      assert.deepEqual(api.snapHandle({...frame,angle:30},'e',grip,{x:303,y:140},[target],6).guides,[]);
+      assert.deepEqual(api.snapHandle(frame,'e',grip,{x:303,y:140},[target],0).guides,[]);
+      assert.deepEqual(api.snapHandle(frame,'e',grip,{x:320,y:140},[target],6).point,{x:320,y:140});
+    """,[])

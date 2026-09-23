@@ -180,6 +180,31 @@ def list_drafts(source):
     return sorted(result, key=lambda row: (row["status"] in {"accepted", "discarded"}, -row["created_at"]))[:20]
 
 
+def _protected_ground(after, shape):
+    """The cells the rebuilt world's own sculpt protections cover, or None.
+
+    Read from the rebuilt copy's effective overrides, so an appended edit
+    and the protections already in the world both count.
+    """
+    from .edit_schema import enabled_operations
+    from .sphere import Grid
+    from .terrain_protection import sculpt_protection_mask
+    overrides = read_json(str(Path(after) / "overrides.json"), {}) or {}
+    operations = [op for op in enabled_operations(overrides.get("elevation_nudges") or [])
+                  if op.get("mode") == "protect"]
+    if not operations:
+        return None
+    config = read_json(str(Path(after) / "world_config.json"), {}) or {}
+    grid = Grid(shape[1], shape[0], float(config.get("radius_km") or 6371.0))
+    mask = np.zeros(shape, dtype=bool)
+    for operation in operations:
+        try:
+            mask |= sculpt_protection_mask(grid, operation)
+        except (TypeError, ValueError):
+            continue
+    return mask if mask.any() else None
+
+
 def compare(before, after):
     from .rebuild_change_maps import change_map
     rows, change_maps = [], []
@@ -192,6 +217,7 @@ def compare(before, after):
             raise ValueError("Rebuilt elevations contain invalid values")
         if shape != new["elevation"].shape:
             raise ValueError("The rebuilt grid changed; cell comparisons are unavailable")
+        protected = _protected_ground(after, shape)
         for key, label, unit, tolerance in FIELDS:
             if key not in old.files or key not in new.files:
                 rows.append({"label": label, "available": False})
@@ -206,8 +232,16 @@ def compare(before, after):
                    "percent": float(mask.mean()*100), "tolerance": tolerance, "unit": unit}
             if unit:
                 row.update(minimum=float(delta.min()), maximum=float(delta.max()))
+            if protected is not None:
+                # Inside and outside the protected ground, so an author can see
+                # the protection held where it promises to (elevation) and
+                # what else still moved inside it.
+                row.update(protected_cells=int(protected.sum()),
+                           changed_inside_protection=int((mask & protected).sum()),
+                           changed_outside_protection=int((mask & ~protected).sum()))
             rows.append(row)
-            change_maps.append(change_map(a, b, original_land, key=key, label=label, unit=unit, tolerance=tolerance))
+            change_maps.append(change_map(a, b, original_land, key=key, label=label, unit=unit,
+                                          tolerance=tolerance, protected=protected))
         from .rebuild_location_maps import capture as capture_locations
         rebuilt_land = np.asarray(new['land'], dtype=bool) if 'land' in new.files and new['land'].shape == shape else new['elevation'] > 0
         location_maps = capture_locations(before, after, original_land, rebuilt_land)

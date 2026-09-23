@@ -98,3 +98,35 @@ def test_non_map_grid_cannot_produce_a_misleading_png(tmp_path,shape):
     old=tmp_path/'old';new=tmp_path/'new';old.mkdir();new.mkdir()
     for folder in [old,new]: np.savez(folder/'world_data.npz',elevation=np.zeros(shape))
     with pytest.raises(ValueError,match='two-dimensional'): drafts.compare(old,new)
+
+
+def test_changes_inside_protected_ground_are_counted_and_its_edge_is_drawn():
+    mask=np.zeros((6,12),dtype=bool);mask[2:4,3:6]=True
+    before=np.zeros((6,12));after=before.copy();after[2,4]=5;after[0,0]=5
+    result=maps.change_map(before,after,before>0,key='elevation',label='Elevation',unit='m',tolerance=.01,protected=mask)
+    assert result['changed_inside_protection']==1 and result['changed_cells']==2
+    edge=next(item for item in result['legend'] if item['color']==maps.PROTECTED)
+    assert '1 changed cells inside it' in edge['label'] and edge['cells']==6
+    with Image.open(io.BytesIO(base64.b64decode(result['preview_png'].split(',')[1]))) as preview:
+        assert preview.getpixel((3,2))==rgb(maps.PROTECTED)
+        assert preview.getpixel((0,0))==rgb(maps.INCREASE)
+    plain=render(before,after)
+    assert plain['changed_inside_protection'] is None
+    assert not any(item['color']==maps.PROTECTED for item in plain['legend'])
+
+
+def test_the_comparison_reads_protected_ground_from_the_rebuilt_worlds_edits(tmp_path):
+    import json
+    old,new=tmp_path/'old',tmp_path/'new';old.mkdir();new.mkdir()
+    elevation=np.full((18,36),100.)
+    np.savez(old/'world_data.npz',elevation=elevation,land=elevation>0)
+    changed=elevation.copy();changed[0,0]=900.;changed[9,18]=900.
+    np.savez(new/'world_data.npz',elevation=changed,land=changed>0)
+    (new/'world_config.json').write_text(json.dumps({'radius_km':6371.0}))
+    (new/'overrides.json').write_text(json.dumps({'elevation_nudges':[
+        {'mode':'protect','lat':0.0,'lon':0.0,'radius_km':800.0,'protection_scope':'terrain'}]}))
+    row=next(item for item in drafts.compare(old,new)['fields'] if item['label']=='Elevation')
+    assert row['changed_cells']==2 and row['protected_cells']>0
+    assert row['changed_inside_protection']==1 and row['changed_outside_protection']==1
+    (new/'overrides.json').write_text(json.dumps({'elevation_nudges':[]}))
+    assert 'protected_cells' not in next(item for item in drafts.compare(old,new)['fields'] if item['label']=='Elevation')

@@ -182,10 +182,56 @@
         const shift=target[keys[b]]-box[keys[a]],distance=Math.abs(shift-delta);
         if(distance<=tolerance&&shift>=limits[axis][0]&&shift<=limits[axis][1]&&(!best||distance<best.distance-1e-9))best={axis,shift,distance,target,at:target[keys[b]]};
       }
-      if(best){if(axis==='x')dx=best.shift;else dy=best.shift;hits.push(best);}
+      // Equal gaps: the selection sits between two neighbours that share its
+      // row (or column) and would be as far from one as from the other.
+      let even=null;
+      if(tolerance>0){
+        const [lo,hi,across0,across1]=axis==='x'?['left','right','top','bottom']:['top','bottom','left','right'];
+        const shifted=delta,beside=targets.filter(t=>t[across1]>box[across0]+(axis==='x'?dy:dx)&&t[across0]<box[across1]+(axis==='x'?dy:dx));
+        const before=beside.filter(t=>t[hi]<=box[lo]+shifted+tolerance).sort((a,b)=>b[hi]-a[hi])[0];
+        const after=beside.filter(t=>t[lo]>=box[hi]+shifted-tolerance).sort((a,b)=>a[lo]-b[lo])[0];
+        if(before&&after){
+          const shift=(after[lo]+before[hi]-box[lo]-box[hi])/2,distance=Math.abs(shift-delta);
+          if(distance<=tolerance&&shift>=limits[axis][0]&&shift<=limits[axis][1]&&box[lo]+shift-before[hi]>0&&(!best||distance<best.distance-1e-9))
+            even={axis,shift,distance,before,after};
+        }
+      }
+      if(even){if(axis==='x')dx=even.shift;else dy=even.shift;hits.push(even);}
+      else if(best){if(axis==='x')dx=best.shift;else dy=best.shift;hits.push(best);}
     }
-    const guides=hits.map(hit=>hit.axis==='x'?{axis:'x',at:hit.at,from:Math.min(box.top+dy,hit.target.top),to:Math.max(box.bottom+dy,hit.target.bottom)}:{axis:'y',at:hit.at,from:Math.min(box.left+dx,hit.target.left),to:Math.max(box.right+dx,hit.target.right)});
+    const guides=[];
+    for(const hit of hits){
+      if(hit.before){
+        // Two gap markers of equal length, drawn across the middle of the row.
+        if(hit.axis==='x'){const y=(box.top+box.bottom)/2+dy;guides.push({axis:'y',at:y,from:hit.before.right,to:box.left+dx,kind:'gap'},{axis:'y',at:y,from:box.right+dx,to:hit.after.left,kind:'gap'});}
+        else{const x=(box.left+box.right)/2+dx;guides.push({axis:'x',at:x,from:hit.before.bottom,to:box.top+dy,kind:'gap'},{axis:'x',at:x,from:box.bottom+dy,to:hit.after.top,kind:'gap'});}
+      }else guides.push(hit.axis==='x'?{axis:'x',at:hit.at,from:Math.min(box.top+dy,hit.target.top),to:Math.max(box.bottom+dy,hit.target.bottom)}:{axis:'y',at:hit.at,from:Math.min(box.left+dx,hit.target.left),to:Math.max(box.right+dx,hit.target.right)});
+    }
     return {dx,dy,guides};
   }
-  return {snapTranslation,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
+  /* A side handle's edge settles on another item's edge or centre. Only for
+     an unrotated frame, where the dragged edge is a straight line on the
+     sheet; corner handles scale both ways at once and are left free. */
+  function snapHandle(frame,handle,start,point,targets,tolerance=0){
+    if(!(tolerance>0)||!['n','s','e','w'].includes(handle)||Math.abs(frame.angle||0)>1e-9)return {point,guides:[]};
+    const axis=handle==='e'||handle==='w'?'x':'y',keys=axis==='x'?['left','cx','right']:['top','cy','bottom'];
+    // The grip is pressed a little off the edge, and the stretch scales about
+    // the opposite edge by pointer travel, so it is the edge the stretch will
+    // produce that is snapped, then carried back to a pointer position.
+    const pivot=frame[{e:'left',w:'right',n:'bottom',s:'top'}[handle]],edge0=frame[{e:'right',w:'left',n:'top',s:'bottom'}[handle]];
+    const reach=start[axis]-pivot;
+    if(Math.abs(reach)<1e-9||Math.abs(edge0-pivot)<1e-9)return {point,guides:[]};
+    const edge=pivot+(edge0-pivot)*(point[axis]-pivot)/reach;
+    let best=null;
+    for(const target of targets)for(const key of keys){
+      const distance=Math.abs(target[key]-edge);
+      if(distance<=tolerance&&(!best||distance<best.distance-1e-9))best={at:target[key],distance,target};
+    }
+    if(!best)return {point,guides:[]};
+    const snapped={...point,[axis]:pivot+(best.at-pivot)*reach/(edge0-pivot)};
+    const guide=axis==='x'?{axis:'x',at:best.at,from:Math.min(frame.top,best.target.top),to:Math.max(frame.bottom,best.target.bottom)}
+      :{axis:'y',at:best.at,from:Math.min(frame.left,best.target.left),to:Math.max(frame.right,best.target.right)};
+    return {point:snapped,guides:[guide]};
+  }
+  return {snapTranslation,snapHandle,bounds,resize,rotate,gesture,units,arrange,frame,worldPoint,stretch,checkPivot};
 }));

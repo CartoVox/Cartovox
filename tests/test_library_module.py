@@ -187,3 +187,23 @@ def test_the_shelf_is_busy_while_listing_and_says_when_listing_failed():
     assert 'role="alert"' in result["failed"] and "data-library-retry" in result["failed"]
     assert "Nothing here yet" in result["listed"]
     assert result["kept"], "a failed refresh keeps the shelf that was already read"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_failed_project_card_says_what_went_wrong_escaped():
+    result = _run_library_async("""
+        const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+        const controller = library.create({
+          document: { getElementById: () => null, dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          value: (value, unit) => `${value}${unit || ''}`, figure: value => String(value), displayUnit: (unit, value) => String(value),
+          fetch: async url => ({ ok: true, json: async () => (url === '/api/worlds' ? { worlds: [{
+            id: 'w1', name: 'Lost', project_status: 'failed', stats: {}, tags: [],
+            last_failure: { stage: 'Simulating climate…', error: 'solve <b>diverged</b>', advice: 'Review the transcript.' },
+          }] } : {}) }),
+        });
+        await controller.loadArchive();
+        return grid.innerHTML;
+    """)
+    assert "It stopped during “Simulating climate”: solve &lt;b&gt;diverged&lt;/b&gt; Review the transcript." in result
+    assert "<b>diverged</b>" not in result

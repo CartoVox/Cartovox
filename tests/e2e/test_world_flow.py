@@ -126,6 +126,17 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
         "Estimated time", exact=True).wait_for(state="visible")
     assert "Westhaven" in page.locator("#travel-title").inner_text()
     assert "Eastmere" in page.locator("#travel-title").inner_text()
+    # The journal travels as a spreadsheet, one row per entry, in degrees.
+    csv_button = page.get_by_role("button", name="Download the journey (CSV)", exact=True)
+    csv_button.scroll_into_view_if_needed()
+    with page.expect_download() as pending:
+        csv_button.click()
+    download = pending.value
+    assert download.suggested_filename == "journey-Westhaven-to-Eastmere.csv"
+    rows = open(download.path(), encoding="utf-8", newline="").read().split("\r\n")
+    assert rows[0].startswith("From,To,Mode") and rows[1].startswith("Westhaven,Eastmere,On foot")
+    entries = [row for row in rows[4:] if row]
+    assert entries and all(-90 <= float(row.split(",")[4]) <= 90 for row in entries)
 
 
 def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):

@@ -18,6 +18,10 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Library
 
+- **A failed project says why, even after a restart.** A run that failed
+  now keeps its error beside the world, and the Library card shows what it
+  stopped on and the advice for it, instead of only "did not reach a usable
+  saved state" once CartoVox had been restarted.
 - **A library that cannot be read says so.** If the list of worlds fails to
   load, the shelf used to stay empty with no word, which reads as the worlds
   being gone. It now says the list could not be read, that nothing was
@@ -52,6 +56,10 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **Snapping follows resizing and spacing.** With *Snap to artwork* on,
+  dragging a side handle settles the edge on a neighbour's edge or centre,
+  and dragging an item between two others settles it at equal gaps, with a
+  marker drawn in each gap. Alt still bypasses snapping.
 - **Two more ways to space a selection.** *Align and space selection* adds
   **Equal center spacing**, which puts the items' centres an equal distance
   apart whatever their sizes, and a **Fixed gap** in percent of the sheet's
@@ -101,6 +109,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   widens from 45–90 seconds to 60–120 so a slower machine is not told it is
   running late. Once a machine has finished builds of its own, those still
   replace the reference.
+- **Naming takes a fifth of the time.** Checking every generated name against
+  the others for names a reader would confuse took over two seconds a build;
+  an exact letter-count screen now skips the pairs that cannot be alike before
+  comparing the rest, and it takes under half a second. The names, conflicts
+  and alternatives are identical — checked on Sketch, Quick and Full worlds —
+  and a Sketch builds about two seconds faster.
 - **Create says how much memory a build needs.** The cost panel now shows
   the simulation's peak memory for the chosen grid — about 1 GiB for a
   Sketch, 1.8 GiB for Quick and 4.1 GiB for Full, from measured builds with
@@ -183,6 +197,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   sent writers to a Chapter panel, a formatting bar and a rail that the
   September Write shell replaced; they now name the strip, its More, Chapter
   and Book menus, the panel's Plan tab and the status line.
+- **Scene checks know a name its tongue could never form.** A character
+  whose page names a tongue (or a realm or culture that speaks one) is held
+  to that tongue's hard limits: a run of consonants as long as its hardest
+  cluster, four vowels together, or an apostrophe in a tongue that never
+  writes one. An unusual but possible name is left alone, and each name is
+  reported once for the book.
+- **Insights reads the book by point of view.** For a book or the series,
+  the Dialogue section adds **By point of view**: the scenes told from each
+  viewpoint, measured as one text — scenes, words, share, dialogue share and
+  sentence length — and the saved report carries the same table. Scenes
+  without a point of view are left out rather than guessed.
 - **The Insights report as a spreadsheet and a Word appendix.** Save report
   now also writes the tables as one workbook, `report.xlsx`, a sheet per
   table, with no spreadsheet program needed to make it. The Book's Export
@@ -195,8 +220,25 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   from its own clause only, so a tag from the previous sentence is no longer
   credited to the next quotation.
 
+## Travel and settlements
+
+- **A journey downloads as a spreadsheet.** A solved route's travel journal
+  now has **Download the journey (CSV)**: a header naming the route, then one
+  row per entry with its days, ground, position, distance and the journal's
+  sentence. The journal's positions were being kept in radians; they are
+  degrees now, like every other coordinate CartoVox hands out.
+- **Overlapping fields are farmed once.** In Settlement Studio, where
+  hand-edited fields overlap, the land budget counts the shared ground once,
+  so the people it supports no longer rise because two fields were drawn over
+  each other. The report keeps the plain sum and the overlap beside it;
+  generated fields never overlap, so their figures are unchanged.
+
 ## Lore
 
+- **More kinds of relationship.** Records can now be linked as *Allied
+  with*, *Rival of*, *Kin of*, *Leads*, *Rules*, *Founded* and *Caused*,
+  each limited to the record types it makes sense for, beside the four
+  there were.
 - **Typed lore records come back in.** **Export typed lore records (JSON)**
   had no way back. Import lore now accepts that file: each record arrives
   with its own type and map pin already chosen in the review, still
@@ -283,6 +325,15 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   Earth record it passes (the East Antarctic plateau, Dallol, Mawsynram and
   Lloró). It is information, not a fault: another sun or atmosphere can go
   further.
+- **The ocean solve says how far from solved it stopped.** The currents are
+  solved with a fixed number of sweeps. The health report now records the
+  residual and how much the last sweep still moved the solution, as
+  information; reading them changes nothing the solve produced (a Sketch
+  world rebuilt before and after saved identical arrays).
+- **Rebuild drafts compare protected ground.** When the rebuilt world's edits
+  protect terrain, each measured field says how many changed cells fall
+  inside the protected ground and how many outside, and the change map draws
+  its edge, so it is plain whether the protection held.
 - **Every hydrology band names its source.** The bifurcation, Hack and
   hypsometry bands cite the papers that defined them; the uphill, seasonal
   and water-balance bands are labelled as CartoVox's own tolerances; the

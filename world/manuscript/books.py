@@ -763,8 +763,12 @@ def list_book_text(world_dir: str, book: Any) -> dict[str, Any]:
             text = _read_text(path)
         except OSError:
             text = ""
+        # Only a scene's id and point of view: enough for Insights to measure
+        # the book per viewpoint, without sending every scene's notes along.
+        scenes = [{"id": scene["id"], "pov": scene["pov"]} for scene in (row.get("scenes") or [])
+                  if isinstance(scene, dict) and scene.get("id") and str(scene.get("pov") or "").strip()]
         chapters.append({"file": row["file"], "title": row["title"], "status": row["status"],
-                         "version": _version(text), "markdown": text})
+                         "version": _version(text), "markdown": text, "scenes": scenes})
     return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir),
             "title": manifest["title"], "chapters": chapters}
 

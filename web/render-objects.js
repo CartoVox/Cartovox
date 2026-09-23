@@ -395,7 +395,7 @@
 
     function drawSnapGuides(stage){
       stage.querySelector('[data-snap-guides]')?.remove();
-      const guides=drag?.guides||[];if(!guides.length)return;
+      const guides=drag?.guides||transformDrag?.guides||[];if(!guides.length)return;
       const overlay=svg('g',{'data-snap-guides':'','pointer-events':'none','aria-hidden':'true'},stage);
       for(const guide of guides){const vertical=guide.axis==='x';svg('line',{x1:vertical?guide.at:guide.from,y1:vertical?guide.from:guide.at,x2:vertical?guide.at:guide.to,y2:vertical?guide.to:guide.at,stroke:'#b33fa6','stroke-width':1.5,'stroke-dasharray':'5 3','vector-effect':'non-scaling-stroke'},overlay);}
     }
@@ -731,8 +731,15 @@
     function moveTransform(event) {
       if (transformDrag.id !== event.pointerId) return;
       try {
+        // With Snap to artwork on, a side handle's edge settles on other
+        // items' edges and centres; Alt bypasses it, as it does for moving.
+        const snapping=node('render-object-art-snap')?.checked&&!event.altKey&&!transformDrag.pivot;
+        const snapped=snapping?transforms.snapHandle(transformDrag.frame,transformDrag.handle,transformDrag.start,transformPoint(event),
+          transformDrag.targets||(transformDrag.targets=snapTargets()),6000/canvas().getBoundingClientRect().width)
+          :{point:transformPoint(event),guides:[]};
+        transformDrag.guides=snapped.guides;
         const result=transforms.gesture(transformDrag.originals,transformDrag.frame,transformDrag.handle,
-          transformDrag.start,transformPoint(event),canvasHeight(),event.shiftKey,transformDrag.pivot);
+          transformDrag.start,snapped.point,canvasHeight(),event.shiftKey,transformDrag.pivot);
         const clean=validate(result.objects,studio.catalog,assets());
         transformDrag.preview=new Map(clean.map(item=>[item.id,item]));
         transformStatus(result.degrees!==undefined?`Rotate selection: ${result.degrees.toFixed(1)}°`:

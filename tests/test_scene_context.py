@@ -216,3 +216,33 @@ def test_scene_checks_flag_a_scene_set_before_a_character_is_born(tmp_path):
     assert set(births) == {"open", "s1"}, births
     assert births["open"] == "is set in year 400 but its viewpoint character, Mara Venn, is not born until year 412."
     assert births["s1"] == "is set in year 380 but it links Tobbe, who is not born until year 390."
+
+
+def test_a_name_its_tongue_could_never_form_is_flagged_once_for_the_book(tmp_path):
+    from world import names as families
+    from world.manuscript.links import name_misfit
+    shen, khorash = families.FAMILIES["shen"], families.FAMILIES["khorash"]
+    assert name_misfit("Mara Venn", shen) is None, "a short, open name fits"
+    assert name_misfit("Brandt Stjarnkvist", shen) == "“ndt” runs 3 consonants together"
+    assert name_misfit("Brandt Stjarnkvist", khorash) is None, "khorash allows up to four in a row"
+    assert name_misfit("Ka'lor", shen) == "it is written with an apostrophe"
+    assert name_misfit("Ka'lor", khorash) is None
+    assert name_misfit("Aeiou", shen).startswith("“aeiou” runs 5 vowels")
+
+    world = str(build_world(tmp_path))
+    create_character(world, "Brandt Stjarnkvist", {"tongue": "Shen"})
+    create_character(world, "Mara Venn", {"tongue": "shen"})
+    create_character(world, "Nobody Tongueless", {})
+    create_book(world, "Book")
+    markdown = _scenes("Brandt watched the ships.", "[[Mara Venn]] and [[Brandt Stjarnkvist]] talked.")
+    create_chapter(world, "Book", "One", markdown=markdown)
+    create_chapter(world, "Book", "Two", markdown="Brandt again.\n")
+    for chapter, scene, details in (("One", "open", {"pov": "Brandt Stjarnkvist"}), ("One", "s1", {"pov": "Nobody Tongueless"}),
+                                    ("Two", "open", {"pov": "Brandt Stjarnkvist"})):
+        update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": chapter, "scene": scene,
+                                  "details": details})
+    report = continuity_report(world, "Book")
+    flagged = [(chapter["file"], issue["scene"], issue["message"]) for chapter in report["chapters"]
+               for issue in chapter["scene_issues"] if issue["kind"] == "name"]
+    assert flagged == [("One", "open", "names Brandt Stjarnkvist, but “ndt” runs 3 consonants together, "
+                                       "which the Shen tongue never does.")]

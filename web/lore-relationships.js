@@ -2,8 +2,28 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasLoreRelationships=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  const kinds={related_to:'Related to',member_of:'Member of',located_in:'Located in',participated_in:'Participated in'};
-  function supports(source,target,kind){return kind==='related_to'||kind==='member_of'&&source==='character'&&target==='faction'||kind==='located_in'&&target==='place'||kind==='participated_in'&&['character','faction'].includes(source)&&target==='event';}
+  /* Mirrors TYPES in world/lore_relationships.py: label, then the source and
+     target record types a kind accepts (null means any). A test holds the
+     two tables equal. */
+  const PEOPLE=['character','faction'];
+  const KINDS=Object.freeze({
+    related_to:['Related to',null,null],
+    member_of:['Member of',['character'],['faction']],
+    located_in:['Located in',null,['place']],
+    participated_in:['Participated in',PEOPLE,['event']],
+    allied_with:['Allied with',PEOPLE,PEOPLE],
+    rival_of:['Rival of',PEOPLE,PEOPLE],
+    kin_of:['Kin of',['character'],['character']],
+    leads:['Leads',['character'],['faction']],
+    rules:['Rules',PEOPLE,['place','faction']],
+    founded:['Founded',PEOPLE,['place','faction']],
+    caused:['Caused',['character','faction','event'],['event']],
+  });
+  const kinds=Object.fromEntries(Object.entries(KINDS).map(([key,[label]])=>[key,label]));
+  function supports(source,target,kind){
+    const row=KINDS[kind];if(!row)return false;
+    return (!row[1]||row[1].includes(source))&&(!row[2]||row[2].includes(target));
+  }
   function create({document:doc}){
     let key='',draft={type:'related_to',target:'',query:'',batch:''},review=null;
     function clear(){key='';review=null;draft={type:'related_to',target:'',query:'',batch:''};}
@@ -68,5 +88,5 @@
     }
     return {mount,clear,accept};
   }
-  return {create,supports};
+  return {create,supports,KINDS};
 }));

@@ -289,6 +289,10 @@ class Checkpoint:
             },
             "cancellable": bool(job.get("cancellable")),
             "failure": job.get("failure"),
+            # The error itself, so a failed run can still say what went wrong
+            # after CartoVox restarts and the in-memory job is gone.
+            "error": (str(job.get("error"))[:2000] if job.get("status") == "failed"
+                      and job.get("error") else None),
             "output_state": state,
             "resume": _resume_action(
                 self.kind, self.world_id, state or {}),
@@ -298,6 +302,23 @@ class Checkpoint:
         except OSError:
             # A checkpoint is explanatory metadata; never let it fail a run.
             pass
+
+
+def explain_failed_job(world_dir: str) -> dict[str, Any] | None:
+    """The last failed run of this world, from its checkpoint, if it failed."""
+    checkpoint = read_checkpoint(world_dir)
+    if not checkpoint or checkpoint.get("status") != "failed":
+        return None
+    failure = checkpoint.get("failure") if isinstance(checkpoint.get("failure"), Mapping) else {}
+    return {
+        "kind": checkpoint.get("kind"),
+        "stage": checkpoint.get("stage"),
+        "failed_at": checkpoint.get("updated_at"),
+        "error": checkpoint.get("error"),
+        "failure_kind": failure.get("kind"),
+        "advice": failure.get("advice"),
+        "retryable": failure.get("retryable"),
+    }
 
 
 def explain_interrupted_job(world_dir: str) -> dict[str, Any] | None:

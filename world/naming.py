@@ -108,6 +108,66 @@ def similar_at_least(a: str, b: str, threshold: float) -> bool:
     return 1.0 - distance / length >= threshold
 
 
+@functools.lru_cache(maxsize=65536)
+def _screen_key(value: str):
+    """The lengths and letter counts ``similar_at_least`` would compare."""
+    import numpy as np
+    pa = phonetic_key(value)
+    ka = phonetic_key(pa)
+    counts = np.zeros(26, dtype=np.int32)
+    if ka:
+        counts += np.bincount(np.frombuffer(ka.encode("ascii"), dtype=np.uint8) - 97, minlength=26)[:26]
+    return len(pa), counts
+
+
+class _SimilarityScreen:
+    """``any(similar_at_least(name, old, t) for old in names)``, faster.
+
+    Edit distance is never less than the letters one word has that the other
+    lacks, counted both ways; when that bound already exceeds the distance a
+    pair may have and still pass, the pair cannot pass, so it is skipped
+    before the dynamic-programming scan. Every pair that could pass is still
+    decided by ``similar_at_least`` itself, so the answer is unchanged.
+    """
+
+    def __init__(self, names: Iterable[str] = ()) -> None:
+        import numpy as np
+        self._np = np
+        self.names: List[str] = []
+        self._lengths = np.zeros(64, dtype=np.int32)
+        self._counts = np.zeros((64, 26), dtype=np.int32)
+        for name in names:
+            self.add(name)
+
+    def add(self, name: str) -> None:
+        np = self._np
+        n = len(self.names)
+        if n == len(self._lengths):
+            self._lengths = np.concatenate([self._lengths, np.zeros_like(self._lengths)])
+            self._counts = np.concatenate([self._counts, np.zeros_like(self._counts)])
+        length, counts = _screen_key(name)
+        self._lengths[n] = length
+        self._counts[n] = counts
+        self.names.append(name)
+
+    def candidates(self, name: str, threshold: float, start: int = 0):
+        """Indices from ``start`` on that could pass, in order."""
+        np = self._np
+        n = len(self.names)
+        if start >= n:
+            return []
+        length, counts = _screen_key(name)
+        longest = np.maximum(np.maximum(self._lengths[start:n], length), 1)
+        budget = np.floor((1.0 - threshold) * longest + 1e-9).astype(np.int64) + 1
+        diff = counts[None, :] - self._counts[start:n]
+        bound = np.maximum(np.clip(diff, 0, None).sum(axis=1), np.clip(-diff, 0, None).sum(axis=1))
+        return (np.flatnonzero(bound <= budget) + start).tolist()
+
+    def any_similar(self, name: str, threshold: float) -> bool:
+        return any(similar_at_least(name, self.names[index], threshold)
+                   for index in self.candidates(name, threshold))
+
+
 def _collision_types(left: str, right: str) -> List[str]:
     a = collision_signature(left)
     b = collision_signature(right)
@@ -238,6 +298,7 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
     language = etymology.get("lang") or "khorash"
     kind = etymology.get("kind") or "continent"
     used = {str(item) for item in existing}
+    screen = _SimilarityScreen(sorted(used))
     output = []
     # Stable integer independent of Python's randomized hash implementation.
     identity_seed = sum((i + 1) * ord(char) for i, char in enumerate(entity_id))
@@ -250,9 +311,10 @@ def _alternative_records(entity_id: str, etymology: Dict[str, Any], seed: int,
         rng = np.random.default_rng(int(seed) + identity_seed + index * 7919)
         candidate = generator.compose(rng, kind)
         name = candidate.get("name") or ""
-        if not name or name in used or any(similar_at_least(name, old, 0.78) for old in used):
+        if not name or name in used or screen.any_similar(name, 0.78):
             continue
         used.add(name)
+        screen.add(name)
         output.append({
             "name": name,
             "stem": candidate.get("stem"),
@@ -272,6 +334,7 @@ def _culture_alternative_records(entity_id: str, language: str, seed: int,
     """Generate people-name alternatives instead of unrelated place labels."""
     import numpy as np
     used = {str(item) for item in existing}
+    screen = _SimilarityScreen(sorted(used))
     output = []
     identity_seed = sum((i + 1) * ord(char) for i, char in enumerate(entity_id))
     try:
@@ -282,10 +345,10 @@ def _culture_alternative_records(entity_id: str, language: str, seed: int,
         rng = np.random.default_rng(int(seed) + identity_seed + index * 7919)
         city = generator.compose(rng, "city")
         name = f"The {generator.demonym(city.get('name'))}"
-        if (not name or name in used
-                or any(similar_at_least(name, old, 0.78) for old in used)):
+        if (not name or name in used or screen.any_similar(name, 0.78)):
             continue
         used.add(name)
+        screen.add(name)
         output.append({
             "name": name,
             "stem": name.removeprefix("The "),
@@ -352,12 +415,24 @@ def build_name_registry(named: Dict[str, Any], seed: int,
             all_primary.append(canonical)
 
     locked_conflicts = []
+    # Compare the invented word, not generic map scaffolding. "The Sea of X"
+    # and "The Sea of Y" do not confuse a reader; X and Y might.
+    words = [record.get("stem") or record["canonical"] for record in records]
+    screen = _SimilarityScreen(words)
+    openings: Dict[str, List[int]] = {}
+    for index, word in enumerate(words):
+        letters = _letters(word)
+        if len(letters) >= 5:
+            openings.setdefault(letters[:5], []).append(index)
     for i, left in enumerate(records):
-        for right in records[i + 1:]:
-            # Compare the invented word, not generic map scaffolding. "The Sea
-            # of X" and "The Sea of Y" do not confuse a reader; X and Y might.
-            left_word = left.get("stem") or left["canonical"]
-            right_word = right.get("stem") or right["canonical"]
+        # Only pairs that could pass the similarity test, or share a
+        # five-letter opening, are examined -- in the same order as before.
+        partners = set(screen.candidates(words[i], 0.72, start=i + 1))
+        partners.update(j for j in openings.get(_letters(words[i])[:5], ()) if j > i)
+        for j in sorted(partners):
+            right = records[j]
+            left_word = words[i]
+            right_word = words[j]
             same_opening = _letters(left_word)[:5] == _letters(right_word)[:5]
             # Preserve exact scores for every retained conflict, including the
             # same-opening rule. Reject only mathematically impossible matches.

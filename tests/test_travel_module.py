@@ -136,3 +136,27 @@ def test_travel_module_owns_routes_payload_and_recalculation_contract():
         assert f"{field}:" in source
     assert "el.profile.value = choice.profile" in source
     assert "await solveTravelRoute()" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_journey_downloads_as_csv_with_its_header_and_one_row_per_entry():
+    source = textwrap.dedent(f"""
+        const travel = require({json.dumps((WEB / "travel.js").as_posix())});
+        process.stdout.write(travel.journeyCsv({{
+          start: {{ name: 'Highport' }}, end: {{ name: 'Vale, End' }}, mode_label: 'On foot',
+          season_label: 'Typical year', profile_label: 'Balanced', distance_km: 120, travel_days: 5,
+          journal: [
+            {{ day: 1, until: 2, title: 'Days 1–2', ground: 'Temperate forest', lat: 37.5, lon: -77.5,
+               distance_km: 54.2, text: 'Through "old" woods; a river to ford.' }},
+            {{ day: 3, until: 5, title: 'Days 3–5', ground: 'Grassland', lat: 37.4, lon: -76.1,
+               distance_km: 65.8, text: "Journey's end." }},
+          ],
+        }}));
+    """)
+    output = subprocess.run([NODE, "-e", source], capture_output=True, check=True).stdout.decode("utf-8")
+    lines = output.split("\r\n")  # RFC 4180 line endings
+    assert lines[0] == "From,To,Mode,Season,Route,Distance (km),Days"
+    assert lines[1] == 'Highport,"Vale, End",On foot,Typical year,Balanced,120,5'
+    assert lines[3].startswith("First day,Last day,Entry,Ground,Latitude,Longitude")
+    assert lines[4] == '1,2,Days 1–2,Temperate forest,37.5,-77.5,54.2,"Through ""old"" woods; a river to ford."'
+    assert len([line for line in lines[4:] if line]) == 2

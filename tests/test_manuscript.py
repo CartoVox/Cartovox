@@ -1140,3 +1140,14 @@ def test_a_saved_report_becomes_a_workbook_and_a_word_appendix(tmp_path):
     plain = export_book(str(world), "Book", "docx")
     with zipfile.ZipFile(plain["path"]) as docx:
         assert "Appendix" not in docx.read("word/document.xml").decode()
+
+
+def test_book_text_lists_each_chapters_viewpoint_scenes(tmp_path):
+    from world.manuscript import list_book_text, update_manuscript
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown="Opening.\n\n<!-- atlas:scene id=s1 -->\n\nSecond.\n")
+    update_manuscript(str(world), {"action": "set_scene", "book": "Book", "chapter": "One", "scene": "s1",
+                                   "details": {"pov": "Mara", "summary": "private notes"}})
+    chapter = list_book_text(str(world), "Book")["chapters"][0]
+    assert chapter["scenes"] == [{"id": "s1", "pov": "Mara"}], "only id and point of view travel"

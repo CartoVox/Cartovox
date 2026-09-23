@@ -200,3 +200,21 @@ def test_the_travel_journal_is_written_from_the_cells_crossed():
     assert "water scarce" in text
     assert "passed Halfway" in text
     assert all(entry["lat"] is not None for entry in entries)
+
+
+def test_journal_entries_are_placed_in_degrees_and_cover_the_route():
+    import pytest
+    from world.travel import _journal, _route_distance
+
+    grid = Grid(64, 32, 6371.0)
+    shape = (32, 64)
+    path = [(8, col) for col in range(5, 40)]
+    entries = _journal(path, grid, mode="foot", days=6.0,
+                       biome=np.full(shape, 14, dtype=np.int16), elevation=np.full(shape, 200.0),
+                       rivers=np.zeros(shape, bool), realm=np.zeros(shape, np.int16),
+                       roads=np.zeros(shape, bool), runoff=np.full(shape, 400.0),
+                       land=np.ones(shape, bool), places=[], factor=1,
+                       realm_name=lambda value: "Realm")
+    assert all(entry["lat"] == pytest.approx(float(grid.lat2d_deg[8, 0]), abs=1e-3) for entry in entries)
+    assert all(-180.0 <= entry["lon"] <= 180.0 for entry in entries)
+    assert sum(entry["distance_km"] for entry in entries) == pytest.approx(_route_distance(grid, path), rel=0.02)

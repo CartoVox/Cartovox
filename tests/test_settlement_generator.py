@@ -465,3 +465,24 @@ assert.ok(kept<before.size,'the drawn quarter itself must actually change');
 // The quarter really became a market place.
 assert.ok(drawn.source.geojson.metadata.town.wards.market>=1);
 """)
+
+
+def test_overlapping_hand_edited_fields_count_their_shared_ground_once():
+    worker("""
+import {unionArea, agricultureReport} from './web/cartovox-settlement-land.js';
+const square=(x,y,s)=>[[x,y],[x+s,y],[x+s,y+s],[x,y+s]];
+assert.equal(unionArea([square(0,0,100)]),10000);
+assert.ok(Math.abs(unionArea([square(0,0,100),square(50,50,100)])-17500)<1e-6);
+assert.ok(Math.abs(unionArea([square(0,0,100),square(100,0,100)])-20000)<1e-6, 'touching fields share no ground');
+assert.ok(Math.abs(unionArea([square(0,0,100),square(25,25,50)])-10000)<1e-6, 'a field inside another adds nothing');
+const tri=[[0,0],[200,0],[0,200]],diamond=[[100,-50],[250,100],[100,250],[-50,100]];
+const gross=20000+45000;assert.ok(unionArea([tri,diamond])<gross&&unionArea([tri,diamond])>45000);
+const field=(ring,hidden=false)=>({properties:{kind:'field',hidden},geometry:{type:'Polygon',coordinates:[ring]}});
+const plan={settlement:{population:100,biome:'temperate'},agriculture:{hectaresPerPerson:.6,localShare:1}};
+const apart=agricultureReport(plan,[field(square(0,0,1000)),field(square(3000,0,1000))]);
+assert.equal(apart.drawn_hectares,200);assert.equal(apart.overlapping_hectares,0);assert.equal(apart.gross_field_hectares,200);
+const shared=agricultureReport(plan,[field(square(0,0,1000)),field(square(500,500,1000))]);
+assert.ok(Math.abs(shared.drawn_hectares-175)<1e-6&&Math.abs(shared.overlapping_hectares-25)<1e-6);
+assert.equal(shared.gross_field_hectares,200);
+assert.ok(shared.estimated_supported_people<apart.estimated_supported_people);
+""")

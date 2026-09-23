@@ -57,6 +57,14 @@
       doc?.dispatchEvent?.(new CustomEvent('cartovox:example-world-mount'));
     }
 
+    /* A failed run keeps what went wrong in its checkpoint, so the card can
+       still say it after CartoVox restarts. */
+    function failureSentence(failure) {
+      const stage = String(failure.stage || '').replace(/…$/, '').trim();
+      return `It stopped${stage ? ` during “${stage}”` : ''}: ${failure.error}`
+        + (failure.advice ? ` ${failure.advice}` : '');
+    }
+
     function renderArchiveGrid(worlds) {
       if (!elements.archiveGrid) return;
       if (!worlds || worlds.length === 0) {
@@ -118,7 +126,7 @@
         return `
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first save completed. You can move this incomplete project to Trash.' : 'This project did not reach a usable saved state.'}</span></div>`
+              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? 'The simulation is still building this project.' : w.project_status === 'editing' ? 'The simulation is rewriting this world with your edits. Its maps and archive disagree until it finishes.' : w.project_status === 'interrupted' ? 'CartoVox closed before the first save completed. You can move this incomplete project to Trash.' : w.project_status === 'failed' && w.last_failure?.error ? escapeHtml(failureSentence(w.last_failure)) : 'This project did not reach a usable saved state.'}</span></div>`
                 : `<button class="card-media-open" type="button"
                            aria-label="Open ${escapeHtml(w.name)}"
                            data-ui-action="open-world" data-world-id="${worldId}">

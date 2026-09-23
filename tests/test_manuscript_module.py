@@ -1114,3 +1114,27 @@ def test_the_insights_appendix_export_asks_for_a_saved_report_first():
     assert result["refused"] is None and result["refusedEvents"] == 0
     assert result["announced"] == ["No Insights report saved yet"]
     assert result["url"] == "/api/worlds/w1/manuscript/export?book=Book&format=docx-insights"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_book_reads_per_point_of_view_from_its_scenes():
+    script = textwrap.dedent(f"""
+        const insights = require({json.dumps((ROOT / 'web' / 'manuscript-insights.js').as_posix())});
+        const prose = require({json.dumps((ROOT / 'web' / 'prose-analysis.js').as_posix())});
+        const text = require({json.dumps((ROOT / 'web' / 'manuscript-text.js').as_posix())});
+        const chapter = 'Mara looked at the sea. "It is late," she said.\\n\\n<!-- atlas:scene id=s1 -->\\n\\nTobbe hammered. He hammered all day and did not stop.\\n';
+        const scenes = text.chapterScenes(chapter, [{{ id: 'open', pov: 'Mara' }}, {{ id: 's1', pov: 'Tobbe' }}]);
+        const part = scene => ({{ pov: scene.pov, result: prose.analyze(chapter.slice(scene.start, scene.end)) }});
+        const rows = insights.viewpointRows([
+          {{ viewpoints: scenes.map(part) }},
+          {{ viewpoints: [{{ pov: 'mara', result: prose.analyze('She walked the long road home again.') }}] }},
+          {{ viewpoints: [] }},
+        ]);
+        process.stdout.write(JSON.stringify(rows));
+    """)
+    rows = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert [row["pov"] for row in rows] == ["Mara", "Tobbe"], "case-folded together, first spelling kept"
+    mara, tobbe = rows
+    assert mara["scenes"] == 2 and tobbe["scenes"] == 1
+    assert mara["dialogue"] > 0 and tobbe["dialogue"] == 0
+    assert tobbe["words"] == 10 and mara["words"] > tobbe["words"]

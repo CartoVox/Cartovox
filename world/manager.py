@@ -234,6 +234,9 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         "project_status": project_status,
         "ready": ready,
     }
+    if project_status == "failed":
+        from .jobs import explain_failed_job
+        entry["last_failure"] = explain_failed_job(world_dir)
     if include_summary and facts.get("summary"):
         entry["summary"] = facts["summary"]
     if manifest:

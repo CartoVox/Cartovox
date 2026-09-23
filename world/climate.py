@@ -423,11 +423,32 @@ class Climate:
         # Over-relaxation amplifies the checkerboard mode exponentially; the
         # later speed normalisation hid that divergence as plausible speeds
         # with arbitrary directions.
-        for _ in range(cfg.current_iterations):
+        iterations = int(cfg.current_iterations)
+        last_change = 0.0
+        for index in range(iterations):
             e = g.roll_x(psi, -1); wst = g.roll_x(psi, 1)
             n = g.roll_y(psi, 1);  s = g.roll_y(psi, -1)
             upd = ((e + wst) * ax + (n + s) * ay - forcing) / denom
-            psi = np.where(wet, psi + CURRENT_RELAXATION * (upd - psi), 0.0)
+            step = np.where(wet, psi + CURRENT_RELAXATION * (upd - psi), 0.0)
+            if index == iterations - 1:
+                size = float(np.sqrt(np.sum(step[wet] ** 2))) if wet.any() else 0.0
+                last_change = (float(np.sqrt(np.sum((step - psi)[wet] ** 2))) / size) if size > 0 else 0.0
+            psi = step
+        # The solve stops after a fixed budget rather than at a tolerance, so
+        # it says how far from solved it stopped: the Poisson residual as a
+        # share of the forcing, and how much the last sweep still moved psi.
+        # Reading these changes nothing the solve produced.
+        lap = ((g.roll_x(psi, -1) + g.roll_x(psi, 1) - 2.0 * psi) * ax
+               + (g.roll_y(psi, 1) + g.roll_y(psi, -1) - 2.0 * psi) * ay)
+        forcing_norm = float(np.sqrt(np.sum(forcing[wet] ** 2))) if wet.any() else 0.0
+        residual_norm = float(np.sqrt(np.sum((lap - forcing)[wet] ** 2))) if wet.any() else 0.0
+        self.current_solver = {
+            "method": "Jacobi, under-relaxed",
+            "iterations": iterations,
+            "relaxation": float(CURRENT_RELAXATION),
+            "relative_residual": (residual_norm / forcing_norm) if forcing_norm > 0 else 0.0,
+            "last_step_relative_change": last_change,
+        }
 
         # Soften the stair-step coastline before differentiating.
         psi = g.smooth(psi * wet, passes=5, weight=0.5) * wet

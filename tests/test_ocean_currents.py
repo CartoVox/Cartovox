@@ -168,3 +168,23 @@ def test_current_renderer_uses_map_coordinates_and_stops_at_land(monkeypatch):
     np.testing.assert_allclose(captured["v"][wet], 1.)  # Still northward.
     np.testing.assert_allclose(captured["u"][wet] / captured["v"][wet],
                                (1 / np.cos(c.g.lat2d[::-1]))[wet])
+
+
+def test_the_solve_reports_how_far_from_solved_it_stopped_and_more_sweeps_lower_it():
+    from world.health import _Report, _current_solver_check
+    reports = {}
+    for sweeps in (100, 900):
+        c = make_climate(144, 72, current_iterations=sweeps)
+        u = 8 * np.sin((c.g.lat2d_deg - 30) * np.pi / 40)
+        c.ocean_currents(u, np.zeros_like(u))
+        reports[sweeps] = c.current_solver
+    assert reports[900]["iterations"] == 900 and reports[900]["method"].startswith("Jacobi")
+    assert 0 < reports[900]["relative_residual"] < reports[100]["relative_residual"]
+    assert 0 < reports[900]["last_step_relative_change"] < reports[100]["last_step_relative_change"]
+    report = _Report("test")
+    _current_solver_check(report, reports[900])
+    check = report.checks[0]
+    assert check["id"] == "climate.current_solver" and check["status"] == "info" and check["score_effect"] == 0
+    assert "after 900 sweeps" in check["message"]
+    _current_solver_check(report, None)
+    assert len(report.checks) == 1

@@ -583,3 +583,23 @@ def test_an_erosion_rebuild_that_commits_keeps_its_settings(tmp_path):
     # settings stay beside them, and the world says it is incomplete.
     assert json.loads((world / "world_config.json").read_text())["erosion_passes"] == 4
     assert load_manifest(str(world))["project_status"] == "incomplete"
+
+
+def test_a_failed_run_keeps_its_error_across_a_restart(tmp_path):
+    from world.jobs import explain_failed_job
+    registry = _registry()
+    world = tmp_path / "world_lost"
+    world.mkdir()
+
+    def failing(handle):
+        raise RuntimeError("the moisture solve diverged at step 12")
+
+    _launch(registry, "world_lost", failing, world_dir=str(world))
+    assert _wait(lambda: registry.jobs["world_lost"]["status"] == "failed")
+    # A new process has only the checkpoint to go on.
+    checkpoint = read_checkpoint(str(world))
+    assert checkpoint["error"] == "the moisture solve diverged at step 12"
+    explained = explain_failed_job(str(world))
+    assert explained["error"] == "the moisture solve diverged at step 12"
+    assert explained["failure_kind"] == "simulation" and explained["advice"]
+    assert explain_failed_job(str(tmp_path)) is None
