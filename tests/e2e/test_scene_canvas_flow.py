@@ -45,3 +45,28 @@ def test_portrait_scene_roundtrip_and_export(atlas_page,tmp_path):
     assert manifest['coordinates']['space']=='local'
     assert manifest['resolution']=={'width':512,'height':1024}
     assert Image.open(manifest_path.parent/manifest['layers'][0]['file']).size==(512,1024)
+
+
+def test_a_scene_of_any_proportion_between_one_to_two_and_two_to_one(atlas_page,tmp_path):
+    page=_open_render(atlas_page)
+    open_object_panel(page)
+    page.locator('summary').filter(has_text='Scenes and encounter layouts').click()
+    page.locator('#btn-scene-create').click()
+    page.locator('#render-scene-canvas').select_option('custom')
+    ratio=page.locator('#render-scene-ratio');ratio.wait_for(state='visible')
+    ratio.fill('16:9');page.locator('#btn-scene-apply').click()
+    canvas=page.locator('#render-object-canvas')
+    page.wait_for_function("document.querySelector('#render-object-canvas').getAttribute('viewBox')==='0 0 1000 562.5'")
+    assert '16:9 canvas' in page.locator('#render-scene-status').inner_text()
+    ratio.fill('5:1');page.locator('#btn-scene-apply').click()
+    page.locator('#render-scene-status').get_by_text('between 1:2 and 2:1',exact=False).wait_for()
+    assert canvas.get_attribute('viewBox')=='0 0 1000 562.5', 'a refused ratio changes nothing'
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    atlas_page.reload();page=_open_render(atlas_page)
+    assert page.locator('#render-scene-canvas').input_value()=='custom'
+    assert page.locator('#render-scene-ratio').input_value()=='16:9'
+    page.locator('#render-resolution').select_option('1k')
+    page.locator('#btn-render-preview').click()
+    page.locator('#render-preview-img').wait_for(state='visible')
+    assert abs(page.locator('#render-preview-img').evaluate('el=>el.naturalHeight/el.naturalWidth')-9/16)<0.01

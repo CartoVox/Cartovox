@@ -85,6 +85,17 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 - **An empty render list says so.** A world with no render bundles yet shows
   a sentence saying what the button above it makes, instead of an empty box
   that looked the same as a list that had failed to load.
+- **A long region name is broken, not dropped.** A realm, sea or region
+  whose name fits at no size on one line is now tried on two, split where
+  the lines come out most even — "Old Kingdom / of Burgzad" — before it is
+  given up. A name that fits is set exactly as before; the plate's label
+  audit lists the names set on two lines. On a Sketch atlas of seed 991 this
+  kept three names that had been dropped, with nothing clipped, overlapping
+  or off its feature.
+- **Scenes of any proportion.** Beside the five named canvases, *Other
+  proportions* takes any whole-number width to height between 1:2 and 2:1 —
+  16:9, 4:3, 5:4, 9:16 — and the canvas, the preview and every export follow
+  it.
 - **Each named atlas plate records the faces that lettered it** — an author's
   own, the ones bundled with CartoVox, the host's or Matplotlib's fallback —
   so a sheet lettered on a machine missing the bundled faces is visible.
@@ -213,6 +224,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   sent writers to a Chapter panel, a formatting bar and a rail that the
   September Write shell replaced; they now name the strip, its More, Chapter
   and Book menus, the panel's Plan tab and the status line.
+- **A chapter's journey and its days, as figures.** Two buttons under
+  Scenes in the Plan tab draw a figure for the whole chapter and place it at
+  the cursor: **Journey figure** joins the scenes' places in order on the
+  relief map, numbered with their first day, and **Calendar strip** draws the
+  world's year — seasons, months and full moons — with each scene's day
+  marked. Both come from the scenes' own Place and Day of year.
 - **Scene checks know a name its tongue could never form.** A character
   whose page names a tongue (or a realm or culture that speaks one) is held
   to that tongue's hard limits: a run of consonants as long as its hardest
@@ -238,6 +255,18 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Travel and settlements
 
+- **Three more ways to travel.** The journey planner adds an ox wagon, a
+  relay courier and a marching column beside walkers, riders, caravans and
+  ships. Each meets slopes, bog, cold, mud and borders in its own way and
+  leans on made roads by its own amount — about 29 km a day for a wagon on a
+  road, 160 for a relay of posts, 24 for a column — with its own pack
+  animals, food and delays at borders. The existing modes route exactly as
+  before.
+- **Several features at once in Settlement Studio.** In Select mode,
+  Shift-click adds or removes a feature, and a box dragged on empty ground
+  picks every feature whose centre it holds. Dragging one of them, the arrow
+  keys and Delete then act on all of them as one edit, and one Undo takes it
+  back; the inspector still shows the one outlined solid.
 - **A journey downloads as a spreadsheet.** A solved route's travel journal
   now has **Download the journey (CSV)**: a header naming the route, then one
   row per entry with its days, ground, position, distance and the journal's
@@ -251,6 +280,10 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Lore
 
+- **Canon edits can be undone.** The Lore editor gains Undo and Redo. Every
+  rename, realm detail, event, hook, note and JSON edit is one step, named in
+  the button's description ("Undo renaming the world to …"), and an undo is
+  saved the same way the edit was, so it survives regeneration too.
 - **More kinds of relationship.** Records can now be linked as *Allied
   with*, *Rival of*, *Kin of*, *Leads*, *Rules*, *Founded* and *Caused*,
   each limited to the record types it makes sense for, beside the four

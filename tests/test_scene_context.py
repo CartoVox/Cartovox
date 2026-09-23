@@ -248,3 +248,36 @@ def test_a_name_its_tongue_could_never_form_is_flagged_once_for_the_book(tmp_pat
                for issue in chapter["scene_issues"] if issue["kind"] == "name"]
     assert flagged == [("One", "open", "names Brandt Stjarnkvist, but “ndt” runs 3 consonants together, "
                                        "which the Shen tongue never does.")]
+
+
+def test_a_chapter_journey_and_its_days_become_figures(tmp_path):
+    from PIL import Image
+    from world.manuscript.chapter_figures import chapter_figure
+    world_path = build_world(tmp_path)
+    world = str(world_path)
+    Image.new("RGB", (720, 360), (40, 80, 120)).save(world_path / "01_relief.png")
+    create_book(world, "Book")
+    markdown = _scenes("Leaving Highport.", "On the road.", "Arriving at Eastwatch.")
+    create_chapter(world, "Book", "One", markdown=markdown)
+    for scene, details in (("open", {"location_id": "cities:C1", "day": 40}),
+                           ("s1", {"location_id": "cities:C1", "day": 41}),
+                           ("s2", {"location_id": "cities:s1", "day": 60})):
+        update_manuscript(world, {"action": "set_scene", "book": "Book", "chapter": "One", "scene": scene,
+                                  "details": details})
+    journey = chapter_figure(world, "journey", "Book", "One")
+    assert journey["path"] == "renders/manuscript/figures/journey-one.png" and journey["stops"] == 2
+    assert journey["caption"] == "The journey of One: Highport → Eastwatch, days 40–60"
+    with Image.open(world_path / journey["path"]) as image:
+        assert max(image.size) >= 1000
+    calendar = chapter_figure(world, "calendar", "Book", "One")
+    assert calendar["path"] == "renders/manuscript/figures/calendar-one.png" and calendar["scenes"] == 3
+    assert calendar["caption"] == "One on the year: days 40, 41, 60"
+    with Image.open(world_path / calendar["path"]) as image:
+        assert image.size == (1200, 200)
+    create_chapter(world, "Book", "Two", markdown="Nowhere yet.\n")
+    with pytest.raises(ManuscriptError, match="at least two places"):
+        chapter_figure(world, "journey", "Book", "Two")
+    with pytest.raises(ManuscriptError, match="Day of year"):
+        chapter_figure(world, "calendar", "Book", "Two")
+    with pytest.raises(ManuscriptError, match="journey or calendar"):
+        chapter_figure(world, "weather", "Book", "One")

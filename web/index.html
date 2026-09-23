@@ -2751,7 +2751,8 @@
                     <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm">Use scene paper and add layout</button>
                     <div class="render-row">
                       <label>Paper <input id="render-scene-background" type="color" value="#ddd3bd"></label>
-                      <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option></select></label>
+                      <label>Canvas proportions <select id="render-scene-canvas"><option value="wide">Wide 2:1</option><option value="landscape">Landscape 3:2</option><option value="square">Square 1:1</option><option value="portrait">Portrait 2:3</option><option value="tall">Tall 1:2</option><option value="custom">Other proportions…</option></select></label>
+                      <label id="render-scene-ratio-label" hidden>Width to height <input id="render-scene-ratio" type="text" inputmode="numeric" placeholder="16:9" pattern="[1-9][0-9]?:[1-9][0-9]?" title="Two whole numbers, width first, between 1:2 and 2:1 — such as 16:9, 4:3 or 5:4"></label>
                       <label>Coordinates <select id="render-scene-space"><option value="auto">Follow map layers</option><option value="local">Local scene units</option></select></label>
                       <label>Grid <select id="render-scene-grid"><option value="square">Square</option><option value="hex">Hex</option><option value="none">None</option></select></label>
                       <label>Columns <input id="render-scene-columns" type="number" min="10" max="100" step="1" value="40"></label>
@@ -4444,6 +4445,10 @@
               <div class="lore-editor-body" id="lore-editor-body">
                 <p class="side-note" id="le-no-world">Open a world from the library
                    first — edits apply to the active world.</p>
+                <div class="btn-row le-history">
+                  <button id="le-undo" type="button" class="btn btn-ghost btn-sm" disabled>Undo canon edit</button>
+                  <button id="le-redo" type="button" class="btn btn-ghost btn-sm" disabled>Redo</button>
+                </div>
 
                 <div class="le-group">
                   <label>World name</label>
@@ -4709,6 +4714,10 @@
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
                       <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title">Scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm" title="Start a new scene at the cursor">＋ Scene break</button></div>
+                      <div class="manuscript-scene-figures btn-row">
+                        <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="Join the chapter's scene places in order on the relief map, and insert it at the cursor">Journey figure</button>
+                        <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked, inserted at the cursor">Calendar strip</button>
+                      </div>
                       <ol id="manuscript-scenes-list"></ol>
                       <div id="manuscript-scene-form" class="manuscript-scene-form hidden">
                         <h4 id="manuscript-scene-heading">Scene</h4>

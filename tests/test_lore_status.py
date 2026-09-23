@@ -217,7 +217,7 @@ def test_lore_reapply_refreshes_the_map_header_revision_badge():
     editor = Path("web/lore-editor.js").read_text(encoding="utf-8")
     refresh = editor[
         editor.index("async function refreshWorldData()"):
-        editor.index("async function saveLoreOverrides()")
+        editor.index("async function saveLoreOverrides(")
     ]
 
     assert "elements.activeWorldTitle.textContent = world.name;" in refresh

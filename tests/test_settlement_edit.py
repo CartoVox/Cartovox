@@ -55,3 +55,32 @@ model.propose({action:'theme',colors:{land:'#bbaacc'}}).commit();
 const painted=await call('edit-scene',{scene:model.scene});assert.equal(painted.error,undefined);assert.ok(painted.source.svg.includes('#bbaacc'));
 model.undo().commit();assert.deepEqual(model.scene.recipe,recipe);
 """)
+
+
+def test_several_features_move_change_and_delete_as_one_undo_step():
+    worker("""
+import {SettlementEdits,featurePoints} from './web/cartovox-settlement-edit.js';
+const generated=await generate(),model=new SettlementEdits(generated.semantic);
+const houses=model.scene.features.filter(f=>f.properties.kind==='house').slice(0,3),ids=houses.map(f=>f.id),original=structuredClone(model.scene.features);
+model.propose({action:'transform-many',ids,dx:12,dy:-4}).commit();
+for(const house of houses){const moved=model.scene.features.find(f=>f.id===house.id);
+ featurePoints(moved).forEach(([x,y],i)=>{const [ox,oy]=featurePoints(house)[i];assert.ok(Math.abs(x-ox-12)<1e-9&&Math.abs(y-oy+4)<1e-9);});}
+assert.equal(model.past.length,1,'one undo step for the whole selection');
+model.undo().commit();assert.deepEqual(model.scene.features,original);
+model.propose({action:'properties-many',ids,properties:{hidden:true}}).commit();
+assert.ok(ids.every(id=>model.scene.features.find(f=>f.id===id).properties.hidden));
+model.undo().commit();
+const count=model.scene.features.length,positions=ids.map(id=>model.scene.features.findIndex(f=>f.id===id));
+model.propose({action:'delete-many',ids}).commit();
+assert.equal(model.scene.features.length,count-3);assert.ok(ids.every(id=>!model.scene.features.some(f=>f.id===id)));
+model.undo().commit();assert.deepEqual(model.scene.features,original,'undo puts every feature back where it was');
+assert.deepEqual(ids.map(id=>model.scene.features.findIndex(f=>f.id===id)),positions);
+model.redo().commit();assert.equal(model.scene.features.length,count-3);
+model.undo().commit();
+model.propose({action:'properties',id:ids[1],properties:{locked:true}}).commit();
+assert.throws(()=>model.propose({action:'transform-many',ids,dx:1,dy:1}),/Unlock/);
+assert.throws(()=>model.propose({action:'delete-many',ids:[]}),/at least one/);
+assert.throws(()=>model.propose({action:'delete-many',ids:['nope']}),/no longer on the map/);
+model.propose({action:'properties-many',ids,properties:{locked:false}}).commit();
+assert.ok(ids.every(id=>!model.scene.features.find(f=>f.id===id).properties.locked),'unlocking several is allowed while locked');
+""")

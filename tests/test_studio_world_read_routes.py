@@ -24,7 +24,9 @@ def _dispatch(root: Path, suffix: str, query=None):
 
 def test_parameterized_world_registry_is_unique_and_governed():
     patterns = [route.pattern for route in WORLD_READ_ROUTES]
-    assert len(patterns) == len(set(patterns)) == 65
+    # 65 before a chapter's journey and calendar figures gained their GET.
+    assert len(patterns) == len(set(patterns)) == 66
+    assert "/api/worlds/{world_id}/manuscript/chapter-figure" in patterns
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }

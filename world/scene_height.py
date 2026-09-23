@@ -245,7 +245,7 @@ def height_field(scene: Mapping[str, Any], objects, width: int,
 
 def _aspect(scene: Mapping[str, Any]) -> float:
     from . import map_scene
-    x, y = map_scene.CANVASES[scene["canvas"]]
+    x, y = map_scene.ratio(scene["canvas"])
     return y / x
 
 

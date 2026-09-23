@@ -642,3 +642,71 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
         page.locator('#manuscript-insights-close').click()
     finally:
         _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_a_chapter_journey_and_calendar_are_drawn_and_placed(atlas_page):
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Figures book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'Crossing',
+             'markdown': 'Leaving Westhaven.\n\n<!-- atlas:scene id=s1 -->\n\nReaching Eastmere.\n'})
+    for scene, details in (('open', {'location_id': 'cities:C1', 'day': 20}),
+                           ('s1', {'location_id': 'cities:s1', 'day': 34})):
+        command({'action': 'set_scene', 'book': book, 'chapter': 'Crossing', 'scene': scene, 'details': details})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+        open_panel(page, 'plan')
+        prose = page.locator('.manuscript-prose')
+        page.locator('#manuscript-figure-journey').click()
+        expect(prose).to_contain_text('The journey of Crossing: Westhaven → Eastmere, days 20–34', timeout=20_000)
+        expect(prose.locator('img[src*="journey-crossing.png"]')).to_have_count(1)
+        page.locator('#manuscript-figure-calendar').click()
+        expect(prose).to_contain_text('Crossing on the year: days 20, 34', timeout=20_000)
+        expect(prose.locator('img[src*="calendar-crossing.png"]')).to_have_count(1)
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)
+
+
+def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    _open_lore_editor(page)
+    raw_overrides = page.locator("#le-json")
+    original_json = raw_overrides.input_value()
+    status = page.locator("#lore-editor-status")
+    try:
+        assert page.locator("#le-undo").is_disabled()
+        name = f"Undo World {atlas_page.viewport['name']}"
+        page.locator("#le-world-name").fill(name)
+        page.locator("#le-apply-world-name").click()
+        status.filter(has_text="saved & reapplied").wait_for(state="visible")
+        assert json.loads(raw_overrides.input_value())["renames"]["world"] == name
+        assert page.locator("#le-undo").get_attribute("aria-description") == f"Undo renaming the world to {name}"
+        page.locator("#le-undo").click()
+        status.filter(has_text=f"undid renaming the world to {name}").wait_for(state="visible")
+        assert json.loads(raw_overrides.input_value()).get("renames", {}).get("world") != name
+        page.locator("#le-redo").click()
+        status.filter(has_text=f"redid renaming the world to {name}").wait_for(state="visible")
+        assert json.loads(raw_overrides.input_value())["renames"]["world"] == name
+    finally:
+        page.get_by_text("Advanced: raw JSON overrides", exact=True).click()
+        raw_overrides.wait_for(state="visible")
+        raw_overrides.fill(original_json)
+        page.get_by_role("button", name="Save JSON", exact=True).click()
+        status.filter(has_text="saved & reapplied").wait_for(state="visible")

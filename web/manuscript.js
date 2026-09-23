@@ -202,6 +202,8 @@
       planNotes: 'manuscript-plan-notes',
       planSave: 'manuscript-plan-save',
       newScene: 'manuscript-new-scene',
+      journeyFigure: 'manuscript-figure-journey',
+      calendarFigure: 'manuscript-figure-calendar',
       scenesList: 'manuscript-scenes-list',
       duplicateChapter: 'manuscript-duplicate-chapter',
       trashOpen: 'manuscript-trash-open',

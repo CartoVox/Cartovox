@@ -1084,6 +1084,18 @@ def get_manuscript_scene_map(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def get_manuscript_chapter_figure(_world_id: str, world_dir: str, query: Query,
+                                  _params: Mapping[str, str]) -> JsonResponse:
+    """A chapter's journey or its days on the year, saved as an embeddable figure."""
+    from world.manuscript.chapter_figures import chapter_figure
+
+    try:
+        return JsonResponse(chapter_figure(world_dir, query_value(query, "kind", ""),
+                                           query_value(query, "book", ""), query_value(query, "chapter", "")))
+    except (OSError, ValueError, KeyError) as exc:
+        return _manuscript_error(exc)
+
+
 def get_manuscript_export(_world_id: str, world_dir: str, query: Query,
                           _params: Mapping[str, str]) -> RouteResponse:
     """One book in chapter order as docx, Markdown or a Scrivener package."""
@@ -1457,6 +1469,8 @@ WORLD_READ_ROUTES = (
                  "manuscript/scene-context", get_manuscript_scene_context),
     _world_route("/api/worlds/{world_id}/manuscript/scene-map",
                  "manuscript/scene-map", get_manuscript_scene_map),
+    _world_route("/api/worlds/{world_id}/manuscript/chapter-figure",
+                 "manuscript/chapter-figure", get_manuscript_chapter_figure),
     _world_route("/api/worlds/{world_id}/manuscript/text",
                  "manuscript/text", get_manuscript_text),
     _world_route("/api/worlds/{world_id}/manuscript/export",

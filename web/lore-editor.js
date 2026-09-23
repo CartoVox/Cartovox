@@ -28,6 +28,43 @@
     let initialized = false;
     let pendingNoteSave = null;
     const ownedListeners = [];
+    /* Every canon edit is a whole-document save, so undo is the document the
+       server last acknowledged before it. The stacks belong to one world and
+       start empty whenever that world's edits are read afresh. */
+    const HISTORY_LIMIT = 30;
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const history = { world: null, saved: null, undo: [], redo: [] };
+    function resetHistory() {
+      history.world = state.activeWorldId || null;
+      history.saved = clone(state.loreOverrides || emptyOverrides());
+      history.undo = [];
+      history.redo = [];
+      renderHistory();
+    }
+    function remember(label, saved) {
+      if (history.world !== state.activeWorldId) return;
+      if (JSON.stringify(history.saved) !== JSON.stringify(saved)) {
+        history.undo.push({ overrides: history.saved, label });
+        if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+        history.redo = [];
+      }
+      history.saved = clone(saved);
+      renderHistory();
+    }
+    function renderHistory() {
+      const undo = document.getElementById?.('le-undo');
+      const redo = document.getElementById?.('le-redo');
+      // The tooltip and the screen-reader description both name the edit.
+      const name = (button, verb, stack) => {
+        if (!button) return;
+        button.disabled = !stack.length;
+        const text = stack.length ? `${verb} ${stack.at(-1).label}` : `Nothing to ${verb.toLowerCase()}`;
+        button.title = text;
+        button.setAttribute?.('aria-description', text);
+      };
+      name(undo, 'Undo', history.undo);
+      name(redo, 'Redo', history.redo);
+    }
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -50,6 +87,7 @@ async function loadLoreOverrides() {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'The canon edits could not be read');
     state.loreOverrides = data.overrides || emptyOverrides();
+    resetHistory();
     if (status && status.dataset.unreadable) {
       status.textContent = ''; status.style.color = ''; delete status.dataset.unreadable;
     }
@@ -128,6 +166,7 @@ function populateLoreEditor() {
   if (!body) return;
   if (noWorld) noWorld.style.display = hasWorld ? 'none' : 'block';
   body.querySelectorAll('input, select, textarea, button').forEach(el => { el.disabled = !hasWorld; });
+  if (hasWorld) renderHistory();
   if (!hasWorld || !lore) return;
 
   document.getElementById('le-world-name').value = lore.world_name || '';
@@ -184,7 +223,7 @@ async function refreshWorldData() {
   populateLoreEditor();
 }
 
-async function saveLoreOverrides() {
+async function saveLoreOverrides(label = 'the last canon edit', { record = true } = {}) {
   const status = document.getElementById('lore-editor-status');
   try {
     const res = await request(`/api/worlds/${state.activeWorldId}/lore_overrides`, {
@@ -194,14 +233,20 @@ async function saveLoreOverrides() {
     });
     const result = await res.json();
     if (!res.ok) throw new Error(result.error || 'The canon edit could not be saved');
+    if (record) remember(label, result.overrides || state.loreOverrides);
+    else history.saved = clone(result.overrides || state.loreOverrides);
     await refreshWorldData();
-    status.textContent = 'saved & reapplied';
-    status.style.color = 'var(--ok)';
-    schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
+    if (status) {
+      status.textContent = 'saved & reapplied';
+      status.style.color = 'var(--ok)';
+      schedule(() => { status.textContent = 'survives regeneration'; status.style.color = ''; }, 2500);
+    }
     return true;
   } catch (e) {
-    status.textContent = 'error: ' + e.message;
-    status.style.color = 'var(--danger)';
+    if (status) {
+      status.textContent = 'error: ' + e.message;
+      status.style.color = 'var(--danger)';
+    }
     return false;
   }
 }
@@ -234,6 +279,7 @@ async function saveNote(slug, text) {
     if (!res.ok) throw new Error(result.error || 'The answer could not be saved.');
     if (state.activeWorldId === worldId) {
       state.loreOverrides = result.overrides || overrides;
+      remember(`the note “${slug}”`, state.loreOverrides);
       if (state.activeWorldData && result.lore) state.activeWorldData.lore = result.lore;
       populateLoreEditor();
     }
@@ -262,7 +308,31 @@ async function renameEntity(bucket, target, name, currentName = '') {
   const earlier = current
     ? Object.keys(renames).find(key => String(renames[key]) === current) : undefined;
   renames[earlier !== undefined ? earlier : String(target)] = value;
-  return saveLoreOverrides();
+  return saveLoreOverrides(`renaming ${current || target} to ${value}`);
+}
+
+/* Put the canon back as it was before the last edit, or forward again. The
+   restore is itself a save of the whole document, so it survives
+   regeneration exactly as the edit did. */
+async function stepHistory(direction) {
+  const from = direction === 'undo' ? history.undo : history.redo;
+  const to = direction === 'undo' ? history.redo : history.undo;
+  if (!from.length || history.world !== state.activeWorldId) return false;
+  const entry = from.pop();
+  const current = { overrides: clone(history.saved), label: entry.label };
+  state.loreOverrides = clone(entry.overrides);
+  const ok = await saveLoreOverrides(entry.label, { record: false });
+  if (!ok) {
+    from.push(entry);
+    state.loreOverrides = clone(current.overrides);
+    renderHistory();
+    return false;
+  }
+  to.push(current);
+  renderHistory();
+  const status = document.getElementById('lore-editor-status');
+  if (status) status.textContent = `${direction === 'undo' ? 'undid' : 'redid'} ${entry.label}`;
+  return true;
 }
 
 function setupLoreEditor() {
@@ -272,13 +342,15 @@ function setupLoreEditor() {
   initialized = true;
 
   listen(el('le-rename-kind'), 'change', populateLoreEditor);
+  listen(el('le-undo'), 'click', () => { stepHistory('undo'); });
+  listen(el('le-redo'), 'click', () => { stepHistory('redo'); });
 
   listen(el('le-apply-world-name'), 'click', () => {
     const v = el('le-world-name').value.trim();
     if (!v) return;
     state.loreOverrides.renames = state.loreOverrides.renames || {};
     state.loreOverrides.renames.world = v;
-    saveLoreOverrides();
+    saveLoreOverrides(`renaming the world to ${v}`);
   });
 
   listen(el('le-apply-rename'), 'click', () => {
@@ -291,7 +363,7 @@ function setupLoreEditor() {
       religion: 'religions', feature: 'features', region: 'regions' }[kind] || `${kind}s`;
     state.loreOverrides.renames[bucket] = state.loreOverrides.renames[bucket] || {};
     state.loreOverrides.renames[bucket][target] = nv;
-    saveLoreOverrides();
+    saveLoreOverrides(`renaming ${target} to ${nv}`);
   });
 
   listen(el('le-apply-realm'), 'click', () => {
@@ -306,7 +378,7 @@ function setupLoreEditor() {
     if (ruler) cur.ruler = Object.assign({}, cur.ruler || {}, { name: ruler });
     if (presentationTier) cur.presentation_tier = presentationTier;
     state.loreOverrides.realms[target] = cur;
-    saveLoreOverrides();
+    saveLoreOverrides(`the realm details for ${target}`);
   });
 
   listen(el('le-apply-political-detail'), 'click', () => {
@@ -314,7 +386,7 @@ function setupLoreEditor() {
     if (!mode) return;
     state.loreOverrides.presentation = state.loreOverrides.presentation || {};
     state.loreOverrides.presentation.political_detail = mode;
-    saveLoreOverrides();
+    saveLoreOverrides('the political detail');
   });
 
   listen(el('le-apply-event'), 'click', () => {
@@ -325,7 +397,7 @@ function setupLoreEditor() {
     state.loreOverrides.timeline = state.loreOverrides.timeline || { append: [], eras: {} };
     state.loreOverrides.timeline.append = state.loreOverrides.timeline.append || [];
     state.loreOverrides.timeline.append.push({ era: eraVal === '__last__' ? null : eraVal, year: year, event: text });
-    saveLoreOverrides();
+    saveLoreOverrides(`the event in year ${year}`);
   });
 
   listen(el('le-apply-hook'), 'click', () => {
@@ -340,7 +412,7 @@ function setupLoreEditor() {
       factions_involved: null,
       key_location: null
     });
-    saveLoreOverrides();
+    saveLoreOverrides(`the story hook “${title}”`);
   });
 
   listen(el('le-apply-note'), 'click', async () => {
@@ -361,7 +433,7 @@ function setupLoreEditor() {
     try {
       const parsed = JSON.parse(el('le-json').value);
       state.loreOverrides = parsed;
-      saveLoreOverrides();
+      saveLoreOverrides('the JSON edit');
     } catch (e) {
       const status = el('lore-editor-status');
       status.textContent = 'invalid JSON: ' + e.message;
@@ -401,6 +473,9 @@ function setupLoreEditor() {
       load: loadLoreOverrides,
       refreshWorldData,
       save: saveLoreOverrides,
+      undo: () => stepHistory('undo'),
+      redo: () => stepHistory('redo'),
+      history: () => ({ undo: history.undo.map(row => row.label), redo: history.redo.map(row => row.label) }),
       saveNote,
       rename: renameEntity,
       emptyOverrides,

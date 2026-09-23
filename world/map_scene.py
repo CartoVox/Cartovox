@@ -8,8 +8,29 @@ CANVASES = {'wide': (2, 1), 'landscape': (3, 2), 'square': (1, 1), 'portrait': (
 DEFAULT = {'background':'#ddd3bd', 'grid':'square', 'columns':40, 'color':'#6f6657', 'opacity':.3, 'cell_size':5, 'unit':'ft', 'canvas':'wide', 'space':'auto'}
 
 
+_RATIO = re.compile(r'([1-9][0-9]?):([1-9][0-9]?)')
+
+
+def ratio(canvas):
+    """``(width, height)`` parts of a named canvas or an ``W:H`` ratio.
+
+    Any whole-number ratio up to 99:99 may be used, as long as it lies between
+    1:2 and 2:1 -- the range the named canvases already span, and the range
+    structure files record their canvas height in.
+    """
+    if isinstance(canvas, str) and canvas in CANVASES:
+        return CANVASES[canvas]
+    match = _RATIO.fullmatch(canvas) if isinstance(canvas, str) else None
+    if not match:
+        raise ValueError('invalid scene canvas proportions')
+    x, y = int(match.group(1)), int(match.group(2))
+    if not 0.5 <= x / y <= 2.0:
+        raise ValueError('scene canvas proportions must lie between 1:2 and 2:1')
+    return x, y
+
+
 def dimensions(spec, long_edge):
-    x, y = CANVASES[spec['canvas']]
+    x, y = ratio(spec['canvas'])
     return max(1, round(long_edge*x/max(x,y))), max(1, round(long_edge*y/max(x,y)))
 
 
@@ -25,8 +46,7 @@ def clean(value):
     if not isinstance(value,dict) or set(value)-set(DEFAULT):
         raise ValueError('invalid scene settings')
     result={**DEFAULT,**value}
-    if not isinstance(result['canvas'], str) or result['canvas'] not in CANVASES:
-        raise ValueError('invalid scene canvas proportions')
+    ratio(result['canvas'])
     if result['space'] not in ('auto', 'local'):
         raise ValueError('invalid scene coordinate space')
     for key in ('background','color'):

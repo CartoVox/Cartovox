@@ -363,6 +363,30 @@
       return result.body;
     }
 
+    /* A figure for the whole chapter: its journey from place to place, or
+       its days on the world's year. Drawn from the scenes' own Place and Day. */
+    async function insertChapterFigure(kind) {
+      if (!view.chapter) return null;
+      const label = kind === 'journey' ? 'Journey figure' : 'Calendar strip';
+      // The scenes' Place and Day may still be waiting to save.
+      await flushSceneDetails();
+      if (!await hub.flush?.()) return null;
+      let result;
+      try {
+        result = await api(manuscriptUrl(view.worldId, '/chapter-figure',
+          { kind, book: view.bookId, chapter: view.chapter.chapter }));
+      } catch (error) {
+        result = { ok: false, body: { error: error.message } };
+      }
+      if (!result.ok) {
+        announceInteraction('failed', `${label} not made`, result.body?.error || 'The figure could not be drawn.');
+        return null;
+      }
+      hub.insertFigure?.(result.body.path, result.body.caption);
+      announceInteraction('completed', `${label} placed`, `${result.body.caption}. Saved under ${result.body.path}.`);
+      return result.body;
+    }
+
     function scheduleDetailsSave() {
       const scene = selectedScene();
       if (!scene) return;
@@ -503,6 +527,10 @@
       }
       const add = el(ids.newScene);
       if (add) add.disabled = !view.chapter;
+      for (const id of [ids.journeyFigure, ids.calendarFigure]) {
+        const button = el(id);
+        if (button) button.disabled = !view.chapter;
+      }
       renderSceneStatus();
       renderPosition();
     }
@@ -598,6 +626,8 @@
 
     function bind() {
       listen(el(ids.newScene), 'click', () => { newScene(); });
+      listen(el(ids.journeyFigure), 'click', () => { insertChapterFigure('journey'); });
+      listen(el(ids.calendarFigure), 'click', () => { insertChapterFigure('calendar'); });
       listen(el(ids.scenesList), 'click', event => {
         const move = event?.target?.closest?.('[data-scene-move]');
         if (move && !move.disabled) { moveScene(move.dataset.sceneId, Number(move.dataset.sceneMove)); return; }
@@ -653,7 +683,7 @@
       saveSceneDetails, flushSceneDetails, cancelSceneDetails,
       renderScenes, renderPosition, chapterScenesHtml,
       renderOutline, renderOutlineState, setOutlineOpen, openOutlineTarget,
-      loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap,
+      loadSceneContext: loadContext, sceneContext: () => context.data, pickPlace, insertSceneMap, insertChapterFigure,
       openChapterBeside: (bookId, file) => openLinkTarget(`codex/novels/${bookId}/${file}`, { reveal: true }),
       bindScenes: bind, disposeScenes: dispose,
     };

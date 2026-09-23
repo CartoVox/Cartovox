@@ -1,5 +1,9 @@
 # CartoVox app icon
 
+**Provenance.** The logo was edited by the CartoVox author, who owns it and may
+use it however they see fit (stated by the author on 23 September 2026). It is
+part of the proprietary application listed in `docs/reference/licensing.md`.
+
 `CartoVox-wordmark-dark.jpg` and `CartoVox-wordmark-light.jpg` are the logo as
 supplied: a gold `C` monogram wrapped around a compass rose inside a graticule
 ring, with the CARTOVOX wordmark beneath. It comes as two paintings rather than

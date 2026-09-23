@@ -56,7 +56,7 @@ def test_lore_editor_lifecycle_is_idempotent_and_disposes_owned_listeners():
     """)
     assert result["same"] is True
     assert result["lifecycle"] is True
-    assert len(result["added"]) == 10
+    assert len(result["added"]) == 12  # ten edit controls plus Undo and Redo
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]
@@ -99,7 +99,9 @@ def test_lore_editor_loads_before_app_and_keeps_entrypoint_shims():
 
 def test_lore_editor_owns_durable_override_routes_and_all_save_paths():
     source = (WEB / "lore-editor.js").read_text(encoding="utf-8")
-    assert source.count("saveLoreOverrides();") >= 8
+    # Every edit button saves through the one whole-document path, each with
+    # the label its Undo will name.
+    assert source.count("saveLoreOverrides(") >= 9
     assert "/lore_overrides" in source
     assert "method: 'PATCH'" in source
     assert "body: JSON.stringify({ overrides: state.loreOverrides })" in source
@@ -217,3 +219,43 @@ def test_concurrent_answers_wait_for_acknowledged_state_before_merging():
         {'first': 'First answer', 'second': 'Second answer'},
     ]
     assert result['notes'] == result['writes'][-1]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_canon_edits_undo_and_redo_through_the_same_whole_document_save():
+    result = _run("""
+      const saved = [];
+      const state = {activeWorldId: 'w1'};
+      const fetch = async (url, options = {}) => {
+        if (options.method === 'PATCH') {
+          const body = JSON.parse(options.body); saved.push(body.overrides);
+          return {ok: true, json: async () => ({overrides: body.overrides})};
+        }
+        if (url.endsWith('/lore_overrides')) return {ok: true, json: async () => ({overrides: {renames: {}}})};
+        return {ok: true, json: async () => ({name: 'W', lore: null})};
+      };
+      const controller = lore.create({document: {getElementById: () => null}, state, fetch,
+        elements: {activeWorldTitle: {}}});
+      return (async () => {
+        await controller.load();
+        await controller.rename('realms', 'realm_1', 'The Amber March');
+        await controller.rename('realms', 'realm_2', 'The Salt Coast');
+        const afterTwo = controller.history();
+        await controller.undo();
+        const afterUndo = JSON.parse(JSON.stringify(state.loreOverrides.renames.realms));
+        await controller.redo();
+        const afterRedo = JSON.parse(JSON.stringify(state.loreOverrides.renames.realms));
+        await controller.undo(); await controller.undo();
+        const bare = JSON.parse(JSON.stringify(state.loreOverrides.renames.realms || {}));
+        const nothing = await controller.undo();
+        return {afterTwo, afterUndo, afterRedo, bare, nothing, saves: saved.length, final: controller.history()};
+      })();
+    """)
+    assert result["afterTwo"]["undo"] == ["renaming realm_1 to The Amber March", "renaming realm_2 to The Salt Coast"]
+    assert result["afterUndo"] == {"realm_1": "The Amber March"}
+    assert result["afterRedo"] == {"realm_1": "The Amber March", "realm_2": "The Salt Coast"}
+    assert result["bare"] == {}
+    assert result["nothing"] is False
+    assert result["saves"] == 6, "two edits, undo, redo, two undos: each a whole-document save"
+    assert result["final"] == {"undo": [], "redo": ["renaming realm_1 to The Amber March",
+                                                    "renaming realm_2 to The Salt Coast"][::-1]}

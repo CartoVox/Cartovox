@@ -1228,7 +1228,14 @@
       renderObjectList();
       renderArt();
       const scene = sceneTools.validate(studio.appearance.scene, studio.catalog.scene_defaults);
-      for (const key of Object.keys(scene)) node(`render-scene-${key}`).value = scene[key];
+      for (const key of Object.keys(scene)) if (key !== 'canvas') node(`render-scene-${key}`).value = scene[key];
+      // A named canvas shows in the list; any other ratio as Other proportions.
+      const named = sceneTools.named.includes(scene.canvas);
+      node('render-scene-canvas').value = named ? scene.canvas : 'custom';
+      if (node('render-scene-ratio')) {
+        if (!named) node('render-scene-ratio').value = scene.canvas;
+        node('render-scene-ratio-label').hidden = named;
+      }
       node('render-scene-status').textContent = studio.layers.includes('scene')
         ? `${scene.canvas} canvas · ${scene.columns} columns · ${sceneTools.scaleLabel(scene)}. Author scale; no geographic coordinates.`
         : 'Scene paper is not selected.';
@@ -2362,9 +2369,15 @@
       listen('btn-object-next', 'click', () => { listPage++; renderObjectList(); });
       listen('btn-object-reveal', 'click', revealSelected);
       listen('btn-scene-create', 'click', createScene);
+      listen('render-scene-canvas', 'change', () => {
+        const custom = node('render-scene-canvas').value === 'custom';
+        if (node('render-scene-ratio-label')) node('render-scene-ratio-label').hidden = !custom;
+        if (custom) node('render-scene-ratio')?.focus();
+      });
       listen('btn-scene-apply', 'click', () => {
         const value = {};
         for (const key of Object.keys(studio.catalog.scene_defaults)) value[key] = node(`render-scene-${key}`).value;
+        if (value.canvas === 'custom') value.canvas = (node('render-scene-ratio')?.value || '').trim();
         try {
           const clean = sceneTools.validate(value, studio.catalog.scene_defaults);
           change(() => { studio.appearance.scene = clean; }, 'change scene canvas');

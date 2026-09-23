@@ -2,12 +2,23 @@
 (function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasRenderScenes=api;}(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const canvases={wide:[2,1],landscape:[3,2],square:[1,1],portrait:[2,3],tall:[1,2]};
-  function aspect(spec){const [x,y]=canvases[spec.canvas||'wide'];return x/y;}
+  /* A named canvas, or any whole-number W:H between 1:2 and 2:1 (mirrors
+     world/map_scene.py ratio). */
+  function ratio(canvas){
+    if(typeof canvas==='string'&&Object.hasOwn(canvases,canvas))return canvases[canvas];
+    const match=typeof canvas==='string'&&/^([1-9][0-9]?):([1-9][0-9]?)$/.exec(canvas);
+    if(!match)throw Error('Invalid scene canvas proportions.');
+    const x=Number(match[1]),y=Number(match[2]);
+    if(x/y<.5||x/y>2)throw Error('Scene canvas proportions must lie between 1:2 and 2:1.');
+    return [x,y];
+  }
+  function aspect(spec){const [x,y]=ratio(spec.canvas||'wide');return x/y;}
   function validate(value,defaults){
     if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!Object.hasOwn(defaults,k)))throw Error('Invalid scene settings.');
     const item={...defaults,...value};
     if(!Object.hasOwn(item,'canvas'))item.canvas='wide';
-    if(typeof item.canvas!=='string'||!Object.hasOwn(canvases,item.canvas))throw Error('Invalid scene canvas proportions.');
+    if(typeof item.canvas==='string')item.canvas=item.canvas.trim();
+    ratio(item.canvas);
     if(!Object.hasOwn(item,'space'))item.space='auto';
     if(!['auto','local'].includes(item.space))throw Error('Invalid scene coordinate space.');
     for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error('Invalid scene color.');item[key]=item[key].toLowerCase();}
@@ -46,5 +57,5 @@
     }
     return objects;
   }
-  return {validate,templates,layout,scaleLabel,aspect};
+  return {validate,templates,layout,scaleLabel,aspect,ratio,named:Object.keys(canvases)};
 }));

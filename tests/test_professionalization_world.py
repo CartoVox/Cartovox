@@ -90,3 +90,20 @@ def test_fixture_manifest_identifies_disposable_non_user_state(tmp_path):
     assert manifest["id"] == "world_professionalization"
     assert manifest["tags"] == ["fixture"]
     assert "Disposable" in manifest["notes"]
+
+
+def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
+    from world.travel import LAND_COSTS, MODES
+    world = build_professionalization_world(tmp_path)
+    places = travel_places(str(world))
+    assert {"wagon", "courier", "march"} <= set(places["places"][0]["modes"])
+    assert {row["id"] for row in places["modes"]} == set(MODES)
+    routes = {mode: solve_travel_route(str(world), "C1", "s1", mode, "annual", profile="balanced", party_size=6)
+              for mode in ("foot", "horse", "caravan", "wagon", "courier", "march")}
+    assert routes["courier"]["travel_days"] < routes["horse"]["travel_days"] < routes["foot"]["travel_days"]
+    assert routes["wagon"]["travel_days"] > routes["caravan"]["travel_days"]
+    assert routes["march"]["travel_days"] > routes["foot"]["travel_days"]
+    assert routes["courier"]["supplies"]["pack_animals"] == 12, "a relay rider changes horses"
+    assert routes["wagon"]["supplies"]["pack_animals"] == 3 and routes["march"]["supplies"]["pack_animals"] == 2
+    assert all(route["mode_label"] == MODES[mode]["label"] for mode, route in routes.items())
+    assert set(LAND_COSTS) == set(MODES) - {"ship"}

@@ -205,7 +205,7 @@ MECHANISMS = {
     COMMIT: {
         "source": APP + EDITOR + LORE_EDITOR,
         "evidence": (
-            "saveLoreOverrides();",
+            "saveLoreOverrides(`",
             "server has folded this batch into the world's stored overrides",
             "window.mapEditor.clearPersisted();",
         ),
@@ -369,8 +369,9 @@ class SideEffectProtectionTests(unittest.TestCase):
     def test_lore_mutations_call_the_durable_writer(self):
         setup = function_block(LORE_EDITOR, "setupLoreEditor")
         # Each apply button mutates the override object and invokes the same
-        # PATCH writer; the JSON editor is the eighth save path.
-        self.assertGreaterEqual(setup.count("saveLoreOverrides();"), 7)
+        # PATCH writer, naming the edit its Undo will show; the JSON editor
+        # is the eighth save path.
+        self.assertGreaterEqual(setup.count("saveLoreOverrides("), 7)
         self.assertIn("await saveNote(slug, text)", setup)
         save = function_block(LORE_EDITOR, "saveLoreOverrides")
         self.assertIn("method: 'PATCH'", save)

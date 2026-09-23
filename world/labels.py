@@ -11,9 +11,11 @@ reads as somewhere people live. Everything in this module exists to keep type
   * out of its neighbours' way, and
   * off the busiest ground it can avoid,
 
-and to drop a name outright when none of that is possible. Dropping is the
-correct failure: a sparse plate reads, a crowded one does not. Every drop is
-reported so the framing can be judged rather than guessed at.
+and to drop a name outright when none of that is possible. A region's name
+that fits at no size on one line is first tried on two, as a cartographer
+breaks a long name; only then is it dropped. Dropping is the correct failure:
+a sparse plate reads, a crowded one does not. Every drop, and every name set
+on two lines, is reported so the framing can be judged rather than guessed at.
 
 Placement is greedy in priority order. The caller submits names from the top of
 the ladder down (ocean, continent, realm, range, river, city, place of power);
@@ -460,6 +462,7 @@ class LabelPlacer:
         self.boxes = []          # (box, group) for every committed rectangle
         self.placed = []
         self.dropped = []
+        self.stacked = []   # names set on two lines rather than dropped
         self.claims = []         # (key, boxes, want, wet_max, on, on_min)
         self._deferred = []
         self._busy = None
@@ -678,8 +681,63 @@ class LabelPlacer:
                 self._ink_runs(xy, runs, fill, halo, halo_w)
                 self._keep([box], key or s, (want, wet_max, on, on_min))
                 return box
+        # Before giving a name up, a cartographer breaks it: two shorter lines
+        # fit where one long one does not. Tried only after every size on one
+        # line has failed, so a name that fits is set exactly as it was.
+        stacked = self._stacked_area(cands, s, fonts, fill=fill, halo=halo, halo_w=halo_w,
+                                     pad=pad, want=want, wet_max=wet_max, on=on, on_min=on_min)
+        if stacked:
+            self._keep(stacked, key or s, (want, wet_max, on, on_min))
+            self.stacked.append(key or s)
+            return stacked[0]
         self._drop(key or s, "no clear box on its own ground")
         return False
+
+    @staticmethod
+    def _two_lines(s):
+        """The split of a name into two lines whose lengths are most even."""
+        words = s.split()
+        if len(words) < 2:
+            return None
+        best = None
+        for cut in range(1, len(words)):
+            first, second = " ".join(words[:cut]), " ".join(words[cut:])
+            score = abs(len(first) - len(second))
+            if best is None or score < best[0]:
+                best = (score, first, second)
+        return best[1], best[2]
+
+    def _stacked_area(self, cands, s, fonts, *, fill, halo, halo_w, pad, want,
+                      wet_max, on, on_min):
+        lines = self._two_lines(s)
+        if lines is None:
+            return None
+        for font, track, small in self._ladder(fonts):
+            runs = [self._runs(self._track(line.upper() if track else line, track), font, small)
+                    for line in lines]
+            fh = float(getattr(font, "size", 12))
+            step = fh * 1.1
+            best = None
+            for cx, cy in cands:
+                for dx, dy in AREA_SLIDES:
+                    x, y = cx + dx * fh * 1.15, cy + dy * fh * 1.30
+                    spots = [(x, y - step / 2), (x, y + step / 2)]
+                    boxes = [self._layout_box(xy, row, font, halo_w) for xy, row in zip(spots, runs)]
+                    if not all(self._in_frame(box, pad) for box in boxes) or not self._clear(boxes, pad):
+                        continue
+                    if not self._acceptable(boxes, want, wet_max, on, on_min):
+                        continue
+                    score = self._busyness(boxes) + (abs(dx) * 1.0 + abs(dy) * 1.4) * 8.0
+                    if best is None or score < best[0]:
+                        best = (score, spots, boxes, runs)
+                if best is not None:
+                    break
+            if best is not None:
+                _, spots, boxes, rows = best
+                for xy, row in zip(spots, rows):
+                    self._ink_runs(xy, row, fill, halo, halo_w)
+                return boxes
+        return None
 
     def point(self, xy, s, font, *, fill, halo, radius, halo_w=3, pad=3,
               want="land", wet_max=0.45, leader=None, key=""):
@@ -919,4 +977,4 @@ class LabelPlacer:
                      if not self._acceptable(boxes, want, wet_max, on, on_min)]
         return {"placed": len(self.placed), "clipped": clipped,
                 "overlaps": len(bad), "misplaced": misplaced,
-                "dropped": list(self.dropped)}
+                "dropped": list(self.dropped), "stacked": list(self.stacked)}

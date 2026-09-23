@@ -36,6 +36,7 @@ export class SettlementEdits{
  constructor(scene){this.scene=clone(validateEditableScene(scene));this.past=[];this.future=[];}
  propose(command){
   if(command.action==='theme'){const recipe=clone(this.scene.recipe);recipe.skin={format:'cartovox-settlement-skin',version:1,...recipe.skin,colors:clone(command.colors)};validateRecipe(recipe);return this.prepare({recipeBefore:this.scene.recipe,recipeAfter:recipe},'edit');}
+  if(['transform-many','delete-many','properties-many'].includes(command.action))return this.proposeMany(command);
   const index=this.scene.features.findIndex(f=>f.id===command.id),before=index<0?null:this.scene.features[index];let after=before?clone(before):null;
   if(command.action!=='add'&&command.action!=='add-many'&&!before)throw Error('Select a feature first.');
   if(before?.properties.locked&&command.action!=='properties')throw Error('Unlock this feature before changing it.');
@@ -65,9 +66,42 @@ export class SettlementEdits{
   if(after)validateFeature(after);
   const patch={index:index<0?this.scene.features.length:index,before,after};return this.prepare(patch,'edit');
  }
+ /* Several features changed as one author action, so one Undo takes it back.
+    Each entry names a feature's index in the list the patch applies to:
+    replaced (before and after), removed (no after) or restored (no before). */
+ proposeMany(command){
+  const ids=[...new Set(Array.isArray(command.ids)?command.ids:[])];
+  if(!ids.length)throw Error('Select at least one feature.');
+  if(ids.length>5000)throw Error('Change at most 5,000 features at a time.');
+  const at=new Map(this.scene.features.map((f,i)=>[f.id,i])),entries=[];
+  for(const id of ids){
+   const index=at.get(id);if(index===undefined)throw Error('A selected feature is no longer on the map.');
+   const before=this.scene.features[index];
+   if(before.properties.locked&&!(command.action==='properties-many'&&Object.keys(command.properties||{}).every(k=>k==='locked')))
+    throw Error(`Unlock ${before.properties.name||before.properties.kind} before changing it.`);
+   let after=null;
+   if(command.action==='transform-many'){
+    after=clone(before);
+    const dx=finite(command.dx??0,-1e6,1e6,'Horizontal movement'),dy=finite(command.dy??0,-1e6,1e6,'Vertical movement');
+    withPoints(after,featurePoints(after).map(([x,y])=>[x+dx,y+dy]));
+   }else if(command.action==='properties-many'){
+    after=clone(before);Object.assign(after.properties,clone(command.properties||{}));
+   }
+   if(after)validateFeature(after);
+   entries.push({index,before,after});
+  }
+  entries.sort((a,b)=>a.index-b.index);
+  return this.prepare({many:entries},'edit');
+ }
  prepare(patch,mode){
-  const features=this.scene.features.slice();
-  if(patch.adds)features.splice(patch.index,0,...patch.adds);
+  let features=this.scene.features.slice();
+  if(patch.many){
+   const entries=patch.many;
+   for(const e of entries)if(e.before&&e.after)features[e.index]=e.after;
+   for(const e of [...entries].reverse())if(e.before&&!e.after)features.splice(e.index,1);
+   for(const e of entries)if(!e.before&&e.after)features.splice(e.index,0,e.after);
+  }
+  else if(patch.adds)features.splice(patch.index,0,...patch.adds);
   else if(patch.removes)features.splice(patch.index,patch.removes);
   else if(!patch.recipeAfter)features.splice(patch.index,patch.before?1:0,...(patch.after?[patch.after]:[]));
   if(features.length>50000)throw Error('A map supports up to 50,000 features.');
@@ -80,6 +114,7 @@ export class SettlementEdits{
  undo(){
   const p=this.past.at(-1);if(!p)throw Error('Nothing to undo.');
   const inverse=p.recipeAfter?{recipeBefore:p.recipeAfter,recipeAfter:p.recipeBefore}
+   :p.many?{many:p.many.map(e=>({index:e.index,before:e.after,after:e.before}))}
    :p.adds?{index:p.index,removes:p.adds.length}
    :p.removes!==undefined?{index:p.index,adds:p.restore||[]}
    :{index:p.index,before:p.after,after:p.before};

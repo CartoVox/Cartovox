@@ -27,8 +27,37 @@ MODES = {
     "foot": {"label": "On foot", "speed_km_day": 27.0, "road": 0.82},
     "horse": {"label": "Horseback", "speed_km_day": 46.0, "road": 0.66},
     "caravan": {"label": "Caravan", "speed_km_day": 24.0, "road": 0.55},
+    # An ox wagon keeps to the road wherever there is one: heavy, slow, and
+    # the worst of all on a slope or in mud.
+    # (A mode's pace on a made road is its speed divided by its road factor:
+    # about 29 km a day for the wagon, 160 for a relay, 24 for a column.)
+    "wagon": {"label": "Ox wagon", "speed_km_day": 16.0, "road": 0.55},
+    # Riders changing horses at posts. Fast on a made road, where the posts
+    # are; across open country a relay has nothing to change to.
+    "courier": {"label": "Relay courier", "speed_km_day": 80.0, "road": 0.5},
+    # A column on the march: slower than a walker, it still carries its food
+    # and baggage, and it keeps to roads where it can.
+    "march": {"label": "Marching column", "speed_km_day": 18.0, "road": 0.75},
     "ship": {"label": "Sailing ship", "speed_km_day": 175.0, "road": 1.0},
 }
+#: How each overland mode meets the ground: climb and rock, bog and cold,
+#: seasonal mud, and at borders and in camp. The first three rows are the
+#: values the planner has always used.
+LAND_COSTS = {
+    #          slope  rock  wet-ground cold  mud   toll  delay food  animals
+    "foot":    (13.0, 0.25, 0.55, 0.45, 0.08, 1.0, 0.18, 0.78, 0.0),
+    "horse":   (24.0, 0.55, 1.05, 0.9, 0.15, 1.8, 0.18, 0.78, 1.0),
+    "caravan": (31.0, 0.85, 1.55, 1.3, 0.25, 7.5, 0.35, 0.92, 0.5),
+    "wagon":   (38.0, 1.0, 1.9, 1.5, 0.35, 6.0, 0.4, 0.92, 0.5),
+    "courier": (22.0, 0.5, 1.0, 0.9, 0.15, 1.8, 0.1, 0.78, 2.0),
+    "march":   (16.0, 0.35, 0.75, 0.6, 0.12, 1.0, 0.3, 0.9, 0.25),
+}
+
+
+def _land(mode: str) -> Dict[str, float]:
+    slope, rock, wet, cold, mud, toll, delay, food, animals = LAND_COSTS[mode]
+    return {"slope": slope, "rock": rock, "waterlogged": wet, "cold": cold, "mud": mud,
+            "toll": toll, "delay": delay, "food": food, "animals": animals}
 SEASONS = {
     "annual": "Typical year",
     "midwinter": "Midwinter",
@@ -99,7 +128,7 @@ def travel_places(world_dir: str, town_limit: int = 90) -> Dict[str, Any]:
         realm = row.get("realm")
         if realm is None and isinstance(realm_id, (int, float)):
             realm = realm_names.get(f"C{int(realm_id) + 1}")
-        modes = ["foot", "horse", "caravan"]
+        modes = list(LAND_COSTS)
         if port or coast <= 80.0:
             modes.append("ship")
         places.append({
@@ -568,8 +597,9 @@ def _supply_plan(path: List[Tuple[int, int]], grid: Grid, mode: str,
     dry_days = longest_km / max(speed, 1.0)
     water_l_day = 4.5 if mode != "ship" else 3.5
     reserve_days = min(7.0, max(2.0, dry_days * 1.2))
-    food_kg_day = .78 if mode in {"foot", "horse"} else .92 if mode == "caravan" else .72
-    animals = party_size if mode == "horse" else math.ceil(party_size / 2) if mode == "caravan" else 0
+    food_kg_day = _land(mode)["food"] if mode in LAND_COSTS else .72
+    per_person = _land(mode)["animals"] if mode in LAND_COSTS else 0.0
+    animals = math.ceil(party_size * per_person) if per_person else 0
     return {
         "party_size": party_size,
         "food_kg": round(travel_days * party_size * food_kg_day),
@@ -783,23 +813,21 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         cell_cost += 0.55 * np.clip(fantasy, 0.0, 1.0)
     else:
         passable = land & ~lakes
-        slope_gain = {"foot": 13.0, "horse": 24.0, "caravan": 31.0}[mode]
-        cell_cost = 1.0 + slope_gain * np.clip(slope, 0.0, 0.25)
-        cell_cost += {"foot": 0.25, "horse": 0.55, "caravan": 0.85}[mode] * rockiness
+        costs = _land(mode)
+        cell_cost = 1.0 + costs["slope"] * np.clip(slope, 0.0, 0.25)
+        cell_cost += costs["rock"] * rockiness
         # Soft waterlogged ground and impassable cold, by trait rather than
         # by name: a caravan is slowed by the going, not by the label.
         from .biome_traits import get_vocabulary
         terrain = get_vocabulary(config.get("biome_vocabulary") or "terran")
-        cell_cost += terrain.weight(biome, "waterlogged") * {
-            "foot": 0.55, "horse": 1.05, "caravan": 1.55}[mode]
-        cell_cost += terrain.weight(biome, "impassable_cold") * {
-            "foot": 0.45, "horse": 0.9, "caravan": 1.3}[mode]
+        cell_cost += terrain.weight(biome, "waterlogged") * costs["waterlogged"]
+        cell_cost += terrain.weight(biome, "impassable_cold") * costs["cold"]
         cell_cost += np.clip((temperature - 34.0) / 12.0, 0.0, 1.0) * 0.45
         cell_cost += np.clip((-temperature - 12.0) / 22.0, 0.0, 1.0) * 0.7
         wet_scale = np.clip(runoff / max(float(np.nanpercentile(runoff[land], 90))
                                          if land.any() else 1.0, 1.0), 0.0, 2.0)
         if season in {"spring", "autumn"}:
-            cell_cost += wet_scale * {"foot": 0.08, "horse": 0.15, "caravan": 0.25}[mode]
+            cell_cost += wet_scale * costs["mud"]
         cell_cost = np.where(roads, cell_cost * MODES[mode]["road"], cell_cost)
 
     def endpoint(place):
@@ -920,13 +948,13 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             })
     market_stops.sort(key=lambda row: (row["distance_from_route_km"], row["name"]))
 
-    toll_factor = {"foot": 1.0, "horse": 1.8, "caravan": 7.5, "ship": 5.0}[mode]
+    toll_factor = _land(mode)["toll"] if mode in LAND_COSTS else 5.0
     toll_units = border_crossings * toll_factor * max(1, party_size)
     tolls = {
         "border_crossings": int(border_crossings),
         "border_legs": border_legs,
         "estimated_delay_days": round(border_crossings * (
-            .18 if mode in {"foot", "horse"} else .35 if mode == "caravan" else .28), 1),
+            _land(mode)["delay"] if mode in LAND_COSTS else .28), 1),
         "suggested_trade_units": round(toll_units),
         "pressure": ("none" if border_crossings == 0 else "light" if border_crossings <= 2
                      else "material" if border_crossings <= 5 else "heavy"),
