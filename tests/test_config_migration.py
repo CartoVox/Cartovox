@@ -10,6 +10,7 @@ general mechanism.
 
 import dataclasses
 import json
+import re
 import os
 import tempfile
 import unittest
@@ -168,11 +169,35 @@ class DescribeMigrationTests(unittest.TestCase):
 class GeneratedWorldTests(unittest.TestCase):
     """Worlds written from now on record the version they were built with."""
 
-    def test_generate_writes_the_schema_version(self):
+    def test_the_shared_writer_stamps_the_schema_and_keeps_local_paths(self):
+        from world.config import write_world_config
+        with tempfile.TemporaryDirectory() as world:
+            record = write_world_config(
+                world, CONFIG, terrain_heightmap_path="terrain_source.png")
+            with open(os.path.join(world, "world_config.json"),
+                      encoding="utf-8") as handle:
+                saved = json.load(handle)
+            self.assertEqual(saved, json.loads(json.dumps(record)))
+            self.assertEqual(saved[SCHEMA_VERSION_FIELD], CONFIG_SCHEMA_VERSION)
+            self.assertEqual(saved["terrain_heightmap_path"], "terrain_source.png")
+            _cfg, report = load_saved_config(saved)
+            self.assertTrue(report["is_current"], report)
+
+    def test_every_path_that_finishes_a_world_writes_through_the_stamping_writer(self):
+        # Re-simulation and the finer-tier rebuild used to write the fields
+        # alone, so any sculpted or upgraded world reported no schema version.
+        # A new writer that bypasses the shared one is how that comes back.
         from pathlib import Path
-        source = (Path(__file__).resolve().parent.parent
-                  / "generate.py").read_text(encoding="utf-8")
-        self.assertIn("SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION", source)
+        root = Path(__file__).resolve().parent.parent
+        writers = {path.relative_to(root).as_posix()
+                   for path in [root / "generate.py", *sorted((root / "world").glob("*.py"))]
+                   if "write_world_config(" in path.read_text(encoding="utf-8")}
+        self.assertTrue({"generate.py", "world/override.py",
+                         "world/resolution_upgrade.py"} <= writers, writers)
+        for path in [root / "generate.py", *sorted((root / "world").glob("*.py"))]:
+            source = path.read_text(encoding="utf-8")
+            for call in re.finditer(r"atomic_write_json\(([^,]*)", source):
+                self.assertNotIn("world_config.json", call.group(1), path.name)
 
     def test_a_world_saved_today_reloads_with_nothing_to_migrate(self):
         with tempfile.TemporaryDirectory() as world:

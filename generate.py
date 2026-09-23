@@ -1095,19 +1095,19 @@ def _build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
     # or the settings had produced them -- neither the shipped preset nor the
     # commit before it rebuilt that coastline, and the answer was simply lost.
     from world.manifest import atomic_write_json
-    from world.config import CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD
-    saved_config = {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
-    # So a later CartoVox can say exactly which settings it had to fill in.
-    saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
+    from world.config import write_world_config
+    # Stamped with the schema, so a later CartoVox can say exactly which
+    # settings it had to fill in.
+    local_paths = {}
     if foundation_manifest is not None:
-        saved_config["geologic_foundation_path"] = "geologic_foundation.json"
+        local_paths["geologic_foundation_path"] = "geologic_foundation.json"
     if tec.intent is not None:
         # Point at the copy beside the world, so re-simulating rebuilds the
         # same planet even if the original intent file has since moved.
-        saved_config["tectonic_intent_path"] = "tectonic_intent.json"
+        local_paths["tectonic_intent_path"] = "tectonic_intent.json"
     if terrain_import is not None:
-        saved_config["terrain_heightmap_path"] = terrain_import.local_source
-    atomic_write_json(f"{o}/world_config.json", saved_config)
+        local_paths["terrain_heightmap_path"] = terrain_import.local_source
+    write_world_config(o, cfg, **local_paths)
 
     if cfg.save_json:
         stats["build_timings"] = build_timings(cfg.width, cfg.height)

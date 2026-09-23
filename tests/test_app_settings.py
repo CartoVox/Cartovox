@@ -545,6 +545,26 @@ class FirstPaintBootstrapTests(unittest.TestCase):
         shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
         self.assertIn("AtlasAppSettings?.install(window)", shell)
 
+    def test_every_root_preference_selector_keys_on_an_attribute_that_is_set(self):
+        # Three reduced-motion rules once keyed on `data-ui-motion`, the name of
+        # the radio group, while the bootstrap and the settings module set
+        # `data-motion`. The rules could never fire and nothing said so. A
+        # root attribute a stylesheet waits for must be one the app writes.
+        written = set()
+        for path in list(WEB.glob("*.js")) + list(WEB.glob("*.html")):
+            written.update(re.findall(r"['\"](data-[a-z-]+)['\"]",
+                                      path.read_text(encoding="utf-8")))
+        awaited = {}
+        for sheet in WEB.glob("*.css"):
+            for name in re.findall(r"(?::root|html)\[(data-[a-z-]+)",
+                                   sheet.read_text(encoding="utf-8")):
+                awaited.setdefault(name, sheet.name)
+        self.assertIn("data-motion", awaited)
+        missing = {name: sheet for name, sheet in awaited.items()
+                   if name not in written}
+        self.assertEqual(missing, {}, "stylesheets wait for root attributes "
+                         "that nothing sets")
+
 
 class SettingsSurfaceTests(unittest.TestCase):
     """The dialog: a global utility, not a fifth author destination."""

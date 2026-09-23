@@ -25,6 +25,8 @@ WRITER_SCOPES = (
     ("world/tectonic_provenance.py", "write_tectonic_provenance"),
     ("world/health.py", "write_simulation_health"),
     ("world/naming.py", "write_name_registry"),
+    # Every path that finishes a world writes its settings through this one.
+    ("world/config.py", "write_world_config"),
 )
 
 # JSON written by the build but outside this matrix's generated physical-report

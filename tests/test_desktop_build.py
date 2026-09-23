@@ -1013,3 +1013,90 @@ def test_the_debian_package_ships_the_copyright_file():
     assert "PyQt6" not in copyright_text
     assert "replaceable" in copyright_text
     assert "https://github.com/CartoVox/Cartovox" in copyright_text
+
+
+def _thin_macho(minos: tuple[int, int, int], *, legacy: bool = False) -> bytes:
+    """A minimal 64-bit Mach-O header carrying one version load command."""
+    import struct
+    encoded = (minos[0] << 16) | (minos[1] << 8) | minos[2]
+    if legacy:   # LC_VERSION_MIN_MACOSX: version, sdk
+        command = struct.pack("<IIII", 0x24, 16, encoded, encoded)
+    else:        # LC_BUILD_VERSION: platform 1 is macOS; minos, sdk, ntools
+        command = struct.pack("<IIIIII", 0x32, 24, 1, encoded, encoded, 0)
+    header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1,
+                         len(command), 0, 0)
+    return header + command
+
+
+def _fake_bundle(tmp_path, declared, libraries):
+    import plistlib
+    app = tmp_path / "CartoVox.app"
+    contents = app / "Contents"
+    (contents / "Frameworks").mkdir(parents=True)
+    plist = {"CFBundleName": "CartoVox"}
+    if declared is not None:
+        plist["LSMinimumSystemVersion"] = declared
+    (contents / "Info.plist").write_bytes(plistlib.dumps(plist))
+    for name, content in libraries.items():
+        (contents / "Frameworks" / name).write_bytes(content)
+    return app
+
+
+def test_the_mach_o_reader_finds_the_minimum_every_way_a_library_declares_it(tmp_path):
+    import struct
+    from desktop.build.build import macho_macos_minimum
+    modern = tmp_path / "modern.so"
+    modern.write_bytes(_thin_macho((14, 0, 0)))
+    legacy = tmp_path / "legacy.dylib"
+    legacy.write_bytes(_thin_macho((10, 13, 0), legacy=True))
+    # A universal binary: the highest slice decides.
+    slices = [_thin_macho((11, 0, 0)), _thin_macho((13, 3, 0))]
+    offsets, cursor = [], 4096
+    for piece in slices:
+        offsets.append(cursor)
+        cursor += 4096
+    fat = bytearray(struct.pack(">II", 0xCAFEBABE, len(slices)))
+    for piece, offset in zip(slices, offsets):
+        fat += struct.pack(">iiIII", 0x0100000C, 0, offset, len(piece), 12)
+    fat += b"\0" * (offsets[0] - len(fat))
+    for piece, offset in zip(slices, offsets):
+        fat[offset:offset] = b""
+        fat += piece + b"\0" * (4096 - len(piece))
+    universal = tmp_path / "universal"
+    universal.write_bytes(bytes(fat))
+    text = tmp_path / "notes.txt"
+    text.write_text("not a library", encoding="utf-8")
+    assert macho_macos_minimum(modern) == (14, 0, 0)
+    assert macho_macos_minimum(legacy) == (10, 13, 0)
+    assert macho_macos_minimum(universal) == (13, 3, 0)
+    assert macho_macos_minimum(text) is None
+
+
+def test_the_bundle_floor_must_cover_every_library_it_carries(tmp_path):
+    from desktop.build.build import verify_frozen_macos_floor
+    from desktop.version import MACOS_MINIMUM_VERSION
+    fine = _fake_bundle(tmp_path / "fine", MACOS_MINIMUM_VERSION, {
+        "app.so": _thin_macho((11, 0, 0)),
+        "numpy.so": _thin_macho((14, 0, 0))})
+    assert verify_frozen_macos_floor(fine) == (14, 0, 0)
+
+    # 0.8.3 to 0.9.1: no floor at all, so an old Mac opened the app and the
+    # server worker died on `import numpy`.
+    missing = _fake_bundle(tmp_path / "missing", None, {"numpy.so": _thin_macho((14, 0, 0))})
+    with pytest.raises(RuntimeError, match="declares no LSMinimumSystemVersion"):
+        verify_frozen_macos_floor(missing)
+
+    # A dependency update that raises the floor fails the build by name.
+    raised = _fake_bundle(tmp_path / "raised", MACOS_MINIMUM_VERSION, {
+        "numpy.so": _thin_macho((15, 0, 0))})
+    with pytest.raises(RuntimeError, match=r"numpy\.so needs macOS 15\.0"):
+        verify_frozen_macos_floor(raised)
+
+
+def test_the_spec_declares_the_floor_from_the_version_source():
+    spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text(encoding="utf-8")
+    assert '"LSMinimumSystemVersion": MACOS_MINIMUM_VERSION' in spec
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    from desktop.version import MACOS_MINIMUM_VERSION
+    major = MACOS_MINIMUM_VERSION.split(".")[0]
+    assert f"macOS {major} or later" in readme

@@ -130,35 +130,6 @@ def channel_tree(down: np.ndarray, order: np.ndarray, land_flat: np.ndarray,
         if path[destination] <= path[idx]:
             path[destination] = path[idx] + 1
     return tree, path
-    for _round in range(max_rounds):
-        removed = 0
-        for head in heads:
-            run = [head]
-            cur = head
-            junction = -1
-            for _guard in range(min_cells + 1):
-                nxt = int(down[cur])
-                if nxt < 0 or not river[nxt] or not land[nxt] or sink[nxt]:
-                    break
-                if inflow[nxt] >= 2:
-                    junction = nxt
-                    break
-                run.append(nxt)
-                cur = nxt
-            if junction < 0 or len(run) >= min_cells:
-                continue
-            others = [cell for cell in arrivals.get(junction, ()) if cell != cur]
-            if not others:
-                continue
-            if float(drain[cur]) >= max(float(drain[cell]) for cell in others):
-                continue          # this stub is the mainstem here; keep it
-            for cell in run:
-                river[cell] = False
-            removed += 1
-        if not removed:
-            break
-        heads, arrivals = recompute()
-    return river, inflow, heads
 
 
 def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,

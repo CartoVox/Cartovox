@@ -20,6 +20,15 @@ def version_tuple(value: str) -> tuple[int, int, int]:
         raise ValueError(f"Unsupported release version: {value!r}")
     return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
+# The oldest macOS the Apple Silicon bundle can start on. It is set by the
+# libraries it carries, not by choice: NumPy's arm64 wheel links Apple's
+# Accelerate and declares macOS 14.0, and on anything older the first
+# `import numpy` dies inside the server worker. Declaring the floor in the
+# bundle makes macOS refuse to open the app with its own explanation instead.
+# The installer verifier reads every bundled library's own minimum and fails
+# the build if any of them needs a newer macOS than this.
+MACOS_MINIMUM_VERSION = "14.0"
+
 # The licence a tester accepts before the app will start.  Bump this whenever
 # EULA.md changes in a way that materially affects the user: the first-run gate
 # re-prompts when the stored acceptance does not match, and the settings

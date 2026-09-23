@@ -12,7 +12,9 @@ ROOT = Path(SPEC).resolve().parents[2]
 DESKTOP = ROOT / "desktop"
 sys.path.insert(0, str(ROOT))
 
-from desktop.version import APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import (
+    APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
+)
 
 ICON_DIR = DESKTOP / ".build" / "icons"
 IS_MAC = sys.platform == "darwin"
@@ -134,5 +136,8 @@ if IS_MAC:
             "CFBundleName": APP_DISPLAY_NAME,
             "LSApplicationCategoryType": "public.app-category.graphics-design",
             "NSHighResolutionCapable": True,
+            # macOS refuses to open the app below this, with its own message,
+            # instead of letting the server worker die on `import numpy`.
+            "LSMinimumSystemVersion": MACOS_MINIMUM_VERSION,
         },
     )

@@ -15,7 +15,7 @@ import os
 import shutil
 from typing import Any, Dict, Tuple
 
-from .config import load_saved_config
+from .config import load_saved_config, write_world_config
 from .generation_quality import enforce_studio_quality, normalise_tier
 from .manifest import (AUTHORITATIVE_FILES, atomic_write_json, ensure_manifest,
                        load_manifest, read_json, update_manifest)
@@ -140,11 +140,7 @@ def prepare_resolution_upgrade(source_dir: str, target_dir: str,
 
         cfg = dataclasses.replace(
             cfg, seed=int(seed), out_dir=target_dir, **path_updates)
-        atomic_write_json(
-            os.path.join(target_dir, "world_config.json"),
-            {field.name: getattr(cfg, field.name)
-             for field in dataclasses.fields(cfg)},
-        )
+        write_world_config(target_dir, cfg)
 
         # An existing illustrated atlas should be rebuilt against the finer
         # simulation.  The re-simulator uses directory presence as that intent.

@@ -60,10 +60,11 @@ def test_action_copy_names_the_three_honest_run_shapes():
     assert "30.5 seconds" in result["sketch"]["note"]
     assert result["quick"]["label"] == "Create Quick world"
     assert result["quick"]["consequence"].startswith("Saved half-resolution")
-    assert "63 seconds" in result["quick"]["note"]
+    assert "1½ minutes" in result["quick"]["note"]
     assert "later" in result["quick"]["note"]
     assert result["full"]["label"] == "Create full-resolution world"
     assert result["full"]["consequence"].startswith("Saved full-resolution")
+    assert "6½ minutes" in result["full"]["note"]
     assert result["atlas"]["label"] == "Generate publication atlas"
     assert "selected illustrated plates" in result["atlas"]["consequence"]
     assert "Batch operation" in result["atlas"]["note"]

@@ -1365,7 +1365,7 @@
           <header class="checklist-head">
             <div>
               <span class="eyebrow">Optional setup guide</span>
-              <strong id="checklist-progress">Five steps</strong>
+              <strong id="checklist-progress">Setup steps</strong>
             </div>
             <div class="checklist-shortcuts" aria-label="Go directly to world controls">
               <button type="button" class="btn btn-ghost btn-sm"
@@ -3103,6 +3103,38 @@
                     <details><summary>Copied style values</summary><dl id="render-style-values"></dl></details>
                     <button id="btn-style-preview" type="button" class="btn btn-ghost btn-sm">Preview style on selection</button>
                     <p id="render-style-status" role="status" aria-live="polite"></p>
+                    <details id="style-library-panel" class="style-library"><summary>Saved styles</summary>
+                      <p class="side-note">Name the copied style to keep it for every map and scene. Using a saved style makes it the copied style above; nothing changes until you preview and apply it.</p>
+                      <div class="render-row">
+                        <label>Name <input id="style-library-save-name" type="text" maxlength="80" placeholder="Coastal ink, dashed"></label>
+                        <label>Tags <input id="style-library-save-tags" type="text" maxlength="160" placeholder="coast, rivers"></label>
+                      </div>
+                      <button id="btn-style-library-save" type="button" class="btn btn-ghost btn-sm">Save copied style</button>
+                      <div class="render-row">
+                        <label>Search saved styles <input id="style-library-search" type="search" maxlength="80"></label>
+                        <label>Show <select id="style-library-filter"><option value="active">Saved styles</option><option value="trash">Trash</option></select></label>
+                        <button id="btn-style-library-refresh" type="button" class="btn btn-ghost btn-sm">Refresh</button>
+                      </div>
+                      <select id="style-library-list" size="5" aria-label="Saved styles"></select>
+                      <p id="style-library-info" class="side-note"></p>
+                      <button id="btn-style-library-use" type="button" class="btn btn-ghost btn-sm">Use this style</button>
+                      <div class="render-row">
+                        <label>Saved name <input id="style-library-name" type="text" maxlength="80"></label>
+                        <label>Saved tags <input id="style-library-tags" type="text" maxlength="160"></label>
+                        <button id="btn-style-library-metadata" type="button" class="btn btn-ghost btn-sm">Save name and tags</button>
+                      </div>
+                      <div class="render-row">
+                        <button id="btn-style-library-trash" type="button" class="text-btn">Move to trash</button>
+                        <button id="btn-style-library-restore" type="button" class="text-btn" hidden>Restore</button>
+                        <button id="btn-style-library-delete" type="button" class="text-btn" hidden>Remove permanently</button>
+                      </div>
+                      <div class="render-row">
+                        <button id="btn-style-library-export" type="button" class="btn btn-ghost btn-sm">Export saved styles</button>
+                        <label>Import saved styles <input id="style-library-import" type="file" accept=".json,application/json"></label>
+                      </div>
+                      <p id="style-library-status" role="status"></p>
+                      <p class="side-note">Up to 500 saved styles, including trash, kept on this computer beside the structure and artwork libraries. Map backups carry the styled artwork, not the library.</p>
+                    </details>
                     <p>Color and line settings affect vector artwork. Image pixels, textures and masks stay with each target; layer filters and textures may override colors. Names, placement, groups, visibility and locks are preserved. Blending is excluded unless selected above.</p>
                   </details>
                   <details id="render-group-controls"><summary>Nested groups</summary>
@@ -5099,7 +5131,8 @@
                   aria-label="Dismiss">&times;</button>
         </div>
       </div>
-      <div class="dock-progress"><div id="dock-progress-bar" class="dock-progress-bar"></div></div>
+      <div class="dock-progress" role="progressbar" aria-label="Build progress"
+           aria-valuemin="0" aria-valuemax="100"><div id="dock-progress-bar" class="dock-progress-bar"></div></div>
       <p id="dock-reassurance" class="dock-reassurance">
         This keeps running while you work elsewhere. Moving around CartoVox will
         not stop it — only Cancel run does.
@@ -5170,11 +5203,16 @@
         </div>
         <div class="modal-body">
           <p id="generation-subtitle" class="modal-subtitle"></p>
-          <div class="progress-bar-container">
+          <div class="progress-bar-container" role="progressbar"
+               aria-labelledby="modal-title" aria-valuemin="0" aria-valuemax="100">
             <div id="generation-progress-bar" class="progress-bar working"></div>
           </div>
           <div class="progress-meta">
-            <span id="generation-step-text" class="step-text">Initialising…</span>
+            <!-- The stage is announced; the clock beside it ticks every second
+                 and is deliberately not, so a screen reader is not read the
+                 time once a second for twenty minutes. -->
+            <span id="generation-step-text" class="step-text" role="status"
+                  aria-live="polite">Initialising…</span>
             <span id="generation-clock" class="progress-clock"></span>
           </div>
           <!-- Whether the machine is working, paging, or stalled: the worker's
@@ -6101,6 +6139,7 @@
   <script src="render-objects.js" defer></script>
   <script src="render-structures.js" defer></script>
   <script src="render-structure-library.js" defer></script>
+  <script src="render-style-library.js" defer></script>
   <script src="render-artwork-library.js" defer></script>
   <script src="render-place-labels.js" defer></script>
   <script src="render-lettering.js" defer></script>

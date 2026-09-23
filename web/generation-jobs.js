@@ -107,7 +107,9 @@
             : (job.current_step || ''));
 
       const pct = Number(job.progress || 0);
-      el.bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      const shown = Math.max(0, Math.min(100, pct));
+      el.bar.style.width = `${shown}%`;
+      el.bar.parentElement?.setAttribute('aria-valuenow', String(Math.round(shown)));
       el.spinner.classList.toggle('hidden', !running);
 
       const elapsed = Number(job.elapsed || 0);

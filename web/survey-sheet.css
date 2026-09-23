@@ -1150,7 +1150,7 @@ body { --graticule: none; }
 @media (prefers-reduced-motion: reduce) {
   #app .tab-view.active, #app #tab-studio #world-context-panel, #app #tab-studio #world-planet, #app #tab-studio #map-layer-legend { animation: none; }
 }
-html[data-ui-motion="reduced"] #app .tab-view.active { animation: none; }
+html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 
 /* narrow widths: the map's title strip wraps rather than clipping the name */
 @media (max-width: 899px) {
@@ -1404,7 +1404,7 @@ html[data-ui-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .home-hero-logo { z-index: 1; }
 }
 @media (prefers-reduced-motion: reduce) { #app .home-hero.has-desk-map::before { animation: none; } }
-html[data-ui-motion="reduced"] #app .home-hero.has-desk-map::before { animation: none; }
+html[data-motion="reduced"] #app .home-hero.has-desk-map::before { animation: none; }
 
 /* ============================================================== stability */
 /* A control whose label swaps must not move its neighbours: the two panel

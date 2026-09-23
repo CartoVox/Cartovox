@@ -4,10 +4,10 @@ The tester's finding was that CartoVox "exposes too much of its model at once,
 with too little guidance about sequence, necessity, and consequence". C1 fixed
 *where am I* by routing the opening question; the dashboard overhaul fixed
 *where does this live*. What neither fixed is **what do I do next, and am I
-done** — Create still opens on a recipe and a seed, with 288 controls behind
+done** — Create still opens on a recipe and a seed, with every setting behind
 one button.
 
-So this module holds the sequence: five steps, each with a question, a
+So this module holds the sequence: six steps, each with a question, a
 completion state, a concise summary when collapsed, and a real set of controls.
 It lives in Python for the reasons C1's routing does — the knowledge is real
 configuration, it can be tested, and the desktop shell and the web client get
@@ -79,13 +79,13 @@ def is_headline(field: Mapping[str, Any]) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# The five steps
+# The six steps
 # ---------------------------------------------------------------------------
 # `required` means the sequence cannot produce a valid world without an answer.
-# Exactly one step is required, and that is worth stating plainly rather than
+# Two steps are required, and that is worth stating plainly rather than
 # decorating thirty fields with asterisks: every setting in CartoVox has a
-# recommended default, and the only thing an author must choose is how to
-# begin.
+# recommended default, so the only things an author must do are choose how to
+# begin and look at the run before starting it.
 
 STEPS: Tuple[Dict[str, Any], ...] = (
     {
@@ -475,7 +475,7 @@ def plan(*, path_id: str = "", purpose_id: str = "",
          history: Optional[Sequence[Mapping[str, Any]]] = None,
          visited: Sequence[str] = (),
          width: int = 0, height: int = 0, storage_path=None) -> Dict[str, Any]:
-    """The five steps, resolved against what the author has answered so far."""
+    """The six steps, resolved against what the author has answered so far."""
     values = dict(values or {})
     visited = set(visited or ())
     samples = int(values.get("climate_samples_per_year", 4) or 4)

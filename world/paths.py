@@ -91,10 +91,16 @@ def preferred_data_root() -> Path | None:
         return None
 
 
+#: Everything under the data root that moves with it when the author picks a
+#: new save folder. A shared library missing here would stay behind silently.
+LIBRARY_FOLDERS = ('worlds', 'scenes', 'structure-library', 'artwork-library',
+                   'style-library')
+
+
 def _copy_world_library(source: Path, destination: Path) -> int:
-    """Copy worlds, scenes and shared art/structures; return the number of copied worlds."""
+    """Copy worlds, scenes and the shared libraries; return the number of copied worlds."""
     entries = []
-    for library in ('worlds', 'scenes', 'structure-library', 'artwork-library'):
+    for library in LIBRARY_FOLDERS:
         source_library, destination_library = source / library, destination / library
         if source_library.is_symlink() or destination_library.is_symlink():
             raise ValueError('Library folders must not be symbolic links')
@@ -138,9 +144,9 @@ def set_data_root_preference(target: Path, *, copy_worlds: bool = True) -> dict:
     destination = Path(target).expanduser().resolve()
     current = data_root()
     if any(destination == current / library or current / library in destination.parents
-           for library in ('worlds', 'scenes', 'structure-library', 'artwork-library')):
+           for library in LIBRARY_FOLDERS):
         raise ValueError(
-            "Choose a folder outside the current Worlds, Scenes, Structure Library and Artwork Library folders")
+            "Choose a folder outside the current Worlds, Scenes, Structure Library, Artwork Library and Style Library folders")
     if destination.exists() and not destination.is_dir():
         raise ValueError("The selected save location is not a folder")
     destination.mkdir(parents=True, exist_ok=True)

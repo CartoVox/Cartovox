@@ -125,14 +125,28 @@ def get_projection(world_id: str, world_dir: str, query: Query,
 
 def get_svg(world_id: str, world_dir: str, _query: Query,
             _params: Mapping[str, str]) -> RouteResponse:
+    """The world's vector map, redrawn from saved fields when it predates tracing.
+
+    A world whose SVG is missing, or is the old one-rectangle-per-cell kind, is
+    redrawn here from its numeric archive. When that redraw fails and an older
+    SVG exists, the older one is served: it is the same world, drawn as cells
+    rather than traced coastlines. When nothing exists the author is told why
+    the redraw failed, rather than that the map was never there.
+    """
     svg_path = os.path.join(world_dir, "vectors", "world_map.svg")
+    failure: Exception | None = None
     try:
         from world.upsample import render_saved_svg, svg_needs_rebuild
         if svg_needs_rebuild(world_dir):
             svg_path = render_saved_svg(world_dir)
-    except (FileNotFoundError, OSError, ValueError, KeyError):
-        pass
+    except (FileNotFoundError, OSError, ValueError, KeyError) as exc:
+        failure = exc
     if not os.path.exists(svg_path):
+        if failure is not None:
+            return JsonResponse({
+                "error": ("The SVG map could not be redrawn from this world's "
+                          f"saved fields: {failure}"),
+            }, 404 if isinstance(failure, FileNotFoundError) else 500)
         return JsonResponse({"error": "SVG map not found"}, 404)
     return FileResponse(
         svg_path, download_name=f"{world_id}_world_map.svg",

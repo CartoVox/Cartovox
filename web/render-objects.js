@@ -154,7 +154,7 @@
     let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null;
     const view = doc.defaultView;
     const drawn = new Map();
-    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null;
+    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, styleLibrary = null;
     const objects = () => studio.appearance?.objects || [];
     const assets = () => studio.appearance?.assets || [];
     const lighting = () => studio.appearance?.lighting || lightingTools.defaults;
@@ -1355,18 +1355,30 @@
       node('btn-style-clear').disabled=!copiedStyle;
       const ready=transformable()&&mode()==='select';
       node('btn-style-preview').disabled=!copiedStyle||!ready||!styleGroups().length;
-      node('render-style-source').textContent=copiedStyle?'Copied from '+copiedStyle.name+'. This snapshot stays unchanged if its source is edited.':'No style copied yet. Select a source object, then copy its style.';
+      node('render-style-source').textContent=!copiedStyle?'No style copied yet. Select a source object, then copy its style, or use a saved style below.'
+        :copiedStyle.saved?'Using saved style '+copiedStyle.name+'. Renaming or removing it in the library does not change this copy.'
+        :'Copied from '+copiedStyle.name+'. This snapshot stays unchanged if its source is edited.';
+      styleLibrary?.sync();
       node('render-style-preview-controls').hidden=!stylePreview;
       if(stylePreview)node('render-style-preview-status').textContent=`Preview only: ${stylePreview.count} of ${stylePreview.items.size} selected objects will change (${stylePreview.groups.map(key=>styleTools.LABELS[key]).join(', ')}). Apply or cancel.`;
       if(copiedStyle&&!ready&&!stylePreview)styleStatus('Choose complete visible, unlocked objects or groups in Select and move.');
     }
     function cancelStylePreview(){if(!stylePreview)return;stylePreview=null;styleStatus('Style preview cancelled. No style changes saved.');syncStyle();draw();}
+    function showCopiedStyle(){
+      const list=node('render-style-values');list.replaceChildren();
+      if(!copiedStyle)return;
+      for(const [key,fields]of Object.entries(styleTools.FIELDS)){const term=doc.createElement('dt'),detail=doc.createElement('dd');term.textContent=styleTools.LABELS[key];detail.textContent=fields.map(field=>field.replaceAll('_',' ')+': '+copiedStyle.values[field]).join(' · ');list.append(term,detail);}
+    }
     function copyStyle(){
       const item=current();if(!item)return;
-      copiedStyle=styleTools.capture(item);stylePreview=null;
-      const list=node('render-style-values');list.replaceChildren();
-      for(const [key,fields]of Object.entries(styleTools.FIELDS)){const term=doc.createElement('dt'),detail=doc.createElement('dd');term.textContent=styleTools.LABELS[key];detail.textContent=fields.map(field=>field.replaceAll('_',' ')+': '+copiedStyle.values[field]).join(' · ');list.append(term,detail);}
+      copiedStyle=styleTools.capture(item);stylePreview=null;showCopiedStyle();
       styleStatus('Style copied from '+item.name+'. Select targets, choose properties and preview.');syncStyle();
+    }
+    // A saved style becomes the copied style; it reaches the map only through
+    // the same preview and Apply, so it is one Undo like any other paste.
+    function useSavedStyle(snapshot){
+      cancelStylePreview();copiedStyle=snapshot;stylePreview=null;showCopiedStyle();
+      styleStatus('Using saved style '+snapshot.name+'. Select targets, choose properties and preview.');syncStyle();draw();
     }
     function previewStyle(){
       if(!copiedStyle||!transformable()||mode()!=='select')return;
@@ -2302,6 +2314,10 @@
         selectionKey: () => [...selection].sort().join(','), canTexture: canTextureArtwork,
         onUse: useLibraryArtwork, confirm: requestConfirmation});
       artworkLibrary.init();
+      const styleLibraryTools = isNode ? require('./render-style-library.js') : globalThis.AtlasStyleLibrary;
+      styleLibrary = styleLibraryTools?.create({document: doc, request, URL: urls,
+        copied: () => copiedStyle, onUse: useSavedStyle, confirm: requestConfirmation}) || null;
+      styleLibrary?.init();
       initDrawingLayers();
       initLighting();
       initSceneSun();
@@ -2468,7 +2484,7 @@
       listen('btn-group-name','click',renameSelectedGroup);
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-style-copy','click',copyStyle);
-      listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');draw();});
+      listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');syncStyle();draw();});
       listen('btn-style-preview','click',previewStyle);
       listen('btn-style-apply','click',applyStyle);
       listen('btn-style-cancel','click',cancelStylePreview);
@@ -2546,6 +2562,7 @@
       maskDrag = null; layerMaskDrag = null; lightDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       structureLibrary?.dispose(); structureLibrary = null;
+      styleLibrary?.dispose(); styleLibrary = null;
       copiedStyle=null;stylePreview=null;
       alive = false; referenceLoad++; terrainRequest++; placingReference=false; referenceAlignment=null;
       structure = null; structureLoad++;

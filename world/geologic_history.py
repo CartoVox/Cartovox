@@ -27,7 +27,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .analysis import label_components
-from .manifest import atomic_write_json
+from .manifest import atomic_savez_compressed, atomic_write_json
 from .orbit import (OrbitalState, REFERENCE_SOLAR_CONSTANT_WM2,
                     annual_insolation_by_latitude, annual_mean_stellar_flux,
                     milankovitch_state)
@@ -1981,7 +1981,7 @@ def write_foundation_copy(foundation: GeologicFoundation, output_dir: str,
     """Copy a normalized foundation into a finished world project."""
     os.makedirs(output_dir, exist_ok=True)
     data_name = basename + ".npz"
-    np.savez_compressed(
+    atomic_savez_compressed(
         os.path.join(output_dir, data_name),
         plate_id=foundation.plate_id,
         crust_kind=foundation.crust_kind,
@@ -2177,7 +2177,7 @@ def save_foundation(snapshot: GeologicSnapshot, config: CycleConfig,
     extra_arrays = {}
     if state.ice_thickness_m is not None:
         extra_arrays["ice_thickness_m"] = state.ice_thickness_m
-    np.savez_compressed(
+    atomic_savez_compressed(
         data_path,
         plate_id=state.plate_id,
         crust_kind=state.crust_kind,
@@ -2292,7 +2292,7 @@ def save_history(history: GeologicHistory, output_dir: str,
             "frame": frame,
             "array_prefix": prefix,
         })
-    np.savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)
+    atomic_savez_compressed(os.path.join(output_dir, "history_data.npz"), **arrays)
 
     selected = history.nearest_snapshot(
         most_distinct_era_myr(history) if selected_age_myr is None
@@ -2360,7 +2360,7 @@ def select_saved_foundation(history_dir: str,
             arrays[name] = np.asarray(data[key]).copy()
 
     foundation_path = os.path.join(history_dir, "selected_foundation.npz")
-    np.savez_compressed(foundation_path, **arrays)
+    atomic_savez_compressed(foundation_path, **arrays)
     config = manifest.get("config") or {}
     foundation = {
         "schema_version": 1,

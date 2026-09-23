@@ -33,7 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from desktop.legal import read_document
-from desktop.version import APP_DISPLAY_NAME, APP_VERSION
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
     SBOM_FILENAME,
@@ -354,6 +354,123 @@ def verify_frozen_qt_binding(
     return bundled_root
 
 
+_MACHO_THIN = {b"\xcf\xfa\xed\xfe": 32, b"\xce\xfa\xed\xfe": 28}
+_MACHO_FAT = {b"\xca\xfe\xba\xbe": 20, b"\xca\xfe\xba\xbf": 32}
+_LC_VERSION_MIN_MACOSX = 0x24
+_LC_BUILD_VERSION = 0x32
+_PLATFORM_MACOS = 1
+
+
+def _version_tuple(text: str) -> tuple[int, int, int]:
+    parts = [int(part) for part in str(text).split(".")]
+    return tuple((parts + [0, 0, 0])[:3])  # type: ignore[return-value]
+
+
+def _version_text(version: tuple[int, ...]) -> str:
+    major, minor, patch = (tuple(version) + (0, 0, 0))[:3]
+    return f"{major}.{minor}" + (f".{patch}" if patch else "")
+
+
+def _thin_macos_minimum(data: bytes, offset: int, header: int) -> tuple[int, ...] | None:
+    import struct
+    ncmds = struct.unpack_from("<I", data, offset + 16)[0]
+    cursor = offset + header
+    for _ in range(ncmds):
+        if cursor + 8 > len(data):
+            return None
+        command, size = struct.unpack_from("<II", data, cursor)
+        if command == _LC_BUILD_VERSION:
+            platform_id, encoded = struct.unpack_from("<II", data, cursor + 8)
+            if platform_id == _PLATFORM_MACOS:
+                return (encoded >> 16, (encoded >> 8) & 0xFF, encoded & 0xFF)
+        elif command == _LC_VERSION_MIN_MACOSX:
+            encoded = struct.unpack_from("<I", data, cursor + 8)[0]
+            return (encoded >> 16, (encoded >> 8) & 0xFF, encoded & 0xFF)
+        if size < 8:
+            return None
+        cursor += size
+    return None
+
+
+def macho_macos_minimum(path: Path) -> tuple[int, ...] | None:
+    """The oldest macOS a Mach-O file declares it runs on, or None.
+
+    Read from the file's own load commands (``LC_BUILD_VERSION``, or the older
+    ``LC_VERSION_MIN_MACOSX``), the same field ``otool -l`` prints as minos.
+    For a universal binary the highest slice wins. Anything that is not
+    Mach-O answers None.
+    """
+    import struct
+    try:
+        with open(path, "rb") as handle:
+            magic = handle.read(4)
+            if magic not in _MACHO_THIN and magic not in _MACHO_FAT:
+                return None
+            data = magic + handle.read()
+    except OSError:
+        return None
+    if magic in _MACHO_THIN:
+        return _thin_macos_minimum(data, 0, _MACHO_THIN[magic])
+    count = struct.unpack_from(">I", data, 4)[0]
+    if count > 32:      # a Java class file shares the fat magic
+        return None
+    entry = _MACHO_FAT[magic]
+    found = []
+    for index in range(count):
+        base = 8 + index * entry
+        slice_offset = (struct.unpack_from(">I", data, base + 8)[0] if entry == 20
+                        else struct.unpack_from(">Q", data, base + 8)[0])
+        slice_magic = data[slice_offset:slice_offset + 4]
+        if slice_magic in _MACHO_THIN:
+            minimum = _thin_macos_minimum(data, slice_offset, _MACHO_THIN[slice_magic])
+            if minimum:
+                found.append(minimum)
+    return max(found) if found else None
+
+
+def verify_frozen_macos_floor(app: Path) -> tuple[int, ...]:
+    """The bundle's declared macOS floor covers every library inside it.
+
+    0.8.3 shipped an app whose own executable ran on macOS 11 while NumPy's
+    Accelerate build inside it needed 14, with no ``LSMinimumSystemVersion``
+    at all: older Macs opened it and the server worker died seconds later.
+    The floor is read back from the bundle, and every Mach-O file's own
+    minimum is compared against it, so a dependency update that raises the
+    floor fails the build instead of a tester's first launch.
+    """
+    import plistlib
+    app = Path(app)
+    with open(app / "Contents" / "Info.plist", "rb") as handle:
+        declared_text = str(plistlib.load(handle).get("LSMinimumSystemVersion") or "")
+    if not declared_text:
+        raise RuntimeError(
+            "Frozen macOS verification failed: Info.plist declares no "
+            "LSMinimumSystemVersion")
+    declared = _version_tuple(declared_text)
+    if declared != _version_tuple(MACOS_MINIMUM_VERSION):
+        raise RuntimeError(
+            f"Frozen macOS verification failed: Info.plist declares macOS "
+            f"{declared_text}, but desktop/version.py says {MACOS_MINIMUM_VERSION}")
+    highest: tuple[int, ...] = (0, 0, 0)
+    needs_more = []
+    for path in sorted((app / "Contents").rglob("*")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        minimum = macho_macos_minimum(path)
+        if minimum is None:
+            continue
+        highest = max(highest, minimum)
+        if minimum > declared:
+            needs_more.append(
+                f"{path.relative_to(app)} needs macOS {_version_text(minimum)}")
+    if needs_more:
+        raise RuntimeError(
+            f"Frozen macOS verification failed: the bundle declares macOS "
+            f"{declared_text}, but " + "; ".join(needs_more[:5])
+            + (f" and {len(needs_more) - 5} more" if len(needs_more) > 5 else ""))
+    return highest
+
+
 def verify_frozen_build_provenance(
     output: Path, source: Path = PROVENANCE_BUILD_DIR,
 ) -> Path:
@@ -446,6 +563,8 @@ def freeze() -> Path:
     verify_frozen_licence_documents(output)
     verify_frozen_qt_binding(output)
     verify_frozen_build_provenance(output)
+    if sys.platform == "darwin":
+        verify_frozen_macos_floor(output)
     if sys.platform.startswith("linux"):
         verify_frozen_linux_python(output)
     return output

@@ -25,3 +25,108 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 - Returning from a world's Scenes view now shows an opening state until that
   world is restored, instead of briefly displaying the Library first.
+
+## Render Studio and scenes
+
+- **Save an artwork style by name and use it anywhere.** *Copy artwork style*
+  used to hold one copied style only until the editor closed. A copied style
+  can now be named, tagged and saved to a shared style library that every
+  world and every scene can read, next to the shared structure and artwork
+  libraries. Choosing **Use this style** makes it the copied style, so it
+  still reaches a map only through the same property choices, preview and
+  Apply, and one Undo takes it back.
+- **A saved style is appearance only.** It carries ink, fill, line width and
+  pattern, opacity, soft edges, shadow and blend — never position, grouping,
+  artwork or masks — and the values are checked by the same rules map objects
+  are, so a style can never hold something a map would refuse. Renaming,
+  trashing or removing a saved style does not change artwork already styled
+  with it.
+- **The library behaves like the others.** Up to 500 styles including trash;
+  trash before permanent removal, which asks first; a change made in another
+  window is refused rather than overwritten; and **Export saved styles** /
+  **Import saved styles** move the whole library as one file, adding every
+  style in the file or none of them. Choosing a new save folder carries the
+  style library along with worlds, scenes, structures and artwork.
+
+## What a build costs, stated honestly
+
+- **The Create estimates quote today's measurements.** The Quick card and
+  the preflight said a Quick world took 63 seconds. Re-measured on a fast
+  Apple Silicon Mac, without plates, it takes about 1½ minutes; a Sketch takes
+  about 31 seconds and a Full world about 6½ minutes. The preflight now names
+  all three, the Full card gives its figure too, and Quick's first-run estimate
+  widens from 45–90 seconds to 60–120 so a slower machine is not told it is
+  running late. Once a machine has finished builds of its own, those still
+  replace the reference.
+- **macOS 14 or later is now stated, and enforced by macOS itself.** NumPy's
+  Apple Silicon build inside CartoVox needs macOS 14, while the app declared
+  no minimum, so an older Mac opened it and the server stopped seconds later
+  with a startup error. The app now declares macOS 14.0, so an older Mac says
+  it cannot open it instead. The installer check reads the minimum every
+  bundled library declares and refuses a build that promises less than one of
+  them needs. The README said macOS 12; it says 14 now.
+
+## Saved work stays whole
+
+- **Deep Time saves can no longer leave a truncated history.** Its history,
+  selected era and foundation archives were written straight onto the files
+  they replaced, so running out of memory part-way through left a short
+  archive that opened as a history with eras missing. They now use the same
+  write-beside-then-swap the world archive has used since 0.8.2.
+- **A sculpted, eroded or upgraded world keeps its settings version.** Only a
+  fresh build stamped `world_config.json` with the settings schema it was
+  written under; re-simulating after edits, accepting erosion and rebuilding
+  at a finer tier wrote the settings without it, so the world afterwards read
+  as if it predated the stamp. Every path now writes through one stamping
+  writer.
+- **A vector map that cannot be redrawn says why.** Opening the SVG of a world
+  whose vector file is missing redraws it from the saved fields; when that
+  failed, the reason was discarded and the export reported only that the map
+  was not found. It now reports what went wrong. A world with an older,
+  cell-by-cell SVG still gets that file if the redraw fails, since it is the
+  same world drawn less finely.
+
+## Writing
+
+- **PDF titles that wrap or sign off import whole.** A letter or chapter
+  title that wraps mid-word, ends on an abbreviation or joins across lines on
+  *and*, *of* or a comma is mended into one heading; a title set in capitals
+  always starts a new section, even after a paragraph that ran the full
+  measure; a short name on its own line before such a title is read as a
+  sign-off rather than a heading; and initialisms such as MD stay in capitals.
+- **Two-word dialogue tags count.** Insights now credits *went on*, *put in*,
+  *broke in* and *cut in* as speech tags, and reads the tag before a quotation
+  from its own clause only, so a tag from the previous sentence is no longer
+  credited to the next quotation.
+
+## Accessibility and small fixes
+
+- **Build progress can be heard.** The progress bars in the build window and
+  the background dock are now announced as progress bars with their current
+  value, and the build window announces each new stage. The clock beside it
+  is deliberately not announced, so a screen reader is not read the time once
+  a second for the length of a build.
+- **Reduced motion rules key on the right attribute.** Three rules for the
+  page transition and the Library backdrop waited for an attribute CartoVox
+  never sets. The general reduced-motion rule already stopped those
+  animations, so nothing moved that should not have; the specific rules now
+  apply as written, and a test checks every such rule against the attributes
+  the app really sets.
+- **The setup guide counts its own steps.** It said five steps with one
+  required; there are six, and two are required: how the world begins, and
+  the review before a run starts.
+
+## Engineering
+
+- **The issue ledger distinguishes fixed from shipped.** `KNOWN-ISSUES.json`
+  gains a `resolved` status that names the release carrying the fix. Six
+  entries that shipped in 0.8.0 and 0.9.1 still said the fix was waiting on a
+  branch. Three more are closed on the 0.9.1 installer evidence: all four
+  artifacts passed their native checks, including the saved-cell reads on
+  Windows 11 that the 0.9.0 report was about and the Qt binding policy on
+  Linux and Windows.
+- **Dead code left by a rejected river rule is gone.** Twenty-nine lines of an
+  abandoned headwater-pruning pass sat unreachable after a return in the
+  channel tree, and the setting's comment still described that rule. Removing
+  them changes no output; the channel tree was compared on 200 random graphs
+  before and after.

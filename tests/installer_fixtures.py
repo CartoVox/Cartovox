@@ -87,6 +87,13 @@ def macos_application(directory: Path) -> Path:
     binary.write_bytes(b"frozen application")
     binary.chmod(0o755)
     bundled_payload(app / "Contents" / "Resources")
+    # The floor the spec writes; the fake binary is not Mach-O, so nothing
+    # inside claims a newer one.
+    import plistlib
+    from desktop.version import MACOS_MINIMUM_VERSION
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleName": APP_DISPLAY_NAME,
+        "LSMinimumSystemVersion": MACOS_MINIMUM_VERSION}))
     return app
 
 

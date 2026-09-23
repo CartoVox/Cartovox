@@ -341,7 +341,7 @@ class PlanetConfig:
     # ================================================================
     # HYDROLOGY
     # ================================================================
-    hydrology_model_version: int = 3           # 2 = basin graph, lake nodes, seasonal flow; 3 = prunes short headwater stubs
+    hydrology_model_version: int = 3           # 2 = basin graph, lake nodes, seasonal flow; 3 = channels need convergent flow on the single-receiver tree
     river_convergence_min: float = 1.5         # v3: contributing cells per cell of upstream path before a channel is drawn; 0 disables
     hydro_depression_epsilon_m: float = 0.01   # minimum relief counted as a depression
     hydro_micro_depression_area_km2: float = 1800.0  # smaller artifacts are safely filled
@@ -1113,6 +1113,25 @@ SCHEMA_VERSION_FIELD = "config_schema_version"
 
 #: Keys `world_config.json` carries that are not simulation fields.
 _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD}
+
+
+def write_world_config(world_dir: str, cfg: "PlanetConfig", **replacements) -> dict:
+    """Write `world_config.json`: every field, stamped with this schema.
+
+    Every path that finishes a world goes through here — a new build, a
+    re-simulation after edits, a rebuild at a finer tier — so the file always
+    says which schema it was written under. Re-simulation used to write the
+    fields alone, and a sculpted world then reported no version at all, as if
+    it predated the stamp. ``replacements`` are the values the saved copy must
+    hold instead of the running ones, such as paths made local to the world.
+    """
+    from .manifest import atomic_write_json
+
+    record = {item.name: getattr(cfg, item.name) for item in fields(cfg)}
+    record.update(replacements)
+    record[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
+    atomic_write_json(os.path.join(world_dir, "world_config.json"), record)
+    return record
 
 
 def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):

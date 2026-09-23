@@ -37,6 +37,81 @@ def _world(tmp_path: Path) -> Path:
     return world
 
 
+def test_pdf_import_mends_wrapped_letter_headings_and_sign_offs(tmp_path):
+    header = "Dracula\x18\x18"
+    footer = "\x18\x18Free eBooks at Planet eBook.com"
+    prose = [
+        "The impression I had was that we were leaving the West",
+        "and entering the East; the most western of splendid bridges",
+        "over the Danube, which is here of noble width and depth,",
+        "took us among the traditions of Turkish rule. We left in",
+        "pretty good time, and came after nightfall to the town.",
+    ]
+    body_1 = [
+        "Chapter 5",
+        *prose,
+        "LETTER, SAMUEL F. BILLINGTON & SON, SOLICI -",
+        "TORS WHITBY, TO MESSRS. CARTER, PATERSON &",
+        "CO., LONDON.",
+        *prose,
+        "Yours always, John Seward",
+        "LETTER, MITCHELL, SONS & CANDY TO LORD",
+        "GODALMING.",
+        *prose,
+    ]
+    body_2 = [
+        "Yours, Mina Harker",
+        "LETTER, SISTER AGATHA, HOSPITAL OF ST. JOSEPH",
+        "AND STE. MARY BUDA-PESTH, TO MISS WILLHELMI -",
+        "NA MURRAY",
+        *prose,
+        "'Yours always.'",
+        "John Seward",
+        "LETTER, ABRAHAM VAN HELSING, MD, DPh, D.",
+        "Lit, ETC, ETC, TO DR. SEWARD",
+        *prose,
+        "TELEGRAM, VAN HELSING, ANTWERP, TO",
+        "SEWARD, CARFAX",
+        "(Sent to Carfax, Sussex, as no county given.)",
+        *prose,
+        "THE WESTMINSTER GAZETTE, 25 SEPTEMBER EX -",
+        "TRA SPECIAL",
+        "THE HAMPSTEAD HORROR",
+        "ANOTHER CHILD INJURED",
+        *prose,
+        "NOTE LEFT BY VAN HELSING IN HIS PORTMAN -",
+        "TEAU, BERKELEY HOTEL DIRECTED TO JOHN",
+        "SEWARD, M. D. (Not Delivered)",
+        *prose,
+        "REPORT FROM PATRICK HENNESSEY, MD, MRC -",
+        "SLK, QCPI, ETC, ETC, TO JOHN SEWARD, MD",
+        *prose,
+    ]
+    raw = _text_pdf([
+        [header, *body_1, "5" + footer],
+        [header, *body_2, "6" + footer],
+        [header, "The end of the trial.", "7" + footer],
+        [header, "Nothing more.", "8" + footer],
+    ])
+    markdown = prepare_writing_file(raw, "Dracula.pdf", "scrivener")["markdown"]
+    headings = [line for line in markdown.splitlines() if line.startswith("## ")]
+    assert headings == [
+        "## Letter, Samuel F. Billington & Son, Solicitors Whitby, To Messrs. Carter, Paterson & Co., London",
+        "## Letter, Mitchell, Sons & Candy To Lord Godalming",
+        "## Letter, Sister Agatha, Hospital Of St. Joseph And Ste. Mary Buda-Pesth, To Miss Willhelmina Murray",
+        "## Letter, Abraham Van Helsing, MD, DPh, D. Lit, Etc, Etc, To Dr. Seward",
+        "## Telegram, Van Helsing, Antwerp, To Seward, Carfax",
+        "## The Westminster Gazette, 25 September Extra Special",
+        "## The Hampstead Horror",
+        "## Another Child Injured",
+        "## Note Left By Van Helsing In His Portmanteau, Berkeley Hotel Directed To John SEWARD, M. D. (Not Delivered)",
+        "## Report From Patrick Hennessey, MD, MRCSLK, Qcpi, Etc, Etc, To John Seward, MD",
+    ]
+    assert "Yours always, John Seward\n\n## Letter, Mitchell" in markdown, "a title in capitals ends the paragraph before it"
+    assert "\n\nJohn Seward\n\n## Letter, Abraham" in markdown, "a sign-off on its own line is not a title"
+    assert "\n\n(Sent to Carfax, Sussex, as no county given.)\n\n" in markdown
+
+
 def _text_pdf(pages: list[list[str]]) -> bytes:
     """A small standards-compliant text PDF, built without a test-only library."""
     font_id = 3 + len(pages) * 2

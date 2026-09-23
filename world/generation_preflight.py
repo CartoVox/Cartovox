@@ -46,10 +46,15 @@ STORAGE_WARNING_FREE_SHARE = 0.5
 STORAGE_WARNING_BYTES = 500 * MIB
 
 REFERENCE_MACHINE = "fast Apple Silicon development Mac"
+# Re-measured on 22 September 2026 (0.9.2 development, seed 20260914, no
+# plates, Apple M5 Pro): Sketch 30.6 s and 0.85 GiB peak, Quick 86.5 s and
+# 1.6 GiB, Full 398 s and 3.6 GiB. Quick had been quoted at 63 seconds, a
+# figure from before the solver budgets it now runs with; the publication
+# batch figure is the earlier beta measurement and has not been repeated.
 REFERENCE_NOTE = (
-    "CartoVox reference: a Quick world measured 63 seconds and the standard "
-    "full publication batch measured 20–25 minutes on a fast Apple Silicon "
-    "development Mac."
+    "CartoVox reference on a fast Apple Silicon Mac, without plates: Sketch "
+    "about 31 seconds, Quick about 1½ minutes, Full about 6½ minutes. A full "
+    "publication atlas batch measured 20–25 minutes in beta testing."
 )
 
 # Broad empirical base ranges.  A full saved world occupied 187--340 MB in the
@@ -64,12 +69,14 @@ BASE_OUTPUT_BYTES = {
     "full": (180 * MIB, 360 * MIB),
 }
 
-# Simulation-only wall clock, before any plate rendering is added.  Sketch is
-# anchored on a measured 30.5 s build of seed 20260914 including an atlas; the
-# Quick and Full bands are the established review-set figures.
+# Simulation-only wall clock, before any plate rendering is added.  Each band
+# holds the September 2026 reference build of seed 20260914 on a fast Apple
+# Silicon Mac (Sketch 30.6 s, Quick 86.5 s, Full 398 s) with room for slower
+# machines above it.  Quick's band used to stop at 90 s, which the reference
+# machine itself nearly reached, so every slower machine overran it.
 BASE_DURATION_SECONDS = {
     "sketch": (15, 35),
-    "quick": (45, 90),
+    "quick": (60, 120),
     "full": (180, 480),
 }
 

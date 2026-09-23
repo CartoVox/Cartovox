@@ -468,3 +468,49 @@ def test_worker_health_line_reads_memory_and_idleness():
     assert result["shown"]["warning"] is True and result["shown"]["hidden"] is False
     assert result["hiddenAfter"] is True
     assert result["none"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_progress_track_reports_the_width_the_bar_shows():
+    result = _run("""
+      const track=node('track');track.removeAttribute=name=>track.setAttribute(name,'');
+      elements.generationProgressBar.parentElement=track;
+      const observers=[];
+      globalThis.MutationObserver=class{constructor(callback){this.callback=callback;
+        this.disconnected=false;observers.push(this);}
+        observe(target,options){this.target=target;this.options=options;}
+        disconnect(){this.disconnected=true;}};
+      const controller=generationRunner.create({document,state:{},elements,
+        fetch:()=>Promise.resolve(),sessionStorage:{setItem(){}},setInterval,clearInterval});
+      controller.init();controller.init();
+      const readings=[];
+      for(const width of ['37.6%','120%','']){
+        elements.generationProgressBar.style.width=width;observers[0].callback();
+        readings.push(track.getAttribute('aria-valuenow'));}
+      controller.dispose();
+      process.stdout.write(JSON.stringify({readings,count:observers.length,
+        watched:observers[0].options.attributeFilter,
+        disconnected:observers[0].disconnected}));
+    """)
+    # One observer however often init runs, watching only the style attribute.
+    assert result["count"] == 1
+    assert result["watched"] == ["style"]
+    # Rounded, clamped, and withdrawn while the bar has no width to report.
+    assert result["readings"] == ["38", "100", None]
+    assert result["disconnected"] is True
+
+
+def test_both_progress_bars_are_named_progressbars_and_the_stage_is_announced():
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    modal = index[index.index('<div id="generation-modal"'):]
+    modal = modal[:modal.index('id="generation-log-terminal"')]
+    assert 'class="progress-bar-container" role="progressbar"' in modal
+    assert 'aria-labelledby="modal-title" aria-valuemin="0" aria-valuemax="100"' in modal
+    step = modal[modal.index('id="generation-step-text"'):]
+    assert 'aria-live="polite"' in step[:step.index('>')]
+    clock = modal[modal.index('id="generation-clock"'):]
+    # The clock ticks every second; announcing it would read the time aloud
+    # once a second for the length of a build.
+    assert "aria-live" not in clock[:clock.index('>')]
+    dock = index[index.index('<div class="dock-progress"'):]
+    assert 'role="progressbar" aria-label="Build progress"' in dock[:dock.index('>')]

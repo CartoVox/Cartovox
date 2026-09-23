@@ -108,3 +108,51 @@ def test_locked_group_and_hidden_layer_cannot_paste(atlas_page,tmp_path):
     for key in ['colors','lines','effects']:page.locator('#render-style-'+key).uncheck()
     expect(page.locator('#btn-style-preview')).to_be_disabled()
     assert read_recipe(page,tmp_path)['objects']==original
+
+
+def test_a_saved_style_survives_a_reload_and_restyles_through_the_same_preview(atlas_page,tmp_path):
+    page,original=start(atlas_page,tmp_path)
+    reveal(page,'#style-library-panel')
+    page.locator('#style-library-panel').evaluate("panel=>{panel.open=true;panel.dispatchEvent(new Event('toggle'));}")
+    expect(page.locator('#style-library-status')).to_contain_text(' / 500 saved styles')
+    library=atlas_page.server.data_root/'style-library'
+    before=set(library.glob('style_*.json'))
+    page.locator('#style-library-save-name').fill('Dashed rust')
+    page.locator('#style-library-save-tags').fill('rooms')
+    page.locator('#btn-style-library-save').click()
+    expect(page.locator('#style-library-status')).to_contain_text('Saved “Dashed rust”')
+    expect(page.locator('#style-library-list option:checked')).to_have_text('Dashed rust · rooms')
+    expect(page.locator('#style-library-info')).to_contain_text('Ink #223344, fill #aa3311, 3 px dashed line, 40% opacity')
+    # Saving changed no artwork, and wrote exactly one library file.
+    assert read_recipe(page,tmp_path,'saved-style.json')['objects']==original
+    added=set(library.glob('style_*.json'))-before
+    assert len(added)==1
+    identifier=next(iter(added)).stem
+
+    # The library outlives the editor: reopen the scene, and the copied style is gone
+    # but the saved one is still there to use.
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")
+    with navigating(atlas_page):page.reload(wait_until='domcontentloaded')
+    page.get_by_role('button',name='Open My scene',exact=True).click()
+    page.wait_for_function("document.querySelectorAll('#render-object-list option').length===3")
+    expect(page.locator('#render-style-source')).to_contain_text('No style copied yet')
+    reveal(page,'#style-library-panel')
+    page.locator('#style-library-panel').evaluate("panel=>{panel.open=true;panel.dispatchEvent(new Event('toggle'));}")
+    page.locator('#style-library-list').select_option(identifier)
+    page.locator('#btn-style-library-use').click()
+    expect(page.locator('#render-style-source')).to_contain_text('Using saved style Dashed rust')
+    reveal(page,'#render-object-list')
+    page.locator('#render-object-list').select_option('a')
+    preview(page)
+    expect(page.locator('#render-style-preview-status')).to_contain_text('2 of 2')
+    apply(page);status(page,'Style applied to 2 objects')
+    applied=read_recipe(page,tmp_path,'applied-saved.json')
+    fields=['fill','stroke','width','dash','opacity','blur','shadow','shadow_blur','shadow_x','shadow_y','shadow_color']
+    for before,after in zip(original[1:],applied['objects'][1:]):
+        assert after=={**before,**{key:original[0][key] for key in fields}}
+    # One Undo, like any other paste.
+    page.locator('#btn-object-undo').click()
+    assert read_recipe(page,tmp_path,'undone-saved.json')['objects']==original
+    page.locator('#btn-map-document-save').click()
+    page.wait_for_function("document.querySelector('#map-document-status').textContent.startsWith('Saved with')")

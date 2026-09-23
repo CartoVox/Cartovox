@@ -992,19 +992,35 @@ def _pdf_to_markdown(raw: bytes) -> str:
 
 
 _TERMINAL_RE = re.compile(r"[.!?…:;]['’”\")\]]*$|['’”\"]$")
+# "D.", "Ph.D.", "Co." end a title line without ending a sentence.
+_ABBREVIATION_RE = re.compile(r"(?:\b[A-Z]|\b(?i:Co|Ltd|Inc|St|Mr|Mrs|Dr|Hon|Messrs|Etc|Ph\.D))\.$")
 _SMALL_WORDS = {"a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "s"}
+# A title line ending in one of these has not finished; a line opening
+# with one of these carries on the title before it.
+_JOINING_STARTS = {"and", "to", "of", "from", "in", "at", "by", "with", "on", "for", "or"}
+_JOINING_ENDS = _JOINING_STARTS | {"a", "an", "the"}
+
+
+def _ends_sentence(text: str) -> bool:
+    return bool(_TERMINAL_RE.search(text)) and not _ABBREVIATION_RE.search(text)
+
+
+def _caps(text: str) -> bool:
+    """Set in capitals, allowing for a parenthetical such as ``(by hand)``."""
+    letters = [ch for ch in text if ch.isalpha()]
+    return bool(letters) and sum(ch.isupper() for ch in letters) >= 0.75 * len(letters)
 
 
 def _looks_like_heading(line: str, typical: float) -> bool:
     """A short line of capitalised words without a sentence's ending."""
     text = line.strip()
-    if not text or len(text) > max(60, typical * 0.6) or _TERMINAL_RE.search(text) or text.startswith("#"):
+    if not text or len(text) > max(60, typical * 0.6) or _ends_sentence(text) or text.startswith("#"):
         return False
-    words = text.split()
-    if len(words) > 8 or any(ch.isdigit() for ch in text):
+    words = text.rstrip(" -").split()
+    if _caps(text):
+        return len(words) <= 8
+    if len(words) > 6 or any(ch.isdigit() for ch in text):
         return False
-    if text.isupper():
-        return True
     # A lone capitalised word is a signature or a name, not a title.
     if len(words) < 2 and typical <= 200:
         return False
@@ -1017,12 +1033,68 @@ def _looks_like_heading(line: str, typical: float) -> bool:
     return True
 
 
+def _title_word(word: str) -> str:
+    letters = re.sub(r"[^A-Za-z]", "", word)
+    if not letters.isupper():
+        return word
+    if any(ch.isdigit() for ch in word):
+        return re.sub(r"(?<=\d)(ST|ND|RD|TH)\b", lambda m: m.group(1).lower(), word)
+    # MD, MRC, SLK: a short run of capitals with no vowel and no full stop
+    # is an initialism; ST., DR., BY are words.
+    if len(letters) <= 4 and "." not in word and not re.search(r"[AEIOUY]", letters):
+        return word
+    return word.title()
+
+
 def _heading_text(line: str) -> str:
     text = line.strip()
-    if text.isupper():
-        text = text.title()
+    if _caps(text):
+        text = " ".join(_title_word(word) for word in text.split())
         text = re.sub(r"(?<=[A-Za-z])([’'])S\b", lambda m: m.group(1) + "s", text)
     return text
+
+
+def _unfinished(previous: str) -> bool:
+    """A title line that plainly continues: a dangling hyphen, ampersand,
+    comma, abbreviation or joining word."""
+    if re.search(r"[-&,]$", previous) or _ABBREVIATION_RE.search(previous):
+        return True
+    last = previous.split()[-1].strip("’'\"()").lower() if previous.split() else ""
+    return last in _JOINING_ENDS
+
+
+def _heading_continues(previous: str, previous_width: int, line: str, typical: float) -> bool:
+    """Does this printed line finish the title on the line before it?
+
+    A wrapped title continues mid-word after a hyphen, after a dangling
+    ampersand, comma, abbreviation or joining word, or with a joining
+    word of its own; otherwise a few more words may follow a line that
+    ran most of the way across the page. The last line of a title set in
+    capitals may end with a full stop.
+    """
+    if not previous.startswith("## ") or _ends_sentence(previous):
+        return False
+    words = line.split()
+    if not words:
+        return False
+    if _unfinished(previous) or words[0].strip("’'\"(").lower() in _JOINING_STARTS:
+        limit = 10
+    elif previous_width >= 0.55 * typical:
+        limit = 6
+    else:
+        return False
+    if len(words) > limit:
+        return False
+    candidate = line.rstrip(".") if _caps(line) else line
+    return _looks_like_heading(candidate, 999)
+
+
+def _signature(line: str, following: str) -> bool:
+    """``John Seward`` on its own line before a title set in capitals, or at
+    the very end, is a sign-off rather than a title."""
+    if _caps(line) or len(line.split()) > 3:
+        return False
+    return not following or (_caps(following) and _looks_like_heading(following, 999))
 
 
 def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
@@ -1050,17 +1122,19 @@ def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
     paragraphs: list[str] = []
     current: list[str] = []
     drop_cap = ""
+    heading_width = 0
 
     def flush() -> None:
         if current:
             paragraphs.append(" ".join(current).strip())
             current.clear()
 
-    for raw in lines:
-        line = raw.strip()
+    stripped = [raw.strip() for raw in lines]
+    for index, line in enumerate(stripped):
         if not line:
             # A blank line inside a page is a real break; a page end is not.
             continue
+        following = next((item for item in stripped[index + 1:index + 3] if item), "")
         if _chapter_title(line) or line.startswith("#"):
             flush()
             drop_cap = ""
@@ -1074,21 +1148,28 @@ def _reflow_pdf_pages(cleaned_pages: list[str]) -> str:
             drop_cap = ""
             if _looks_like_heading(line, typical) and not current:
                 paragraphs.append("## " + _heading_text(line))
+                heading_width = len(line)
                 continue
-        elif not current and paragraphs and paragraphs[-1].startswith("## ") \
-                and not _TERMINAL_RE.search(paragraphs[-1]) \
-                and len(line.split()) <= (8 if re.search(r"[-&,]$", paragraphs[-1]) else 4) \
-                and _looks_like_heading(line, 999):
-            # A title that wrapped onto a second printed line, perhaps mid-word.
+        elif not current and paragraphs and _heading_continues(paragraphs[-1], heading_width, line, typical):
+            # A title that wrapped onto another printed line, perhaps mid-word.
             previous = paragraphs[-1]
-            tail = _heading_text(line)
+            tail = _heading_text(line).rstrip(".")
             if re.search(r"\s?-$", previous):
-                paragraphs[-1] = re.sub(r"\s?-$", "", previous) + tail[:1].lower() + tail[1:]
+                # PORTMAN- / TEAU mends to Portmanteau; MRC- / SLK stays an initialism.
+                head = tail if tail[:2].isupper() else tail[:1].lower() + tail[1:]
+                paragraphs[-1] = re.sub(r"\s?-$", "", previous) + head
             else:
                 paragraphs[-1] = previous + " " + tail
+            heading_width = len(line)
             continue
-        elif not current and _looks_like_heading(line, typical):
+        elif _looks_like_heading(line, typical) and not _signature(line, following) \
+                and (not current or (_caps(line) and len(line.split()) >= 2)):
+            # A title starts here. Prose is never set in capitals, so a
+            # title in capitals ends the paragraph before it even when
+            # that paragraph's last line ran the full measure.
+            flush()
             paragraphs.append("## " + _heading_text(line))
+            heading_width = len(line)
             continue
         if current and re.search(r"\s?-$", current[-1]):
             previous = current[-1]

@@ -170,7 +170,7 @@
         settingsLabel: 'Create Quick world with these',
         consequence: 'Saved half-resolution simulation; plates can be added later',
         note: 'Commits a 720 × 360-or-larger simulation without illustrated '
-          + 'plates. The measured reference run finished in 63 seconds on a '
+          + 'plates. The measured reference run finished in about 1½ minutes on a '
           + 'fast Apple Silicon Mac; this machine may differ. Publication '
           + 'plates can be created later from the saved world.',
       };
@@ -181,8 +181,9 @@
       settingsLabel: 'Create full-resolution world with these',
       consequence: 'Saved full-resolution simulation; plates can be added later',
       note: 'Commits a 1440 × 720-or-larger simulation without illustrated '
-        + 'plates. It is slower than Quick, but still leaves the publication '
-        + 'atlas as a later saved-world action.',
+        + 'plates. The measured reference run finished in about 6½ minutes on '
+        + 'a fast Apple Silicon Mac; this machine may differ. It still leaves '
+        + 'the publication atlas as a later saved-world action.',
     };
   }
 

@@ -103,6 +103,8 @@ def test_rules_the_author_relies_on():
           beat: tags('She turned. "Fine." He sat.'),
           between: tags('"Go now," Mara whispered, "before the tide turns."'),
           beats: tags('"Wait." He went to the door. "Now," she put the cup down. "So," spoke the Count.'),
+          phrases: tags('"Come," he went on. "Why?" she put in quietly. "So," broke in the Count. Tom went on, "And then." "Wait," she cut in.'),
+          clause: tags('"No," the old man replied. Tom said, "Go."'),
           stems: ['looked', 'looking', 'hoped', 'hoping', 'stopped', 'opened', 'visited', 'anything', 'men', 'did', 'cities', 'added', 'called', 'passed', 'nodded'].map(w => P.stem(w).lemma),
           merged: (() => { const a = P.analyze('One two three. Four five.'); const b = P.analyze('"Six," she said.'); const m = P.merge([a, b]); return [m.words, m.sentences, m.tiers, m.tags]; })(),
           british: (() => { const r = P.analyze("‘Come,’ he said. ‘It is late.’ She didn’t move. ‘Why not?’ she asked. ‘The road,’ he replied."); return [r.dialogueStyle, r.tags, r.dialogue.lines]; })(),
@@ -117,6 +119,8 @@ def test_rules_the_author_relies_on():
     assert rows["beat"] == []
     assert rows["between"] == ['whispered']
     assert rows["beats"] == ['spoke']  # irregular pasts of non-speech verbs (went, put) are beats
+    assert rows["phrases"] == ['went on', 'put in+quietly', 'broke in', 'went on', 'cut in']
+    assert rows["clause"] == ['replied', 'said']
     assert rows["stems"] == ['look', 'look', 'hope', 'hope', 'stop', 'open', 'visit', 'anything', 'man', 'do', 'city', 'add', 'call', 'pass', 'nod']
     assert rows["merged"] == [8, 3, [3, 0, 0, 0, 0, 0], {"said": 1}]
     assert rows["british"] == ["single", {"said": 1, "asked": 1, "replied": 1}, 4]

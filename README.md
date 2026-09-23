@@ -82,7 +82,7 @@ desktop display with a keyboard and a precise pointer. The responsive mobile
 layout is for reviewing a world and light navigation, not the primary authoring
 workflow.
 
-- **Operating system** — macOS 12+ (Apple Silicon), Windows 10/11 x64, or a
+- **Operating system** — macOS 14 or later (Apple Silicon), Windows 10/11 x64, or a
   modern glibc Linux desktop.
 - **Memory** — 8 GB minimum. A full build with publication plates peaks around
   9 GiB on macOS; keep 16 GB for comfortable work.
@@ -93,7 +93,9 @@ workflow.
 
 ## What to expect
 
-- **Fast previews, deliberate full builds.** Candidate previews are lightweight;
+- **Fast previews, deliberate full builds.** Candidate previews are lightweight.
+  Without plates, a Sketch world took about 31 seconds, Quick about 1½ minutes
+  and Full about 6½ minutes on a fast Apple Silicon Mac in September 2026;
   historical beta runs with every publication atlas plate took about
   20–25 minutes on a high-end Apple Silicon Mac and 50–55 minutes on a high-end
   Windows test machine. Hardware, settings, thermals, and the selected plate

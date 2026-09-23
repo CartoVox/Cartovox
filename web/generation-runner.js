@@ -665,8 +665,33 @@
         return true;
       }
 
+      /* The bar's width is written from several places — this runner, the
+         atlas browser, the sculpt rebuild — and a width is invisible to a
+         screen reader. Its track carries the progressbar role, and this keeps
+         the value a screen reader hears equal to the width on screen. An
+         empty width is an indeterminate bar, so the value is withdrawn. */
+      let progressObserver = null;
+      function syncProgressValue() {
+        const bar = elements.generationProgressBar;
+        const track = bar?.parentElement;
+        if (!track) return;
+        const width = parseFloat(bar.style?.width);
+        if (Number.isFinite(width)) {
+          track.setAttribute('aria-valuenow',
+            String(Math.round(Math.max(0, Math.min(100, width)))));
+        } else {
+          track.removeAttribute('aria-valuenow');
+        }
+      }
+
       function init() {
         initialized = true;
+        const bar = elements.generationProgressBar;
+        if (bar && !progressObserver && typeof MutationObserver === 'function') {
+          progressObserver = new MutationObserver(syncProgressValue);
+          progressObserver.observe(bar, { attributes: true, attributeFilter: ['style'] });
+          syncProgressValue();
+        }
         return controller;
       }
 
@@ -675,6 +700,8 @@
         initialized = false;
         operationVersion += 1;
         invalidatePoll();
+        progressObserver?.disconnect();
+        progressObserver = null;
       }
 
       const controller = Object.freeze({

@@ -191,14 +191,17 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # release reader chose its URL with a ternary, which hid both of its calls
     # from this contract; dropping the retired GitHub refresh left one literal
     # the reader can be held to. 167 before the direct quick-A4 atlas export
-    # exposed its bound endpoint to the same inventory.
-    assert len(actions) == 168
+    # exposed its bound endpoint to the same inventory. 168 before saved artwork
+    # styles gained their shared library's GET and POST.
+    assert len(actions) == 170
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {
         'GET /api/artwork-library', 'POST /api/artwork-library', 'GET /api/artwork-library/preview'}
     assert {row['id'] for row in actions if '/api/structure-library' in row['id']} == {
         'GET /api/structure-library', 'POST /api/structure-library', 'GET /api/structure-library/preview'}
+    assert {row['id'] for row in actions if '/api/style-library' in row['id']} == {
+        'GET /api/style-library', 'POST /api/style-library'}
     assert {row['id'] for row in actions if '/api/scenes' in row['id']} == {
         'GET /api/scenes', 'POST /api/scenes', 'POST /api/scenes/import',
         'POST /api/scenes/{scene_id}/trash', 'POST /api/scenes/{scene_id}/restore',

@@ -78,7 +78,9 @@ from desktop.build.build import (
     linux_architecture_tags,
     macos_architecture_tag,
     verify_frozen_licence_documents,
+    verify_frozen_macos_floor,
     verify_frozen_qt_binding,
+    _version_text,
     verify_frozen_linux_python,
     verify_frozen_web_assets,
 )
@@ -533,6 +535,12 @@ def verify_macos(installer: Path, *, app: Path | None, scratch: Path) -> Report:
     report.passed("the disk image verifies")
 
     verify_payload(report, app)
+
+    with _as_verification_failure():
+        highest = verify_frozen_macos_floor(app)
+    report.passed(
+        "the declared macOS floor covers every bundled library (the highest "
+        f"needs macOS {_version_text(highest)})")
 
     # The hosted job notarized and stapled only when a signing certificate was
     # configured, and validated the ticket in the same step. The same env var

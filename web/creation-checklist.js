@@ -225,7 +225,7 @@
                 role="${failed ? 'alert' : 'status'}">
               <strong>${failed
                 ? 'The setup guide could not be loaded.'
-                : 'Loading five setup steps…'}</strong>
+                : 'Loading the setup steps…'}</strong>
               <span>${failed
                 ? escapeHtml(checklist.error)
                 : 'You can keep configuring the world while CartoVox prepares the guide.'}</span>

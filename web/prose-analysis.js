@@ -252,7 +252,7 @@
     read: 'read', weep: 'wept', speak: 'spoke', cry: 'cried', lie: 'lied', bid: 'bade',
     breathe: 'breathed', think: 'thought', shout: 'shouted', put: 'put', let: 'let', cut: 'cut',
     grind: 'ground', bite: 'bit', spit: 'spat', ring: 'rang', bring: 'brought', teach: 'taught',
-    forbid: 'forbade', win: 'won', hiss: 'hissed', 'go on': 'went on', 'call out': 'called out',
+    forbid: 'forbade', win: 'won', hiss: 'hissed', break: 'broke', burst: 'burst', wind: 'wound',
   };
   const SPEECH_VERBS = [
     'say', 'ask', 'tell', 'speak', 'reply', 'answer', 'whisper', 'shout', 'snap', 'hiss', 'bark',
@@ -286,11 +286,12 @@
      `saying` all count for the same tag family. */
   function inflections(base) {
     const forms = new Set([base]);
-    const past = IRREGULAR_PAST[base];
     const head = base.split(' ')[0];
     const tail = base.includes(' ') ? base.slice(head.length) : '';
+    // A phrase such as `go on` inflects on its head: went on, going on.
+    const past = IRREGULAR_PAST[head];
     function add(form) { forms.add(form + tail); }
-    if (past) forms.add(past);
+    if (past) add(past);
     if (/[^aeiou]y$/.test(head)) { add(head.slice(0, -1) + 'ied'); add(head.slice(0, -1) + 'ies'); add(head + 'ing'); }
     else if (head.endsWith('e')) { add(head + 'd'); add(head + 's'); add(head.slice(0, -1) + 'ing'); }
     else if (/(?:[^aeiou][aeiou][bdgmnprt])$/.test(head) && !/(?:er|en|it|on|el|ow)$/.test(head)) {
@@ -507,7 +508,9 @@
     const found = tagInWords(afterWords, 'after', /[,!?…—–-]/.test(last) || (afterWords[0] && !isUpper(afterWords[0][0])));
     if (found) return { ...found, side: 'after', spaceFirst };
     const before = text.slice(prevEnd, span.from);
-    const beforeWords = before.trim().split(/\s+/).filter(Boolean).slice(-6);
+    // `…the old man replied. Tom said, "…"`: only the last clause carries the tag.
+    const clause = before.trim().split(/(?<=[.!?…])\s+/).pop() || '';
+    const beforeWords = clause.split(/\s+/).filter(Boolean).slice(-6);
     const trailing = before.trim().slice(-1);
     // `"Go now," Mara whispered, "before the tide turns."`: the tag already
     // belongs to the first quotation.
@@ -523,41 +526,54 @@
     return String(word || '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'’]+$/gu, '');
   }
 
+  /* The speech verb starting at one word: a two-word phrase (`went on`,
+     `put in`) wins over the bare word so `he went on` is a tag while
+     `he went` alone stays a beat. */
+  function verbFrom(lower, at) {
+    const pair = lower[at + 1] ? lower[at] + ' ' + lower[at + 1] : '';
+    if (pair && TAG_FORMS.has(pair)) return { form: pair, base: TAG_FORMS.get(pair), length: 2 };
+    if (TAG_FORMS.has(lower[at])) return { form: lower[at], base: TAG_FORMS.get(lower[at]), length: 1 };
+    return null;
+  }
+
   function tagInWords(words, side, allowed) {
     if (!words.length || !allowed) return null;
     const lower = words.map(word => clean(word).toLowerCase());
+    const tag = (hit, adverb) => ({ form: hit.form, base: hit.base, adverb });
     // subject then verb: `she said`, `Tom said`, `the old man said` (verb at index 3)
     for (let s = 0; s < Math.min(4, words.length); s += 1) {
       const verbAt = s;
-      const verb = lower[verbAt];
-      if (TAG_FORMS.has(verb)) {
+      const hit = verbFrom(lower, verbAt);
+      if (hit) {
         if (verbAt === 0 && side === 'after') {
           // verb first: said Tom / asked the guard
-          const length = subjectLength(words, 1, 1);
-          if (length) return { form: verb, base: TAG_FORMS.get(verb), adverb: adverbNear(words, verbAt, 1 + length) };
+          const length = subjectLength(words, hit.length, 1);
+          if (length) return tag(hit, adverbNear(words, verbAt, hit.length + length));
           continue;
         }
         const subject = subjectLength(words, verbAt - 1, -1);
         if (subject && verbAt - subject >= 0 && (verbAt - subject === 0 || side === 'before')) {
-          return { form: verb, base: TAG_FORMS.get(verb), adverb: adverbNear(words, verbAt, verbAt + 1) };
+          return tag(hit, adverbNear(words, verbAt, verbAt + hit.length));
         }
-      } else if (verbAt >= 1 && isAdverb(lower[verbAt]) && TAG_FORMS.has(lower[verbAt + 1] || '')) {
+      } else if (verbAt >= 1 && isAdverb(lower[verbAt]) && verbFrom(lower, verbAt + 1)) {
         // she softly said
         const subject = subjectLength(words, verbAt - 1, -1);
-        if (subject && verbAt - subject === 0) {
-          return { form: lower[verbAt + 1], base: TAG_FORMS.get(lower[verbAt + 1]), adverb: lower[verbAt] };
-        }
+        if (subject && verbAt - subject === 0) return tag(verbFrom(lower, verbAt + 1), lower[verbAt]);
       }
     }
     if (side === 'before') {
-      const verb = lower[lower.length - 1];
-      if (TAG_FORMS.has(verb)) {
-        const subject = subjectLength(words, lower.length - 2, -1);
-        if (subject) return { form: verb, base: TAG_FORMS.get(verb), adverb: null };
+      const pair = lower.length >= 2 ? verbFrom(lower, lower.length - 2) : null;
+      const last = pair && pair.length === 2
+        ? { hit: pair, at: lower.length - 2 }
+        : { hit: verbFrom(lower, lower.length - 1), at: lower.length - 1 };
+      if (last.hit) {
+        const subject = subjectLength(words, last.at - 1, -1);
+        if (subject) return tag(last.hit, null);
       }
       // said Tom, "…"
       for (let v = 0; v < lower.length - 1; v += 1) {
-        if (TAG_FORMS.has(lower[v]) && subjectLength(words, v + 1, 1)) return { form: lower[v], base: TAG_FORMS.get(lower[v]), adverb: null };
+        const hit = verbFrom(lower, v);
+        if (hit && subjectLength(words, v + hit.length, 1)) return tag(hit, null);
       }
     }
     return null;

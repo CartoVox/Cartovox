@@ -127,6 +127,34 @@ def test_svg_export_can_refresh_legacy_vectors(tmp_path):
     assert response.content_type == "image/svg+xml"
 
 
+def test_svg_export_says_why_a_missing_map_could_not_be_redrawn(tmp_path):
+    _world(tmp_path)
+    with patch("world.upsample.render_saved_svg",
+               side_effect=FileNotFoundError("world_data.npz is missing")):
+        missing = _dispatch(tmp_path, "export/svg")
+    assert missing.status == 404
+    assert "could not be redrawn" in missing.body["error"]
+    assert "world_data.npz is missing" in missing.body["error"]
+
+    with patch("world.upsample.render_saved_svg",
+               side_effect=ValueError("archive member elevation is truncated")):
+        broken = _dispatch(tmp_path, "export/svg")
+    assert broken.status == 500
+    assert "truncated" in broken.body["error"]
+
+
+def test_svg_export_falls_back_to_the_older_drawing_of_the_same_world(tmp_path):
+    world = _world(tmp_path)
+    older = world / "vectors" / "world_map.svg"
+    older.parent.mkdir()
+    older.write_text("<svg>" + "<rect/>" * 20 + "</svg>", encoding="utf-8")
+    with patch("world.upsample.render_saved_svg",
+               side_effect=ValueError("archive member elevation is truncated")):
+        response = _dispatch(tmp_path, "export/svg")
+    assert isinstance(response, FileResponse)
+    assert response.path == str(older)
+
+
 def test_project_backup_requires_a_committed_revision(tmp_path):
     world = _world(tmp_path)
     manifest = {

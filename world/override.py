@@ -14,7 +14,8 @@ from typing import Dict, Any, List, Mapping, Optional
 import numpy as np
 
 from .config import (CONFIG, PlanetConfig, apply_dict_overrides,
-                     describe_config_migration)
+                     describe_config_migration,
+                     write_world_config)
 from .sphere import Grid, Noise3D, best_seam_shift, recenter_fields
 from .tectonics import Tectonics
 from .climate import Climate, seasonal_frames as _seasonal_climate_frames
@@ -1282,10 +1283,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # Save summary json
     stats["build_timings"] = build_timings(cfg.width, cfg.height)
     atomic_write_json(f"{o}/world_summary.json", stats)
-    atomic_write_json(
-        f"{o}/world_config.json",
-        {field.name: getattr(cfg, field.name) for field in dataclasses.fields(cfg)},
-    )
+    write_world_config(o, cfg)
 
     actual_name = (named or {}).get("world", f"World {seed}")
     abs_lat = np.abs(grid.lat2d_deg)

@@ -189,6 +189,7 @@ SERVICE_OWNER_RULES = (
     ("/settlement-context", "world.settlement_context"),
     ("/api/artwork-library", "world.artwork_library"),
     ("/api/structure-library", "world.structure_library"),
+    ("/api/style-library", "world.style_library"),
     ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
@@ -552,7 +553,7 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
         ]
         # Scene and shared-library pages wrap authenticated transport: json's
         # optional second argument is a POST body; request retains fetch options.
-        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'render-structure-library.js', 'render-artwork-library.js'):
+        if path.name in ('scene-studio.js', 'scene-hotspots.js', 'render-structure-library.js', 'render-artwork-library.js', 'render-style-library.js'):
             for helper in ('json', 'request'):
                 helper_re = re.compile(
                     rf"\b{helper}\(\s*" + r"(?P<quote>[`\"'])(?P<url>.*?)(?P=quote)", re.DOTALL)
