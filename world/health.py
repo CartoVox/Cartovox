@@ -575,6 +575,8 @@ def _climate_checks(report: _Report, grid: Grid,
                 "at the marked cell."),
         )
 
+    _earth_extreme_checks(report, grid, arrays)
+
     target_ice = float(getattr(cfg, "target_ice_fraction", -1.0))
     if "ice_fraction" in arrays and target_ice >= 0.0:
         realized = _area_average(grid, arrays["ice_fraction"])
@@ -595,6 +597,64 @@ def _climate_checks(report: _Report, grid: Grid,
             "No explicit ice percentage was requested; ice follows the simulated temperature field.")
 
 
+#: Earth's recorded extremes for the annual land fields, with where they are.
+#: A world past one is not wrong -- another sun, tilt or atmosphere can go
+#: further -- so crossing one is reported as information, never as a fault.
+EARTH_EXTREMES = {
+    "temp_annual_min_c": (-57.0, "about −57 °C on the East Antarctic plateau "
+                                 "(Plateau Station, 1966–68)"),
+    "temp_annual_max_c": (35.0, "about 34.4 °C at Dallol, Ethiopia (1960–66)"),
+    "precip_annual_max_mm": (13300.0, "about 11,900 mm at Mawsynram, India, "
+                                      "and 13,300 mm estimated at Lloró, Colombia"),
+}
+
+
+def _earth_extreme_checks(report: _Report, grid: Grid,
+                          arrays: Mapping[str, np.ndarray]) -> None:
+    if not {"land", "temp_annual", "precip_annual"} <= set(arrays):
+        return
+    land = np.asarray(arrays["land"], dtype=bool)
+    temp = np.asarray(arrays["temp_annual"], dtype=float)
+    rain = np.asarray(arrays["precip_annual"], dtype=float)
+    usable = land & np.isfinite(temp) & np.isfinite(rain)
+    if not usable.any():
+        return
+    coldest = float(temp[usable].min())
+    hottest = float(temp[usable].max())
+    wettest = float(rain[usable].max())
+    beyond = []
+    location = None
+    for key, value, past, field, sign in (
+            ("temp_annual_min_c", coldest, coldest < EARTH_EXTREMES["temp_annual_min_c"][0], temp, -1.0),
+            ("temp_annual_max_c", hottest, hottest > EARTH_EXTREMES["temp_annual_max_c"][0], temp, 1.0),
+            ("precip_annual_max_mm", wettest, wettest > EARTH_EXTREMES["precip_annual_max_mm"][0], rain, 1.0)):
+        if past:
+            beyond.append(key)
+            if location is None:
+                layer = "precipitation" if field is rain else "temperature"
+                location = _peak_location(grid, field * sign, usable, layer)
+    words = {"temp_annual_min_c": f"a coldest annual mean of {coldest:.1f} °C",
+             "temp_annual_max_c": f"a hottest annual mean of {hottest:.1f} °C",
+             "precip_annual_max_mm": f"up to {wettest:,.0f} mm of rain a year"}
+    report.add(
+        "climate.earth_extremes", "Climate", "info" if beyond else "pass",
+        ("Annual land climate goes past Earth's records" if beyond
+         else "Annual land climate within Earth's recorded extremes"),
+        (("Beyond Earth's records: " + "; ".join(words[key] for key in beyond) + ".")
+         if beyond else
+         f"Land annual means run from {coldest:.1f} to {hottest:.1f} °C, with up to {wettest:,.0f} mm of rain a year."),
+        evidence={"temp_annual_min_c": round(coldest, 2), "temp_annual_max_c": round(hottest, 2),
+                  "precip_annual_max_mm": round(wettest, 1),
+                  "earth_records": {key: value for key, (value, _where) in EARTH_EXTREMES.items()},
+                  "beyond": beyond},
+        location=location,
+        expectation=("Earth's records: coldest annual mean " + EARTH_EXTREMES["temp_annual_min_c"][1]
+                     + "; hottest " + EARTH_EXTREMES["temp_annual_max_c"][1] + "; wettest "
+                     + EARTH_EXTREMES["precip_annual_max_mm"][1] + ". A world with another sun, tilt or "
+                     "atmosphere can go past them; on an Earth-like world, a value beyond them is worth a look."),
+    )
+
+
 def _ecology_checks(report: _Report, grid: Grid,
                     arrays: Mapping[str, np.ndarray]) -> None:
     if "biome_id" not in arrays or "land" not in arrays:
@@ -609,13 +669,23 @@ def _ecology_checks(report: _Report, grid: Grid,
     if not visible_speckle.any():
         visible_speckle = speckle
     speckle_location = _first_location(grid, visible_speckle, "biomes")
+    expectation = "Transitions may be sharp, but widespread one-cell noise is a raster artifact."
+    if status == "warning" and grid.w < 1440:
+        # Measured on the mountain-grain evidence seeds (2026-09-12): the same
+        # world has about 40% fewer isolated cells at 1440 by 720, because a
+        # mountain biome mosaic narrower than one coarse cell reads as speckle.
+        expectation += (
+            f" On this {grid.w} by {grid.h} grid a biome mosaic narrower than one cell, such as "
+            "the alpine and montane belts of a mountain range, reads as isolated cells, so part "
+            "of this share is the grid rather than the biomes; the Full tier's 1440 by 720 grid "
+            "measured about 40% fewer on the same seed.")
     report.add(
         "ecology.biome_speckle", "Ecology", status,
         "Biome regions are spatially coherent",
         f"{share * 100:.2f}% of land cells are isolated from nearly all same-biome neighbours.",
-        evidence={"isolated_land_cell_share": round(share, 5)},
+        evidence={"isolated_land_cell_share": round(share, 5), "grid": [grid.w, grid.h]},
         location=speckle_location,
-        expectation="Transitions may be sharp, but widespread one-cell noise is a raster artifact.",
+        expectation=expectation,
         suggested_action="Inspect the marked area; if the pattern is visible, increase biome smoothing by one pass and regenerate.",
         repair={
             "kind": "generation_setting",

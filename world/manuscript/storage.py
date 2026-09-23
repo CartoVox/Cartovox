@@ -480,7 +480,15 @@ def _book_summary(book_dir: str) -> dict[str, Any]:
         "chapters": chapters,
         "words": sum(row["words"] for row in chapters),
         "target_words": sum(row["target_words"] for row in chapters),
+        "insights_report": _saved_report(book_dir),
     }
+
+
+def _saved_report(book_dir: str) -> dict[str, Any] | None:
+    """Where the latest saved Insights report is, for the Word appendix."""
+    from .report_files import latest_report
+    found = latest_report(book_dir)
+    return {key: found[key] for key in ("path", "scope", "stamp")} if found else None
 # --------------------------------------------------------------------------
 # Mutations
 # --------------------------------------------------------------------------

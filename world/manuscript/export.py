@@ -110,7 +110,8 @@ def _docx_para(text: str, style: str = "", extra: str = "") -> str:
     return f"<w:p>{props}{_docx_runs(text)}</w:p>"
 
 
-def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_dir: str | None = None) -> bytes:
+def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_dir: str | None = None,
+               appendix: dict[str, Any] | None = None) -> bytes:
     style = manifest["style"]
     pages = list(pages)
     font = DOCX_FONTS[style["font"]]
@@ -274,6 +275,10 @@ def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_
                 if spaced: extra += '<w:spacing w:after="240"/>'
                 body.append(paragraph(line, "", extra, notes)); first = False
             if line.strip(): layout = None
+    if appendix:
+        from .report_files import docx_appendix
+        body.append(docx_appendix(appendix, lambda text, level: _docx_para(text, f"Heading{level}"),
+                                  lambda text: _docx_para(text)))
     header_text = {
         "author-title": " · ".join(part for part in (style.get("author"), manifest["title"]) if part),
         "author": style.get("author") or "",
@@ -715,9 +720,17 @@ def export_book(world_dir: str, book: Any, fmt: Any) -> dict[str, Any]:
     stem = os.path.basename(book_dir)
     out_dir = os.path.join(world_dir, EXPORT_DIR)
     os.makedirs(out_dir, exist_ok=True)
-    if form == "docx":
-        path = os.path.join(out_dir, stem + ".docx")
-        data = _book_docx(manifest, pages, world_dir)
+    if form in ("docx", "docx-insights"):
+        appendix = None
+        if form == "docx-insights":
+            from .report_files import latest_report, read_report
+            saved = latest_report(book_dir)
+            if saved is None:
+                raise ManuscriptError("Save an Insights report for this book first: Book → Insights, "
+                                      "then Save report. The Word export adds the latest one as an appendix.")
+            appendix = read_report(saved)
+        path = os.path.join(out_dir, stem + ("-insights" if appendix else "") + ".docx")
+        data = _book_docx(manifest, pages, world_dir, appendix)
         content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     elif form == "markdown":
         path = os.path.join(out_dir, stem + ".md")

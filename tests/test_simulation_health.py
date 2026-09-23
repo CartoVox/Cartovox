@@ -367,3 +367,46 @@ class SimulationHealthTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _speckle_check(width, height):
+    from world.health import _Report, _ecology_checks
+    grid = Grid(width, height, 6371.0)
+    rows, cols = np.indices((height, width))
+    biome = ((rows % 3) * 3 + cols % 3).astype(np.int16)  # no cell matches a neighbour
+    report = _Report("test")
+    _ecology_checks(report, grid, {"biome_id": biome, "land": np.ones((height, width), bool)})
+    return next(check for check in report.checks if check["id"] == "ecology.biome_speckle")
+
+
+def test_a_speckle_warning_on_a_coarse_grid_says_part_of_it_is_the_grid():
+    coarse = _speckle_check(720, 360)
+    assert coarse["status"] == "warning" and coarse["evidence"]["grid"] == [720, 360]
+    assert "part of this share is the grid" in coarse["expectation"]
+    full = _speckle_check(1440, 720)
+    assert full["status"] == "warning" and "the grid" not in full["expectation"]
+
+
+def _extremes_check(temp, rain):
+    from world.health import _Report, _earth_extreme_checks
+    grid = Grid(8, 4, 6371.0)
+    arrays = {"land": np.ones((4, 8), bool), "temp_annual": np.full((4, 8), 10.0),
+              "precip_annual": np.full((4, 8), 800.0)}
+    arrays["temp_annual"][1, 2] = temp
+    arrays["precip_annual"][2, 5] = rain
+    report = _Report("test")
+    _earth_extreme_checks(report, grid, arrays)
+    return report.checks[0]
+
+
+def test_climate_past_earths_records_is_information_not_a_fault():
+    inside = _extremes_check(-40.0, 9000.0)
+    assert inside["status"] == "pass" and inside["evidence"]["beyond"] == []
+    cold = _extremes_check(-68.8, 12867.0)
+    assert cold["status"] == "info" and cold["score_effect"] == 0
+    assert cold["evidence"]["beyond"] == ["temp_annual_min_c"]
+    assert "coldest annual mean of -68.8 °C" in cold["message"]
+    assert cold["location"]["layer"] == "temperature"
+    wet = _extremes_check(20.0, 15000.0)
+    assert wet["evidence"]["beyond"] == ["precip_annual_max_mm"] and wet["location"]["layer"] == "precipitation"
+    assert "Mawsynram" in wet["expectation"]

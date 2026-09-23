@@ -84,3 +84,21 @@ def test_locks_hidden_groups_and_insufficient_space_keep_map(atlas_page,tmp_path
     reveal(page,'#btn-arrange-space-x')
     page.locator('#btn-arrange-space-x').click();status(page,'Not enough space')
     assert read_recipe(page,tmp_path)['objects']==objects
+
+
+def test_fixed_gap_and_equal_center_spacing_from_the_panel(atlas_page,tmp_path):
+    objects=[item(id='a',kind='rectangle',x=15,y=30,size=5),item(id='b',kind='rectangle',x=32,y=55,size=8),item(id='c',kind='rectangle',x=85,y=75,size=12)]
+    page,_=setup(atlas_page,tmp_path,objects);open_arrangement(page)
+    reveal(page,'#btn-object-select-all');page.locator('#btn-object-select-all').click()
+    reveal(page,'#btn-arrange-centers-x')
+    page.locator('#btn-arrange-centers-x').click();status(page,'Selection arranged')
+    spaced=read_recipe(page,tmp_path,'centers.json')['objects']
+    parts=sorted(bounds(spaced,1500),key=lambda part:part['cx'])
+    assert parts[1]['cx']-parts[0]['cx']==pytest.approx(parts[2]['cx']-parts[1]['cx'])
+    page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['objects']==objects
+    reveal(page,'#render-arrange-gap');page.locator('#render-arrange-gap').fill('3')
+    page.locator('#btn-arrange-gap-x').click();status(page,'Selection arranged')
+    lined=read_recipe(page,tmp_path,'gap.json')['objects']
+    parts=sorted(bounds(lined,1500),key=lambda part:part['left'])
+    assert parts[1]['left']-parts[0]['right']==pytest.approx(30) and parts[2]['left']-parts[1]['right']==pytest.approx(30)
+    assert lined[0]==objects[0] and [o['y'] for o in lined]==[o['y'] for o in objects]

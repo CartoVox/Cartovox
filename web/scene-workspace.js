@@ -36,7 +36,6 @@ window.AtlasSceneWorkspace = {init() {
     'Drawing layers organize your objects. Export layers decide which ingredients appear in the finished image.');
   appearance.open = false; composition.insertBefore(look, objects);
   objects.id = 'scene-draw';
-  objects.querySelector(':scope > summary').textContent = 'Draw and arrange';
   objects.querySelector('.render-drawing-layers').open = false;
   wrap('scene-brush-settings', 'Brush color and softness', [node('render-brush-color').closest('.render-row')]);
   wrap('scene-object-effects', 'Texture, blending and shadows', [node('render-object-dash').closest('.render-row'),

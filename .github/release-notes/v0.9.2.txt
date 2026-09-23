@@ -18,6 +18,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Library
 
+- **A library that cannot be read says so.** If the list of worlds fails to
+  load, the shelf used to stay empty with no word, which reads as the worlds
+  being gone. It now says the list could not be read, that nothing was
+  deleted, and offers Try again; a refresh that fails keeps the cards already
+  shown. The shelf is marked busy while it is read.
 - Generated dates on smaller world cards now use the full card width and wrap
   when the local date and time is long, so the time remains visible.
 
@@ -47,6 +52,15 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **Two more ways to space a selection.** *Align and space selection* adds
+  **Equal center spacing**, which puts the items' centres an equal distance
+  apart whatever their sizes, and a **Fixed gap** in percent of the sheet's
+  width, which keeps the first item where it is and lines the rest up after
+  it, edge to edge. Groups still move as one item, and Undo takes it back.
+- **One name for the drawing panel.** The world editor's panel was called
+  *Stamps and shapes* and the scene editor's *Draw and arrange*, and hints in
+  both named the first. Both are *Draw and arrange* now; *Stamps and shapes*
+  remains the name of the export layer the objects are drawn on.
 - **The structure and artwork libraries each move as one file.** They could
   only be exported an entry at a time, and a world backup carries the copies
   placed on maps, not the shared catalogues. **Export whole structure
@@ -87,6 +101,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   widens from 45–90 seconds to 60–120 so a slower machine is not told it is
   running late. Once a machine has finished builds of its own, those still
   replace the reference.
+- **Create says how much memory a build needs.** The cost panel now shows
+  the simulation's peak memory for the chosen grid — about 1 GiB for a
+  Sketch, 1.8 GiB for Quick and 4.1 GiB for Full, from measured builds with
+  15% headroom — and warns before the run when that is more than the machine
+  has free, suggesting a lighter tier. It never refuses the run.
 - **A quiet run says so in the dock too.** The build window warned when the
   worker had reported nothing for three minutes, or when memory was nearly
   full; a build running in the background dock said nothing. The dock now
@@ -164,6 +183,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   sent writers to a Chapter panel, a formatting bar and a rail that the
   September Write shell replaced; they now name the strip, its More, Chapter
   and Book menus, the panel's Plan tab and the status line.
+- **The Insights report as a spreadsheet and a Word appendix.** Save report
+  now also writes the tables as one workbook, `report.xlsx`, a sheet per
+  table, with no spreadsheet program needed to make it. The Book's Export
+  menu gains **Word, with the Insights report as an appendix**, which adds the
+  latest saved report after the last chapter, one table per section in the
+  book's own typography. It repeats the saved numbers rather than measuring
+  again, and asks for a report to be saved first if there is none.
 - **Two-word dialogue tags count.** Insights now credits *went on*, *put in*,
   *broke in* and *cut in* as speech tags, and reads the tag before a quotation
   from its own clause only, so a tag from the previous sentence is no longer
@@ -197,6 +223,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   so they fell back to the surrounding colour. They use the theme's own
   tokens now, and a test checks every colour a script writes against the
   declared set.
+- **A settings page reset says what it reset.** *Restore appearance
+  defaults* and its neighbours now name the choices they restored. The
+  reference states the rule behind what asks first: an action that cannot be
+  taken back and costs more than a moment to redo is confirmed or can be
+  undone.
 - **A recovery copy that cannot be kept is said once.** When the browser has
   no room for the manuscript's unsaved-text copy, the writer is told once
   that the copy is not being kept and that saving still works, instead of
@@ -246,6 +277,25 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   every plate, and `--isolation` checks that a world renders the same
   whether or not another was rendered first. Both run in the full release
   gate.
+- **Health notes climate past Earth's records.** A world whose land has an
+  annual mean below about −57 °C or above about 35 °C, or more than about
+  13,300 mm of rain a year, gets an information entry naming the value and the
+  Earth record it passes (the East Antarctic plateau, Dallol, Mawsynram and
+  Lloró). It is information, not a fault: another sun or atmosphere can go
+  further.
+- **Every hydrology band names its source.** The bifurcation, Hack and
+  hypsometry bands cite the papers that defined them; the uphill, seasonal
+  and water-balance bands are labelled as CartoVox's own tolerances; the
+  delta band is true by definition; and the maximum stream order has no band,
+  with the reason (it depends on the scale the network is read at). The
+  sources are written into every metrics report.
+- **A speckle warning on a coarse grid says why.** On the Quick grid, a
+  biome mosaic narrower than one cell reads as isolated cells, so the warning
+  now says part of the share is the grid and that the Full grid measured
+  about 40% fewer on the same seed.
+- **The SBOM names each dependency's licence.** Every component carries the
+  licence its package declares; a package that declares none gets no entry
+  rather than a guess.
 - **Links in the guides are checked.** A test follows every relative link in
   the live documentation and fails on one that leads nowhere, or into the
   archived plans.

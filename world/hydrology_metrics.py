@@ -3,7 +3,8 @@
 Every metric here is descriptive.  None of them changes routing, carving, or
 display extraction; they exist so a change to the river model can be argued
 from measurements rather than from a prettier map.  Earth reference ranges
-are quoted only as broad plausibility bands for a regional, non-CFD model.
+are quoted only as broad plausibility bands for a regional, non-CFD model,
+each with its source in ``REFERENCE_SOURCES``.
 """
 
 from __future__ import annotations
@@ -32,6 +33,49 @@ REFERENCE_RANGES = {
     "reach_uphill_share": (0.0, 0.05),
     "seasonal_flow_closure": (0.0, 0.05),
     "water_balance_ratio": (0.5, 1.5),
+    "delta_coastal_share": (1.0, 1.0),
+}
+
+#: Where each band comes from. Three are Earth measurements from the papers
+#: that defined the quantity; four are CartoVox's own tolerances on things
+#: Earth gets exactly right, and are labelled as such rather than dressed up
+#: as observations.
+REFERENCE_SOURCES = {
+    "bifurcation_ratio_mean": (
+        "Horton, R. E. (1945), Erosional development of streams and their drainage "
+        "basins, GSA Bulletin 56, 275–370; Strahler, A. N. (1957), Quantitative "
+        "analysis of watershed geomorphology, Transactions AGU 38, 913–920."),
+    "bifurcation_ratio_basin_median": (
+        "Horton (1945) and Strahler (1957), as above: natural basins fall between "
+        "3 and 5."),
+    "hack_exponent": (
+        "Hack, J. T. (1957), Studies of longitudinal stream profiles in Virginia and "
+        "Maryland, USGS Professional Paper 294-B (about 0.6); Rigon, R. et al. "
+        "(1996), On Hack's law, Water Resources Research 32, 3367–3374."),
+    "hypsometric_integral_mean": (
+        "Strahler, A. N. (1952), Hypsometric (area-altitude) analysis of erosional "
+        "topography, GSA Bulletin 63, 1117–1142."),
+    "reach_uphill_share": (
+        "CartoVox tolerance, not an observation: water does not run uphill, and "
+        "the allowance is for display resampling of the delivered elevation."),
+    "seasonal_flow_closure": (
+        "CartoVox tolerance, not an observation: the four seasons must average "
+        "to the annual flow."),
+    "water_balance_ratio": (
+        "CartoVox tolerance, not an observation: outlet flow against land runoff, "
+        "with room for lake storage and evaporation on the way."),
+    "delta_coastal_share": (
+        "By definition: a delta is built where a river meets standing water, so "
+        "every delta's mouth should touch the sea."),
+}
+
+#: Metrics reported without a band, and why.
+UNBANDED = {
+    "stream_order_max": (
+        "Depends on the scale the network is read at: Strahler order grows as "
+        "finer tributaries are resolved (the Amazon is commonly given as order 12 "
+        "on detailed maps), so a grid tens of kilometres across cannot be held to "
+        "an Earth figure. Reported, not judged."),
 }
 
 HYDROLOGY_METRIC_LABELS = {
@@ -559,6 +603,8 @@ def hydrology_metrics(world_dir: str | Path) -> dict[str, Any]:
                   "hydraulic potential or conditioned routing surface."),
         "metrics": metrics,
         "reference_ranges": {key: list(value) for key, value in REFERENCE_RANGES.items()},
+        "reference_sources": dict(REFERENCE_SOURCES),
+        "unbanded": dict(UNBANDED),
         "detail": {
             "stream_orders": orders, "basin_orders": basin_orders,
             "hack": hack, "hypsometry": hypsometry,

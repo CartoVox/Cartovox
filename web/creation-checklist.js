@@ -329,6 +329,7 @@
         const timing = preflight.time || {};
         const storageInfo = preflight.storage || {};
         const free = storageInfo.free || {};
+        const memory = preflight.memory || {};
         const lettering = {
           named: 'Labeled', unlabelled: 'No labels', both: 'Both versions',
         }[shape.label_output] || '';
@@ -374,6 +375,9 @@
               storageInfo.range_text || 'Unknown')}</strong></span>
             <span><em>Free disk</em><strong>${escapeHtml(
               free.available ? free.free_text : 'Unavailable')}</strong></span>
+            ${memory.estimate_text ? `<span title="${escapeHtml(
+              `${memory.available_text || ''}. Measured as ${memory.source || ''}.`)}"><em>Memory</em><strong>${
+              escapeHtml(memory.estimate_text)}</strong></span>` : ''}
             <span class="preflight-shape"><em>Run</em><strong>${escapeHtml(
               shape.grid?.text || '')} · ${escapeHtml(atlasDetail)} · ${
               escapeHtml(shape.bundle_text || '')}</strong></span>

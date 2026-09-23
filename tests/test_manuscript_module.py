@@ -1098,3 +1098,19 @@ def test_a_full_browser_store_is_said_once_and_writing_goes_on():
     assert result["warned"] == ["unavailable"]
     assert result["saved"] == "Hello road again"
     assert result["statusAfter"] == "saved"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_insights_appendix_export_asks_for_a_saved_report_first():
+    assert '<option value="docx-insights">' in INDEX
+    result = _run(SAVING_HARNESS + """
+        releaseSave?.();
+        const refused = await controller.exportBook('docx-insights');
+        const refusedEvents = exportEvents.length;
+        controller.view.manuscript.books[0].insights_report = { path: 'renders/manuscript/Book/insights-book-x', scope: 'book' };
+        const url = await controller.exportBook('docx-insights');
+        return { refused, refusedEvents, announced: announcements.map(row => row[1]), url };
+    """)
+    assert result["refused"] is None and result["refusedEvents"] == 0
+    assert result["announced"] == ["No Insights report saved yet"]
+    assert result["url"] == "/api/worlds/w1/manuscript/export?book=Book&format=docx-insights"

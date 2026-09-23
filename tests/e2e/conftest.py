@@ -563,15 +563,14 @@ def reveal(page, selector):
 def open_object_panel(page):
     """Open the panel holding the stamp and object tools, whichever layout the page uses.
 
-    The world editor still calls it "Stamps and shapes". The scene workspace renamed it
-    "Draw and arrange" when the canvas and inspector were unified, and that unification
-    has not reached the world editor yet, so the two pages genuinely differ. A test
-    should not have to know which page it is on.
+    Both the world editor and the scene workspace call it "Draw and arrange" (the
+    world editor said "Stamps and shapes" until 0.9.2; that is still the name of the
+    export layer the objects are drawn on).
 
     Opening rather than clicking also makes this idempotent: a bare click toggles, so
     calling it twice used to close what the first call opened.
     """
-    for name in ('Stamps and shapes', 'Draw and arrange'):
+    for name in ('Draw and arrange',):
         summary = page.locator('summary').filter(has_text=name)
         if not summary.count():
             continue

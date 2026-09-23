@@ -121,6 +121,33 @@ def _active_requirements(distribution, system: str) -> list[str]:
     return sorted(set(names))
 
 
+def _licence(distribution: Any) -> dict | None:
+    """The licence a distribution declares, as CycloneDX wants it.
+
+    An SPDX ``License-Expression`` (PEP 639) is used as written. Otherwise the
+    Trove licence classifiers are named, and failing those a short one-line
+    ``License`` field; a long ``License`` field is usually the whole licence
+    text, which is not a name. Nothing is guessed: no declaration, no entry.
+    """
+    meta = distribution.metadata
+    expression = (meta.get("License-Expression") or "").strip()
+    if expression:
+        return {"expression": expression}
+    classifiers = (meta.get_all("Classifier") if hasattr(meta, "get_all")
+                   else meta.get("Classifier")) or []
+    if isinstance(classifiers, str):
+        classifiers = [classifiers]
+    names = [value.split("::")[-1].strip() for value in classifiers
+             if value.startswith("License ::") and value.split("::")[-1].strip()
+             not in ("OSI Approved", "")]
+    if names:
+        return {"names": sorted(dict.fromkeys(names))}
+    declared = (meta.get("License") or "").strip()
+    if declared and "\n" not in declared and len(declared) <= 80 and declared.upper() != "UNKNOWN":
+        return {"names": [declared]}
+    return None
+
+
 def dependency_inventory(*, system: str | None = None,
                          require_installed: bool = False) -> list[dict]:
     """Return the resolved release dependency closure and fingerprints."""
@@ -179,6 +206,7 @@ def dependency_inventory(*, system: str | None = None,
             "direct": state["direct"],
             "required_by": sorted(state["required_by"]),
             "requires": _active_requirements(distribution, system),
+            "license": _licence(distribution),
             "content_fingerprint": {
                 "algorithm": "SHA-256",
                 "value": fingerprint,
@@ -264,6 +292,10 @@ def build_documents(*, system: str | None = None,
                 "name": row["name"], "version": row["version"],
                 "scope": "required" if row["scope"] == "runtime" else "excluded",
                 "purl": f"pkg:pypi/{row['normalized_name']}@{row['version']}",
+                **({"licenses": ([{"expression": row["license"]["expression"]}]
+                                 if "expression" in row["license"] else
+                                 [{"license": {"name": name}} for name in row["license"]["names"]])}
+                   if row.get("license") else {}),
                 "properties": [
                     {
                         "name": "atlas:installed-record-fingerprint-sha256",

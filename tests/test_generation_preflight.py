@@ -348,3 +348,28 @@ def test_the_flat_threshold_is_only_a_fallback_for_an_unreadable_disk(
                     if w["id"] == "large-output"), None)
     assert warning is not None
     assert "fallback" in warning["text"]
+
+
+def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkeypatch):
+    from dataclasses import replace
+    from world import generation_preflight as gp
+    from world import plate_memory
+    monkeypatch.setattr(plate_memory, "machine_memory", lambda: (16 * 1024 ** 3, 32 * 1024 ** 3))
+    estimates = {tier: preflight(cfg=CONFIG, tier=tier)["memory"]["estimate_bytes"]
+                 for tier in ("sketch", "quick", "full")}
+    for (cells, measured), tier in zip(gp.MEASURED_PEAK_BYTES, ("sketch", "quick", "full")):
+        assert estimates[tier] == int(measured * gp.PEAK_MEMORY_MARGIN)
+    bigger = gp.memory_estimate(replace(CONFIG, width=2880, height=1440))["estimate_bytes"]
+    assert bigger > estimates["full"], "a grid past Full follows the last measured slope"
+    assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="full")["warnings"])
+
+    monkeypatch.setattr(plate_memory, "machine_memory", lambda: (2 * 1024 ** 3, 8 * 1024 ** 3))
+    tight = preflight(cfg=CONFIG, tier="full")
+    assert tight["memory"]["fits"] is False
+    warning = next(w for w in tight["warnings"] if w["id"] == "low-memory")
+    assert "about 4.1 GiB" in warning["text"] and "or choose Quick" in warning["text"]
+    assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="sketch")["warnings"])
+
+    monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))
+    unknown = preflight(cfg=CONFIG, tier="full")["memory"]
+    assert unknown["fits"] is None and unknown["available_text"] == "Unavailable"

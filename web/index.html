@@ -2726,7 +2726,7 @@
                 <div id="render-layers" class="render-layers render-layer-stack"></div>
 
                 <details class="render-appearance render-object-editor">
-                  <summary>Stamps and shapes</summary>
+                  <summary>Draw and arrange</summary>
                   <p class="side-note">Add artwork to this composition. These objects do not change terrain, settlements or world lore.</p>
                   <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
@@ -3029,9 +3029,16 @@
                     <div class="btn-row">
                       <button id="btn-arrange-space-x" type="button" class="btn btn-ghost btn-sm">Equal horizontal gaps</button>
                       <button id="btn-arrange-space-y" type="button" class="btn btn-ghost btn-sm">Equal vertical gaps</button>
+                      <button id="btn-arrange-centers-x" type="button" class="btn btn-ghost btn-sm">Equal horizontal center spacing</button>
+                      <button id="btn-arrange-centers-y" type="button" class="btn btn-ghost btn-sm">Equal vertical center spacing</button>
+                    </div>
+                    <div class="render-row">
+                      <label>Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.5" value="2"></label>
+                      <button id="btn-arrange-gap-x" type="button" class="btn btn-ghost btn-sm">Fixed horizontal gap</button>
+                      <button id="btn-arrange-gap-y" type="button" class="btn btn-ghost btn-sm">Fixed vertical gap</button>
                     </div>
                     <p id="render-arrange-status" role="status"></p>
-                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps always use the selection and keep the two outer items fixed. Spread them farther apart if there is not enough room.</p>
+                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps and equal center spacing always use the selection and keep the two outer items fixed; spread them farther apart if there is not enough room. A fixed gap keeps the first item where it is and lines the rest up after it, the same distance apart whichever direction, measured edge to edge.</p>
                     <p>Edges use rotated object bounds, without handle padding, shadows or stroke widths. Undo restores the entire arrangement. To arrange objects within a group, ungroup them first.</p>
                   </details>
                   <details class="render-structures"><summary>Reusable structures</summary>
@@ -3224,7 +3231,7 @@
                       <label>Height in scene units <input id="render-object-height" type="number" min="0" max="500" step="0.5"></label>
                     </div>
                     <p class="side-note">Height is how tall the thing is, in the scene's own units — not a drawing effect. Turn on Height and shadow under Scenes and encounter layouts, and every shape with a height throws a shadow of the right length in the same direction. Zero means it lies on the floor.</p>
-                    <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Softness and shadow distances are pixels at 1K, scaled for export. Blend modes and erasers affect only Stamps and shapes. Erasers remove earlier artwork; raising, hiding or deleting an eraser changes what it removes.</p>
+                    <p class="side-note">Textures color the filled shape and its strokes, or the stroke of an open path. Softness and shadow distances are pixels at 1K, scaled for export. Blend modes and erasers affect only the Stamps and shapes layer. Erasers remove earlier artwork; raising, hiding or deleting an eraser changes what it removes.</p>
                     <label><input id="render-object-no-fill" type="checkbox"> No fill</label>
                     <label><input id="render-object-flip" type="checkbox"> Flip horizontally</label>
                     <label><input id="render-object-visible" type="checkbox"> Visible</label>
@@ -4562,6 +4569,7 @@
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled>
                 <option value="">Export book…</option>
                 <option value="docx">Word document (.docx)</option>
+                <option value="docx-insights">Word, with the Insights report as an appendix (.docx)</option>
                 <option value="markdown">Markdown (.md)</option>
                 <option value="scrivener">Scrivener package (.zip)</option>
                 <option value="html">Web page (.html)</option>

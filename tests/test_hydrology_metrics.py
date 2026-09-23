@@ -155,3 +155,10 @@ def test_basin_bifurcation_is_measured_within_one_network():
     assert result["median"] == pytest.approx(3.0)
     assert horton_bifurcation_ratio({1: 4, 2: 2}) is None
     assert horton_bifurcation_ratio({1: 16, 2: 4, 3: 1}) == pytest.approx(4.0)
+
+
+def test_every_band_names_its_source_and_every_metric_has_a_band_or_a_reason():
+    assert set(hm.REFERENCE_SOURCES) == set(hm.REFERENCE_RANGES)
+    assert set(hm.REFERENCE_RANGES) | set(hm.UNBANDED) == set(hm.HYDROLOGY_METRIC_LABELS)
+    assert not set(hm.REFERENCE_RANGES) & set(hm.UNBANDED)
+    assert all(text.strip() for text in [*hm.REFERENCE_SOURCES.values(), *hm.UNBANDED.values()])

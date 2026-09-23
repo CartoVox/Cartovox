@@ -248,13 +248,37 @@
       }
     }
 
+    /* The shelf says it is still being read, and says so if it could not be:
+       a list that failed used to leave an empty shelf with no word, which
+       reads as "your worlds are gone". A refresh that fails after a good
+       read keeps the cards already shown. */
+    let listed = false;
+    function renderLoadFailure(error) {
+      if (!elements.archiveGrid || listed) return;
+      elements.archiveGrid.innerHTML = `
+        <div class="empty-state" role="alert">
+          <p>Your worlds could not be listed just now${error?.message ? `: ${escapeHtml(error.message)}` : ''}.
+             Nothing has been deleted; they are still in the library folder.</p>
+          <button type="button" class="btn btn-ghost btn-sm" data-library-retry>Try again</button>
+        </div>
+      `;
+      elements.archiveGrid.querySelector('[data-library-retry]')
+        ?.addEventListener('click', () => loadArchive());
+    }
+
     async function loadArchive() {
+      elements.archiveGrid?.setAttribute?.('aria-busy', 'true');
       try {
         const response = await request('/api/worlds');
         const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `the server answered ${response.status}`);
         render(data.worlds || []);
+        listed = true;
       } catch (error) {
         context.logError?.('Failed to load archive:', error);
+        renderLoadFailure(error);
+      } finally {
+        elements.archiveGrid?.removeAttribute?.('aria-busy');
       }
       await loadTrash();
     }

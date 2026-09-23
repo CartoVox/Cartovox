@@ -226,3 +226,38 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     # stronger claim -- the application reaches the network for nothing at all.
     assert "no network request of its own" in readme
     assert "does not check for" in readme
+
+
+@pytest.mark.parametrize("fields,expected", [
+    ({"License-Expression": "BSD-3-Clause"}, {"expression": "BSD-3-Clause"}),
+    ({"Classifier": ["License :: OSI Approved :: MIT License", "Programming Language :: Python"]},
+     {"names": ["MIT License"]}),
+    ({"License": "Apache 2.0"}, {"names": ["Apache 2.0"]}),
+    ({"License": "Copyright (c) 2001\nPermission is hereby granted..."}, None),
+    ({"License": "UNKNOWN"}, None),
+    ({}, None),
+])
+def test_declared_licences_reach_the_inventory_and_nothing_is_guessed(fields, expected):
+    distribution = FakeDistribution("Pkg", "1.0")
+    distribution.metadata.update(fields)
+    assert provenance._licence(distribution) == expected
+
+
+def test_the_sbom_carries_each_component_licence(monkeypatch):
+    rows = [
+        {"name": "Alpha", "normalized_name": "alpha", "version": "1.0", "scope": "runtime",
+         "direct": True, "required_by": ["cartovox"], "requires": [],
+         "license": {"expression": "MIT"},
+         "content_fingerprint": {"algorithm": "SHA-256", "value": "0" * 64,
+                                 "basis": "sorted installed wheel RECORD identities", "file_count": 1}},
+        {"name": "Beta", "normalized_name": "beta", "version": "2.0", "scope": "runtime",
+         "direct": True, "required_by": ["cartovox"], "requires": [],
+         "license": None,
+         "content_fingerprint": {"algorithm": "SHA-256", "value": "1" * 64,
+                                 "basis": "sorted installed wheel RECORD identities", "file_count": 1}},
+    ]
+    monkeypatch.setattr(provenance, "dependency_inventory", lambda **_: rows)
+    sbom, _record = provenance.build_documents(system="Darwin", machine="arm64")
+    by_name = {component["name"]: component for component in sbom["components"]}
+    assert by_name["Alpha"]["licenses"] == [{"expression": "MIT"}]
+    assert "licenses" not in by_name["Beta"]

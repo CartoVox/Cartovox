@@ -1275,7 +1275,14 @@
       if (sectionReset) {
         controller.resetSection(sectionReset.dataset.settingsResetSection);
         syncControls();
-        say(`${sectionReset.dataset.settingsResetSection} defaults restored`);
+        // Not confirmed: it resets the few choices on this page, and says which.
+        const RESTORED = {
+          appearance: 'Appearance defaults restored: theme, density and units.',
+          accessibility: 'Accessibility defaults restored: text size and motion.',
+          workspace: 'Workspace defaults restored: startup destination, how much to show and remembered sections.',
+        };
+        say(RESTORED[sectionReset.dataset.settingsResetSection]
+          || `${sectionReset.dataset.settingsResetSection} defaults restored`);
         return;
       }
       const layoutAction = event.target.closest('[data-settings-layout]');

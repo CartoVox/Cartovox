@@ -120,13 +120,32 @@
     for(const item of items){const chain=item.group_path?.length?item.group_path:item.group?[item.group]:[],key=chain[depth]?'group:'+chain[depth]:'object:'+item.id;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
     return [...groups.values()].map(members=>({members,...bounds(members,height)}));
   }
-  function arrange(items,height,action,target='selection',active='',depth=0){
-    if(!['left','cx','right','top','cy','bottom','space-x','space-y'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
-    const parts=units(items,height,depth),spacing=action.startsWith('space-');
-    if(parts.length<(spacing?3:target==='canvas'?1:2))throw Error(spacing?'Select at least three objects or complete groups for equal spacing.':'Select at least two objects or complete groups, or align one selection to the canvas.');
+  /* `gap` is for the fixed-gap actions, in the sheet's 1000-unit width, so
+     a vertical gap is the same length on the page as a horizontal one. */
+  function arrange(items,height,action,target='selection',active='',depth=0,gap=0){
+    if(!['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
+    const parts=units(items,height,depth),spacing=action.startsWith('space-'),centers=action.startsWith('centers-'),fixed=action.startsWith('gap-');
+    if(fixed&&(!Number.isFinite(gap)||gap<0||gap>500))throw Error('Choose a gap from 0 to 50% of the sheet width.');
+    if(parts.length<(spacing||centers?3:fixed?2:target==='canvas'?1:2))throw Error(spacing||centers?'Select at least three objects or complete groups for equal spacing.':fixed?'Select at least two objects or complete groups for a fixed gap.':'Select at least two objects or complete groups, or align one selection to the canvas.');
     const shifts=new Map();
     const place=(part,dx,dy)=>part.members.forEach(item=>shifts.set(item.id,{dx,dy}));
-    if(spacing){
+    if(centers){
+      // Centres an equal distance apart; the two outer items stay put.
+      const horizontal=action==='centers-x',mid=horizontal?'cx':'cy';
+      const ordered=[...parts].sort((a,b)=>a[mid]-b[mid]||a.members[0].id.localeCompare(b.members[0].id));
+      const first=ordered[0][mid],step=(ordered.at(-1)[mid]-first)/(ordered.length-1);
+      ordered.forEach((part,index)=>{const delta=index===0||index===ordered.length-1?0:first+step*index-part[mid];place(part,horizontal?delta:0,horizontal?0:delta);});
+    }else if(fixed){
+      // The first item stays put; each next one starts one gap after the last ends.
+      const horizontal=action==='gap-x',lo=horizontal?'left':'top',hi=horizontal?'right':'bottom';
+      const ordered=[...parts].sort((a,b)=>a[lo]-b[lo]||a[hi]-b[hi]||a.members[0].id.localeCompare(b.members[0].id));
+      let cursor=ordered[0][hi];
+      ordered.forEach((part,index)=>{
+        const delta=index===0?0:cursor+gap-part[lo];
+        place(part,horizontal?delta:0,horizontal?0:delta);
+        if(index)cursor+=gap+part[hi]-part[lo];
+      });
+    }else if(spacing){
       const horizontal=action==='space-x',lo=horizontal?'left':'top',hi=horizontal?'right':'bottom';
       const ordered=[...parts].sort((a,b)=>a[lo]-b[lo]||a[hi]-b[hi]||a.members[0].id.localeCompare(b.members[0].id));
       const start=ordered[0][lo],end=ordered.at(-1)[hi];

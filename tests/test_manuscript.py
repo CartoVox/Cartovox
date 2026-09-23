@@ -1097,3 +1097,46 @@ def test_html_and_epub_exports_render_prose_styles_and_drop_notes(tmp_path):
         ET.fromstring(chapter.encode("utf-8"))
         ET.fromstring(bundle.read("OEBPS/content.opf"))
     assert epub_out["content_type"] == "application/epub+zip"
+
+
+def test_a_saved_report_becomes_a_workbook_and_a_word_appendix(tmp_path):
+    import zipfile
+    import xml.etree.ElementTree as ET
+    from world.manuscript import update_manuscript
+    from world.manuscript.report_files import sheet_name
+    world = _world(tmp_path)
+    create_book(str(world), "Book")
+    create_chapter(str(world), "Book", "One", markdown="Some prose.\n")
+    with pytest.raises(ManuscriptError, match="Save an Insights report"):
+        export_book(str(world), "Book", "docx-insights")
+    assert list_manuscript(str(world))["books"][0]["insights_report"] is None
+    tables = {"01 overview": [["Measure", "Value"], ["Words", 2], ["Average letters", "4.5"]],
+              "02 sentence length": [["Tier", "Count"], ["<5 (1-4)", 1]]}
+    saved = update_manuscript(str(world), {
+        "action": "save_report", "book": "Book",
+        "report": {"scope": "book", "data": {"title": "Book", "scope": "book", "generated_at": 1790000000,
+                                             "tables": tables},
+                   "files": {"report.md": "# Book\n"}}})["report"]
+    assert "report.xlsx" in saved["files"]
+    with zipfile.ZipFile(world / saved["path"] / "report.xlsx") as book:
+        names = [node.get("name") for node in ET.fromstring(book.read("xl/workbook.xml")).iter()
+                 if node.tag.endswith("sheet")]
+        assert names == ["01 overview", "02 sentence length"]
+        sheet = book.read("xl/worksheets/sheet1.xml").decode()
+        assert "<v>2</v>" in sheet and "<v>4.5</v>" in sheet and ">Words<" in sheet
+    assert sheet_name("a/b:c" * 10, set()) == ("a b c" * 10)[:31]
+    used = set(); assert [sheet_name("X", used), sheet_name("x", used)] == ["X", "x (2)"]
+
+    listed = list_manuscript(str(world))["books"][0]["insights_report"]
+    assert listed["scope"] == "book" and listed["path"] == saved["path"]
+    result = export_book(str(world), "Book", "docx-insights")
+    assert result["download_name"] == "Book-insights.docx"
+    with zipfile.ZipFile(result["path"]) as docx:
+        document = docx.read("word/document.xml").decode()
+    ET.fromstring(document)
+    assert "Appendix: prose insights" in document and document.count("<w:tbl>") == 2
+    assert "Overview" in document and "Sentence length" in document
+    assert document.index("Some prose.") < document.index("Appendix: prose insights")
+    plain = export_book(str(world), "Book", "docx")
+    with zipfile.ZipFile(plain["path"]) as docx:
+        assert "Appendix" not in docx.read("word/document.xml").decode()

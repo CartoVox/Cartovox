@@ -447,6 +447,14 @@
       const worldId = view.worldId;
       const book = currentBook();
       if (!book || !format) return null;
+      // The appendix is the latest saved report; without one the download
+      // would be an error page, so say what to do instead.
+      if (format === 'docx-insights' && !book.insights_report) {
+        announceInteraction?.('unavailable', 'No Insights report saved yet',
+          'Open Book → Insights, choose the Book scope and press Save report. '
+          + 'The Word export then adds the latest saved report as an appendix.');
+        return null;
+      }
       if (!await flush() || view.worldId !== worldId || currentBook()?.id !== book.id) return null;
       const url = manuscriptUrl(worldId, '/export', { book: book.id, format });
       openExternal(url, '_self');

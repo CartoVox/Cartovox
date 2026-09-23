@@ -492,7 +492,7 @@
           button.setAttribute('aria-label',`Caption ${index+1} ${label.toLowerCase()}`);button.disabled=action==='attach'?path.options.length<2:!values.path.length;actions.append(button);
         }
         advanced.append(actions);
-        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path in Stamps and shapes or use a saved feature above.';advanced.append(status);row.append(advanced);
+        const status=doc.createElement('p');status.className='side-note render-caption-path';status.textContent=values.path.length?`Following a ${values.path.length}-point path${values.source?' from saved geography':''}. Distance moves the lettering beside the line; automatic upright orientation prevents upside-down names. Text shrinks only when the path is too short.`:'Positive curves arch upward; negative curves bend downward. Draw a path under Draw and arrange or use a saved feature above.';advanced.append(status);row.append(advanced);
         const remove = doc.createElement('button'); remove.type = 'button'; remove.className = 'text-btn';
         remove.textContent = 'Remove caption'; remove.dataset.removeCaption = index;
         remove.setAttribute('aria-label', `Remove caption ${index+1}`); row.append(remove); host.append(row);

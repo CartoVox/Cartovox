@@ -81,6 +81,55 @@ BASE_DURATION_SECONDS = {
 }
 
 
+# Peak resident memory of the simulation alone, measured with `time -l` on an
+# Apple Silicon Mac on 2026-09-22 (seed 991 at every tier; seeds 20260914 and 7
+# at Quick peaked within 2.4% of it). Plates are not in these numbers: each
+# plate is sized to the memory free when it is drawn, and deferred if even the
+# smallest does not fit, so a run with an atlas peaks no higher than this plus
+# what the plate budget allows.
+MEASURED_PEAK_BYTES = (
+    (360 * 180, 893_845_504),        # Sketch
+    (720 * 360, 1_698_054_144),      # Quick
+    (1440 * 720, 3_807_264_768),     # Full
+)
+# Headroom over the measurement for other seeds, presets and imported terrain.
+PEAK_MEMORY_MARGIN = 1.15
+
+
+def memory_estimate(cfg: Any) -> Dict[str, Any]:
+    """The simulation's peak memory for this grid, against the machine now.
+
+    Interpolated in grid cells between the measured tiers, and extended along
+    the last measured slope for a grid larger than Full.
+    """
+    cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
+    points = MEASURED_PEAK_BYTES
+    if cells <= points[0][0]:
+        (c0, b0), (c1, b1) = points[0], points[1]
+    else:
+        pairs = list(zip(points, points[1:]))
+        (c0, b0), (c1, b1) = next(((a, b) for a, b in pairs if cells <= b[0]), pairs[-1])
+    measured = b0 + (b1 - b0) * (cells - c0) / (c1 - c0)
+    estimate = int(max(points[0][1] * 0.8, measured) * PEAK_MEMORY_MARGIN)
+    try:
+        from world.plate_memory import machine_memory
+        available, total = machine_memory()
+    except Exception:  # noqa: BLE001 - platform readers are best-effort by design
+        available, total = 0, 0
+    fits = (estimate <= available) if total and available else None
+    return {
+        "estimate_bytes": estimate,
+        "estimate_text": f"about {_format_bytes(estimate)}",
+        "available_bytes": int(available),
+        "total_bytes": int(total),
+        "available_text": (f"{_format_bytes(available)} free of {_format_bytes(total)}"
+                           if total else "Unavailable"),
+        "fits": fits,
+        "source": ("the simulation's measured peak for this grid, with 15% headroom; "
+                   "plates are sized to the memory free when each is drawn"),
+    }
+
+
 def machine_label() -> str:
     """A presentation-safe identity for machine-local measurements."""
     system = platform.system() or "this operating system"
@@ -491,6 +540,17 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
                      "space could not be read, so this is measured against "
                      f"the {storage['warning_threshold_text']} fallback."),
         })
+    memory = memory_estimate(effective_cfg)
+    if memory["fits"] is False:
+        lighter = {"full": " or choose Quick", "quick": " or choose Sketch"}.get(shape["tier"], "")
+        warnings.append({
+            "id": "low-memory",
+            "title": "Tight on memory",
+            "text": (f"The simulation needs {memory['estimate_text']} at its peak and CartoVox "
+                     f"can see {memory['available_text']}. It will still run, but a machine that "
+                     f"starts paging is many times slower at every step: close other applications"
+                     f"{lighter}."),
+        })
     free = storage["free"].get("free_bytes")
     if isinstance(free, int) and free < storage["range_bytes"][1] + FREE_SPACE_RESERVE_BYTES:
         warnings.append({
@@ -505,6 +565,7 @@ def preflight(*, cfg: Any, tier: str = "full", atlas: bool = False,
         "shape": shape,
         "time": timing,
         "storage": storage,
+        "memory": memory,
         "warnings": warnings,
         "controls": {
             "draft_available": bool(atlas),

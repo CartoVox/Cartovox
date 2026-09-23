@@ -54,3 +54,37 @@ def test_rejected_arrangement_is_atomic():
       assert.throws(()=>api.arrange([{...items[0],size:100,aspect:4}],1000,'left','canvas'),/outside/);
       assert.equal(JSON.stringify(items),original);
     """,[item(id='a',x=40,y=50,size=20),item(id='b',x=50,y=50,size=20),item(id='c',x=60,y=50,size=20)])
+
+@pytest.mark.parametrize('height',[500,1500])
+@pytest.mark.parametrize('axis',['x','y'])
+def test_equal_center_spacing_keeps_the_outer_items_and_groups_whole(height,axis):
+    run(f"""
+      const h={height},key='{axis}',mid=key==='x'?'cx':'cy';
+      const result=api.arrange(items,h,'centers-'+key),parts=api.units(result,h).sort((a,b)=>a[mid]-b[mid]);
+      close(parts[1][mid]-parts[0][mid],parts[2][mid]-parts[1][mid]);
+      assert.deepEqual(result[0],items[0]);assert.deepEqual(result[3],items[3]);
+      close(result[2].x-result[1].x,items[2].x-items[1].x);
+      assert.deepEqual(api.arrange(result,h,'centers-'+key),result);
+    """,[item(id='a',x=15,y=15,size=5),item(id='b',group='room',x=30,y=40,size=4),item(id='c',group='room',x=36,y=44,size=4),item(id='d',x=85,y=85,size=12)])
+
+@pytest.mark.parametrize('height',[500,1500])
+@pytest.mark.parametrize('axis',['x','y'])
+def test_a_fixed_gap_lines_items_up_after_the_first(height,axis):
+    run(f"""
+      const h={height},key='{axis}',lo=key==='x'?'left':'top',hi=key==='x'?'right':'bottom';
+      const result=api.arrange(items,h,'gap-'+key,'selection','',0,30),parts=api.units(result,h).sort((a,b)=>a[lo]-b[lo]);
+      close(parts[1][lo]-parts[0][hi],30);close(parts[2][lo]-parts[1][hi],30);
+      assert.deepEqual(result[0],items[0]);
+      const other=key==='x'?'y':'x';result.forEach((v,i)=>assert.equal(v[other],items[i][other]));
+    """,[item(id='a',x=20,y=20,size=5),item(id='b',x=40,y=45,size=8),item(id='c',x=70,y=70,size=4)])
+
+def test_fixed_gap_and_center_spacing_refuse_what_they_cannot_do():
+    run("""
+      const original=JSON.stringify(items);
+      assert.throws(()=>api.arrange(items.slice(0,2),1000,'centers-x'),/at least three/);
+      assert.throws(()=>api.arrange(items.slice(0,1),1000,'gap-x','selection','',0,20),/at least two/);
+      assert.throws(()=>api.arrange(items,1000,'gap-x','selection','',0,-5),/0 to 50%/);
+      assert.throws(()=>api.arrange(items,1000,'gap-x','selection','',0,NaN),/0 to 50%/);
+      assert.throws(()=>api.arrange(items,1000,'gap-x','selection','',0,450),/outside/);
+      assert.equal(JSON.stringify(items),original);
+    """,[item(id='a',x=10,y=50,size=5),item(id='b',x=50,y=50,size=5),item(id='c',x=60,y=50,size=5)])

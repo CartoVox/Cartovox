@@ -137,3 +137,53 @@ def test_library_module_owns_routes_rendering_and_listener_cleanup():
         "removeEventListener('click', handlers.list)",
     ):
         assert promise in source
+
+
+def _run_library_async(script):
+    module = (WEB / "library.js").as_posix()
+    source = textwrap.dedent(f"""
+        const library = require({json.dumps(module)});
+        (async () => {{ {script} }})().then(result => process.stdout.write(JSON.stringify(result)));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_shelf_is_busy_while_listing_and_says_when_listing_failed():
+    result = _run_library_async("""
+        const attributes = {}, busySeen = [];
+        let retry = null;
+        const grid = {
+          innerHTML: '',
+          setAttribute(name, value) { attributes[name] = value; },
+          removeAttribute(name) { delete attributes[name]; },
+          querySelector: selector => selector === '[data-library-retry]'
+            ? { addEventListener: (type, handler) => { retry = handler; } } : null,
+          querySelectorAll: () => [],
+        };
+        let answers = [
+          () => { busySeen.push(attributes['aria-busy']); throw new Error('connection refused'); },
+          () => ({ ok: true, json: async () => ({ worlds: [] }) }),
+          () => ({ ok: false, status: 500, json: async () => ({ error: 'disk unreadable' }) }),
+        ];
+        const controller = library.create({
+          document: { getElementById: () => null, dispatchEvent() {} },
+          state: {}, elements: { archiveGrid: grid },
+          fetch: async url => url === '/api/worlds' ? answers.shift()() : { ok: true, json: async () => ({}) },
+        });
+        await controller.loadArchive();
+        const failed = grid.innerHTML;
+        const busyAfter = 'aria-busy' in attributes;
+        await retry();
+        const listed = grid.innerHTML;
+        await controller.loadArchive();
+        return { busySeen, busyAfter, failed, listed, kept: grid.innerHTML === listed };
+    """)
+    assert result["busySeen"] == ["true"] and result["busyAfter"] is False
+    assert "could not be listed just now: connection refused" in result["failed"]
+    assert 'role="alert"' in result["failed"] and "data-library-retry" in result["failed"]
+    assert "Nothing here yet" in result["listed"]
+    assert result["kept"], "a failed refresh keeps the shelf that was already read"

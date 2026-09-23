@@ -83,7 +83,7 @@ DOCX_FONTS = {
     "baskerville": "Baskerville", "times": "Times New Roman",
     "charter": "Charter", "inter": "Archivo", "mono": "Courier Prime",
 }
-EXPORT_FORMATS = ("docx", "markdown", "scrivener", "html", "epub")
+EXPORT_FORMATS = ("docx", "docx-insights", "markdown", "scrivener", "html", "epub")
 EXPORT_DIR = os.path.join("renders", "manuscript")
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 FIGURE_RE = re.compile(r"^(?:[0-9]{2}_[a-z0-9_]+|plates/[A-Za-z0-9_.-]+|city_plans/[A-Za-z0-9_.-]+|renders/manuscript/figures/[A-Za-z0-9_.-]+)\.png$")

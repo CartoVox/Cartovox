@@ -814,6 +814,19 @@ def save_report(world_dir: str, book: Any, report: Any) -> dict[str, Any]:
     for name, text in cleaned.items():
         _atomic_write_text(os.path.join(folder, name), text)
     written = ["report.json", *sorted(cleaned)]
+    # The same tables as one workbook, a sheet each, for a spreadsheet.
+    tables = (report.get("data") or {}).get("tables") if isinstance(report.get("data"), Mapping) else None
+    if isinstance(tables, Mapping) and tables:
+        from .report_files import workbook
+        data = workbook((str(name), [list(row) for row in rows if isinstance(row, (list, tuple))])
+                        for name, rows in tables.items() if isinstance(rows, (list, tuple)))
+        target = os.path.join(folder, "report.xlsx")
+        with open(target + ".tmp", "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(target + ".tmp", target)
+        written.append("report.xlsx")
     return {"path": os.path.relpath(folder, world_dir).replace(os.sep, "/"), "files": written,
             "scope": scope, "stamp": stamp}
 

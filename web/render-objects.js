@@ -910,7 +910,7 @@
       // block with everything in it buried. Said here, where it is fixable.
       const block = standing.find(item => item.fill !== 'none' && Number(item.size) >= 25);
       node('render-scene-sun-status').textContent = !standing.length
-        ? `No shape has a height yet. Give one a height in ${scene.unit} under Stamps and shapes, and it will cast a shadow.`
+        ? `No shape has a height yet. Give one a height in ${scene.unit} under Draw and arrange, and it will cast a shadow.`
         : `${sun.enabled ? 'On' : 'Off'} · ${standing.length} shape${standing.length === 1 ? '' : 's'} with a height, the tallest ${tallest} ${scene.unit}.`
           + (sun.enabled ? '' : ' Turn it on to see them stand up.')
           + (block ? ` ${block.name} is filled and covers most of the sheet, so it stands as one solid block ${block.height} ${scene.unit} high and hides whatever sits on it. Draw its walls as their own unfilled shape to have them cast alone.` : '');
@@ -2004,21 +2004,24 @@
       event.stopPropagation();
     }
 
+    const ARRANGE_ACTIONS=['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y'];
     function syncArrangement() {
       if (!node('render-arrange-target')) return;
       const count=transforms.units(chosen(),canvasHeight(),groupScope.length).length,ready=transformable();
       const target=node('render-arrange-target').value;
-      for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y']) {
-        node('btn-arrange-'+action).disabled=!ready || count<(action.startsWith('space-')?3:target==='canvas'?1:2);
+      for(const action of ARRANGE_ACTIONS) {
+        const button=node('btn-arrange-'+action);if(!button)continue;
+        button.disabled=!ready || count<(/^(space|centers)-/.test(action)?3:action.startsWith('gap-')?2:target==='canvas'?1:2);
       }
-      node('render-arrange-count').textContent=ready?`${count} selected items; each complete group counts as one. Alignment needs two items, or choose Canvas for a single selection. Equal spacing needs three.`:
+      node('render-arrange-count').textContent=ready?`${count} selected items; each complete group counts as one. Alignment and a fixed gap need two items, or choose Canvas to align a single selection. Equal spacing needs three.`:
         'Select visible, unlocked objects, including every member of their groups, to arrange them.';
     }
     function arrangeSelection(action) {
       finishTransform(true);
       if(!transformable())return;
       try {
-        const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected,groupScope.length);
+        const gap=Number(node('render-arrange-gap')?.value)*10;
+        const items=chosen(),values=transforms.arrange(items,canvasHeight(),action,node('render-arrange-target').value,selected,groupScope.length,gap);
         const clean=validate(values,studio.catalog,assets());
         if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
         const targets=new Map(objects().map(item=>[item.id,item]));
@@ -2463,7 +2466,7 @@
       listen('btn-pivot-reset','click',()=>{if(transformDrag)finishTransform(true);customPivot=null;pickingPivot=false;draw();pivotStatus('Automatic origins restored.');});
       listen('btn-selection-transform', 'click', transformSelection);
       listen('render-arrange-target','change',syncArrangement);
-      for(const action of ['left','cx','right','top','cy','bottom','space-x','space-y'])listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
+      for(const action of ARRANGE_ACTIONS)listen('btn-arrange-'+action,'click',()=>arrangeSelection(action));
       listen('render-group-search','input',()=>{groupPage=0;renderGroupNavigator();});
       listen('render-group-tree','click',event=>{const row=event.target.closest('[data-group-id]');if(!row)return;const id=row.dataset.groupId;groupFocus=id;if(event.target.closest('[data-group-toggle]'))toggleGroupRow(id);else{selectNamedGroup(id);focusGroupRow(id);}});
       listen('render-group-tree','focusin',event=>{const row=event.target.closest('[data-group-id]');if(row)groupFocus=row.dataset.groupId;});
