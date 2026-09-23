@@ -91,10 +91,19 @@ def test_two_details_of_one_world_are_two_files_not_one_that_changed(tmp_path):
     assert preview.endswith("terrain-preview.stl")
 
 
-def test_the_route_asks_for_full_detail_unless_told_otherwise():
-    from pathlib import Path
-    source = (Path(__file__).resolve().parents[1]
-              / "studio_routes" / "world_exports.py").read_text(encoding="utf-8")
-    assert '_query_value(query, "detail", "full")' in source
+def test_the_route_asks_for_full_detail_unless_told_otherwise(tmp_path):
+    import struct
+    from studio_routes.world_exports import dispatch_world_export_route
+    world = tmp_path / "world_test"
+    world.mkdir()
+    np.savez(world / "world_data.npz", elevation=_elevation(300, 150))
+    full = dispatch_world_export_route("/api/worlds/world_test/export/stl", query={},
+                                       worlds_root=str(tmp_path))
+    with open(full.path, "rb") as stream:
+        (count,) = struct.unpack("<I", stream.read(84)[80:])
+    assert count == 2 * 299 * 149
     # And the download is named for what it is, so two exports do not collide.
-    assert 'suffix = "" if detail == "full"' in source
+    half = dispatch_world_export_route("/api/worlds/world_test/export/stl",
+                                       query={"detail": ["half"]}, worlds_root=str(tmp_path))
+    assert (full.download_name, half.download_name) == (
+        "world_test_terrain.stl", "world_test_terrain_half.stl")

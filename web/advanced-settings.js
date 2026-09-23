@@ -31,6 +31,128 @@
         || (() => {});
       let settingsHelpTimer = null;
 
+      /* Undo for the sheet. Each step is a whole copy of the values before an
+         edit made here -- a control on the sheet, a group applied by name,
+         the celestial controls, Reset to preset -- labelled with what it did.
+         A drag on one control is one step. A change from anywhere else (a
+         preset or recipe loading, an imported map writing its settings)
+         starts the history afresh, because undoing past it would quietly
+         take back something the author did not do on this sheet. */
+      const HISTORY_LIMIT = 50;
+      const COALESCE_MS = 1500;
+      const history = { undo: [], redo: [], current: null, pending: null, open: null, applying: false };
+      const historyListeners = [];
+      const now = context.now || (() => Date.now());
+
+      function snapshot() {
+        return JSON.parse(JSON.stringify(state.settingsValues || {}));
+      }
+
+      function sameValues(a, b) {
+        return JSON.stringify(a) === JSON.stringify(b);
+      }
+
+      function settingLabel(name) {
+        return state.settingsHelp?.[name]?.label || fallbackSettingLabel(name);
+      }
+
+      /* Name the next change made through the sheet. */
+      function noteChange(label) {
+        history.pending = String(label || 'changing the settings');
+      }
+
+      function trackHistory() {
+        const values = snapshot();
+        const label = history.pending;
+        history.pending = null;
+        if (history.current === null || history.applying) {
+          history.current = values;
+          renderHistory();
+          return;
+        }
+        if (sameValues(values, history.current)) return;
+        if (!label) {
+          history.undo = [];
+          history.redo = [];
+          history.open = null;
+        } else if (history.open && history.open.label === label && now() - history.open.at < COALESCE_MS) {
+          history.open.at = now();
+        } else {
+          history.undo.push({ values: history.current, label });
+          if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+          history.open = { label, at: now() };
+        }
+        if (label) history.redo = [];
+        history.current = values;
+        renderHistory();
+      }
+
+      function resetHistory() {
+        history.undo = [];
+        history.redo = [];
+        history.open = null;
+        history.pending = null;
+        history.current = snapshot();
+        renderHistory();
+      }
+
+      function renderHistory() {
+        const name = (id, verb, stack) => {
+          const button = doc.getElementById?.(id);
+          if (!button) return;
+          button.disabled = !stack.length;
+          const text = stack.length ? `${verb} ${stack[stack.length - 1].label}` : `Nothing to ${verb.toLowerCase()}`;
+          const describe = () => {
+            button.title = text;
+            button.setAttribute?.('aria-description', text);
+          };
+          describe();
+          // Enabling a control makes the disabled-reason layer clear its
+          // description in its own mutation callback; say it again after.
+          if (typeof queueMicrotask === 'function') queueMicrotask(describe);
+        };
+        name('btn-settings-undo', 'Undo', history.undo);
+        name('btn-settings-redo', 'Redo', history.redo);
+      }
+
+      function stepHistory(direction) {
+        const from = direction === 'undo' ? history.undo : history.redo;
+        const to = direction === 'undo' ? history.redo : history.undo;
+        const step = from.pop();
+        if (!step) return null;
+        const before = history.current || snapshot();
+        to.push({ values: before, label: step.label });
+        history.applying = true;
+        try {
+          state.settingsValues = JSON.parse(JSON.stringify(step.values));
+          history.current = snapshot();
+          history.open = null;
+          if (doc.getElementById?.('settings-body')?.children?.length) renderSettings();
+          else updateOverrideCount();
+          const names = new Set([...Object.keys(before), ...Object.keys(step.values)]);
+          names.forEach(name => {
+            if (String(before[name]) !== String(step.values[name])) {
+              context.onSettingChange?.(name, state.settingsValues[name]);
+            }
+          });
+          if (state.settingsHelpMeta) scheduleSettingsHelpRefresh();
+        } finally {
+          history.applying = false;
+        }
+        renderHistory();
+        const status = doc.getElementById?.('settings-draft-status');
+        if (status) status.textContent = `${direction === 'undo' ? 'Undid' : 'Redid'} ${step.label}.`;
+        return step;
+      }
+
+      for (const [id, direction] of [['btn-settings-undo', 'undo'], ['btn-settings-redo', 'redo']]) {
+        const button = doc.getElementById?.(id);
+        if (!button?.addEventListener) continue;
+        const handler = () => stepHistory(direction);
+        button.addEventListener('click', handler);
+        historyListeners.push([button, handler]);
+      }
+
       state.settingsSchema = [];
       state.settingsValues = {};
       state.settingsBaseline = {};
@@ -80,6 +202,7 @@
           }
           state.settingsPreset = preset;
           renderSettings();
+          resetHistory();
           // Help is larger than the schema. Let controls become usable while
           // their measured explanations continue loading.
           loadSettingsHelp();
@@ -476,6 +599,7 @@
         control.closest('.setting-row').classList.toggle('dirty',
           String(value) !== String(state.settingsBaseline[name]));
         refreshSettingRowHelp(name);
+        noteChange(`changing ${settingLabel(name)}`);
         updateOverrideCount();
         context.onSettingChange?.(name, value);
         if (state.settingsHelpMeta && isSettingsGate(name)) {
@@ -515,7 +639,7 @@
          does not know is refused rather than stored, because an unknown key
          would count as an override, travel in the recipe and never reach a
          control the author could see or undo. */
-      function applyValues(values) {
+      function applyValues(values, label = '') {
         const applied = [];
         Object.entries(values || {}).forEach(([name, value]) => {
           if (state.settingsBaseline[name] === undefined) return;
@@ -523,6 +647,8 @@
           applied.push(name);
         });
         if (!applied.length) return applied;
+        noteChange(label || (applied.length === 1 ? `changing ${settingLabel(applied[0])}`
+          : `applying ${applied.length} settings`));
         if (doc.getElementById?.('settings-body')?.children?.length) {
           renderSettings();
         } else {
@@ -550,6 +676,7 @@
           badge.textContent = count ? String(count) : '';
           badge.hidden = !count;
         }
+        trackHistory();
         queueSettingsDraft();
         renderResolvedSettings();
         renderCreateContractInputs();
@@ -612,6 +739,9 @@
       function dispose() {
         if (settingsHelpTimer) cancel(settingsHelpTimer);
         settingsHelpTimer = null;
+        for (const [button, handler] of historyListeners.splice(0)) {
+          button.removeEventListener?.('click', handler);
+        }
       }
 
       return Object.freeze({
@@ -639,6 +769,11 @@
         updateOverrideCount,
         applyValues,
         renderResolvedSettings,
+        noteChange,
+        noteSettingChange: name => noteChange(`changing ${settingLabel(name)}`),
+        undo: () => stepHistory('undo'),
+        redo: () => stepHistory('redo'),
+        historyState: () => ({ undo: history.undo.map(step => step.label), redo: history.redo.map(step => step.label) }),
         dispose,
       });
     }

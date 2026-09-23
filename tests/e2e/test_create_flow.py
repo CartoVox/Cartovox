@@ -275,3 +275,51 @@ def test_confirmed_import_returns_to_the_generation_controls(atlas_page):
     page.locator('#tab-explorer.active').wait_for(state='visible')
     assert page.get_by_role('button', name='Create Quick world', exact=True).is_enabled()
     assert page.evaluate('state.terrainImportUpload.interpretation.confirmed')
+
+
+def test_advanced_settings_edits_undo_redo_and_survive_a_reset(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    if not page.locator("#btn-advanced-settings").is_visible():
+        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role(
+            "button", name="Writing and world building").click()
+        page.locator("#btn-advanced-settings").wait_for(state="visible")
+    page.locator("#btn-advanced-settings").click()
+    page.locator("#tab-settings.active").wait_for(state="visible")
+    control = page.locator('#settings-body input[type="number"][data-setting]').first
+    control.wait_for(state="attached")
+    name = control.get_attribute("data-setting")
+    undo, redo = page.locator("#btn-settings-undo"), page.locator("#btn-settings-redo")
+    assert undo.is_disabled() and redo.is_disabled()
+    original = control.input_value()
+    changed = str(int(float(control.get_attribute("min") or 0)) + 1) if original != str(
+        int(float(control.get_attribute("min") or 0)) + 1) else str(int(float(original)) + 1)
+    # Groups start folded; open the one that holds the control.
+    control.evaluate("el => { for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; }")
+    control.scroll_into_view_if_needed()
+    control.fill(changed)
+    control.dispatch_event("change")
+    page.wait_for_function("() => !document.getElementById('btn-settings-undo').disabled")
+    assert undo.get_attribute("aria-description").startswith("Undo changing ")
+    undo.click()
+    page.wait_for_function(
+        "name => String(state.settingsValues[name]) === String(state.settingsBaseline[name])", arg=name)
+    fresh = page.locator(f'#settings-body [data-setting="{name}"]')
+    assert float(fresh.input_value()) == float(original)
+    assert redo.is_enabled()
+    redo.click()
+    page.wait_for_function(
+        "([name, value]) => Number(state.settingsValues[name]) === Number(value)", arg=[name, changed])
+    # Reset to preset is one more step, and Undo brings the changes back.
+    page.locator("#btn-settings-reset").scroll_into_view_if_needed()
+    page.locator("#btn-settings-reset").click()
+    confirm = page.get_by_role("button", name="Discard changes", exact=True)
+    confirm.wait_for(state="visible")
+    confirm.click()
+    page.wait_for_function(
+        "name => String(state.settingsValues[name]) === String(state.settingsBaseline[name])", arg=name)
+    assert undo.get_attribute("aria-description") == "Undo returning to the preset"
+    undo.click()
+    page.wait_for_function(
+        "([name, value]) => Number(state.settingsValues[name]) === Number(value)", arg=[name, changed])

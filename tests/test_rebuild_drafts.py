@@ -269,3 +269,23 @@ def test_display_file_used_as_simulation_input_is_always_checked(source,monkeypa
     file.write_bytes(b'changed simulation input')
     assert drafts.act(source,state['id'],'status')['stale']
     with pytest.raises(RuntimeError,match='changed'): drafts.act(source,state['id'],'accept')
+
+
+def test_a_picked_cell_reads_every_field_before_and_after(source,monkeypatch):
+    folder,state=ready(source,monkeypatch)
+    with np.load(folder/'before'/'world_data.npz') as data: shape=data['elevation'].shape; old=data['elevation'][3,5]
+    result=post_rebuild_drafts(source.name,str(source),{'action':'cell','id':state['id'],'row':3,'col':5},{})
+    assert result.status==200, result.body
+    body=result.body
+    assert (body['row'],body['col'])==(3,5)
+    assert body['lat']==pytest.approx(90-(3.5)*180/shape[0],abs=1e-3)
+    assert body['lon']==pytest.approx(-180+(5.5)*360/shape[1],abs=1e-3)
+    elevation=next(row for row in body['fields'] if row['key']=='elevation')
+    assert elevation['before']==pytest.approx(float(old),abs=.01)
+    assert elevation['delta']==pytest.approx(12,abs=.01) and elevation['changed'] is True
+    assert body['changed']==['Elevation']
+    assert all(row['available'] is False for row in body['fields'] if row['key']=='temp_annual')
+    outside=post_rebuild_drafts(source.name,str(source),{'action':'cell','id':state['id'],'row':shape[0],'col':0},{})
+    assert outside.status==400 and 'outside the' in outside.body['error']
+    garbled=post_rebuild_drafts(source.name,str(source),{'action':'cell','id':state['id'],'row':'north'},{})
+    assert garbled.status==400

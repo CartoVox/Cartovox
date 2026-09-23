@@ -114,3 +114,28 @@ def test_stale_review_reports_error_and_preserves_concurrent_edit(atlas_page,tmp
     page.get_by_role('button',name='Open relations.csv',exact=True).click()
     result=download(page,'Export typed lore records (JSON)',tmp_path/'concurrent.json')
     assert result['relationships']==[] and result['records'][2]['location']==dict(lat=12,lon=34)
+
+
+def test_a_relationship_keeps_its_dates_and_note_and_they_can_be_changed(atlas_page,tmp_path):
+    page=prepare(atlas_page,tmp_path)
+    page.get_by_label('Relationship type',exact=True).select_option('member_of')
+    page.get_by_label('Relationship target',exact=True).select_option('2')
+    page.get_by_label('Relationship since',exact=True).fill('Year 312')
+    page.get_by_label('Relationship until',exact=True).fill('the Long Winter')
+    page.get_by_label('Relationship note',exact=True).fill('Sworn at the harbour.')
+    page.get_by_role('button',name='Review relationship',exact=True).click()
+    region=page.get_by_role('region',name='Typed record relationships')
+    expect(region).to_contain_text('since Year 312, until the Long Winter. No link has been saved')
+    expect(region).to_contain_text('Note: Sworn at the harbour.')
+    page.get_by_role('button',name='Save reviewed relationship',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    expect(region).to_contain_text('Mira (record 1) — member of → Watch (record 2) · since Year 312, until the Long Winter')
+    record=download(page,'Export typed lore records (JSON)',tmp_path/'dated.json')['relationships'][0]
+    assert (record['since'],record['until'],record['note'])==('Year 312','the Long Winter','Sworn at the harbour.')
+    page.get_by_role('button',name='Dates and note for 1 → 2',exact=True).click()
+    page.get_by_label('Until of this relationship',exact=True).fill('')
+    page.get_by_label('Since of this relationship',exact=True).fill('Year 313')
+    page.get_by_role('button',name='Save dates and note',exact=True).click();expect(page.locator('#lore-import-status')).to_contain_text('Relationships saved')
+    expect(region).to_contain_text('member of → Watch (record 2) · since Year 313')
+    expect(region).not_to_contain_text('until the Long Winter')
+    page.get_by_role('button',name='Undo relationship change',exact=True).click()
+    expect(region).to_contain_text('since Year 312, until the Long Winter')

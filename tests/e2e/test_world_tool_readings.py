@@ -184,3 +184,84 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
     )
     page.wait_for_function(
         "document.getElementById('map-hover-reading').hidden")
+
+
+def test_distance_scale_follows_zoom_on_this_worlds_radius(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function("""() => {
+      const scale = document.getElementById('map-distance-scale');
+      return scale && !scale.hidden && Number(scale.dataset.km) > 0;
+    }""")
+    before = page.evaluate("AtlasMapScale.instance.reading()")
+    scale = page.locator("#map-distance-scale")
+    assert "km on the ground" in scale.get_attribute("aria-label")
+    bar = page.locator("#map-distance-scale .map-distance-bar").bounding_box()
+    if atlas_page.viewport["width"] >= 900:
+        assert scale.is_visible()
+        assert abs(bar["width"] - before["pixels"]) <= 1.5
+        # The scale keeps the end of the coordinate line, inside it.
+        line = page.locator("#world-readout-line").bounding_box()
+        box = scale.bounding_box()
+        assert box["x"] + box["width"] <= line["x"] + line["width"] + 0.5
+    # Measured through the same geometry the pointer uses, on the saved radius.
+    radius = page.evaluate("state.activeWorldData.planet_radius_km || state.activeWorldData.summary?.planet?.radius_km")
+    assert radius and before["kmPerPixel"] > 0
+    zoom_before = page.evaluate("state.mapZoom")
+    page.evaluate("""() => {
+      state.mapZoom = state.mapZoom * 2;
+      document.getElementById('map-container').style.transform =
+        `translate(${state.mapPan.x}px, ${state.mapPan.y}px) scale(${state.mapZoom})`;
+    }""")
+    page.wait_for_function(
+        "km => Number(document.getElementById('map-distance-scale').dataset.km) < km",
+        arg=before["km"])
+    after = page.evaluate("AtlasMapScale.instance.reading()")
+    assert page.evaluate("state.mapZoom") == zoom_before * 2
+    assert after["kmPerPixel"] < before["kmPerPixel"] * 0.6
+
+
+def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
+    import struct
+    from collections import Counter
+
+    import numpy as np
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("""() => {
+      window.__opened = [];
+      window.open = (url, target) => { window.__opened.push(url); return null; };
+    }""")
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#btn-dl-print-stl").click()
+    modal = page.locator("#print-stl-modal")
+    modal.wait_for(state="visible")
+    plan = page.locator("#print-stl-plan")
+    assert "About 200 × 100 × 15 mm" in plan.inner_text()
+    page.locator("#print-stl-width").fill("20")
+    assert plan.inner_text() == "Model width must be between 50 and 500 mm"
+    assert page.locator("#btn-print-stl-export").is_disabled()
+    page.locator("#print-stl-width").fill("120")
+    page.locator("#print-stl-sea").select_option("floor")
+    page.locator("#print-stl-detail").select_option("quarter")
+    assert "About 120 × 60 × 15 mm" in plan.inner_text()
+    page.locator("#btn-print-stl-export").click()
+    modal.wait_for(state="hidden")
+    url = page.evaluate("window.__opened.at(-1)")
+    assert "/export/stl?print=solid&" in url and "width_mm=120" in url and "sea=floor" in url
+    response = page.request.get(atlas_page.server.url + url)
+    assert response.ok, response.text()
+    data = response.body()
+    assert data[:80].startswith(b"CartoVox print; mm; 120x60x15;")
+    (count,) = struct.unpack("<I", data[80:84])
+    records = np.frombuffer(data[84:], dtype=np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]))
+    assert len(records) == count
+    corners = records["v"].reshape(-1, 3)
+    keys = [tuple(row) for row in np.round(corners, 4).tolist()]
+    directed = Counter()
+    for i in range(0, len(keys), 3):
+        a, b, c = keys[i:i + 3]
+        directed.update(((a, b), (b, c), (c, a)))
+    assert all(value == 1 for value in directed.values())
+    assert all((b, a) in directed for a, b in directed)

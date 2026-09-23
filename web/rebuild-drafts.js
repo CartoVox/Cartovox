@@ -76,10 +76,60 @@
     for(const map of maps) {const option=document.createElement('option'); option.value=map.key; option.textContent=map.label; select.append(option);}
     section.append(label,select);
     const status=document.createElement('p'); status.setAttribute('role','status'); section.append(status);
-    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent='North at top · Longitude −180° to +180°'; figure.append(img,caption); section.append(figure);
+    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent='North at top · Longitude −180° to +180° · Click a place to read it'; figure.append(img,caption); section.append(figure);
     const legend=document.createElement('ul'); legend.className='rebuild-change-legend'; section.append(legend);
     const note=document.createElement('p'); section.append(note);
     const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent='Download change map PNG'; section.append(download);
+    // Pick a cell: click the map, or give a latitude and longitude, and read
+    // every compared field there before and after, from the draft's own pair.
+    const probe=document.createElement('form'); probe.className='rebuild-cell-probe';
+    const place=(text,min,max)=>{const field=document.createElement('label'); field.textContent=text; const input=document.createElement('input'); input.type='number'; input.step='0.1'; input.min=String(min); input.max=String(max); input.required=true; field.append(input); probe.append(field); return input;};
+    const latInput=place('Latitude',-90,90), lonInput=place('Longitude',-180,180);
+    const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent='Read this cell'; probe.append(read);
+    const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
+    section.append(probe,readout);
+    const shown=value=>typeof value==='boolean'?(value?'yes':'no'):typeof value==='number'?value.toLocaleString():String(value??'—');
+    async function readCell(row,col) {
+      const world=owner(), ticket=epoch;
+      readout.textContent='Reading the cell…';
+      try {
+        const cell=await api(world,{action:'cell',id:draftId,row,col});
+        if(!current(world,ticket)) return;
+        const head=document.createElement('p');
+        head.textContent=`Cell ${cell.col}, ${cell.row} · ${Math.abs(cell.lat).toFixed(1)}° ${cell.lat>=0?'N':'S'}, ${Math.abs(cell.lon).toFixed(1)}° ${cell.lon>=0?'E':'W'}`
+          +(cell.inside_protection===true?' · inside protected ground':cell.inside_protection===false?' · outside protected ground':'')
+          +` · ${cell.changed.length?`changed: ${cell.changed.join(', ')}`:'nothing measured changed here'}`;
+        const table=document.createElement('table'); table.className='rebuild-cell-table';
+        const top=table.createTHead().insertRow(); for(const text of ['Field','Before','After','']){const th=document.createElement('th'); th.scope='col'; th.textContent=text; top.append(th);}
+        const body=table.createTBody();
+        for(const field of cell.fields){
+          const tr=body.insertRow(); const th=document.createElement('th'); th.scope='row'; th.textContent=field.label; tr.append(th);
+          if(!field.available){const td=tr.insertCell(); td.colSpan=3; td.textContent='Not saved in both copies'; continue;}
+          const unit=field.unit?` ${field.unit}`:'';
+          tr.insertCell().textContent=shown(field.before)+(typeof field.before==='number'?unit:'');
+          tr.insertCell().textContent=shown(field.after)+(typeof field.after==='number'?unit:'');
+          tr.insertCell().textContent=field.changed?(Number.isFinite(field.delta)?`${field.delta>0?'+':''}${field.delta.toLocaleString()}${unit}`:'changed'):'';
+        }
+        readout.replaceChildren(head,table);
+      } catch(error) { if(current(world,ticket)) readout.textContent=error.message; }
+    }
+    probe.addEventListener('submit',event=>{
+      event.preventDefault();
+      const map=maps.find(item=>item.key===select.value) || maps[0];
+      const lat=Number(latInput.value), lon=Number(lonInput.value);
+      if(!Number.isFinite(lat)||!Number.isFinite(lon)) return;
+      const row=Math.min(map.source_height-1,Math.max(0,Math.floor((90-lat)/180*map.source_height)));
+      const col=Math.min(map.source_width-1,Math.max(0,Math.floor((lon+180)/360*map.source_width)));
+      readCell(row,col);
+    });
+    img.addEventListener('click',event=>{
+      const box=img.getBoundingClientRect(); if(!box.width||!box.height) return;
+      const fx=(event.clientX-box.left)/box.width, fy=(event.clientY-box.top)/box.height;
+      if(fx<0||fx>1||fy<0||fy>1) return;
+      latInput.value=(90-fy*180).toFixed(1); lonInput.value=(fx*360-180).toFixed(1);
+      probe.requestSubmit();
+    });
+    img.classList.add('is-pickable');
     function update() {
       const map=maps.find(item=>item.key===select.value) || maps[0];
       status.textContent=`${map.label}: ${map.changed_cells.toLocaleString()} source cells changed (${map.percent.toFixed(2)}%)`

@@ -203,16 +203,45 @@ def get_mesh(world_id: str, world_dir: str, query: Query,
     """
     from world.terrain_interchange import export_mesh
     kind = params["kind"]
-    detail = _query_value(query, "detail", "full")
+    # ``print=solid`` asks for a closed solid in millimetres for a 3D printer
+    # rather than the open surface in metres that GIS and 3D tools read.
+    printed = None
+    if _query_value(query, "print", "") in {"1", "solid", "true"}:
+        printed = {key: _query_value(query, key, "") for key in ("width_mm", "relief_mm", "base_mm", "sea")}
+    detail = _query_value(query, "detail", "full" if printed is None else "half")
     try:
-        path = export_mesh(world_dir, kind, detail)
+        path = export_mesh(world_dir, kind, detail, printed)
     except FileNotFoundError as exc:
         return JsonResponse({"error": str(exc)}, 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse({"error": str(exc)}, 400)
-    suffix = "" if detail == "full" else f"_{detail}"
-    return FileResponse(path, download_name=f"{world_id}_terrain{suffix}.{kind}",
+    name = os.path.splitext(os.path.basename(path))[0].replace("-", "_")
+    return FileResponse(path, download_name=f"{world_id}_{name}.{kind}",
                         content_type="model/stl" if kind == "stl" else "text/plain")
+
+
+def get_kml(world_id: str, world_dir: str, _query: Query,
+            _params: Mapping[str, str]) -> RouteResponse:
+    """Every named place with a position, as KML for globe and GIS tools."""
+    import tempfile
+    from world.kml_export import places_kml
+    try:
+        document = places_kml(world_dir)["kml"]
+        directory = os.path.join(world_dir, "exports")
+        os.makedirs(directory, exist_ok=True)
+        target = os.path.join(directory, "places.kml")
+        fd, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(document)
+            os.replace(temporary, target)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse({"error": f"Could not export KML: {exc}"}, 400)
+    return FileResponse(target, download_name=f"{world_id}_places.kml",
+                        content_type="application/vnd.google-earth.kml+xml")
 
 
 def get_pdf_atlas(world_id: str, world_dir: str, query: Query,
@@ -371,6 +400,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/svg", "export/svg", get_svg),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
+    _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf", "export/atlas_pdf",
                  get_pdf_atlas),
     _world_route("/api/worlds/{world_id}/export/atlas_pdf/plan",

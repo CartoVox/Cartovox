@@ -234,6 +234,7 @@
           control.value = numberText(value);
         }
         state.settingsValues[name] = value;
+        context.noteSettingChange?.(name);
         context.renderAdvanced?.();
         context.updateOverrideCount?.();
         scheduleRefresh();
@@ -251,6 +252,7 @@
           state.settingsValues.year_length_days =
             lastSummary.orbit.physical_year_local_days;
           syncControls();
+          context.noteSettingChange?.('year_length_days');
           context.renderAdvanced?.();
           context.updateOverrideCount?.();
           scheduleRefresh();

@@ -212,7 +212,9 @@ def record_pages(index, name, text):
         if isinstance(link, dict) and link.get('source') in names:
             target = names.get(link.get('target')) or str(link.get('target'))
             label = TYPES.get(link.get('type'), ('Related to',))[0]
-            related.setdefault(link['source'], []).append(f'{label} {target}')
+            when = ', '.join(f'{word} {link[word]}' for word in ('since', 'until')
+                             if isinstance(link.get(word), str) and link[word].strip())
+            related.setdefault(link['source'], []).append(f'{label} {target}' + (f' ({when})' if when else ''))
     pages = []
     for number, record in enumerate(records, 1):
         record = record if isinstance(record, dict) else {}

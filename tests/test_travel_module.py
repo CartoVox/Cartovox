@@ -160,3 +160,43 @@ def test_a_journey_downloads_as_csv_with_its_header_and_one_row_per_entry():
     assert lines[3].startswith("First day,Last day,Entry,Ground,Latitude,Longitude")
     assert lines[4] == '1,2,Days 1–2,Temperate forest,37.5,-77.5,54.2,"Through ""old"" woods; a river to ford."'
     assert len([line for line in lines[4:] if line]) == 2
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_route_downloads_as_gpx_with_its_track_heights_and_journal():
+    import xml.etree.ElementTree as ET
+    result = {
+        "start": {"name": "Highport"}, "end": {"name": "Vale & End"}, "mode": "foot",
+        "mode_label": "On foot", "season_label": "Typical year", "profile_label": "Balanced",
+        "distance_km": 120, "travel_days": 5,
+        "route": {"coordinates": [[-77.5, 37.5], [-77.0, 37.5], [-76.5, 37.4], [-76.1, 37.4]]},
+        "elevation_profile": {"samples": [{"distance_km": 0, "elevation_m": 100},
+                                          {"distance_km": 60, "elevation_m": 700},
+                                          {"distance_km": 120, "elevation_m": 300}]},
+        "journal": [{"title": "Days 1–2", "ground": "Temperate forest", "lat": 37.5, "lon": -77.2,
+                     "text": "Through <old> woods."},
+                    {"title": "Days 3–5", "ground": "Grassland", "lat": None, "lon": None, "text": "Unplaced."}],
+    }
+    script = (f"const travel=require({json.dumps((WEB / 'travel.js').as_posix())});"
+              f"const r={json.dumps(result)};"
+              "process.stdout.write(JSON.stringify({land: travel.journeyGpx(r, 6100),"
+              " ship: travel.journeyGpx({...r, mode: 'ship'}, 6100),"
+              " none: travel.journeyGpx({...r, route: {coordinates: [[0, 0]]}})}));")
+    out = json.loads(subprocess.run([NODE, "-e", script], capture_output=True, check=True).stdout)
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    root = ET.fromstring(out["land"])
+    assert root.tag == "{http://www.topografix.com/GPX/1/1}gpx" and root.get("version") == "1.1"
+    assert root.find("g:metadata/g:name", ns).text == "Highport → Vale & End"
+    assert "radius is 6,100 km" in root.find("g:metadata/g:desc", ns).text
+    points = root.findall("g:trk/g:trkseg/g:trkpt", ns)
+    assert [(float(p.get("lat")), float(p.get("lon"))) for p in points] == [
+        (37.5, -77.5), (37.5, -77.0), (37.4, -76.5), (37.4, -76.1)]
+    heights = [int(p.find("g:ele", ns).text) for p in points]
+    assert heights[0] == 100 and heights[-1] == 300 and max(heights) <= 700
+    waypoints = [w.find("g:name", ns).text for w in root.findall("g:wpt", ns)]
+    # The unplaced journal entry is left out rather than put at 0°, 0°.
+    assert waypoints == ["Highport", "Days 1–2", "Vale & End"]
+    assert root.findall("g:wpt", ns)[1].find("g:desc", ns).text == "Through <old> woods."
+    ship = ET.fromstring(out["ship"])
+    assert all(p.find("g:ele", ns) is None for p in ship.findall("g:trk/g:trkseg/g:trkpt", ns))
+    assert out["none"] is None

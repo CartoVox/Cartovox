@@ -16,6 +16,24 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   borders and all additional drawn settlement anchors instead of dropping that
   authored political layout during the rebuild.
 
+## Create
+
+- **How ragged the coasts are, as a setting.** *Tectonics — continents* in
+  the Advanced settings gains **Coastal raggedness**, which scales the gulfs,
+  peninsulas and fringe of islands warped into every shore (0 leaves the
+  smooth edge of the continental crust, 2 doubles every bay), and **Coastal
+  margin typing**, which can be turned off so every shore is equally ragged
+  instead of straight along a trench and bayed along a rift. Both default to
+  the coasts CartoVox already drew: a Sketch world of seed 991 rebuilt with
+  the defaults is identical in all 139 saved fields.
+- **Undo in the Advanced settings.** The sheet gains **Undo** and **Redo**.
+  Every change made on it is one step — a control (a whole drag of one
+  slider counts once), a group of settings applied by name, the planet and
+  orbit controls, and **Clear overrides**, which can now be taken back after
+  it asks — and each button names what it will undo. Loading a preset or a
+  recipe, or an imported map writing its own settings, starts the history
+  afresh rather than letting Undo quietly take those back.
+
 ## Library
 
 - **A failed project says why, even after a restart.** A run that failed
@@ -29,6 +47,32 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   shown. The shelf is marked busy while it is read.
 - Generated dates on smaller world cards now use the full card width and wrap
   when the local date and time is long, so the time remains visible.
+
+## The World map
+
+- **A distance scale.** The coordinate line under the World map now ends in
+  a scale bar — "1,000 km at 47° N" — that is re-measured as you zoom, pan,
+  turn or change projection, on the world's own radius, so a small planet's
+  bar is honest too. No flat map keeps one scale everywhere, so the bar is
+  true along the parallel through the middle of the view and says which
+  parallel that is. It hides on sheets that are not a map of the world.
+- **Terrain you can 3D-print.** The Export menu adds **Printable terrain,
+  solid (STL)…**. The terrain surfaces it already had are open sheets in
+  metres, which a slicer cannot print. This one is a closed solid in
+  millimetres: the relief on a flat base with walls, every edge shared by
+  exactly two faces. Choose its width, how tall the relief stands, the base,
+  whether the sea is a flat plate or its floor is carved, and the detail;
+  the setup says the finished size, the triangle count and the file size
+  before anything is made, and how much the heights are exaggerated — a
+  world 200 mm across is about 300× — because true scale would be a
+  twentieth of a millimetre. The existing STL and OBJ files are unchanged,
+  byte for byte.
+- **Named places for globe tools.** The Export menu adds **Named places for
+  globe tools (KML)**: every settlement, realm, range, river, lake, sea and
+  other named place that has a position, one folder per kind, each with its
+  name, what it is and its CartoVox id. Google Earth, QGIS and Marble open
+  it; the file says that its coordinates are the world's own degrees, so a
+  distance such a tool measures assumes Earth's radius.
 
 ## Scenes
 
@@ -224,12 +268,15 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   sent writers to a Chapter panel, a formatting bar and a rail that the
   September Write shell replaced; they now name the strip, its More, Chapter
   and Book menus, the panel's Plan tab and the status line.
-- **A chapter's journey and its days, as figures.** Two buttons under
-  Scenes in the Plan tab draw a figure for the whole chapter and place it at
-  the cursor: **Journey figure** joins the scenes' places in order on the
-  relief map, numbered with their first day, and **Calendar strip** draws the
-  world's year — seasons, months and full moons — with each scene's day
-  marked. Both come from the scenes' own Place and Day of year.
+- **A chapter's journey, its days and its weather, as figures.** Three
+  buttons under Scenes in the Plan tab draw a figure for the whole chapter
+  and place it at the cursor: **Journey figure** joins the scenes' places in
+  order on the relief map, numbered with their first day; **Calendar strip**
+  draws the world's year — seasons, months and full moons — with each
+  scene's day marked; and **Weather table** lists each scene's sky,
+  temperature, wind and any storm nearby, the same weather the scene card
+  reads for that place and day. All three come from the scenes' own Place
+  and Day of year.
 - **Scene checks know a name its tongue could never form.** A character
   whose page names a tongue (or a realm or culture that speaks one) is held
   to that tongue's hard limits: a run of consonants as long as its hardest
@@ -267,6 +314,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   picks every feature whose centre it holds. Dragging one of them, the arrow
   keys and Delete then act on all of them as one edit, and one Undo takes it
   back; the inspector still shows the one outlined solid.
+- **A route downloads as GPX.** Beside the journey's spreadsheet, **Download
+  the route (GPX)** writes the solved path as a GPS track, with the start,
+  the end and each placed journal entry as waypoints, for campaign and
+  hiking tools. A land route carries its heights from the route's own
+  elevation profile; a ship's track is at sea level and carries none.
 - **A journey downloads as a spreadsheet.** A solved route's travel journal
   now has **Download the journey (CSV)**: a header naming the route, then one
   row per entry with its days, ground, position, distance and the journal's
@@ -284,6 +336,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   rename, realm detail, event, hook, note and JSON edit is one step, named in
   the button's description ("Undo renaming the world to …"), and an undo is
   saved the same way the edit was, so it survives regeneration too.
+- **A relationship can say when.** A link between two lore records can now
+  carry when it began and when it ended, in the world's own dating ("Year
+  312", "the Long Winter"), and a note. They are part of the review before
+  saving, can be changed later from the link itself with Undo, travel in the
+  typed records export, and show beside the relationship when that file is
+  imported again. They never change which relationship it is.
 - **More kinds of relationship.** Records can now be linked as *Allied
   with*, *Rival of*, *Kin of*, *Leads*, *Rules*, *Founded* and *Caused*,
   each limited to the record types it makes sense for, beside the four
@@ -341,6 +399,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Engineering
 
+- **How coarse the saved seasons are is said where they are shown.** The
+  year's seasonal frames are kept at half the grid each way. The Climate Lab
+  said so; now the weather year says it with the frame size, and the
+  dossier's climate chapter says it with the size and kilometres per cell,
+  beside the note that every figure in the dossier and every cell reading
+  comes from the full grid. The world package also describes its own stages
+  in order.
 - **The issue ledger distinguishes fixed from shipped.** `KNOWN-ISSUES.json`
   gains a `resolved` status that names the release carrying the fix. Six
   entries that shipped in 0.8.0 and 0.9.1 still said the fix was waiting on a
@@ -383,6 +448,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   protect terrain, each measured field says how many changed cells fall
   inside the protected ground and how many outside, and the change map draws
   its edge, so it is plain whether the protection held.
+- **Read one cell of a rebuild draft.** Click a place on a draft's change
+  map, or type its latitude and longitude, and the review lists every
+  measured field there before and after — elevation, land, temperature,
+  rainfall, biome, river and lake — with the change, and whether the cell is
+  inside protected ground. It reads the same two copies the map was drawn
+  from, so the numbers always agree with the colour under the pointer.
 - **Every hydrology band names its source.** The bifurcation, Hack and
   hypsometry bands cite the papers that defined them; the uphill, seasonal
   and water-balance bands are labelled as CartoVox's own tolerances; the

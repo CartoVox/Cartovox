@@ -644,7 +644,7 @@ def test_insights_tables_show_prose_not_markup(atlas_page):
         _remove_manuscript_fixture(atlas_page, book)
 
 
-def test_a_chapter_journey_and_calendar_are_drawn_and_placed(atlas_page):
+def test_a_chapter_journey_calendar_and_weather_are_drawn_and_placed(atlas_page):
     from playwright.sync_api import expect
     page = atlas_page.page
     book = f"Figures book {atlas_page.viewport['name']}"
@@ -678,6 +678,9 @@ def test_a_chapter_journey_and_calendar_are_drawn_and_placed(atlas_page):
         page.locator('#manuscript-figure-calendar').click()
         expect(prose).to_contain_text('Crossing on the year: days 20, 34', timeout=20_000)
         expect(prose.locator('img[src*="calendar-crossing.png"]')).to_have_count(1)
+        page.locator('#manuscript-figure-weather').click()
+        expect(prose).to_contain_text('Weather in Crossing: 2 scenes', timeout=20_000)
+        expect(prose.locator('img[src*="weather-crossing.png"]')).to_have_count(1)
     finally:
         _remove_manuscript_fixture(atlas_page, book)
 

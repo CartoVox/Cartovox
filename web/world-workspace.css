@@ -653,6 +653,32 @@ body.world-workspace-ready #app #tab-studio .world-readout-line > #map-mouse-coo
   line-height: 1.35;
 }
 
+/* The distance scale keeps the end of the line; a long reading gives way
+   to it, not the other way round. */
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-scale {
+  order: 2;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--dock-ink-2);
+  font: 400 .65625rem/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+body.world-workspace-ready #app #tab-studio .world-readout-line > #map-distance-scale[hidden] { display: none; }
+body.world-workspace-ready #app #tab-studio .map-distance-bar {
+  display: inline-flex;
+  height: 6px;
+  box-sizing: border-box;
+  border: 1px solid currentColor;
+}
+body.world-workspace-ready #app #tab-studio .map-distance-bar > i { flex: 1 1 0; }
+body.world-workspace-ready #app #tab-studio .map-distance-bar > i:nth-child(odd) { background: currentColor; }
+body.world-workspace-ready #app #tab-studio .map-distance-at { color: var(--dock-ink-3); }
+
 body.world-workspace-ready #app #tab-studio .map-dock {
   align-self: end;
   justify-self: end;

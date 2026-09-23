@@ -279,5 +279,18 @@ def test_a_chapter_journey_and_its_days_become_figures(tmp_path):
         chapter_figure(world, "journey", "Book", "Two")
     with pytest.raises(ManuscriptError, match="Day of year"):
         chapter_figure(world, "calendar", "Book", "Two")
-    with pytest.raises(ManuscriptError, match="journey or calendar"):
-        chapter_figure(world, "weather", "Book", "One")
+    weather = chapter_figure(world, "weather", "Book", "One")
+    assert weather["path"] == "renders/manuscript/figures/weather-one.png" and weather["scenes"] == 3
+    assert [row["place"] for row in weather["rows"]] == ["Highport", "Highport", "Eastwatch"]
+    assert [row["day"] for row in weather["rows"]] == [40, 41, 60]
+    assert weather["caption"].startswith("Weather in One: 3 scenes, ")
+    # The same weather the scene card reads for that place and day.
+    card = scene_context(world, "cities:s1", 60)["weather"]
+    assert weather["rows"][2]["temperature_c"] == card["temperature_c"]
+    assert weather["rows"][2]["sky"] == card["sky"] and weather["rows"][2]["wind_from"] == card["wind_from"]
+    with Image.open(world_path / weather["path"]) as image:
+        assert image.size[0] == 1200 and image.size[1] == 56 + 32 * 4 + 44
+    with pytest.raises(ManuscriptError, match="Place and a Day"):
+        chapter_figure(world, "weather", "Book", "Two")
+    with pytest.raises(ManuscriptError, match="journey, calendar or weather"):
+        chapter_figure(world, "tides", "Book", "One")

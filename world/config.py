@@ -138,6 +138,16 @@ class PlanetConfig:
     continental_crust_fraction: float = 0.395  # of the globe, including shelves
     n_microcontinents: int = 7                 # rifted-off fragments / big islands
 
+    # --- how ragged the shores are -----------------------------------------
+    # Every coast is warped at three scales -- gulfs, peninsulas, a fringe of
+    # islands. `coast_raggedness` scales all three: 0 leaves the smooth edge
+    # of the continental crust, 2 doubles every bay. With margin typing on, a
+    # coast facing a subduction trench is kept straighter and a rifted one is
+    # bayed and island-strewn, so a continent's outline says which way its
+    # plates move; off, every shore is equally ragged, as before 0.8.3.
+    coast_raggedness: float = 1.0
+    coast_margin_typing: bool = True
+
     # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
     # reaches roughly one craton radius (~15 deg) further poleward than this.
     craton_max_latitude_deg: float = 58.0
@@ -762,6 +772,7 @@ LIMITS = {
     "n_cratons": (1, 200),
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
+    "coast_raggedness": (0.0, 2.0),
     "n_igneous_provinces": (0, 12),
     "igneous_province_km": (150.0, 3000.0),
     "igneous_province_height_m": (0.0, 4000.0),
@@ -1107,7 +1118,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    fields terrain_relief_placement, terrain_range_height_m and
 #:    terrain_class_steer, each defaulting to what the build did before.
 #: 16 adds terrain_completion_fill for regional maps with ocean-only surroundings.
-CONFIG_SCHEMA_VERSION = 16
+#: 17 adds coast_raggedness and coast_margin_typing, both defaulting to the
+#:    coasts every world was already built with.
+CONFIG_SCHEMA_VERSION = 17
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

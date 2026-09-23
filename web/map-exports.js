@@ -8,6 +8,54 @@
   function mapExportsModule() {
     'use strict';
 
+    /* The printable solid, mirrored from world/terrain_interchange.py so the
+       setup can say what a download will be before it is made. */
+    const PRINT_LIMITS = Object.freeze({
+      width_mm: [50, 500, 'Model width'],
+      relief_mm: [1, 60, 'Relief height'],
+      base_mm: [1, 20, 'Base thickness'],
+    });
+    const PRINT_DETAIL = Object.freeze({ full: 1, half: 0.5, quarter: 0.25, preview: 256 });
+
+    function printPlan(options = {}) {
+      const values = {};
+      for (const [key, [low, high, name]] of Object.entries(PRINT_LIMITS)) {
+        const number = Number(options[key]);
+        if (options[key] === '' || options[key] == null || !Number.isFinite(number)) {
+          return { error: `${name} must be a number of millimetres` };
+        }
+        if (number < low || number > high) return { error: `${name} must be between ${low} and ${high} mm` };
+        values[key] = number;
+      }
+      const round1 = value => Math.round(value * 10) / 10;
+      // A saved world is always a 2:1 sheet; the grid, when the library knows
+      // it, also says how many samples and triangles the file will hold.
+      const [w, h] = (options.grid || []).map(Number);
+      const known = w >= 2 && h >= 2;
+      const plan = {
+        size_mm: [round1(values.width_mm), round1(values.width_mm * (known ? h / w : 0.5)),
+          round1(values.base_mm + values.relief_mm)],
+        samples: null, triangles: null, bytes: null, within_limit: true, exaggeration: null,
+      };
+      if (known) {
+        const share = PRINT_DETAIL[options.detail] ?? PRINT_DETAIL.half;
+        const columns = Math.max(2, Math.min(w, share > 1 ? share : Math.max(2, Math.round(w * share))));
+        const rows = Math.max(2, Math.min(h, Math.round(columns * h / w)));
+        plan.samples = [columns, rows];
+        plan.triangles = 2 * (columns - 1) * (rows - 1) + 3 * (2 * (columns + rows) - 4);
+        plan.bytes = 84 + 50 * plan.triangles;
+        plan.within_limit = plan.triangles <= 2200000;
+      }
+      const high = Number(options.highest);
+      if (Number.isFinite(high) && high > 0) {
+        const low = options.sea === 'floor' ? Math.min(0, Number(options.deepest) || 0) : 0;
+        const radius = Number(options.radiusKm) || 6371;
+        const trueMmPerM = values.width_mm / (2 * Math.PI * radius * 1000);
+        plan.exaggeration = Math.round(values.relief_mm / (Math.max(high - low, 1e-6) * trueMmPerM));
+      }
+      return plan;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -64,8 +112,17 @@
           downloadMapProvenance);
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
+        listen(node('btn-dl-kml'), 'click', exportKml);
         listen(node('btn-dl-stl'), 'click', event => exportTerrainMesh(event, 'stl'));
         listen(node('btn-dl-obj'), 'click', event => exportTerrainMesh(event, 'obj'));
+        listen(node('btn-dl-print-stl'), 'click', showPrintSetup);
+        for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea', 'print-stl-detail']) {
+          listen(node(id), 'input', renderPrintPlan);
+          listen(node(id), 'change', renderPrintPlan);
+        }
+        listen(node('btn-print-stl-export'), 'click', startPrintDownload);
+        listen(node('btn-print-stl-close'), 'click', closePrintSetup);
+        listen(node('btn-print-stl-cancel'), 'click', closePrintSetup);
         listen(node('btn-dl-atlas-pdf-quick'), 'click', exportPdfAtlasQuick);
         listen(node('btn-dl-atlas-pdf'), 'click', exportPdfAtlas);
         listen(node('atlas-pdf-page'), 'change', loadPdfPlan);
@@ -320,6 +377,85 @@
           if (kind === 'stl') openExternal(`/api/worlds/${worldId}/export/stl`, '_blank');
           else openExternal(`/api/worlds/${worldId}/export/obj`, '_blank');
         }
+      }
+
+      function printOptions() {
+        const world = state.activeWorldData || {};
+        const planet = world.summary?.planet || {};
+        const resolution = world.resolution || {};
+        return {
+          grid: [resolution.width, resolution.height],
+          radiusKm: world.planet_radius_km || planet.radius_km,
+          highest: planet.highest_point_m, deepest: planet.deepest_point_m,
+          width_mm: node('print-stl-width')?.value ?? '',
+          relief_mm: node('print-stl-relief')?.value ?? '',
+          base_mm: node('print-stl-base')?.value ?? '',
+          sea: node('print-stl-sea')?.value || 'flat',
+          detail: node('print-stl-detail')?.value || 'half',
+        };
+      }
+
+      function renderPrintPlan() {
+        const plan = printPlan(printOptions());
+        const summary = node('print-stl-plan');
+        const button = node('btn-print-stl-export');
+        const ok = !plan.error && plan.within_limit;
+        if (summary) {
+          summary.textContent = plan.error
+            ? plan.error
+            : !plan.within_limit
+              ? `${plan.triangles.toLocaleString('en-US')} triangles is more than a printer file may hold here. Choose a lower detail.`
+              : `About ${plan.size_mm.join(' × ')} mm`
+                + (plan.samples ? ` · ${plan.samples.join(' × ')} samples · `
+                  + `${plan.triangles.toLocaleString('en-US')} triangles · ${formatBytes(plan.bytes)}` : '')
+                + '.'
+                + (plan.exaggeration ? ` Heights are exaggerated about ${plan.exaggeration.toLocaleString('en-US')}× so the relief can be felt.` : '');
+          summary.classList?.toggle('is-error', !ok);
+        }
+        if (button) button.disabled = !ok;
+        return plan;
+      }
+
+      function showPrintSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld('A printable terrain needs a saved world',
+          'Open or generate a committed world before exporting terrain.');
+        if (!worldId) return null;
+        const modal = node('print-stl-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        return renderPrintPlan();
+      }
+
+      function closePrintSetup() {
+        node('print-stl-modal')?.classList?.add('hidden');
+      }
+
+      function startPrintDownload(event) {
+        event?.preventDefault?.();
+        const modal = node('print-stl-modal');
+        const worldId = modal?.dataset?.worldId || state.activeWorldId;
+        const plan = renderPrintPlan();
+        if (!worldId || plan.error || !plan.within_limit) return false;
+        const options = printOptions();
+        const query = ['width_mm', 'relief_mm', 'base_mm', 'sea', 'detail']
+          .map(key => `${key}=${encodeURIComponent(options[key])}`).join('&');
+        openExternal(`/api/worlds/${worldId}/export/stl?print=solid&${query}`, '_blank');
+        announce('completed', 'Printable terrain requested',
+          `A closed solid of about ${plan.size_mm.join(' × ')} mm`
+            + (plan.exaggeration ? `, heights exaggerated about ${plan.exaggeration.toLocaleString('en-US')}×.` : '.'));
+        closePrintSetup();
+        return true;
+      }
+
+      function exportKml(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(
+          'KML export needs a saved world',
+          'Open or generate a committed world before exporting it.');
+        if (worldId) openExternal(`/api/worlds/${worldId}/export/kml`, '_blank');
       }
 
       function exportGeoJson(event) {
@@ -633,6 +769,10 @@
         downloadMapProvenance,
         exportSvg,
         exportGeoJson,
+        exportKml,
+        showPrintSetup,
+        renderPrintPlan,
+        startPrintDownload,
         exportPdfAtlas,
         exportPdfAtlasQuick,
         loadPdfPlan,
@@ -647,5 +787,5 @@
       return controller;
     }
 
-    return { create };
+    return { create, printPlan, PRINT_LIMITS };
   }));

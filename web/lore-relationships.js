@@ -25,8 +25,11 @@
     return (!row[1]||row[1].includes(source))&&(!row[2]||row[2].includes(target));
   }
   function create({document:doc}){
-    let key='',draft={type:'related_to',target:'',query:'',batch:''},review=null;
-    function clear(){key='';review=null;draft={type:'related_to',target:'',query:'',batch:''};}
+    let key='',draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''},review=null,describing='';
+    function clear(){key='';review=null;describing='';draft={type:'related_to',target:'',query:'',batch:'',since:'',until:'',note:''};}
+    /* Optional words on a link, mirroring DETAILS in world/lore_relationships.py. */
+    const WORDS=[['since','Since',60],['until','Until',60],['note','Note',500]];
+    const wording=link=>[link.since&&`since ${link.since}`,link.until&&`until ${link.until}`].filter(Boolean).join(', ');
     function accept(value){review=value;}
     function mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh}){
       if(!record.report.selected.includes(page.id)||(page.entity_type||'note')==='note')return;
@@ -47,11 +50,23 @@
       panel.append(button('Refresh relationship targets',refresh));
       for(const warning of graph.warnings)panel.append(el('p',`${warning.batch_id}: ${warning.message}`,{role:'status'}));
       for(const link of own){const a=link.source,b=link.target,other=a.batch_id===record.report.id&&a.id===page.id?b:a;const row=el('article',null);
-        row.append(el('p',`${a.name} (record ${a.id}) — ${kinds[link.type].toLowerCase()} → ${b.name} (record ${b.id})`));
+        row.append(el('p',`${a.name} (record ${a.id}) — ${kinds[link.type].toLowerCase()} → ${b.name} (record ${b.id})${wording(link)?` · ${wording(link)}`:''}`));
+        if(link.note)row.append(el('p',link.note,{class:'lore-relationship-note'}));
         if(a.batch_id!==b.batch_id)row.append(el('p',`Source batch: ${a.batch_title} (${a.batch_id}). Target batch: ${b.batch_title} (${b.batch_id}).`));
         for(const endpoint of [a,b])if(endpoint.status!=='active')row.append(el('p',`${endpoint.name}: ${endpoint.status}. Restore the original batch from Import history or a world backup to reconnect this identity.`,{role:'status'}));
         row.append(button('Open related record '+other.id+': '+other.name,()=>open(other),!['active','trashed'].includes(other.status)));
-        if(link.owner===record.report.id&&!record.trash)row.append(button('Remove relationship '+a.id+' → '+b.id+' ('+kinds[link.type]+')',()=>change('remove',link.id)));
+        if(link.owner===record.report.id&&!record.trash){
+          row.append(button('Remove relationship '+a.id+' → '+b.id+' ('+kinds[link.type]+')',()=>change('remove',link.id)));
+          if(describing===link.id){
+            const form=el('div',null,{class:'lore-relationship-words'}),inputs={};
+            for(const[name,label,limit]of WORDS){const field=el('label',label+' ');const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`${label} of this relationship`});input.value=link[name]||'';input.disabled=disabled;field.append(input);form.append(field);inputs[name]=input;}
+            form.append(button('Save dates and note',()=>{describing='';change('describe',link.id,Object.fromEntries(WORDS.map(([name])=>[name,inputs[name].value])));}),
+              button('Cancel',()=>{describing='';const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);}));
+            row.append(form);
+          } else {
+            row.append(button('Dates and note for '+a.id+' → '+b.id,()=>{describing=link.id;const sibling=panel.nextSibling;panel.remove();mount(host,{page,record,disabled,feedback,preview,save,change,open,refresh});if(sibling)host.insertBefore(host.lastElementChild,sibling);host.querySelector('.lore-relationship-words input')?.focus();}));
+          }
+        }
         else if(link.owner!==record.report.id)row.append(el('p','This incoming link is owned by its source batch. Open the source record to remove it or use its Undo/Redo history.'));
         panel.append(row);
       }
@@ -68,9 +83,15 @@
       const searchLabel=el('label','Find relationship target '),search=el('input',null,{type:'search','aria-label':'Find relationship target',placeholder:'Name or alias in this batch'});search.value=draft.query;search.disabled=disabled;searchLabel.append(search);panel.append(searchLabel);
       const targetLabel=el('label','Relationship target '),target=el('select',null,{'aria-label':'Relationship target'});target.disabled=disabled;targetLabel.append(target);panel.append(targetLabel);
       const status=el('p','',{role:'status'}),previewArea=el('div',null,{'aria-live':'polite','data-relationship-review':''});panel.append(status);
-      const reviewButton=button('Review relationship',()=>preview(page.id,draft.target,draft.type,draft.batch),!draft.target);panel.append(reviewButton,previewArea);
+      // When it began and ended, in the world's own dating, and a note: all optional.
+      const words=el('div',null,{class:'lore-relationship-words'});
+      for(const[name,label,limit]of WORDS){const field=el('label',`${label} (optional) `);const input=el(name==='note'?'textarea':'input',null,{maxlength:String(limit),'aria-label':`Relationship ${label.toLowerCase()}`,placeholder:name==='note'?'':'Year 312, the Long Winter…'});input.value=draft[name];input.disabled=disabled;input.addEventListener('input',()=>{draft[name]=input.value;review=null;drawReview();});field.append(input);words.append(field);}
+      panel.append(words);
+      const reviewButton=button('Review relationship',()=>preview(page.id,draft.target,draft.type,draft.batch,{since:draft.since,until:draft.until,note:draft.note}),!draft.target);panel.append(reviewButton,previewArea);
       function drawReview(){previewArea.replaceChildren();if(!review)return;
-        previewArea.append(el('p',`Review: ${review.source.name} (${review.source.type}, record ${review.source.id}) — ${review.label.toLowerCase()} → ${review.target.name} (${review.target.type}, record ${review.target.id})${review.target.batch_id?' in '+review.target.batch_title+' ('+review.target.batch_id+')':''}. No link has been saved by this review.`));
+        const reviewed=wording(review.details||{});
+        previewArea.append(el('p',`Review: ${review.source.name} (${review.source.type}, record ${review.source.id}) — ${review.label.toLowerCase()} → ${review.target.name} (${review.target.type}, record ${review.target.id})${review.target.batch_id?' in '+review.target.batch_title+' ('+review.target.batch_id+')':''}${reviewed?`, ${reviewed}`:''}. No link has been saved by this review.`));
+        if(review.details?.note)previewArea.append(el('p',`Note: ${review.details.note}`));
         previewArea.append(button('Save reviewed relationship',()=>save(review)),button('Cancel relationship review',()=>{review=null;drawReview();}));
       }
       function options(){const query=draft.query.trim().toLocaleLowerCase(),matches=records.filter(p=>(draft.batch!==record.report.id||p.id!==page.id)&&supports(page.entity_type,p.entity_type,draft.type)&&[p.title,...p.aliases].some(name=>name.toLocaleLowerCase().includes(query)));

@@ -35,6 +35,75 @@
     return rows.map(row => row.map(csvField).join(',')).join('\r\n') + '\r\n';
   }
 
+  function xmlText(value) {
+    return String(value ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function arcKm(a, b, radiusKm) {
+    const rad = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * rad;
+    const dLon = (b[0] - a[0]) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * radiusKm * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  /* The route as GPX 1.1: the solved path as a track, and the start, the
+     end and each journal entry as waypoints, so a campaign or hiking tool
+     can replay it. A land route carries its heights, read from the
+     route's own elevation profile by the share of the way travelled; a
+     ship's track is at sea level and carries none. */
+  function journeyGpx(result, radiusKm = 6371) {
+    const coordinates = (result?.route?.coordinates || [])
+      .filter(point => Array.isArray(point) && Number.isFinite(point[0]) && Number.isFinite(point[1]));
+    if (coordinates.length < 2) return null;
+    const radius = Number(radiusKm) > 0 ? Number(radiusKm) : 6371;
+    const along = [0];
+    for (let index = 1; index < coordinates.length; index += 1) {
+      along.push(along[index - 1] + arcKm(coordinates[index - 1], coordinates[index], radius));
+    }
+    const total = along[along.length - 1] || 1;
+    const samples = result.mode === 'ship' ? [] : (result.elevation_profile?.samples || [])
+      .filter(row => Number.isFinite(row.distance_km) && Number.isFinite(row.elevation_m));
+    const profileTotal = samples.length ? samples[samples.length - 1].distance_km || 1 : 1;
+    function height(share) {
+      if (!samples.length) return null;
+      const target = share * profileTotal;
+      let index = samples.findIndex(row => row.distance_km >= target);
+      if (index <= 0) return samples[Math.max(0, index)].elevation_m;
+      const a = samples[index - 1];
+      const b = samples[index];
+      const t = (target - a.distance_km) / Math.max(1e-9, b.distance_km - a.distance_km);
+      return a.elevation_m + (b.elevation_m - a.elevation_m) * t;
+    }
+    const point = (tag, lon, lat, inner) => `  <${tag} lat="${Number(lat).toFixed(5)}" lon="${Number(lon).toFixed(5)}">${inner}</${tag}>\n`;
+    const title = `${result.start?.name || 'Start'} → ${result.end?.name || 'End'}`;
+    const summary = [result.mode_label, result.season_label, result.profile_label || 'Balanced'].filter(Boolean).join(' · ');
+    const note = `${summary}; ${result.distance_km} km in ${result.travel_days} days. Coordinates are this world's own `
+      + `degrees; its radius is ${Math.round(radius).toLocaleString('en-US')} km, so a tool that assumes Earth `
+      + 'measures distances off by the ratio of the two radii.';
+    const first = coordinates[0];
+    const last = coordinates[coordinates.length - 1];
+    let body = point('wpt', first[0], first[1], `<name>${xmlText(result.start?.name || 'Start')}</name><type>start</type>`);
+    for (const row of result.journal || []) {
+      if (!Number.isFinite(row.lat) || !Number.isFinite(row.lon)) continue;
+      body += point('wpt', row.lon, row.lat,
+        `<name>${xmlText(row.title)}</name><desc>${xmlText(row.text)}</desc><type>${xmlText(row.ground || 'journal')}</type>`);
+    }
+    body += point('wpt', last[0], last[1], `<name>${xmlText(result.end?.name || 'End')}</name><type>end</type>`);
+    const track = coordinates.map((coordinate, index) => {
+      const ele = height(along[index] / total);
+      return `    <trkpt lat="${coordinate[1].toFixed(5)}" lon="${coordinate[0].toFixed(5)}">`
+        + (ele === null ? '' : `<ele>${Math.round(ele)}</ele>`) + '</trkpt>\n';
+    }).join('');
+    return '<?xml version="1.0" encoding="UTF-8"?>\n'
+      + '<gpx version="1.1" creator="CartoVox" xmlns="http://www.topografix.com/GPX/1/1">\n'
+      + `  <metadata><name>${xmlText(title)}</name><desc>${xmlText(note)}</desc></metadata>\n`
+      + body
+      + `  <trk><name>${xmlText(title)}</name><type>${xmlText(result.mode_label || result.mode || '')}</type>\n`
+      + `   <trkseg>\n${track}   </trkseg>\n  </trk>\n</gpx>\n`;
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const win = context.window || (typeof window !== 'undefined' ? window : null);
@@ -640,14 +709,17 @@
         button.classList.toggle('active', Number(button.dataset.travelChoice) === index));
     }
 
-    function downloadJourney() {
+    function downloadJourney(kind = 'csv') {
       const result = state.travelResult;
       if (!result?.journal?.length || !win?.URL?.createObjectURL) return;
-      const url = win.URL.createObjectURL(new win.Blob([journeyCsv(result)], { type: 'text/csv' }));
+      const radius = state.activeWorldData?.planet_radius_km || state.activeWorldData?.summary?.planet?.radius_km;
+      const text = kind === 'gpx' ? journeyGpx(result, radius) : journeyCsv(result);
+      if (!text) return;
+      const url = win.URL.createObjectURL(new win.Blob([text], { type: kind === 'gpx' ? 'application/gpx+xml' : 'text/csv' }));
       const link = doc.createElement('a');
       const slug = value => String(value || '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
       link.href = url;
-      link.download = `journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.csv`;
+      link.download = `journey-${slug(result.start?.name) || 'start'}-to-${slug(result.end?.name) || 'end'}.${kind}`;
       doc.body.append(link); link.click(); link.remove();
       win.setTimeout?.(() => win.URL.revokeObjectURL(url), 1000);
     }
@@ -686,7 +758,10 @@
           <ol class="travel-journal-days">${journal.map(row => `<li class="travel-journal-day" ${Number.isFinite(row.lat) ? `data-travel-journal-lat="${Number(row.lat)}" data-travel-journal-lon="${Number(row.lon)}"` : ''}>
             <strong>${escapeHtml(row.title)}</strong><span>${escapeHtml(row.text)}</span></li>`).join('')}</ol>
           <p class="travel-journal-note">Written from the cells the route crosses: ground, climbs, fords, borders, roads, water and settlements passed. Rephrase it in the world's own voice.</p>
-          <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-csv>Download the journey (CSV)</button>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-csv>Download the journey (CSV)</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-travel-journal-gpx>Download the route (GPX)</button>
+          </div>
         </div>` : '';
       const stopHtml = stops.length ? stops.map(row =>
         `<span class="travel-chip">${escapeHtml(row.name)}${row.port ? ' · port' : ''}</span>`).join('')
@@ -800,7 +875,8 @@
       solve: () => solveTravelRoute(),
       saveCampaign: () => context.saveToCampaign(),
       results: event => {
-        if (event.target.closest('[data-travel-journal-csv]')) { downloadJourney(); return; }
+        if (event.target.closest('[data-travel-journal-csv]')) { downloadJourney('csv'); return; }
+        if (event.target.closest('[data-travel-journal-gpx]')) { downloadJourney('gpx'); return; }
         const button = event.target.closest('[data-travel-choice]');
         if (button) showTravelRouteChoice(Number(button.dataset.travelChoice));
       },
@@ -898,5 +974,5 @@
     return controller;
   }
 
-  return { create, journeyCsv };
+  return { create, journeyCsv, journeyGpx };
 }));

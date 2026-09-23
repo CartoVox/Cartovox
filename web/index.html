@@ -3711,8 +3711,10 @@
                       <a href="#" id="btn-dl-health">Simulation health &amp; repair outcomes (JSON)</a>
                       <a href="#" id="btn-dl-svg">Scalable vector (SVG)</a>
                       <a href="#" id="btn-dl-geojson">Coastlines + GIS features (GeoJSON)</a>
+                      <a href="#" id="btn-dl-kml">Named places for globe tools (KML)</a>
                       <a href="#" id="btn-dl-stl">Terrain surface (STL)</a>
                       <a href="#" id="btn-dl-obj">Terrain surface (OBJ)</a>
+                      <a href="#" id="btn-dl-print-stl">Printable terrain, solid (STL)…</a>
                       <a href="#" id="btn-dl-atlas-pdf-quick">Bound atlas — quick A4 with labels (PDF)</a>
                       <a href="#" id="btn-dl-atlas-pdf">Set up bound atlas (PDF)…</a>
                       <a href="#" id="btn-dl-vector-zip">Vector bundle (.zip)</a>
@@ -4258,6 +4260,10 @@
               Overrides are kept while you move between Create screens.
             </span>
           </div>
+          <div class="settings-history">
+            <button type="button" id="btn-settings-undo" class="btn btn-ghost btn-sm" disabled>Undo</button>
+            <button type="button" id="btn-settings-redo" class="btn btn-ghost btn-sm" disabled>Redo</button>
+          </div>
           <button type="button" class="text-btn" data-open-manual>Manual</button>
         </div>
         <!-- Two panels share this workspace: the map review that an import
@@ -4717,6 +4723,7 @@
                       <div class="manuscript-scene-figures btn-row">
                         <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="Join the chapter's scene places in order on the relief map, and insert it at the cursor">Journey figure</button>
                         <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked, inserted at the cursor">Calendar strip</button>
+                        <button type="button" id="manuscript-figure-weather" class="btn btn-ghost btn-sm" title="Each scene's weather at its place and day, as a table inserted at the cursor">Weather table</button>
                       </div>
                       <ol id="manuscript-scenes-list"></ol>
                       <div id="manuscript-scene-form" class="manuscript-scene-form hidden">
@@ -5214,6 +5221,54 @@
           <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled>
             Download PDF
           </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="print-stl-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="print-stl-title">
+      <div class="modal-content atlas-pdf-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Map deliverable</span>
+            <h2 id="print-stl-title">Print the terrain</h2>
+          </div>
+          <button type="button" id="btn-print-stl-close" class="close-modal"
+                  aria-label="Close print setup">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <p class="side-note">A closed solid for a 3D printer, in millimetres: the relief on a flat
+            base with walls, so a slicer can print it as it is. The plain terrain surfaces above
+            stay in metres for GIS and 3D tools.</p>
+          <div class="atlas-pdf-fields">
+            <label><span>Width, mm</span>
+              <input id="print-stl-width" type="number" min="50" max="500" step="10" value="200"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Relief height, mm</span>
+              <input id="print-stl-relief" type="number" min="1" max="60" step="1" value="12"
+                     aria-describedby="print-stl-plan"></label>
+            <label><span>Base, mm</span>
+              <input id="print-stl-base" type="number" min="1" max="20" step="0.5" value="3"></label>
+            <label><span>Sea</span>
+              <select id="print-stl-sea">
+                <option value="flat" selected>Flat: the continents stand on the sea</option>
+                <option value="floor">Sea floor: carve the ocean basins</option>
+              </select>
+            </label>
+            <label><span>Detail</span>
+              <select id="print-stl-detail">
+                <option value="preview">Preview (256 across)</option>
+                <option value="quarter">Quarter of the grid</option>
+                <option value="half" selected>Half of the grid</option>
+                <option value="full">Every cell</option>
+              </select>
+            </label>
+          </div>
+          <p id="print-stl-plan" class="atlas-pdf-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-print-stl-cancel" class="btn btn-ghost">Close</button>
+          <button type="button" id="btn-print-stl-export" class="btn btn-primary">Download STL</button>
         </div>
       </div>
     </div>
@@ -6285,6 +6340,7 @@
        so they pan and zoom with it; they only read the transform back. -->
   <script src="map-extras.js" defer></script>
   <script src="map-hover-reading.js" defer></script>
+  <script src="map-scale.js" defer></script>
   <script src="map-dock.js" defer></script>
   <script src="world-workspace.js" defer></script>
   <script src="create-workspace.js" defer></script>

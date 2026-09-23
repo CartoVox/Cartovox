@@ -25,6 +25,32 @@ TYPES = {
 MAX_LINKS = 500
 MAX_BYTES = 512 * 1024
 HISTORY = 20
+#: Optional words on a link: when it began and ended, in the world's own
+#: dating ("Year 312", "the Long Winter"), and a note. Never part of its
+#: identity, so the same two records and kind stay one relationship.
+DETAILS = {'since': 60, 'until': 60, 'note': 500}
+
+
+def details(values):
+    """Checked details: trimmed, empty ones dropped, over-long refused by name."""
+    if values is None:
+        return {}
+    if not isinstance(values, dict) or set(values) - set(DETAILS):
+        raise ValueError('Relationship details are since, until and a note')
+    out = {}
+    for key, limit in DETAILS.items():
+        value = values.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str):
+            raise ValueError('Relationship details must be text')
+        value = ' '.join(''.join(ch if ch.isprintable() else ' ' for ch in value).split()) if key != 'note' \
+            else ''.join(ch for ch in value if ch.isprintable() or ch == '\n').strip()
+        if len(value) > limit:
+            raise ValueError(f"{'A note' if key == 'note' else key.capitalize()} can hold at most {limit} characters")
+        if value:
+            out[key] = value
+    return out
 
 
 def endpoints(report, source, target, kind):
@@ -73,9 +99,11 @@ def read_state(folder, report):
         for link in links:
             base = {'id', 'source', 'target', 'type'}
             external = {'target_batch', 'target_name', 'target_type', 'target_batch_title'}
-            if not isinstance(link, dict) or set(link) not in (base, base|external): raise ValueError('Invalid relationship')
+            if not isinstance(link, dict) or set(link) - set(DETAILS) not in (base, base|external): raise ValueError('Invalid relationship')
+            if details({key: link[key] for key in DETAILS if key in link}) != {key: link[key] for key in DETAILS if key in link}:
+                raise ValueError('Invalid relationship details')
             foreign = link.get('target_batch')
-            if set(link) == base|external and foreign is None: raise ValueError('Invalid relationship target batch')
+            if set(link) - set(DETAILS) == base|external and foreign is None: raise ValueError('Invalid relationship target batch')
             if foreign is not None:
                 if data['version'] != 2 or not isinstance(foreign,str) or not re.fullmatch(r'lore-[a-f0-9]{32}',foreign) or foreign == report['id']:
                     raise ValueError('Invalid relationship target batch')
@@ -93,56 +121,63 @@ def read_state(folder, report):
 
 def export_records(report, state):
     prefix = 'imported_'+report['id']+'_'
-    return [dict(id=report['id']+'_'+link['id'], source=prefix+link['source'], target='imported_'+link.get('target_batch',report['id'])+'_'+link['target'], type=link['type']) for link in state['links']]
+    return [dict(id=report['id']+'_'+link['id'], source=prefix+link['source'], target='imported_'+link.get('target_batch',report['id'])+'_'+link['target'], type=link['type'],
+                 **{key: link[key] for key in DETAILS if key in link}) for link in state['links']]
 
 
-def proposal(report, revision, source, target, kind):
+def proposal(report, revision, source, target, kind, extra=None):
     a, b = endpoints(report, source, target, kind)
-    return dict(token=li.digest(li.encoded([report['id'], revision, source, target, kind])), revision=revision,
+    extra = details(extra)
+    identity = [report['id'], revision, source, target, kind] + ([extra] if extra else [])
+    return dict(token=li.digest(li.encoded(identity)), revision=revision,
                 source=dict(id=source, name=a['title'], type=a['entity_type']),
-                target=dict(id=target, name=b['title'], type=b['entity_type']), type=kind, label=TYPES[kind][0])
+                target=dict(id=target, name=b['title'], type=b['entity_type']), type=kind, label=TYPES[kind][0],
+                details=extra)
 
 
-def reviewed_proposal(root, report, revision, source, target, kind, target_batch=None, target_revision=None):
+def reviewed_proposal(root, report, revision, source, target, kind, target_batch=None, target_revision=None, extra=None):
     if target_batch is None or target_batch == report['id']:
-        return proposal(report,revision,source,target,kind)
+        return proposal(report,revision,source,target,kind,extra)
     folder = li.batch_folder(root,target_batch)
     if not folder.is_dir(): raise li.Conflict('Target batch is missing or trashed. Refresh relationship targets before reviewing again.')
     current = li.revision(folder)
     target_report = li.report_at(folder)
     read_state(folder,target_report)
     a,b = external_endpoints(report,target_report,source,target,kind)
+    extra = details(extra)
     # On save, bind the token to the reviewed revision; the caller checks freshness.
     expected = current if target_revision is None else target_revision
-    return dict(token=li.digest(li.encoded([report['id'],revision,source,target_batch,expected,target,kind])),
+    identity = [report['id'],revision,source,target_batch,expected,target,kind] + ([extra] if extra else [])
+    return dict(token=li.digest(li.encoded(identity)),
                 revision=revision,target_revision=expected,
                 source=dict(id=source,name=a['title'],type=a['entity_type']),
                 target=dict(id=target,name=b['title'],type=b['entity_type'],batch_id=target_batch,batch_title=target_report['files'][0]['name']),
-                type=kind,label=TYPES[kind][0],current_target_revision=current)
+                type=kind,label=TYPES[kind][0],current_target_revision=current,details=extra)
 
 
 @synchronized
-def preview(root, identifier, expected, source, target, kind, target_batch=None):
+def preview(root, identifier, expected, source, target, kind, target_batch=None, extra=None):
     folder = li.batch_folder(root, identifier)
     revision = li.revision(folder)
     if revision != expected: raise li.Conflict('This batch changed. Reopen it before reviewing relationships.')
     report = li.report_at(folder)
     read_state(folder, report)
-    return reviewed_proposal(root, report, revision, source, target, kind, target_batch)
+    return reviewed_proposal(root, report, revision, source, target, kind, target_batch, extra=extra)
 
 
 @synchronized
-def change(root, identifier, expected, *, operation='add', source=None, target=None, kind=None, token=None, relationship_id=None, target_batch=None, target_revision=None):
+def change(root, identifier, expected, *, operation='add', source=None, target=None, kind=None, token=None, relationship_id=None, target_batch=None, target_revision=None, extra=None):
     folder = li.batch_folder(root, identifier)
     revision = li.revision(folder); report = li.report_at(folder); state = read_state(folder, report)
     if operation == 'add':
         foreign = target_batch if target_batch != identifier else None
-        reviewed = reviewed_proposal(root,report,expected,source,target,kind,foreign,target_revision)
+        reviewed = reviewed_proposal(root,report,expected,source,target,kind,foreign,target_revision,extra)
         if not isinstance(token, str) or token != reviewed['token']: raise li.Conflict('Review this exact relationship before saving it.')
         link = dict(id=link_id(source,target,kind,foreign),source=source,target=target,type=kind)
         if foreign:
             if not isinstance(target_revision,str): raise li.Conflict('Review the target batch before saving.')
             link.update(target_batch=foreign,target_name=reviewed['target']['name'],target_type=reviewed['target']['type'],target_batch_title=reviewed['target']['batch_title'])
+        link.update(reviewed['details'])
         # A repeated reviewed save after a lost response does not duplicate a link.
         if any(saved['id']==link['id'] for saved in state['links']): return dict(**li.read(root,identifier), already_saved=True)
         if foreign and reviewed['current_target_revision'] != target_revision:
@@ -155,12 +190,19 @@ def change(root, identifier, expected, *, operation='add', source=None, target=N
     elif operation == 'remove':
         if not isinstance(relationship_id,str) or not any(x['id']==relationship_id for x in before): raise ValueError('Choose a saved relationship to remove')
         state['links'] = [x for x in before if x['id'] != relationship_id]
+    elif operation == 'describe':
+        # Dates and a note on a saved link: the link itself, its endpoints and
+        # its kind, cannot change here, so there is nothing to review.
+        if not isinstance(relationship_id,str) or not any(x['id']==relationship_id for x in before): raise ValueError('Choose a saved relationship to describe')
+        words = details(extra)
+        state['links'] = [({**{k: v for k, v in x.items() if k not in DETAILS}, **words} if x['id'] == relationship_id else x) for x in before]
+        if state['links'] == before: return dict(**li.read(root,identifier), already_saved=True)
     elif operation in ('undo', 'redo'):
         if not state[operation]: raise ValueError('No relationship change to '+operation)
         state['redo' if operation=='undo' else 'undo'].append(before)
         state['links'] = state[operation].pop()
     else: raise ValueError('Unknown relationship operation')
-    if operation in ('add','remove'):
+    if operation in ('add','remove','describe'):
         state['undo'] = (state['undo']+[before])[-HISTORY:];state['redo'] = []
     if operation == 'add' and foreign: state['version'] = 2
     path = folder / '.import' / 'relationships.json'
@@ -208,5 +250,6 @@ def relationship_context(root, report, state):
         for link in owned['links']:
             destination=link.get('target_batch',owner)
             if owner != report['id'] and destination != report['id']: continue
-            links.append(dict(id=link['id'],owner=owner,type=link['type'],source=endpoint(owner,link['source']),target=endpoint(destination,link['target'],link)))
+            links.append(dict(id=link['id'],owner=owner,type=link['type'],source=endpoint(owner,link['source']),target=endpoint(destination,link['target'],link),
+                              **{key: link[key] for key in DETAILS if key in link}))
     return dict(batches=list(catalog.values()),links=links,warnings=warnings)

@@ -31,11 +31,14 @@ def _run(script):
         'btn-dl-equal-earth','btn-dl-mollweide','btn-dl-robinson','btn-dl-gott',
         'btn-dl-tectonics','btn-dl-orbit','btn-dl-health','btn-dl-svg',
         'btn-download-map-provenance',
-        'btn-dl-geojson','btn-dl-stl','btn-dl-obj','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
+        'btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
         'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-plan-title',
         'atlas-pdf-plan-summary','atlas-pdf-plan-sheets','atlas-pdf-plan-size',
         'atlas-pdf-plan-density','atlas-pdf-limitations','atlas-pdf-status',
         'btn-atlas-pdf-export','btn-atlas-pdf-close','btn-atlas-pdf-cancel',
+        'btn-dl-print-stl','print-stl-modal','print-stl-width','print-stl-relief','print-stl-base',
+        'print-stl-sea','print-stl-detail','print-stl-plan','btn-print-stl-export','btn-print-stl-close',
+        'btn-print-stl-cancel',
         'btn-dl-vector-zip','btn-dl-scientific-zip',
         'btn-dl-project-backup','btn-import-project','project-backup-file'];
       const nodes=new Map(ids.map(id=>[id,control(id)]));
@@ -70,7 +73,8 @@ def test_init_is_idempotent_and_dispose_removes_all_listeners():
         importDisabled:importButton.disabled,importLabel:importButton.textContent}));
     """)
     assert result == {
-        "before": 27, "after": 0, "calls": [["catalog"]],
+        # 27, then KML (1) and the print setup (1 + 5 fields x 2 + 3 buttons).
+        "before": 42, "after": 0, "calls": [["catalog"]],
         "initialized": False, "importDisabled": False,
         "importLabel": "Import project backup",
     }
@@ -310,17 +314,49 @@ def test_terrain_export_controls_use_the_active_world_and_require_one():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();
       const event={preventDefault(){}};
-      for (const id of ['btn-dl-geojson','btn-dl-stl','btn-dl-obj']) {
+      for (const id of ['btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       state.activeWorldId=null;
-      for (const id of ['btn-dl-stl','btn-dl-obj']) {
+      for (const id of ['btn-dl-kml','btn-dl-stl','btn-dl-obj']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       process.stdout.write(JSON.stringify(calls.filter(row=>row[0]==='open')));
     """)
     assert result == [
         ["open", "/api/worlds/world-a/export/geojson", "_blank"],
+        ["open", "/api/worlds/world-a/export/kml", "_blank"],
         ["open", "/api/worlds/world-a/export/stl", "_blank"],
         ["open", "/api/worlds/world-a/export/obj", "_blank"],
     ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_print_setup_asks_the_route_for_the_solid_it_describes():
+    result = _run("""
+      state.activeWorldData={resolution:{width:720,height:360},planet_radius_km:6100,
+        summary:{planet:{highest_point_m:7230,deepest_point_m:-11420}}};
+      const controller=exportsModule.create(base);controller.init();
+      const set=(id,value)=>{nodes.get(id).value=value;};
+      set('print-stl-width','150');set('print-stl-relief','10');set('print-stl-base','2');
+      set('print-stl-sea','floor');set('print-stl-detail','quarter');
+      const event={preventDefault(){}};
+      [...nodes.get('btn-dl-print-stl').listeners.get('click')][0](event);
+      const shown=!nodes.get('print-stl-modal').classes.has('hidden');
+      const plan=nodes.get('print-stl-plan').textContent;
+      set('print-stl-width','9');
+      [...nodes.get('print-stl-width').listeners.get('input')][0]();
+      const refused=[nodes.get('print-stl-plan').textContent,nodes.get('btn-print-stl-export').disabled];
+      set('print-stl-width','150');
+      [...nodes.get('btn-print-stl-export').listeners.get('click')][0](event);
+      process.stdout.write(JSON.stringify({shown,plan,refused,
+        hidden:nodes.get('print-stl-modal').classes.has('hidden'),
+        opened:calls.filter(row=>row[0]==='open')}));
+    """)
+    assert result["shown"] is True
+    assert result["plan"].startswith("About 150 × 75 × 12 mm · 180 × 90 samples · ")
+    assert "exaggerated about" in result["plan"]
+    assert result["refused"] == ["Model width must be between 50 and 500 mm", True]
+    assert result["hidden"] is True
+    assert result["opened"] == [["open", "/api/worlds/world-a/export/stl?print=solid&width_mm=150"
+                                 "&relief_mm=10&base_mm=2&sea=floor&detail=quarter", "_blank"]]

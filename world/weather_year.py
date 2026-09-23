@@ -646,6 +646,11 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
 # The index
 # ---------------------------------------------------------------------------
 
+def _frame_divisor() -> int:
+    from .climate import SEASONAL_FRAME_DIVISOR
+    return int(SEASONAL_FRAME_DIVISOR)
+
+
 def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
     """Everything the player needs to scrub and play the year."""
     count = normalise_steps(steps)
@@ -702,5 +707,7 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         "note": ("A year read from this world's solved climate. Steps "
                  "between the solved seasons blend two real moments; "
                  "nothing here was simulated anew, and nothing here is "
-                 "a forecast."),
+                 f"a forecast. Frames are {int(width)} × {int(height)} cells, "
+                 f"{_frame_divisor()}× coarser than the saved grid each way; "
+                 "the cell inspector reads the full grid."),
     }

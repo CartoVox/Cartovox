@@ -119,3 +119,40 @@ def test_the_browser_offers_exactly_the_server_kinds():
     browser={key:(label,None if sources is None else set(sources),None if targets is None else set(targets))
              for key,(label,sources,targets) in json.loads(out).items()}
     assert browser==lr.TYPES
+
+
+def test_a_link_carries_dates_and_a_note_that_are_reviewed_saved_and_exported(tmp_path):
+    saved=batch(tmp_path);identifier=saved['report']['id']
+    words={'since':'  Year 312 ','until':'the Long Winter','note':'Sworn at the harbour.\nBroken by the flood.'}
+    review=lr.preview(tmp_path,identifier,saved['revision'],'1','2','member_of',extra=words)
+    assert review['details']=={'since':'Year 312','until':'the Long Winter','note':'Sworn at the harbour.\nBroken by the flood.'}
+    plain=lr.preview(tmp_path,identifier,saved['revision'],'1','2','member_of')
+    assert plain['details']=={} and plain['token']!=review['token']
+    # The review binds the words: saving other words with this token is refused.
+    with pytest.raises(li.Conflict):
+        lr.change(tmp_path,identifier,saved['revision'],source='1',target='2',kind='member_of',token=review['token'],extra={'since':'Year 1'})
+    result=lr.change(tmp_path,identifier,saved['revision'],source='1',target='2',kind='member_of',token=review['token'],extra=words)
+    link=result['relationships']['links'][0]
+    assert link['since']=='Year 312' and link['until']=='the Long Winter' and link['id']==plain_id(link)
+    assert result['relationship_records'][0]['since']=='Year 312' and result['relationship_records'][0]['note'].startswith('Sworn')
+    assert result['relationship_context']['links'][0]['until']=='the Long Winter'
+    # Describing a saved link changes only its words, and Undo takes it back.
+    described=lr.change(tmp_path,identifier,result['revision'],operation='describe',relationship_id=link['id'],extra={'since':'Year 313'})
+    again=described['relationships']['links'][0]
+    assert again['since']=='Year 313' and 'until' not in again and 'note' not in again and again['id']==link['id']
+    undone=lr.change(tmp_path,identifier,described['revision'],operation='undo')
+    assert undone['relationships']['links'][0]['until']=='the Long Winter'
+    # And it all survives a reload through the validating reader.
+    assert li.read(tmp_path,identifier)['relationships']['links'][0]['since']=='Year 312'
+
+
+def plain_id(link):
+    return lr.link_id(link['source'],link['target'],link['type'])
+
+
+@pytest.mark.parametrize('words,message',[({'since':'x'*61},'at most 60'),({'note':'y'*501},'at most 500'),
+                                          ({'when':'now'},'since, until and a note'),({'since':7},'must be text')])
+def test_relationship_words_are_bounded_and_named(tmp_path,words,message):
+    saved=batch(tmp_path)
+    with pytest.raises(ValueError,match=message):
+        lr.preview(tmp_path,saved['report']['id'],saved['revision'],'1','2','member_of',extra=words)

@@ -649,35 +649,174 @@ def terrain_mesh(elevation, width=None, detail='full'):
     return vertices, np.asarray(faces, dtype=int)
 
 
+#: A printable solid: the world's relief on a base, sized in millimetres.
+#: Bounds are what a desktop printer and slicer can take, not taste.
+PRINT_LIMITS = {
+    'width_mm': (50.0, 500.0),
+    'relief_mm': (1.0, 60.0),
+    'base_mm': (1.0, 20.0),
+}
+PRINT_DEFAULTS = {'width_mm': 200.0, 'relief_mm': 12.0, 'base_mm': 3.0, 'sea': 'flat'}
+PRINT_SEAS = ('flat', 'floor')
+
+
+def print_settings(values=None):
+    """Checked print settings; a value out of range is refused by name."""
+    values = dict(values or {})
+    out = dict(PRINT_DEFAULTS)
+    names = {'width_mm': 'Model width', 'relief_mm': 'Relief height', 'base_mm': 'Base thickness'}
+    for key, (low, high) in PRINT_LIMITS.items():
+        if values.get(key) in (None, ''):
+            continue
+        try:
+            number = float(values[key])
+        except (TypeError, ValueError):
+            raise ValueError(f'{names[key]} must be a number of millimetres') from None
+        if not np.isfinite(number) or not low <= number <= high:
+            raise ValueError(f'{names[key]} must be between {low:g} and {high:g} mm')
+        out[key] = number
+    sea = values.get('sea') or out['sea']
+    if sea not in PRINT_SEAS:
+        raise ValueError('Choose a flat sea or the sea floor')
+    out['sea'] = sea
+    return out
+
+
+def _sample(elevation, detail):
+    h, w = elevation.shape
+    width = mesh_sample_width(elevation, detail)
+    cols = np.unique(np.linspace(0, w-1, min(w, width)).round().astype(int))
+    rows = np.unique(np.linspace(0, h-1, min(h, max(2, round(width*h/w)))).round().astype(int))
+    return rows, cols
+
+
+def _grid_faces(nh, nw):
+    """Two upward triangles per quad of an nh x nw vertex grid, row 0 north."""
+    a = (np.arange(nh - 1)[:, None] * nw + np.arange(nw - 1)[None, :]).ravel()
+    return np.concatenate([np.column_stack((a, a + nw, a + 1)),
+                           np.column_stack((a + 1, a + nw, a + nw + 1))])
+
+
+def print_mesh(elevation, land=None, radius_km=6371.0, detail='half', settings=None):
+    """A closed, outward-facing solid of the terrain for 3D printing.
+
+    The top is the sampled relief scaled so its lowest printed point sits
+    ``base_mm`` above the bed and its highest ``relief_mm`` above that; four
+    walls close it down to a flat bottom. A flat sea prints the ocean as the
+    plate the continents stand on, which is how a relief globe is usually
+    printed; ``floor`` keeps the sea floor. True vertical scale on a map a
+    hand across is a twentieth of a millimetre for Everest, so the result
+    reports the exaggeration it used rather than pretending to none.
+    """
+    cfg = print_settings(settings)
+    elevation = np.asarray(elevation, dtype=float)
+    if elevation.ndim != 2 or min(elevation.shape) < 2 or not np.isfinite(elevation).all():
+        raise ValueError('Saved terrain must be a finite 2D elevation grid')
+    h, w = elevation.shape
+    rows, cols = _sample(elevation, detail)
+    nh, nw = len(rows), len(cols)
+    ring_count = 2 * (nw + nh) - 4
+    triangles = 2 * (nw - 1) * (nh - 1) + 3 * ring_count
+    if triangles > MAX_EXPORT_TRIANGLES:
+        raise ValueError(
+            f'That mesh would exceed {MAX_EXPORT_TRIANGLES:,} triangles. Choose a lower detail.')
+    surface = elevation[np.ix_(rows, cols)]
+    if cfg['sea'] == 'flat':
+        ocean = (~np.asarray(land, dtype=bool)[np.ix_(rows, cols)]) if land is not None else surface < 0
+        surface = np.where(ocean, 0.0, surface)
+    low, high = float(surface.min()), float(surface.max())
+    span = max(high - low, 1e-6)
+    width_mm = cfg['width_mm']
+    depth_mm = width_mm * h / w
+    x, y = np.meshgrid(cols / max(w - 1, 1) * width_mm, (1 - rows / max(h - 1, 1)) * depth_mm)
+    z = cfg['base_mm'] + (surface - low) / span * cfg['relief_mm']
+    top = np.column_stack((x.ravel(), y.ravel(), z.ravel()))
+    # The boundary ring, anticlockwise seen from above: east along the south
+    # edge, north up the east edge, west along the north edge, south down the
+    # west edge. Each wall quad is outward-facing for that order.
+    index = np.arange(nh * nw).reshape(nh, nw)
+    ring = np.concatenate([index[-1, :], index[-2::-1, -1], index[0, -2::-1], index[1:-1, 0]])
+    bottom = top[ring].copy()
+    bottom[:, 2] = 0.0
+    centre = np.array([[width_mm / 2.0, depth_mm / 2.0, 0.0]])
+    vertices = np.concatenate([top, bottom, centre])
+    base = len(top)
+    k = np.arange(ring_count)
+    t0, t1 = ring[k], ring[(k + 1) % ring_count]
+    b0, b1 = base + k, base + (k + 1) % ring_count
+    middle = base + ring_count
+    faces = np.concatenate([
+        _grid_faces(nh, nw),
+        np.column_stack((t0, b0, b1)), np.column_stack((t0, b1, t1)),
+        np.column_stack((np.full(ring_count, middle), b1, b0)),
+    ]).astype(np.int64)
+    true_mm_per_m = width_mm / (2.0 * np.pi * float(radius_km) * 1000.0)
+    exaggeration = cfg['relief_mm'] / (span * true_mm_per_m)
+    report = {
+        **cfg, 'detail': detail, 'samples': [nw, nh], 'triangles': int(len(faces)),
+        'size_mm': [round(width_mm, 1), round(depth_mm, 1), round(cfg['base_mm'] + cfg['relief_mm'], 1)],
+        'relief_m': [round(low), round(high)], 'vertical_exaggeration': round(float(exaggeration)),
+    }
+    return vertices, faces, report
+
+
+def _encode(vertices, faces, kind, header):
+    if kind == 'obj':
+        output = io.StringIO()
+        output.write(f'# {header}\n')
+        np.savetxt(output, vertices, fmt='v %.9g %.9g %.9g')
+        np.savetxt(output, faces + 1, fmt='f %d %d %d')
+        return output.getvalue().encode()
+    triangles = vertices[faces]
+    normals = np.cross(triangles[:, 1]-triangles[:, 0], triangles[:, 2]-triangles[:, 0])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-30)
+    dtype = np.dtype([('normal', '<f4', (3,)), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')])
+    records = np.zeros(len(faces), dtype=dtype)
+    records['normal'], records['vertices'] = normals, triangles
+    return header.encode('ascii', 'replace')[:80].ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
+
+
 def mesh_bytes(elevation, kind: str, detail: str = 'full'):
     if kind not in {'obj', 'stl'}:
         raise ValueError('Choose OBJ or STL')
     vertices, faces = terrain_mesh(elevation, detail=detail)
-    if kind == 'obj':
-        output = io.StringIO()
-        output.write('# CartoVox terrain: X east, Y north, Z up; metres; open surface\n')
-        np.savetxt(output, vertices, fmt='v %.9g %.9g %.9g')
-        np.savetxt(output, faces + 1, fmt='f %d %d %d')
-        data = output.getvalue().encode()
-    else:
-        triangles = vertices[faces]
-        normals = np.cross(triangles[:, 1]-triangles[:, 0], triangles[:, 2]-triangles[:, 0])
-        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-30)
-        dtype = np.dtype([('normal', '<f4', (3,)), ('vertices', '<f4', (3, 3)), ('attribute', '<u2')])
-        records = np.zeros(len(faces), dtype=dtype)
-        records['normal'], records['vertices'] = normals, triangles
-        data = b'CartoVox terrain; metres; X east Y north Z up; open surface'.ljust(80, b'\0') + struct.pack('<I', len(faces)) + records.tobytes()
-    return data
+    header = ('CartoVox terrain: X east, Y north, Z up; metres; open surface' if kind == 'obj'
+              else 'CartoVox terrain; metres; X east Y north Z up; open surface')
+    return _encode(vertices, faces, kind, header)
 
 
-def export_mesh(world_dir: str, kind: str, detail: str = 'full'):
+def print_bytes(elevation, kind: str, land=None, radius_km=6371.0, detail='half', settings=None):
+    if kind not in {'obj', 'stl'}:
+        raise ValueError('Choose OBJ or STL')
+    vertices, faces, report = print_mesh(elevation, land, radius_km, detail, settings)
+    size = 'x'.join(f'{value:g}' for value in report['size_mm'])
+    header = (f"CartoVox print; mm; {size}; {report['vertical_exaggeration']}x vertical; "
+              f"{report['sea']} sea; solid")
+    return _encode(vertices, faces, kind, header), report
+
+
+def export_mesh(world_dir: str, kind: str, detail: str = 'full', printed=None):
+    """Write the terrain mesh under ``exports/``; ``printed`` asks for a solid."""
+    report = None
     with np.load(os.path.join(world_dir, 'world_data.npz'), allow_pickle=False) as saved:
-        data = mesh_bytes(saved['elevation'], kind, detail)
+        if printed is None:
+            data = mesh_bytes(saved['elevation'], kind, detail)
+        else:
+            radius = 6371.0
+            try:
+                with open(os.path.join(world_dir, 'world_config.json'), encoding='utf-8') as stream:
+                    radius = float(json.load(stream).get('radius_km') or radius)
+            except (OSError, ValueError, TypeError):
+                pass
+            land = saved['land'] if 'land' in saved.files else None
+            data, report = print_bytes(saved['elevation'], kind, land, radius, detail, printed)
     directory = os.path.join(world_dir, 'exports')
     os.makedirs(directory, exist_ok=True)
     # The detail is in the filename: two exports of the same world at
     # different detail are different files, not one that silently changed.
     suffix = '' if detail == 'full' else f'-{detail}'
+    if report is not None:
+        suffix = f"-print-{report['width_mm']:g}mm{suffix}"
     target = os.path.join(directory, f'terrain{suffix}.{kind}')
     fd, temporary = tempfile.mkstemp(dir=directory, suffix='.tmp')
     try:

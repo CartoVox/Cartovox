@@ -1,0 +1,212 @@
+/* CartoVox distance scale: how far a stretch of the World map is on the ground.
+
+   The bar sits at the end of the coordinate line. It is measured, not
+   assumed: two points either side of the middle of what is on screen are
+   read back to degrees through the same geometry the pointer uses, so the
+   projection, the zoom and the pan are all in it, and the great-circle
+   distance between them on this world's own radius gives kilometres per
+   pixel. No flat map keeps one scale everywhere, so the figure is true along
+   the parallel through the middle of the view, and the bar names that
+   parallel. Nothing here is clickable. */
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasMapScale = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const MAX_PIXELS = 120;
+  const PROBE_PIXELS = 40;
+  const STEPS = [5, 2, 1];
+
+  /* The longest round distance whose bar fits in `maxPixels`. */
+  function niceLength(kmPerPixel, maxPixels = MAX_PIXELS) {
+    const perPixel = Number(kmPerPixel);
+    const room = Number(maxPixels);
+    if (!(perPixel > 0) || !Number.isFinite(perPixel) || !(room > 0)) return null;
+    const most = perPixel * room;
+    let exponent = Math.floor(Math.log10(most));
+    for (let tries = 0; tries < 4; tries += 1, exponent -= 1) {
+      for (const step of STEPS) {
+        const km = step * 10 ** exponent;
+        if (km <= most + 1e-9) {
+          // One segment per unit of the leading digit, two for a 1, so the
+          // alternating bar always reads as a ruler and never a single block.
+          const segments = step === 1 ? 2 : step;
+          return { km, pixels: km / perPixel, segments };
+        }
+      }
+    }
+    return null;
+  }
+
+  function formatDistance(km) {
+    const value = Number(km);
+    if (!(value > 0)) return '';
+    if (value < 1) return `${Math.round(value * 1000).toLocaleString('en-US')} m`;
+    return `${Number(value.toPrecision(6)).toLocaleString('en-US')} km`;
+  }
+
+  function formatParallel(lat) {
+    const value = Number(lat);
+    if (!Number.isFinite(value)) return '';
+    const rounded = Math.round(Math.abs(value));
+    if (rounded === 0) return 'at the equator';
+    return `at ${rounded}° ${value > 0 ? 'N' : 'S'}`;
+  }
+
+  /* Kilometres per screen pixel along the parallel through (x, y), read
+     through `rect` (the world's rectangle on screen) with the active
+     projection. Null when either probe falls off the world. */
+  function measure(geometry, rect, x, y, radiusKm, probe = PROBE_PIXELS) {
+    if (!geometry || !rect || !(radiusKm > 0)) return null;
+    const centre = geometry.pointToLatLon(rect, x, y);
+    if (!centre || !Number.isFinite(centre.lat)) return null;
+    for (let reach = probe; reach >= 4; reach /= 2) {
+      const west = geometry.pointToLatLon(rect, x - reach, y);
+      const east = geometry.pointToLatLon(rect, x + reach, y);
+      if (!west || !east) continue;
+      const km = geometry.greatCircleDistanceKm(west, east, radiusKm);
+      if (km > 0) return { kmPerPixel: km / (2 * reach), lat: centre.lat };
+    }
+    return null;
+  }
+
+  function createApi(doc, win) {
+    let active = false;
+    let frame = 0;
+    let observer = null;
+    let resizer = null;
+    const el = id => doc.getElementById(id);
+    const appState = () => {
+      try { return (typeof state !== 'undefined' && state) ? state : {}; } catch (_error) { return {}; }
+    };
+
+    function planetRadiusKm() {
+      const world = appState().activeWorldData || {};
+      const candidates = [world.planet_radius_km, world.manifest?.resolved_config?.radius_km,
+        world.summary?.planet?.radius_km];
+      return candidates.map(Number).find(value => Number.isFinite(value) && value > 0) || null;
+    }
+
+    function currentView() {
+      const st = appState();
+      return Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === st.activeLayer) : null;
+    }
+
+    function node() {
+      let scale = el('map-distance-scale');
+      if (scale) return scale;
+      const line = el('world-readout-line');
+      if (!line) return null;
+      scale = doc.createElement('div');
+      scale.id = 'map-distance-scale';
+      scale.className = 'map-distance-scale';
+      scale.setAttribute('role', 'img');
+      scale.hidden = true;
+      scale.innerHTML = '<span class="map-distance-bar" aria-hidden="true"></span>'
+        + '<span class="map-distance-label" aria-hidden="true"></span>'
+        + '<span class="map-distance-at" aria-hidden="true"></span>';
+      line.appendChild(scale);
+      return scale;
+    }
+
+    function hide() {
+      const scale = el('map-distance-scale');
+      if (scale) scale.hidden = true;
+    }
+
+    /* The reading for what is on screen now, or null. Exported for tests. */
+    function reading() {
+      const geometry = win.AtlasMapGeometry;
+      const image = el('active-map-img');
+      const viewport = el('map-viewport');
+      const radius = planetRadiusKm();
+      if (!geometry || !image?.naturalWidth || !viewport || !radius || !appState().activeWorldId) return null;
+      const view = currentView();
+      if (view && view.layout && view.layout !== 'world-map') return null;
+      const rect = geometry.geoRectForImage(image, view?.geo_frame || null);
+      if (!rect || !(rect.width > 0)) return null;
+      const box = viewport.getBoundingClientRect();
+      const left = Math.max(box.left, rect.left);
+      const right = Math.min(box.right, rect.left + rect.width);
+      const top = Math.max(box.top, rect.top);
+      const bottom = Math.min(box.bottom, rect.top + rect.height);
+      if (right - left < 8 || bottom - top < 8) return null;
+      const probe = Math.min(PROBE_PIXELS, (right - left) / 4);
+      const measured = measure(geometry, rect, (left + right) / 2, (top + bottom) / 2, radius, probe);
+      if (!measured) return null;
+      const bar = niceLength(measured.kmPerPixel);
+      return bar ? { ...bar, lat: measured.lat, kmPerPixel: measured.kmPerPixel } : null;
+    }
+
+    function render() {
+      frame = 0;
+      const scale = node();
+      if (!scale) return;
+      const now = reading();
+      if (!now) { hide(); return; }
+      const bar = scale.querySelector('.map-distance-bar');
+      bar.style.width = `${now.pixels.toFixed(1)}px`;
+      if (bar.childElementCount !== now.segments) {
+        bar.replaceChildren(...Array.from({ length: now.segments }, () => doc.createElement('i')));
+      }
+      const distance = formatDistance(now.km);
+      const parallel = formatParallel(now.lat);
+      scale.querySelector('.map-distance-label').textContent = distance;
+      scale.querySelector('.map-distance-at').textContent = parallel;
+      scale.dataset.km = String(now.km);
+      scale.setAttribute('aria-label', `Scale: the bar is ${distance} on the ground, measured along the parallel ${parallel}`);
+      scale.hidden = false;
+    }
+
+    function schedule() {
+      if (!active || frame) return;
+      frame = typeof win.requestAnimationFrame === 'function'
+        ? win.requestAnimationFrame(render) : win.setTimeout(render, 16);
+    }
+
+    function init() {
+      if (active) return;
+      const stage = el('map-container');
+      const viewport = el('map-viewport');
+      if (!stage || !viewport) return;
+      active = true;
+      if (typeof win.MutationObserver === 'function') {
+        observer = new win.MutationObserver(schedule);
+        observer.observe(stage, { attributes: true, attributeFilter: ['style'] });
+      }
+      if (typeof win.ResizeObserver === 'function') {
+        resizer = new win.ResizeObserver(schedule);
+        resizer.observe(viewport);
+      }
+      el('active-map-img')?.addEventListener('load', schedule);
+      win.addEventListener('resize', schedule);
+      schedule();
+    }
+
+    function dispose() {
+      if (!active) return;
+      active = false;
+      observer?.disconnect();
+      resizer?.disconnect();
+      el('active-map-img')?.removeEventListener('load', schedule);
+      win.removeEventListener('resize', schedule);
+    }
+
+    return Object.freeze({ init, dispose, reading, refresh: render, schedule });
+  }
+
+  const api = { create: createApi, niceLength, formatDistance, formatParallel, measure };
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    const instance = createApi(document, window);
+    api.instance = instance;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+    } else {
+      instance.init();
+    }
+  }
+  return Object.freeze(api);
+}));

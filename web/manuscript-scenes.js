@@ -363,11 +363,12 @@
       return result.body;
     }
 
-    /* A figure for the whole chapter: its journey from place to place, or
-       its days on the world's year. Drawn from the scenes' own Place and Day. */
+    /* A figure for the whole chapter: its journey from place to place, its
+       days on the world's year, or its weather scene by scene. Drawn from the
+       scenes' own Place and Day. */
     async function insertChapterFigure(kind) {
       if (!view.chapter) return null;
-      const label = kind === 'journey' ? 'Journey figure' : 'Calendar strip';
+      const label = { journey: 'Journey figure', calendar: 'Calendar strip', weather: 'Weather table' }[kind] || 'Figure';
       // The scenes' Place and Day may still be waiting to save.
       await flushSceneDetails();
       if (!await hub.flush?.()) return null;
@@ -628,6 +629,7 @@
       listen(el(ids.newScene), 'click', () => { newScene(); });
       listen(el(ids.journeyFigure), 'click', () => { insertChapterFigure('journey'); });
       listen(el(ids.calendarFigure), 'click', () => { insertChapterFigure('calendar'); });
+      listen(el(ids.weatherFigure), 'click', () => { insertChapterFigure('weather'); });
       listen(el(ids.scenesList), 'click', event => {
         const move = event?.target?.closest?.('[data-scene-move]');
         if (move && !move.disabled) { moveScene(move.dataset.sceneId, Number(move.dataset.sceneMove)); return; }

@@ -55,10 +55,10 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.commit(world_dir, body.get('files'), body.get('token'), body.get('selected'), body.get('conversion'))
         elif action == 'relationship-preview':
             from world.lore_relationships import preview
-            result = preview(world_dir, body.get('id'), body.get('revision'), body.get('source'), body.get('target'), body.get('type'), body.get('target_batch'))
+            result = preview(world_dir, body.get('id'), body.get('revision'), body.get('source'), body.get('target'), body.get('type'), body.get('target_batch'), extra=body.get('details'))
         elif action == 'relationship':
             from world.lore_relationships import change
-            result = change(world_dir, body.get('id'), body.get('revision'), operation=body.get('operation','add'), source=body.get('source'), target=body.get('target'), kind=body.get('type'), token=body.get('token'), relationship_id=body.get('relationship_id'), target_batch=body.get('target_batch'), target_revision=body.get('target_revision'))
+            result = change(world_dir, body.get('id'), body.get('revision'), operation=body.get('operation','add'), source=body.get('source'), target=body.get('target'), kind=body.get('type'), token=body.get('token'), relationship_id=body.get('relationship_id'), target_batch=body.get('target_batch'), target_revision=body.get('target_revision'), extra=body.get('details'))
         elif action == 'location':
             result = lore_import.change_location(world_dir, body.get('id'), body.get('revision'),
                 page_id=body.get('page_id'), point=body.get('point'), operation=body.get('operation', 'set'))

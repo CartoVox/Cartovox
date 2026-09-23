@@ -616,6 +616,16 @@ SEASONAL_LAYERS = {
 }
 
 
+def _frame_resolution_note(shape) -> str:
+    """What the stored seasonal grid is, said with the divisor it was stored at."""
+    from .climate import SEASONAL_FRAME_DIVISOR as divisor
+    height, width = (int(value) for value in shape)
+    share = "half" if divisor == 2 else f"1/{divisor}"
+    return (f"Seasonal frames are stored at {share} the simulation resolution "
+            f"each way, {width} × {height} cells. They show where a pattern "
+            "is, not a value to quote; the cell inspector reads the full grid.")
+
+
 def seasonal_frames(world_dir: str, layer: str = "temperature",
                     at: Mapping[str, float] = None) -> Dict[str, Any]:
     """One layer across the year, for scrubbing.
@@ -684,9 +694,7 @@ def seasonal_frames(world_dir: str, layer: str = "temperature",
                    for key, value in SEASONAL_LAYERS.items()],
         "frames": frames,
         "at_point": point_series or None,
-        "resolution_note": ("Seasonal frames are stored at half the "
-                            "simulation resolution. They show where a "
-                            "pattern is, not a value to quote."),
+        "resolution_note": _frame_resolution_note(frames[0]["shape"]),
     }
 
 

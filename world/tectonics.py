@@ -1407,7 +1407,11 @@ class Tectonics:
         # three lost a continent outright, two of the era's masses merging
         # into one across a bay the warp dug. Half strength keeps every
         # continent the history made on all of them and still buys the bays.
-        coast_detail = 1.18 - 0.68 * straight
+        coast_detail = (1.18 - 0.68 * straight) if cfg.coast_margin_typing \
+            else np.ones_like(straight)
+        raggedness = float(cfg.coast_raggedness)
+        if raggedness != 1.0:
+            coast_detail = coast_detail * raggedness
         continent_scale = (0.55 if self.foundation is not None else 1.0)
         signed = signed + n.fbm(g.xyz, 6, 3.2, 2.1, 0.52, offset=7.7) \
             * 360.0 * coast_detail * continent_scale

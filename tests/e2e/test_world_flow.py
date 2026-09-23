@@ -137,6 +137,18 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert rows[0].startswith("From,To,Mode") and rows[1].startswith("Westhaven,Eastmere,On foot")
     entries = [row for row in rows[4:] if row]
     assert entries and all(-90 <= float(row.split(",")[4]) <= 90 for row in entries)
+    # The route itself travels as GPX: a track and the journal as waypoints.
+    import xml.etree.ElementTree as ET
+    with page.expect_download() as pending:
+        page.get_by_role("button", name="Download the route (GPX)", exact=True).click()
+    gpx = pending.value
+    assert gpx.suggested_filename == "journey-Westhaven-to-Eastmere.gpx"
+    root = ET.parse(gpx.path()).getroot()
+    ns = {"g": "http://www.topografix.com/GPX/1/1"}
+    track = root.findall("g:trk/g:trkseg/g:trkpt", ns)
+    assert len(track) >= 2 and all(-90 <= float(point.get("lat")) <= 90 for point in track)
+    names = [waypoint.find("g:name", ns).text for waypoint in root.findall("g:wpt", ns)]
+    assert names[0] == "Westhaven" and names[-1] == "Eastmere" and len(names) == len(entries) + 2
 
 
 def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
@@ -158,8 +170,10 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         # Renamed with the export itself: its polygons now enclose land rather
         # than tracing the line between land and sea.
         "Coastlines + GIS features (GeoJSON)",
+        "Named places for globe tools (KML)",
         "Terrain surface (STL)",
         "Terrain surface (OBJ)",
+        "Printable terrain, solid (STL)…",
         "Vector bundle (.zip)",
         "Scientific rasters + metadata (.zip)",
         "Complete project backup (.cartovox)",

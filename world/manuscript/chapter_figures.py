@@ -1,6 +1,6 @@
-"""Figures drawn for a whole chapter: its journey, and its days on the year.
+"""Figures drawn for a whole chapter: its journey, its days on the year, its weather.
 
-Both read only what the chapter already says -- each scene's place and day in
+All three read only what the chapter already says -- each scene's place and day in
 the manuscript -- and the saved world. They are saved beside the scene map
 crops under ``renders/manuscript/figures/`` and embedded like any figure, so
 the chapter file keeps only a link and the image can be redrawn at will.
@@ -18,7 +18,7 @@ from .base import ManuscriptError
 from .scene_map import FIGURES_DIR, SHEETS
 from .storage import _book_dir, _find_chapter, _inside, _load_manifest, _read_text
 
-KINDS = ("journey", "calendar")
+KINDS = ("journey", "calendar", "weather")
 
 
 def _slug(value: Any) -> str:
@@ -196,9 +196,112 @@ def calendar_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
             "scenes": len(days)}
 
 
+def weather_rows(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
+    """Each scene's weather at its place on its day, as the scene card reads it."""
+    from ..calendar import date_for_day
+    from .scene_context import _weather
+    row, scenes = _chapter_scenes(world_dir, book, chapter)
+    by_id = {entry["id"]: entry for entry in gz.build_gazetteer_index(world_dir)["entries"]}
+    world = gz._World(world_dir)
+    calendar = world.calendar or {}
+    year_days = (gz._num((calendar.get("year") or {}).get("days"))
+                 or gz._num(world.config.get("year_length_days")) or 365.0)
+    rows: List[Dict[str, Any]] = []
+    skipped = 0
+    for number, scene in enumerate(scenes, 1):
+        entry = by_id.get(str(scene.get("location_id") or ""))
+        if scene.get("day") is None or entry is None or entry.get("lat") is None:
+            skipped += 1
+            continue
+        day = int(scene["day"])
+        lat, lon = float(entry["lat"]), float(entry["lon"])
+        weather = _weather(world_dir, lat, lon, day - 1, world.radius_km, world, year_days)
+        if not weather:
+            skipped += 1
+            continue
+        season = date_for_day(calendar, day - 1).get("season") if calendar else None
+        if lat < 0 and season:
+            season = {"spring": "autumn", "summer": "winter", "autumn": "spring", "winter": "summer"}.get(season, season)
+        rows.append({"scene": number, "place": entry["name"], "day": day, "season": season,
+                     "sky": weather["sky"], "water": weather["water"],
+                     "temperature_c": weather["temperature_c"], "wind_ms": weather["wind_ms"],
+                     "wind": weather["wind"], "wind_from": weather["wind_from"],
+                     "storms": [storm.get("name") or storm["kind"] for storm in weather.get("storms") or []],
+                     "source": weather.get("source")})
+    return {"chapter": row, "rows": rows, "skipped": skipped}
+
+
+def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
+    """The chapter's scenes as a weather sheet: one row a scene, at its place and day."""
+    from PIL import Image, ImageDraw
+    table = weather_rows(world_dir, book, chapter)
+    row, rows = table["chapter"], table["rows"]
+    if not rows:
+        raise ManuscriptError("Set a Place and a Day of year on at least one scene in the Plan tab first.")
+    headers = ("Scene", "Place", "Day", "Season", "Sky", "Temperature", "Wind", "Storms nearby")
+    cells = [[str(item["scene"]), item["place"], str(item["day"]), (item["season"] or "").title(),
+              f"{item['sky'].capitalize()}, {item['water']}", f"{item['temperature_c']:.1f} °C",
+              f"{item['wind_ms']:.1f} m/s from the {item['wind_from']}", ", ".join(item["storms"]) or "none"]
+             for item in rows]
+    font, bold, small = _font(15), _font(15), _font(12)
+    width, pad, line_h, top = 1200, 10, 32, 56
+    probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    natural = [max(probe.textlength(text, font=font) for text in [header] + [cell[i] for cell in cells]) + 2 * pad
+               for i, header in enumerate(headers)]
+    # Squeeze only the wide text columns (place, sky, wind, storms) when the
+    # sheet would overflow; figures keep their natural width.
+    widths = list(natural)
+    squeeze = [1, 4, 6, 7]
+    excess = sum(widths) - (width - 40)
+    if excess > 0:
+        room = sum(widths[i] for i in squeeze)
+        for i in squeeze:
+            widths[i] = max(60.0, widths[i] - excess * widths[i] / room)
+    height = top + line_h * (len(cells) + 1) + 44
+    image = Image.new("RGB", (width, height), (250, 247, 240))
+    draw = ImageDraw.Draw(image)
+    source = "the saved weather year" if all(item["source"] == "frames" for item in rows) else "the four saved seasons"
+    draw.text((20, 18), f"Weather in {row['title']}, at each scene's place and day", font=font, fill=(30, 30, 30))
+
+    def fit(text: str, room: float, face) -> str:
+        if draw.textlength(text, font=face) <= room:
+            return text
+        # The default face has no ellipsis glyph.
+        while text and draw.textlength(text + "...", font=face) > room:
+            text = text[:-1]
+        return text + "..."
+
+    y = top
+    for index, values in enumerate([list(headers)] + cells):
+        if index == 0:
+            draw.rectangle((20, y, width - 20, y + line_h), fill=(122, 38, 32))
+        elif index % 2 == 0:
+            draw.rectangle((20, y, width - 20, y + line_h), fill=(238, 232, 220))
+        x = 20.0
+        for column, text in enumerate(values):
+            face = bold if index == 0 else font
+            draw.text((x + pad, y + line_h / 2), fit(text, widths[column] - 2 * pad, face), font=face,
+                      fill=(255, 255, 255) if index == 0 else (30, 30, 30), anchor="lm")
+            x += widths[column]
+        y += line_h
+    draw.line((20, y, width - 20, y), fill=(122, 38, 32), width=2)
+    note = f"From {source}. The scene card inserts the same weather as prose."
+    if table["skipped"]:
+        note += f" {table['skipped']} scene{'s' if table['skipped'] != 1 else ''} without a Place and Day left out."
+    draw.text((20, y + 14), note, font=small, fill=(90, 90, 90))
+    saved = _save(world_dir, image, f"weather-{_slug(row['file'])}.png")
+    temperatures = [item["temperature_c"] for item in rows]
+    span = (f"{min(temperatures):.0f} to {max(temperatures):.0f} °C" if len(set(temperatures)) > 1
+            else f"{temperatures[0]:.0f} °C")
+    return {**saved, "caption": f"Weather in {row['title']}: {len(rows)} scene{'s' if len(rows) != 1 else ''}, {span}",
+            "scenes": len(rows), "rows": rows}
+
+
 def chapter_figure(world_dir: str, kind: Any, book: Any, chapter: Any) -> Dict[str, Any]:
     if kind == "journey":
         return journey_figure(world_dir, book, chapter)
     if kind == "calendar":
         return calendar_figure(world_dir, book, chapter)
-    raise ManuscriptError("Choose a journey or calendar figure")
+    if kind == "weather":
+        return weather_figure(world_dir, book, chapter)
+    raise ManuscriptError("Choose a journey, calendar or weather figure")

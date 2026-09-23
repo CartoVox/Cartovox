@@ -117,8 +117,9 @@ def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
     first.mkdir(); second.mkdir()
     files=[source('lore.csv','title,kind,body,aliases,latitude,longitude\nHarbor,place,Old quay.,Port;Landing,12.5,-45\nWatch,faction,Guardians.,,,\nStray,note,Only a note.,,,\n')]
     saved=save(first,files,{'1':choice('place',True),'2':choice('faction')})
-    review=lr.preview(first,saved['id'],saved['revision'],'2','1','located_in')
-    saved=lr.change(first,saved['id'],saved['revision'],source='2',target='1',kind='located_in',token=review['token'])
+    words={'since':'Year 312','until':'the flood'}
+    review=lr.preview(first,saved['id'],saved['revision'],'2','1','located_in',extra=words)
+    saved=lr.change(first,saved['id'],saved['revision'],source='2',target='1',kind='located_in',token=review['token'],extra=words)
     package=[source('atlas-lore-records.json',exported(saved))]
 
     # The first review is suggestion only: nothing is converted until chosen.
@@ -126,7 +127,7 @@ def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
     assert [p['entity_type'] for p in preview['pages']]==['note','note'], 'notes are not exported'
     assert [p['suggested'] for p in preview['pages']]==[choice('place',True),choice('faction')]
     assert [p['title'] for p in preview['pages']]==['Harbor','Watch']
-    assert any('Located in Harbor' in w for w in preview['pages'][1]['warnings'])
+    assert any('Located in Harbor (since Year 312, until the flood)' in w for w in preview['pages'][1]['warnings'])
     assert all(any('becomes a new record' in w for w in p['warnings']) for p in preview['pages'])
 
     suggested={p['id']:p['suggested'] for p in preview['pages']}

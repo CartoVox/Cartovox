@@ -59,8 +59,8 @@
     function openBatch(row){return run(async world=>{const data=await api({action:'read',id:row.id,trash:row.trash},world);return()=>{opened={...data,trash:row.trash};relationshipEditor.clear();pageView=null;entityFilter='all';message='Opened '+row.title+'.';};});}
     function move(row){return run(async world=>{const data=await api({action:row.trash?'restore':'trash',id:row.id,revision:row.revision},world);return()=>{batches=data.batches;opened=null;pageView=null;context.locationsChanged?.();message=row.trash?'Lore batch restored.':'Lore batch moved to trash. Restore it from Import history.';};});}
     function sourceDownload(){const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{download('atlas-lore-originals.json',JSON.stringify({format:'atlas-lore-originals',version:1,files:data.files},null,2));message='Original files exported as a lossless JSON source package (base64 bytes).';};});}
-    function reviewRelationship(source,target,type,target_batch){const saved=opened;return run(async world=>{
-      const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type,target_batch},world);
+    function reviewRelationship(source,target,type,target_batch,details){const saved=opened;return run(async world=>{
+      const value=await api({action:'relationship-preview',id:saved.report.id,revision:saved.revision,source,target,type,target_batch,details},world);
       return()=>{relationshipEditor.accept(value);relationshipFocus=true;message='Relationship review ready. No link saved.';};
     });}
     function openRelated(other){return run(async world=>{
@@ -105,7 +105,7 @@
           save:(operation,point)=>saveLocation(page.id,operation,point),
           showMap:point=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id)});
       }
-      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision}),change:(operation,relationship_id)=>saveRelationship(page.id,{operation,relationship_id}),open:openRelated,refresh:refreshRelationships});
+      if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),open:openRelated,refresh:refreshRelationships});
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
       const linkStatus=element('p','Wiki links keep their original text. Use matched-page buttons below for ambiguous names.',{role:'status'});target.append(linkStatus);
       body.addEventListener('click',event=>{const link=event.target.closest('.wikilink');if(!link)return;event.preventDefault();event.stopPropagation();const match=(page.links||[]).find(row=>row.target===link.dataset.wikilink);if(match?.status==='unique'&&match.pages.length===1){const dest=report.pages.find(row=>row.id===match.pages[0]);if(dest){showPage(dest,report);return;}}linkStatus.textContent='No unique imported page for this link. Review its matches below.';});

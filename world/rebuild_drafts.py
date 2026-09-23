@@ -279,6 +279,52 @@ def compare(before, after):
             "notice": "Measured after the full rebuild. Numeric tolerances are shown; missing fields are unavailable. Collection flags compare whole saved records. Settlement and route correspondence is reviewed separately below. Map thumbnails are downsampled."}
 
 
+def cell(folder, state, payload):
+    """Every compared field at one saved cell, before and after the rebuild.
+
+    Read from the draft's own baseline and rebuilt copy -- the pair the
+    change maps were drawn from -- so a picked cell always agrees with the
+    colour under it, whatever has happened to the original world since.
+    """
+    if state.get("status") not in {"ready", "accepted"}:
+        raise RuntimeError("Only a finished draft can be read cell by cell")
+    try:
+        row, col = int((payload or {}).get("row")), int((payload or {}).get("col"))
+    except (TypeError, ValueError):
+        raise ValueError("Choose a cell by its row and column") from None
+    from .biomes import BIOME_NAMES
+    before, after = folder / "before", folder / "world"
+    with np.load(before / "world_data.npz", allow_pickle=False) as old, \
+            np.load(after / "world_data.npz", allow_pickle=False) as new:
+        shape = old["elevation"].shape
+        if not (0 <= row < shape[0] and 0 <= col < shape[1]):
+            raise ValueError(f"That cell is outside the {shape[1]} × {shape[0]} saved grid")
+        fields = []
+        for key, label, unit, tolerance in FIELDS:
+            if key not in old.files or key not in new.files or old[key].shape != shape or new[key].shape != shape:
+                fields.append({"key": key, "label": label, "available": False})
+                continue
+            a, b = old[key][row, col], new[key][row, col]
+            entry = {"key": key, "label": label, "unit": unit, "available": True,
+                     "changed": bool(abs(float(b) - float(a)) > tolerance)}
+            if key == "biome_id":
+                name = lambda i: BIOME_NAMES[int(i)] if 0 <= int(i) < len(BIOME_NAMES) else f"Biome {int(i)}"
+                entry.update(before=name(a), after=name(b))
+            elif key in {"land", "is_river", "lake"}:
+                entry.update(before=bool(a), after=bool(b))
+            else:
+                entry.update(before=round(float(a), 2), after=round(float(b), 2),
+                             delta=round(float(b) - float(a), 2))
+            fields.append(entry)
+    protected = _protected_ground(after, shape)
+    height, width = shape
+    return {"row": row, "col": col,
+            "lat": round(90.0 - (row + 0.5) * 180.0 / height, 3),
+            "lon": round(-180.0 + (col + 0.5) * 360.0 / width, 3),
+            "inside_protection": None if protected is None else bool(protected[row, col]),
+            "fields": fields, "changed": [entry["label"] for entry in fields if entry.get("changed")]}
+
+
 def _relocate_config(directory, old_root, new_root):
     # These paths are recipe inputs, not arbitrary author text or external scene links.
     files = list(Path(directory).rglob("world_config.json")) + [Path(directory) / "atlas_source.json"]
@@ -359,6 +405,7 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
     with LOCK:
         folder, state = _own(source, identifier)
         if action == "status": return public(source, state)
+        if action == "cell": return cell(folder, state, payload)
         if action in {"review-identity", "review-reference"}:
             if state["status"] != "ready": raise RuntimeError("Only a ready, unaccepted draft can be reviewed")
             published = Path(source).parent / state["target_id"]

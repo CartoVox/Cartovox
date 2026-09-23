@@ -166,3 +166,58 @@ def test_module_loads_before_recipes_and_app_keeps_compatibility_shims():
         assert f"function {name}" in app or f"async function {name}" in app
         assert f"advancedSettingsDomain.{name}" in app
     assert "function dispose()" in source
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_sheet_edits_undo_and_redo_with_labels_and_an_outside_change_starts_afresh():
+    result = _run("""
+      const undo=node('btn-settings-undo');const redo=node('btn-settings-redo');
+      const draft=node('settings-draft-status');
+      for (const n of [undo,redo,draft]) {n.setAttribute=function(k,v){this[k]=v;};nodes.set(n.id,n);}
+      const schema={groups:[{id:'shape',name:'Shape',fields:[
+        {name:'sea_level',type:'float',value:0.5,min:0,max:1,note:''},
+        {name:'n_plates',type:'int',value:12,min:4,max:30,note:''}]}]};
+      let clock=1000;
+      const changed=[];
+      const controller=settingsModule.create({...base,now:()=>clock,
+        onSettingChange:(name,value)=>changed.push([name,value]),
+        fetch:async url=>url.startsWith('/api/config')
+          ? {ok:true,json:async()=>schema}:{ok:false,json:async()=>({})}});
+      await controller.loadSettingsSchema({});
+      const edit=(name,value,type)=>controller.onSettingChange({type:'input',target:{
+        dataset:{setting:name,type},value:String(value),checked:false,
+        closest:()=>({classList:classList()})}});
+      const out={};
+      out.fresh=[undo.disabled,redo.disabled,undo['aria-description']];
+      edit('sea_level',0.55,'float'); clock+=200; edit('sea_level',0.6,'float');   // one drag
+      clock+=5000; edit('n_plates',20,'int');
+      out.afterEdits=controller.historyState();
+      out.label=undo['aria-description'];
+      controller.undo();
+      out.afterUndo=[state.settingsValues.n_plates,state.settingsValues.sea_level,controller.historyState(),
+        redo['aria-description'],draft.textContent];
+      controller.undo();
+      out.afterSecondUndo=[state.settingsValues.sea_level,undo.disabled];
+      controller.redo();
+      out.afterRedo=[state.settingsValues.sea_level,controller.historyState()];
+      out.changed=changed.slice(-2);
+      controller.applyValues({n_plates:8});
+      out.applied=controller.historyState();
+      // A change made somewhere else (an imported map writing its settings)
+      // is not the sheet's to undo; the history starts again after it.
+      state.settingsValues.sea_level=0.9; controller.updateOverrideCount();
+      out.outside=[controller.historyState(),undo.disabled];
+      process.stdout.write(JSON.stringify(out));
+    """)
+    assert result["fresh"] == [True, True, "Nothing to undo"]
+    assert result["afterEdits"] == {"undo": ["changing Sea level", "changing Number of plates"], "redo": []}
+    assert result["label"] == "Undo changing Number of plates"
+    assert result["afterUndo"][:2] == [12, 0.6]
+    assert result["afterUndo"][2] == {"undo": ["changing Sea level"], "redo": ["changing Number of plates"]}
+    assert result["afterUndo"][3] == "Redo changing Number of plates"
+    assert result["afterUndo"][4] == "Undid changing Number of plates."
+    assert result["afterSecondUndo"] == [0.5, True]
+    assert result["afterRedo"][0] == 0.6
+    assert ["sea_level", 0.6] in result["changed"]
+    assert result["applied"]["undo"][-1] == "changing Number of plates" and result["applied"]["redo"] == []
+    assert result["outside"] == [{"undo": [], "redo": []}, True]

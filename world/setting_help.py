@@ -861,6 +861,14 @@ DEFINITIONS: Dict[str, str] = {
     "craton_shape_spread": "How much continents differ from one another in "
                            "temperament. 0 makes every landmass the same kind "
                            "of shape; higher lets one come out wildly lobed.",
+    "coast_raggedness": "How ragged every shore is: the gulfs, peninsulas and "
+                        "fringe of islands warped into a coastline. 0 leaves "
+                        "the smooth edge of the continental crust; 2 doubles "
+                        "every bay. 1 is how CartoVox draws coasts by default.",
+    "coast_margin_typing": "Keep coasts that face a subduction trench straighter "
+                           "and rifted coasts bayed and island-strewn, so a "
+                           "continent's outline says which way its plates move. "
+                           "Off, every shore is equally ragged.",
     "craton_max_latitude_deg": "How near the poles a continental nucleus may "
                                "be seeded. 90 removes the limit. Land still "
                                "reaches roughly a craton radius further "
@@ -1428,6 +1436,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "name_family_relation": 12,
     "name_allowed_families": 12,
     "name_forbidden_families": 12,
+    "coast_raggedness": 17,
+    "coast_margin_typing": 17,
 }
 
 RETIRED_FIELD_MIGRATIONS: Dict[str, Dict[str, Any]] = {

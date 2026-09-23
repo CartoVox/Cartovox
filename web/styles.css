@@ -3657,6 +3657,8 @@ input[type=range]::-moz-range-thumb {
 .settings-return-bar > div { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
 .settings-return-bar strong { font-size: 0.78125rem; font-weight: 600; white-space: nowrap; }
 .settings-return-bar span { color: var(--ink-3); font-size: 0.6875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-return-bar:has(> .settings-history) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.settings-return-bar > div.settings-history { display: flex; align-items: center; gap: 6px; }
 
 /* The map review and the settings sheet are views of one workspace, not a
    stack: only one is in the flex column at a time, so neither can squeeze
@@ -6609,6 +6611,8 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .settings-layout .settings-group-nav { display: none; }
   .settings-return-bar { grid-template-columns: minmax(0, 1fr) auto; }
   .settings-return-bar > div { display: none; }
+  .settings-return-bar:has(> .settings-history) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .settings-return-bar > div.settings-history { display: flex; }
   .settings-body { padding: 22px 14px 72px; }
   .setting-row { grid-template-columns: minmax(0, 1fr); gap: 7px; padding-block: 12px; }
   .dossier-content { padding: 24px 15px 72px; }
@@ -9636,6 +9640,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 
 .lore-relationships label { display: block; margin: 8px 0; }
 .lore-relationships input, .lore-relationships select { max-width: 100%; min-width: 0; }
+.lore-relationship-words { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0 10px; }
+.lore-relationship-words label:has(textarea) { grid-column: 1 / -1; }
+.lore-relationship-words textarea { display: block; width: 100%; min-height: 3.5em; }
+.lore-relationship-note { color: var(--ink-3); white-space: pre-line; }
 
 .rebuild-drafts-panel { margin:12px 0; padding:10px; border:1px solid var(--line); border-radius: 0; }
 .rebuild-drafts-panel p { white-space:normal; overflow-wrap:anywhere; }
@@ -9653,6 +9661,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .rebuild-change-maps select { display:block; width:100%; min-width:0; margin-top:4px; }
 .rebuild-change-maps figure { margin:8px 0; }
 .rebuild-change-maps img { display:block; width:100%; height:auto; }
+.rebuild-change-maps img.is-pickable { cursor:crosshair; }
+.rebuild-cell-probe { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin:10px 0; }
+.rebuild-cell-probe label { margin:0; font-size:.75rem; }
+.rebuild-cell-probe input { display:block; width:7.5em; margin-top:4px; }
+.rebuild-cell-readout p { margin:6px 0; font-size:.8125rem; }
+.rebuild-cell-table { width:100%; border-collapse:collapse; font-size:.75rem; }
+.rebuild-cell-table th, .rebuild-cell-table td { padding:4px 6px; border-bottom:1px solid var(--line); text-align:left; }
+.rebuild-cell-table td { font-variant-numeric:tabular-nums; }
 .rebuild-change-legend { list-style:none; padding:0; font-size:.75rem; }
 .rebuild-change-legend li { display:flex; gap:8px; align-items:baseline; margin:6px 0; }
 .rebuild-change-swatch { flex:0 0 12px; height:12px; border:1px solid currentColor; }

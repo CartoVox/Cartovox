@@ -725,6 +725,7 @@ celestialSettingsDomain = window.AtlasCelestialSettings.create({
   clearTimeout: timer => window.clearTimeout(timer),
   renderAdvanced: () => advancedSettingsDomain.renderSettings(),
   updateOverrideCount: () => advancedSettingsDomain.updateOverrideCount(),
+  noteSettingChange: name => advancedSettingsDomain.noteSettingChange(name),
   openAdvanced: () => {
     if (!openImportBench()) document.getElementById('btn-advanced-settings')?.click();
   },
@@ -3946,6 +3947,9 @@ document.addEventListener('DOMContentLoaded', () => {
           + 'Save these as a recipe first if you want them back later.',
         confirmLabel: 'Discard changes',
       })) return;
+      // Undo can bring the values back; an imported map it cannot, so a
+      // reset that drops one starts the sheet's history afresh instead.
+      if (!state.terrainImportUpload) advancedSettingsDomain.noteChange('returning to the preset');
       state.settingsValues = Object.assign({}, state.settingsBaseline);
       clearTerrainImport();
       renderSettings();

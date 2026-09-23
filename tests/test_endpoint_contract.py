@@ -192,8 +192,9 @@ def test_every_literal_frontend_action_has_a_governed_endpoint():
     # from this contract; dropping the retired GitHub refresh left one literal
     # the reader can be held to. 167 before the direct quick-A4 atlas export
     # exposed its bound endpoint to the same inventory. 168 before saved artwork
-    # styles gained their shared library's GET and POST.
-    assert len(actions) == 170
+    # styles gained their shared library's GET and POST. 170 before the named
+    # places gained their KML download.
+    assert len(actions) == 171
     assert {row['id'] for row in actions if '/api/release-notes' in row['id']} == {
         'GET /api/release-notes'}
     assert {row['id'] for row in actions if '/api/artwork-library' in row['id']} == {

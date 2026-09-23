@@ -21,6 +21,8 @@ def install_ready(atlas_page,identifier=None,overrides=None):
         active_revision=revision,override_strategy='append',
         overrides=overrides or {}),identifier)
     target=folder/'world';shutil.copytree(source,target)
+    # The compact baseline a real draft keeps beside its rebuilt copy.
+    (folder/'before').mkdir();shutil.copy2(source/'world_data.npz',folder/'before'/'world_data.npz')
     with np.load(target/'world_data.npz') as data: fields={key:data[key] for key in data.files}
     fields['elevation']=fields['elevation']+20
     np.savez_compressed(target/'world_data.npz',**fields)
@@ -164,6 +166,21 @@ def test_spatial_map_selection_download_and_refresh_preserve_review(atlas_page,t
     expected=state['report']['change_maps'][0]['png'].split(',')[1]
     assert output.read_bytes()==base64.b64decode(expected)
     with Image.open(output) as image: assert image.width>=640 and image.height>270
+    assert section.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+    # A click on the map reads that cell in both copies.
+    section.locator('figure img').click()
+    readout=section.locator('.rebuild-cell-readout')
+    page.wait_for_function("""() => { const text=document.querySelector('.rebuild-cell-readout')?.textContent||'';
+      return text && text!=='Reading the cell…'; }""")
+    assert readout.locator('table').count()==1, readout.inner_text()
+    assert 'changed: Elevation' in readout.inner_text()
+    row=readout.locator('tbody tr').filter(has_text='Elevation')
+    assert row.locator('td').last.inner_text()=='+20 m'
+    # And the same by typing a place, for a keyboard.
+    section.get_by_label('Latitude',exact=True).fill('10')
+    section.get_by_label('Longitude',exact=True).fill('-40')
+    section.get_by_role('button',name='Read this cell',exact=True).click()
+    readout.get_by_text('10.',exact=False).first.wait_for()
     assert section.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
     page.screenshot(path=str(tmp_path/'rebuild-spatial-map.png'))
     assert authored_bytes(atlas_page.server.world_dir)==before
