@@ -11,7 +11,7 @@
    data-* attribute is renamed here. Type is rem so the reader's text scale
    still moves it. Colours are tokens from styles.css; the only literals are
    the black shapes inside mask images, which take their colour from a token.
-   See docs/design/survey-sheet.md for the language itself.
+   The design plan is archived as docs/stale/survey-sheet-design.md.
    ========================================================================== */
 
 /* ============================================================= foundations */

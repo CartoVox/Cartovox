@@ -31,8 +31,8 @@ it with `localhost` while the server only listens on IPv4. On macOS, Chromium
 can try `::1` and select a client port equal to the server's ephemeral port. The
 socket then connects to itself and receives its own HTTP request, producing
 `ERR_INVALID_HTTP_RESPONSE` without reaching CartoVox. The captured socket chain
-and a separate no-listener reproduction are retained under
-`out/astra-startup-2026-09-05/`.
+and a separate no-listener reproduction were kept in the development
+workspace at the time (`out/astra-startup-2026-09-05/`, not part of the checkout).
 
 The inline guard in `index.html` runs before external scripts, independently of
 the dashboard's controllers and stylesheets. A failed script, incomplete vendor
@@ -66,7 +66,7 @@ A stateful domain should own a single lifecycle object:
 - `dispose()` removes listeners, timers, observers, and in-flight work;
 - repeated `init` calls must be idempotent or dispose the previous instance;
 - DOM IDs, custom-event names, storage keys, routes, and compatibility bridge
-  names remain stable during the Phase 5 decomposition.
+  names stayed stable through the 0.8.0 decomposition and remain so.
 
 Each extraction lands separately from scientific or product behavior changes.
 Focused module tests, the preservation manifest, live browser journeys, and the

@@ -21,10 +21,9 @@ outputs/
 # User-facing reference, moved out of a README that had grown past 2,000
 # lines. Repository documentation the README links to has to ship.
 !/docs/reference/*.md
-# The competitive polish audit of 2026-09-11: the plan and its finding
-# register are product research, kept with the code they describe.
-!/POLISH-PLAN.md
-!/POLISH-AUDIT-DETAIL.md
+# Finished plans, dated comparisons and superseded drafts, archived with a
+# banner so they stop reading as current. See docs/stale/README.md.
+!/docs/stale/*.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/voxel-viewer.md
@@ -37,7 +36,6 @@ outputs/
 !/docs/manuscript-tools.md
 !/tests/fixtures/prose/*.md
 !/docs/map-appearance.md
-!/docs/map-documents.md
 !/docs/settlement-engine.md
 !/docs/geological-survey.md
 !/docs/OCEAN-CURRENT-VALIDATION.md
@@ -130,10 +128,6 @@ node_modules/
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png
-!docs/AZGAAR-COMPARISON.md
-
-!docs/INKARNATE-COMPARISON.md
-
 # Scraped market research, saved competitor pages and one-off name scans
 # from the 2026-09-11 audit: evidence, not product.
 /research/
