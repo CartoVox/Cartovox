@@ -153,3 +153,69 @@ def test_a_saved_world_is_inspected_from_its_river_graph(tmp_path):
     descend = _check(report, "hydrology.reach_monotonicity")
     assert descend["status"] == "warning"
     assert descend["evidence"]["uphill_count"] == 3
+
+
+def _lake(basin_id, is_open, regime, outlet):
+    from types import SimpleNamespace
+    # A balanced budget, so the lake checks this fixture also passes through stay quiet.
+    return SimpleNamespace(basin_id=basin_id, hydrologically_open=is_open, regime=regime, outlet_cell=outlet,
+                           inflow_m3yr=1.0e9, precipitation_m3yr=0.0, evaporation_m3yr=0.0 if is_open else 1.0e9,
+                           seepage_m3yr=0.0, outflow_m3yr=1.0e9 if is_open else 0.0, storage_change_m3yr=0.0)
+
+
+def _closed_hydrology(sinks):
+    """Stand-in hydrology: closed lakes over depressions of the given (cells, depth)."""
+    from types import SimpleNamespace
+    basins, lakes = [], []
+    for index, (cells, depth, regime) in enumerate(sinks):
+        pit = 7 * W + 12 + index * 4
+        basins.append(SimpleNamespace(id=index, cells=np.arange(pit, pit + cells), pit=pit,
+                                      maximum_depth_m=depth))
+        lakes.append(_lake(index, False, regime, -1))
+    lakes.append(_lake(99, True, "open", 5 * W + 30))
+    return SimpleNamespace(conditioning=SimpleNamespace(basins=basins), lake_nodes=lakes)
+
+
+def _closed_report(hydrology):
+    grid = Grid(W, H, 6371.0)
+    _yy, xx = np.mgrid[:H, :W]
+    land = xx >= 8
+    report = build_simulation_health(grid, replace(CONFIG, width=W, height=H),
+                                     elevation=np.where(land, 300.0, -3500.0), land=land,
+                                     hydrology=hydrology)
+    return grid, next((c for c in report["checks"] if c["id"] == "hydrology.closed_basins"), None)
+
+
+def test_closed_basins_are_told_apart_by_shape_as_information():
+    grid, check = _closed_report(_closed_hydrology(
+        [(1, 420.0, "seasonal_salt_pan"), (2, 900.0, "seasonal_salt_pan"),
+         (3, 260.0, "closed_saline"), (40, 180.0, "closed_saline")]))
+    assert check["status"] == "info" and check["score_effect"] == 0
+    evidence = check["evidence"]
+    assert (evidence["closed_basins"], evidence["broad_basins"], evidence["pits"]) == (4, 1, 3)
+    assert evidence["pit_depth_median_m"] == 420 and evidence["pit_depth_max_m"] == 900
+    assert evidence["regimes"] == {"closed_saline": 2, "seasonal_salt_pan": 2}
+    assert "1 broad sink and 3 pits of one to three cells, 420 m deep at the median" in check["message"]
+    assert "hydro_breach_max_depth_m (now 95 m); 660 m would breach about three in four, and the broad sink with it." \
+        in check["suggested_action"]
+    # The deepest pit is where the report points.
+    assert (check["location"]["row"], check["location"]["column"]) == divmod(7 * W + 12 + 4, W)
+
+
+def test_broad_sinks_alone_are_reported_without_a_lever_and_no_lakes_no_check():
+    _grid, check = _closed_report(_closed_hydrology([(40, 180.0, "closed_saline")]))
+    assert check["message"] == "1 closed basin ends in a lake or salt pan, a broad sink."
+    assert check["recommended_action"] == "" and "location" not in check
+    _grid, none = _closed_report(None)
+    assert none is None
+
+
+def test_the_report_says_the_ice_has_no_isostatic_adjustment():
+    grid = Grid(W, H, 6371.0)
+    _yy, xx = np.mgrid[:H, :W]
+    land = xx >= 8
+    report = build_simulation_health(grid, replace(CONFIG, width=W, height=H),
+                                     elevation=np.where(land, 300.0, -3500.0), land=land)
+    glaciation = next(row for row in report["model_scope"] if row["system"] == "Glaciation")
+    assert "No glacial isostatic adjustment" in glaciation["limit"]
+    assert "Deep Time" in glaciation["limit"]

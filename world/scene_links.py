@@ -13,11 +13,16 @@ def clean(value):
         raise ValueError('Invalid scene world link')
     result = {}
     for key, limit in [('world_id', 120), ('region_id', 80), ('feature_id', 120),
+                       ('article_id', 160),
                        ('world_name', 120), ('region_name', 120), ('feature_name', 120),
-                       ('world_revision', 80)]:
+                       ('article_name', 160), ('world_revision', 80)]:
         item = value.get(key, '')
         if not isinstance(item, str) or len(item) > limit or any(ord(c) < 32 for c in item):
             raise ValueError('Invalid scene link ' + key)
+        # A codex article is newer than every other part of a link; a link
+        # without one keeps the shape it was saved with.
+        if key.startswith('article_') and not item:
+            continue
         result[key] = item
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,120}', result['world_id']):
         raise ValueError('Invalid linked world ID')
@@ -55,30 +60,37 @@ def targets(identifier=None):
         return {'worlds': worlds}
     from .regional_projects import load_regional_projects
     from .lore_map import build_lore_overlay
+    from .gazetteer import build_gazetteer_index
     folder, manifest = world(identifier)
+    # Codex articles are every dossier the gazetteer knows -- realms, peoples,
+    # tongues and the rest, mapped or not -- named with their kind, since a
+    # realm and its capital often share a name.
+    articles = [{'id': row['id'], 'name': f"{row['name']} · {row.get('kind_label') or row['kind']}"}
+                for row in build_gazetteer_index(str(folder))['entries'] if row.get('kind') != 'world']
     return {'world': manifest,
             'regions': [{'id': row['id'], 'name': row['title']} for row in
                         load_regional_projects(str(folder), decorate=False)['projects']],
             'features': [{'id': row['id'], 'name': row['name']} for row in
-                         build_lore_overlay(str(folder))['features']]}
+                         build_lore_overlay(str(folder))['features']],
+            'articles': sorted(articles, key=lambda row: row['name'].casefold())}
 
 
 def choose(command):
     if not command.get('world_id'):
-        if command.get('region_id') or command.get('feature_id'):
-            raise ValueError('Choose a world before linking a region or place')
+        if command.get('region_id') or command.get('feature_id') or command.get('article_id'):
+            raise ValueError('Choose a world before linking a region, place or article')
         return None
     data = targets(command['world_id'])
     manifest = data['world']
     link = dict(world_id=manifest['id'], world_created_at=manifest['created_at'],
                 world_revision=manifest['active_revision'], world_name=str(manifest.get('name') or '')[:120])
-    for key, collection in [('region', 'regions'), ('feature', 'features')]:
+    for key, collection in [('region', 'regions'), ('feature', 'features'), ('article', 'articles')]:
         identifier = command.get(key + '_id') or ''
         row = next((row for row in data[collection] if row['id'] == identifier), None)
         if identifier and not row:
             raise ValueError(f'That {key} is no longer in the selected world; reload the choices')
         link[key + '_id'] = identifier
-        link[key + '_name'] = row['name'][:120] if row else ''
+        link[key + '_name'] = row['name'][:160 if key == 'article' else 120] if row else ''
     return clean(link)
 
 
@@ -101,8 +113,8 @@ def describe(item):
             result.update(status='changed', message='The world revision changed. Review the region and place before reconnecting.')
             return result
         names = [manifest.get('name') or link['world_name']]
-        for key, collection in [('region', 'regions'), ('feature', 'features')]:
-            if link[key + '_id']:
+        for key, collection in [('region', 'regions'), ('feature', 'features'), ('article', 'articles')]:
+            if link.get(key + '_id'):
                 row = next((row for row in data[collection] if row['id'] == link[key + '_id']), None)
                 if not row:
                     result['message'] = f'The linked {key} is missing. The saved reference has been kept.'

@@ -663,6 +663,9 @@ def _entry(kind: str, fid: str, name: str, subtitle: str = "",
         "subtitle": subtitle, "lat": _num(lat), "lon": _num(lon),
         "page": page["path"] if page else None, "search": search, "rank": 0,
     }
+    if kind == "characters":
+        # Who a speech tag names: Insights attributes dialogue by these.
+        row["aliases"] = [str(alias) for alias in aliases if alias]
     return row
 
 

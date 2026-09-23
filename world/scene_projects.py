@@ -86,7 +86,7 @@ def require_capacity():
 
 
 @documents.synchronized
-def listing(world_id=None, region_id=None, feature_id=None):
+def listing(world_id=None, region_id=None, feature_id=None, article_id=None):
     from .scene_tree import recover
     recover(root())
     from .world_scene_import import recover as recover_world
@@ -98,7 +98,8 @@ def listing(world_id=None, region_id=None, feature_id=None):
                 resolve(folder.name, trashed=category == 'trash')
                 item = metadata(folder)
                 if any(value and (item.get('link') or {}).get(key) != value for key, value in
-                       [('world_id', world_id), ('region_id', region_id), ('feature_id', feature_id)]):
+                       [('world_id', world_id), ('region_id', region_id), ('feature_id', feature_id),
+                        ('article_id', article_id)]):
                     continue
                 result[category].append({**item, 'id': folder.name})
             except (OSError, ValueError, TypeError):

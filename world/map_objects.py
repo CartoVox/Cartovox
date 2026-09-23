@@ -232,14 +232,61 @@ def clean_layers(value, objects):
     return result
 
 
+MAX_GROUP_FLAGS = 256
+
+
+def group_chain(item):
+    return item.get("group_path") or ([item["group"]] if item.get("group") else [])
+
+
+def clean_groups(value, objects):
+    """Group-level Hide and Lock, over their members and nested groups.
+
+    Groups exist only through their objects, so a flag is kept only for a
+    group some object still belongs to, and only when it differs from the
+    default (shown, unlocked): ungrouping or deleting the members lets it go.
+    A member's own flags are never rewritten; showing the group again shows
+    exactly the members that were shown before.
+    """
+    if not isinstance(value, dict) or len(value) > MAX_GROUP_FLAGS:
+        raise ValueError(f"use at most {MAX_GROUP_FLAGS} group visibility and lock settings")
+    present = {identifier for item in objects for identifier in group_chain(item)}
+    result = {}
+    for identifier, flags in value.items():
+        if not isinstance(flags, dict) or set(flags) - {"visible", "locked"} \
+                or any(not isinstance(flags.get(key, True if key == "visible" else False), bool)
+                       for key in ("visible", "locked")):
+            raise ValueError("group visibility and lock must be true or false")
+        clean = {"visible": flags.get("visible", True), "locked": flags.get("locked", False)}
+        if identifier in present and clean != {"visible": True, "locked": False}:
+            result[identifier] = clean
+    return result
+
+
+def group_state(item, groups):
+    """Whether any enclosing group hides or locks this item."""
+    chain = group_chain(item)
+    hidden = any(not (groups.get(identifier) or {}).get("visible", True) for identifier in chain)
+    locked = any((groups.get(identifier) or {}).get("locked", False) for identifier in chain)
+    return hidden, locked
+
+
+def effective(item, appearance):
+    """An item's own flags with its groups' applied (its layer's are separate)."""
+    hidden, locked = group_state(item, appearance.get("object_groups") or {})
+    return {**item, "visible": item["visible"] and not hidden, "locked": item["locked"] or locked}
+
+
 def layered_objects(appearance):
     """Resolve stack and flags without rewriting individual object preferences."""
     layers = appearance.get("object_layers", DEFAULT_LAYERS)
+    groups = appearance.get("object_groups") or {}
     index = {layer["id"]: (i, layer) for i, layer in enumerate(layers)}
     for item in sorted(appearance["objects"], key=lambda item: index[item.get("layer", "base")][0]):
         layer = index[item.get("layer", "base")][1]
-        yield {**item, "visible": item["visible"] and layer["visible"],
-               "locked": item["locked"] or layer["locked"]}
+        hidden, locked = group_state(item, groups)
+        yield {**item, "visible": item["visible"] and layer["visible"] and not hidden,
+               "locked": item["locked"] or layer["locked"] or locked}
 
 
 def object_paths(item):
@@ -341,8 +388,10 @@ def render_objects(window, cache):
     width, height = (window.plan["resolution"][k] for k in ("width", "height"))
     key = "map_object_geometry"
     if key not in cache:
+        appearance = window.plan["appearance"]
         cache[key] = [(item, geometry(item, width, height))
-                      for item in window.plan["appearance"]["objects"] if item["visible"]]
+                      for item in (effective(raw, appearance) for raw in appearance["objects"])
+                      if item["visible"]]
     image = Image.new("RGBA", window.size)
     ox, oy = window.origin
     art_cache = cache.setdefault("map_art_decoded", {})
@@ -477,7 +526,7 @@ def svg_document(appearance, width, height):
             identifier = "layer-mask-" + layer["id"]
             map_paint.svg_layer_mask(defs, identifier, layer, width, height)
             layer_group.set("mask", f"url(#{identifier})")
-        for item in appearance["objects"]:
+        for item in (effective(raw, appearance) for raw in appearance["objects"]):
             if item.get("layer", "base") != layer["id"]:
                 continue
             group = ET.SubElement(layer_group, "g", {"id": "object-" + item["id"], "opacity": str(item["opacity"]),

@@ -75,8 +75,8 @@
       const data=await api({action:'relationship',id:saved.report.id,revision:saved.revision,...body},world);
       return()=>{opened={...data,trash:false};pageView={id:pageId,report:data.report};relationshipEditor.clear();const row=batches.find(b=>b.id===saved.report.id);if(row)row.revision=data.revision;message=data.already_saved?'This relationship was already saved. No duplicate link added.':'Relationships saved.';};
     });}
-    function saveLocation(pageId,operation,point){const id=opened.report.id,revision=opened.revision;return run(async world=>{
-      const data=await api({action:'location',id,revision,page_id:pageId,operation,point},world);
+    function saveLocation(pageId,operation,point,index){const id=opened.report.id,revision=opened.revision;return run(async world=>{
+      const data=await api({action:'location',id,revision,page_id:pageId,operation,point,index},world);
       if(state.activeWorldId===world)context.locationsChanged?.();
       return()=>{opened={...data,trash:false};pageView={id:pageId,report:data.report};const row=batches.find(b=>b.id===id);if(row)row.revision=data.revision;message='Note locations saved.';};
     });}
@@ -102,8 +102,8 @@
       if(page.import_point&&!opened)target.append(element('p',`Source place coordinates: ${page.import_point.lat}° latitude, ${page.import_point.lon}° longitude. These will be copied on import.`));
       if(opened?.report===report&&report.selected.includes(page.id)&&!opened.trash){
         locationEditor.mount(target,{page,record:opened,disabled:busy,
-          save:(operation,point)=>saveLocation(page.id,operation,point),
-          showMap:point=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id)});
+          save:(operation,point,index)=>saveLocation(page.id,operation,point,index),
+          showMap:(point,pin=1)=>context.showNoteMap?.(point,'imported_'+report.id+'_'+page.id+(pin>1?'_pin'+pin:''))});
       }
       if(opened?.report===report)relationshipEditor.mount(target,{page,record:opened,disabled:busy,feedback:message,preview:reviewRelationship,save:value=>saveRelationship(page.id,{source:value.source.id,target:value.target.id,type:value.type,token:value.token,revision:value.revision,target_batch:value.target.batch_id,target_revision:value.target_revision,details:value.details}),change:(operation,relationship_id,details)=>saveRelationship(page.id,{operation,relationship_id,details}),open:openRelated,refresh:refreshRelationships});
       const body=element('div',null,{class:'dossier-content'});renderMarkdown(body,page.markdown);target.append(body);
@@ -169,7 +169,7 @@
       }
       if(opened){const panel=element('section',null,{'aria-label':'Imported lore batch'});panel.append(element('h3',(opened.trash?'Trashed batch: ':'Imported batch: ')+opened.report.files[0].name));summary(opened.report,panel);
         for(const [index,file]of opened.report.files.entries())panel.append(button('Download source '+file.name,()=>{const saved=opened;return run(async world=>{const data=await api({action:'originals',id:saved.report.id,trash:saved.trash},world);return()=>{const source=data.files[index];download(source.name,Uint8Array.from(atob(source.data),c=>c.charCodeAt(0)),'application/octet-stream');message='Original source downloaded.';};});}));
-        panel.append(button('Export note locations (GeoJSON)',()=>download('atlas-note-locations.geojson',JSON.stringify(globalThis.AtlasLoreLocation.geojson(opened.report,opened.locations?.points||{}),null,2))));
+        panel.append(button('Export note locations (GeoJSON)',()=>download('atlas-note-locations.geojson',JSON.stringify(globalThis.AtlasLoreLocation.geojson(opened.report,opened.locations?.points||{},opened.locations?.extras||{}),null,2))));
         panel.append(button('Export typed lore records (JSON)',()=>download('atlas-lore-records.json',JSON.stringify({format:'atlas-authored-lore-records',version:1,records:opened.entities||[],relationships:opened.relationship_records||[],relationship_targets:(opened.relationship_context?.links||[]).filter(link=>link.owner===opened.report.id).map(link=>({relationship_id:opened.report.id+'_'+link.id,...link.target}))},null,2)),!(opened.entities||[]).length));
         const filterLabel=element('label','Show imported record type '),filter=element('select',null,{'aria-label':'Show imported record type'});
         for(const value of ['all',...recordTypes])filter.append(element('option',value==='all'?'All pages and records':value,{value}));filter.value=entityFilter;filter.disabled=busy;

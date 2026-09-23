@@ -23,12 +23,14 @@ let renderStudioDomain;
     node('scene-link-refresh').disabled = true; node('scene-region-create').hidden = true;
     node('scene-region-help').textContent = world ? 'Reading saved regional maps…' : 'Choose a world to see its saved regional maps.';
     try {
-      const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: []};
+      const data = world ? await json(`/api/scenes/targets?world_id=${encodeURIComponent(world)}`) : {regions: [], features: [], articles: []};
       if (epoch !== linkEpoch) return;
       choices('scene-link-region', data.regions, selection.region_id, selection.region_name);
       choices('scene-link-feature', data.features, selection.feature_id, selection.feature_name);
+      choices('scene-link-article', data.articles || [], selection.article_id, selection.article_name);
       node('scene-link-region').disabled = !data.regions.length && !selection.region_id;
       node('scene-link-feature').disabled = !data.features.length && !selection.feature_id;
+      node('scene-link-article').disabled = !(data.articles || []).length && !selection.article_id;
       node('scene-region-help').textContent = !world ? 'Choose a world to see its saved regional maps.'
         : data.regions.length ? `${data.regions.length} saved regional map${data.regions.length === 1 ? '' : 's'} available. Refresh choices after creating one in another tab.`
         : 'No saved regional maps in this world. Use Regional lens on the world map, choose a location, then Open as child map. Generated realms and map layers are not saved regional maps.';
@@ -39,9 +41,10 @@ let renderStudioDomain;
       if (epoch !== linkEpoch) return;
       choices('scene-link-region', [], selection.region_id, selection.region_name);
       choices('scene-link-feature', [], selection.feature_id, selection.feature_name);
+      choices('scene-link-article', [], selection.article_id, selection.article_name);
       linkStatus(error.message + '. Choose another world or None to unlink.');
       node('scene-region-help').textContent = 'Regional maps could not be read. Refresh choices to retry.';
-      node('scene-link-region').disabled = node('scene-link-feature').disabled = false;
+      node('scene-link-region').disabled = node('scene-link-feature').disabled = node('scene-link-article').disabled = false;
       // Keep the world selector usable even when this target was removed.
     } finally { if (epoch === linkEpoch) { node('scene-link-fields').disabled = false; node('scene-link-refresh').disabled = false; } }
   }
@@ -49,11 +52,12 @@ let renderStudioDomain;
     linkRevision = data.revision; linkStatus(data.message);
     const source = node('scene-link-source'); source.hidden = !data.source_link;
     source.textContent = data.source_link ? 'Original context: ' + [data.source_link.world_name,
-      data.source_link.region_name, data.source_link.feature_name].filter(Boolean).join(' → ') : '';
+      data.source_link.region_name, data.source_link.feature_name, data.source_link.article_name].filter(Boolean).join(' → ') : '';
     const open = node('scene-link-open'); open.hidden = data.status !== 'linked';
     if (data.status === 'linked') {
       const params = new URLSearchParams({scene_world: data.link.world_id,
-        scene_feature: data.link.feature_id, scene_region: data.link.region_id});
+        scene_feature: data.link.feature_id, scene_region: data.link.region_id,
+        scene_article: data.link.article_id || ''});
       open.href = '/?' + params;
     }
   }
@@ -68,7 +72,8 @@ let renderStudioDomain;
       if (epoch !== linkEpoch) return;
       linkDirty = false; showLink(saved);
       const selection = saved.link || (!saved.source_link && scope.get('world_id') ? {
-        world_id: scope.get('world_id'), region_id: scope.get('region_id') || '', feature_id: scope.get('feature_id') || ''} : {});
+        world_id: scope.get('world_id'), region_id: scope.get('region_id') || '', feature_id: scope.get('feature_id') || '',
+        article_id: scope.get('article_id') || ''} : {});
       choices('scene-link-world', available.worlds, selection.world_id, selection.world_name);
       await linkTargets(selection.world_id, selection, epoch);
       if (epoch === linkEpoch && !saved.link && selection.world_id && linkReady) {
@@ -82,7 +87,8 @@ let renderStudioDomain;
     if (!linkReady) { linkStatus('Choose an available world or None, then save the link.'); return false; }
     const identifier = state.activeWorldId, epoch = linkEpoch;
     const command = {revision: linkRevision, world_id: node('scene-link-world').value,
-      region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value};
+      region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value,
+      article_id: node('scene-link-article').value};
     node('scene-link-fields').disabled = true;
     linkSaving = (async () => {
       try {
@@ -222,9 +228,9 @@ let renderStudioDomain;
     } finally {navigationBusy=false;}
   }
   async function refresh() {
-    const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}`);
+    const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
-    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
+    node('scene-filter').querySelector('span').textContent = 'Showing scenes linked to this ' + (scope.get('article_id') ? 'codex article.' : scope.get('feature_id') ? 'place.' : scope.get('region_id') ? 'regional map.' : 'world.');
     for (const [key, hostId] of [['scenes', 'scene-list'], ['trash', 'scene-trash']]) {
       const host = node(hostId); host.replaceChildren();
       const rows=new Map(data[key].map(scene=>[scene.id,scene])), ordered=[], visited=new Set();
@@ -308,12 +314,13 @@ let renderStudioDomain;
       linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
       await linkTargets(node('scene-link-world').value, {}, ++linkEpoch);
     });
-    for (const id of ['scene-link-region', 'scene-link-feature']) node(id).addEventListener('change', () => {
+    for (const id of ['scene-link-region', 'scene-link-feature', 'scene-link-article']) node(id).addEventListener('change', () => {
       linkDirty = true; linkStatus('Unsaved link choices. Save now or leave the scene to save.');
     });
     node('scene-link-refresh').addEventListener('click', async () => {
       if (linkSaving) await linkSaving;
-      const selection = {region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value};
+      const selection = {region_id: node('scene-link-region').value, feature_id: node('scene-link-feature').value,
+        article_id: node('scene-link-article').value};
       await linkTargets(node('scene-link-world').value, selection, ++linkEpoch);
     });
     node('scene-region-create').addEventListener('click', async event => {

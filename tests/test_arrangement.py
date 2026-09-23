@@ -88,3 +88,29 @@ def test_fixed_gap_and_center_spacing_refuse_what_they_cannot_do():
       assert.throws(()=>api.arrange(items,1000,'gap-x','selection','',0,450),/outside/);
       assert.equal(JSON.stringify(items),original);
     """,[item(id='a',x=10,y=50,size=5),item(id='b',x=50,y=50,size=5),item(id='c',x=60,y=50,size=5)])
+
+
+@pytest.mark.parametrize('height',[500,1500])
+def test_spread_moves_only_what_overlaps_until_each_pair_clears_the_gap(height):
+    run(f"""
+      const h={height},result=api.arrange(items,h,'spread','selection','',0,10);
+      const boxes=result.map(v=>api.bounds([v],h));
+      for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){{
+        const a=boxes[i],b=boxes[j];
+        const ox=Math.min(a.right,b.right)-Math.max(a.left,b.left),oy=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+        assert.ok(ox<=-10+1e-4||oy<=-10+1e-4,`items ${{i}} and ${{j}} still within 10 units`);
+      }}
+      // The lone item far from the cluster does not move.
+      assert.deepEqual(result[3],items[3]);
+      // Sizes, angles and groups are untouched; only positions change.
+      result.forEach((v,i)=>{{assert.equal(v.size,items[i].size);assert.equal(v.angle,items[i].angle);assert.equal(v.group,items[i].group);}});
+      // Nothing overlapping: nothing moves.
+      assert.deepEqual(api.arrange([items[0],items[3]],h,'spread','selection','',0,10),[items[0],items[3]]);
+    """,[item(id='a',x=40,y=40,size=6),item(id='b',x=42,y=41,size=6),item(id='c',x=41,y=43,size=5),item(id='far',x=90,y=90,size=3)])
+
+
+def test_spread_refuses_when_the_sheet_has_no_room():
+    run("""
+      assert.throws(()=>api.arrange(items,500,'spread','selection','',0,0),/not room on the sheet/);
+      assert.throws(()=>api.arrange(items.slice(0,1),500,'spread','selection','',0,0),/at least two/);
+    """,[item(id=f'big{i}',x=50,y=50,size=60) for i in range(4)])

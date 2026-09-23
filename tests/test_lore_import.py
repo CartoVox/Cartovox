@@ -288,3 +288,58 @@ def test_same_named_imported_notes_keep_distinct_map_identities(tmp_path):
     from world.annotations import catalogue
     catalog=catalogue(str(tmp_path))
     assert {row['feature_id'] for row in catalog['annotations'] if row['system']=='lore'}=={f['id'] for f in features}
+
+
+def test_a_note_can_hold_several_pins_with_one_undo_step_each(tmp_path):
+    item=imported(tmp_path,[source('a.md','# A')]);identifier=item['id']
+    def change(**kwargs):
+        row=li.read(tmp_path,identifier)
+        return li.change_location(tmp_path,identifier,row['revision'],page_id='1',**kwargs)
+    # Adding to a note with no location gives it its location.
+    first=change(operation='add',point={'lat':10,'lon':20})
+    assert first['locations']['points']=={'1':{'lat':10.,'lon':20.}} and first['locations']['extras']=={}
+    change(operation='add',point={'lat':11,'lon':21});third=change(operation='add',point={'lat':12,'lon':22})
+    assert li.pins(third['locations'],'1')==[{'lat':10.,'lon':20.},{'lat':11.,'lon':21.},{'lat':12.,'lon':22.}]
+    assert third['entities']==[] and third['locations']['extras']['1'][1]=={'lat':12.,'lon':22.}
+    # Every pin is its own marker; the first keeps the page's own feature id.
+    features,_warnings=li.mapped_pages(tmp_path)
+    assert [x['pin'] for x in features]==[1,2,3]
+    assert sorted(x['id'] for x in features)==sorted(['imported_'+identifier+'_1','imported_'+identifier+'_1_pin2','imported_'+identifier+'_1_pin3'])
+    # Removing the location lets the next pin take its place.
+    moved=change(operation='set',point=None)
+    assert li.pins(moved['locations'],'1')==[{'lat':11.,'lon':21.},{'lat':12.,'lon':22.}]
+    removed=change(operation='remove',index=1)
+    assert li.pins(removed['locations'],'1')==[{'lat':11.,'lon':21.}] and removed['locations']['extras']=={}
+    assert li.pins(change(operation='undo')['locations'],'1')[1]=={'lat':12.,'lon':22.}
+    with pytest.raises(ValueError,match='saved pin'):change(operation='remove',index=5)
+    for n in range(6):change(operation='add',point={'lat':n,'lon':-n})
+    with pytest.raises(ValueError,match='at most 8 pins'):change(operation='add',point={'lat':1,'lon':1})
+
+
+def test_a_version_one_location_file_is_read_with_its_history(tmp_path):
+    item=imported(tmp_path,[source('a.md','# A')]);identifier=item['id']
+    path=li.batch_folder(tmp_path,identifier)/'.import/locations.json'
+    path.write_text(json.dumps({'version':1,'points':{'1':{'lat':5,'lon':6}},'undo':[{}],'redo':[]}))
+    state=li.read(tmp_path,identifier)['locations']
+    assert state['version']==2 and state['extras']=={} and state['undo']==[{'points':{},'extras':{}}]
+    undone=li.change_location(tmp_path,identifier,li.read(tmp_path,identifier)['revision'],operation='undo')
+    assert undone['locations']['points']=={}
+    assert json.loads(path.read_text())['version']==2
+
+
+def test_the_geographic_export_carries_every_pin():
+    import shutil
+    import subprocess
+    node=shutil.which('node')
+    if not node: pytest.skip('node is required')
+    script="""
+    const assert=require('node:assert/strict');
+    const api=require('./web/lore-location.js');
+    const report={id:'batch',pages:[{id:'1',title:'A',kind:'place',file:'A.md'},{id:'2',title:'B',kind:'place',file:'B.md'}]};
+    const json=api.geojson(report,{'1':{lat:10,lon:-20}},{'1':[{lat:11,lon:-21},{lat:12,lon:-22}]});
+    assert.deepEqual(json.features.map(f=>f.id),['imported_batch_1','imported_batch_1_pin2','imported_batch_1_pin3']);
+    assert.deepEqual(json.features.map(f=>f.properties.pin),[1,2,3]);
+    assert.deepEqual(api.pinsOf(report.pages[1],{},{}),[]);
+    assert.equal(api.MAX_PINS,8);
+    """
+    subprocess.run([node,'-e',script],cwd=Path(__file__).resolve().parents[1],check=True)

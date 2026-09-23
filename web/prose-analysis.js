@@ -539,7 +539,10 @@
   function tagInWords(words, side, allowed) {
     if (!words.length || !allowed) return null;
     const lower = words.map(word => clean(word).toLowerCase());
-    const tag = (hit, adverb) => ({ form: hit.form, base: hit.base, adverb });
+    // The subject is kept as written, so a named speaker can be told apart
+    // from `she` or `the guard`.
+    const tag = (hit, adverb, from = 0, to = 0) => ({ form: hit.form, base: hit.base, adverb,
+      subject: words.slice(from, to).map(clean).filter(Boolean).join(' ') });
     // subject then verb: `she said`, `Tom said`, `the old man said` (verb at index 3)
     for (let s = 0; s < Math.min(4, words.length); s += 1) {
       const verbAt = s;
@@ -548,17 +551,17 @@
         if (verbAt === 0 && side === 'after') {
           // verb first: said Tom / asked the guard
           const length = subjectLength(words, hit.length, 1);
-          if (length) return tag(hit, adverbNear(words, verbAt, hit.length + length));
+          if (length) return tag(hit, adverbNear(words, verbAt, hit.length + length), hit.length, hit.length + length);
           continue;
         }
         const subject = subjectLength(words, verbAt - 1, -1);
         if (subject && verbAt - subject >= 0 && (verbAt - subject === 0 || side === 'before')) {
-          return tag(hit, adverbNear(words, verbAt, verbAt + hit.length));
+          return tag(hit, adverbNear(words, verbAt, verbAt + hit.length), verbAt - subject, verbAt);
         }
       } else if (verbAt >= 1 && isAdverb(lower[verbAt]) && verbFrom(lower, verbAt + 1)) {
         // she softly said
         const subject = subjectLength(words, verbAt - 1, -1);
-        if (subject && verbAt - subject === 0) return tag(verbFrom(lower, verbAt + 1), lower[verbAt]);
+        if (subject && verbAt - subject === 0) return tag(verbFrom(lower, verbAt + 1), lower[verbAt], 0, verbAt);
       }
     }
     if (side === 'before') {
@@ -568,12 +571,13 @@
         : { hit: verbFrom(lower, lower.length - 1), at: lower.length - 1 };
       if (last.hit) {
         const subject = subjectLength(words, last.at - 1, -1);
-        if (subject) return tag(last.hit, null);
+        if (subject) return tag(last.hit, null, last.at - subject, last.at);
       }
       // said Tom, "…"
       for (let v = 0; v < lower.length - 1; v += 1) {
         const hit = verbFrom(lower, v);
-        if (hit && subjectLength(words, v + hit.length, 1)) return tag(hit, null);
+        const length = hit ? subjectLength(words, v + hit.length, 1) : 0;
+        if (length) return tag(hit, null, v + hit.length, v + hit.length + length);
       }
     }
     return null;
@@ -713,10 +717,11 @@
 
   function emptyResult() {
     return {
-      // 2 adds syllables and the passive counts. The insights panel caches
-      // chapter results by file and version, so the bump is what makes a
-      // cached chapter re-measure instead of reporting a score of zero.
-      schema: 2,
+      // 2 adds syllables and the passive counts; 3 adds dialogue by speaker.
+      // The insights panel caches chapter results by file and version, so
+      // the bump is what makes a cached chapter re-measure instead of
+      // reporting a score of zero.
+      schema: 3,
       chars: 0, charsNoSpace: 0, words: 0, wordChars: 0, paragraphs: 0, headings: 0,
       syllables: 0, longWords: 0, proseWordChars: 0,
       passiveSentences: 0, passiveHits: 0, passiveAgents: 0, passiveForms: {},
@@ -725,6 +730,7 @@
       vocab: {}, caps: {}, lower: {},
       dialogue: { words: 0, lines: 0, lineWordsMax: 0, longestRun: 0, paragraphs: 0 },
       tags: {}, tagAdverbs: {}, taggedLines: 0, beats: 0, candidates: {},
+      speakerWords: {}, speakerLines: {},
       phrases: {}, adverbs: {}, adverbCount: 0, filters: {}, openers: {}, names: {},
     };
   }
@@ -809,6 +815,7 @@
         return Boolean(first) && present.has(first);
       });
     const nameRes = names.map(name => ({ name, re: new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu') }));
+    const speakerOf = speakerResolver(options.speakers);
     let state = { carry: false };
     let run = 0;
     const stems = new Map();
@@ -901,6 +908,14 @@
         result.taggedLines += 1;
         if (tag.adverb) bump(result.tagAdverbs, `${tag.form} ${tag.adverb}`);
       }
+      // A paragraph of dialogue is one speaker's, the first its tags name.
+      if (para.dialogue.length && speakerOf) {
+        const speaker = para.tags.map(tag => speakerOf(tag.subject)).find(Boolean);
+        if (speaker) {
+          bump(result.speakerWords, speaker, spokenWords);
+          bump(result.speakerLines, speaker, para.dialogue.length);
+        }
+      }
       result.beats += para.dialogue.length - para.tags.length - para.candidates.length;
       for (const candidate of para.candidates) bump(result.candidates, candidate.form);
     });
@@ -915,6 +930,31 @@
     return result;
   }
 
+  /* Which character a tag's subject names: the name, an alias, or a first
+     name no other character shares. `she`, `the guard` and unknown names
+     name nobody. `speakers` is [[name, ...aliases], …]. */
+  function speakerResolver(speakers) {
+    if (!Array.isArray(speakers) || !speakers.length) return null;
+    const exact = new Map(), first = new Map();
+    for (const row of speakers) {
+      const [name, ...aliases] = (Array.isArray(row) ? row : [row]).map(value => String(value || '').trim()).filter(Boolean);
+      if (!name) continue;
+      for (const form of [name, ...aliases]) exact.set(form.toLowerCase(), name);
+      const given = name.split(/\s+/)[0].toLowerCase();
+      if (given !== name.toLowerCase()) first.set(given, first.has(given) && first.get(given) !== name ? null : name);
+    }
+    return subject => {
+      const words = String(subject || '').toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return null;
+      for (let from = 0; from < words.length; from += 1) {
+        const tail = words.slice(from).join(' ');
+        if (exact.has(tail)) return exact.get(tail);
+      }
+      const last = words[words.length - 1];
+      return first.get(last) || first.get(words[0]) || null;
+    };
+  }
+
   /* Add chapter results into a book, or books into a series. */
   function merge(results) {
     const total = emptyResult();
@@ -926,7 +966,8 @@
                      'sentences', 'sentenceWords', 'taggedLines', 'beats', 'adverbCount',
                      'syllables', 'longWords', 'proseWordChars',
                      'passiveSentences', 'passiveHits', 'passiveAgents'];
-    const maps = ['lengths', 'vocab', 'caps', 'lower', 'tags', 'tagAdverbs', 'candidates', 'phrases', 'adverbs', 'filters', 'openers', 'names', 'passiveForms'];
+    const maps = ['lengths', 'vocab', 'caps', 'lower', 'tags', 'tagAdverbs', 'candidates', 'phrases', 'adverbs', 'filters', 'openers', 'names', 'passiveForms',
+                  'speakerWords', 'speakerLines'];
     for (const result of results) {
       if (!result) continue;
       if (result.dialogueStyle === 'single') total.dialogueStyle = total.dialogueStyle === 'double' ? 'mixed' : 'single';
@@ -1112,7 +1153,12 @@
         paragraphs: result.dialogue.paragraphs,
         taggedShare: Math.round(ratio(result.taggedLines, result.dialogue.lines) * 1000) / 10,
         beats: result.beats,
+        attributedShare: Math.round(ratio(Object.values(result.speakerWords || {}).reduce((sum, n) => sum + n, 0), result.dialogue.words) * 1000) / 10,
       },
+      speakers: rankedRows(result.speakerWords || {}, limit).map(row => ({
+        name: row.key, words: row.count, lines: (result.speakerLines || {})[row.key] || 0,
+        share: Math.round(ratio(row.count, result.dialogue.words) * 1000) / 10,
+      })),
       tags: rankedRows(result.tags, limit).map(row => ({
         tag: row.key, count: row.count, share: Math.round(ratio(row.count, tagTotal) * 10000) / 100,
       })),

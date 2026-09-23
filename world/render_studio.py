@@ -781,8 +781,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         source = None
         map_style = appearance['map_style'] if appearance['map_style'] != 'world' else 'natural'
         have = {entry['id']: dict(available=entry['id'] in chosen, reason='', source='author scene') for entry in LAYERS}
-        have['objects']['available'] = any(item['visible'] for item in appearance['objects']) or bool(appearance.get('reference') and appearance['reference']['export'])
-        standing = scene_height.raised(appearance['objects'])
+        shown = [map_objects.effective(item, appearance) for item in appearance['objects']]
+        have['objects']['available'] = any(item['visible'] for item in shown) or bool(appearance.get('reference') and appearance['reference']['export'])
+        standing = scene_height.raised(shown)
         sun = appearance['scene_sun']
         have['scene_relief']['available'] = bool(sun['enabled'] and standing)
         have['scene_relief']['reason'] = (
@@ -821,7 +822,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
                                    source=f"{len(records)} saved features")
         have["captions"].update(available=bool(appearance["page_labels"]),
             reason="add a title or caption to this composition", source="composition recipe")
-        have["objects"].update(available=any(item["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]),
+        have["objects"].update(available=any(map_objects.effective(item, appearance)["visible"] for item in appearance["objects"]) or bool(appearance.get("reference") and appearance["reference"]["export"]),
             reason="add a stamp or shape in the decoration editor", source="author composition artwork")
         have["lighting"].update(available=appearance["lighting"]["enabled"],
             reason="" if appearance["lighting"]["enabled"] else "lighting is off",
@@ -873,7 +874,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             sun = appearance["scene_sun"]
             said += " " + scene_height.statement(
                 spec, sun, scene_height.plan_field(
-                    spec, appearance["objects"],
+                    spec, [map_objects.effective(item, appearance) for item in appearance["objects"]],
                     altitude_deg=sun["altitude"], quality=sun["quality"]))
         report = {"simulation": None, "render": {"width":width,"height":height,"coordinate_space":"author scene"},
                   "invented_detail": None, "statement": said}

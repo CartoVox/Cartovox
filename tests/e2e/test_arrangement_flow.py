@@ -102,3 +102,17 @@ def test_fixed_gap_and_equal_center_spacing_from_the_panel(atlas_page,tmp_path):
     parts=sorted(bounds(lined,1500),key=lambda part:part['left'])
     assert parts[1]['left']-parts[0]['right']==pytest.approx(30) and parts[2]['left']-parts[1]['right']==pytest.approx(30)
     assert lined[0]==objects[0] and [o['y'] for o in lined]==[o['y'] for o in objects]
+
+
+def test_spread_overlapping_items_apart_from_the_panel(atlas_page,tmp_path):
+    objects=[item(id='a',kind='rectangle',x=40,y=40,size=6),item(id='b',kind='rectangle',x=42,y=41,size=6),item(id='far',kind='rectangle',x=85,y=80,size=4)]
+    page,_=setup(atlas_page,tmp_path,objects);open_arrangement(page)
+    reveal(page,'#btn-object-select-all');page.locator('#btn-object-select-all').click()
+    reveal(page,'#render-arrange-gap');page.locator('#render-arrange-gap').fill('1')
+    reveal(page,'#btn-arrange-spread');page.locator('#btn-arrange-spread').click()
+    status(page,'Overlapping items moved apart')
+    spread=read_recipe(page,tmp_path,'spread.json')['objects']
+    a,b,far=bounds(spread,1500)
+    assert min(a['right'],b['right'])-max(a['left'],b['left'])<=-10+1e-3 or min(a['bottom'],b['bottom'])-max(a['top'],b['top'])<=-10+1e-3
+    assert spread[2]==objects[2]
+    page.locator('#btn-object-undo').click();assert read_recipe(page,tmp_path,'undo.json')['objects']==objects

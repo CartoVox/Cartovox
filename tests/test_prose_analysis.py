@@ -125,3 +125,41 @@ def test_rules_the_author_relies_on():
     assert rows["merged"] == [8, 3, [3, 0, 0, 0, 0, 0], {"said": 1}]
     assert rows["british"] == ["single", {"said": 1, "asked": 1, "replied": 1}, 4]
     assert rows["american"] == ["double", {"said": 1, "asked": 1}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dialogue_is_credited_to_the_character_a_tag_names():
+    rows = _run("""
+        const subjects = t => P.analyzeParagraph(t).tags.map(x => x.subject);
+        const text = [
+          '"We sail at dawn," said Mara Venn. "All of us."',
+          '"Not I," Tobbe answered.',
+          '"Then stay," Mara said.',
+          '"Enough," replied the Captain.',
+          '"Who?" she asked.',
+          '"Nobody knows," said Venn.',
+          'The ship creaked.',
+        ].join('\\n\\n');
+        const speakers = [['Mara Venn', 'the Captain'], ['Tobbe Hask'], ['Tobbe Lund']];
+        const result = P.analyze(text, { speakers });
+        const summary = P.summarize(result);
+        const merged = P.summarize(P.merge([result, P.analyze('"Aye," said Mara.', { speakers })]));
+        process.stdout.write(JSON.stringify({
+          subjects: [subjects('"Go," said the old man.'), subjects('Tom said, "Go."'), subjects('"Go," she softly said.')],
+          speakers: summary.speakers, attributed: summary.dialogue.attributedShare, total: summary.dialogue.words,
+          merged: merged.speakers.map(row => [row.name, row.lines]),
+          none: P.summarize(P.analyze(text)).speakers,
+        }));
+    """)
+    assert rows["subjects"] == [["the old man"], ["Tom"], ["she"]]
+    by_name = {row["name"]: row for row in rows["speakers"]}
+    # "Mara Venn", "Mara" (an unshared first name) and "the Captain" (an alias)
+    # are one speaker; "Tobbe" is two characters' first name, so nobody's;
+    # "she" is never guessed; "Venn" is neither a name nor a first name.
+    assert set(by_name) == {"Mara Venn"}
+    assert by_name["Mara Venn"]["lines"] == 4
+    assert by_name["Mara Venn"]["words"] == 4 + 3 + 2 + 1
+    assert by_name["Mara Venn"]["share"] == pytest.approx(round(10 / rows["total"] * 100, 1))
+    assert rows["attributed"] == by_name["Mara Venn"]["share"]
+    assert rows["merged"] == [["Mara Venn", 5]]
+    assert rows["none"] == []

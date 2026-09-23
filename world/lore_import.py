@@ -172,6 +172,7 @@ def typed_records(report, locations):
     return [dict(id='imported_'+report['id']+'_'+page['id'],
                  type=page['entity_type'], name=page['title'], aliases=page['aliases'],
                  markdown=page['markdown'], location=locations['points'].get(page['id']),
+                 locations=pins(locations, page['id']),
                  source=dict(batch_id=report['id'], page_id=page['id'],
                      file=report['files'][page['source']]['name'], row=page['row'],
                      sha256=report['files'][page['source']]['sha256']),
@@ -232,11 +233,14 @@ def record_pages(index, name, text):
         if len(markdown.encode('utf-8')) > MAX_FILE_BYTES:
             error = error or 'The record text exceeds 512 KiB, the limit for one page.'
         point, coordinates = record.get('location'), None
+        extras = []
         if point is not None:
             try:
                 point = clean_point(point)
                 coordinates = dict(latitude=repr(point['lat']), longitude=repr(point['lon']))
-            except ValueError:
+                listed = record.get('locations') if isinstance(record.get('locations'), list) else []
+                extras = [clean_point(value) for value in listed[1:MAX_PINS]]
+            except (ValueError, KeyError, TypeError):
                 error = error or 'The record location is not a latitude and longitude on this world.'
         warnings = [f"Re-imported from {record.get('id') or 'an exported record'}; it becomes a new record with its own ID and does not replace the original."]
         if related.get(record.get('id')):
@@ -247,6 +251,10 @@ def record_pages(index, name, text):
                     suggested=dict(type=kind, coordinates=coordinates is not None and kind == 'place'))
         if coordinates:
             page['source_coordinates'] = coordinates
+            if extras:
+                page['source_extras'] = extras
+                warnings.append(f"Also pinned in {len(extras)} more place{'s' if len(extras) != 1 else ''}; "
+                                "those pins come with the location.")
         pages.append(page)
     return pages
 
@@ -320,10 +328,12 @@ def prepare(root, files, conversion=None):
         choice = conversion.get(page['id'], dict(type='note', coordinates=False))
         page['entity_type'] = choice['type']
         page['import_point'] = None
+        page['import_extras'] = []
         if choice['coordinates']:
             try:
                 raw = page.get('source_coordinates', {})
                 page['import_point'] = clean_point(dict(lat=float(raw['latitude']), lon=float(raw['longitude'])))
+                page['import_extras'] = [clean_point(value) for value in page.get('source_extras') or []]
                 page['warnings'] = ['Extra columns retained as page metadata; selected place coordinates are also copied.' if warning == 'Extra columns retained as page metadata, not interpreted.' else warning for warning in page['warnings']]
             except (ValueError, KeyError, TypeError):
                 page['error'] = page['error'] or 'Place coordinates need numeric latitude -90 to 90 and longitude -180 to 180. Turn off source coordinates to place it later.'
@@ -397,7 +407,10 @@ def commit(root, files, token, selected, conversion=None):
     originals = encoded(files)
     written = [page for page in report['pages'] if page['id'] in selected]
     points = {page['id']: page['import_point'] for page in written if page.get('import_point')}
-    location_data = encoded(dict(version=1, points=points, undo=[{}] if points else [], redo=[]))
+    extras = {page['id']: page['import_extras'] for page in written
+              if page.get('import_point') and page.get('import_extras')}
+    location_data = encoded(dict(version=2, points=points, extras=extras,
+                                 undo=[dict(points={}, extras={})] if points else [], redo=[]))
     size = len(location_data)+len(metadata)+len(originals)+sum(len(page['markdown'].encode('utf-8')) for page in written)
     if total+size>MAX_STORE: raise ValueError('Lore batches and trash exceed the 64 MiB storage budget')
     target.parent.mkdir(parents=True,exist_ok=True)
@@ -476,31 +489,75 @@ def clean_point(value):
     return result
 
 
+#: Pins one note may hold: its location, and places it also belongs to (a
+#: road through three towns, a people in two valleys). The first is the one
+#: every single-location reader uses.
+MAX_PINS = 8
+
+
+def pins(state, page_id):
+    """All of a page's pins, its location first; empty when it has none."""
+    first = state['points'].get(page_id)
+    return [first, *state.get('extras', {}).get(page_id, [])] if first else []
+
+
+def _snapshot(state):
+    return dict(points=state['points'], extras=state['extras'])
+
+
 def locations_at(folder, report):
+    """Saved pins, version 2: a location per page plus its extra pins.
+
+    Version 1 held one point per page and history entries that were bare
+    point maps. It is read as version 2 with no extra pins, so a batch
+    placed before notes could hold several keeps every pin and its history.
+    """
     path = folder / '.import' / 'locations.json'
     if path.is_symlink() or path.parent.is_symlink():
         raise ValueError('Location state must not be a symbolic link')
     if not path.exists():
-        return dict(version=1, points={}, undo=[], redo=[])
+        return dict(version=2, points={}, extras={}, undo=[], redo=[])
     if path.stat().st_size > MAX_LOCATION_BYTES:
         raise ValueError('Saved locations exceed the 512 KiB limit')
     data = json.loads(path.read_text('utf-8'))
-    if not isinstance(data, dict) or set(data) != {'version', 'points', 'undo', 'redo'} or type(data['version']) is not int or data['version'] != 1:
+    if not isinstance(data, dict) or type(data.get('version')) is not int:
+        raise ValueError('Unsupported lore location state')
+    if data['version'] == 1 and set(data) == {'version', 'points', 'undo', 'redo'} \
+            and isinstance(data['undo'], list) and isinstance(data['redo'], list):
+        data = dict(version=2, points=data['points'], extras={},
+                    undo=[dict(points=entry, extras={}) for entry in data['undo']],
+                    redo=[dict(points=entry, extras={}) for entry in data['redo']])
+    if data['version'] != 2 or set(data) != {'version', 'points', 'extras', 'undo', 'redo'}:
         raise ValueError('Unsupported lore location state')
     if not isinstance(data['undo'], list) or not isinstance(data['redo'], list) or len(data['undo']) + len(data['redo']) > LOCATION_HISTORY:
         raise ValueError('Invalid location history')
     selected = set(report['selected'])
-    for points in [data['points'], *data['undo'], *data['redo']]:
-        if not isinstance(points, dict) or not set(points) <= selected:
+    for snapshot in [_snapshot(data), *data['undo'], *data['redo']]:
+        if not isinstance(snapshot, dict) or set(snapshot) != {'points', 'extras'}:
+            raise ValueError('Invalid location history')
+        points, extras = snapshot['points'], snapshot['extras']
+        if not isinstance(points, dict) or not set(points) <= selected \
+                or not isinstance(extras, dict) or not set(extras) <= set(points):
             raise ValueError('Locations must belong to imported pages')
         for key, value in points.items():
             if value is None: raise ValueError('Saved locations must be points')
             points[key] = clean_point(value)
+        for key, values in extras.items():
+            if not isinstance(values, list) or not values or len(values) >= MAX_PINS:
+                raise ValueError(f'A note holds at most {MAX_PINS} pins')
+            extras[key] = [clean_point(value) for value in values]
+            if any(value is None for value in extras[key]): raise ValueError('Saved locations must be points')
     return data
 
 
 @synchronized
-def change_location(root, identifier, expected, *, page_id=None, point=None, operation='set'):
+def change_location(root, identifier, expected, *, page_id=None, point=None, operation='set', index=None):
+    """Place, add, move or remove a note's pins; every change is one undo step.
+
+    ``set`` moves the note's location (pin 0) or, with no point, removes it,
+    and the next pin takes its place; ``add`` pins the note in one more place
+    (its location, when it has none); ``remove`` takes away pin ``index``.
+    """
     from .manifest import atomic_write_json
     import copy
     folder = batch_folder(root, identifier)
@@ -508,22 +565,39 @@ def change_location(root, identifier, expected, *, page_id=None, point=None, ope
         raise Conflict('This lore batch changed. Reopen it before changing locations.')
     report = report_at(folder)
     state = locations_at(folder, report)
-    current = copy.deepcopy(state['points'])
-    if operation == 'set':
+    current = copy.deepcopy(_snapshot(state))
+    if operation in ('set', 'add', 'remove'):
         if not isinstance(page_id, str) or page_id not in report['selected']:
             raise ValueError('Choose a saved imported page')
-        value = clean_point(point)
-        if value == current.get(page_id): return read(root, identifier)
+        placed = pins(state, page_id)
+        if operation == 'set':
+            value = clean_point(point)
+            if value is None: placed = placed[1:]
+            elif placed: placed = [value, *placed[1:]]
+            else: placed = [value]
+        elif operation == 'add':
+            value = clean_point(point)
+            if value is None: raise ValueError('Choose a point to add')
+            if len(placed) >= MAX_PINS: raise ValueError(f'A note holds at most {MAX_PINS} pins')
+            placed = [*placed, value]
+        else:
+            if type(index) is not int or not 0 <= index < len(placed):
+                raise ValueError('Choose a saved pin to remove')
+            placed = placed[:index] + placed[index + 1:]
+        if placed == pins(state, page_id): return read(root, identifier)
         state['undo'] = (state['undo'] + [current])[-LOCATION_HISTORY:]
         state['redo'] = []
-        if value is None: state['points'].pop(page_id, None)
-        else: state['points'][page_id] = value
+        state['points'].pop(page_id, None); state['extras'].pop(page_id, None)
+        if placed:
+            state['points'][page_id] = placed[0]
+            if placed[1:]: state['extras'][page_id] = placed[1:]
     elif operation in ('undo', 'redo'):
         previous = state[operation]
         if not previous: raise ValueError('No location change to '+operation)
         other = 'redo' if operation == 'undo' else 'undo'
         state[other].append(current)
-        state['points'] = previous.pop()
+        restored = previous.pop()
+        state['points'], state['extras'] = restored['points'], restored['extras']
     else:
         raise ValueError('Unknown location operation')
     data = encoded(state)
@@ -553,13 +627,14 @@ def mapped_pages(root):
             # Validate directory/file boundaries before reading any imported state.
             tree_files(batch)
             report = report_at(batch)
-            points = locations_at(batch, report)['points']
+            state = locations_at(batch, report)
             for page in report['pages']:
-                point = points.get(page['id'])
-                if point is None: continue
-                features.append(dict(id='imported_'+child.name+'_'+page['id'],
-                    batch_id=child.name, page_id=page['id'], name=page['title'],
-                    kind=page['kind'], entity_type=page.get('entity_type', 'note'), **point))
+                # Pin 0 keeps the page's own feature id; each further pin is
+                # its own marker, numbered, pointing at the same page.
+                for number, point in enumerate(pins(state, page['id'])):
+                    features.append(dict(id='imported_'+child.name+'_'+page['id']+(f'_pin{number + 1}' if number else ''),
+                        batch_id=child.name, page_id=page['id'], name=page['title'], pin=number + 1,
+                        kind=page['kind'], entity_type=page.get('entity_type', 'note'), **point))
         except (OSError, ValueError, TypeError, KeyError) as error:
             warnings.append(child.name+': '+str(error))
     return features, warnings

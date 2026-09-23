@@ -278,6 +278,9 @@ DEFAULTS = {
                   "strength": .7, "quality": "full", "shade": "#1b1a17"},
     "object_layers": [{"id": "base", "name": "Base", "visible": True, "locked": False,
                        "opacity": 1, "blend": "normal", "masks": []}],
+    # Hide and Lock set on a whole artwork group, by group id; empty until
+    # an author sets one.
+    "object_groups": {},
 }
 
 
@@ -440,6 +443,8 @@ def clean_appearance(value, layer_ids):
     result["assets"] = clean_assets(result["assets"])
     result["objects"] = clean_objects(result["objects"], result["assets"])
     result["object_layers"] = clean_layers(result["object_layers"], result["objects"])
+    from .map_objects import clean_groups
+    result["object_groups"] = clean_groups(result["object_groups"], result["objects"])
     from .map_reference import clean as clean_reference
     result["reference"] = clean_reference(result["reference"])
     from .map_lighting import clean as clean_lighting

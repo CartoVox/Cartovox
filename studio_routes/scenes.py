@@ -33,7 +33,7 @@ def dispatch_scene_route(
     try:
         if path == '/api/scenes':
             if method == 'GET': return JsonResponse(scenes.listing(**{
-                key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id')}))
+                key: (query.get(key) or [None])[0] for key in ('world_id', 'region_id', 'feature_id', 'article_id')}))
             if method == 'POST': return JsonResponse({'scene': scenes.create(body.get('name'), body.get('canvas', 'square'), body.get('parent_id', ''), settlement_source=body.get('settlement_source'), image=body.get('image'), request_id=body.get('request_id'))}, 201)
         if path == '/api/scenes/import-tree' and method == 'POST':
             return JsonResponse(scene_tree.import_backup(body.get('archive')), 201)

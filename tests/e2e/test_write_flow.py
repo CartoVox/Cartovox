@@ -713,3 +713,46 @@ def test_a_canon_edit_is_undone_and_redone_from_the_lore_editor(atlas_page):
         raw_overrides.fill(original_json)
         page.get_by_role("button", name="Save JSON", exact=True).click()
         status.filter(has_text="saved & reapplied").wait_for(state="visible")
+
+
+def test_insights_credit_dialogue_to_the_characters_tags_name(atlas_page):
+    from playwright.sync_api import expect
+    page = atlas_page.page
+    book = f"Speakers book {atlas_page.viewport['name']}"
+    base = atlas_page.server.url.rstrip('/') + '/api/worlds/world_professionalization'
+    character = atlas_page.server.world_dir / 'codex' / 'characters' / 'Mara Venn.md'
+
+    def command(body):
+        return page.evaluate("""async ({url, body}) => {
+            const response = await fetch(url, {method: 'PATCH',
+                headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            return result;
+        }""", {'url': base + '/manuscript', 'body': body})
+
+    command({'action': 'create_character', 'name': 'Mara Venn', 'fields': {'aliases': 'the Captain'}})
+    command({'action': 'create_book', 'title': book})
+    command({'action': 'create_chapter', 'book': book, 'title': 'At the gate',
+             'markdown': ('"We sail at dawn," said Mara. "All of us."\n\n'
+                          '"Not I," the ferryman answered.\n\n'
+                          '"Then stay," replied the Captain.\n')})
+    try:
+        atlas_page.open_fixture_world()
+        atlas_page.open_workspace('write', 'manuscript')
+        page.locator('#manuscript-book-select').select_option(book)
+        page.locator('.manuscript-prose').wait_for(state='visible')
+        open_book_menu(page)
+        page.locator('#manuscript-insights-toggle').click()
+        view = page.locator('#manuscript-insights-view')
+        page.locator('#manuscript-insights-scope-view [data-insights-scope="book"]').click()
+        expect(view).to_contain_text('By speaker', timeout=30_000)
+        row = view.locator('.ms-table tr', has=page.locator('td', has_text='Mara Venn')).first
+        expect(row).to_be_visible()
+        cells = row.locator('td').all_inner_texts()
+        assert cells[:3] == ['Mara Venn', '3', '9'], cells
+        expect(view).to_contain_text('are not guessed')
+        page.locator('#manuscript-insights-close').click()
+    finally:
+        _remove_manuscript_fixture(atlas_page, book)
+        character.unlink(missing_ok=True)

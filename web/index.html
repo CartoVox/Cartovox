@@ -3037,9 +3037,10 @@
                       <label>Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.5" value="2"></label>
                       <button id="btn-arrange-gap-x" type="button" class="btn btn-ghost btn-sm">Fixed horizontal gap</button>
                       <button id="btn-arrange-gap-y" type="button" class="btn btn-ghost btn-sm">Fixed vertical gap</button>
+                      <button id="btn-arrange-spread" type="button" class="btn btn-ghost btn-sm">Spread overlapping items apart</button>
                     </div>
                     <p id="render-arrange-status" role="status"></p>
-                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps and equal center spacing always use the selection and keep the two outer items fixed; spread them farther apart if there is not enough room. A fixed gap keeps the first item where it is and lines the rest up after it, the same distance apart whichever direction, measured edge to edge.</p>
+                    <p>Groups move as one item. Active object or group stays fixed; Canvas moves the whole selection together. Equal gaps and equal center spacing always use the selection and keep the two outer items fixed; spread them farther apart if there is not enough room. A fixed gap keeps the first item where it is and lines the rest up after it, the same distance apart whichever direction, measured edge to edge. Spread moves only items that overlap, the shortest way apart, until each pair is at least the gap apart.</p>
                     <p>Edges use rotated object bounds, without handle padding, shadows or stroke widths. Undo restores the entire arrangement. To arrange objects within a group, ungroup them first.</p>
                   </details>
                   <details class="render-structures"><summary>Reusable structures</summary>
@@ -3169,6 +3170,10 @@
                     <p id="render-group-selection-status" role="status"></p>
                     <label>Selected group name <input id="render-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name"></label>
                     <button id="btn-group-name" type="button" class="btn btn-ghost btn-sm">Rename selected group</button>
+                    <div class="render-row">
+                      <label><input id="render-group-hidden" type="checkbox"> Hide this group</label>
+                      <label><input id="render-group-locked" type="checkbox"> Lock this group</label>
+                    </div>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
                     <details id="render-group-move-controls"><summary>Move selected group</summary>
                       <label>Find parent groups <input id="render-group-parent-search" type="search" placeholder="Search parent names or paths"></label>

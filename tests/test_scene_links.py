@@ -173,3 +173,29 @@ def test_world_derived_settlement_links_only_matching_world_identity(linked_worl
     second=scenes.create('Foreign town',settlement_source=value,image=picture(),request_id=uuid4().hex)
     assert second.get('link') is None
     assert before=={p.name:p.read_bytes() for p in linked_world.iterdir() if p.is_file()}
+
+
+def test_a_scene_can_name_a_codex_article_and_be_found_by_it(linked_world):
+    summary = json.loads((linked_world/'world_summary.json').read_text())
+    summary.setdefault('names', {})['realms'] = {'C1': 'Westreach'}
+    summary['cradles'] = [{'row': 1, 'col': 1, 'lat': 5.0, 'lon': 10.0, 'realm_id': 0}]
+    atomic_write_json(str(linked_world/'world_summary.json'), summary)
+    articles = links.targets(linked_world.name)['articles']
+    assert articles and all(' · ' in row['name'] for row in articles)
+    article = articles[0]
+    scene, other = scenes.create('Throne room'), scenes.create('Road')
+    result = links.save(scene['id'], {'revision': 0, 'world_id': linked_world.name, 'article_id': article['id']})
+    assert result['status'] == 'linked' and result['message'].endswith(article['name'])
+    assert result['link']['article_id'] == article['id'] and result['link']['article_name'] == article['name']
+    links.save(other['id'], {'revision': 0, 'world_id': linked_world.name})
+    # A link without an article keeps the shape links always had.
+    assert 'article_id' not in links.read(other['id'])['link']
+    found = scenes.listing(world_id=linked_world.name, article_id=article['id'])['scenes']
+    assert [row['id'] for row in found] == [scene['id']]
+    routed = dispatch_scene_route('GET', '/api/scenes', query={'world_id': [linked_world.name],
+                                                               'article_id': [article['id']]})
+    assert [row['id'] for row in routed.body['scenes']] == [scene['id']]
+    with pytest.raises(ValueError, match='no longer in the selected world'):
+        links.save(other['id'], {'revision': 1, 'world_id': linked_world.name, 'article_id': 'realms:nowhere'})
+    with pytest.raises(ValueError, match='region, place or article'):
+        links.save(other['id'], {'revision': 1, 'world_id': '', 'article_id': article['id']})

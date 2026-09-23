@@ -533,6 +533,7 @@
               ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing">Write with it</button>' : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="copy" title="Copy the brief as Markdown">Copy brief</button>
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map">Show on map</button>
+              ${view.worldId ? `<a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scenes whose link names this article">Linked scenes</a>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="back">Back to the index</button>
             </div>
           </header>

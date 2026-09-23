@@ -238,3 +238,50 @@ def test_reparent_depth_empty_ancestors_and_legacy_root():
       assert.deepEqual(api.catalogue(moved).map(r=>r.id),['other','g7']);
       const root=api.reparent(moved,'g7');assert.equal(root[0].group,'g7');assert.deepEqual(root[0].group_path,[]);
     """,[item(id='a',group='g0',group_path=chain),item(id='b',group='other')])
+
+
+def test_a_group_hidden_or_locked_as_a_whole_overrides_its_members_without_rewriting_them(tmp_path, monkeypatch):
+    from world import scene_projects as scenes, map_documents as docs
+    import xml.etree.ElementTree as ET
+    objects = nested()
+    objects[1]['visible'] = False          # its own choice, kept through the group's
+    groups = {'table': {'visible': False, 'locked': False}, 'room': {'locked': True},
+              'gone': {'visible': False}, 'plain': {'visible': True, 'locked': False}}
+    cleaned = map_objects.clean_groups(groups, objects)
+    # Flags for groups nobody belongs to, and default flags, are not kept.
+    assert cleaned == {'table': {'visible': False, 'locked': False}, 'room': {'visible': True, 'locked': True}}
+    appearance = {'objects': objects, 'object_groups': cleaned}
+    shown = {row['id']: row for row in (map_objects.effective(o, appearance) for o in objects)}
+    assert (shown['a']['visible'], shown['b']['visible'], shown['c']['visible']) == (False, False, True)
+    assert all(row['locked'] for row in shown.values())
+    assert objects[0]['visible'] is True and objects[0]['locked'] is False
+    for bad in ({'table': {'visible': 'no'}}, {'table': {'hidden': True}}, {'table': True}):
+        with pytest.raises(ValueError, match='true or false'):
+            map_objects.clean_groups(bad, objects)
+    # Saved with a scene, and honoured in the SVG a scene exports.
+    monkeypatch.setattr(scenes, 'data_root', lambda: tmp_path)
+    scene = scenes.create('Hidden table'); folder = scenes.resolve(scene['id'])
+    value = docs.read_document(folder, 'composition')
+    value['settings']['appearance']['objects'] = objects
+    value['settings']['appearance']['object_groups'] = groups
+    saved = docs.save_document(folder, value)['settings']['appearance']
+    assert saved['object_groups'] == cleaned
+    svg = ET.fromstring(map_objects.svg_document(saved, 1000, 1000))
+    assert svg.find(".//*[@id='object-a']").attrib['display'] == 'none'
+    assert svg.find(".//*[@id='object-c']").attrib['display'] == 'inline'
+    assert svg.find(".//*[@id='object-c']").attrib['data-locked'] == 'true'
+
+
+def test_the_browser_resolves_group_flags_like_the_server():
+    objects = nested()
+    result = subprocess.run(['node', '-e', """
+      const api=require(process.argv[1]),items=JSON.parse(process.argv[2]);
+      const groups=api.validateGroups({table:{visible:false},room:{locked:true},gone:{visible:false}},items);
+      const layered=api.layeredObjects(items,api.DEFAULT_LAYERS,groups);
+      process.stdout.write(JSON.stringify({groups,flags:layered.map(o=>[o.id,o.visible,o.locked])}));
+    """, str(ROOT / 'web/render-objects.js'), json.dumps(objects)], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out['groups'] == map_objects.clean_groups({'table': {'visible': False}, 'room': {'locked': True},
+                                                      'gone': {'visible': False}}, objects)
+    assert out['flags'] == [['a', False, True], ['b', False, True], ['c', True, True]]

@@ -123,13 +123,38 @@
   /* `gap` is for the fixed-gap actions, in the sheet's 1000-unit width, so
      a vertical gap is the same length on the page as a horizontal one. */
   function arrange(items,height,action,target='selection',active='',depth=0,gap=0){
-    if(!['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
-    const parts=units(items,height,depth),spacing=action.startsWith('space-'),centers=action.startsWith('centers-'),fixed=action.startsWith('gap-');
-    if(fixed&&(!Number.isFinite(gap)||gap<0||gap>500))throw Error('Choose a gap from 0 to 50% of the sheet width.');
-    if(parts.length<(spacing||centers?3:fixed?2:target==='canvas'?1:2))throw Error(spacing||centers?'Select at least three objects or complete groups for equal spacing.':fixed?'Select at least two objects or complete groups for a fixed gap.':'Select at least two objects or complete groups, or align one selection to the canvas.');
+    if(!['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y','spread'].includes(action) || !['selection','canvas','active'].includes(target))throw Error('Unknown alignment action.');
+    const parts=units(items,height,depth),spacing=action.startsWith('space-'),centers=action.startsWith('centers-'),fixed=action.startsWith('gap-'),spread=action==='spread';
+    if((fixed||spread)&&(!Number.isFinite(gap)||gap<0||gap>500))throw Error('Choose a gap from 0 to 50% of the sheet width.');
+    if(parts.length<(spacing||centers?3:fixed||spread?2:target==='canvas'?1:2))throw Error(spacing||centers?'Select at least three objects or complete groups for equal spacing.':fixed?'Select at least two objects or complete groups for a fixed gap.':spread?'Select at least two objects or complete groups to spread apart.':'Select at least two objects or complete groups, or align one selection to the canvas.');
     const shifts=new Map();
     const place=(part,dx,dy)=>part.members.forEach(item=>shifts.set(item.id,{dx,dy}));
-    if(centers){
+    if(spread){
+      // Push each overlapping pair apart along the axis where they overlap
+      // least, half each, until every pair clears by `gap`; items that do not
+      // overlap anything stay exactly where they are.
+      const moves=parts.map(()=>({dx:0,dy:0}));
+      const box=i=>({left:parts[i].left+moves[i].dx,right:parts[i].right+moves[i].dx,top:parts[i].top+moves[i].dy,bottom:parts[i].bottom+moves[i].dy});
+      const keepInside=i=>{const b=box(i);
+        if(b.left<0)moves[i].dx-=b.left;else if(b.right>1000)moves[i].dx-=Math.min(b.right-1000,b.left);
+        if(b.top<0)moves[i].dy-=b.top;else if(b.bottom>height)moves[i].dy-=Math.min(b.bottom-height,b.top);};
+      let clear=false;
+      for(let pass=0;pass<400&&!clear;pass++){
+        clear=true;
+        for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){
+          const a=box(i),b=box(j);
+          const ox=Math.min(a.right,b.right)-Math.max(a.left,b.left)+gap,oy=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)+gap;
+          if(ox<=1e-6||oy<=1e-6)continue;
+          clear=false;
+          const horizontal=ox<=oy,centre=k=>horizontal?(box(k).left+box(k).right)/2:(box(k).top+box(k).bottom)/2;
+          const direction=Math.sign(centre(j)-centre(i))||1,step=(horizontal?ox:oy)/2+1e-6;
+          if(horizontal){moves[i].dx-=direction*step;moves[j].dx+=direction*step;}else{moves[i].dy-=direction*step;moves[j].dy+=direction*step;}
+          keepInside(i);keepInside(j);
+        }
+      }
+      if(!clear)throw Error('There is not room on the sheet to separate every item. Make some smaller or select fewer.');
+      parts.forEach((part,i)=>place(part,moves[i].dx,moves[i].dy));
+    }else if(centers){
       // Centres an equal distance apart; the two outer items stay put.
       const horizontal=action==='centers-x',mid=horizontal?'cx':'cy';
       const ordered=[...parts].sort((a,b)=>a[mid]-b[mid]||a.members[0].id.localeCompare(b.members[0].id));

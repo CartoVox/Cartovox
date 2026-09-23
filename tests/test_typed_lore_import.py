@@ -120,6 +120,7 @@ def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
     words={'since':'Year 312','until':'the flood'}
     review=lr.preview(first,saved['id'],saved['revision'],'2','1','located_in',extra=words)
     saved=lr.change(first,saved['id'],saved['revision'],source='2',target='1',kind='located_in',token=review['token'],extra=words)
+    saved=li.change_location(first,saved['report']['id'],saved['revision'],page_id='1',operation='add',point={'lat':-3,'lon':44})
     package=[source('atlas-lore-records.json',exported(saved))]
 
     # The first review is suggestion only: nothing is converted until chosen.
@@ -128,6 +129,7 @@ def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
     assert [p['suggested'] for p in preview['pages']]==[choice('place',True),choice('faction')]
     assert [p['title'] for p in preview['pages']]==['Harbor','Watch']
     assert any('Located in Harbor (since Year 312, until the flood)' in w for w in preview['pages'][1]['warnings'])
+    assert any('Also pinned in 1 more place' in w for w in preview['pages'][0]['warnings'])
     assert all(any('becomes a new record' in w for w in p['warnings']) for p in preview['pages'])
 
     suggested={p['id']:p['suggested'] for p in preview['pages']}
@@ -138,6 +140,8 @@ def test_an_exported_records_file_comes_back_with_its_types_and_pins(tmp_path):
         assert (record['type'],record['aliases'],record['markdown'],record['location'])==\
             (original['type'],original['aliases'],original['markdown'],original['location'])
         assert record['id']!=original['id'] and record['source']['file']=='atlas-lore-records.json'
+        assert record['locations']==original['locations']
+
     assert not again['relationship_records'], 'relationships are listed, not re-created'
     # The author can still override a suggestion in the review.
     third=tmp_path/'third'; third.mkdir()

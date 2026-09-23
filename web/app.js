@@ -1828,9 +1828,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (sceneWorld && state.activeWorldId === sceneWorld) {
     switchTab('studio');
     const feature = sceneNavigation.get('scene_feature');
+    const article = sceneNavigation.get('scene_article');
     if (feature) openLoreFeature(feature);
+    else if (article) openGazetteerEntry(article);
     const region = sceneNavigation.get('scene_region');
-    if (!feature && state.regionalProjectData?.projects?.some(row => row.id === region)) {
+    if (!feature && !article && state.regionalProjectData?.projects?.some(row => row.id === region)) {
       state.regionalProjectData.active_id = region;
       regionalProjectsDomain.render();
       switchTab('region-project');
@@ -1838,7 +1840,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sceneNavigation.get('scene_create_region') === '1') {
       switchTab('studio'); setRegionLensArmed(true);
     }
-    for (const key of ['scene_world', 'scene_feature', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
+    for (const key of ['scene_world', 'scene_feature', 'scene_article', 'scene_region', 'scene_create_region']) sceneNavigation.delete(key);
     history.replaceState(null, '', location.pathname + (sceneNavigation.size ? '?' + sceneNavigation : '') + location.hash);
   }
   window.dispatchEvent(new Event('atlas:ready'));

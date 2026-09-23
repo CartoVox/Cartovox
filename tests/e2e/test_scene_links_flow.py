@@ -167,3 +167,34 @@ def test_create_region_waits_for_latest_lens_then_appears_in_scene(atlas_page):
     open_scene_sections(page)
     page.locator('#scene-link-save').click()
     page.locator('#scene-link-status').get_by_text('Meridian Test World → UI created region',exact=True).wait_for()
+
+
+def test_link_scene_to_a_codex_article_and_come_back_from_its_dossier(atlas_page):
+    page = atlas_page.page
+    shutil.rmtree(atlas_page.server.data_root/'scenes', ignore_errors=True)
+    atlas_page.open_fixture_world()
+    with navigating(atlas_page):
+        page.locator('#world-scenes').click()
+        page.wait_for_url('**/scene-studio.html?world_id=*')
+    page.locator('#scene-name').fill('Council hall')
+    page.get_by_role('button', name='Create scene', exact=True).click()
+    page.wait_for_function("document.querySelector('#scene-link-article').options.length > 1")
+    open_scene_sections(page)
+    options = page.locator('#scene-link-article option').evaluate_all(
+        'rows => rows.map(row => ({id:row.value,name:row.textContent}))')
+    article = next(row for row in options if row['id'].startswith('realms:'))
+    page.get_by_label('Linked codex article', exact=True).select_option(article['id'])
+    page.locator('#scene-link-save').click()
+    page.locator('#scene-link-status').get_by_text('Meridian Test World → ' + article['name'], exact=True).wait_for()
+    # Open linked world lands on the article's dossier.
+    with navigating(atlas_page):
+        page.locator('#scene-link-open').click()
+        page.locator('.gazetteer-article').wait_for()
+    name = article['name'].split(' · ')[0]
+    assert name in page.locator('.gazetteer-article header').inner_text()
+    # And the dossier leads back to the scenes that name it.
+    with navigating(atlas_page):
+        page.locator('.gazetteer-article').get_by_role('link', name='Linked scenes').click()
+        page.wait_for_url('**/scene-studio.html?world_id=*&article_id=*')
+    page.get_by_text('Showing scenes linked to this codex article.', exact=True).wait_for()
+    page.get_by_role('button', name='Open Council hall', exact=True).wait_for()

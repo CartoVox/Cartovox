@@ -314,8 +314,9 @@ def render(window, cache: Dict[str, Any]) -> np.ndarray:
         return np.zeros(window.size[::-1] + (4,), dtype=np.uint8)
 
     if "scene_height_shade" not in cache:
+        from .map_objects import effective
         cache["scene_height_shade"] = shade_field(
-            appearance["scene"], appearance["objects"], sun=sun,
+            appearance["scene"], [effective(item, appearance) for item in appearance["objects"]], sun=sun,
             art=_asset_reader(appearance))
     shade = cache["scene_height_shade"]["shade"]
 

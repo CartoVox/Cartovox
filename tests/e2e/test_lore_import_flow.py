@@ -165,3 +165,34 @@ def test_note_exact_coordinates_when_background_fails(atlas_page,tmp_path):
     page.get_by_label('Note latitude',exact=True).fill('-90');page.get_by_label('Note longitude',exact=True).fill('180')
     page.get_by_role('button',name='Use note coordinates',exact=True).click();page.get_by_role('button',name='Save note location',exact=True).click()
     expect(page.locator('[data-location-saved]')).to_contain_text('-90.0000° latitude, 180.0000° longitude')
+
+
+def test_a_note_is_pinned_in_several_places_and_each_pin_is_shown(atlas_page,tmp_path):
+    page=import_locatable_note(atlas_page,tmp_path)
+    def place(button,lat,lon,save):
+        page.get_by_role('button',name=button,exact=True).click()
+        expect(page.locator('[data-location-status]')).to_contain_text('Click the map',timeout=30000)
+        page.get_by_text('Exact note coordinates (optional)',exact=True).click()
+        page.get_by_label('Note latitude',exact=True).fill(str(lat));page.get_by_label('Note longitude',exact=True).fill(str(lon))
+        page.get_by_role('button',name='Use note coordinates',exact=True).click()
+        page.get_by_role('button',name=save,exact=True).click()
+        expect(page.locator('#lore-import-status')).to_contain_text('Note locations saved')
+    place('Place note on world map',12,34,'Save note location')
+    place('Pin this note in another place',-5,60,'Save the new pin')
+    place('Pin this note in another place',40,-100,'Save the new pin')
+    section=page.get_by_role('region',name='Imported note location')
+    expect(section).to_contain_text('Also pinned in 2 more places')
+    expect(section.get_by_role('list',name='Other pins for this note')).to_contain_text('-5.0000°, 60.0000°')
+    with page.expect_download() as download:page.get_by_role('button',name='Export note locations (GeoJSON)',exact=True).click()
+    exported=tmp_path/'pins.geojson';download.value.save_as(exported)
+    features=json.loads(exported.read_text())['features']
+    assert [f['geometry']['coordinates'] for f in features]==[[34,12],[60,-5],[-100,40]]
+    page.get_by_role('button',name='Show pin 3 on world map',exact=True).click()
+    expect(page.locator('#lore-feature-card')).to_contain_text('Located harbor')
+    page.locator('#lore-feature-card').get_by_role('button',name='Open in Lore',exact=True).click()
+    page.get_by_role('button',name='Remove pin 2',exact=True).click()
+    expect(page.locator('#lore-import-status')).to_contain_text('Note locations saved')
+    expect(section).to_contain_text('Also pinned in 1 more place')
+    expect(section).to_contain_text('40.0000°, -100.0000°')
+    page.get_by_role('button',name='Undo note location change',exact=True).click()
+    expect(section).to_contain_text('Also pinned in 2 more places')

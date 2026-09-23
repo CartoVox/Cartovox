@@ -155,6 +155,7 @@
     appearance.assets = artTools.validate(appearance.assets);
     appearance.objects = objectTools.validate(appearance.objects, catalog, appearance.assets);
     appearance.object_layers = objectTools.validateLayers(appearance.object_layers, appearance.objects);
+    appearance.object_groups = objectTools.validateGroups(appearance.object_groups || {}, appearance.objects);
     appearance.label_edits = placeLabels.validate(appearance.label_edits);
     appearance.showcase_review = showcaseTools.validateReview(
       appearance.showcase_review, catalog.showcase_briefs || []);

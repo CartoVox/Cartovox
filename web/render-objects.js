@@ -127,11 +127,33 @@
     paintTools.checkLayerLimits(result);
     return result;
   }
-  function layeredObjects(items, layers = DEFAULT_LAYERS) {
+  /* Hide and Lock set on a whole group, mirroring clean_groups in
+     world/map_objects.py: kept only for groups some object still belongs to,
+     and only when different from shown and unlocked. Members' own flags are
+     never rewritten. */
+  const MAX_GROUP_FLAGS = 256;
+  const chainOf = item => Array.isArray(item.group_path) && item.group_path.length ? item.group_path : (item.group ? [item.group] : []);
+  function validateGroups(value = {}, items = []) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > MAX_GROUP_FLAGS) throw Error(`Use at most ${MAX_GROUP_FLAGS} group visibility and lock settings.`);
+    const present = new Set(items.flatMap(chainOf)), result = {};
+    for (const [id, flags] of Object.entries(value)) {
+      if (!flags || typeof flags !== 'object' || Object.keys(flags).some(key => key !== 'visible' && key !== 'locked')
+          || ('visible' in flags && typeof flags.visible !== 'boolean') || ('locked' in flags && typeof flags.locked !== 'boolean')) throw Error('Group visibility and lock must be true or false.');
+      const clean = {visible: flags.visible ?? true, locked: flags.locked ?? false};
+      if (present.has(id) && (!clean.visible || clean.locked)) result[id] = clean;
+    }
+    return result;
+  }
+  function groupState(item, groups = {}) {
+    const chain = chainOf(item);
+    return {hidden: chain.some(id => groups[id]?.visible === false), locked: chain.some(id => groups[id]?.locked === true)};
+  }
+  function layeredObjects(items, layers = DEFAULT_LAYERS, groups = {}) {
     const index = new Map(layers.map((layer, i) => [layer.id, {layer, i}]));
     return items.map(item => {
       const {layer, i} = index.get(item.layer ?? 'base');
-      return {item: {...item, visible: item.visible && layer.visible, locked: item.locked || layer.locked}, i};
+      const group = groupState(item, groups);
+      return {item: {...item, visible: item.visible && layer.visible && !group.hidden, locked: item.locked || layer.locked || group.locked}, i};
     }).sort((a, b) => a.i - b.i).map(value => value.item);
   }
 
@@ -164,8 +186,10 @@
     const chosen = () => objects().filter(item => selection.has(item.id));
     const drawingLayers = () => studio.appearance.object_layers || DEFAULT_LAYERS;
     const layerOf = item => drawingLayers().find(layer => layer.id === (item?.layer ?? 'base'));
-    const locked = item => item?.locked || layerOf(item)?.locked;
-    const visible = item => item.visible && layerOf(item)?.visible;
+    const groupFlags = () => studio.appearance.object_groups || {};
+    const groupHidden = item => groupState(item, groupFlags()).hidden;
+    const locked = item => item?.locked || layerOf(item)?.locked || (item ? groupState(item, groupFlags()).locked : false);
+    const visible = item => item.visible && layerOf(item)?.visible && !groupHidden(item);
     const ordered = () => layeredObjects(objects(), drawingLayers());
     const blocked = () => chosen().some(locked);
     const current = () => objects().find(item => item.id === selected);
@@ -183,11 +207,11 @@
     const snapshot = () => ({
       document: settings(),
       objects: clone(objects()), reference: studio.appearance.reference ? {...studio.appearance.reference} : null, assets: assets().map(asset => ({...asset})), scene: clone(studio.appearance.scene), lighting: clone(lighting()),
-      objectLayers: clone(drawingLayers()), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
+      objectLayers: clone(drawingLayers()), objectGroups: clone(groupFlags()), activeLayer, activeLight, layers: [...studio.layers], order: [...studio.layerOrder], selected, selection: [...selection], groupScope: [...groupScope],
     });
     const editorContext = value => ({activeLayer: value.activeLayer, activeLight: value.activeLight, selected: value.selected,
       selection: [...value.selection], groupScope: [...value.groupScope]});
-    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), referenceFingerprint()]);
+    const fingerprint = () => JSON.stringify([objects(), assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint()]);
     function referenceFingerprint(){const ref=studio.appearance.reference;return ref?[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null]:null;}
 
     function listen(id, type, fn) {
@@ -220,6 +244,7 @@
       studio.appearance.scene = value.scene;
       studio.appearance.lighting = value.lighting;
       studio.appearance.object_layers = value.objectLayers; activeLayer = value.activeLayer;
+      studio.appearance.object_groups = value.objectGroups || {};
       activeLight = value.activeLight || '';
       studio.layers = value.layers;
       studio.layerOrder = value.order;
@@ -240,6 +265,7 @@
         referenceTools.validate(studio.appearance.reference);
         studio.appearance.lighting = lightingTools.validate(lighting());
         studio.appearance.object_layers = validateLayers(drawingLayers(), objects());
+        studio.appearance.object_groups = validateGroups(groupFlags(), objects());
         const existing = new Set(before.objects.map(item => item.id));
         if (objects().some(item => !existing.has(item.id) && (!layerOf(item).visible || layerOf(item).locked))) {
           throw Error('Choose a visible, unlocked drawing layer before adding objects.');
@@ -455,7 +481,7 @@
         const layerGroup = svg('g', attrs, composition);
         paintTools.layerMask(svg, defs, layerGroup, paintedLayer, canvasHeight());
         for (const item of orderedItems) {
-          if (item.visible && (item.layer ?? 'base') === layer.id) {
+          if (item.visible && !groupHidden(item) && (item.layer ?? 'base') === layer.id) {
             drawObject(stylePreview?.items.get(item.id) || transformDrag?.preview.get(item.id) || (drag?.vertex===null?drag.items.get(item.id):null) || item,
               layerGroup, defs, spec, pixelScale);
           }
@@ -529,9 +555,21 @@
       node('render-group-list-status').textContent=matches.length?`${groupPage*100+1}–${Math.min((groupPage+1)*100,matches.length)} of ${matches.length} ${search?'matching':'shown'} groups · ${rows.length} total. ${search?'Search shows matching paths regardless of collapsed branches.':'Collapsing branches changes this list only.'}`:rows.length?'No matching groups. Clear the search to see all groups.':'No artwork groups yet. Select two objects and use Group selection.';
       const row=rows.find(row=>row.id===id);node('render-group-name').disabled=!row;node('btn-group-name').disabled=!row;
       node('render-group-name').value=row?.name||'';
+      const flags=row?groupFlags()[row.id]||{}:{};
+      for(const [control,on]of [['render-group-hidden',flags.visible===false],['render-group-locked',flags.locked===true]]){const box=node(control);if(box){box.checked=!!on;box.disabled=!row;}}
       node('render-group-selection-status').textContent=row?`Selected: ${row.breadcrumb} · ${row.items.length} objects · ${row.items.filter(o=>!visible(o)).length} hidden · ${row.items.filter(locked).length} locked.${page.some(r=>r.id===id)?'':' Use Show selected group to reveal this selection.'}`:'Select one complete group to rename it.';
       renderGroupParents(rows,id);
       if(hadFocus){if(groupFocus)focusGroupRow(groupFocus);else list.focus({preventScroll:true});}
+    }
+    /* Hide or lock the selected group as a whole; its members keep their own
+       flags, so showing it again shows exactly what was shown before. */
+    function setGroupFlag(key,on){
+      const id=selectedGroupId();if(!id)return;
+      const row=groupTools.catalogue(objects()).find(r=>r.id===id);
+      const done=change(()=>{const flags={...groupFlags()},entry={visible:true,locked:false,...(flags[id]||{})};
+        entry[key]=key==='visible'?!on:on;flags[id]=entry;studio.appearance.object_groups=flags;},
+        key==='visible'?(on?'hide artwork group':'show artwork group'):(on?'lock artwork group':'unlock artwork group'));
+      if(done)node('render-group-name-status').textContent=`${row?.breadcrumb||'Group'} ${key==='visible'?(on?'hidden':'shown'):(on?'locked':'unlocked')} as a whole. Its objects keep their own visibility and locks; Undo takes it back.`;
     }
     function renderGroupParents(rows=groupTools.catalogue(objects()),id=selectedGroupId()){
       const list=node('render-group-parent'),source=rows.find(row=>row.id===id);
@@ -2018,14 +2056,14 @@
       event.stopPropagation();
     }
 
-    const ARRANGE_ACTIONS=['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y'];
+    const ARRANGE_ACTIONS=['left','cx','right','top','cy','bottom','space-x','space-y','centers-x','centers-y','gap-x','gap-y','spread'];
     function syncArrangement() {
       if (!node('render-arrange-target')) return;
       const count=transforms.units(chosen(),canvasHeight(),groupScope.length).length,ready=transformable();
       const target=node('render-arrange-target').value;
       for(const action of ARRANGE_ACTIONS) {
         const button=node('btn-arrange-'+action);if(!button)continue;
-        button.disabled=!ready || count<(/^(space|centers)-/.test(action)?3:action.startsWith('gap-')?2:target==='canvas'?1:2);
+        button.disabled=!ready || count<(/^(space|centers)-/.test(action)?3:action.startsWith('gap-')||action==='spread'?2:target==='canvas'?1:2);
       }
       node('render-arrange-count').textContent=ready?`${count} selected items; each complete group counts as one. Alignment and a fixed gap need two items, or choose Canvas to align a single selection. Equal spacing needs three.`:
         'Select visible, unlocked objects, including every member of their groups, to arrange them.';
@@ -2039,7 +2077,7 @@
         const clean=validate(values,studio.catalog,assets());
         if(JSON.stringify(clean)===JSON.stringify(items)){node('render-arrange-status').textContent='Already arranged. No changes made.';return;}
         const targets=new Map(objects().map(item=>[item.id,item]));
-        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value)),'arrange artwork'))node('render-arrange-status').textContent='Selection arranged. Undo restores the previous positions.';
+        if(change(()=>clean.forEach(value=>Object.assign(targets.get(value.id),value)),action==='spread'?'spread artwork apart':'arrange artwork'))node('render-arrange-status').textContent=action==='spread'?'Overlapping items moved apart; the rest stayed where they were. Undo restores the previous positions.':'Selection arranged. Undo restores the previous positions.';
       } catch(error) {node('render-arrange-status').textContent=error.message;}
     }
 
@@ -2505,6 +2543,8 @@
       listen('render-group-controls','dragleave',event=>{const target=groupDropTarget(event);if(target&&!target.contains(event.relatedTarget))target.removeAttribute('data-group-drop');});
       listen('render-group-controls','dragend',()=>{if(groupMoveDrag){const error=groupMoveDrag.lastError;groupMoveDrag=null;clearGroupDrop();node('render-group-move-status').textContent=error||'Group move cancelled. No artwork changed.';}});
       listen('btn-group-name','click',renameSelectedGroup);
+      listen('render-group-hidden','change',event=>setGroupFlag('visible',event.target.checked));
+      listen('render-group-locked','change',event=>setGroupFlag('locked',event.target.checked));
       listen('render-group-name','keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();renameSelectedGroup();}});
       listen('btn-style-copy','click',copyStyle);
       listen('btn-style-clear','click',()=>{copiedStyle=null;stylePreview=null;node('render-style-values').replaceChildren();styleStatus('Copied style cleared.');syncStyle();draw();});
@@ -2603,5 +2643,5 @@
       resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
   }
 
-  return {validate, validateLayers, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
+  return {validate, validateLayers, validateGroups, groupState, layeredObjects, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
 }));

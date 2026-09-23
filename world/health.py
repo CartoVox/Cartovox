@@ -9,6 +9,7 @@ layer so Studio can take the author directly to the evidence.
 from __future__ import annotations
 
 import os
+from collections import Counter
 from typing import Any, Dict, Iterable, Mapping, Optional, Sequence
 
 import numpy as np
@@ -621,6 +622,76 @@ def _current_solver_check(report: _Report, solver: Optional[Mapping[str, Any]]) 
     )
 
 
+#: A closed basin whose sink is this many cells or fewer is reported as a pit.
+PIT_MAX_CELLS = 3
+
+
+def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -> None:
+    """Closed basins, told apart by shape: broad sinks, and pits.
+
+    Every closed basin here is one whose water balance closes by evaporation
+    -- the lake model keeps no closed lake that its inflow would overfill --
+    so the balance cannot tell a real one from a hole the relief generator
+    left. Shape can say something: a real endorheic basin is broad, and a
+    sink of one to three cells hundreds of metres deep is usually a pit.
+    Some pits are real (rift and basin-and-range sinks are narrow and deep),
+    so this is information with the lever that drains them, never a fault.
+    """
+    conditioning = getattr(hydrology, "conditioning", None) if hydrology is not None else None
+    basins = {int(basin.id): basin for basin in (getattr(conditioning, "basins", None) or [])}
+    closed = [lake for lake in (getattr(hydrology, "lake_nodes", None) or [])
+              if not lake.hydrologically_open and int(lake.basin_id) in basins]
+    if not closed:
+        return
+    sinks = [basins[int(lake.basin_id)] for lake in closed]
+    pits = [basin for basin in sinks if len(basin.cells) <= PIT_MAX_CELLS]
+    broad = len(sinks) - len(pits)
+    breach = float(getattr(cfg, "hydro_breach_max_depth_m", 0.0) or 0.0)
+    evidence: Dict[str, Any] = {
+        "closed_basins": len(sinks), "broad_basins": broad, "pits": len(pits),
+        "pit_max_cells": PIT_MAX_CELLS, "breach_max_depth_m": breach,
+        "regimes": dict(sorted(Counter(str(lake.regime) for lake in closed).items())),
+    }
+    location = None
+    counted = (f"{len(sinks):,} closed basins end" if len(sinks) != 1 else "1 closed basin ends")
+    message = f"{counted} in a lake or salt pan, {'all broad sinks' if len(sinks) != 1 else 'a broad sink'}."
+    action = ""
+    if pits:
+        depths = np.array([float(basin.maximum_depth_m) for basin in pits])
+        evidence.update(pit_depth_median_m=round(float(np.median(depths))),
+                        pit_depth_p75_m=round(float(np.percentile(depths, 75))),
+                        pit_depth_max_m=round(float(depths.max())))
+        deepest = pits[int(np.argmax(depths))]
+        row, column = divmod(int(deepest.pit), grid.w)
+        location = _location(grid, row, column, "relief")
+        span = {2: "two", 3: "three", 4: "four"}.get(PIT_MAX_CELLS, str(PIT_MAX_CELLS))
+        message = (f"{counted} in a lake or salt pan: {broad:,} broad "
+                   f"sink{'s' if broad != 1 else ''} and {len(pits):,} pit{'s' if len(pits) != 1 else ''} "
+                   f"of one to {span} cells, {evidence['pit_depth_median_m']:,} m deep at the median.")
+        # The same lever drains any broad sink as shallow, and says so.
+        level = evidence["pit_depth_p75_m"]
+        swept = sum(len(basin.cells) > PIT_MAX_CELLS and float(basin.maximum_depth_m) <= level
+                    for basin in sinks)
+        evidence["broad_basins_within_p75"] = int(swept)
+        action = (f"To drain pits into the rivers around them, raise hydro_breach_max_depth_m "
+                  f"(now {breach:g} m); {level:,} m would breach about three in four"
+                  + ("." if not swept else ", and the broad sink with it." if broad == 1
+                     else ", and every broad sink with them." if swept == broad
+                     else f", and {swept:,} of the {broad:,} broad sinks with them."))
+    report.add(
+        "hydrology.closed_basins", "Hydrology", "info",
+        "Closed basins and pits",
+        message, evidence=evidence, location=location,
+        affected_count=len(pits), units="basins",
+        expectation=("A real closed basin is a broad sink whose water evaporates. A sink one to "
+                     "three cells wide and hundreds of metres deep is usually a pit the relief "
+                     "generator left, though rift and basin-and-range sinks can be as narrow."),
+        suggested_action=action,
+        confidence="medium",
+        caveat="Shape is the only evidence: the water balance of every closed basin closes by evaporation.",
+    )
+
+
 #: Earth's recorded extremes for the annual land fields, with where they are.
 #: A world past one is not wrong -- another sun, tilt or atmosphere can go
 #: further -- so crossing one is reported as information, never as a fault.
@@ -1201,6 +1272,7 @@ def build_simulation_health(
     _current_solver_check(report, getattr(climate, "current_solver", None) if climate is not None else None)
     _ecology_checks(report, grid, valid_fields)
     _hydrology_checks(report, grid, valid_fields, hydrology)
+    _closed_basin_check(report, grid, hydrology, cfg)
     _hydrology_network_checks(
         report, grid, valid_fields, list(river_reaches or []),
         float(getattr(cfg, "radius_km", grid.radius_km)))
@@ -1224,6 +1296,14 @@ def build_simulation_health(
             "system": "Tides",
             "scope": "equilibrium forcing plus shelf and coastal-shape amplification",
             "limit": "Tidal output is climatological and is not an hourly hydrodynamic tide table.",
+        },
+        {
+            "system": "Glaciation",
+            "scope": "one bounded cold-phase reconstruction: ice from polar and alpine accumulation, flux-dependent erosion and retreat deposits",
+            "limit": ("No glacial isostatic adjustment: land that carried ice is neither depressed "
+                      "under it nor rebounding after it, and ice volume does not move sea level. "
+                      "Deep Time's optional ice, isostasy and sea-level feedback models both "
+                      "through a history."),
         },
         {
             "system": "Moisture",

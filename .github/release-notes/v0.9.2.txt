@@ -76,6 +76,12 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Scenes
 
+- **A scene can link to a codex article.** Beside its world, regional map
+  and mapped place, a scene's link can now name any dossier in the world's
+  codex — a realm, a people, a tongue, a river — mapped or not, each listed
+  with its kind. **Open linked world** lands on that dossier, and the
+  dossier gains **Linked scenes**, which lists the scenes that name it. A
+  link without an article keeps exactly the shape it had.
 - Returning from a world's Scenes view now shows an opening state until that
   world is restored, instead of briefly displaying the Library first.
 
@@ -100,10 +106,23 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   **Import saved styles** move the whole library as one file, adding every
   style in the file or none of them. Choosing a new save folder carries the
   style library along with worlds, scenes, structures and artwork.
+- **Hide or lock a whole group.** In *Nested groups*, the selected group
+  gains **Hide this group** and **Lock this group**. They cover every object
+  in the group and in the groups inside it, in the editor, previews and
+  every export, without touching the objects' own settings: showing the
+  group again shows exactly what was shown before, and Undo takes either
+  back. The setting is saved with the map or scene and lets go of itself
+  when the group is ungrouped.
 - **Snapping follows resizing and spacing.** With *Snap to artwork* on,
   dragging a side handle settles the edge on a neighbour's edge or centre,
   and dragging an item between two others settles it at equal gaps, with a
   marker drawn in each gap. Alt still bypasses snapping.
+- **Spread overlapping items apart.** *Align and space selection* adds
+  **Spread overlapping items apart**: every pair of selected items that
+  overlap is moved the shortest way apart, half each, until they are at
+  least the Fixed gap apart; items that overlap nothing stay exactly where
+  they are, groups move as one, and it refuses rather than piles items at
+  the edge when the sheet has no room.
 - **Two more ways to space a selection.** *Align and space selection* adds
   **Equal center spacing**, which puts the items' centres an equal distance
   apart whatever their sizes, and a **Fixed gap** in percent of the sheet's
@@ -283,6 +302,14 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   cluster, four vowels together, or an apostrophe in a tongue that never
   writes one. An unusual but possible name is left alone, and each name is
   reported once for the book.
+- **Insights says who does the talking.** For a book or the series, the
+  Dialogue section adds **By speaker**: each character's lines, words and
+  share of the dialogue, credited from speech tags that name them — "said
+  Mara", "Mara asked", an alias such as "the Captain", or a first name no
+  other character shares. A paragraph of dialogue is its first named
+  speaker's. Lines tagged "she said", or not tagged at all, are not guessed,
+  and the section says how much of the dialogue it could credit. The saved
+  report carries the same table.
 - **Insights reads the book by point of view.** For a book or the series,
   the Dialogue section adds **By point of view**: the scenes told from each
   viewpoint, measured as one text — scenes, words, share, dialogue share and
@@ -336,6 +363,13 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   rename, realm detail, event, hook, note and JSON edit is one step, named in
   the button's description ("Undo renaming the world to …"), and an undo is
   saved the same way the edit was, so it survives regeneration too.
+- **A note can be pinned in several places.** An imported lore note can hold
+  up to eight pins — a road through three towns, a people in two valleys.
+  **Pin this note in another place** adds one; each is its own marker in the
+  lore overlay, listed under the note with Show and Remove, and every change
+  is one Undo step. The first pin stays the note's location, so everything
+  that reads one location reads it as before; the GeoJSON and typed records
+  exports carry them all, and importing that file again brings them back.
 - **A relationship can say when.** A link between two lore records can now
   carry when it began and when it ended, in the world's own dating ("Year
   312", "the Long Winter"), and a note. They are part of the review before
@@ -399,6 +433,11 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
 
 ## Engineering
 
+- **Each reference page says which version it describes.** The manual,
+  settings, outputs and the other reference pages now end their top line
+  with "Describes CartoVox 0.9.2", and a test fails when the app's version
+  moves on until every page has been read against the new release and its
+  stamp moved too.
 - **How coarse the saved seasons are is said where they are shown.** The
   year's seasonal frames are kept at half the grid each way. The Climate Lab
   said so; now the weather year says it with the frame size, and the
@@ -454,6 +493,20 @@ This is the next release after 0.9.1. No 0.9.2 installer is available yet.
   rainfall, biome, river and lake — with the change, and whether the cell is
   inside protected ground. It reads the same two copies the map was drawn
   from, so the numbers always agree with the colour under the pointer.
+- **Closed basins, told apart by shape.** The health report now counts the
+  basins whose water ends in a lake or salt pan and separates broad sinks
+  from pits one to three cells wide. On a Sketch world of seed 991, 39 of 45
+  were pits, 287 m deep at the median. The water balance cannot tell a real
+  basin from a hole the relief generator left — every closed lake here
+  closes by evaporation — and some pits are real, so it is information, not
+  a fault. It points at the deepest pit and names the lever that drains them
+  (the breach depth) with the value that drains about three in four,
+  including the broad sinks that value would drain too.
+- **The health report states what the ice leaves out.** Its model scope
+  gains a glaciation entry: the reconstruction does not depress land under
+  ice or let it rebound afterwards, and ice volume does not move sea level;
+  Deep Time's optional ice, isostasy and sea-level feedback is where both are
+  modelled.
 - **Every hydrology band names its source.** The bifurcation, Hack and
   hypsometry bands cite the papers that defined them; the uphill, seasonal
   and water-balance bands are labelled as CartoVox's own tolerances; the

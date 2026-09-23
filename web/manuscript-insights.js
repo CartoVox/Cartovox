@@ -241,7 +241,11 @@
         return optionsMemo.options;
       }
       const names = worldNames();
-      const options = { names, dialogue, key: `${dialogue}|${names.length}|${names.slice(0, 3).join('|')}` };
+      // Characters, with their aliases, for telling who speaks.
+      const speakers = (view.gazetteer?.entries || []).filter(entry => entry.kind === 'characters')
+        .map(entry => [String(entry.name || ''), ...(entry.aliases || [])]).filter(row => row[0]);
+      const options = { names, dialogue, speakers,
+        key: `${dialogue}|${names.length}|${names.slice(0, 3).join('|')}|${speakers.map(row => row.join('/')).join(';')}` };
       optionsMemo = { gazetteer: view.gazetteer, targets: view.linkTargets, dialogue, options };
       return options;
     }
@@ -371,7 +375,7 @@
       const id = ++workerSequence;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
-        instance.postMessage({ id, chapters, options: { names: options.names, dialogue: options.dialogue } });
+        instance.postMessage({ id, chapters, options: { names: options.names, dialogue: options.dialogue, speakers: options.speakers } });
       });
     }
 
@@ -670,7 +674,13 @@
             `${num(row.dialogue, 1)}%`, num(row.sentence, 1)]))}
           <p class="ms-insights-note">From the scenes whose point of view is set in the Plan tab; share is of those scenes' words, and scenes without a point of view are not counted here.</p>`;
       }
-      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${viewpoints}${chapters}`;
+      let speakers = '';
+      if (!compact && (data.summary.speakers || []).length) {
+        speakers = `<h4>By speaker</h4>${table(['Speaker', 'Lines', 'Words', 'Share of dialogue'],
+          data.summary.speakers.map(row => [row.name, row.lines, row.words, `${num(row.share, 1)}%`]))}
+          <p class="ms-insights-note">From speech tags that name a character — “said Mara”, “Mara asked” — or one of their aliases or an unshared first name; a paragraph of dialogue is its first named speaker's. ${num(d.attributedShare, 1)}% of the dialogue is attributed; lines tagged “she said”, or not tagged, are not guessed.</p>`;
+      }
+      return `<div class="ms-stats${compact ? ' compact' : ''}">${tiles.join('')}</div>${speakers}${viewpoints}${chapters}`;
     }
 
     function tagsHtml(data, compact) {
@@ -819,6 +829,10 @@
       if ((data.viewpoints || []).length) {
         tables['14 points of view'] = [['Point of view', 'Scenes', 'Words', 'Dialogue %', 'Words per sentence'],
           ...data.viewpoints.map(row => [row.pov, row.scenes, row.words, row.dialogue, row.sentence])];
+      }
+      if ((data.summary.speakers || []).length) {
+        tables['15 speakers'] = [['Speaker', 'Lines', 'Words', '% of dialogue'],
+          ...data.summary.speakers.map(row => [row.name, row.lines, row.words, row.share])];
       }
       const files = {};
       for (const [name, rows] of Object.entries(tables)) files[`${name}.csv`] = Prose.csv(rows);
